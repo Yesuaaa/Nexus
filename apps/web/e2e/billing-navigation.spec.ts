@@ -316,10 +316,21 @@ test("payments page shows distinct sources and payment details", async ({
       },
     }),
   )
+  await page.route("**/api/billing/payments/summary", (route) =>
+    route.fulfill({
+      json: { collected: "30.00", allocated: "0.00", unallocated: "30.00" },
+    }),
+  )
   await page.goto("/billing-finance/management/payments")
   await expect(page.getByText("Example Client")).toBeVisible()
-  await expect(page.getByText("Unallocated")).toBeVisible()
-  await page.getByRole("button", { name: "View payment" }).click()
+  await expect(
+    page
+      .getByRole("table", { name: "Payments" })
+      .getByText("Unallocated", { exact: true }),
+  ).toBeVisible()
+  await expect(page.getByText("₱30.00").first()).toBeVisible()
+  await page.getByRole("button", { name: "Actions for Example Client" }).click()
+  await page.getByRole("menuitem", { name: "View payment" }).click()
   await expect(
     page.getByRole("dialog", { name: "Payment details" }),
   ).toContainText("REF-1")
@@ -347,7 +358,7 @@ test("Admin records an expense", async ({ page }) => {
     })
   })
   await page.goto("/billing-finance/expenses")
-  await page.getByRole("button", { name: "Record expense" }).click()
+  await page.getByRole("button", { name: "Add Expense" }).click()
   const panel = page.getByRole("dialog", { name: "Record expense" })
   await panel.getByLabel("Description").fill("Cloud service")
   await panel.getByLabel("Category", { exact: true }).fill("Software")
@@ -486,10 +497,11 @@ test("finance overview and reports display server totals", async ({ page }) => {
 test("Superadmin settings are read-only", async ({ page }) => {
   await restoreSession(page, "SUPERADMIN")
   await page.goto("/billing-finance/settings/billing-configuration")
-  await expect(page.getByLabel("Default due period (days)")).toHaveAttribute(
-    "readonly",
-    "",
-  )
+  await expect(page.getByText("Read-only access.")).toBeVisible()
+  await expect(
+    page.getByText("Default due period", { exact: true }),
+  ).toBeVisible()
+  await expect(page.getByLabel("Default due period (days)")).toHaveCount(0)
   await expect(page.getByRole("button", { name: "Save settings" })).toHaveCount(
     0,
   )

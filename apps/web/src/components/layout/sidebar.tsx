@@ -48,6 +48,7 @@ import {
 import { attendanceNavigation } from "@/features/attendance/model/navigation"
 import { useWorkspaceModuleId } from "@/features/workspaces/providers/workspace-provider"
 import {
+  ClientProjectSidebarLinks,
   ProjectWorkspaceSidebarLinks,
   StaffProjectSidebarLinks,
 } from "@/features/projects/components/client-project-sidebar-links"
@@ -552,8 +553,10 @@ export function Sidebar({
               ...link("management", "Management"),
               match: (path: string) =>
                 path === `${root}/management` ||
-                path.startsWith(`${root}/management/`),
+                (path.startsWith(`${root}/management/`) &&
+                  !path.startsWith(`${root}/management/payments`)),
             },
+            link("management/payments", "Payments"),
           ],
         },
         {
@@ -703,6 +706,12 @@ export function Sidebar({
   const searchParams = useSearchParams()
   const mainNavigation = getNavigationPolicies(account, "main")
   const isClient = account.role === "USER"
+  const clientProjectSegment = isClient
+    ? pathname.match(/^\/projects\/([^/]+)(?:\/deliverables\/[^/]+)?$/)?.[1]
+    : undefined
+  const clientProjectId = clientProjectSegment
+    ? decodeURIComponent(clientProjectSegment)
+    : null
   const staffWorkspaceMatch =
     account.role === "STAFF" &&
     pathname !== "/project-workspace/overview" &&
@@ -722,7 +731,9 @@ export function Sidebar({
     ? `/project-workspace${projectBackQuery.size ? `?${projectBackQuery}` : ""}`
     : administrativeProjectId
       ? "/module/project-management"
-      : null
+      : clientProjectId
+        ? "/projects"
+        : null
   const activeModuleId = useWorkspaceModuleId()
   const dashboardPolicy = mainNavigation.find(
     (policy) => policy.id === "dashboard",
@@ -737,7 +748,8 @@ export function Sidebar({
     : []
   const sharedNavigation = mainNavigation.filter(
     (policy) =>
-      policy.id !== "dashboard" && (isClient || policy.moduleId === null),
+      policy.id !== "dashboard" &&
+      (isClient ? !clientProjectId : policy.moduleId === null),
   )
   const footerNavigation = getNavigationPolicies(account, "footer").filter(
     (policy) =>
@@ -867,7 +879,14 @@ export function Sidebar({
               {workspaceModuleLabels[activeModuleId]}
             </p>
           )}
-          {staffProjectId ? (
+          {clientProjectId ? (
+            <ClientProjectSidebarLinks
+              projectId={clientProjectId}
+              collapsed={collapsed}
+              onNavigate={onCloseDrawer}
+              showBackLink={false}
+            />
+          ) : staffProjectId ? (
             <StaffProjectSidebarLinks
               projectId={staffProjectId}
               collapsed={collapsed}

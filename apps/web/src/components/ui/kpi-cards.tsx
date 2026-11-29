@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils"
 export type KpiMetric = {
   label: string
   value: number
-  formattedValue?: string
+  formattedValue?: ReactNode
   description: string
   icon: LucideIcon
   iconClassName: string

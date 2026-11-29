@@ -10,6 +10,7 @@ const staticAssetCsp = [
 ].join("; ")
 
 const nextConfig: NextConfig = {
+  distDir: process.env.NEXUS_NEXT_DIST_DIR || ".next",
   experimental: {
     agentUpgrade: "security",
   },

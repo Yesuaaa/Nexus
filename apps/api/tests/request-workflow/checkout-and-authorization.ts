@@ -105,7 +105,7 @@ export async function checkoutAndAuthorization(
             rejectedActionId,
             id,
           )
-          assert.equal(rejected.status, 403)
+          assert.equal(rejected.status, 422)
           assert.match(await rejected.text(), /Sandbox checkout is disabled/)
         }
         process.env.NODE_ENV = permittedEnvironment

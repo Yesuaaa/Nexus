@@ -60,7 +60,7 @@ ResponsiveDataTableBody.displayName = "ResponsiveDataTableBody"
 const ResponsiveDataTableRow = React.forwardRef<
   HTMLDivElement,
   Omit<React.ComponentPropsWithoutRef<"div">, "role"> & {
-    variant?: "directory"
+    variant?: "directory" | "compact"
   }
 >(({ className, variant, ...props }, ref) => (
   <div
@@ -69,6 +69,8 @@ const ResponsiveDataTableRow = React.forwardRef<
     className={cn(
       variant === "directory" &&
         "border-b border-[#edf0f3] px-4 py-3 last:border-b-0",
+      variant === "compact" &&
+        "border-b border-[#edf0f3] px-4 py-1.5 last:border-b-0",
       className,
     )}
     {...props}

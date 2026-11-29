@@ -246,6 +246,44 @@ export async function overviews(
       )
       assert.equal(response.status, 200)
       const { checkIns } = (await response.json()) as Summary
+      const dashboardQuery =
+        "/overview?from=2026-11-10&to=2026-11-10&dashboard=true"
+      const scopedReport = await request(head, dashboardQuery)
+      assert.equal(scopedReport.status, 200)
+      const report = (await scopedReport.json()) as Summary & {
+        scope: string
+        dashboard: {
+          departments: { id: string }[]
+          trend: { checkIns: number; checkOuts: number }[]
+          activity: unknown[]
+        }
+      }
+      assert.equal(report.scope, "DEPARTMENT")
+      assert.deepEqual(
+        report.dashboard.departments.map(({ id }) => id),
+        [department.id],
+      )
+      assert.equal(
+        report.dashboard.trend.reduce((sum, point) => sum + point.checkIns, 0),
+        checkIns.total,
+      )
+      assert.equal(
+        report.dashboard.trend.reduce((sum, point) => sum + point.checkOuts, 0),
+        checkIns.closed,
+      )
+      assert.equal(report.dashboard.activity.length, checkIns.total)
+      assert.equal(
+        (await request(head, dashboardQuery + "&departmentId=" + outside.id))
+          .status,
+        403,
+      )
+      assert.equal((await request(staff, dashboardQuery)).status, 403)
+      const adminReport = await request(admin, dashboardQuery)
+      assert.equal(adminReport.status, 200)
+      assert.equal(
+        ((await adminReport.json()) as { scope: string }).scope,
+        "ORGANIZATION",
+      )
       assert.deepEqual(
         { ...checkIns, recentActivity: undefined },
         {

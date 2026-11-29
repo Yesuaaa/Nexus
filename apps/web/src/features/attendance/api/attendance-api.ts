@@ -118,6 +118,19 @@ export type AttendancePolicy = {
   _count?: { assignments: number }
 }
 export type AttendanceOverview = {
+  dashboard?: {
+    departments: { id: string | null; name: string; count: number }[]
+    trend: { date: string; checkIns: number; checkOuts: number }[]
+    activity: {
+      id: string
+      employeeName: string
+      department: string
+      timeZone: string
+      checkIn: string
+      checkOut: string | null
+      status: "Checked out" | "Suspended" | "On break" | "Checked in"
+    }[]
+  }
   checkIns: {
     employees: number
     total: number
@@ -275,9 +288,10 @@ export const attendanceOverview = (
   to: string,
   departmentId = "",
   signal?: AbortSignal,
+  dashboard?: { employeeId: string },
 ) =>
   apiRequest<AttendanceOverview>(
-    `${root}/overview?${new URLSearchParams({ from, to, departmentId })}`,
+    `${root}/overview?${new URLSearchParams({ from, to, departmentId, ...(dashboard ? { dashboard: "true", employeeId: dashboard.employeeId } : {}) })}`,
     { signal },
   )
 export function attendancePolicyPage(

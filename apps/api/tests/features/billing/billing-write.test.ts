@@ -531,7 +531,15 @@ test(
       200,
     )
     const list = await send("?category=Software&from=2026-11-01&to=2026-11-01")
-    assert.equal(((await list.json()) as { total: number }).total, 1)
+    const filtered = (await list.json()) as {
+      total: number
+      summary: { amount: string; topCategory: string | null }
+    }
+    assert.equal(filtered.total, 1)
+    assert.deepEqual(filtered.summary, {
+      amount: "30.00",
+      topCategory: "Software",
+    })
     await prisma.user.update({
       where: { id: admin.id },
       data: { role: Role.SUPERADMIN },
@@ -554,6 +562,48 @@ test(
       }),
       3,
     )
+    await prisma.expense.createMany({
+      data: [
+        ...Array.from({ length: 11 }, () => ({
+          description: "Cloud service",
+          category: "Software",
+          amount: "0.10",
+          expenseDate: new Date("2026-11-01"),
+          createdById: admin.id,
+        })),
+        {
+          description: "Cloud subscription",
+          category: "Hosting",
+          amount: "1.10",
+          expenseDate: new Date("2026-11-01"),
+          createdById: admin.id,
+        },
+        {
+          description: "Office",
+          category: "Equipment",
+          amount: "1000.00",
+          expenseDate: new Date("2026-11-01"),
+          createdById: admin.id,
+        },
+      ],
+    })
+    const secondPage = await send(
+      "?page=2&search=cloud&from=2026-11-01&to=2026-11-01",
+    )
+    assert.equal(secondPage.status, 200)
+    const matching = (await secondPage.json()) as {
+      total: number
+      rows: unknown[]
+      summary: { amount: string; topCategory: string | null }
+      categories: string[]
+    }
+    assert.equal(matching.total, 12)
+    assert.equal(matching.rows.length, 2)
+    assert.deepEqual(matching.summary, {
+      amount: "2.20",
+      topCategory: "Hosting",
+    })
+    assert.deepEqual(matching.categories, ["Equipment", "Hosting", "Software"])
   },
 )
 

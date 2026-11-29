@@ -296,6 +296,31 @@ test(
     )
     const filtered = await fetchPayments("?source=COMMENCEMENT")
     assert.equal(((await filtered.json()) as { total: number }).total, 1)
+    assert.equal(
+      (
+        (await (
+          await fetchPayments("?allocation=ALLOCATED&status=RECORDED")
+        ).json()) as { total: number }
+      ).total,
+      1,
+    )
+    assert.equal(
+      (
+        (await (await fetchPayments("?allocation=UNALLOCATED")).json()) as {
+          total: number
+        }
+      ).total,
+      0,
+    )
+    assert.equal((await fetchPayments("?status=INVALID")).status, 400)
+    const summary = await fetch(`${base}/billing/payments/summary`, {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+    assert.deepEqual(await summary.json(), {
+      collected: "55.00",
+      allocated: "55.00",
+      unallocated: "0.00",
+    })
   },
 )
 
@@ -448,6 +473,18 @@ test(
       netCollections: "39.75",
       monthlyExpenses: "5.25",
     })
+    const paymentSummary = await fetch(`${base}/billing/payments/summary`, {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+    assert.deepEqual(await paymentSummary.json(), {
+      collected: "45.00",
+      allocated: "30.00",
+      unallocated: "15.00",
+    })
+    const testPayments = await fetch(`${base}/billing/payments?status=TEST`, {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+    assert.equal(((await testPayments.json()) as { total: number }).total, 1)
     assert.equal(data.unallocated.length, 1)
     assert.deepEqual(data.aging, ["0.00", "0.00", "0.00", "70.00"])
     assert.ok(data.activity.some((row) => row.type === "Expense"))

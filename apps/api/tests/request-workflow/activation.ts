@@ -71,7 +71,7 @@ export async function activationAndStaffing(
             beforeVerification.version,
           )
         ).status,
-        403,
+        422,
       )
       assert.equal(
         (

@@ -47,20 +47,55 @@ export async function listExpenses(
         }
       : {}),
   }
-  const result = await paginate(page, {
-    rows: (db, window) =>
-      db.expense.findMany({
+  return getPrisma()!.$transaction(
+    async (tx) => {
+      const result = await paginate(
+        page,
+        {
+          rows: (db, window) =>
+            db.expense.findMany({
+              where,
+              ...window,
+              orderBy: [{ expenseDate: "desc" }, { id: "desc" }],
+              include: {
+                createdBy: { select: { fullName: true, email: true } },
+              },
+            }),
+          count: (db) => db.expense.count({ where }),
+        },
+        { tx },
+      )
+      const groups = await tx.expense.groupBy({
+        by: ["category"],
         where,
-        ...window,
-        orderBy: [{ expenseDate: "desc" }, { id: "desc" }],
-        include: { createdBy: { select: { fullName: true, email: true } } },
-      }),
-    count: (db) => db.expense.count({ where }),
-  })
-  return {
-    ...result,
-    rows: result.rows.map((row) => ({ ...row, amount: row.amount.toFixed(2) })),
-  }
+        _sum: { amount: true },
+        orderBy: [{ _sum: { amount: "desc" } }, { category: "asc" }],
+      })
+      const categories = await tx.expense.groupBy({
+        by: ["category"],
+        where: { category: { not: "" } },
+        orderBy: { category: "asc" },
+      })
+      return {
+        ...result,
+        rows: result.rows.map((row) => ({
+          ...row,
+          amount: row.amount.toFixed(2),
+        })),
+        summary: {
+          amount: groups
+            .reduce(
+              (sum, entry) => sum.plus(entry._sum.amount ?? 0),
+              new Prisma.Decimal(0),
+            )
+            .toFixed(2),
+          topCategory: groups[0] ? groups[0].category || "Uncategorized" : null,
+        },
+        categories: categories.map((entry) => entry.category),
+      }
+    },
+    { isolationLevel: "RepeatableRead" },
+  )
 }
 export async function createExpense(
   actorId: string,

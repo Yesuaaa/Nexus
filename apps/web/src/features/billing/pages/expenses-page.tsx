@@ -1,8 +1,11 @@
 "use client"
 import { useState, type FormEvent } from "react"
 import Link from "next/link"
+import { ArrowUpRight, Banknote, Plus, Receipt, Tags } from "lucide-react"
+import { PageHeader } from "@/components/layout/page-header"
 import { apiRequest } from "@/features/auth/api/auth-api"
 import { usePortalAccount } from "@/features/auth/providers/account-context"
+import { canManageBilling } from "@/features/auth/model/permissions"
 import { useAsyncResource } from "@/lib/use-async-resource"
 import { errorMessage } from "@/lib/error-message"
 import {
@@ -21,6 +24,11 @@ import { SearchField } from "@/components/ui/search-field"
 import { useTableSearchQuery } from "@/components/ui/use-table-search-query"
 import { EmptyState } from "@/components/ui/empty-state"
 import { ConfirmationDialog } from "@/components/ui/confirmation-dialog"
+import { FilterSelect } from "@/components/ui/filter-select"
+import { KpiCards } from "@/components/ui/kpi-cards"
+import { Pill } from "@/components/ui/pill"
+import { DataTableSkeletonRows } from "@/components/ui/data-table-skeleton"
+import { day, money } from "../model/format"
 import {
   DataTableErrorRow,
   ResponsiveDataTable,
@@ -47,7 +55,15 @@ type Expense = {
   version: number
   createdBy: { fullName: string | null; email: string }
 }
-type ExpensePage = { rows: Expense[]; total: number; pageSize: number }
+type ExpensePage = {
+  rows: Expense[]
+  total: number
+  pageSize: number
+  summary: { amount: string; topCategory: string | null }
+  categories: string[]
+}
+
+const metricIcon = "text-[#294a9b]"
 function ExpenseForm({
   expense,
   onClose,
@@ -180,8 +196,8 @@ function ExpenseForm({
     </SidePanel>
   )
 }
-export function ExpensesPage() {
-  const account = usePortalAccount()
+export function ExpensesPage({ description }: { description: string }) {
+  const canManage = canManageBilling(usePortalAccount())
   const [search, setSearch] = useState("")
   const [category, setCategory] = useState("")
   const [from, setFrom] = useState("")
@@ -192,6 +208,15 @@ export function ExpensesPage() {
   const [pending, setPending] = useState(false)
   const [error, setError] = useState("")
   const { query } = useTableSearchQuery(search)
+  const invalidRange = Boolean(from && to && from > to)
+  const filtered = Boolean(search || category || from || to)
+  function clearFilters() {
+    setSearch("")
+    setCategory("")
+    setFrom("")
+    setTo("")
+    setPage(1)
+  }
   const result = useAsyncResource(
     (signal) =>
       apiRequest<ExpensePage>(
@@ -199,8 +224,10 @@ export function ExpensesPage() {
         { signal },
       ),
     [page, query, category, from, to],
-    { fallbackError: "Could not load expenses." },
+    { enabled: !invalidRange, fallbackError: "Could not load expenses." },
   )
+  const data =
+    !invalidRange && !result.loading && !result.error ? result.data : undefined
   async function remove() {
     if (!deleting) return
     setPending(true)
@@ -211,162 +238,292 @@ export function ExpensesPage() {
         { method: "DELETE" },
       )
       setDeleting(null)
-      result.retry()
+      if (data?.rows.length === 1 && page > 1) setPage(page - 1)
+      else result.retry()
     } catch (reason) {
       setError(errorMessage(reason, "Could not delete expense."))
     } finally {
       setPending(false)
     }
   }
-  const grid =
-    "grid grid-cols-[2fr_1fr_1fr_1fr_1fr_auto] items-center gap-3 max-[850px]:grid-cols-2"
+  const grid = `grid items-center gap-3 @max-[720px]:grid-cols-2 ${
+    canManage
+      ? "grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(6rem,1fr)_minmax(6rem,1fr)_minmax(0,1fr)_auto]"
+      : "grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(6rem,1fr)_minmax(6rem,1fr)_minmax(0,1fr)]"
+  }`
+  const columns = [
+    "Description",
+    "Category",
+    "Amount",
+    "Date",
+    "Created by",
+    ...(canManage ? ["Actions"] : []),
+  ]
+  const metrics = [
+    {
+      label: "Total Expenses",
+      value: 0,
+      formattedValue: data?.summary ? money(data.summary.amount) : undefined,
+      description: "Selected filters",
+      icon: Banknote,
+      iconClassName: metricIcon,
+    },
+    {
+      label: "Expense Records",
+      value: data?.total ?? 0,
+      description: "Matching records",
+      icon: Receipt,
+      iconClassName: metricIcon,
+    },
+    {
+      label: "Top Category",
+      value: 0,
+      formattedValue: (
+        <span className="text-base [overflow-wrap:anywhere]">
+          {data?.summary?.topCategory ?? "No matching category"}
+        </span>
+      ),
+      description: "Highest expenditure",
+      icon: Tags,
+      iconClassName: metricIcon,
+    },
+  ]
   return (
-    <section className="mt-5">
-      <div className="mb-4 flex flex-wrap items-end gap-3">
-        <Button asChild variant="outline" size="sm">
-          <Link href="/billing-finance/reports/expense-summary">
-            View expense summary
-          </Link>
-        </Button>
-        {account.role === "ADMIN" && (
-          <Button variant="brand" onClick={() => setEditing("new")}>
-            Record expense
-          </Button>
-        )}
-        <SearchField
-          label="Search expenses"
-          placeholder="Search expenses"
-          value={search}
-          onChange={(event) => {
-            setSearch(event.target.value)
-            setPage(1)
-          }}
-        />
-        <div>
-          <label htmlFor="expense-filter-category">Category</label>
-          <FormInput
-            id="expense-filter-category"
-            value={category}
-            onChange={(event) => {
-              setCategory(event.target.value)
-              setPage(1)
-            }}
-          />
-        </div>
-        <div>
-          <label htmlFor="expense-filter-from">From</label>
-          <DateInput
-            id="expense-filter-from"
-            value={from}
-            onChange={(event) => {
-              setFrom(event.target.value)
-              setPage(1)
-            }}
-          />
-        </div>
-        <div>
-          <label htmlFor="expense-filter-to">To</label>
-          <DateInput
-            id="expense-filter-to"
-            value={to}
-            onChange={(event) => {
-              setTo(event.target.value)
-              setPage(1)
-            }}
-          />
-        </div>
-      </div>
-      <ResponsiveDataTable label="Expenses" aria-busy={result.loading}>
-        <ResponsiveDataTableHeader rowClassName={`${grid} max-[850px]:hidden`}>
-          {[
-            "Description",
-            "Category",
-            "Amount",
-            "Date",
-            "Created by",
-            "Actions",
-          ].map((label) => (
-            <ResponsiveDataTableColumnHeader key={label}>
-              {label}
-            </ResponsiveDataTableColumnHeader>
-          ))}
-        </ResponsiveDataTableHeader>
-        <ResponsiveDataTableBody>
-          {result.loading ? (
-            <ResponsiveDataTableRow>
-              <ResponsiveDataTableCell>
-                <p role="status">Loading expenses…</p>
-              </ResponsiveDataTableCell>
-            </ResponsiveDataTableRow>
-          ) : result.error ? (
-            <DataTableErrorRow
-              message={result.error}
-              onRetry={result.retry}
-              colSpan={6}
-            />
-          ) : !result.data?.rows.length ? (
-            <EmptyState
-              title="No expenses found"
-              description="Recorded expenses will appear here."
-            />
-          ) : (
-            result.data.rows.map((expense) => (
-              <ResponsiveDataTableRow
-                key={expense.id}
-                variant="directory"
-                className={grid}
+    <>
+      <PageHeader
+        title="Expenses"
+        description={description}
+        mobileActions="stack"
+        actions={
+          <div className="flex flex-wrap gap-2">
+            <Button asChild variant="brandOutline" size="header">
+              <Link href="/billing-finance/reports/expense-summary">
+                View Expense Summary
+                <ArrowUpRight aria-hidden="true" />
+              </Link>
+            </Button>
+            {canManage && (
+              <Button
+                variant="brand"
+                size="header"
+                onClick={() => setEditing("new")}
               >
-                <ResponsiveDataTableCell>
-                  {expense.description}
-                </ResponsiveDataTableCell>
-                <ResponsiveDataTableCell>
-                  {expense.category}
-                </ResponsiveDataTableCell>
-                <ResponsiveDataTableCell>
-                  ₱{expense.amount}
-                </ResponsiveDataTableCell>
-                <ResponsiveDataTableCell>
-                  {expense.expenseDate.slice(0, 10)}
-                </ResponsiveDataTableCell>
-                <ResponsiveDataTableCell>
-                  {expense.createdBy.fullName || expense.createdBy.email}
-                </ResponsiveDataTableCell>
-                <ResponsiveDataTableCell>
-                  {account.role === "ADMIN" && (
-                    <div className="flex gap-1">
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => setEditing(expense)}
-                      >
-                        Edit
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => setDeleting(expense)}
-                      >
-                        Delete
-                      </Button>
-                    </div>
-                  )}
-                </ResponsiveDataTableCell>
-              </ResponsiveDataTableRow>
-            ))
-          )}
-        </ResponsiveDataTableBody>
-      </ResponsiveDataTable>
-      {result.data && !result.error && (
-        <TablePaginationFooter
-          {...pageRange(page, result.data.pageSize, result.data.total)}
-          total={result.data.total}
-          page={page}
-          totalPages={Math.ceil(result.data.total / result.data.pageSize)}
-          label="Expense pages"
-          onPageChange={setPage}
-          disabled={result.loading}
+                <Plus aria-hidden="true" />
+                Add Expense
+              </Button>
+            )}
+          </div>
+        }
+      />
+      <div className="mt-5 grid min-w-0 gap-5">
+        <KpiCards
+          label="Expense totals"
+          metrics={metrics}
+          pending={result.loading}
+          unavailable={!data?.summary}
+          showCharts={false}
+          variant="compact"
+          className="sm:grid-cols-3"
         />
-      )}
+        <section className="min-w-0 rounded-xl border border-border bg-background p-4">
+          <h2 className="mb-4 text-base font-semibold">Expense records</h2>
+          <div className="mb-4 flex flex-wrap items-center gap-2.5">
+            <SearchField
+              label="Search expenses"
+              placeholder="Search expenses..."
+              value={search}
+              onChange={(event) => {
+                setSearch(event.target.value)
+                setPage(1)
+              }}
+            />
+            <FilterSelect
+              label="Expense category"
+              value={category}
+              triggerClassName="w-40"
+              options={[
+                { value: "", label: "All Categories" },
+                ...[
+                  ...new Set([
+                    ...(result.data?.categories ?? []),
+                    ...(category ? [category] : []),
+                  ]),
+                ].map((value) => ({ value, label: value })),
+              ]}
+              onChange={(value) => {
+                setCategory(value)
+                setPage(1)
+              }}
+            />
+            <div className="grid min-w-0 grid-cols-2 gap-2.5">
+              <DateInput
+                aria-label="From date"
+                triggerLabel={from ? `From ${day(from)}` : "From date"}
+                triggerSize="toolbar"
+                value={from}
+                onDateSelect={(value) => {
+                  setFrom(value)
+                  setPage(1)
+                }}
+              />
+              <DateInput
+                aria-label="To date"
+                triggerLabel={to ? `To ${day(to)}` : "To date"}
+                triggerSize="toolbar"
+                value={to}
+                onDateSelect={(value) => {
+                  setTo(value)
+                  setPage(1)
+                }}
+              />
+            </div>
+            <Button
+              variant="outline"
+              size="panel"
+              onClick={clearFilters}
+              disabled={!filtered}
+            >
+              Clear filters
+            </Button>
+          </div>
+          <ResponsiveDataTable label="Expenses" aria-busy={result.loading}>
+            <ResponsiveDataTableHeader
+              className="@max-[720px]:sr-only"
+              rowClassName={`${grid} bg-transparent`}
+            >
+              {columns.map((label) => (
+                <ResponsiveDataTableColumnHeader
+                  key={label}
+                  className={
+                    label === "Amount" || label === "Actions"
+                      ? "text-right"
+                      : undefined
+                  }
+                >
+                  {label}
+                </ResponsiveDataTableColumnHeader>
+              ))}
+            </ResponsiveDataTableHeader>
+            <ResponsiveDataTableBody>
+              {result.loading ? (
+                <DataTableSkeletonRows
+                  label="expenses"
+                  rowClassName={`${grid} px-4 py-3`}
+                  cellClassNames={columns.map(() => "")}
+                />
+              ) : invalidRange ? (
+                <ResponsiveDataTableRow>
+                  <ResponsiveDataTableCell
+                    aria-colspan={columns.length}
+                    className="p-4"
+                  >
+                    <Alert>
+                      Choose an end date on or after the start date.
+                    </Alert>
+                  </ResponsiveDataTableCell>
+                </ResponsiveDataTableRow>
+              ) : result.error ? (
+                <DataTableErrorRow
+                  message={result.error}
+                  onRetry={result.retry}
+                  colSpan={columns.length}
+                />
+              ) : !data?.rows.length ? (
+                <ResponsiveDataTableRow>
+                  <ResponsiveDataTableCell
+                    aria-colspan={columns.length}
+                    className="p-4"
+                  >
+                    <EmptyState
+                      title={
+                        filtered
+                          ? "No expenses match these filters"
+                          : "No expenses recorded"
+                      }
+                      description={
+                        filtered
+                          ? undefined
+                          : "Recorded expenses will appear here."
+                      }
+                      action={
+                        filtered ? (
+                          <Button
+                            variant="outline"
+                            size="panel"
+                            onClick={clearFilters}
+                          >
+                            Clear filters
+                          </Button>
+                        ) : undefined
+                      }
+                    />
+                  </ResponsiveDataTableCell>
+                </ResponsiveDataTableRow>
+              ) : (
+                data.rows.map((expense) => (
+                  <ResponsiveDataTableRow
+                    key={expense.id}
+                    variant="compact"
+                    className={`${grid} min-h-11 text-xs`}
+                  >
+                    <ResponsiveDataTableCell className="min-w-0 font-medium [overflow-wrap:anywhere]">
+                      {expense.description}
+                    </ResponsiveDataTableCell>
+                    <ResponsiveDataTableCell className="min-w-0 [overflow-wrap:anywhere]">
+                      <Pill tone="neutral">
+                        {expense.category || "Uncategorized"}
+                      </Pill>
+                    </ResponsiveDataTableCell>
+                    <ResponsiveDataTableCell className="text-right font-semibold tabular-nums @max-[720px]:text-left">
+                      {money(expense.amount)}
+                    </ResponsiveDataTableCell>
+                    <ResponsiveDataTableCell>
+                      {day(expense.expenseDate.slice(0, 10))}
+                    </ResponsiveDataTableCell>
+                    <ResponsiveDataTableCell className="min-w-0 [overflow-wrap:anywhere]">
+                      <span className="hidden text-muted-foreground @max-[720px]:inline">
+                        Created by:{" "}
+                      </span>
+                      {expense.createdBy.fullName || expense.createdBy.email}
+                    </ResponsiveDataTableCell>
+                    {canManage && (
+                      <ResponsiveDataTableCell>
+                        <div className="flex flex-wrap justify-end gap-1">
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => setEditing(expense)}
+                          >
+                            Edit
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => setDeleting(expense)}
+                          >
+                            Delete
+                          </Button>
+                        </div>
+                      </ResponsiveDataTableCell>
+                    )}
+                  </ResponsiveDataTableRow>
+                ))
+              )}
+            </ResponsiveDataTableBody>
+          </ResponsiveDataTable>
+          {!invalidRange && result.data && !result.error && (
+            <TablePaginationFooter
+              {...pageRange(page, result.data.pageSize, result.data.total)}
+              total={result.data.total}
+              page={page}
+              totalPages={Math.ceil(result.data.total / result.data.pageSize)}
+              label="Expense pages"
+              onPageChange={setPage}
+              disabled={result.loading}
+            />
+          )}
+        </section>
+      </div>
       {editing && (
         <ExpenseForm
           expense={editing === "new" ? undefined : editing}
@@ -390,6 +547,6 @@ export function ExpensesPage() {
           onConfirm={() => void remove()}
         />
       )}
-    </section>
+    </>
   )
 }

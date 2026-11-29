@@ -50,6 +50,14 @@ import {
 import { PayrollActionPanel } from "../components/payroll-runs/payroll-action-panel"
 import { PayrollRunDetailsPanel } from "../components/payroll-runs/payroll-run-details-panel"
 
+const runStatusTones = {
+  DRAFT: "warning",
+  CALCULATED: calculationTone("COMPLETE"),
+  PENDING_APPROVAL: "info",
+  APPROVED: "success",
+  REJECTED: "danger",
+} as const
+
 export function PayrollRunsPage({
   approvals = false,
 }: {
@@ -185,7 +193,7 @@ export function PayrollRunsPage({
               setSearch(event.target.value)
               list.setPage(1)
             }}
-            placeholder="Search period or run IDâ€¦"
+            placeholder="Search period or run ID…"
           />
           <FilterSelect
             fitOptions
@@ -329,7 +337,7 @@ export function PayrollRunsPage({
                         {run.period.cutoffLabel}
                       </span>
                       <span className="mt-1 block text-[10px] text-[#738096]">
-                        {formatPayrollDate(run.period.startDate)} â€“{" "}
+                        {formatPayrollDate(run.period.startDate)} –{" "}
                         {formatPayrollDate(run.period.endDate)}
                       </span>
                     </ResponsiveDataTableCell>
@@ -341,7 +349,7 @@ export function PayrollRunsPage({
                         : frequencyLabel(run.period.frequency)}
                     </ResponsiveDataTableCell>
                     <ResponsiveDataTableCell>
-                      <Pill tone={run.status === "DRAFT" ? "warning" : "brand"}>
+                      <Pill tone={runStatusTones[run.status]}>
                         {runStatusLabel(run.status)}
                       </Pill>
                     </ResponsiveDataTableCell>
@@ -380,7 +388,7 @@ export function PayrollRunsPage({
                         ? calculation.calculatedItemCount +
                           calculation.reviewItemCount +
                           calculation.blockedItemCount
-                        : "â€”"}
+                        : "—"}
                     </ResponsiveDataTableCell>
                     <ResponsiveDataTableCell
                       className={

@@ -91,16 +91,36 @@ billingRouter.get("/payments", async (request, response) => {
   const page = parsePage(request.query.page)
   const search = parseQueryString(request.query.search)
   const source = parseQueryString(request.query.source)
+  const allocation = parseQueryString(request.query.allocation)
+  const status = parseQueryString(request.query.status)
   if (
     page === null ||
     search === null ||
     search.length > 200 ||
     source === null ||
-    !["", "COMMENCEMENT", "INVOICE"].includes(source)
+    !["", "COMMENCEMENT", "INVOICE"].includes(source) ||
+    allocation === null ||
+    !["", "ALLOCATED", "UNALLOCATED"].includes(allocation) ||
+    status === null ||
+    !["", "PENDING", "SUBMITTED", "VERIFIED", "RECORDED", "TEST"].includes(
+      status,
+    )
   )
     fail(400, "Invalid payment filters")
   response.set("Cache-Control", "private, no-store")
-  response.json(await listCollections(page, search, source))
+  response.json(await listCollections(page, search, source, allocation, status))
+})
+
+billingRouter.get("/payments/summary", async (_request, response) => {
+  const { totals } = await billingOverview()
+  response.set("Cache-Control", "private, no-store")
+  response.json({
+    collected: totals.collected,
+    unallocated: totals.unallocated,
+    allocated: new Prisma.Decimal(totals.collected)
+      .minus(totals.unallocated)
+      .toFixed(2),
+  })
 })
 
 billingRouter.get("/overview", async (_request, response) => {

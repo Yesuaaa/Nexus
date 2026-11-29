@@ -15,6 +15,7 @@ import { EmptyState } from "@/components/ui/empty-state"
 import { SearchField } from "@/components/ui/search-field"
 import { FilterSelect } from "@/components/ui/filter-select"
 import { Pill } from "@/components/ui/pill"
+import { day, money } from "../model/format"
 import {
   Table,
   TableBody,
@@ -58,15 +59,6 @@ type Overview = {
     status: string
   }[]
 }
-const money = (value: string) =>
-  `₱${Number(value).toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-const day = (value: string, timeZone = "UTC") =>
-  new Date(value).toLocaleDateString("en-PH", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-    timeZone,
-  })
 function Navigation({
   href,
   children,

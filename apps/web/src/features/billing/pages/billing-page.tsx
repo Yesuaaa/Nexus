@@ -217,7 +217,9 @@ export function BillingPage({
 }) {
   return (
     <main className={`${contentClass} p-[clamp(16px,2.1vw,32px)]`}>
-      <PageHeader title={title} description={description} />
+      {title !== "Expenses" && (
+        <PageHeader title={title} description={description} />
+      )}
       {invoices ? (
         <Invoices />
       ) : title === "Overview" ? (
@@ -225,7 +227,7 @@ export function BillingPage({
       ) : title === "Payments" ? (
         <PaymentsPage />
       ) : title === "Expenses" ? (
-        <ExpensesPage />
+        <ExpensesPage description={description} />
       ) : ["Revenue", "Collections", "Receivables", "Expense Summary"].includes(
           title,
         ) ? (

@@ -1263,9 +1263,9 @@ function SandboxCardPaymentForm({
             />
           </WorkflowField>
         </div>
-        {error && (
+        {(error || controls.error) && (
           <Alert variant="text" className="text-[11px]">
-            {error}
+            {error || controls.error}
           </Alert>
         )}
         <Button
