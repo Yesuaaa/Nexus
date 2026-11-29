@@ -1,5 +1,8 @@
 import { getPrisma } from "../../lib/db.js"
-import { invoiceSummary } from "./billing-summary.js"
+import {
+  invoiceSummary,
+  invoiceWorkflowPaymentSelect,
+} from "./billing-summary.js"
 
 export async function listClientInvoices(clientId: string) {
   const invoices = await getPrisma()!.invoice.findMany({
@@ -14,7 +17,7 @@ export async function listClientInvoices(clientId: string) {
       dueDate: true,
       currency: true,
       payments: { select: { amount: true } },
-      workflowPayment: { select: { amount: true } },
+      workflowPayment: { select: invoiceWorkflowPaymentSelect },
     },
   })
   return invoices.map(({ payments, workflowPayment, ...invoice }) => ({

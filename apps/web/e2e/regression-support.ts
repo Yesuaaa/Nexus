@@ -283,6 +283,12 @@ export async function mockApi(
       })
       return
     }
+    if (pathname === "/api/billing/payments/summary" && method === "GET") {
+      await route.fulfill({
+        json: { collected: "0.00", allocated: "0.00", unallocated: "0.00" },
+      })
+      return
+    }
     if (pathname === "/api/billing/expenses" && method === "GET") {
       await route.fulfill({
         json: { rows: [], total: 0, page: 1, pageSize: 10 },

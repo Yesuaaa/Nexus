@@ -1,17 +1,37 @@
 import { Prisma, type InvoiceStatus } from "../../generated/prisma/client.js"
 import { manilaCalendarDay } from "../../shared/calendar-date.js"
+import { isSandboxWorkflowPayment } from "../request-workflow/workflow-payment.js"
+
+export const invoiceWorkflowPaymentSelect = {
+  amount: true,
+  status: true,
+  currency: true,
+  reference: true,
+  verifiedById: true,
+} satisfies Prisma.WorkflowPaymentSelect
 
 type InvoiceAmounts = {
   total: Prisma.Decimal
+  currency: string
   status: InvoiceStatus
   dueDate: Date
   payments: { amount: Prisma.Decimal }[]
-  workflowPayment: { amount: Prisma.Decimal } | null
+  workflowPayment: Prisma.WorkflowPaymentGetPayload<{
+    select: typeof invoiceWorkflowPaymentSelect
+  }> | null
 }
 export function invoiceSummary(invoice: InvoiceAmounts, now = new Date()) {
+  const payment = invoice.workflowPayment
+  const commencement =
+    payment?.status === "VERIFIED" &&
+    payment.currency === invoice.currency &&
+    payment.amount.gt(0) &&
+    !isSandboxWorkflowPayment(payment)
+      ? payment.amount
+      : 0
   const collected = invoice.payments
     .reduce((sum, item) => sum.plus(item.amount), new Prisma.Decimal(0))
-    .plus(invoice.workflowPayment?.amount ?? 0)
+    .plus(commencement)
   const outstanding = invoice.total.minus(collected)
   const displayStatus =
     invoice.status !== "ISSUED"

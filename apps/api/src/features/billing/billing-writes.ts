@@ -141,7 +141,8 @@ export async function recordInvoicePayment(
       return { created: false, payment: prior, ...totals(invoice) }
     }
     requireOutstanding(invoice, value)
-    const payment = await tx.invoicePayment.create({
+    const [payment] = await tx.invoicePayment.createManyAndReturn({
+      skipDuplicates: true,
       data: {
         invoiceId: id,
         amount: value,
@@ -153,6 +154,8 @@ export async function recordInvoicePayment(
         idempotencyKey: key,
       },
     })
+    if (!payment)
+      fail(409, "Idempotency key was already used for a different payment")
     await writeServiceLog(
       tx,
       "INVOICE_PAYMENT_RECORDED",

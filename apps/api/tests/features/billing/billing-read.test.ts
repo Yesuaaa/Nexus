@@ -370,7 +370,7 @@ test(
         workflow: { create: {} },
       },
     })
-    await prisma.workflowPayment.create({
+    const sandbox = await prisma.workflowPayment.create({
       data: {
         requestId: sandboxRequest.id,
         amount: "500.00",
@@ -414,6 +414,16 @@ test(
         total: "100.00",
         status: "ISSUED",
         workflowPaymentId: workflow.id,
+      },
+    })
+    await prisma.invoice.create({
+      data: {
+        ...baseData,
+        requestId: sandboxRequest.id,
+        invoiceNumber: "OV-SANDBOX",
+        total: "50.00",
+        status: "ISSUED",
+        workflowPaymentId: sandbox.id,
       },
     })
     await prisma.invoice.create({
@@ -463,10 +473,10 @@ test(
       performance: { collections: string; expenses: string }[]
     }
     assert.deepEqual(data.totals, {
-      invoiced: "100.00",
+      invoiced: "150.00",
       collected: "45.00",
-      outstanding: "70.00",
-      overdue: "70.00",
+      outstanding: "120.00",
+      overdue: "120.00",
       current: "0.00",
       unallocated: "15.00",
       expenses: "5.25",
@@ -486,7 +496,7 @@ test(
     })
     assert.equal(((await testPayments.json()) as { total: number }).total, 1)
     assert.equal(data.unallocated.length, 1)
-    assert.deepEqual(data.aging, ["0.00", "0.00", "0.00", "70.00"])
+    assert.deepEqual(data.aging, ["0.00", "0.00", "0.00", "120.00"])
     assert.ok(data.activity.some((row) => row.type === "Expense"))
     assert.ok(data.activity.some((row) => row.type === "Invoice"))
     assert.ok(data.activity.some((row) => row.type === "Payment"))
@@ -653,6 +663,7 @@ test(
 test("invoice stays current through its due calendar day in Manila", () => {
   const invoice = {
     total: new Prisma.Decimal("100.00"),
+    currency: "PHP",
     status: "ISSUED" as const,
     dueDate: new Date("2026-11-24T00:00:00Z"),
     payments: [],

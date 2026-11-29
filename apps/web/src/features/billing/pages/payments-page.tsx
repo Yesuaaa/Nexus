@@ -1,6 +1,6 @@
 "use client"
 import { useState } from "react"
-import { Banknote, CheckCircle2, Clock3 } from "lucide-react"
+import { Banknote, CheckCircle2, Clock3, Eye } from "lucide-react"
 import { apiRequest } from "@/features/auth/api/auth-api"
 import { useAsyncResource } from "@/lib/use-async-resource"
 import { SearchField } from "@/components/ui/search-field"
@@ -9,7 +9,6 @@ import { FilterSelect } from "@/components/ui/filter-select"
 import { Button } from "@/components/ui/button"
 import { KpiCards } from "@/components/ui/kpi-cards"
 import { Alert } from "@/components/ui/alert"
-import { RowActionsMenu } from "@/components/ui/row-actions-menu"
 import { formatPayrollMoney } from "@/features/payroll/model/money"
 import { humanizeEnum } from "@/lib/format"
 import { Pill } from "@/components/ui/pill"
@@ -33,6 +32,7 @@ import {
   SidePanelHeader,
   useSidePanel,
 } from "@/components/ui/side-panel"
+import { day } from "../model/format"
 
 type Collection = {
   id: string
@@ -52,15 +52,8 @@ type PaymentSummary = {
   allocated: string
   unallocated: string
 }
-const day = (value: string | null) =>
-  value
-    ? new Date(value).toLocaleDateString("en-PH", {
-        month: "short",
-        day: "numeric",
-        year: "numeric",
-        timeZone: "UTC",
-      })
-    : "—"
+const paymentDay = ({ paidAt, source }: Collection) =>
+  paidAt ? day(paidAt, source === "COMMENCEMENT" ? "Asia/Manila" : "UTC") : "—"
 function PaymentDetails({
   payment,
   onClose,
@@ -79,7 +72,7 @@ function PaymentDetails({
         : "Invoice payment",
     ],
     ["Invoice", payment.invoiceNumber ?? "Unallocated"],
-    ["Date", day(payment.paidAt)],
+    ["Date", paymentDay(payment)],
     ["Reference", payment.reference ?? "None"],
     ["Status", payment.sandbox ? "Test payment" : humanizeEnum(payment.status)],
   ]
@@ -324,7 +317,7 @@ export function PaymentsPage() {
                     </Pill>
                   </ResponsiveDataTableCell>
                   <ResponsiveDataTableCell>
-                    {day(row.paidAt)}
+                    {paymentDay(row)}
                   </ResponsiveDataTableCell>
                   <ResponsiveDataTableCell>
                     <Pill
@@ -341,11 +334,15 @@ export function PaymentsPage() {
                     </Pill>
                   </ResponsiveDataTableCell>
                   <ResponsiveDataTableCell>
-                    <RowActionsMenu
-                      triggerLabel={`Actions for ${row.clientName}`}
-                      items={[{ action: "view", label: "View payment" }]}
-                      onAction={() => setSelected(row)}
-                    />
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="boardAction"
+                      aria-label={`View payment for ${row.clientName}`}
+                      onClick={() => setSelected(row)}
+                    >
+                      <Eye size={16} aria-hidden="true" />
+                    </Button>
                   </ResponsiveDataTableCell>
                 </ResponsiveDataTableRow>
               ))

@@ -45,11 +45,12 @@ for (const role of ["ADMIN", "SUPERADMIN"] as const) {
       ).toContainText(title)
       await expect(
         sidebar.getByRole("link", {
-          name: path.startsWith("management/")
-            ? "Management"
-            : path === "expenses" || path === "reports/expense-summary"
-              ? "Expenses"
-              : title,
+          name:
+            path === "management/invoices"
+              ? "Management"
+              : path === "expenses" || path === "reports/expense-summary"
+                ? "Expenses"
+                : title,
           exact: true,
         }),
       ).toHaveAttribute("aria-current", "page")
@@ -304,7 +305,7 @@ test("payments page shows distinct sources and payment details", async ({
             amount: "30.00",
             invoiceNumber: null,
             allocation: "UNALLOCATED",
-            paidAt: "2026-11-01T00:00:00.000Z",
+            paidAt: "2026-11-01T16:30:00.000Z",
             reference: "REF-1",
             status: "VERIFIED",
             sandbox: false,
@@ -329,8 +330,10 @@ test("payments page shows distinct sources and payment details", async ({
       .getByText("Unallocated", { exact: true }),
   ).toBeVisible()
   await expect(page.getByText("₱30.00").first()).toBeVisible()
-  await page.getByRole("button", { name: "Actions for Example Client" }).click()
-  await page.getByRole("menuitem", { name: "View payment" }).click()
+  await expect(page.getByText("Nov 2, 2026", { exact: true })).toBeVisible()
+  await page
+    .getByRole("button", { name: "View payment for Example Client" })
+    .click()
   await expect(
     page.getByRole("dialog", { name: "Payment details" }),
   ).toContainText("REF-1")

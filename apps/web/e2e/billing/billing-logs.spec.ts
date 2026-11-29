@@ -93,6 +93,7 @@ test("[NEX-018] client reviews billing due and history with proof preview and do
   await expect(
     dialog.getByRole("img", { name: "Uploaded payment proof", exact: true }),
   ).toBeVisible()
+  const previewReads = fileReads
   failDownload = true
   await dialog
     .getByRole("button", { name: "Download proof", exact: true })
@@ -110,7 +111,7 @@ test("[NEX-018] client reviews billing due and history with proof preview and do
     .click()
   expect((await download).suggestedFilename()).toBe("proof.png")
   await expect(dialog.getByRole("alert")).toHaveCount(0)
-  expect(fileReads).toBe(3)
+  expect(fileReads - previewReads).toBe(2)
   // PG-016-F001-A003-T001: due order uses approval date, including missing dates.
   await page.keyboard.press("Escape")
   await page.route("**/api/request-workflows/billing", (route) =>

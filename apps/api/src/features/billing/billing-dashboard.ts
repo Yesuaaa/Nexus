@@ -3,7 +3,10 @@ import { getPrisma } from "../../lib/db.js"
 import { manilaCalendarDay } from "../../shared/calendar-date.js"
 import { fail } from "../../shared/http-error.js"
 import { isSandboxWorkflowPayment } from "../request-workflow/workflow-payment.js"
-import { invoiceSummary } from "./billing-summary.js"
+import {
+  invoiceSummary,
+  invoiceWorkflowPaymentSelect,
+} from "./billing-summary.js"
 import { paymentDate } from "./billing-writes.js"
 
 /** Read-only report data; date-only fields and verification timestamps follow the existing report rules. */
@@ -38,7 +41,7 @@ export async function billingDashboard(kind: string, from: string, to: string) {
           client: { select: { fullName: true, email: true } },
           request: { select: { title: true } },
           payments: { select: { amount: true } },
-          workflowPayment: { select: { amount: true } },
+          workflowPayment: { select: invoiceWorkflowPaymentSelect },
         },
         orderBy: [{ issueDate: "desc" }, { id: "desc" }],
       }),
