@@ -23,6 +23,19 @@ export type BillingInvoice = {
   quotationId: string | null
   invoiceNumber: string
   description: string
+  itemization?: {
+    items: {
+      description: string
+      quantity: number
+      unitPrice: string
+      lineTotal: string
+    }[]
+    subtotal: string
+    discount: string
+    taxRate: string
+    tax: string
+    total: string
+  } | null
   version: number
   status: "DRAFT" | "ISSUED" | "CANCELLED"
   issueDate: string
@@ -30,6 +43,7 @@ export type BillingInvoice = {
   client: { fullName: string | null; email: string }
   request: {
     title: string
+    service?: { name: string }
     referenceNumber: string | null
     project: { id: string; name: string } | null
   }
@@ -54,12 +68,14 @@ export function InvoicePanel({
   onClose,
   onChanged,
   onEdit,
+  onReplace,
 }: {
   invoice: BillingInvoice
   canManage: boolean
   onClose: () => void
   onChanged: () => void
   onEdit: (invoice: BillingInvoice) => void
+  onReplace: (invoice: BillingInvoice) => void
 }) {
   const panel = useSidePanel(onClose)
   const [confirmation, setConfirmation] = useState<
@@ -154,6 +170,39 @@ export function InvoicePanel({
           description="Invoice details and payment history"
         />
         <SidePanelBody>
+          {canManage &&
+            invoice.status === "CANCELLED" &&
+            invoice.payments.length === 0 &&
+            !invoice.workflowPayment && (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => {
+                  onReplace(invoice)
+                  panel.close()
+                }}
+              >
+                Create replacement invoice
+              </Button>
+            )}
+          {invoice.itemization && (
+            <section aria-label="Invoice items">
+              <h3>Invoice items</h3>
+              {invoice.itemization.items.map((item, index) => (
+                <p key={index}>
+                  {item.description} · {item.quantity} × ₱{item.unitPrice} = ₱
+                  {item.lineTotal}
+                </p>
+              ))}
+              <p>
+                Subtotal: ₱{invoice.itemization.subtotal} · Discount: ₱
+                {invoice.itemization.discount}
+              </p>
+              <p>
+                Tax ({invoice.itemization.taxRate}%): ₱{invoice.itemization.tax}
+              </p>
+            </section>
+          )}
           <dl className="grid grid-cols-2 gap-3 text-sm">
             {rows.map(([label, value]) => (
               <div key={label}>

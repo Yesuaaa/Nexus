@@ -325,6 +325,11 @@ export async function mockApi(
       })
       return
     }
+    if (pathname === "/api/billing/invoice-clients" && method === "GET") {
+      await route.fulfill({ json: [] })
+      return
+    }
+
     if (pathname === "/api/billing/overview" && method === "GET") {
       await route.fulfill({
         json: {

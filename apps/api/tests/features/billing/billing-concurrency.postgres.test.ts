@@ -192,7 +192,7 @@ test(
         body: JSON.stringify({
           requestId,
           description: "Draft",
-          total: "100.00",
+          items: [{ description: "Draft", quantity: 1, unitPrice: "100.00" }],
           issueDate: "2026-11-01",
           dueDate: "2026-12-01",
         }),
@@ -225,7 +225,7 @@ test(
           requestId,
           version,
           description: "Draft",
-          total: "100.00",
+          items: [{ description: "Draft", quantity: 1, unitPrice: "100.00" }],
           issueDate: "2026-11-01",
           dueDate: "2026-12-01",
         }),

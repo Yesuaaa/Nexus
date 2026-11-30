@@ -46,11 +46,9 @@ for (const role of ["ADMIN", "SUPERADMIN"] as const) {
       await expect(
         sidebar.getByRole("link", {
           name:
-            path === "management/invoices"
-              ? "Management"
-              : path === "expenses" || path === "reports/expense-summary"
-                ? "Expenses"
-                : title,
+            path === "expenses" || path === "reports/expense-summary"
+              ? "Expenses"
+              : title,
           exact: true,
         }),
       ).toHaveAttribute("aria-current", "page")
@@ -141,7 +139,7 @@ test("Billing disclosures use route-aware expansion and active states", async ({
   })
   for (const [path, group, child] of [
     ["overview", "Billing & Finance", "Overview"],
-    ["management/invoices", "Billing & Finance", "Management"],
+    ["management/invoices", "Billing & Finance", "Invoices"],
     ["expenses", "Reports", "Expenses"],
     ["reports/revenue", "Reports", "Revenue"],
     ["reports/collections", "Reports", "Collections"],
@@ -262,11 +260,13 @@ test("Admin creates an invoice draft for a service request", async ({
     if (route.request().method() === "POST") {
       const body = route.request().postDataJSON() as {
         requestId: string
-        total: string
+        items: { description: string; quantity: number; unitPrice: string }[]
         description: string
       }
       expect(body.requestId).toBe("request-1")
-      expect(body.total).toBe("120.50")
+      expect(body.items).toEqual([
+        { description: "Design", quantity: 1, unitPrice: "120.50" },
+      ])
       expect(body.description).toBe("Design work")
       saved = true
       return route.fulfill({
@@ -282,10 +282,11 @@ test("Admin creates an invoice draft for a service request", async ({
   await page.getByRole("button", { name: "Create invoice" }).click()
   await page.getByRole("combobox", { name: "Service request" }).click()
   await page.getByRole("option", { name: "Example Client · REQ-1" }).click()
-  await page.getByLabel("Description").fill("Design work")
-  await page.getByLabel("Total (PHP)").fill("120.50")
+  await page.getByLabel("Description", { exact: true }).fill("Design work")
+  await page.getByLabel("Item 1 description").fill("Design")
+  await page.getByLabel("Unit price (PHP)").fill("120.50")
   await page.getByLabel("Issue date").fill("2026-11-24")
-  await page.getByLabel("Due date").fill("2026-12-24")
+  await page.locator("#draft-due").fill("2026-12-24")
   await page.getByRole("button", { name: "Save draft" }).click()
   await expect.poll(() => saved).toBe(true)
 })

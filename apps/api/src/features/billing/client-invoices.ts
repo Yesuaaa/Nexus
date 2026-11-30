@@ -12,6 +12,8 @@ export async function listClientInvoices(clientId: string) {
       id: true,
       invoiceNumber: true,
       description: true,
+      itemization: true,
+      issuedSnapshot: true,
       total: true,
       status: true,
       dueDate: true,
@@ -20,8 +22,17 @@ export async function listClientInvoices(clientId: string) {
       workflowPayment: { select: invoiceWorkflowPaymentSelect },
     },
   })
-  return invoices.map(({ payments, workflowPayment, ...invoice }) => ({
-    ...invoice,
-    ...invoiceSummary({ ...invoice, payments, workflowPayment }),
-  }))
+  return invoices.map(
+    ({ payments, workflowPayment, issuedSnapshot, ...invoice }) => ({
+      ...invoice,
+      itemization:
+        issuedSnapshot &&
+        typeof issuedSnapshot === "object" &&
+        !Array.isArray(issuedSnapshot) &&
+        "itemization" in issuedSnapshot
+          ? issuedSnapshot.itemization
+          : invoice.itemization,
+      ...invoiceSummary({ ...invoice, payments, workflowPayment }),
+    }),
+  )
 }

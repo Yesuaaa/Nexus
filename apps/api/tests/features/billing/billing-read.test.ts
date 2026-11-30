@@ -6,6 +6,81 @@ import { issueSession } from "../../../src/features/auth/auth.service.js"
 import { startPgliteApp } from "../../support/pglite-app.js"
 
 test(
+  "invoice filters use all matching records and preserve summary totals",
+  { timeout: 120_000 },
+  async (t) => {
+    const { prisma, base } = await startPgliteApp(t)
+    const admin = await prisma.user.create({
+      data: {
+        email: "invoice-filter-admin@example.test",
+        passwordHash: "test-only",
+        role: Role.ADMIN,
+      },
+    })
+    const client = await prisma.user.create({
+      data: {
+        email: "invoice-filter-client@example.test",
+        passwordHash: "test-only",
+        role: Role.USER,
+      },
+    })
+    const service = await prisma.service.create({
+      data: { name: "Invoice filter service", description: "Test" },
+    })
+    const request = await prisma.serviceRequest.create({
+      data: { clientId: client.id, serviceId: service.id, title: "Request" },
+    })
+    await prisma.invoice.create({
+      data: {
+        invoiceNumber: "FILTER-1",
+        clientId: client.id,
+        requestId: request.id,
+        description: "Test",
+        total: "100.00",
+        issueDate: new Date("2020-01-01"),
+        dueDate: new Date("2020-02-01"),
+        createdById: admin.id,
+        status: "ISSUED",
+      },
+    })
+    await prisma.invoice.create({
+      data: {
+        invoiceNumber: "FILTER-2",
+        clientId: client.id,
+        requestId: request.id,
+        description: "Draft",
+        total: "30.00",
+        issueDate: new Date("2020-01-01"),
+        dueDate: new Date("2020-02-01"),
+        createdById: admin.id,
+        status: "DRAFT",
+      },
+    })
+    const { token } = await issueSession(admin)
+    const headers = { Authorization: `Bearer ${token}` }
+    const rows = await fetch(
+      `${base}/billing/invoices?status=OVERDUE&clientId=${client.id}&due=PAST`,
+      { headers },
+    )
+    assert.equal(rows.status, 200)
+    const result = (await rows.json()) as {
+      total: number
+      rows: { invoiceNumber: string }[]
+    }
+    assert.equal(result.total, 1)
+    assert.equal(result.rows[0]?.invoiceNumber, "FILTER-1")
+    const overview = await fetch(`${base}/billing/overview`, { headers })
+    const data = (await overview.json()) as {
+      totals: { invoiced: string; outstanding: string; overdue: string }
+    }
+    assert.deepEqual(
+      [data.totals.invoiced, data.totals.outstanding, data.totals.overdue],
+      ["100.00", "100.00", "100.00"],
+    )
+  },
+)
+
+test(
   "billing invoice list is restricted to Admin and Superadmin",
   { timeout: 120_000 },
   async (t) => {

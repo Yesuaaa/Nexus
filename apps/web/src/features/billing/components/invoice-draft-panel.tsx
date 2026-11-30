@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button"
 import { Alert } from "@/components/ui/alert"
 import { MoneyInput } from "@/components/ui/money-input"
 import { DateInput } from "@/components/ui/date-input"
-import { FormTextarea } from "@/components/ui/form-input"
+import { FormInput, FormTextarea } from "@/components/ui/form-input"
 import { FilterSelect } from "@/components/ui/filter-select"
 import { SearchField } from "@/components/ui/search-field"
 import { apiRequest } from "@/features/auth/api/auth-api"
@@ -30,10 +30,12 @@ type BillingRequest = {
 type RequestPage = { rows: BillingRequest[]; total: number; pageSize: number }
 export function InvoiceDraftPanel({
   invoice,
+  replacement = false,
   onClose,
   onSaved,
 }: {
   invoice?: BillingInvoice
+  replacement?: boolean
   onClose: () => void
   onSaved: () => void
 }) {
@@ -55,6 +57,67 @@ export function InvoiceDraftPanel({
   const [projectId, setProjectId] = useState(invoice?.projectId ?? "")
   const [description, setDescription] = useState(invoice?.description ?? "")
   const [total, setTotal] = useState(invoice?.total ?? "")
+  const [items, setItems] = useState(
+    () =>
+      invoice?.itemization?.items.map(
+        ({ description, quantity, unitPrice }) => ({
+          description,
+          quantity: String(quantity),
+          unitPrice,
+        }),
+      ) ??
+      (invoice && !replacement
+        ? []
+        : [
+            {
+              description: invoice?.description ?? "",
+              quantity: "1",
+              unitPrice: invoice?.total ?? "",
+            },
+          ]),
+  )
+  const [discount, setDiscount] = useState(
+    invoice?.itemization?.discount ?? "0",
+  )
+  const [taxRate, setTaxRate] = useState(invoice?.itemization?.taxRate ?? "0")
+  const cents = (value: string) => {
+    if (!/^\d+(?:\.\d{1,2})?$/.test(value)) return null
+    const [whole, fraction = ""] = value.split(".")
+    return BigInt(whole!) * 100n + BigInt(fraction.padEnd(2, "0"))
+  }
+  const quantitiesValid = items.every(
+    (item) =>
+      /^\d+$/.test(item.quantity) &&
+      Number(item.quantity) >= 1 &&
+      Number(item.quantity) <= 10000 &&
+      cents(item.unitPrice) !== null,
+  )
+  const subtotal = quantitiesValid
+    ? items.reduce(
+        (sum, item) => sum + cents(item.unitPrice)! * BigInt(item.quantity),
+        0n,
+      )
+    : null
+  const discountCents = cents(discount)
+  const rateBasisPoints = cents(taxRate)
+  const preview =
+    subtotal !== null &&
+    discountCents !== null &&
+    discountCents <= subtotal &&
+    rateBasisPoints !== null &&
+    rateBasisPoints <= 10000n
+      ? (() => {
+          const taxable = subtotal - discountCents
+          const tax = (taxable * rateBasisPoints + 5000n) / 10000n
+          const format = (value: bigint) =>
+            `${value / 100n}.${String(value % 100n).padStart(2, "0")}`
+          return {
+            subtotal: format(subtotal),
+            tax: format(tax),
+            total: format(taxable + tax),
+          }
+        })()
+      : null
   const [issueDate, setIssueDate] = useState(
     invoice?.issueDate.slice(0, 10) ?? "",
   )
@@ -100,11 +163,11 @@ export function InvoiceDraftPanel({
     setPending(true)
     try {
       await apiRequest(
-        invoice
+        invoice && !replacement
           ? `/api/billing/invoices/${encodeURIComponent(invoice.id)}`
           : "/api/billing/invoices",
         {
-          method: invoice ? "PATCH" : "POST",
+          method: invoice && !replacement ? "PATCH" : "POST",
           body: JSON.stringify({
             requestId,
             projectId: projectId || null,
@@ -113,10 +176,23 @@ export function InvoiceDraftPanel({
                 ? invoice.quotationId
                 : null,
             description,
-            total,
+            ...(!items.length ? { total } : {}),
+            ...(items.length
+              ? {
+                  items: items.map((item) => ({
+                    ...item,
+                    quantity: Number(item.quantity),
+                  })),
+                  discount,
+                  taxRate,
+                }
+              : {}),
             issueDate,
             dueDate: dueDate || suggestedDue,
-            ...(invoice ? { version: invoice.version } : {}),
+            ...(invoice && !replacement ? { version: invoice.version } : {}),
+            ...(invoice && replacement
+              ? { replacesInvoiceId: invoice.id }
+              : {}),
           }),
         },
       )
@@ -136,7 +212,13 @@ export function InvoiceDraftPanel({
       busy={pending}
     >
       <SidePanelHeader
-        title={invoice ? "Edit draft" : "Create invoice"}
+        title={
+          replacement
+            ? "Create replacement invoice"
+            : invoice
+              ? "Edit draft"
+              : "Create invoice"
+        }
         description="Save invoice details as a draft."
       />
       <form onSubmit={submit} className="flex min-h-0 flex-1 flex-col">
@@ -238,13 +320,125 @@ export function InvoiceDraftPanel({
             value={description}
             onChange={(event) => setDescription(event.target.value)}
           />
-          <label htmlFor="draft-total">Total (PHP)</label>
-          <MoneyInput
-            id="draft-total"
-            value={total}
-            onValueChange={setTotal}
-            requirePositive
-          />
+          {items.length > 0 ? (
+            <section aria-label="Invoice items">
+              <h3>Invoice items</h3>
+              {items.map((item, index) => (
+                <div key={index}>
+                  <label htmlFor={`item-description-${index}`}>
+                    Item {index + 1} description
+                  </label>
+                  <FormInput
+                    id={`item-description-${index}`}
+                    required
+                    value={item.description}
+                    onChange={(event) =>
+                      setItems(
+                        items.map((row, i) =>
+                          i === index
+                            ? { ...row, description: event.target.value }
+                            : row,
+                        ),
+                      )
+                    }
+                  />
+                  <label htmlFor={`item-quantity-${index}`}>Quantity</label>
+                  <FormInput
+                    id={`item-quantity-${index}`}
+                    type="number"
+                    min="1"
+                    max="10000"
+                    step="1"
+                    required
+                    value={item.quantity}
+                    onChange={(event) =>
+                      setItems(
+                        items.map((row, i) =>
+                          i === index
+                            ? { ...row, quantity: event.target.value }
+                            : row,
+                        ),
+                      )
+                    }
+                  />
+                  <label htmlFor={`item-price-${index}`}>
+                    Unit price (PHP)
+                  </label>
+                  <MoneyInput
+                    id={`item-price-${index}`}
+                    value={item.unitPrice}
+                    requirePositive
+                    onValueChange={(value) =>
+                      setItems(
+                        items.map((row, i) =>
+                          i === index ? { ...row, unitPrice: value } : row,
+                        ),
+                      )
+                    }
+                  />
+                  {items.length > 1 && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() =>
+                        setItems(items.filter((_, i) => i !== index))
+                      }
+                    >
+                      Remove item {index + 1}
+                    </Button>
+                  )}
+                </div>
+              ))}
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={items.length >= 30}
+                onClick={() =>
+                  setItems([
+                    ...items,
+                    { description: "", quantity: "1", unitPrice: "" },
+                  ])
+                }
+              >
+                Add item
+              </Button>
+              <label htmlFor="draft-discount">Discount (PHP)</label>
+              <MoneyInput
+                id="draft-discount"
+                value={discount}
+                onValueChange={setDiscount}
+              />
+              <label htmlFor="draft-tax">Tax rate (%)</label>
+              <FormInput
+                id="draft-tax"
+                type="number"
+                min="0"
+                max="100"
+                step="0.01"
+                value={taxRate}
+                onChange={(event) => setTaxRate(event.target.value)}
+              />
+              {preview && (
+                <p>
+                  Subtotal ₱{preview.subtotal} · Tax ₱{preview.tax} · Total ₱
+                  {preview.total}
+                </p>
+              )}
+              <p>The server verifies the final total after discount and tax.</p>
+            </section>
+          ) : (
+            <>
+              <label htmlFor="draft-total">Total (PHP)</label>
+              <MoneyInput
+                id="draft-total"
+                value={total}
+                onValueChange={setTotal}
+                requirePositive
+              />
+            </>
+          )}
           <label htmlFor="draft-issue">Issue date</label>
           <DateInput
             id="draft-issue"

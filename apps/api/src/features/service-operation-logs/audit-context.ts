@@ -47,7 +47,7 @@ const changeFields: Record<ServiceLogEvent, ReadonlySet<string>> = {
   INVOICE_PAYMENT_ALLOCATED: new Set(["Amount"]),
   INVOICE_CANCELLED: new Set(["Status"]),
   INVOICE_ISSUED: new Set(["Status"]),
-  INVOICE_CREATED: new Set(["Status", "Total"]),
+  INVOICE_CREATED: new Set(["Status", "Total", "Replaces invoice"]),
   INVOICE_EDITED: new Set([
     "Total",
     "Issue date",

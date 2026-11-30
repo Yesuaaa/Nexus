@@ -6,6 +6,121 @@ import { issueSession } from "../../../src/features/auth/auth.service.js"
 import { startPgliteApp } from "../../support/pglite-app.js"
 
 test(
+  "itemized invoice totals are calculated server-side and preserved on issue",
+  { timeout: 120_000 },
+  async (t) => {
+    const { prisma, base } = await startPgliteApp(t)
+    const admin = await prisma.user.create({
+      data: {
+        email: "item-admin@example.test",
+        passwordHash: "test-only",
+        role: Role.ADMIN,
+      },
+    })
+    const client = await prisma.user.create({
+      data: {
+        email: "item-client@example.test",
+        passwordHash: "test-only",
+        role: Role.USER,
+      },
+    })
+    const service = await prisma.service.create({
+      data: { name: "Itemized service", description: "Test" },
+    })
+    const request = await prisma.serviceRequest.create({
+      data: { clientId: client.id, serviceId: service.id, title: "Request" },
+    })
+    const { token } = await issueSession(admin)
+    const headers = {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+    }
+    const created = await fetch(`${base}/billing/invoices`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        requestId: request.id,
+        description: "Services",
+        issueDate: "2026-01-01",
+        dueDate: "2026-02-01",
+        total: "0.01",
+        items: [{ description: "Design", quantity: 2, unitPrice: "100.00" }],
+        discount: "10.00",
+        taxRate: "12",
+      }),
+    })
+    assert.equal(created.status, 201)
+    const body = (await created.json()) as {
+      invoice: { id: string; total: string; version: number }
+    }
+    assert.equal(body.invoice.total, "212.8")
+    const issued = await fetch(
+      `${base}/billing/invoices/${body.invoice.id}/issue`,
+      {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ version: body.invoice.version }),
+      },
+    )
+    assert.equal(issued.status, 200)
+    const invoice = await prisma.invoice.findUniqueOrThrow({
+      where: { id: body.invoice.id },
+    })
+    assert.equal(invoice.total.toFixed(2), "212.80")
+    assert.equal(
+      (invoice.issuedSnapshot as { itemization: { total: string } }).itemization
+        .total,
+      "212.80",
+    )
+    const replace = (itemized: boolean) =>
+      fetch(`${base}/billing/invoices`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          requestId: request.id,
+          replacesInvoiceId: invoice.id,
+          description: "Corrected services",
+          issueDate: "2026-01-01",
+          dueDate: "2026-02-01",
+          total: "1.00",
+          ...(itemized
+            ? {
+                items: [
+                  { description: "Design", quantity: 1, unitPrice: "110.00" },
+                ],
+              }
+            : {}),
+        }),
+      })
+    assert.equal((await replace(false)).status, 400)
+    assert.equal((await replace(true)).status, 409)
+    assert.equal(
+      (
+        await fetch(`${base}/billing/invoices/${invoice.id}/cancel`, {
+          method: "POST",
+          headers,
+          body: "{}",
+        })
+      ).status,
+      200,
+    )
+    const replacement = await replace(true)
+    assert.equal(replacement.status, 201)
+    const corrected = (await replacement.json()) as {
+      invoice: { id: string; invoiceNumber: string; status: string }
+    }
+    assert.equal(corrected.invoice.status, "DRAFT")
+    assert.notEqual(corrected.invoice.invoiceNumber, invoice.invoiceNumber)
+    assert.equal(
+      await prisma.serviceOperationLog.count({
+        where: { event: "INVOICE_CREATED", subjectId: corrected.invoice.id },
+      }),
+      1,
+    )
+  },
+)
+
+test(
   "manual collections are decimal-safe, idempotent, audited and admin-only",
   { timeout: 120_000 },
   async (t) => {
@@ -376,7 +491,7 @@ test(
     const payload = {
       requestId: request.id,
       description: "Design",
-      total: "100.00",
+      items: [{ description: "Design", quantity: 1, unitPrice: "100.00" }],
       issueDate: "2026-11-01",
       dueDate: "2026-12-01",
     }
@@ -396,7 +511,7 @@ test(
       (
         await send(`/${invoice.id}`, "PATCH", {
           ...payload,
-          total: "120.50",
+          items: [{ description: "Design", quantity: 1, unitPrice: "120.50" }],
           version: 9,
         })
       ).status,
@@ -406,7 +521,7 @@ test(
       (
         await send(`/${invoice.id}`, "PATCH", {
           ...payload,
-          total: "120.50",
+          items: [{ description: "Design", quantity: 1, unitPrice: "120.50" }],
           version: invoice.version,
         })
       ).status,
@@ -435,7 +550,7 @@ test(
         await send(`/${invoice.id}`, "PATCH", {
           ...payload,
           requestId: otherRequest.id,
-          total: "120.50",
+          items: [{ description: "Design", quantity: 1, unitPrice: "120.50" }],
           version: stored.version,
         })
       ).status,
@@ -665,7 +780,7 @@ test(
     const invoice = await send("invoices", "POST", {
       requestId: request.id,
       description: "Work",
-      total: "100.00",
+      items: [{ description: "Work", quantity: 1, unitPrice: "100.00" }],
       issueDate: "2026-11-01",
       dueDate: "2026-11-15",
     })

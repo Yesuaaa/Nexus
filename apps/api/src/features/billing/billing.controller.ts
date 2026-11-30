@@ -8,7 +8,12 @@ import {
 import { fail } from "../../shared/http-error.js"
 import { paginate, parsePage } from "../../shared/query/pagination.js"
 import { parseQueryString } from "../../shared/query-helpers.js"
-import { invoiceSummary } from "./billing-summary.js"
+import {
+  invoiceSummary,
+  invoiceWorkflowPaymentSelect,
+} from "./billing-summary.js"
+import { getPrisma } from "../../lib/db.js"
+import { manilaCalendarDay } from "../../shared/calendar-date.js"
 import { listCollections } from "./billing-collections.js"
 import { billingOverview } from "./billing-overview.js"
 import { billingReport } from "./billing-reports.js"
@@ -240,20 +245,68 @@ billingRouter.delete("/expenses/:id", async (request, response) => {
   response.json({ ok: true })
 })
 
+billingRouter.get("/invoice-clients", async (_request, response) => {
+  const rows = await getPrisma()!.invoice.findMany({
+    distinct: ["clientId"],
+    select: {
+      clientId: true,
+      client: { select: { fullName: true, email: true } },
+    },
+    orderBy: { clientId: "asc" },
+  })
+  response.set("Cache-Control", "private, no-store")
+  response.json(
+    rows
+      .map(({ clientId, client }) => ({
+        id: clientId,
+        label: client.fullName || client.email,
+      }))
+      .sort((a, b) => a.label.localeCompare(b.label)),
+  )
+})
+
 billingRouter.get("/invoices", async (request, response) => {
   const page = parsePage(request.query.page)
   const search = parseQueryString(request.query.search)
   const status = parseQueryString(request.query.status)
+  const clientId = parseQueryString(request.query.clientId)
+  const due = parseQueryString(request.query.due)
   if (
     page === null ||
     search === null ||
     search.length > 200 ||
     status === null ||
-    !["", "DRAFT", "ISSUED", "CANCELLED"].includes(status)
+    ![
+      "",
+      "DRAFT",
+      "ISSUED",
+      "CANCELLED",
+      "PAID",
+      "PARTIALLY_PAID",
+      "OVERDUE",
+    ].includes(status) ||
+    clientId === null ||
+    clientId.length > 200 ||
+    due === null ||
+    !["", "PAST", "NEXT_30"].includes(due)
   )
     fail(400, "Invalid invoice search")
+  const today = manilaCalendarDay()
+  const end = new Date(today.getTime() + 30 * 86400000)
+  const derived = ["PAID", "PARTIALLY_PAID", "OVERDUE"].includes(status)
   const where: Prisma.InvoiceWhereInput = {
-    ...(status ? { status: status as "DRAFT" | "ISSUED" | "CANCELLED" } : {}),
+    ...(status
+      ? {
+          status: (derived ? "ISSUED" : status) as
+            "DRAFT" | "ISSUED" | "CANCELLED",
+        }
+      : {}),
+    ...(clientId ? { clientId } : {}),
+    ...(due === "PAST"
+      ? { dueDate: { lt: today } }
+      : due === "NEXT_30"
+        ? { dueDate: { gte: today, lte: end } }
+        : {}),
     ...(search
       ? {
           OR: [
@@ -262,6 +315,25 @@ billingRouter.get("/invoices", async (request, response) => {
           ],
         }
       : {}),
+  }
+  if (derived) {
+    const matches = await getPrisma()!.invoice.findMany({
+      where,
+      select: {
+        id: true,
+        total: true,
+        currency: true,
+        status: true,
+        dueDate: true,
+        payments: { select: { amount: true } },
+        workflowPayment: { select: invoiceWorkflowPaymentSelect },
+      },
+    })
+    where.id = {
+      in: matches
+        .filter((invoice) => invoiceSummary(invoice).displayStatus === status)
+        .map((invoice) => invoice.id),
+    }
   }
   const result = await paginate(page, {
     rows: (db, window) =>
@@ -278,6 +350,7 @@ billingRouter.get("/invoices", async (request, response) => {
               id: true,
               title: true,
               referenceNumber: true,
+              service: { select: { name: true } },
               project: { select: { id: true, name: true } },
             },
           },
@@ -310,6 +383,10 @@ billingRouter.get("/invoices", async (request, response) => {
           : (snapshotValue("clientName") ?? invoice.client.fullName)
       return {
         ...invoice,
+        itemization:
+          snapshot && Object.hasOwn(snapshot, "itemization")
+            ? snapshot.itemization
+            : invoice.itemization,
         client: {
           ...invoice.client,
           fullName: clientName,
@@ -318,6 +395,9 @@ billingRouter.get("/invoices", async (request, response) => {
         request: {
           ...invoice.request,
           title: snapshotValue("requestTitle") ?? invoice.request.title,
+          service: {
+            name: snapshotValue("serviceName") ?? invoice.request.service.name,
+          },
           project: invoice.request.project
             ? {
                 ...invoice.request.project,

@@ -51,6 +51,13 @@ async function deploy() {
   try {
     validateUrl(runtimeUrl)
     const direct = validateUrl(directUrl)
+    if (
+      !["localhost", "127.0.0.1", "[::1]", "db"].includes(
+        direct.hostname.toLowerCase(),
+      )
+    ) {
+      throw new Error("Remote migration targets are prohibited")
+    }
     if (direct.searchParams.getAll("pgbouncer").includes("true")) {
       throw new Error("Expected a direct or session-pooled migration URL")
     }
@@ -69,7 +76,7 @@ async function deploy() {
     }
   } catch {
     console.error(
-      "Migration preflight failed. Verify that DATABASE_URL and DIRECT_URL reach the same writable PostgreSQL database and public schema, with a direct or session-pooled migration connection.",
+      "Migration preflight failed. Migrations are restricted to local databases; verify that DATABASE_URL and DIRECT_URL reach the same local writable PostgreSQL database and public schema.",
     )
     return 1
   }

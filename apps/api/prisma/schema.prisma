@@ -1253,6 +1253,7 @@ model Invoice {
   workflowPayment   WorkflowPayment?   @relation(fields: [workflowPaymentId], references: [id], onDelete: Restrict)
   status            InvoiceStatus      @default(DRAFT)
   description       String
+  itemization       Json?
   total             Decimal            @db.Decimal(12, 2)
   currency          String             @default("PHP") @db.VarChar(3)
   issueDate         DateTime

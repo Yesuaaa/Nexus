@@ -553,11 +553,9 @@ export function Sidebar({
             link("overview", "Overview"),
             {
               ...link("management", "Management"),
-              match: (path: string) =>
-                path === `${root}/management` ||
-                (path.startsWith(`${root}/management/`) &&
-                  !path.startsWith(`${root}/management/payments`)),
+              match: (path: string) => path === `${root}/management`,
             },
+            link("management/invoices", "Invoices"),
             link("management/payments", "Payments"),
           ],
         },

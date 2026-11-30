@@ -6,6 +6,7 @@ import { isRecordId, isUuidV4 } from "../../shared/validation.js"
 import { writeServiceLog } from "../service-operation-logs/log-writer.js"
 import { isSandboxWorkflowPayment } from "../request-workflow/workflow-payment.js"
 import { invoiceSummary } from "./billing-summary.js"
+import { calculateInvoiceItems } from "./invoice-itemization.js"
 
 type LockedInvoice = NonNullable<Awaited<ReturnType<typeof readInvoice>>>
 async function readInvoice(tx: Prisma.TransactionClient, id: string) {
@@ -354,6 +355,7 @@ export async function issueInvoice(
             ? (request.project?.name ?? null)
             : null,
           description: invoice.description,
+          itemization: invoice.itemization,
           total: invoice.total.toFixed(2),
           currency: invoice.currency,
           issueDate: invoice.issueDate.toISOString(),
@@ -381,6 +383,7 @@ export async function issueInvoice(
 type DraftInput = {
   requestId: string
   description: string
+  itemization?: Prisma.InputJsonValue
   total: Prisma.Decimal
   issueDate: Date
   dueDate: Date
@@ -409,10 +412,13 @@ function parseDraft(input: Record<string, unknown>): DraftInput {
     (quotationId !== null && !isRecordId(quotationId))
   )
     fail(400, "Invalid invoice association")
+  const itemization =
+    input.items === undefined ? undefined : calculateInvoiceItems(input)
   return {
     requestId: input.requestId,
     description: input.description.trim(),
-    total: amount(input.total),
+    ...(itemization ? { itemization } : {}),
+    total: amount(itemization?.total ?? input.total),
     issueDate,
     dueDate,
     projectId,
@@ -448,10 +454,32 @@ export async function createInvoice(
   actorId: string,
   input: Record<string, unknown>,
 ) {
+  if (input.items === undefined) fail(400, "New invoices require invoice items")
+  const replacesInvoiceId = input.replacesInvoiceId
+  if (replacesInvoiceId !== undefined && !isRecordId(replacesInvoiceId))
+    fail(400, "Invalid replacement invoice reference")
   const draft = parseDraft(input)
   return getPrisma()!.$transaction(async (tx) => {
     await lockServiceRequest(tx, draft.requestId)
     const clientId = await validateDraftAssociations(tx, draft)
+    let replacedNumber: string | undefined
+    if (typeof replacesInvoiceId === "string") {
+      await lockRows(tx, "Invoice", replacesInvoiceId)
+      const original = await readInvoice(tx, replacesInvoiceId)
+      if (
+        !original ||
+        original.status !== "CANCELLED" ||
+        original.requestId !== draft.requestId ||
+        original.clientId !== clientId ||
+        original.workflowPaymentId ||
+        original.payments.length
+      )
+        fail(
+          409,
+          "Replacement requires a cancelled unpaid invoice for this request",
+        )
+      replacedNumber = original.invoiceNumber
+    }
     await lockRows(tx, "BillingConfiguration", "global", "share")
     const configuration = await tx.billingConfiguration.findUniqueOrThrow({
       where: { id: "global" },
@@ -492,6 +520,15 @@ export async function createInvoice(
         targetLabel: invoice.invoiceNumber,
         changes: [
           { field: "Status", before: null, after: "DRAFT" },
+          ...(replacedNumber
+            ? [
+                {
+                  field: "Replaces invoice",
+                  before: null,
+                  after: replacedNumber,
+                },
+              ]
+            : []),
           {
             field: "Total",
             before: null,
@@ -516,6 +553,8 @@ export async function editInvoice(
     async (tx, invoice) => {
       if (invoice.status !== "DRAFT" || invoice.version !== input.version)
         fail(409, "Invoice changed; refresh and retry")
+      if (invoice.itemization && !draft.itemization)
+        fail(400, "Itemized invoices require invoice items")
       if (invoice.workflowPaymentId || invoice.payments.length)
         fail(409, "A draft with collections cannot be edited")
       const clientId = await validateDraftAssociations(tx, draft)

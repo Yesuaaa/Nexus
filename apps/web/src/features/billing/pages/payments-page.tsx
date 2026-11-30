@@ -1,11 +1,13 @@
 "use client"
 import { useState } from "react"
+import { managementTableRowClass } from "../model/management-table-styles"
 import { Banknote, CheckCircle2, Clock3, Eye } from "lucide-react"
 import { apiRequest } from "@/features/auth/api/auth-api"
 import { useAsyncResource } from "@/lib/use-async-resource"
 import { SearchField } from "@/components/ui/search-field"
 import { useTableSearchQuery } from "@/components/ui/use-table-search-query"
-import { FilterSelect } from "@/components/ui/filter-select"
+import { FilterSelect, filterBarClass } from "@/components/ui/filter-select"
+import { HoverTooltip } from "@/components/ui/hover-tooltip"
 import { Button } from "@/components/ui/button"
 import { KpiCards } from "@/components/ui/kpi-cards"
 import { Alert } from "@/components/ui/alert"
@@ -158,8 +160,7 @@ export function PaymentsPage() {
       ),
     }
   })
-  const grid =
-    "grid grid-cols-[1.2fr_1fr_1.2fr_1fr_1fr_1fr_1fr_auto] items-center gap-x-5 gap-y-3 max-[850px]:grid-cols-2"
+  const grid = `${managementTableRowClass} grid-cols-[minmax(0,1.3fr)_minmax(120px,140px)_minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(40px,0.6fr)]`
   const columns = [
     "Client",
     "Amount",
@@ -189,12 +190,8 @@ export function PaymentsPage() {
           </Button>
         </div>
       )}
-      <section className="min-w-0 rounded-xl border border-border bg-background p-4">
-        <h2 className="m-0 text-base font-semibold">Payment records</h2>
-        <p className="mt-1 mb-4 text-xs text-muted-foreground">
-          Review and track recorded collections.
-        </p>
-        <div className="mb-4 flex flex-wrap gap-3">
+      <section aria-label="Payment records" className="min-w-0">
+        <div className={`${filterBarClass} pb-4`}>
           <SearchField
             label="Search payments"
             placeholder="Search payments"
@@ -254,7 +251,15 @@ export function PaymentsPage() {
             {columns.map((column) => (
               <ResponsiveDataTableColumnHeader
                 key={column}
-                className={column === "Amount" ? "text-right" : undefined}
+                className={
+                  column === "Amount"
+                    ? "pr-2 text-right"
+                    : ["Allocation", "Date", "Status", "Actions"].includes(
+                          column,
+                        )
+                      ? "text-center"
+                      : undefined
+                }
               >
                 {column}
               </ResponsiveDataTableColumnHeader>
@@ -286,26 +291,26 @@ export function PaymentsPage() {
               data.rows.map((row) => (
                 <ResponsiveDataTableRow
                   key={`${row.source}-${row.id}`}
-                  variant="compact"
+                  variant="directory"
                   className={grid}
                 >
-                  <ResponsiveDataTableCell className="font-medium">
+                  <ResponsiveDataTableCell className="min-w-0 break-words font-medium">
                     {row.clientName}
                   </ResponsiveDataTableCell>
-                  <ResponsiveDataTableCell className="text-right tabular-nums">
+                  <ResponsiveDataTableCell className="pr-2 text-right tabular-nums">
                     {formatPayrollMoney(row.amount)}
                   </ResponsiveDataTableCell>
-                  <ResponsiveDataTableCell>
+                  <ResponsiveDataTableCell className="min-w-0 break-words">
                     {row.source === "COMMENCEMENT"
                       ? "Commencement"
                       : "Invoice payment"}
                   </ResponsiveDataTableCell>
-                  <ResponsiveDataTableCell>
+                  <ResponsiveDataTableCell className="min-w-0 break-words">
                     {row.invoiceNumber ?? (
                       <span className="text-muted-foreground">—</span>
                     )}
                   </ResponsiveDataTableCell>
-                  <ResponsiveDataTableCell>
+                  <ResponsiveDataTableCell className="text-center max-[850px]:text-left">
                     <Pill
                       tone={
                         row.allocation === "ALLOCATED" ? "success" : "warning"
@@ -316,10 +321,10 @@ export function PaymentsPage() {
                         : "Unallocated"}
                     </Pill>
                   </ResponsiveDataTableCell>
-                  <ResponsiveDataTableCell>
+                  <ResponsiveDataTableCell className="text-center max-[850px]:text-left">
                     {paymentDay(row)}
                   </ResponsiveDataTableCell>
-                  <ResponsiveDataTableCell>
+                  <ResponsiveDataTableCell className="text-center max-[850px]:text-left">
                     <Pill
                       tone={
                         row.sandbox
@@ -333,15 +338,16 @@ export function PaymentsPage() {
                       {row.sandbox ? "Test payment" : humanizeEnum(row.status)}
                     </Pill>
                   </ResponsiveDataTableCell>
-                  <ResponsiveDataTableCell>
+                  <ResponsiveDataTableCell className="text-center max-[850px]:text-left">
                     <Button
                       type="button"
-                      variant="ghost"
-                      size="boardAction"
+                      variant="rowAction"
+                      size={null}
                       aria-label={`View payment for ${row.clientName}`}
                       onClick={() => setSelected(row)}
                     >
-                      <Eye size={16} aria-hidden="true" />
+                      <Eye size={14} aria-hidden="true" />
+                      <HoverTooltip>View payment</HoverTooltip>
                     </Button>
                   </ResponsiveDataTableCell>
                 </ResponsiveDataTableRow>

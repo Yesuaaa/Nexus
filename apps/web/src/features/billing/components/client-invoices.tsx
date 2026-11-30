@@ -18,6 +18,18 @@ type ClientInvoice = {
   id: string
   invoiceNumber: string
   description: string
+  itemization?: {
+    items: {
+      description: string
+      quantity: number
+      unitPrice: string
+      lineTotal: string
+    }[]
+    subtotal: string
+    discount: string
+    taxRate: string
+    tax: string
+  } | null
   total: string
   collected: string
   outstanding: string
@@ -71,7 +83,25 @@ export function ClientInvoices() {
             {invoices.data.map((invoice) => (
               <TableRow key={invoice.id}>
                 <TableCell>{invoice.invoiceNumber}</TableCell>
-                <TableCell>{invoice.description}</TableCell>
+                <TableCell>
+                  {invoice.description}
+                  {invoice.itemization && (
+                    <div>
+                      {invoice.itemization.items.map((item, index) => (
+                        <p key={index}>
+                          {item.description}: {item.quantity} × ₱
+                          {item.unitPrice} = ₱{item.lineTotal}
+                        </p>
+                      ))}
+                      <p>
+                        Subtotal ₱{invoice.itemization.subtotal} · Discount ₱
+                        {invoice.itemization.discount} · Tax (
+                        {invoice.itemization.taxRate}%) ₱
+                        {invoice.itemization.tax}
+                      </p>
+                    </div>
+                  )}
+                </TableCell>
                 <TableCell>₱{invoice.total}</TableCell>
                 <TableCell>₱{invoice.collected}</TableCell>
                 <TableCell>₱{invoice.outstanding}</TableCell>
