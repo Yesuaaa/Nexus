@@ -162,6 +162,7 @@ function Invoices() {
       />
       <section className="mt-5 grid gap-5">
         <KpiCards
+          valueWeight="medium"
           label="Invoice totals"
           metrics={metrics}
           pending={summary.loading}

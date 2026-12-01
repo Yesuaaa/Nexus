@@ -1,9 +1,14 @@
 "use client"
-import { useState, type FormEvent } from "react"
+import { useEffect, useState, type FormEvent } from "react"
 import Link from "next/link"
 import { ArrowUpRight, Banknote, Plus, Receipt, Tags } from "lucide-react"
 import { PageHeader } from "@/components/layout/page-header"
-import { apiRequest } from "@/features/auth/api/auth-api"
+import {
+  apiRequest,
+  apiStreamRequest,
+  downloadAuthenticatedFile,
+} from "@/features/auth/api/auth-api"
+import { readFileBase64 } from "@/lib/file-base64"
 import { usePortalAccount } from "@/features/auth/providers/account-context"
 import { canManageBilling } from "@/features/auth/model/permissions"
 import { useAsyncResource } from "@/lib/use-async-resource"
@@ -16,6 +21,7 @@ import {
   useSidePanel,
 } from "@/components/ui/side-panel"
 import { Button } from "@/components/ui/button"
+import { Checkbox } from "@/components/ui/checkbox"
 import { Alert } from "@/components/ui/alert"
 import { FormInput, FormTextarea } from "@/components/ui/form-input"
 import { MoneyInput } from "@/components/ui/money-input"
@@ -53,7 +59,68 @@ type Expense = {
   reference: string | null
   note: string | null
   version: number
+  project?: ExpenseProject | null
+  receipt?: { name: string } | null
   createdBy: { fullName: string | null; email: string }
+}
+type ExpenseProject = { id: string; name: string }
+
+function ExpenseProjectPicker({
+  project,
+  onChange,
+  filter = false,
+}: {
+  project: ExpenseProject | null
+  onChange: (project: ExpenseProject | null) => void
+  filter?: boolean
+}) {
+  const [search, setSearch] = useState("")
+  const { query } = useTableSearchQuery(search)
+  const projects = useAsyncResource(
+    (signal) =>
+      apiRequest<ExpenseProject[]>(
+        `/api/billing/expense-projects?${new URLSearchParams({ search: query })}`,
+        { signal },
+      ),
+    [query],
+    { enabled: Boolean(query), fallbackError: "Could not search projects." },
+  )
+  const options = projects.data ?? []
+  const available =
+    project && !options.some((option) => option.id === project.id)
+      ? [project, ...options]
+      : options
+  return (
+    <div className="flex flex-wrap gap-2">
+      <SearchField
+        label={
+          filter
+            ? "Search projects to filter expenses"
+            : "Search projects for expense"
+        }
+        placeholder="Search projects…"
+        value={search}
+        onChange={(event) => setSearch(event.target.value)}
+      />
+      <FilterSelect
+        label={filter ? "Filter expenses by project" : "Expense project"}
+        value={project?.id ?? ""}
+        options={[
+          { value: "", label: filter ? "All projects" : "No project" },
+          ...available.map((option) => ({
+            value: option.id,
+            label: option.name,
+          })),
+        ]}
+        onChange={(id) =>
+          onChange(available.find((option) => option.id === id) ?? null)
+        }
+      />
+      {projects.loading && <p role="status">Searching projects…</p>}
+      {projects.error && <Alert>{projects.error}</Alert>}
+      {query && projects.data?.length === 0 && <p>No matching projects.</p>}
+    </div>
+  )
 }
 type ExpensePage = {
   rows: Expense[]
@@ -64,6 +131,71 @@ type ExpensePage = {
 }
 
 const metricIcon = "text-[#294a9b]"
+function ExpenseReceiptPanel({
+  expense,
+  onClose,
+}: {
+  expense: Expense
+  onClose: () => void
+}) {
+  const panel = useSidePanel(onClose)
+  const path = `/api/billing/expenses/${encodeURIComponent(expense.id)}/receipt`
+  const result = useAsyncResource(
+    async (signal) => {
+      const response = await apiStreamRequest(path, { signal })
+      const file = await response.blob()
+      if (!["application/pdf", "image/png", "image/jpeg"].includes(file.type))
+        throw new Error("Unsupported receipt format.")
+      signal.throwIfAborted()
+      return URL.createObjectURL(file)
+    },
+    [path],
+    { fallbackError: "Could not open the receipt." },
+  )
+  const url = result.data
+  useEffect(
+    () => () => {
+      if (url) URL.revokeObjectURL(url)
+    },
+    [url],
+  )
+  const [error, setError] = useState("")
+  return (
+    <SidePanel open={panel.open} onOpenChange={panel.onOpenChange}>
+      <SidePanelHeader
+        title="Expense receipt"
+        description={expense.receipt?.name ?? ""}
+      />
+      <SidePanelBody>
+        {result.loading && <p role="status">Loading receipt…</p>}
+        {result.error && <Alert>{result.error}</Alert>}
+        {error && <Alert>{error}</Alert>}
+        {url && !result.error && (
+          <iframe
+            title="Receipt preview"
+            src={url}
+            className="min-h-96 w-full rounded-lg border border-border"
+          />
+        )}
+        <Button
+          type="button"
+          variant="outline"
+          onClick={() => {
+            setError("")
+            void downloadAuthenticatedFile(
+              path,
+              expense.receipt?.name ?? "receipt",
+            ).catch((reason) =>
+              setError(errorMessage(reason, "Could not download receipt.")),
+            )
+          }}
+        >
+          Download receipt
+        </Button>
+      </SidePanelBody>
+    </SidePanel>
+  )
+}
 function ExpenseForm({
   expense,
   onClose,
@@ -81,6 +213,9 @@ function ExpenseForm({
   const [vendor, setVendor] = useState(expense?.vendor ?? "")
   const [reference, setReference] = useState(expense?.reference ?? "")
   const [note, setNote] = useState(expense?.note ?? "")
+  const [project, setProject] = useState(expense?.project ?? null)
+  const [receipt, setReceipt] = useState<File | null>(null)
+  const [removeReceipt, setRemoveReceipt] = useState(false)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState("")
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -88,6 +223,24 @@ function ExpenseForm({
     setPending(true)
     setError("")
     try {
+      if (receipt && (!receipt.size || receipt.size > 5 * 1024 * 1024))
+        throw new Error("Choose a nonempty receipt up to 5 MB.")
+      const attachment = receipt
+        ? {
+            uploadId: crypto.randomUUID(),
+            name: receipt.name,
+            mimeType:
+              receipt.type ||
+              (/\.pdf$/i.test(receipt.name)
+                ? "application/pdf"
+                : /\.png$/i.test(receipt.name)
+                  ? "image/png"
+                  : "image/jpeg"),
+            content: await readFileBase64(receipt),
+          }
+        : removeReceipt
+          ? null
+          : undefined
       await apiRequest(
         expense
           ? `/api/billing/expenses/${encodeURIComponent(expense.id)}`
@@ -102,6 +255,8 @@ function ExpenseForm({
             vendor,
             reference,
             note,
+            projectId: project?.id ?? null,
+            receipt: attachment,
             ...(expense ? { version: expense.version } : {}),
           }),
         },
@@ -134,6 +289,26 @@ function ExpenseForm({
             value={description}
             onChange={(event) => setDescription(event.target.value)}
           />
+          <ExpenseProjectPicker project={project} onChange={setProject} />
+          <label htmlFor="expense-receipt">
+            Receipt (optional, up to 5 MB)
+          </label>
+          <FormInput
+            id="expense-receipt"
+            type="file"
+            accept=".pdf,.png,.jpg,.jpeg"
+            onChange={(event) => setReceipt(event.target.files?.[0] ?? null)}
+          />
+          {expense?.receipt && (
+            <label className="flex items-center gap-2">
+              <Checkbox
+                checked={removeReceipt}
+                disabled={Boolean(receipt)}
+                onChange={(event) => setRemoveReceipt(event.target.checked)}
+              />
+              Remove {expense.receipt.name}
+            </label>
+          )}
           <label htmlFor="expense-category">Category</label>
           <FormInput
             id="expense-category"
@@ -200,19 +375,23 @@ export function ExpensesPage({ description }: { description: string }) {
   const canManage = canManageBilling(usePortalAccount())
   const [search, setSearch] = useState("")
   const [category, setCategory] = useState("")
+  const [project, setProject] = useState<ExpenseProject | null>(null)
+  const projectId = project?.id ?? ""
   const [from, setFrom] = useState("")
   const [to, setTo] = useState("")
   const [page, setPage] = useState(1)
   const [editing, setEditing] = useState<Expense | "new" | null>(null)
+  const [receiptPreview, setReceiptPreview] = useState<Expense | null>(null)
   const [deleting, setDeleting] = useState<Expense | null>(null)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState("")
   const { query } = useTableSearchQuery(search)
   const invalidRange = Boolean(from && to && from > to)
-  const filtered = Boolean(search || category || from || to)
+  const filtered = Boolean(search || category || from || to || projectId)
   function clearFilters() {
     setSearch("")
     setCategory("")
+    setProject(null)
     setFrom("")
     setTo("")
     setPage(1)
@@ -220,10 +399,10 @@ export function ExpensesPage({ description }: { description: string }) {
   const result = useAsyncResource(
     (signal) =>
       apiRequest<ExpensePage>(
-        `/api/billing/expenses?${new URLSearchParams({ page: String(page), search: query, category, from, to })}`,
+        `/api/billing/expenses?${new URLSearchParams({ page: String(page), search: query, category, from, to, projectId })}`,
         { signal },
       ),
-    [page, query, category, from, to],
+    [page, query, category, from, to, projectId],
     { enabled: !invalidRange, fallbackError: "Could not load expenses." },
   )
   const data =
@@ -317,6 +496,7 @@ export function ExpensesPage({ description }: { description: string }) {
       />
       <div className="mt-5 grid min-w-0 gap-5">
         <KpiCards
+          valueWeight="medium"
           label="Expense totals"
           metrics={metrics}
           pending={result.loading}
@@ -334,6 +514,14 @@ export function ExpensesPage({ description }: { description: string }) {
               value={search}
               onChange={(event) => {
                 setSearch(event.target.value)
+                setPage(1)
+              }}
+            />
+            <ExpenseProjectPicker
+              filter
+              project={project}
+              onChange={(value) => {
+                setProject(value)
                 setPage(1)
               }}
             />
@@ -468,6 +656,21 @@ export function ExpensesPage({ description }: { description: string }) {
                   >
                     <ResponsiveDataTableCell className="min-w-0 font-medium [overflow-wrap:anywhere]">
                       {expense.description}
+                      {expense.project && (
+                        <p className="text-xs text-muted-foreground">
+                          Project: {expense.project.name}
+                        </p>
+                      )}
+                      {expense.receipt && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={() => setReceiptPreview(expense)}
+                        >
+                          View {expense.receipt.name}
+                        </Button>
+                      )}
                     </ResponsiveDataTableCell>
                     <ResponsiveDataTableCell className="min-w-0 [overflow-wrap:anywhere]">
                       <Pill tone="neutral">
@@ -524,6 +727,12 @@ export function ExpensesPage({ description }: { description: string }) {
           )}
         </section>
       </div>
+      {receiptPreview && (
+        <ExpenseReceiptPanel
+          expense={receiptPreview}
+          onClose={() => setReceiptPreview(null)}
+        />
+      )}
       {editing && (
         <ExpenseForm
           expense={editing === "new" ? undefined : editing}

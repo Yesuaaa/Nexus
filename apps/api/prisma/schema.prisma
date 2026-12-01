@@ -769,6 +769,7 @@ model InternalMessage {
 }
 
 model Project {
+  expenses          Expense[]
   id                String                    @id @default(cuid())
   clientId          String
   client            User                      @relation(fields: [clientId], references: [id], onDelete: Restrict)
@@ -1326,23 +1327,35 @@ model BillingPaymentMethod {
 }
 
 model Expense {
-  id          String   @id @default(cuid())
-  description String   @db.VarChar(1000)
-  category    String   @db.VarChar(100)
-  amount      Decimal  @db.Decimal(12, 2)
-  currency    String   @default("PHP") @db.VarChar(3)
+  projectId   String?
+  project     Project?        @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  receipt     ExpenseReceipt?
+  id          String          @id @default(cuid())
+  description String          @db.VarChar(1000)
+  category    String          @db.VarChar(100)
+  amount      Decimal         @db.Decimal(12, 2)
+  currency    String          @default("PHP") @db.VarChar(3)
   expenseDate DateTime
-  vendor      String?  @db.VarChar(300)
-  reference   String?  @db.VarChar(300)
-  note        String?  @db.VarChar(2000)
+  vendor      String?         @db.VarChar(300)
+  reference   String?         @db.VarChar(300)
+  note        String?         @db.VarChar(2000)
   createdById String
-  createdBy   User     @relation("ExpenseCreator", fields: [createdById], references: [id], onDelete: Restrict)
-  version     Int      @default(0)
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  createdBy   User            @relation("ExpenseCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  version     Int             @default(0)
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
 
   @@index([expenseDate, id])
   @@index([category, expenseDate])
+  @@index([projectId, expenseDate])
+}
+
+model ExpenseReceipt {
+  expenseId String  @id
+  expense   Expense @relation(fields: [expenseId], references: [id], onDelete: Cascade)
+  name      String
+  mimeType  String
+  data      Bytes
 }
 
 model WorkflowEvent {

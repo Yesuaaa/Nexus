@@ -6,13 +6,54 @@ import { isRecordId } from "../../shared/validation.js"
 import { paginate } from "../../shared/query/pagination.js"
 import { writeServiceLog } from "../service-operation-logs/log-writer.js"
 import { amount, optionalText, paymentDate } from "./billing-writes.js"
+import { parseWorkflowUpload } from "../request-workflow/workflow.files.js"
+
+function receiptInput(input: unknown) {
+  if (input === undefined || input === null) return input
+  const { name, mimeType, data } = parseWorkflowUpload(input)
+  if (!["application/pdf", "image/png", "image/jpeg"].includes(mimeType))
+    fail(400, "Choose a PDF, PNG, or JPEG receipt")
+  return { name, mimeType, data: Uint8Array.from(data) }
+}
+
+export async function readExpenseReceipt(id: string) {
+  if (!isRecordId(id)) fail(400, "Invalid expense reference")
+  const receipt = await getPrisma()!.expenseReceipt.findUnique({
+    where: { expenseId: id },
+  })
+  if (!receipt) fail(404, "Receipt not found")
+  return receipt
+}
+
+async function validateProject(
+  tx: Prisma.TransactionClient,
+  projectId: string | null | undefined,
+) {
+  if (
+    projectId &&
+    !(await tx.project.findUnique({
+      where: { id: projectId },
+      select: { id: true },
+    }))
+  )
+    fail(400, "Project not found")
+}
+
+const expenseRelations = {
+  project: { select: { id: true, name: true } },
+  receipt: { select: { name: true, mimeType: true } },
+} satisfies Prisma.ExpenseInclude
 
 function parseExpense(input: Record<string, unknown>) {
+  const projectId = input.projectId
+  if (projectId !== undefined && projectId !== null && !isRecordId(projectId))
+    fail(400, "Invalid project reference")
   const description = optionalText(input.description, "description", 1000)
   const category = optionalText(input.category, "category", 100)
   if (!description || !category)
     fail(400, "Description and category are required")
   return {
+    projectId,
     description,
     category,
     amount: amount(input.amount),
@@ -28,11 +69,13 @@ export async function listExpenses(
   category: string,
   from: string,
   to: string,
+  projectId = "",
 ) {
   const start = from ? paymentDate(from, "start date") : undefined
   const end = to ? paymentDate(to, "end date") : undefined
   if (start && end && start > end) fail(400, "Invalid date range")
   const where: Prisma.ExpenseWhereInput = {
+    ...(projectId ? { projectId } : {}),
     ...(category
       ? { category: { equals: category, mode: "insensitive" } }
       : {}),
@@ -58,6 +101,7 @@ export async function listExpenses(
               ...window,
               orderBy: [{ expenseDate: "desc" }, { id: "desc" }],
               include: {
+                ...expenseRelations,
                 createdBy: { select: { fullName: true, email: true } },
               },
             }),
@@ -102,9 +146,15 @@ export async function createExpense(
   input: Record<string, unknown>,
 ) {
   const data = parseExpense(input)
+  const receipt = receiptInput(input.receipt)
   return getPrisma()!.$transaction(async (tx) => {
+    await validateProject(tx, data.projectId)
     const expense = await tx.expense.create({
-      data: { ...data, createdById: actorId },
+      data: {
+        ...data,
+        createdById: actorId,
+        ...(receipt ? { receipt: { create: receipt } } : {}),
+      },
     })
     await writeServiceLog(
       tx,
@@ -122,6 +172,12 @@ export async function createExpense(
             after: `PHP ${expense.amount.toFixed(2)}`,
           },
           { field: "Category", before: null, after: expense.category },
+          { field: "Project", before: null, after: expense.projectId },
+          {
+            field: "Receipt",
+            before: null,
+            after: receipt ? "Attached" : null,
+          },
         ],
       },
     )
@@ -140,12 +196,25 @@ export async function editExpense(
   )
     fail(400, "Invalid expense reference or version")
   const data = parseExpense(input)
+  const receipt = receiptInput(input.receipt)
   return getPrisma()!.$transaction(async (tx) => {
     await lockRows(tx, "Expense", id)
-    const current = await tx.expense.findUnique({ where: { id } })
+    const current = await tx.expense.findUnique({
+      where: { id },
+      include: expenseRelations,
+    })
     if (!current) fail(404, "Expense not found")
     if (current.version !== input.version)
       fail(409, "Expense changed; refresh and retry")
+    await validateProject(tx, data.projectId)
+    if (receipt === null)
+      await tx.expenseReceipt.deleteMany({ where: { expenseId: id } })
+    else if (receipt)
+      await tx.expenseReceipt.upsert({
+        where: { expenseId: id },
+        create: { expenseId: id, ...receipt },
+        update: receipt,
+      })
     const expense = await tx.expense.update({
       where: { id },
       data: { ...data, version: { increment: 1 } },
@@ -170,6 +239,24 @@ export async function editExpense(
             before: current.category,
             after: expense.category,
           },
+          {
+            field: "Project",
+            before: current.projectId,
+            after: expense.projectId,
+          },
+          ...(receipt !== undefined
+            ? [
+                {
+                  field: "Receipt",
+                  before: current.receipt ? "Attached" : null,
+                  after: receipt
+                    ? current.receipt
+                      ? "Replaced"
+                      : "Attached"
+                    : null,
+                },
+              ]
+            : []),
         ],
       },
     )
@@ -180,7 +267,10 @@ export async function deleteExpense(id: string, actorId: string) {
   if (!isRecordId(id)) fail(400, "Invalid expense reference")
   await getPrisma()!.$transaction(async (tx) => {
     await lockRows(tx, "Expense", id)
-    const current = await tx.expense.findUnique({ where: { id } })
+    const current = await tx.expense.findUnique({
+      where: { id },
+      include: expenseRelations,
+    })
     if (!current) fail(404, "Expense not found")
     await tx.expense.delete({ where: { id } })
     await writeServiceLog(
@@ -199,6 +289,12 @@ export async function deleteExpense(id: string, actorId: string) {
             after: null,
           },
           { field: "Category", before: current.category, after: null },
+          { field: "Project", before: current.projectId, after: null },
+          {
+            field: "Receipt",
+            before: current.receipt ? "Attached" : null,
+            after: null,
+          },
         ],
       },
     )

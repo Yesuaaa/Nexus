@@ -54,9 +54,9 @@ const changeFields: Record<ServiceLogEvent, ReadonlySet<string>> = {
     "Due date",
     "Service request",
   ]),
-  EXPENSE_CREATED: new Set(["Amount", "Category"]),
-  EXPENSE_EDITED: new Set(["Amount", "Category"]),
-  EXPENSE_DELETED: new Set(["Amount", "Category"]),
+  EXPENSE_CREATED: new Set(["Amount", "Category", "Project", "Receipt"]),
+  EXPENSE_EDITED: new Set(["Amount", "Category", "Project", "Receipt"]),
+  EXPENSE_DELETED: new Set(["Amount", "Category", "Project", "Receipt"]),
   BILLING_SETTINGS_UPDATED: new Set([
     "Invoice prefix",
     "Due days",

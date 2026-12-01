@@ -1,3 +1,4 @@
+import { readFileBase64 } from "@/lib/file-base64"
 import {
   apiRequest,
   apiStreamRequest,
@@ -44,17 +45,7 @@ export async function uploadWorkflowFile(
     throw new Error(
       "Choose a PDF, Word document, PNG, JPEG, or plain text file.",
     )
-  const content = await new Promise<string>((resolve, reject) => {
-    const reader = new FileReader()
-    reader.onerror = () => reject(new Error("Couldn't read this file."))
-    reader.onload = () => {
-      const value = reader.result
-      if (typeof value !== "string")
-        return reject(new Error("Couldn't read this file."))
-      resolve(value.slice(value.indexOf(",") + 1))
-    }
-    reader.readAsDataURL(file)
-  })
+  const content = await readFileBase64(file)
   const result = await apiRequest<{ file: WorkflowFile }>(`${path(id)}/files`, {
     method: "POST",
     body: JSON.stringify({

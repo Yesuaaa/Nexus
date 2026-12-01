@@ -175,6 +175,7 @@ export function BillingOverview() {
           </dl>
         </OverviewPanel>
         <KpiCards
+          valueWeight="medium"
           label="Billing performance"
           metrics={metrics}
           pending={false}

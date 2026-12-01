@@ -601,6 +601,15 @@ test(
       },
     })
     const { token } = await issueSession(admin)
+    const project = await prisma.project.create({
+      data: { name: "Expense project", clientId: admin.id },
+    })
+    const receipt = {
+      uploadId: randomUUID(),
+      name: "receipt.pdf",
+      mimeType: "application/pdf",
+      content: Buffer.from("%PDF-1.4\n%%EOF\n").toString("base64"),
+    }
     const send = (path: string, method = "GET", body?: object) =>
       fetch(`${base}/billing/expenses${path}`, {
         method,
@@ -620,21 +629,46 @@ test(
       (await send("", "POST", { ...data, amount: "2.999" })).status,
       400,
     )
-    const created = await send("", "POST", data)
+    assert.equal(
+      (
+        await send("", "POST", {
+          ...data,
+          receipt: { ...receipt, content: "eA==" },
+        })
+      ).status,
+      400,
+    )
+    const created = await send("", "POST", {
+      ...data,
+      projectId: project.id,
+      receipt,
+    })
     assert.equal(created.status, 201)
     const { expense } = (await created.json()) as {
       expense: { id: string; version: number }
     }
+    const file = await send(`/${expense.id}/receipt`)
+    assert.equal(file.status, 200)
+    assert.match(file.headers.get("content-disposition") ?? "", /receipt\.pdf/)
+    assert.equal(await file.text(), "%PDF-1.4\n%%EOF\n")
+    const projectRows = (await (
+      await send(`?projectId=${project.id}`)
+    ).json()) as { total: number; rows: { receipt: Record<string, unknown> }[] }
+    assert.equal(projectRows.total, 1)
+    assert.equal(projectRows.rows[0]?.receipt.name, "receipt.pdf")
+    assert.equal("data" in projectRows.rows[0].receipt, false)
     assert.equal(
       (
         await send(`/${expense.id}`, "PATCH", {
           ...data,
           amount: "30.00",
           version: 4,
+          receipt: null,
         })
       ).status,
       409,
     )
+    assert.equal((await send(`/${expense.id}/receipt`)).status, 200)
     assert.equal(
       (
         await send(`/${expense.id}`, "PATCH", {
@@ -660,12 +694,18 @@ test(
       data: { role: Role.SUPERADMIN },
     })
     assert.equal((await send(`/${expense.id}`, "DELETE")).status, 403)
+    assert.equal((await send(`/${expense.id}/receipt`)).status, 200)
+    for (const role of [Role.STAFF, Role.USER]) {
+      await prisma.user.update({ where: { id: admin.id }, data: { role } })
+      assert.equal((await send(`/${expense.id}/receipt`)).status, 403)
+    }
     await prisma.user.update({
       where: { id: admin.id },
       data: { role: Role.ADMIN },
     })
     assert.equal((await send(`/${expense.id}`, "DELETE")).status, 200)
     assert.equal(await prisma.expense.count(), 0)
+    assert.equal(await prisma.expenseReceipt.count(), 0)
     assert.equal(
       await prisma.serviceOperationLog.count({
         where: {

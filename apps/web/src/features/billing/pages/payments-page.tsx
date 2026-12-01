@@ -174,6 +174,7 @@ export function PaymentsPage() {
   return (
     <section className="mt-5 grid gap-5">
       <KpiCards
+        valueWeight="medium"
         label="Payment totals"
         metrics={metrics}
         pending={summary.loading}

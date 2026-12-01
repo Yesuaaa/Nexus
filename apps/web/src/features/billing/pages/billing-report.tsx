@@ -204,6 +204,7 @@ export function BillingReport({ title }: { title: string }) {
       ) : (
         <>
           <KpiCards
+            valueWeight="medium"
             label={`${title} summary`}
             metrics={data.metrics.map((metric, index) => ({
               label: metric.label,

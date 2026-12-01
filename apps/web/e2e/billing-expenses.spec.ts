@@ -9,10 +9,21 @@ for (const role of ["ADMIN", "SUPERADMIN"] as const) {
     page,
   }) => {
     await restoreSession(page, role)
+    await page.route("**/api/billing/expense-projects?**", (route) =>
+      route.fulfill({ json: [{ id: "project-1", name: "Brand launch" }] }),
+    )
+    await page.route("**/api/billing/expenses/expense-1/receipt", (route) =>
+      route.fulfill({
+        contentType: "application/pdf",
+        body: "%PDF-1.4\n%%EOF\n",
+      }),
+    )
     await page.clock.setFixedTime(new Date("2026-11-27T08:00:00Z"))
-    await page.route("**/api/billing/expenses**", (route) => {
+    await page.route("**/api/billing/expenses?**", (route) => {
       const query = new URL(route.request().url()).searchParams
-      const filtered = query.get("category") === "Software"
+      const filtered =
+        query.get("category") === "Software" ||
+        query.get("projectId") === "project-1"
       const pageNumber = Number(query.get("page"))
       return route.fulfill({
         json: {
@@ -28,6 +39,8 @@ for (const role of ["ADMIN", "SUPERADMIN"] as const) {
               category: "Software",
               amount: "1200.00",
               expenseDate: "2026-11-24T00:00:00.000Z",
+              project: { id: "project-1", name: "Brand launch" },
+              receipt: { name: "receipt.pdf" },
               createdBy: {
                 fullName: "Gabriel Tan",
                 email: "admin@example.test",
@@ -47,6 +60,17 @@ for (const role of ["ADMIN", "SUPERADMIN"] as const) {
     const table = page.getByRole("table", { name: "Expenses" })
     const totals = page.getByRole("region", { name: "Expense totals" })
     await expect(totals.getByText("₱14,850.25")).toBeVisible()
+    await expect(table.getByText("Project: Brand launch")).toBeVisible()
+    await page.getByRole("button", { name: "View receipt.pdf" }).click()
+    const preview = page.getByRole("dialog", { name: "Expense receipt" })
+    await expect(preview.getByTitle("Receipt preview")).toHaveAttribute(
+      "src",
+      /^blob:/,
+    )
+    const download = page.waitForEvent("download")
+    await preview.getByRole("button", { name: "Download receipt" }).click()
+    expect((await download).suggestedFilename()).toBe("receipt.pdf")
+    await page.keyboard.press("Escape")
     await expect(table.getByText("₱1,200.00")).toBeVisible()
     await expect(table.getByText("Nov 24, 2026")).toBeVisible()
     await expect(
@@ -58,6 +82,15 @@ for (const role of ["ADMIN", "SUPERADMIN"] as const) {
     await page.getByRole("button", { name: "Page 2", exact: true }).click()
     await expect(table.getByText("Second-page subscription")).toBeVisible()
     await expect(totals.getByText("₱14,850.25")).toBeVisible()
+    await page
+      .getByRole("searchbox", { name: "Search projects to filter expenses" })
+      .fill("Brand")
+    await page
+      .getByRole("combobox", { name: "Filter expenses by project" })
+      .click()
+    await page.getByRole("option", { name: "Brand launch" }).click()
+    await expect(table.getByText("Cloud subscription")).toBeVisible()
+    await page.getByRole("button", { name: "Clear filters" }).click()
     await page.getByRole("combobox", { name: "Expense category" }).click()
     await page.getByRole("option", { name: "Software", exact: true }).click()
     await expect(totals.getByText("₱1,200.00")).toBeVisible()

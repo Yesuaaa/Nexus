@@ -1,4 +1,5 @@
 import { Router } from "express"
+import { isRecordId } from "../../shared/validation.js"
 import { readIssuedInvoice } from "./client-invoices.js"
 import { renderInvoicePdf } from "./invoice-pdf.js"
 import { Prisma } from "../../generated/prisma/client.js"
@@ -28,6 +29,7 @@ import {
 } from "./billing-settings.js"
 import {
   listExpenses,
+  readExpenseReceipt,
   createExpense,
   editExpense,
   deleteExpense,
@@ -188,16 +190,46 @@ billingRouter.get("/reports/:kind", async (request, response) => {
   response.json(await billingReport(String(request.params.kind), from, to))
 })
 
+billingRouter.get("/expense-projects", async (request, response) => {
+  const search = parseQueryString(request.query.search)
+  if (search === null || search.length > 100)
+    fail(400, "Invalid project search")
+  response.set("Cache-Control", "private, no-store")
+  response.json(
+    await getPrisma()!.project.findMany({
+      where: { name: { contains: search, mode: "insensitive" } },
+      select: { id: true, name: true },
+      orderBy: [{ name: "asc" }, { id: "asc" }],
+      take: 25,
+    }),
+  )
+})
+
+billingRouter.get("/expenses/:id/receipt", async (request, response) => {
+  const receipt = await readExpenseReceipt(String(request.params.id))
+  response.set({
+    "Cache-Control": "private, no-store",
+    "X-Content-Type-Options": "nosniff",
+  })
+  response
+    .attachment(receipt.name)
+    .type(receipt.mimeType)
+    .send(Buffer.from(receipt.data))
+})
+
 billingRouter.get("/expenses", async (request, response) => {
   const page = parsePage(request.query.page)
   const search = parseQueryString(request.query.search)
   const category = parseQueryString(request.query.category)
+  const projectId = parseQueryString(request.query.projectId)
   const from = parseQueryString(request.query.from)
   const to = parseQueryString(request.query.to)
   if (
     page === null ||
     search === null ||
     category === null ||
+    projectId === null ||
+    (projectId !== "" && !isRecordId(projectId)) ||
     from === null ||
     to === null ||
     search.length > 200 ||
@@ -205,7 +237,7 @@ billingRouter.get("/expenses", async (request, response) => {
   )
     fail(400, "Invalid expense filters")
   response.set("Cache-Control", "private, no-store")
-  response.json(await listExpenses(page, search, category, from, to))
+  response.json(await listExpenses(page, search, category, from, to, projectId))
 })
 billingRouter.post("/expenses", async (request, response) => {
   if (!hasBillingCapability(request.auth!.user, BillingCapability.MANAGE))
