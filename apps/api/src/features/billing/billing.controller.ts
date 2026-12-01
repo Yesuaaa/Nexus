@@ -1,4 +1,6 @@
 import { Router } from "express"
+import { readIssuedInvoice } from "./client-invoices.js"
+import { renderInvoicePdf } from "./invoice-pdf.js"
 import { Prisma } from "../../generated/prisma/client.js"
 import { requireAuth } from "../auth/auth.middleware.js"
 import {
@@ -410,6 +412,15 @@ billingRouter.get("/invoices", async (request, response) => {
       }
     }),
   })
+})
+
+billingRouter.get("/invoices/:id/pdf", async (request, response) => {
+  const invoice = await readIssuedInvoice(String(request.params.id))
+  response.set("Cache-Control", "private, no-store")
+  response
+    .attachment(invoice.invoiceNumber + ".pdf")
+    .type("application/pdf")
+    .send(Buffer.from(renderInvoicePdf(invoice)))
 })
 
 billingRouter.post("/invoices", async (request, response) => {

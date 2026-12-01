@@ -16,6 +16,7 @@ import { apiRequest } from "@/features/auth/api/auth-api"
 import { errorMessage } from "@/lib/error-message"
 import { useAsyncResource } from "@/lib/use-async-resource"
 import { FilterSelect } from "@/components/ui/filter-select"
+import { InvoicePdfDownload } from "./invoice-pdf-download"
 
 export type BillingInvoice = {
   id: string
@@ -170,6 +171,12 @@ export function InvoicePanel({
           description="Invoice details and payment history"
         />
         <SidePanelBody>
+          {invoice.status === "ISSUED" && (
+            <InvoicePdfDownload
+              path={`/api/billing/invoices/${encodeURIComponent(invoice.id)}/pdf`}
+              number={invoice.invoiceNumber}
+            />
+          )}
           {canManage &&
             invoice.status === "CANCELLED" &&
             invoice.payments.length === 0 &&

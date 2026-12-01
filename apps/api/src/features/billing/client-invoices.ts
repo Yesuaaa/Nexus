@@ -1,7 +1,10 @@
 import { getPrisma } from "../../lib/db.js"
+import { fail } from "../../shared/http-error.js"
+import { manilaCalendarDay } from "../../shared/calendar-date.js"
 import {
   invoiceSummary,
   invoiceWorkflowPaymentSelect,
+  recognizedCommencement,
 } from "./billing-summary.js"
 
 export async function listClientInvoices(clientId: string) {
@@ -35,4 +38,89 @@ export async function listClientInvoices(clientId: string) {
       ...invoiceSummary({ ...invoice, payments, workflowPayment }),
     }),
   )
+}
+
+export async function readIssuedInvoice(id: string, clientId?: string) {
+  const invoice = await getPrisma()!.invoice.findFirst({
+    where: {
+      id,
+      status: "ISSUED",
+      ...(clientId ? { clientId, request: { clientId } } : {}),
+    },
+    select: {
+      id: true,
+      invoiceNumber: true,
+      description: true,
+      itemization: true,
+      issuedSnapshot: true,
+      total: true,
+      status: true,
+      issueDate: true,
+      dueDate: true,
+      currency: true,
+      client: { select: { fullName: true, email: true } },
+      request: { select: { title: true, service: { select: { name: true } } } },
+      payments: {
+        orderBy: [{ paidAt: "desc" }, { id: "desc" }],
+        select: {
+          amount: true,
+          paidAt: true,
+          methodLabel: true,
+          reference: true,
+        },
+      },
+      workflowPayment: {
+        select: { ...invoiceWorkflowPaymentSelect, verifiedAt: true },
+      },
+    },
+  })
+  if (!invoice) fail(404, "Issued invoice not found")
+  const snapshot = invoice.issuedSnapshot
+  const fields =
+    snapshot && typeof snapshot === "object" && !Array.isArray(snapshot)
+      ? snapshot
+      : {}
+  const field = (key: string, fallback: string) =>
+    typeof fields[key] === "string" ? fields[key] : fallback
+  const commencement = recognizedCommencement(invoice)
+  const payments = invoice.payments.map((payment) => ({
+    amount: payment.amount.toFixed(2),
+    paidAt: payment.paidAt.toISOString().slice(0, 10),
+    source: "Invoice payment",
+    method: payment.methodLabel,
+    reference: payment.reference,
+  }))
+  if (commencement)
+    payments.push({
+      amount: commencement.amount.toFixed(2),
+      paidAt: invoice.workflowPayment?.verifiedAt
+        ? manilaCalendarDay(invoice.workflowPayment.verifiedAt)
+            .toISOString()
+            .slice(0, 10)
+        : "",
+      source: "Commencement payment",
+      method: null,
+      reference: commencement.reference,
+    })
+  payments.sort((a, b) => b.paidAt.localeCompare(a.paidAt))
+  return {
+    id: invoice.id,
+    invoiceNumber: invoice.invoiceNumber,
+    currency: invoice.currency,
+    clientName: field(
+      "clientName",
+      field("clientEmail", invoice.client.fullName || invoice.client.email),
+    ),
+    service: field("serviceName", invoice.request.service.name),
+    request: field("requestTitle", invoice.request.title),
+    description: field("description", invoice.description),
+    issueDate: field("issueDate", invoice.issueDate.toISOString()).slice(0, 10),
+    dueDate: field("dueDate", invoice.dueDate.toISOString()).slice(0, 10),
+    paymentTerms: field("paymentTerms", ""),
+    itemization: Object.hasOwn(fields, "itemization")
+      ? fields.itemization
+      : invoice.itemization,
+    payments,
+    ...invoiceSummary(invoice),
+  }
 }

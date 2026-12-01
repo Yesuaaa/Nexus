@@ -230,8 +230,75 @@ test("issued invoices appear alongside existing billing history", async ({
     }),
   )
   await page.goto("/billing-logs")
-  const table = page.getByRole("table", { name: "Issued invoices" })
-  await expect(table.getByText("INV-001")).toBeVisible()
-  await expect(table.getByText("₱75.00")).toBeVisible()
+  const invoices = page.getByRole("list", { name: "Issued invoices" })
+  await expect(invoices.getByText(/INV-001 · Due/)).toBeVisible()
+  await expect(invoices.getByText("₱75.00")).toBeVisible()
   await expect(page.getByText("No payment history yet.")).toBeVisible()
+})
+
+test("client opens invoice details, reviews payment history and downloads the PDF", async ({
+  page,
+}) => {
+  await restoreSession(page, "USER")
+  await page.route("**/api/request-workflows/billing", (route) =>
+    route.fulfill({ json: [] }),
+  )
+  const invoice = {
+    id: "invoice-1",
+    invoiceNumber: "INV-001",
+    description: "Design",
+    total: "100.00",
+    collected: "25.00",
+    outstanding: "75.00",
+    dueDate: "2099-01-01",
+    displayStatus: "PARTIALLY_PAID",
+  }
+  const path = "**/api/request-workflows/billing/invoices"
+  await page.route(path, (route) => route.fulfill({ json: [invoice] }))
+  await page.route(path + "/invoice-1", (route) =>
+    route.fulfill({
+      json: {
+        ...invoice,
+        clientName: "Example Client",
+        service: "Graphic Design",
+        request: "Brand refresh",
+        issueDate: "2026-11-01",
+        paymentTerms: "Net 30",
+        payments: [
+          {
+            amount: "25.00",
+            paidAt: "2026-11-05",
+            source: "Invoice payment",
+            method: "Bank transfer",
+            reference: "REF-1",
+          },
+        ],
+      },
+    }),
+  )
+  await page.route(path + "/invoice-1/pdf", (route) =>
+    route.fulfill({
+      contentType: "application/pdf",
+      body: "%PDF-1.4\n%%EOF\n",
+    }),
+  )
+  await page.goto("/billing-logs")
+  await page.setViewportSize({ width: 390, height: 844 })
+  const list = page.getByRole("list", { name: "Issued invoices" })
+  await expect(list).toBeVisible()
+  expect(
+    await list.evaluate(
+      (element) => element.scrollWidth <= element.clientWidth,
+    ),
+  ).toBe(true)
+  const title = await list.getByText("Design", { exact: true }).boundingBox()
+  expect(title).not.toBeNull()
+  await page.mouse.click(title!.x + 4, title!.y + title!.height / 2)
+  const panel = page.getByRole("dialog", { name: "INV-001" })
+  await expect(panel.getByText("Graphic Design")).toBeVisible()
+  await expect(panel.getByText("Net 30")).toBeVisible()
+  await expect(panel.getByText(/Bank transfer.*REF-1/)).toBeVisible()
+  const started = page.waitForEvent("download")
+  await panel.getByRole("button", { name: "Download PDF" }).click()
+  expect((await started).suggestedFilename()).toBe("INV-001.pdf")
 })

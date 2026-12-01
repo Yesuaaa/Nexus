@@ -282,6 +282,87 @@ test(
       ["CLIENT-ISSUED"],
     )
     assert.equal(data[0].outstanding, "100.00")
+    const issued = await prisma.invoice.findUniqueOrThrow({
+      where: { invoiceNumber: "CLIENT-ISSUED" },
+    })
+    await prisma.invoice.update({
+      where: { id: issued.id },
+      data: {
+        issuedSnapshot: {
+          description: "Original work",
+          paymentTerms: "Pay within 30 days",
+        },
+      },
+    })
+    await prisma.invoicePayment.create({
+      data: {
+        invoiceId: issued.id,
+        amount: "25.50",
+        paidAt: new Date("2026-01-05"),
+        methodLabel: "Bank transfer",
+        reference: "REF-1",
+        createdById: admin.id,
+        idempotencyKey: "b941aa04-d492-4fc2-a110-d8a5461368dd",
+      },
+    })
+    const path = `${base}/request-workflows/billing/invoices`
+    const headers = { Authorization: `Bearer ${token}` }
+    const detail = await fetch(`${path}/${issued.id}`, { headers })
+    assert.equal(detail.status, 200)
+    const invoice = (await detail.json()) as {
+      description: string
+      outstanding: string
+      payments: unknown[]
+    }
+    assert.equal(invoice.description, "Original work")
+    assert.equal(invoice.outstanding, "74.50")
+    assert.deepEqual(invoice.payments, [
+      {
+        amount: "25.50",
+        paidAt: "2026-01-05",
+        source: "Invoice payment",
+        method: "Bank transfer",
+        reference: "REF-1",
+      },
+    ])
+    const pdf = await fetch(`${path}/${issued.id}/pdf`, { headers })
+    assert.equal(pdf.status, 200)
+    assert.match(pdf.headers.get("content-type") ?? "", /application\/pdf/)
+    assert.match(
+      pdf.headers.get("content-disposition") ?? "",
+      /CLIENT-ISSUED\.pdf/,
+    )
+    const content = await pdf.text()
+    assert.match(content, /^%PDF-/)
+    assert.match(content, /Original work/)
+    assert.match(content, /Pay within 30 days/)
+    for (const invoiceNumber of ["CLIENT-DRAFT", "OTHER-ISSUED"]) {
+      const hidden = await prisma.invoice.findUniqueOrThrow({
+        where: { invoiceNumber },
+      })
+      assert.equal(
+        (await fetch(`${path}/${hidden.id}`, { headers })).status,
+        404,
+      )
+      assert.equal(
+        (await fetch(`${path}/${hidden.id}/pdf`, { headers })).status,
+        404,
+      )
+    }
+    assert.equal(
+      (await fetch(`${base}/billing/invoices/${issued.id}/pdf`, { headers }))
+        .status,
+      403,
+    )
+    const adminSession = await issueSession(admin)
+    assert.equal(
+      (
+        await fetch(`${base}/billing/invoices/${issued.id}/pdf`, {
+          headers: { Authorization: `Bearer ${adminSession.token}` },
+        })
+      ).status,
+      200,
+    )
   },
 )
 

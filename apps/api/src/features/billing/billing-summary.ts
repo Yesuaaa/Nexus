@@ -20,18 +20,19 @@ type InvoiceAmounts = {
     select: typeof invoiceWorkflowPaymentSelect
   }> | null
 }
-export function invoiceSummary(invoice: InvoiceAmounts, now = new Date()) {
+export function recognizedCommencement(invoice: InvoiceAmounts) {
   const payment = invoice.workflowPayment
-  const commencement =
-    payment?.status === "VERIFIED" &&
+  return payment?.status === "VERIFIED" &&
     payment.currency === invoice.currency &&
     payment.amount.gt(0) &&
     !isSandboxWorkflowPayment(payment)
-      ? payment.amount
-      : 0
+    ? payment
+    : null
+}
+export function invoiceSummary(invoice: InvoiceAmounts, now = new Date()) {
   const collected = invoice.payments
     .reduce((sum, item) => sum.plus(item.amount), new Prisma.Decimal(0))
-    .plus(commencement)
+    .plus(recognizedCommencement(invoice)?.amount ?? 0)
   const outstanding = invoice.total.minus(collected)
   const displayStatus =
     invoice.status !== "ISSUED"

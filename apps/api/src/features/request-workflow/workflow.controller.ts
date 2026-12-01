@@ -13,7 +13,11 @@ import {
 import { actOnWorkflow } from "./workflow.service.js"
 import { getWorkflow } from "./workflow.snapshot.js"
 import { listClientBillingPayments } from "./workflow.billing.js"
-import { listClientInvoices } from "../billing/client-invoices.js"
+import {
+  listClientInvoices,
+  readIssuedInvoice,
+} from "../billing/client-invoices.js"
+import { renderInvoicePdf } from "../billing/invoice-pdf.js"
 
 export const requestWorkflowRouter = Router()
 requestWorkflowRouter.use(requireAuth)
@@ -45,6 +49,26 @@ requestWorkflowRouter.get("/billing/invoices", async (request, response) => {
   response.set("Cache-Control", "private, no-store")
   return response.json(await listClientInvoices(request.auth!.user.id))
 })
+requestWorkflowRouter.get(
+  "/billing/invoices/:id{/:format}",
+  async (request, response) => {
+    const user = request.auth!.user
+    if (user.role !== "USER")
+      return response
+        .status(403)
+        .json({ error: "Billing Logs are available to clients" })
+    if (request.params.format && request.params.format !== "pdf")
+      return response.status(404).json({ error: "Invoice format not found" })
+    const invoice = await readIssuedInvoice(String(request.params.id), user.id)
+    response.set("Cache-Control", "private, no-store")
+    if (request.params.format === "pdf")
+      return response
+        .attachment(invoice.invoiceNumber + ".pdf")
+        .type("application/pdf")
+        .send(Buffer.from(renderInvoicePdf(invoice)))
+    return response.json(invoice)
+  },
+)
 requestWorkflowRouter.get("/notifications", async (request, response) => {
   response.json(await listWorkflowNotifications(request.auth!.user.id))
 })
