@@ -1,7 +1,13 @@
 import type { PublicService } from "../model/types"
 
+/**
+ * Reads a public service from the server. `forwardedFor` is the visitor's
+ * X-Forwarded-For value, passed on as the /api proxy does so the API's
+ * per-visitor rate limit does not count every visitor as this server.
+ */
 export async function readPublicService(
   id: string,
+  forwardedFor?: string | null,
 ): Promise<
   | { status: "available"; service: PublicService }
   | { status: "missing" }
@@ -13,7 +19,11 @@ export async function readPublicService(
   try {
     const response = await fetch(
       `${apiOrigin}/api/public/services/${encodeURIComponent(id)}`,
-      { cache: "no-store", signal: AbortSignal.timeout(8_000) },
+      {
+        cache: "no-store",
+        signal: AbortSignal.timeout(8_000),
+        headers: forwardedFor ? { "x-forwarded-for": forwardedFor } : {},
+      },
     )
     if (response.status === 404) return { status: "missing" }
     if (!response.ok) return { status: "unavailable" }
