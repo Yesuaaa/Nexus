@@ -779,6 +779,7 @@ for (const role of ["SUPERADMIN", "ADMIN"] as const) {
   test(role + " sees the permitted sandbox actions", async ({ page }) => {
     await restoreSession(page, role)
     let attempt: { outcome: string } | null = null
+    let simulationPosts = 0
     await page.route("**/api/payroll/settings/preferences", (route) =>
       route.fulfill({ json: { requireSimulationConfirmation: true } }),
     )
@@ -801,6 +802,7 @@ for (const role of ["SUPERADMIN", "ADMIN"] as const) {
         return route.fulfill({ json: pageOf([batch]) })
       }
       if (url.pathname.endsWith("/simulate")) {
+        simulationPosts++
         expect(route.request().postDataJSON()).toMatchObject({
           outcome: "FAILED",
         })
@@ -864,6 +866,85 @@ for (const role of ["SUPERADMIN", "ADMIN"] as const) {
         page.getByRole("menuitem", { name: "Simulation recorded" }),
       ).toBeVisible()
     }
+
+    // PG-035-F005-A002-T020 — preserve role loop and add sandbox prerequisites.
+    if (role === "SUPERADMIN") {
+      await expect(page.getByText("Read only", { exact: true })).toBeVisible()
+      await expect(
+        page.getByRole("button", { name: "Prepare batch", exact: true }),
+      ).toHaveCount(0)
+      await expect(
+        page.getByRole("button", { name: "Cancel batch", exact: true }),
+      ).toHaveCount(0)
+      expect(simulationPosts).toBe(0)
+      return
+    }
+    await expect(
+      page.getByRole("menuitem", { name: "Simulation recorded" }),
+    ).toBeDisabled()
+    await page.keyboard.press("Escape")
+    for (const version of [
+      "unconfigured",
+      "configured",
+      "zero",
+      "cancelled",
+      "disabled",
+    ] as const) {
+      await page.route(
+        "**/api/payroll/disbursements/sandbox-batch?**",
+        (route) =>
+          route.fulfill({
+            json: {
+              ...batch,
+              status: version === "cancelled" ? "CANCELLED" : "BLOCKED",
+              simulatorEnabled: version !== "disabled",
+              history: [],
+              items: [
+                {
+                  id: "sample-item",
+                  employeeId: "employee-1",
+                  employeeNameSnapshot: "Morgan Payroll",
+                  employeeNumberSnapshot: "EMP-001",
+                  employeeEmail: "morgan@example.test",
+                  approvedNet: version === "zero" ? "0.00" : "12300.00",
+                  reason: version === "zero" ? "Zero net pay" : "Test fixture",
+                  status: version === "zero" ? "NO_PAYMENT" : "BLOCKED",
+                  destination:
+                    version === "unconfigured"
+                      ? null
+                      : { kind: "TEST_BANK", masked: "•••• 1234" },
+                  attempt: null,
+                },
+              ],
+            },
+          }),
+      )
+      await page.reload()
+      await page
+        .getByRole("button", { name: "View disbursement batch November 2026" })
+        .click()
+      await page.getByRole("tab", { name: "Employee payouts" }).click()
+      if (version === "unconfigured" || version === "configured") {
+        await actions.click()
+        const expected =
+          version === "unconfigured"
+            ? ["Configure test destination"]
+            : ["Simulate success", "Simulate failure", "Simulate pending"]
+        await expect(page.getByRole("menuitem")).toHaveText(expected)
+        await page.keyboard.press("Escape")
+      } else {
+        await expect(actions).toBeDisabled()
+        if (version === "zero") {
+          await expect(
+            page.getByText("No payment", { exact: true }),
+          ).toBeVisible()
+          await expect
+            .soft(page.getByText("No payout required", { exact: true }))
+            .toBeVisible()
+        }
+      }
+    }
+    expect(simulationPosts).toBe(1)
   })
 }
 
@@ -1164,6 +1245,7 @@ test("Disbursement batch paginates, searches, filters, and sorts employee payout
     status: "BLOCKED",
   }))
   const detailRequests: URL[] = []
+  let strengthenedSort = false
   await page.route("**/api/payroll/disbursements**", async (route) => {
     const url = new URL(route.request().url())
     if (url.pathname.endsWith("/disbursements"))
@@ -1184,6 +1266,9 @@ test("Disbursement batch paginates, searches, filters, and sorts employee payout
         .toLowerCase()
         .includes(search.toLowerCase()),
     )
+    if (strengthenedSort && url.searchParams.get("sort") === "NET_DESC")
+      filtered.sort((a, b) => Number(b.approvedNet) - Number(a.approvedNet))
+
     return route.fulfill({
       json: {
         ...batch,
@@ -1249,6 +1334,60 @@ test("Disbursement batch paginates, searches, filters, and sorts employee payout
     .poll(() => detailRequests.at(-1)?.searchParams.get("sort"))
     .toBe("NET_DESC")
   expect(detailRequests.at(-1)?.searchParams.get("status")).toBe("BLOCKED")
+
+  // PG-035-F003-A002-T010 — existing assertion group, then independent resets.
+  strengthenedSort = true
+  const lastQuery = (expected: Record<string, string>) =>
+    expect
+      .poll(() => Object.fromEntries(detailRequests.at(-1)?.searchParams ?? []))
+      .toMatchObject(expected)
+  const choosePayout = async (label: string, value: string) => {
+    await page.getByRole("combobox", { name: label, exact: true }).click()
+    await page.getByRole("option", { name: value, exact: true }).click()
+  }
+  const searchPayout = page.getByRole("searchbox", {
+    name: "Search employees in this batch",
+  })
+  await searchPayout.clear()
+  await choosePayout("Sort payouts", "Name A–Z")
+  await choosePayout("Employees per page", "10 per page")
+  await expect(
+    page.getByText("Showing 1–10 of 11 employees", { exact: true }),
+  ).toBeVisible()
+  await itemPages.getByRole("button", { name: "Next page" }).click()
+  await expect(page.getByText("Employee 11", { exact: true })).toBeVisible()
+  await choosePayout("Employees per page", "50 per page")
+  await lastQuery({ page: "1", pageSize: "50" })
+  await expect(
+    page.getByText("Showing 1–11 of 11 employees", { exact: true }),
+  ).toBeVisible()
+  await choosePayout("Employees per page", "10 per page")
+  await itemPages.getByRole("button", { name: "Next page" }).click()
+  await expect(page.getByText("Employee 11", { exact: true })).toBeVisible()
+  await choosePayout("Sort payouts", "Net pay high–low")
+  await lastQuery({ page: "1", sort: "NET_DESC" })
+  const payoutRows = page
+    .getByRole("table", { name: "Employee payouts" })
+    .getByRole("row")
+    .filter({ has: page.getByRole("cell") })
+  await expect(payoutRows.first()).toContainText("Employee 11")
+  await expect(payoutRows.last()).toContainText("Employee 02")
+  await itemPages.getByRole("button", { name: "Next page" }).click()
+  await expect(page.getByText("Employee 01", { exact: true })).toBeVisible()
+  await choosePayout("Payout status", "All statuses")
+  await lastQuery({ page: "1", status: "" })
+  await expect(payoutRows.first()).toContainText("Employee 11")
+  await expect(
+    page.getByRole("button", { name: "Actions for Employee 01" }),
+  ).toHaveCount(0)
+  await itemPages.getByRole("button", { name: "Next page" }).click()
+  await expect(page.getByText("Employee 01", { exact: true })).toBeVisible()
+  await searchPayout.fill("EMP-005")
+  await lastQuery({ page: "1", search: "EMP-005" })
+  await expect(page.getByText("Employee 05", { exact: true })).toBeVisible()
+  await expect(
+    page.getByRole("button", { name: "Actions for Employee 01" }),
+  ).toHaveCount(0)
 })
 
 test("Admin prepares a batch from the shared dialog", async ({ page }) => {
@@ -1257,6 +1396,7 @@ test("Admin prepares a batch from the shared dialog", async ({ page }) => {
     route.fulfill({ json: { requireSimulationConfirmation: false } }),
   )
   let prepareCalls = 0
+  let firstPrepareBody: unknown
   const approvedRun = {
     id: "approved-run",
     status: "APPROVED",
@@ -1270,6 +1410,7 @@ test("Admin prepares a batch from the shared dialog", async ({ page }) => {
   await page.route("**/api/payroll/disbursements**", async (route) => {
     if (route.request().method() === "POST") {
       prepareCalls += 1
+      if (prepareCalls === 1) firstPrepareBody = route.request().postDataJSON()
       return route.fulfill({
         json: {
           id: "prepared-batch",
@@ -1324,6 +1465,123 @@ test("Admin prepares a batch from the shared dialog", async ({ page }) => {
     .click()
   await expect.poll(() => prepareCalls).toBe(1)
   await expect(dialog).toBeHidden()
+
+  // PG-035-F004-A001-T015 — retain the first attempt and exercise picker/save recovery.
+  await expect.poll(() => firstPrepareBody).toEqual({ runId: approvedRun.id })
+  let pickerMayRecover = false
+  let listCalls = 0
+  const bodies: unknown[] = []
+  let release!: () => void
+  const pending = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  const approvedQueries: string[] = []
+  await page.route("**/api/payroll/runs?**", async (route) => {
+    approvedQueries.push(
+      new URL(route.request().url()).searchParams.get("status") ?? "",
+    )
+    if (!pickerMayRecover)
+      return route.fulfill({
+        status: 500,
+        json: { error: "Synthetic picker failure" },
+      })
+    return route.fulfill({
+      json: pageOf([
+        approvedRun,
+        {
+          ...approvedRun,
+          id: "draft-result",
+          status: "DRAFT",
+          period: { ...approvedRun.period, cutoffLabel: "Draft fixture" },
+        },
+        {
+          ...approvedRun,
+          id: "no-calculation",
+          latestCalculation: null,
+          period: {
+            ...approvedRun.period,
+            cutoffLabel: "No calculation fixture",
+          },
+        },
+      ]),
+    })
+  })
+  await page.route("**/api/payroll/disbursements**", async (route) => {
+    if (route.request().method() === "GET") {
+      listCalls++
+      return route.fallback()
+    }
+    bodies.push(route.request().postDataJSON())
+    if (bodies.length === 1) {
+      await pending
+      return route.fulfill({
+        status: 409,
+        json: { error: "Synthetic prepare failure" },
+      })
+    }
+    return route.fallback()
+  })
+  try {
+    await page.reload()
+    await headerAction.click()
+    const prepare = dialog.getByRole("button", {
+      name: "Prepare batch",
+      exact: true,
+    })
+    await expect(prepare).toBeDisabled()
+    await expect(dialog.getByText("Synthetic picker failure")).toBeVisible()
+    pickerMayRecover = true
+    await dialog.getByRole("button", { name: "Try again" }).click()
+    await dialog.getByRole("combobox", { name: "Approved payroll run" }).click()
+    await expect(
+      page.getByRole("option", { name: "Draft fixture" }),
+    ).toHaveCount(0)
+    await expect(
+      page.getByRole("option", { name: "No calculation fixture" }),
+    ).toHaveCount(0)
+    await page
+      .getByRole("option", { name: "November 2026", exact: true })
+      .click()
+    await expect(dialog.getByText("₱25,000.00", { exact: true })).toBeVisible()
+    for (const [label, value] of [
+      ["Payroll period", "November 2026"],
+      ["Frequency", "Monthly"],
+      ["Approved revision", "3"],
+      ["Employees", "2"],
+    ]) {
+      await expect(
+        dialog
+          .getByText(label!, { exact: true })
+          .locator("..")
+          .getByText(value!, { exact: true }),
+      ).toBeVisible()
+    }
+    const priorListCalls = listCalls
+    await prepare.click()
+    await expect(
+      dialog.getByRole("button", { name: "Preparing…" }),
+    ).toBeDisabled()
+    await page.keyboard.press("Escape")
+    await expect(dialog).toBeVisible()
+    await page.keyboard.press("Enter")
+    expect(bodies).toEqual([{ runId: approvedRun.id }])
+    release()
+    await expect(dialog.getByRole("alert")).toContainText(
+      "Synthetic prepare failure",
+    )
+    await expect(dialog.getByText("₱25,000.00", { exact: true })).toBeVisible()
+    await prepare.click()
+    await expect(dialog).toBeHidden()
+    await expect.poll(() => listCalls).toBeGreaterThan(priorListCalls)
+    expect(bodies).toEqual([
+      { runId: approvedRun.id },
+      { runId: approvedRun.id },
+    ])
+    expect(approvedQueries.length).toBeGreaterThanOrEqual(2)
+    expect([...new Set(approvedQueries)]).toEqual(["APPROVED"])
+  } finally {
+    release()
+  }
 })
 
 test("Disbursements distinguishes a server error from an empty list", async ({

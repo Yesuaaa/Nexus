@@ -9,6 +9,7 @@ import { test } from "node:test"
 import { Role } from "../../../src/generated/prisma/client.js"
 import { issueSession } from "../../../src/features/auth/auth.service.js"
 import { startPgliteApp } from "../../support/pglite-app.js"
+import { verifyRetainedDisbursements } from "../../support/pg035-retained.js"
 
 test(
   "Phase 5 serves immutable payslips and private requests only to authorized accounts",
@@ -1458,5 +1459,6 @@ test(
       ((await currentOwnerPayslip.json()) as { net: string }).net,
       "12300.00",
     )
+    await verifyRetainedDisbursements(prisma, base)
   },
 )
