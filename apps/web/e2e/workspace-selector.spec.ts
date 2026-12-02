@@ -214,7 +214,7 @@ for (const width of [1440, 390]) {
     ).toBeUndefined()
     expect(new URL(page.url()).pathname).toBe("/")
     await expect(
-      page.getByRole("link", { name: "Explore services", exact: true }),
+      page.getByRole("link", { name: "Explore Services", exact: true }),
     ).toBeVisible()
     await expect(
       page.getByText("No services are available right now.", { exact: true }),
