@@ -40,6 +40,8 @@ type EmployeeFieldInteraction =
   | { type: "blur"; field: EmployeeField; invalid: boolean }
 
 const EMPLOYEE_ID_RE = /^EXP-[A-Za-z0-9_-]+$/
+const EMPLOYEE_EMAIL_DOMAIN_RE =
+  /^(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,63}$/
 
 function isValidDate(value: string) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
@@ -75,15 +77,28 @@ export function validateEmployeeDraft(
     errors.fullName = "Letters, spaces, hyphens, apostrophes and periods only."
 
   if (!email) errors.email = "Email is required."
-  else if (!isValidEmail(email)) errors.email = "Enter a valid email address."
+  else if (
+    !isValidEmail(email) ||
+    email.split("@")[0].length > 64 ||
+    !EMPLOYEE_EMAIL_DOMAIN_RE.test(email.split("@")[1] ?? "")
+  )
+    errors.email = "Enter a valid email address."
 
   if (!contactNumber) errors.contactNumber = "Contact number is required."
   else if (!PH_MOBILE_PATTERN.test(contactNumber))
     errors.contactNumber = "Enter 11 digits starting with 09 or 08."
 
   if (!position) errors.position = "Position is required."
+  else if (position.length < 2)
+    errors.position = "Position must be at least 2 characters."
   else if (position.length > 100)
     errors.position = "Position must be 100 characters or fewer."
+  else if (
+    !/\p{L}/u.test(position) ||
+    !/^[\p{L}\p{M}\p{N} .,'’&/()+-]+$/u.test(position)
+  )
+    errors.position =
+      "Enter a job title using letters and standard punctuation."
 
   if (!draft.employmentType)
     errors.employmentType = "Select an employment type."
