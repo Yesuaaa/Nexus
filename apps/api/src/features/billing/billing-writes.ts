@@ -360,7 +360,7 @@ export async function issueInvoice(
           currency: invoice.currency,
           issueDate: invoice.issueDate.toISOString(),
           dueDate: invoice.dueDate.toISOString(),
-          paymentTerms: configuration.defaultTerms,
+          paymentTerms: invoice.recurringTerms ?? configuration.defaultTerms,
         },
       },
     })
@@ -453,15 +453,22 @@ async function validateDraftAssociations(
 export async function createInvoice(
   actorId: string,
   input: Record<string, unknown>,
+  recurring?: {
+    tx: Prisma.TransactionClient
+    clientId: string
+    paymentTerms: string
+  },
 ) {
   if (input.items === undefined) fail(400, "New invoices require invoice items")
   const replacesInvoiceId = input.replacesInvoiceId
   if (replacesInvoiceId !== undefined && !isRecordId(replacesInvoiceId))
     fail(400, "Invalid replacement invoice reference")
   const draft = parseDraft(input)
-  return getPrisma()!.$transaction(async (tx) => {
+  const create = async (tx: Prisma.TransactionClient) => {
     await lockServiceRequest(tx, draft.requestId)
     const clientId = await validateDraftAssociations(tx, draft)
+    if (recurring && clientId !== recurring.clientId)
+      fail(409, "The service request client changed")
     let replacedNumber: string | undefined
     if (typeof replacesInvoiceId === "string") {
       await lockRows(tx, "Invoice", replacesInvoiceId)
@@ -507,6 +514,7 @@ export async function createInvoice(
         clientId,
         createdById: actorId,
         currency: "PHP",
+        recurringTerms: recurring?.paymentTerms,
       },
     })
     await writeServiceLog(
@@ -538,7 +546,8 @@ export async function createInvoice(
       },
     )
     return invoice
-  })
+  }
+  return recurring ? create(recurring.tx) : getPrisma()!.$transaction(create)
 }
 export async function editInvoice(
   id: string,
@@ -553,6 +562,14 @@ export async function editInvoice(
     async (tx, invoice) => {
       if (invoice.status !== "DRAFT" || invoice.version !== input.version)
         fail(409, "Invoice changed; refresh and retry")
+      if (
+        invoice.recurringTerms !== null &&
+        draft.requestId !== invoice.requestId
+      )
+        fail(
+          409,
+          "A recurring invoice must stay linked to its original request",
+        )
       if (invoice.itemization && !draft.itemization)
         fail(400, "Itemized invoices require invoice items")
       if (invoice.workflowPaymentId || invoice.payments.length)

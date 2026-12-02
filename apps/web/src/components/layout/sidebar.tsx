@@ -557,6 +557,7 @@ export function Sidebar({
             },
             link("management/invoices", "Invoices"),
             link("management/payments", "Payments"),
+            link("management/recurring-billing", "Recurring Billing"),
           ],
         },
         {

@@ -36,6 +36,7 @@ import {
 import { Pill } from "@/components/ui/pill"
 import { apiRequest } from "@/features/auth/api/auth-api"
 import { useAsyncResource } from "@/lib/use-async-resource"
+import { RecurringBillingPage } from "./recurring-billing"
 import { usePortalAccount } from "@/features/auth/providers/account-context"
 import { Button } from "@/components/ui/button"
 import { FilterSelect } from "@/components/ui/filter-select"
@@ -419,6 +420,8 @@ export function BillingPage({
         <Invoices />
       ) : title === "Overview" ? (
         <BillingOverview />
+      ) : title === "Recurring Billing" ? (
+        <RecurringBillingPage />
       ) : title === "Payments" ? (
         <PaymentsPage />
       ) : title === "Expenses" ? (

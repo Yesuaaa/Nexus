@@ -38,12 +38,17 @@ In the local API environment, enable BILLING_LOCAL_DELIVERY=true with a loopback
 
 Live delivery requires a mail provider, a verified sender, delivery and retry policies, a configured public portal URL, and a decision on PDF attachments.
 
+## Phase 8: recurring invoice drafts
+
+Management → Recurring Billing holds client and service-request schedules. Drafts use the existing itemization, numbering and issuance services. Monthly cycles clamp to the last day in short months. Generated drafts retain their template amounts and terms. Resume skips dates through the Manila resume day. Backlogs run oldest first in batches of up to 32 cycles per minute.
+
+Enable BILLING_LOCAL_RECURRING=true in the local API environment after applying the recurring invoice migration to a verified loopback PostgreSQL database. Schedules default to manual review of generated drafts. The runner never issues drafts or initiates delivery or checkout.
+
 ## Remaining phases
 
 6. **Live online payments and reconciliation:** select a provider; process verified, idempotent callbacks; handle fees, disputes, refunds, and corrections. Requires sandbox and concurrency testing before real transactions.
 7. **Live invoice delivery and reminders:** choose delivery channel and sender, configure timing and permissions, retain delivery history, and exclude paid or cancelled invoices from inappropriate reminders.
-8. **Recurring billing:** define schedules, draft versus automatic issuance, retry behavior, pause and cancellation, and one-invoice-per-cycle idempotency.
-9. **Accounting decision:** decide whether to export to accounting software or separately design a general ledger, accounting periods, journal entries, and bank reconciliation. Current operational reports are not a general ledger.
+8. **Accounting decision:** decide whether to export to accounting software or separately design a general ledger, accounting periods, journal entries, and bank reconciliation. Current operational reports are not a general ledger.
 
 ## Cross-cutting requirements
 

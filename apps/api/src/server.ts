@@ -1,6 +1,7 @@
 import { createServer, type Server } from "node:http"
 import { purgeServiceLogs } from "./features/service-operation-logs/log-retention.js"
 import { purgeProjectLogs } from "./features/project-management-logs/retention.js"
+import { generateDueRecurringDrafts } from "./features/billing/recurring-invoices.js"
 import { captureDueInvoiceReminders } from "./features/billing/invoice-delivery.js"
 import { createApp } from "./app.js"
 import { jwtKey } from "./features/auth/auth.jwt.js"
@@ -111,8 +112,15 @@ export function startApi(): {
   let reminderRun: Promise<void> | undefined
   function captureReminders() {
     if (isShuttingDown || reminderRun) return
-    reminderRun = captureDueInvoiceReminders()
-      .catch(() => console.error("Unable to capture local invoice reminders"))
+    reminderRun = Promise.allSettled([
+      captureDueInvoiceReminders(),
+      generateDueRecurringDrafts(),
+    ])
+      .then((results) => {
+        if (results.some((result) => result.status === "rejected"))
+          throw new Error("Local billing jobs failed")
+      })
+      .catch(() => console.error("Unable to process local billing jobs"))
       .finally(() => {
         reminderRun = undefined
       })

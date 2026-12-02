@@ -28,6 +28,7 @@ export const serviceLogTargetTypes: Record<ServiceLogEvent, string> = {
   CAPACITY_UPDATED: "Staff capacity",
   STAFF_ALLOCATED: "Project staffing",
   STAFF_REMOVED: "Project staffing",
+  RECURRING_SCHEDULE_UPDATED: "Recurring invoice schedule",
   INVOICE_DELIVERY_CAPTURED: "Invoice",
   INVOICE_CHECKOUT_STARTED: "Invoice",
   INVOICE_CHECKOUT_FINISHED: "Invoice",
@@ -46,6 +47,7 @@ export const serviceLogTargetTypes: Record<ServiceLogEvent, string> = {
 }
 
 const changeFields: Record<ServiceLogEvent, ReadonlySet<string>> = {
+  RECURRING_SCHEDULE_UPDATED: new Set([]),
   INVOICE_DELIVERY_CAPTURED: new Set(["Delivery outcome"]),
   INVOICE_CHECKOUT_STARTED: new Set([]),
   INVOICE_CHECKOUT_FINISHED: new Set(["Sandbox checkout status"]),

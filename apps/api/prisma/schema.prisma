@@ -405,6 +405,8 @@ enum WorkflowConsultationStatus {
 }
 
 model User {
+  recurringBillingClients RecurringInvoiceSchedule[] @relation("RecurringBillingClient")
+  recurringBillingAuthors RecurringInvoiceSchedule[] @relation("RecurringBillingAuthor")
   reviewedServiceInquiries ServiceInquiry[] @relation("ServiceInquiryReviewer")
   attendanceRequests                AttendanceAdjustment[]            @relation("AttendanceRequester")
   attendanceReviews                 AttendanceAdjustment[]            @relation("AttendanceReviewer")
@@ -584,6 +586,7 @@ model ServicePackage {
 }
 
 model ServiceRequest {
+  recurringSchedules RecurringInvoiceSchedule[]
   id                      String                       @id @default(cuid())
   referenceNumber         String?                      @unique
   clientId                String
@@ -1240,6 +1243,8 @@ model WorkflowPayment {
 }
 
 model Invoice {
+  recurringCycle    RecurringInvoiceCycle?
+  recurringTerms    String? @db.VarChar(2000)
   id                String             @id @default(cuid())
   invoiceNumber     String             @unique
   clientId          String
@@ -1272,6 +1277,44 @@ model Invoice {
 
   @@index([requestId, createdAt])
   @@index([clientId, createdAt])
+}
+
+model RecurringInvoiceSchedule {
+  id           String                  @id @default(cuid())
+  requestId    String
+  request      ServiceRequest          @relation(fields: [requestId], references: [id], onDelete: Restrict)
+  clientId     String
+  client       User                    @relation("RecurringBillingClient", fields: [clientId], references: [id], onDelete: Restrict)
+  createdById  String
+  createdBy    User                    @relation("RecurringBillingAuthor", fields: [createdById], references: [id], onDelete: Restrict)
+  description  String
+  template     Json
+  paymentTerms String                  @db.VarChar(2000)
+  dueDays      Int
+  billingDay   Int
+  startDate    DateTime
+  endDate      DateTime?
+  nextDate     DateTime?
+  status       String                  @default("ACTIVE")
+  lastError    String?
+  version      Int                     @default(0)
+  createdAt    DateTime                @default(now())
+  updatedAt    DateTime                @updatedAt
+  cycles       RecurringInvoiceCycle[]
+
+  @@index([status, nextDate, id])
+}
+
+model RecurringInvoiceCycle {
+  id          String                   @id @default(cuid())
+  scheduleId  String
+  schedule    RecurringInvoiceSchedule @relation(fields: [scheduleId], references: [id], onDelete: Restrict)
+  month       String                   @db.VarChar(7)
+  billingDate DateTime
+  invoiceId   String                   @unique
+  invoice     Invoice                  @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+
+  @@unique([scheduleId, month])
 }
 
 model InvoiceDelivery {

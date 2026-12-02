@@ -55,6 +55,14 @@ import {
   sendInvoiceLocally,
 } from "./invoice-delivery.js"
 
+import {
+  listRecurringSchedules,
+  listRecurringCycles,
+  saveRecurringSchedule,
+  changeRecurringStatus,
+  generateRecurringCycle,
+} from "./recurring-invoices.js"
+
 export const billingRouter = Router()
 billingRouter.use(requireAuth)
 billingRouter.use((request, _response, next) => {
@@ -78,6 +86,55 @@ billingRouter.get("/payments/reconciliation", async (request, response) => {
         }
       : { enabled, rows: [], total: 0, page, pageSize: 10 },
   )
+})
+
+billingRouter.get("/recurring", async (request, response) => {
+  const page = parsePage(request.query.page)
+  if (page === null) fail(400, "Invalid recurring schedule page")
+  response.set("Cache-Control", "private, no-store")
+  response.json(await listRecurringSchedules(page))
+})
+billingRouter.get("/recurring/:id/cycles", async (request, response) => {
+  const id = String(request.params.id)
+  const page = parsePage(request.query.page)
+  if (!isRecordId(id) || page === null)
+    fail(400, "Invalid recurring cycle query")
+  response.set("Cache-Control", "private, no-store")
+  response.json(await listRecurringCycles(id, page))
+})
+billingRouter.post("/recurring", async (request, response) => {
+  const actor = request.auth!.user
+  if (!hasBillingCapability(actor, BillingCapability.MANAGE))
+    fail(403, "Billing management access is required")
+  response
+    .status(201)
+    .json(await saveRecurringSchedule(actor.id, request.body ?? {}))
+})
+billingRouter.patch("/recurring/:id", async (request, response) => {
+  const actor = request.auth!.user
+  if (!hasBillingCapability(actor, BillingCapability.MANAGE))
+    fail(403, "Billing management access is required")
+  const id = String(request.params.id)
+  if (!isRecordId(id)) fail(400, "Invalid recurring schedule")
+  response.json(await saveRecurringSchedule(actor.id, request.body ?? {}, id))
+})
+billingRouter.post("/recurring/:id/:action", async (request, response) => {
+  const actor = request.auth!.user
+  if (!hasBillingCapability(actor, BillingCapability.MANAGE))
+    fail(403, "Billing management access is required")
+  const id = String(request.params.id)
+  if (!isRecordId(id)) fail(400, "Invalid recurring schedule")
+  if (request.params.action === "status")
+    return response.json(
+      await changeRecurringStatus(id, actor.id, request.body ?? {}),
+    )
+  if (request.params.action !== "retry") fail(404, "Recurring action not found")
+  const version = request.body?.version
+  if (!Number.isSafeInteger(version) || version < 0)
+    fail(400, "Invalid schedule version")
+  return response.json({
+    invoice: await generateRecurringCycle(id, new Date(), version),
+  })
 })
 
 billingRouter.get("/requests", async (request, response) => {

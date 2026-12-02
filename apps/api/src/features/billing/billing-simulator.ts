@@ -1,5 +1,8 @@
 export function billingSimulatorEnabled(
-  flag: "BILLING_LOCAL_SIMULATOR" | "BILLING_LOCAL_DELIVERY",
+  flag:
+    | "BILLING_LOCAL_SIMULATOR"
+    | "BILLING_LOCAL_DELIVERY"
+    | "BILLING_LOCAL_RECURRING",
 ) {
   if (
     !["development", "test"].includes(process.env.NODE_ENV ?? "") ||

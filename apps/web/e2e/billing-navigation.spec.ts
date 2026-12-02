@@ -928,3 +928,76 @@ test("report dashboard distinguishes errors from empty results", async ({
   await expect(page.getByText("No activity in this period")).toBeVisible()
   await expect(page.getByText("No report records")).toBeVisible()
 })
+
+test("Admin saves a monthly recurring invoice template", async ({ page }) => {
+  await restoreSession(page, "ADMIN")
+  const client = { fullName: "Example Client", email: "client@example.test" }
+  const request = {
+    id: "request-1",
+    title: "Design",
+    referenceNumber: "REQ-1",
+    client,
+    project: null,
+    workflow: null,
+  }
+  await page.route("**/api/billing/requests**", (route) =>
+    route.fulfill({
+      json: { rows: [request], page: 1, pageSize: 10, total: 1 },
+    }),
+  )
+  let schedule: Record<string, unknown> | undefined
+  await page.route("**/api/billing/recurring**", (route) => {
+    if (route.request().method() === "POST") {
+      const body = route.request().postDataJSON()
+      expect(body).toMatchObject({
+        requestId: request.id,
+        startDate: "2027-01-01",
+        endDate: "",
+        billingDay: 31,
+        dueDays: 15,
+        paymentTerms: "Net 15",
+        items: [
+          { description: "Design retainer", quantity: 1, unitPrice: "120.50" },
+        ],
+      })
+      schedule = {
+        ...body,
+        id: "schedule-1",
+        client,
+        request,
+        version: 0,
+        status: "ACTIVE",
+        nextDate: "2027-01-31",
+        endDate: null,
+        template: { items: body.items, discount: "0", taxRate: "0" },
+      }
+      return route.fulfill({ status: 201, json: schedule })
+    }
+    return route.fulfill({
+      json: {
+        rows: schedule ? [schedule] : [],
+        pageSize: 10,
+        total: schedule ? 1 : 0,
+        schedulingEnabled: true,
+      },
+    })
+  })
+  await page.goto("/billing-finance/management/recurring-billing")
+  await expect(
+    page.getByRole("heading", { name: "Recurring Billing" }),
+  ).toBeVisible()
+  await page.getByRole("button", { name: "Create schedule" }).click()
+  await page.getByRole("combobox", { name: "Service request" }).click()
+  await page.getByRole("option", { name: "Example Client · REQ-1" }).click()
+  await page.getByLabel("Description", { exact: true }).fill("Monthly design")
+  await page.getByLabel("Item 1 description").fill("Design retainer")
+  await page.getByLabel("Unit price (PHP)").fill("120.50")
+  await page.getByLabel("Start date").fill("2027-01-01")
+  await page.getByLabel("Monthly billing day").fill("31")
+  await page.getByLabel("Days until payment is due").fill("15")
+  await page.getByLabel("Payment terms", { exact: true }).fill("Net 15")
+  await page.getByRole("button", { name: "Save schedule" }).click()
+  await expect(
+    page.getByRole("table", { name: "Recurring schedules" }),
+  ).toContainText("2027-01-31")
+})

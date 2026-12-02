@@ -27,39 +27,68 @@ type BillingRequest = {
   project: { id: string; name: string } | null
   workflow: { quotations: { total: string; currency: string }[] } | null
 }
+export type RecurringTemplate = {
+  id: string
+  version: number
+  request: Omit<BillingRequest, "workflow">
+  client: BillingRequest["client"]
+  description: string
+  template: {
+    items: { description: string; quantity: number; unitPrice: string }[]
+    discount: string
+    taxRate: string
+  }
+  startDate: string
+  endDate: string | null
+  billingDay: number
+  dueDays: number
+  paymentTerms: string
+}
 type RequestPage = { rows: BillingRequest[]; total: number; pageSize: number }
 export function InvoiceDraftPanel({
   invoice,
   replacement = false,
+  recurring,
   onClose,
   onSaved,
 }: {
   invoice?: BillingInvoice
   replacement?: boolean
+  recurring?: { schedule?: RecurringTemplate }
   onClose: () => void
   onSaved: () => void
 }) {
   const panel = useSidePanel(onClose)
+  const schedule = recurring?.schedule
+  const [billingDay, setBillingDay] = useState(
+    String(schedule?.billingDay ?? 1),
+  )
+  const [dueDays, setDueDays] = useState(String(schedule?.dueDays ?? 30))
+  const [paymentTerms, setPaymentTerms] = useState(schedule?.paymentTerms ?? "")
   const [search, setSearch] = useState("")
   const [page, setPage] = useState(1)
   const [selected, setSelected] = useState<BillingRequest | null>(() =>
-    invoice
-      ? {
-          id: invoice.requestId,
-          title: invoice.request.title,
-          referenceNumber: invoice.request.referenceNumber,
-          client: invoice.client,
-          project: invoice.request.project,
-          workflow: null,
-        }
-      : null,
+    schedule
+      ? { ...schedule.request, client: schedule.client, workflow: null }
+      : invoice
+        ? {
+            id: invoice.requestId,
+            title: invoice.request.title,
+            referenceNumber: invoice.request.referenceNumber,
+            client: invoice.client,
+            project: invoice.request.project,
+            workflow: null,
+          }
+        : null,
   )
   const [projectId, setProjectId] = useState(invoice?.projectId ?? "")
-  const [description, setDescription] = useState(invoice?.description ?? "")
+  const [description, setDescription] = useState(
+    schedule?.description ?? invoice?.description ?? "",
+  )
   const [total, setTotal] = useState(invoice?.total ?? "")
   const [items, setItems] = useState(
     () =>
-      invoice?.itemization?.items.map(
+      (schedule?.template ?? invoice?.itemization)?.items.map(
         ({ description, quantity, unitPrice }) => ({
           description,
           quantity: String(quantity),
@@ -77,9 +106,11 @@ export function InvoiceDraftPanel({
           ]),
   )
   const [discount, setDiscount] = useState(
-    invoice?.itemization?.discount ?? "0",
+    schedule?.template.discount ?? invoice?.itemization?.discount ?? "0",
   )
-  const [taxRate, setTaxRate] = useState(invoice?.itemization?.taxRate ?? "0")
+  const [taxRate, setTaxRate] = useState(
+    schedule?.template.taxRate ?? invoice?.itemization?.taxRate ?? "0",
+  )
   const cents = (value: string) => {
     if (!/^\d+(?:\.\d{1,2})?$/.test(value)) return null
     const [whole, fraction = ""] = value.split(".")
@@ -119,9 +150,11 @@ export function InvoiceDraftPanel({
         })()
       : null
   const [issueDate, setIssueDate] = useState(
-    invoice?.issueDate.slice(0, 10) ?? "",
+    schedule?.startDate.slice(0, 10) ?? invoice?.issueDate.slice(0, 10) ?? "",
   )
-  const [dueDate, setDueDate] = useState(invoice?.dueDate.slice(0, 10) ?? "")
+  const [dueDate, setDueDate] = useState(
+    schedule?.endDate?.slice(0, 10) ?? invoice?.dueDate.slice(0, 10) ?? "",
+  )
   const [pending, setPending] = useState(false)
   const [error, setError] = useState("")
   const requests = useAsyncResource(
@@ -163,11 +196,15 @@ export function InvoiceDraftPanel({
     setPending(true)
     try {
       await apiRequest(
-        invoice && !replacement
-          ? `/api/billing/invoices/${encodeURIComponent(invoice.id)}`
-          : "/api/billing/invoices",
+        recurring
+          ? schedule
+            ? "/api/billing/recurring/" + encodeURIComponent(schedule.id)
+            : "/api/billing/recurring"
+          : invoice && !replacement
+            ? `/api/billing/invoices/${encodeURIComponent(invoice.id)}`
+            : "/api/billing/invoices",
         {
-          method: invoice && !replacement ? "PATCH" : "POST",
+          method: schedule || (invoice && !replacement) ? "PATCH" : "POST",
           body: JSON.stringify({
             requestId,
             projectId: projectId || null,
@@ -187,8 +224,16 @@ export function InvoiceDraftPanel({
                   taxRate,
                 }
               : {}),
-            issueDate,
-            dueDate: dueDate || suggestedDue,
+            ...(recurring
+              ? {
+                  startDate: issueDate,
+                  endDate: dueDate,
+                  billingDay: Number(billingDay),
+                  dueDays: Number(dueDays),
+                  paymentTerms,
+                  version: schedule?.version,
+                }
+              : { issueDate, dueDate: dueDate || suggestedDue }),
             ...(invoice && !replacement ? { version: invoice.version } : {}),
             ...(invoice && replacement
               ? { replacesInvoiceId: invoice.id }
@@ -213,105 +258,115 @@ export function InvoiceDraftPanel({
     >
       <SidePanelHeader
         title={
-          replacement
-            ? "Create replacement invoice"
-            : invoice
-              ? "Edit draft"
-              : "Create invoice"
+          recurring
+            ? schedule
+              ? "Edit recurring schedule"
+              : "Create recurring schedule"
+            : replacement
+              ? "Create replacement invoice"
+              : invoice
+                ? "Edit draft"
+                : "Create invoice"
         }
-        description="Save invoice details as a draft."
+        description={
+          recurring
+            ? "Generate a draft each billing cycle."
+            : "Save invoice details as a draft."
+        }
       />
       <form onSubmit={submit} className="flex min-h-0 flex-1 flex-col">
         <SidePanelBody>
-          <>
-            <SearchField
-              label="Search service requests"
-              placeholder="Search requests"
-              value={search}
-              onChange={(event) => {
-                setSearch(event.target.value)
-                setPage(1)
-                setSelected(null)
-                setProjectId("")
-              }}
-            />
-            {requests.error && <Alert>{requests.error}</Alert>}
-            <FilterSelect
-              label="Service request"
-              value={selected?.id ?? ""}
-              placeholder={
-                requests.loading
-                  ? "Loading requests…"
-                  : "Choose a service request"
-              }
-              options={[
-                ...(selected &&
-                !(requests.data?.rows ?? []).some(
-                  (item) => item.id === selected.id,
-                )
-                  ? [selected]
-                  : []),
-                ...(requests.data?.rows ?? []),
-              ].map((item) => ({
-                value: item.id,
-                label: `${item.client.fullName || item.client.email} · ${item.referenceNumber || item.title}`,
-              }))}
-              onChange={(id) => {
-                setSelected(
-                  requests.data?.rows.find((item) => item.id === id) ??
-                    selected,
-                )
-                if (id !== selected?.id) setProjectId("")
-              }}
-            />
-            <div className="flex gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={page <= 1 || requests.loading}
-                onClick={() => setPage(page - 1)}
-              >
-                Previous
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={
-                  requests.loading ||
-                  page * (requests.data?.pageSize ?? 10) >=
-                    (requests.data?.total ?? 0)
-                }
-                onClick={() => setPage(page + 1)}
-              >
-                Next
-              </Button>
-            </div>
-            {quote && (
-              <p>
-                Accepted quotation: {quote.currency} {quote.total}. Invoice
-                total can differ.
-              </p>
-            )}
-            {settings.data?.configuration.defaultTerms && (
-              <p>Default terms: {settings.data.configuration.defaultTerms}</p>
-            )}
-            {selected?.project && (
-              <FilterSelect
-                label="Project"
-                value={projectId}
-                options={[
-                  { value: "", label: "No project" },
-                  {
-                    value: selected.project.id,
-                    label: selected.project.name,
-                  },
-                ]}
-                onChange={setProjectId}
+          {!schedule && (
+            <>
+              <SearchField
+                label="Search service requests"
+                placeholder="Search requests"
+                value={search}
+                onChange={(event) => {
+                  setSearch(event.target.value)
+                  setPage(1)
+                  setSelected(null)
+                  setProjectId("")
+                }}
               />
-            )}
-          </>
+              {requests.error && <Alert>{requests.error}</Alert>}
+              <FilterSelect
+                label="Service request"
+                value={selected?.id ?? ""}
+                placeholder={
+                  requests.loading
+                    ? "Loading requests…"
+                    : "Choose a service request"
+                }
+                options={[
+                  ...(selected &&
+                  !(requests.data?.rows ?? []).some(
+                    (item) => item.id === selected.id,
+                  )
+                    ? [selected]
+                    : []),
+                  ...(requests.data?.rows ?? []),
+                ].map((item) => ({
+                  value: item.id,
+                  label: `${item.client.fullName || item.client.email} · ${item.referenceNumber || item.title}`,
+                }))}
+                onChange={(id) => {
+                  setSelected(
+                    requests.data?.rows.find((item) => item.id === id) ??
+                      selected,
+                  )
+                  if (id !== selected?.id) setProjectId("")
+                }}
+              />
+              <div className="flex gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={page <= 1 || requests.loading}
+                  onClick={() => setPage(page - 1)}
+                >
+                  Previous
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={
+                    requests.loading ||
+                    page * (requests.data?.pageSize ?? 10) >=
+                      (requests.data?.total ?? 0)
+                  }
+                  onClick={() => setPage(page + 1)}
+                >
+                  Next
+                </Button>
+              </div>
+              {quote && (
+                <p>
+                  Accepted quotation: {quote.currency} {quote.total}. Invoice
+                  total can differ.
+                </p>
+              )}
+              {settings.data?.configuration.defaultTerms && (
+                <p>Default terms: {settings.data.configuration.defaultTerms}</p>
+              )}
+              {!recurring && selected?.project && (
+                <FilterSelect
+                  label="Project"
+                  value={projectId}
+                  options={[
+                    { value: "", label: "No project" },
+                    {
+                      value: selected.project.id,
+                      label: selected.project.name,
+                    },
+                  ]}
+                  onChange={setProjectId}
+                />
+              )}
+            </>
+          )}
           <label htmlFor="draft-description">Description</label>
           <FormTextarea
             id="draft-description"
@@ -439,20 +494,57 @@ export function InvoiceDraftPanel({
               />
             </>
           )}
-          <label htmlFor="draft-issue">Issue date</label>
+          <label htmlFor="draft-issue">
+            {recurring ? "Start date" : "Issue date"}
+          </label>
           <DateInput
             id="draft-issue"
             required
             value={issueDate}
             onChange={(event) => setIssueDate(event.target.value)}
           />
-          <label htmlFor="draft-due">Due date</label>
+          <label htmlFor="draft-due">
+            {recurring ? "End date (optional)" : "Due date"}
+          </label>
           <DateInput
             id="draft-due"
-            required
-            value={dueDate || suggestedDue}
+            required={!recurring}
+            value={recurring ? dueDate : dueDate || suggestedDue}
             onChange={(event) => setDueDate(event.target.value)}
           />
+          {recurring && (
+            <>
+              <label htmlFor="recurring-day">Monthly billing day</label>
+              <FormInput
+                id="recurring-day"
+                type="number"
+                min={1}
+                max={31}
+                required
+                value={billingDay}
+                onChange={(event) => setBillingDay(event.target.value)}
+              />
+              <label htmlFor="recurring-due-days">
+                Days until payment is due
+              </label>
+              <FormInput
+                id="recurring-due-days"
+                type="number"
+                min={0}
+                max={365}
+                required
+                value={dueDays}
+                onChange={(event) => setDueDays(event.target.value)}
+              />
+              <label htmlFor="recurring-terms">Payment terms</label>
+              <FormTextarea
+                id="recurring-terms"
+                maxLength={2000}
+                value={paymentTerms}
+                onChange={(event) => setPaymentTerms(event.target.value)}
+              />
+            </>
+          )}
           {error && <Alert>{error}</Alert>}
         </SidePanelBody>
         <SidePanelFooter>
@@ -465,7 +557,7 @@ export function InvoiceDraftPanel({
             Cancel
           </Button>
           <Button variant="brand" type="submit" disabled={pending}>
-            {pending ? "Saving…" : "Save draft"}
+            {pending ? "Saving…" : recurring ? "Save schedule" : "Save draft"}
           </Button>
         </SidePanelFooter>
       </form>
