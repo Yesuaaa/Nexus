@@ -25,7 +25,11 @@ import {
 import { EmployeeTable } from "@/features/employees/components/employee-table"
 import { SearchField } from "@/components/ui/search-field"
 import { Button } from "@/components/ui/button"
-import { defaultRange, isSuspendedSession } from "../model/attendance"
+import {
+  defaultRange,
+  isSuspendedSession,
+  minutesAsHours,
+} from "../model/attendance"
 
 function matchesAttendanceEmployee(item: AttendanceEmployee, query: string) {
   const needle = query.trim().toLocaleLowerCase()
@@ -119,9 +123,9 @@ export function AttendanceRecordsPage() {
         day.sessions.map((session) => session.startedAt).join("; "),
         day.sessions.map((session) => session.endedAt ?? "").join("; "),
         String(day.workedHours),
-        String(day.requiredMinutes / 60),
+        minutesAsHours(day.requiredMinutes),
         String(day.excessRequiresReview),
-        String((day.approvedLeaveMinutes ?? 0) / 60),
+        minutesAsHours(day.approvedLeaveMinutes ?? 0),
         day.sessions.map((session) => session.suspendedAt ?? "").join("; "),
         day.sessions.map(exportSessionStatus).join("; "),
       ]),

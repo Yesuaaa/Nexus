@@ -91,6 +91,10 @@ export function duration(milliseconds: number): string {
   const seconds = Math.max(0, Math.floor(milliseconds / 1000))
   return `${String(Math.floor(seconds / 3600)).padStart(2, "0")}:${String(Math.floor(seconds / 60) % 60).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`
 }
+/** Whole minutes as hours rounded to two decimals: 460 → "7.67", 480 → "8". */
+export function minutesAsHours(minutes: number): string {
+  return String(Math.round((minutes * 100) / 60) / 100)
+}
 export function isOvernight(
   start: string,
   end: string | null,
