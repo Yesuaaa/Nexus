@@ -1,6 +1,11 @@
 import { expect, test } from "@playwright/test"
 import { renderPayslipPdf } from "../../api/src/features/payroll/payslip-pdf"
 import { configureRegressionTest, restoreSession } from "./regression-support"
+import {
+  verifyPg036PublishPreferences,
+  verifyPg036RunFilters,
+  verifyPg036TabResidency,
+} from "./pg036-payroll-support"
 
 configureRegressionTest()
 
@@ -688,6 +693,8 @@ for (const role of ["ADMIN", "SUPERADMIN"] as const) {
     ).toHaveCount(0)
     await payslipsTab.click()
     await expect(search).toHaveValue(slip.reference)
+    await test.step("PG-036-F002-A004-T007 tab residency", () =>
+      verifyPg036TabResidency(page))
   })
 }
 
@@ -1210,6 +1217,22 @@ test("Admin reviews an approved run and an employee payslip", async ({
   await expect(
     page.getByTitle("Payslip preview for Morgan Payroll"),
   ).toBeVisible()
+  const pg036Failures: unknown[] = []
+  for (const [name, assertions] of [
+    ["PG-036-F004-A001-T014 run filters and scope", verifyPg036RunFilters],
+    [
+      "PG-036-F004-A004-T017 publication preferences",
+      verifyPg036PublishPreferences,
+    ],
+  ] as const) {
+    try {
+      await test.step(name, () => assertions(page))
+    } catch (failure) {
+      pg036Failures.push(failure)
+    }
+  }
+  if (pg036Failures.length)
+    throw new AggregateError(pg036Failures, "PG-036 approved run additions")
 })
 
 test("Disbursement batch paginates, searches, filters, and sorts employee payouts", async ({

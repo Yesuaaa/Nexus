@@ -10,12 +10,20 @@ import { Role } from "../../../src/generated/prisma/client.js"
 import { issueSession } from "../../../src/features/auth/auth.service.js"
 import { startPgliteApp } from "../../support/pglite-app.js"
 import { verifyRetainedDisbursements } from "../../support/pg035-retained.js"
+import { verifyPg036DocumentAssertions } from "../../support/pg036-retained.js"
+import {
+  requirePg036Embedded,
+  verifyPg036Embedded,
+} from "../../support/pg036-payroll-documents.js"
 
 test(
   "Phase 5 serves immutable payslips and private requests only to authorized accounts",
   { timeout: 120_000 },
   async (t) => {
+    const pg036Run = process.env.PG036_EMBEDDED === "1"
+    if (pg036Run) requirePg036Embedded()
     const { prisma, base } = await startPgliteApp(t)
+    if (pg036Run) await verifyPg036Embedded(prisma)
     async function account(
       id: string,
       role: Role,
@@ -1460,5 +1468,6 @@ test(
       "12300.00",
     )
     await verifyRetainedDisbursements(prisma, base)
+    await verifyPg036DocumentAssertions(t, prisma, base)
   },
 )
