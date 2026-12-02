@@ -50,6 +50,11 @@ import {
   listInvoiceCheckouts,
 } from "./invoice-checkout.js"
 
+import {
+  invoiceDeliveryHistory,
+  sendInvoiceLocally,
+} from "./invoice-delivery.js"
+
 export const billingRouter = Router()
 billingRouter.use(requireAuth)
 billingRouter.use((request, _response, next) => {
@@ -519,6 +524,27 @@ billingRouter.get("/invoices", async (request, response) => {
       }
     }),
   })
+})
+
+billingRouter.get("/invoices/:id/delivery", async (request, response) => {
+  const id = String(request.params.id)
+  const page = parsePage(request.query.page)
+  if (!isRecordId(id) || page === null)
+    fail(400, "Invalid invoice delivery query")
+  response.set("Cache-Control", "private, no-store")
+  response.json(await invoiceDeliveryHistory(id, page))
+})
+billingRouter.post("/invoices/:id/delivery", async (request, response) => {
+  if (!hasBillingCapability(request.auth!.user, BillingCapability.MANAGE))
+    fail(403, "Billing management access is required")
+  response.set("Cache-Control", "private, no-store")
+  const result = await sendInvoiceLocally(
+    String(request.params.id),
+    request.auth!.user.id,
+    request.body?.key,
+    request.body?.recipient,
+  )
+  response.json({ outcome: result?.outcome, failure: result?.failure })
 })
 
 billingRouter.get("/invoices/:id/pdf", async (request, response) => {

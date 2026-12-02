@@ -1268,9 +1268,27 @@ model Invoice {
   updatedAt         DateTime           @updatedAt
   payments          InvoicePayment[]
   checkouts         InvoiceCheckout[]
+  deliveries        InvoiceDelivery[]
 
   @@index([requestId, createdAt])
   @@index([clientId, createdAt])
+}
+
+model InvoiceDelivery {
+  id          String   @id @default(cuid())
+  invoiceId   String
+  invoice     Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+  key         String
+  kind        String
+  recipient   String
+  subject     String
+  body        String
+  outcome     String
+  failure     String?
+  createdAt   DateTime @default(now())
+
+  @@unique([invoiceId, key])
+  @@index([invoiceId, createdAt, id])
 }
 
 model InvoiceCheckout {
@@ -1335,6 +1353,7 @@ model BillingConfiguration {
   defaultDueDays  Int      @default(30)
   invoicePrefix   String   @default("INV") @db.VarChar(20)
   version         Int      @default(0)
+  reminderOffset  Int?
   updatedAt       DateTime @updatedAt
 }
 

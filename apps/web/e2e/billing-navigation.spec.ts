@@ -219,8 +219,43 @@ test("Admin records an invoice payment from the detail panel", async ({
       },
     })
   })
+  let captured = false
+  await page.route("**/api/billing/invoices/invoice-1/delivery**", (route) => {
+    if (route.request().method() === "POST") {
+      expect(route.request().postDataJSON().recipient).toBe(
+        "client@example.test",
+      )
+      captured = true
+      return route.fulfill({ json: { outcome: "SIMULATED" } })
+    }
+    return route.fulfill({
+      json: {
+        enabled: true,
+        recipient: "client@example.test",
+        total: captured ? 1 : 0,
+        pageSize: 10,
+        rows: captured
+          ? [
+              {
+                id: "delivery-1",
+                kind: "INVOICE",
+                outcome: "SIMULATED",
+                recipient: "client@example.test",
+                createdAt: "2026-12-02T00:00:00Z",
+              },
+            ]
+          : [],
+      },
+    })
+  })
   await page.goto("/billing-finance/management/invoices")
   await page.getByRole("button", { name: "View invoice" }).click()
+  await page
+    .getByRole("button", { name: "Send invoice (local simulation)" })
+    .click()
+  await expect(
+    page.getByRole("list", { name: "Delivery history" }),
+  ).toContainText("Captured locally")
   await page.getByRole("button", { name: "Record payment" }).click()
   await page.getByLabel("Amount (PHP)").fill("25.00")
   await page.getByLabel("Payment date").fill("2026-11-24")
@@ -380,9 +415,11 @@ test("Admin can persist billing configuration", async ({ page }) => {
       const body = route.request().postDataJSON() as {
         defaultDueDays: number
         invoicePrefix: string
+        reminderOffset: number
       }
       expect(body.defaultDueDays).toBe(14)
       expect(body.invoicePrefix).toBe("INV")
+      expect(body.reminderOffset).toBe(-3)
       saved = true
       return route.fulfill({ json: { configuration: { ...body, version: 1 } } })
     }
@@ -400,6 +437,7 @@ test("Admin can persist billing configuration", async ({ page }) => {
   })
   await page.goto("/billing-finance/settings/billing-configuration")
   await page.getByLabel("Default due period (days)").fill("14")
+  await page.getByLabel("Payment reminder offset").fill("-3")
   await page.getByRole("button", { name: "Save settings" }).click()
   await expect.poll(() => saved).toBe(true)
 })

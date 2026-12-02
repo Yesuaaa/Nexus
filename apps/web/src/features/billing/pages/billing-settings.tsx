@@ -17,6 +17,7 @@ type Configuration = {
   defaultTerms: string
   defaultDueDays: number
   invoicePrefix: string
+  reminderOffset?: number | null
   version: number
 }
 type Method = { id: string; label: string }
@@ -51,6 +52,9 @@ function ConfigurationForm({
 }) {
   const [terms, setTerms] = useState(config.defaultTerms)
   const [days, setDays] = useState(String(config.defaultDueDays))
+  const [offset, setOffset] = useState(
+    config.reminderOffset == null ? "" : String(config.reminderOffset),
+  )
   const [prefix, setPrefix] = useState(config.invoicePrefix)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState("")
@@ -76,6 +80,9 @@ function ConfigurationForm({
           defaultTerms: terms,
           defaultDueDays: Number(days),
           invoicePrefix: prefix,
+          ...(billingTerms
+            ? { reminderOffset: offset === "" ? null : Number(offset) }
+            : {}),
           version: config.version,
         }),
       })
@@ -135,6 +142,25 @@ function ConfigurationForm({
                   Calendar days from the invoice date. Use 0 for payment due on
                   receipt.
                 </p>
+                <div className="grid max-w-56 gap-1.5" data-validation-field>
+                  <label htmlFor="reminder-offset" className="font-medium">
+                    Payment reminder offset
+                  </label>
+                  <FormInput
+                    id="reminder-offset"
+                    type="number"
+                    min={-90}
+                    max={90}
+                    step={1}
+                    aria-describedby="reminder-help"
+                    value={offset}
+                    onChange={(event) => setOffset(event.target.value)}
+                  />
+                </div>
+                <p id="reminder-help" className="text-xs text-muted-foreground">
+                  Negative days are before the due date. Positive days are after
+                  it. Leave blank to disable local reminders.
+                </p>
               </>
             ) : (
               <div className="grid gap-1.5" data-validation-field>
@@ -192,6 +218,16 @@ function ConfigurationForm({
                     {config.defaultDueDays === 0
                       ? "Due on receipt"
                       : `${config.defaultDueDays} ${config.defaultDueDays === 1 ? "day" : "days"}`}
+                  </dd>
+                </div>
+                <div className="border-t border-border pt-3">
+                  <dt className="text-xs text-muted-foreground">
+                    Payment reminder offset
+                  </dt>
+                  <dd>
+                    {config.reminderOffset == null
+                      ? "Disabled"
+                      : config.reminderOffset + " days from due date"}
                   </dd>
                 </div>
               </>

@@ -30,10 +30,18 @@ The existing Xendit commencement flow is a prototype simulator. Invoice checkout
 
 Live provider checkout, signed callback verification, fee and settlement reconciliation, and any automated refund or dispute adjustments require a supported provider and agreed accounting rules.
 
+## Phase 7: invoice delivery and reminders
+
+Admin can capture an issued invoice message from its details panel. Admin and Superadmin can review delivery attempts. The capture uses the current client email, outstanding amount, and due date with a link to authenticated Billing Logs. It stores the message in local PostgreSQL and sends no email.
+
+In the local API environment, enable BILLING_LOCAL_DELIVERY=true with a loopback PostgreSQL connection after applying the invoice delivery migration to that verified target. Set a reminder offset in Billing Configuration. A negative offset means before the due date, a positive offset means after it, and blank disables reminders. The API checks once per minute and catches up after downtime. It captures at most one reminder per invoice and configured offset, using Manila calendar days and the current outstanding balance.
+
+Live delivery requires a mail provider, a verified sender, delivery and retry policies, a configured public portal URL, and a decision on PDF attachments.
+
 ## Remaining phases
 
 6. **Live online payments and reconciliation:** select a provider; process verified, idempotent callbacks; handle fees, disputes, refunds, and corrections. Requires sandbox and concurrency testing before real transactions.
-7. **Invoice delivery and reminders:** choose delivery channel and sender, configure timing and permissions, retain delivery history, and exclude paid or cancelled invoices from inappropriate reminders.
+7. **Live invoice delivery and reminders:** choose delivery channel and sender, configure timing and permissions, retain delivery history, and exclude paid or cancelled invoices from inappropriate reminders.
 8. **Recurring billing:** define schedules, draft versus automatic issuance, retry behavior, pause and cancellation, and one-invoice-per-cycle idempotency.
 9. **Accounting decision:** decide whether to export to accounting software or separately design a general ledger, accounting periods, journal entries, and bank reconciliation. Current operational reports are not a general ledger.
 

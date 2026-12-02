@@ -1,6 +1,7 @@
 import { createServer, type Server } from "node:http"
 import { purgeServiceLogs } from "./features/service-operation-logs/log-retention.js"
 import { purgeProjectLogs } from "./features/project-management-logs/retention.js"
+import { captureDueInvoiceReminders } from "./features/billing/invoice-delivery.js"
 import { createApp } from "./app.js"
 import { jwtKey } from "./features/auth/auth.jwt.js"
 import { conversationRealtime } from "./features/request-conversations/request-conversations.realtime.js"
@@ -107,6 +108,19 @@ export function startApi(): {
   const messagePurgeTimer = setInterval(purgeExpiredMessages, 60 * 60 * 1000)
   messagePurgeTimer.unref()
 
+  let reminderRun: Promise<void> | undefined
+  function captureReminders() {
+    if (isShuttingDown || reminderRun) return
+    reminderRun = captureDueInvoiceReminders()
+      .catch(() => console.error("Unable to capture local invoice reminders"))
+      .finally(() => {
+        reminderRun = undefined
+      })
+  }
+  const reminderTimer = setInterval(captureReminders, 60 * 1000)
+  reminderTimer.unref()
+  captureReminders()
+
   const onSigterm = () => {
     void shutdown("SIGTERM")
   }
@@ -120,11 +134,13 @@ export function startApi(): {
       isShuttingDown = true
       clearInterval(messagePurgeTimer)
       clearInterval(logPurgeTimer)
+      clearInterval(reminderTimer)
     },
     cleanupResources: async () => {
       const results = await Promise.allSettled([
         Promise.resolve().then(() => conversationRealtime.shutdown?.()),
         Promise.resolve().then(async () => {
+          await reminderRun
           await getPrisma()?.$disconnect()
         }),
       ])

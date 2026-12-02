@@ -16,6 +16,7 @@ import { apiRequest } from "@/features/auth/api/auth-api"
 import { errorMessage } from "@/lib/error-message"
 import { useAsyncResource } from "@/lib/use-async-resource"
 import { FilterSelect } from "@/components/ui/filter-select"
+import { InvoiceDeliveryHistory } from "./invoice-delivery-history"
 import { InvoicePdfDownload } from "./invoice-pdf-download"
 
 export type BillingInvoice = {
@@ -330,6 +331,12 @@ export function InvoicePanel({
           )}
           {eligible.error && <Alert>{eligible.error}</Alert>}
           {error && !confirmation && <Alert>{error}</Alert>}
+          {invoice.status === "ISSUED" && (
+            <InvoiceDeliveryHistory
+              invoiceId={invoice.id}
+              canManage={canManage}
+            />
+          )}
         </SidePanelBody>
       </SidePanel>
       {confirmation && (

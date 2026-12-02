@@ -6,26 +6,11 @@ import { paginate } from "../../shared/query/pagination.js"
 import { writeServiceLog } from "../service-operation-logs/log-writer.js"
 import { invoiceSummary } from "./billing-summary.js"
 import { withInvoice } from "./billing-writes.js"
+import { billingSimulatorEnabled } from "./billing-simulator.js"
 
 export function invoiceSimulatorEnabled() {
-  if (
-    !["development", "test"].includes(process.env.NODE_ENV ?? "") ||
-    process.env.BILLING_LOCAL_SIMULATOR !== "true"
-  )
-    return false
-  const url = URL.parse(
-    process.env.DATABASE_URL || process.env.DIRECT_URL || "",
-  )
-  return (
-    !!url &&
-    ["postgres:", "postgresql:"].includes(url.protocol) &&
-    ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname) &&
-    [...url.searchParams.keys()].every((key) =>
-      ["sslmode", "schema"].includes(key),
-    )
-  )
+  return billingSimulatorEnabled("BILLING_LOCAL_SIMULATOR")
 }
-
 function displayCheckout<T extends { status: string; expiresAt: Date }>(
   attempt: T,
 ) {

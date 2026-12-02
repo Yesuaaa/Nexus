@@ -24,6 +24,7 @@ export const serviceLogEvents = {
   CAPACITY_UPDATED: "workload",
   STAFF_ALLOCATED: "workload",
   STAFF_REMOVED: "workload",
+  INVOICE_DELIVERY_CAPTURED: "workflow",
   INVOICE_CHECKOUT_STARTED: "workflow",
   INVOICE_CHECKOUT_FINISHED: "workflow",
   INVOICE_PAYMENT_RECORDED: "workflow",
