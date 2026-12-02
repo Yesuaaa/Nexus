@@ -19,6 +19,7 @@ import {
 } from "../../../src/lib/payroll-db-permissions-audit.js"
 import { isWriteConflict } from "../../../src/lib/errors.js"
 import { closeServer, listen } from "../../support/pglite-app.js"
+import { verifyPg036NativeRetention } from "../../support/pg036-native-retained.js"
 
 test(
   "Payroll serializes schedule writers and same-year period generators on PostgreSQL",
@@ -1791,6 +1792,7 @@ test(
           }),
           payslip,
         )
+        await verifyPg036NativeRetention(snapshotTest, prisma)
       },
     )
     await t.test(

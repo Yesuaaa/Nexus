@@ -6,6 +6,7 @@
 @source not "./app/(portal)";
 @source "./components/ui";
 @source "./features/auth";
+@source "./features/legal";
 @source "./features/landing";
 @source "./features/projects/components/project-showcase-card.tsx";
 @source "./features/projects/components/project-scroll-image.tsx";

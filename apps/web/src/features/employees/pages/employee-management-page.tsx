@@ -11,12 +11,7 @@ import { ManagementViewToggle } from "@/components/layout/management-view-toggle
 import { Alert } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { FilterSelect, filterBarClass } from "@/components/ui/filter-select"
-import { usePaginatedList } from "@/components/ui/use-paginated-list"
-import { TableSearchStatus } from "@/components/ui/table-search-status"
-import {
-  pageRange,
-  TablePaginationFooter,
-} from "@/components/ui/table-pagination-footer"
+import { TablePaginationFooter } from "@/components/ui/table-pagination-footer"
 import { SearchEmptyState } from "@/components/ui/search-empty-state"
 import { SearchField } from "@/components/ui/search-field"
 import { cn } from "@/lib/utils"
@@ -29,12 +24,12 @@ import {
   type EmployeeLoginAction,
 } from "../components/employee-login-action-dialog"
 import { EmployeeTable } from "../components/employee-table"
-import {
-  listEmployees,
-  type Employee,
-  type EmploymentStatus,
-  type EmploymentType,
+import type {
+  Employee,
+  EmploymentStatus,
+  EmploymentType,
 } from "../api/employees-api"
+import { useEmployeeTable } from "../hooks/use-employee-table"
 import {
   employmentStatusOptions,
   employmentTypeOptions,
@@ -77,12 +72,6 @@ const statuses: { value: EmploymentStatus | ""; label: string }[] = [
   ...employmentStatusOptions,
 ]
 
-function matchesTableSearch(item: Employee, query: string) {
-  return [item.fullName, item.employeeId, item.email, item.contactNumber].some(
-    (value) => value?.toLowerCase().includes(query),
-  )
-}
-
 export function EmployeeManagementPage() {
   const actor = usePortalAccount()
   const canManage = hasPermission(actor, Permissions.EMPLOYEES_MANAGE)
@@ -112,31 +101,20 @@ export function EmployeeManagementPage() {
   const [loginTarget, setLoginTarget] = useState<Employee | null>(null)
   const [loginActionPending, setLoginActionPending] = useState(false)
 
-  const list = usePaginatedList({
-    params: {
-      search: query,
-      departmentId,
-      employmentType,
-      status,
-      archiveView,
-    },
-    load: ({ page, signal }) =>
-      listEmployees({
-        search: query,
-        departmentId,
-        employmentType,
-        status,
-        page,
-        archived: archiveView,
-        signal,
-      }),
-    rows: (result) => result.employees,
-    matches: matchesTableSearch,
-    initial: { employees: [], total: 0, page: 1, pageSize: 10 },
-    fallbackError: "Couldn't load employees.",
+  const {
+    table: list,
+    sort,
+    error,
+    retry,
+  } = useEmployeeTable({
+    search: query,
+    departmentId,
+    employmentType,
+    status,
+    archiveView,
   })
   const { setPage } = list
-  const searchSkeleton = list.searchSkeleton
+  const searchSkeleton = list.loading
 
   const departmentList = useDepartments()
   const departmentOptions = [
@@ -172,21 +150,8 @@ export function EmployeeManagementPage() {
   }
 
   const hasFilters = Boolean(query || departmentId || employmentType || status)
-  const shownRows = list.data?.employees.length ?? 0
-  const previewFooter =
-    list.previewing && list.preview?.length && list.data?.total
-      ? {
-          ...pageRange(list.data.page, list.data.pageSize, list.data.total),
-          total: list.data.total,
-          page: list.data.page,
-          totalPages: Math.max(
-            1,
-            Math.ceil(list.data.total / list.data.pageSize),
-          ),
-          disabled: true,
-        }
-      : null
-  const paginationFooter = list.footer ?? previewFooter
+  const shownRows = list.visible.length
+  const paginationFooter = list.footer
 
   return (
     <main
@@ -294,12 +259,15 @@ export function EmployeeManagementPage() {
         </div>
         <EmployeeTable
           archiveView={archiveView}
-          employees={list.rows}
-          viewKey={searchSkeleton ? "" : list.tableViewKey}
+          employees={list.visible}
+          viewKey={searchSkeleton ? "" : list.viewKey}
+          sortKey={sort.sortKey}
+          sortDirection={sort.direction}
+          onSort={sort.toggle}
           quickKey={query}
           onRowsSettled={list.onRowsSettled}
           loading={list.loading}
-          error={list.error}
+          error={error}
           emptyMessage={
             query ? (
               <SearchEmptyState query={query} />
@@ -311,7 +279,7 @@ export function EmployeeManagementPage() {
               "No employee records yet. Add an employee to get started."
             )
           }
-          onRetry={list.retry}
+          onRetry={retry}
           onView={(employee) => setDrawerEmployeeId(employee.id)}
           onEdit={(employee) => {
             if (canManage) setFormState({ employee })
@@ -329,15 +297,6 @@ export function EmployeeManagementPage() {
             canManageDepartment ? setMembersDepartmentId : undefined
           }
         />
-        <TableSearchStatus
-          active={
-            !searchSkeleton &&
-            list.loading &&
-            list.previewing &&
-            Boolean(list.preview?.length)
-          }
-          label="employees"
-        />
         {!searchSkeleton && paginationFooter && (
           <TablePaginationFooter
             {...paginationFooter}
@@ -347,7 +306,7 @@ export function EmployeeManagementPage() {
             }}
           />
         )}
-        {list.settled && !list.error && list.footer && (
+        {!list.loading && !error && (
           <p className="sr-only" aria-live="polite">
             {shownRows} employees shown on page {list.page}.
           </p>
@@ -365,7 +324,7 @@ export function EmployeeManagementPage() {
               title: formState.employee ? "Employee updated" : "Employee added",
               description: saved.fullName,
             })
-            list.retry()
+            retry()
           }}
         />
       )}
@@ -398,7 +357,7 @@ export function EmployeeManagementPage() {
             if (returnEmployeeId) setDrawerEmployeeId(returnEmployeeId)
             setReturnEmployeeId(null)
           }}
-          onChanged={() => list.retry()}
+          onChanged={retry}
         />
       )}
       {canManage && createLoginTarget && (
@@ -407,7 +366,7 @@ export function EmployeeManagementPage() {
           onClose={() => setCreateLoginTarget(null)}
           onSaved={() => {
             setCreateLoginTarget(null)
-            list.retry()
+            retry()
             sileo.success({ title: "Login account created" })
           }}
         />
@@ -422,7 +381,7 @@ export function EmployeeManagementPage() {
           onClose={() => setLoginTarget(null)}
           onCompleted={() => {
             setLoginTarget(null)
-            list.retry()
+            retry()
           }}
         />
       )}

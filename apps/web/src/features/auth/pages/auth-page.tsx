@@ -1,7 +1,6 @@
 "use client"
 
 import { useEffect, useState, useSyncExternalStore } from "react"
-import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { sileo } from "@/lib/toast"
@@ -24,6 +23,7 @@ import type { AuthLanguage, AuthMode, AuthPortal } from "../model/types"
 import { landingPathForRole } from "../model/auth-portal"
 import type { Role } from "../model/roles"
 import { withInquiryService } from "@/features/public-services/model/service-inquiry-link"
+import { LegalFooter } from "@/features/legal/components/legal-footer"
 
 function authDestination(role: Role, inquiryService?: string) {
   return role === "USER" && inquiryService
@@ -196,22 +196,11 @@ function AuthFormPage({
         />
       }
       footer={
-        <footer
-          className={
-            portal === "workforce"
-              ? "px-6 pb-5 text-left text-xs text-[#8a9dbb] sm:px-8"
-              : "flex min-h-14 items-center justify-center gap-4 px-5 py-3 text-xs text-[#52688d] whitespace-nowrap max-[420px]:flex-wrap max-[420px]:gap-x-3 max-[420px]:gap-y-[5px] max-[420px]:leading-[1.4]"
-          }
-        >
-          {portal === "workforce" ? (
-            "© 2026 Converyn Inc. All rights reserved."
-          ) : (
-            <>
-              <Link href="/">{copy.about}</Link>
-              <span>{copy.copyright}</span>
-            </>
-          )}
-        </footer>
+        <LegalFooter
+          privacyLabel={copy.privacy}
+          termsLabel={copy.terms}
+          className={portal === "workforce" ? "px-6 pb-5 sm:px-8" : "px-5 py-4"}
+        />
       }
     >
       <AuthContent

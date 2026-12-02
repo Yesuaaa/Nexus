@@ -33,9 +33,12 @@ const clientEmailPattern =
   /^[A-Za-z0-9_+-]+(?:\.[A-Za-z0-9_+-]+)*@(?:[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\.)+(?:com|ph|org|test)$/i
 
 function isValidClientEmail(value: string) {
+  const localPart = value.split("@")[0]
   return (
     value.length <= 254 &&
-    value.split("@")[0].length <= 64 &&
+    localPart.length <= 64 &&
+    // Client addresses must include a letter or number before the @ symbol.
+    /[A-Za-z0-9]/.test(localPart) &&
     clientEmailPattern.test(value)
   )
 }
@@ -87,13 +90,6 @@ export function ClientFormDialog({
   const [isActive, setIsActive] = useState(client?.isActive ?? true)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState("")
-  const emailError =
-    email.length > 0 && !isValidClientEmail(email)
-      ? "invalid email address"
-      : ""
-  const nameError = fullName.length > 0 ? clientNameIssue(fullName) : ""
-  const contactError =
-    contactNumber.length > 0 ? clientContactIssue(contactNumber) : ""
   async function submit(event: React.FormEvent) {
     event.preventDefault()
     if (pending) return
@@ -160,37 +156,25 @@ export function ClientFormDialog({
             <FormInput
               autoFocus
               id="client-name"
-              aria-invalid={Boolean(nameError)}
-              aria-describedby={nameError ? "client-name-error" : undefined}
               value={fullName}
               onChange={(event) => {
                 event.currentTarget.setCustomValidity(
                   event.target.value ? clientNameIssue(event.target.value) : "",
                 )
                 setFullName(event.target.value)
+                if (event.target.value) event.currentTarget.checkValidity()
               }}
               required
               minLength={2}
               maxLength={100}
               autoComplete="name"
             />
-            {nameError && (
-              <span
-                id="client-name-error"
-                role="status"
-                className="text-[11px] leading-5 font-normal text-[#bc3649]"
-              >
-                {nameError}
-              </span>
-            )}
           </label>
           <label className={fieldClass} htmlFor="client-email">
             <RequiredLabel>Email Address</RequiredLabel>
             <FormInput
               id="client-email"
               type="email"
-              aria-invalid={Boolean(emailError)}
-              aria-describedby={emailError ? "client-email-error" : undefined}
               value={email}
               onChange={(event) => {
                 event.currentTarget.setCustomValidity(
@@ -199,20 +183,12 @@ export function ClientFormDialog({
                     : "invalid email address",
                 )
                 setEmail(event.target.value)
+                if (event.target.value) event.currentTarget.checkValidity()
               }}
               required
               maxLength={254}
               autoComplete="email"
             />
-            {emailError && (
-              <span
-                id="client-email-error"
-                role="status"
-                className="text-[11px] leading-5 font-normal text-[#bc3649]"
-              >
-                {emailError}
-              </span>
-            )}
           </label>
           <label className={fieldClass} htmlFor="client-contact">
             <RequiredLabel>Contact Number</RequiredLabel>
@@ -222,10 +198,6 @@ export function ClientFormDialog({
               inputMode="numeric"
               pattern="0[89][0-9]{9}"
               title="Enter exactly 11 digits starting with 09 or 08"
-              aria-invalid={Boolean(contactError)}
-              aria-describedby={
-                contactError ? "client-contact-error" : undefined
-              }
               value={contactNumber}
               onChange={(event) => {
                 event.currentTarget.setCustomValidity(
@@ -234,21 +206,13 @@ export function ClientFormDialog({
                     : "",
                 )
                 setContactNumber(event.target.value)
+                if (event.target.value) event.currentTarget.checkValidity()
               }}
               required
               minLength={11}
               maxLength={11}
               autoComplete="tel"
             />
-            {contactError && (
-              <span
-                id="client-contact-error"
-                role="status"
-                className="text-[11px] leading-5 font-normal text-[#bc3649]"
-              >
-                {contactError}
-              </span>
-            )}
           </label>
           <div className={fieldClass}>
             <label className="text-xs font-semibold" htmlFor="client-status">
