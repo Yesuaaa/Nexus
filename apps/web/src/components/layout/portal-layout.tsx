@@ -13,6 +13,7 @@ import { BreadcrumbLabelProvider } from "./breadcrumbs"
 import { RoleLayout } from "./role-layout"
 import { WorkspaceSelectorShell } from "@/features/workspaces/components/workspace-selector-shell"
 import { WorkspaceProvider } from "@/features/workspaces/providers/workspace-provider"
+import { AssistantLauncher } from "@/features/assistant/components/assistant-launcher"
 
 const stateClassName =
   "grid min-h-dvh place-items-center bg-[var(--portal-canvas)] px-6 text-center text-[#5a6f95]"
@@ -82,6 +83,7 @@ export function PortalLayout({ children }: { children: ReactNode }) {
               ) : (
                 applicationShell
               )}
+              {account.role === "ADMIN" && <AssistantLauncher />}
             </WorkspaceProvider>
           )}
         </BreadcrumbLabelProvider>
