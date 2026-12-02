@@ -1,0 +1,8 @@
+# PG-032 Gaps and Dependencies
+
+- **PG-032-C001 → PG-032-F019-A001-T019 / PG-032-ABUSE-019.** What should the viewer do when an authorized HTTP 200 omits events, supplies malformed page metadata, or contains inconsistent window metadata? Current client casts the body. Retry with visible error, clear the window, or explicit unavailable view are materially different behaviors. Leave the contract deferred. Ordinary empty, 409 and 503 remain implementable under T013.
+- Static source shows scoped organization authorization and selective fields. Existing denial assertions sometimes check status only. T002, T003, T006 and T010 add independent payload and state evidence. No new vulnerability or disclosure established.
+- Windows are in-process. Rotation/eviction during distributed use falls under the documented unavailable-window/409 recovery. No new cross-instance availability or performance threshold proposed. T011 validates supported caps with synthetic bounded fixtures.
+- The exact PG-032 rewrite and real independent PostgreSQL late-backdated writer coverage are missing. Historical WC-07 preserved the Docker/native-tools blocker in its execution context. No present provider readiness assumed. A concrete later isolation blocker remains in the 18-case denominator. Complete independent cases safely.
+- CSS shows different container and viewport behavior. Preserve mounted 390/1440 variants and avoid importing PG-031 767 expectation. Read current UI and exact accessible names before implementation.
+- Phase 1 structural and QA citations identify the static route and audit family. Neither broader Attendance project coverage nor previous passes prove every assertion. See static baseline and test specification. PG-028 external datasource incident remains OPEN.
