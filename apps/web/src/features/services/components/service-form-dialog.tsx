@@ -1,6 +1,7 @@
 "use client"
 
 import { Form } from "@/components/ui/form"
+import { ConfirmationDialog } from "@/components/ui/confirmation-dialog"
 
 import Image from "next/image"
 import { useRef, useState, type ReactNode } from "react"
@@ -59,6 +60,9 @@ import { errorMessage } from "@/lib/error-message"
 import { imageAsWebp } from "@/lib/image-as-webp"
 import { RequiredMark } from "@/components/ui/required-mark"
 
+import { LETTERS_ONLY_NAME_PATTERN } from "@/lib/validation"
+import { isValidCurrency } from "../model/pricing-validation"
+
 const fieldClass = formFieldClass
 const labelClass = "text-xs font-semibold"
 const inputClass = `w-full min-w-0 rounded-lg border border-[#d6dfec] bg-background px-3 text-sm font-normal text-foreground placeholder:text-[#9aa8bb] ${focusRing}`
@@ -75,7 +79,7 @@ const initialFormSteps = [
   { label: "Benefits", description: "Client-facing value and outcomes" },
   { label: "Requirements", description: "Client needs and consultation" },
   {
-    label: "Options",
+    label: "Pricing & Packages",
     description: "Choose single pricing or multiple packages",
   },
 ] as const
@@ -238,6 +242,7 @@ export function ServiceFormDialog({
   )
   const [pricingModel, setPricingModel] = useState<PricingModel>("CUSTOM_QUOTE")
   const [amount, setAmount] = useState("")
+  const [currency, setCurrency] = useState("PHP")
   const [billingInterval, setBillingInterval] =
     useState<BillingInterval | null>(null)
   const [isPricingPublic, setIsPricingPublic] = useState(true)
@@ -250,6 +255,7 @@ export function ServiceFormDialog({
   const [currentStep, setCurrentStep] = useState(0)
   const [error, setError] = useState("")
   const [submitting, setSubmitting] = useState(false)
+  const [confirmingCancel, setConfirmingCancel] = useState(false)
   const [processingImage, setProcessingImage] = useState(false)
   const isEditing = Boolean(service)
   const formSteps = [
@@ -275,6 +281,25 @@ export function ServiceFormDialog({
   function showError(message: string) {
     setError(message)
     scrollBodyToTop()
+  }
+
+  function requestClose() {
+    if (submitting) return
+    if (isEditing) panel.close()
+    else setConfirmingCancel(true)
+  }
+
+  function nameError(value: string, label: string) {
+    return (label === "Pricing template name" || !isEditing) &&
+      !LETTERS_ONLY_NAME_PATTERN.test(value.trim())
+      ? `${label} must contain letters and spaces only`
+      : ""
+  }
+
+  function validateNameInput(input: HTMLInputElement, label: string) {
+    input.setCustomValidity(
+      input.value.trim() ? nameError(input.value, label) : "",
+    )
   }
 
   function goToStep(step: number) {
@@ -356,6 +381,8 @@ export function ServiceFormDialog({
     if (step === 0) {
       if (name.trim().length < 2)
         return "Service name must contain at least 2 characters"
+      const invalidName = nameError(name, "Service name")
+      if (invalidName) return invalidName
       if (description.trim().length < 2)
         return "Please enter a brief service description"
       if (departmentIds.length === 0)
@@ -375,6 +402,10 @@ export function ServiceFormDialog({
     if (step === 4 && offering === "pricing" && pricingChoice === "new") {
       if (templateName.trim().length < 2)
         return "Enter a name for the pricing template"
+      const invalidName = nameError(templateName, "Pricing template name")
+      if (invalidName) return invalidName
+      if (!isValidCurrency(currency))
+        return "Enter a recognized three-letter currency code, such as PHP or USD"
       if (
         needsAmount(pricingModel) &&
         (!Number.isFinite(Number(amount)) || Number(amount) <= 0)
@@ -389,6 +420,11 @@ export function ServiceFormDialog({
       for (const [index, servicePackage] of packages.entries()) {
         if (servicePackage.name.trim().length < 2)
           return `Enter a name for package ${index + 1}`
+        const invalidName = nameError(
+          servicePackage.name,
+          `Package ${index + 1} name`,
+        )
+        if (invalidName) return invalidName
         if (servicePackage.description.trim().length < 2)
           return `Enter a description for package ${index + 1}`
         if (
@@ -480,7 +516,7 @@ export function ServiceFormDialog({
           ? {
               name: templateName.trim(),
               pricingModel,
-              currency: "PHP",
+              currency,
               amount: needsAmount(pricingModel) ? Number(amount) : null,
               billingInterval:
                 pricingModel === "RECURRING" ? billingInterval : null,
@@ -525,7 +561,9 @@ export function ServiceFormDialog({
   return (
     <SidePanel
       open={panel.open}
-      onOpenChange={panel.onOpenChange}
+      onOpenChange={(open) => {
+        if (!open) requestClose()
+      }}
       dismissible={false}
       busy={submitting}
       fallbackFocus={() =>
@@ -690,11 +728,28 @@ export function ServiceFormDialog({
                       <FormInput
                         id="service-name"
                         value={name}
-                        onChange={(event) => setName(event.target.value)}
+                        onChange={(event) => {
+                          validateNameInput(event.currentTarget, "Service name")
+                          setName(event.target.value)
+                        }}
                         maxLength={100}
                         required
                         autoFocus
+                        aria-describedby={
+                          name.trim() && nameError(name, "Service name")
+                            ? "service-name-hint"
+                            : undefined
+                        }
                       />
+                      {name.trim() && nameError(name, "Service name") && (
+                        <p
+                          id="service-name-hint"
+                          className="m-0 text-[11px] text-[#738096]"
+                        >
+                          Use letters and spaces only for service, package, and
+                          pricing template names.
+                        </p>
+                      )}
                     </div>
                     <div className={fieldClass}>
                       <label
@@ -1091,7 +1146,7 @@ export function ServiceFormDialog({
                 <StepIntro
                   id="service-step-pricing"
                   title="Pricing"
-                  description="Reuse a template across services or create a new PHP pricing configuration."
+                  description="Reuse a template across services or create a new pricing configuration."
                 />
                 <div className={fieldClass}>
                   <label className={labelClass} htmlFor="pricing-template">
@@ -1151,15 +1206,45 @@ export function ServiceFormDialog({
                       <FormInput
                         id="pricing-template-name"
                         value={templateName}
-                        onChange={(event) =>
+                        onChange={(event) => {
+                          validateNameInput(
+                            event.currentTarget,
+                            "Pricing template name",
+                          )
                           setTemplateName(event.target.value)
-                        }
+                        }}
                         maxLength={100}
+                        required
+                      />
+                    </div>
+                    <div className={fieldClass}>
+                      <label
+                        className={labelClass}
+                        htmlFor="pricing-template-currency"
+                      >
+                        Currency
+                      </label>
+                      <FormInput
+                        id="pricing-template-currency"
+                        value={currency}
+                        onChange={(event) => {
+                          const value = event.target.value.toUpperCase()
+                          event.currentTarget.setCustomValidity(
+                            value && !isValidCurrency(value)
+                              ? "Enter a recognized three-letter currency code, such as PHP or USD"
+                              : "",
+                          )
+                          setCurrency(value)
+                        }}
+                        pattern="[A-Z]{3}"
+                        maxLength={3}
+                        title="Use a recognized three-letter currency code, such as PHP or USD"
                         required
                       />
                     </div>
                     <PriceFields
                       idPrefix="service-pricing"
+                      currency={currency}
                       model={pricingModel}
                       amount={amount}
                       billingInterval={billingInterval}
@@ -1245,11 +1330,15 @@ export function ServiceFormDialog({
                         <FormInput
                           id={`${servicePackage.id}-name`}
                           value={servicePackage.name}
-                          onChange={(event) =>
+                          onChange={(event) => {
+                            validateNameInput(
+                              event.currentTarget,
+                              "Package name",
+                            )
                             updatePackage(servicePackage.id, {
                               name: event.target.value,
                             })
-                          }
+                          }}
                           maxLength={80}
                           required
                         />
@@ -1399,7 +1488,7 @@ export function ServiceFormDialog({
           <div className="flex gap-2">
             <SidePanelButton
               variant="secondary"
-              onClick={() => panel.close()}
+              onClick={requestClose}
               disabled={submitting}
             >
               Cancel
@@ -1427,6 +1516,21 @@ export function ServiceFormDialog({
           </div>
         </SidePanelFooter>
       </Form>
+      {confirmingCancel && (
+        <ConfirmationDialog
+          title="Discard this service?"
+          description="Your service has not been saved. Cancelling will discard everything entered in this form."
+          confirmLabel="Discard service"
+          pendingLabel="Discarding..."
+          cancelLabel="Keep editing"
+          pending={false}
+          onClose={() => setConfirmingCancel(false)}
+          onConfirm={() => {
+            setConfirmingCancel(false)
+            panel.close()
+          }}
+        />
+      )}
     </SidePanel>
   )
 }

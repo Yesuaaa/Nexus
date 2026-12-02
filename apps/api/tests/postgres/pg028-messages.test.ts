@@ -10,7 +10,7 @@ import { closeServer, listen } from "../support/pglite-app.js"
 
 test(
   "PG-028-F025-A001-T025 concurrent service replay converges under PostgreSQL row locking",
-  { timeout: 120_000 },
+  { timeout: 120_000, skip: !process.env.PG028_POSTGRES_URL },
   async (t) => {
     assert.ok(
       process.env.PG028_POSTGRES_URL,

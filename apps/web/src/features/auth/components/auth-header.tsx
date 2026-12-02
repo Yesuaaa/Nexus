@@ -24,8 +24,9 @@ function LanguagePicker({
       options={languageOptions}
       onChange={onChange}
       label={copy.language}
-      className="w-fit"
-      triggerClassName={`h-11 w-fit min-w-0 gap-1 border-0 bg-transparent px-2 text-[13px] text-[#26395e] shadow-none hover:bg-transparent ${focusOutline}`}
+      className="w-[120px] shrink-0"
+      menuClassName="[&_button>span]:whitespace-nowrap"
+      triggerClassName={`h-11 w-full min-w-[120px] gap-2 border-0 bg-transparent px-2 text-[13px] whitespace-nowrap text-[#26395e] shadow-none hover:bg-transparent ${focusOutline}`}
     />
   )
 }

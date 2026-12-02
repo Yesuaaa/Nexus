@@ -77,11 +77,13 @@ test(
         },
         body: JSON.stringify(body),
       })
-      assert.equal(
-        response.status,
-        status,
-        `${method} ${path}: ${await response.clone().text()}`,
-      )
+      if (response.status !== status) {
+        assert.equal(
+          response.status,
+          status,
+          `${method} ${path}: ${await response.text()}`,
+        )
+      }
       return response
     }
     function head(departmentId: string, actor: Actor | null, status = 200) {
