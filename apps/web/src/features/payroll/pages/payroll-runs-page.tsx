@@ -5,7 +5,11 @@ import { CalendarRange, Eye, Plus } from "lucide-react"
 import { PageHeader, PageHeaderButton } from "@/components/layout/page-header"
 import { contentClass } from "@/components/layout/styles"
 import { Button } from "@/components/ui/button"
-import { FilterSelect, filterBarClass } from "@/components/ui/filter-select"
+import {
+  ClearFiltersButton,
+  FilterSelect,
+  filterBarClass,
+} from "@/components/ui/filter-select"
 import { HoverTooltip } from "@/components/ui/hover-tooltip"
 import { Pill } from "@/components/ui/pill"
 import {
@@ -228,15 +232,7 @@ export function PayrollRunsPage({
               list.setPage(1)
             }}
           />
-          {hasFilters && (
-            <Button
-              variant="outline"
-              className="h-[34px] text-xs text-[#244993]"
-              onClick={clearFilters}
-            >
-              Clear filters
-            </Button>
-          )}
+          {hasFilters && <ClearFiltersButton onClear={clearFilters} />}
         </div>
 
         <ResponsiveDataTable label="Payroll runs" aria-busy={list.loading}>

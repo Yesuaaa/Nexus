@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useState, type CSSProperties } from "react"
 import { Banknote, CircleDollarSign, Clock3, Receipt } from "lucide-react"
 import {
   apiRequest,
@@ -9,7 +9,14 @@ import {
 import { errorMessage } from "@/lib/error-message"
 import { useAsyncResource } from "@/lib/use-async-resource"
 import { DateInput } from "@/components/ui/date-input"
-import { FilterSelect } from "@/components/ui/filter-select"
+import {
+  ClearFiltersButton,
+  FilterSelect,
+  filterBarClass,
+} from "@/components/ui/filter-select"
+import { InfoTip } from "@/components/ui/info-tip"
+import { TableSortButton } from "@/components/ui/table-sort-button"
+import { useTableSort } from "@/components/ui/use-local-table"
 import { SearchField } from "@/components/ui/search-field"
 import { Alert } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
@@ -18,6 +25,15 @@ import { KpiCards } from "@/components/ui/kpi-cards"
 import { OverviewPanel, InlineBar } from "@/components/ui/overview-panel"
 import { MonthlyComparison } from "@/components/ui/overview-charts"
 import { Skeleton } from "@/components/ui/skeleton"
+import { expenseCategoryTone, invoiceStatus } from "../model/format"
+import {
+  ResponsiveDataTable,
+  ResponsiveDataTableHeader,
+  ResponsiveDataTableColumnHeader,
+  ResponsiveDataTableBody,
+  ResponsiveDataTableRow,
+  ResponsiveDataTableCell,
+} from "@/components/ui/responsive-data-table"
 import { Pill } from "@/components/ui/pill"
 import {
   TablePaginationFooter,
@@ -51,6 +67,15 @@ type Dashboard = {
   rows: { id: string; cells: string[]; status?: string }[]
   breakdown: { label: string; value: string }[]
   chart: { label: string; first: string; second: string }[]
+}
+const reportingBasis: Record<string, string> = {
+  Revenue:
+    "Invoices are grouped by issue date. Collections are grouped by payment date. Outstanding balances reflect current invoice balances.",
+  Collections:
+    "Invoice payments are grouped by payment date. Commencement payments are grouped by verification date in Manila time.",
+  Receivables:
+    "The reporting period filters by invoice due date. Outstanding balances and aging reflect the current invoice balances.",
+  "Expense Summary": "Expenses are grouped by expense date.",
 }
 const kinds: Record<string, string> = {
   Revenue: "revenue",
@@ -123,6 +148,18 @@ const detailFilters: Record<
   ],
 }
 const icons = [Receipt, Banknote, CircleDollarSign, Clock3]
+const revenueSortKeys = {
+  "Invoice #": "invoiceNumber",
+  Client: "client",
+  "Issue Date": "issueDate",
+  Billed: "billed",
+  Collected: "collected",
+  Outstanding: "outstanding",
+  Status: "status",
+} as const
+type RevenueColumn = keyof typeof revenueSortKeys
+type RevenueSortKey = (typeof revenueSortKeys)[RevenueColumn]
+
 const amountColumns = new Set([
   "Billed",
   "Collected",
@@ -130,12 +167,42 @@ const amountColumns = new Set([
   "Amount",
   "Invoice Total",
 ])
+const centeredColumns = new Set([
+  "Issue Date",
+  "Due Date",
+  "Expense Date",
+  "Date",
+  "Days Past Due",
+  "Allocation",
+  "Status",
+  "Category",
+])
+
+function reportCell(column: string, value: string) {
+  if (column === "Allocation")
+    return (
+      <Pill tone={value === "Allocated" ? "success" : "warning"}>{value}</Pill>
+    )
+  if (column === "Status") {
+    if (value === "Received" || value === "Verified")
+      return <Pill tone="success">{value}</Pill>
+    const status = invoiceStatus(value)
+    return <Pill tone={status.tone}>{status.label}</Pill>
+  }
+  if (column === "Category")
+    return <Pill tone={expenseCategoryTone(value)}>{value}</Pill>
+  return amountColumns.has(column) ? formatMoney(value) : value
+}
+
 export function BillingReport({ title }: { title: string }) {
   const [period, setPeriod] = useState("6-months")
   const [customFrom, setCustomFrom] = useState("")
   const [customTo, setCustomTo] = useState("")
   const [search, setSearch] = useState("")
   const [filters, setFilters] = useState<Record<string, string>>({})
+  const detailFiltered = Boolean(
+    search.trim() || Object.values(filters).some(Boolean),
+  )
   const [exporting, setExporting] = useState(false)
   const [exportError, setExportError] = useState("")
   const [page, setPage] = useState(1)
@@ -143,8 +210,16 @@ export function BillingReport({ title }: { title: string }) {
     period === "custom"
       ? { from: customFrom, to: customTo }
       : periodRange(period)
+  const sort = useTableSort<RevenueSortKey>("issueDate", "desc")
   const endpoint = "/api/billing/reports/" + kinds[title]
-  const query = new URLSearchParams({ ...range, ...filters, search })
+  const query = new URLSearchParams({
+    ...range,
+    ...filters,
+    search,
+    ...(title === "Revenue"
+      ? { sortBy: sort.sortKey, sortOrder: sort.direction }
+      : {}),
+  })
   const result = useAsyncResource(
     (signal) =>
       apiRequest<Dashboard>(`${endpoint}/dashboard?${query}&page=${page}`, {
@@ -176,10 +251,82 @@ export function BillingReport({ title }: { title: string }) {
     0,
     ...distribution.map((row) => Number(row.value)),
   )
+  const isRevenue = title === "Revenue"
+  const revenueGrid =
+    "grid grid-cols-[repeat(var(--report-columns),minmax(0,1fr))] items-center gap-2 max-[560px]:gap-1"
+  const ColumnHeader = isRevenue ? ResponsiveDataTableColumnHeader : TableHead
+  const ReportRow = isRevenue ? ResponsiveDataTableRow : TableRow
+  const ReportCell = isRevenue ? ResponsiveDataTableCell : TableCell
+  const columnHeaders = data?.columns.map((column) => {
+    const sortKey =
+      isRevenue && Object.hasOwn(revenueSortKeys, column)
+        ? revenueSortKeys[column as RevenueColumn]
+        : undefined
+    const direction = sortKey ? sort.directionFor(sortKey) : null
+    return (
+      <ColumnHeader
+        key={column}
+        aria-sort={
+          direction === "asc"
+            ? "ascending"
+            : direction === "desc"
+              ? "descending"
+              : undefined
+        }
+        className={
+          amountColumns.has(column)
+            ? "text-right"
+            : centeredColumns.has(column)
+              ? "text-center"
+              : undefined
+        }
+      >
+        {sortKey ? (
+          <TableSortButton
+            label={column}
+            className="max-w-full text-inherit [overflow-wrap:anywhere]"
+            ariaLabel={
+              sortKey === "invoiceNumber" ? "Sort by Invoice Number" : undefined
+            }
+            direction={direction}
+            onClick={() => {
+              sort.toggle(sortKey)
+              setPage(1)
+            }}
+          />
+        ) : (
+          column
+        )}
+      </ColumnHeader>
+    )
+  })
+  const reportRows = data?.rows.map((row) => (
+    <ReportRow
+      key={row.id}
+      {...(isRevenue ? { variant: "directory" as const } : {})}
+      className={isRevenue ? revenueGrid + " max-[560px]:px-2" : undefined}
+    >
+      {row.cells.map((cell, index) => (
+        <ReportCell
+          key={data.columns[index]}
+          className={
+            amountColumns.has(data.columns[index])
+              ? "text-right tabular-nums"
+              : centeredColumns.has(data.columns[index])
+                ? "text-center"
+                : undefined
+          }
+        >
+          {reportCell(data.columns[index], cell)}
+        </ReportCell>
+      ))}
+    </ReportRow>
+  ))
   return (
     <section className="mt-5 grid gap-4">
-      <div className="flex flex-wrap items-end gap-3">
+      <div className="flex flex-wrap items-center gap-3">
         <FilterSelect
+          adaptiveWidth
           label="Reporting period"
           value={period}
           onChange={(value) => {
@@ -231,13 +378,7 @@ export function BillingReport({ title }: { title: string }) {
             </div>
           </>
         )}
-        <p className="m-0 text-xs text-[#65718a]">
-          {title === "Receivables"
-            ? "Filter by invoice due date; balances are current."
-            : title === "Revenue"
-              ? "Invoices by issue date; collections by payment date. Invoice balances are current."
-              : "Filter by transaction date."}
-        </p>
+        <InfoTip label="Reporting basis">{reportingBasis[title]}</InfoTip>
       </div>
       {result.loading && !data ? (
         <div role="status" aria-label="Loading report" className="grid gap-4">
@@ -355,12 +496,8 @@ export function BillingReport({ title }: { title: string }) {
               )}
             </OverviewPanel>
           </div>
-          <OverviewPanel
-            title="Detailed Report"
-            description="Search and filters apply to the detailed records and CSV. The summary and charts reflect the full reporting period."
-            variant="compact"
-          >
-            <div className="mb-3 flex flex-wrap items-center gap-3">
+          <section aria-label="Detailed report" className="min-w-0">
+            <div className={`${filterBarClass} pb-4`}>
               <SearchField
                 label="Search report records"
                 placeholder="Search records"
@@ -372,6 +509,7 @@ export function BillingReport({ title }: { title: string }) {
               />
               {detailFilters[title].map(({ key, label, choices }) => (
                 <FilterSelect
+                  adaptiveWidth
                   key={key}
                   label={label}
                   value={filters[key] ?? ""}
@@ -392,10 +530,20 @@ export function BillingReport({ title }: { title: string }) {
                   ]}
                 />
               ))}
+              {detailFiltered && (
+                <ClearFiltersButton
+                  onClear={() => {
+                    setSearch("")
+                    setFilters({})
+                    setPage(1)
+                  }}
+                />
+              )}
               <Button
-                variant="outline"
+                variant="brand"
                 size="sm"
                 disabled={exporting || result.loading || !!result.error}
+                className="ml-auto max-[560px]:justify-self-end"
                 onClick={exportCsv}
               >
                 {exporting ? "Exporting…" : "Download CSV"}
@@ -413,37 +561,33 @@ export function BillingReport({ title }: { title: string }) {
               </div>
             ) : data.rows.length ? (
               <>
-                <Table density="compact" aria-label={`${title} report`}>
-                  <TableHeader>
-                    <TableRow>
-                      {data.columns.map((column) => (
-                        <TableHead key={column}>{column}</TableHead>
-                      ))}
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {data.rows.map((row) => (
-                      <TableRow key={row.id}>
-                        {row.cells.map((cell, index) => (
-                          <TableCell key={data.columns[index]}>
-                            {data.columns[index] === "Status" ||
-                            data.columns[index] === "Allocation" ? (
-                              <Pill
-                                tone={cell === "OVERDUE" ? "warning" : "brand"}
-                              >
-                                {cell.replaceAll("_", " ")}
-                              </Pill>
-                            ) : amountColumns.has(data.columns[index]) ? (
-                              formatMoney(cell)
-                            ) : (
-                              cell
-                            )}
-                          </TableCell>
-                        ))}
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
+                {isRevenue ? (
+                  <ResponsiveDataTable
+                    label={title + " report"}
+                    className="text-xs"
+                    style={
+                      {
+                        "--report-columns": data.columns.length,
+                      } as CSSProperties
+                    }
+                  >
+                    <ResponsiveDataTableHeader
+                      rowClassName={revenueGrid + " max-[560px]:px-2"}
+                    >
+                      {columnHeaders}
+                    </ResponsiveDataTableHeader>
+                    <ResponsiveDataTableBody>
+                      {reportRows}
+                    </ResponsiveDataTableBody>
+                  </ResponsiveDataTable>
+                ) : (
+                  <Table density="directory" aria-label={title + " report"}>
+                    <TableHeader tinted>
+                      <TableRow>{columnHeaders}</TableRow>
+                    </TableHeader>
+                    <TableBody>{reportRows}</TableBody>
+                  </Table>
+                )}
                 <TablePaginationFooter
                   {...pageRange(data.page, data.pageSize, data.total)}
                   total={data.total}
@@ -457,13 +601,13 @@ export function BillingReport({ title }: { title: string }) {
               <EmptyState
                 title="No report records"
                 description={
-                  search || Object.values(filters).some(Boolean)
+                  detailFiltered
                     ? "Try changing the search or filters."
                     : "Try selecting a broader reporting range."
                 }
               />
             )}
-          </OverviewPanel>
+          </section>
         </>
       )}
     </section>

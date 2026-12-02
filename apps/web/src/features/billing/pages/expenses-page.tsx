@@ -1,7 +1,16 @@
 "use client"
-import { useEffect, useState, type FormEvent } from "react"
+import { useEffect, useRef, useState, type FormEvent } from "react"
 import Link from "next/link"
-import { ArrowUpRight, Banknote, Plus, Receipt, Tags } from "lucide-react"
+import {
+  ArrowUpRight,
+  Banknote,
+  ChevronDown,
+  Plus,
+  Receipt,
+  Tags,
+  Pencil,
+  Trash2,
+} from "lucide-react"
 import { PageHeader } from "@/components/layout/page-header"
 import {
   apiRequest,
@@ -17,9 +26,17 @@ import {
   SidePanel,
   SidePanelHeader,
   SidePanelBody,
+  SidePanelButton,
   SidePanelFooter,
   useSidePanel,
 } from "@/components/ui/side-panel"
+import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+} from "@/components/ui/dropdown-menu"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Alert } from "@/components/ui/alert"
@@ -30,11 +47,18 @@ import { SearchField } from "@/components/ui/search-field"
 import { useTableSearchQuery } from "@/components/ui/use-table-search-query"
 import { EmptyState } from "@/components/ui/empty-state"
 import { ConfirmationDialog } from "@/components/ui/confirmation-dialog"
-import { FilterSelect } from "@/components/ui/filter-select"
+import {
+  ClearFiltersButton,
+  FilterSelect,
+  filterBarClass,
+  filterSelectTriggerClass,
+  filterSelectLabelWrapClass,
+} from "@/components/ui/filter-select"
 import { KpiCards } from "@/components/ui/kpi-cards"
+import { HoverTooltip } from "@/components/ui/hover-tooltip"
 import { Pill } from "@/components/ui/pill"
 import { DataTableSkeletonRows } from "@/components/ui/data-table-skeleton"
-import { day, money } from "../model/format"
+import { day, expenseCategoryTone, money } from "../model/format"
 import {
   DataTableErrorRow,
   ResponsiveDataTable,
@@ -74,8 +98,17 @@ function ExpenseProjectPicker({
   onChange: (project: ExpenseProject | null) => void
   filter?: boolean
 }) {
+  const [open, setOpen] = useState(false)
   const [search, setSearch] = useState("")
-  const { query } = useTableSearchQuery(search)
+  const projectMenu = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!open) return
+    const frame = requestAnimationFrame(() => {
+      projectMenu.current?.querySelector("input")?.focus()
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [open])
+  const { query, pending } = useTableSearchQuery(search)
   const projects = useAsyncResource(
     (signal) =>
       apiRequest<ExpenseProject[]>(
@@ -83,43 +116,97 @@ function ExpenseProjectPicker({
         { signal },
       ),
     [query],
-    { enabled: Boolean(query), fallbackError: "Could not search projects." },
+    { enabled: open, fallbackError: "Could not search projects." },
   )
-  const options = projects.data ?? []
-  const available =
-    project && !options.some((option) => option.id === project.id)
-      ? [project, ...options]
-      : options
+  const loading = pending || projects.loading
+  const available = loading || projects.error ? [] : (projects.data ?? [])
+  const emptyLabel = filter ? "All projects" : "No project"
   return (
-    <div className="flex flex-wrap gap-2">
-      <SearchField
-        label={
-          filter
-            ? "Search projects to filter expenses"
-            : "Search projects for expense"
-        }
-        placeholder="Search projects…"
-        value={search}
-        onChange={(event) => setSearch(event.target.value)}
-      />
-      <FilterSelect
-        label={filter ? "Filter expenses by project" : "Expense project"}
-        value={project?.id ?? ""}
-        options={[
-          { value: "", label: filter ? "All projects" : "No project" },
-          ...available.map((option) => ({
-            value: option.id,
-            label: option.name,
-          })),
-        ]}
-        onChange={(id) =>
-          onChange(available.find((option) => option.id === id) ?? null)
-        }
-      />
-      {projects.loading && <p role="status">Searching projects…</p>}
-      {projects.error && <Alert>{projects.error}</Alert>}
-      {query && projects.data?.length === 0 && <p>No matching projects.</p>}
-    </div>
+    <DropdownMenu
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next)
+        if (!next) setSearch("")
+      }}
+    >
+      <DropdownMenuTrigger asChild>
+        <Button
+          type="button"
+          variant="outline"
+          size="panel"
+          aria-label={filter ? "Filter expenses by project" : "Expense project"}
+          className={
+            filterSelectTriggerClass +
+            " " +
+            filterSelectLabelWrapClass +
+            " min-w-0 max-w-full justify-between font-normal"
+          }
+        >
+          <span className="text-left">{project?.name ?? emptyLabel}</span>
+          <ChevronDown
+            className="size-4 shrink-0 opacity-50"
+            aria-hidden="true"
+          />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent
+        align="start"
+        className="w-[min(22rem,calc(100vw-16px))]"
+        ref={projectMenu}
+      >
+        <div className="p-1">
+          <SearchField
+            fullWidth
+            label="Search projects"
+            placeholder="Search projects…"
+            maxLength={100}
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Escape" || event.key === "Tab") return
+              if (event.key === "ArrowDown") {
+                event.preventDefault()
+                projectMenu.current
+                  ?.querySelector<HTMLElement>('[role="menuitemradio"]')
+                  ?.focus()
+              }
+              if (event.key === "Enter") event.preventDefault()
+              event.stopPropagation()
+            }}
+          />
+        </div>
+        <DropdownMenuRadioGroup
+          value={project?.id ?? ""}
+          onValueChange={(id) => {
+            onChange(available.find((option) => option.id === id) ?? null)
+          }}
+        >
+          <DropdownMenuRadioItem value="" className="text-xs">
+            {emptyLabel}
+          </DropdownMenuRadioItem>
+          {available.map((option) => (
+            <DropdownMenuRadioItem
+              key={option.id}
+              value={option.id}
+              className="text-xs [overflow-wrap:anywhere]"
+            >
+              {option.name}
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+        {loading && (
+          <p role="status" className="px-2 py-2 text-xs">
+            Searching projects…
+          </p>
+        )}
+        {projects.error && <Alert>{projects.error}</Alert>}
+        {!loading && !projects.error && available.length === 0 && (
+          <p role="status" className="px-2 py-2 text-xs">
+            No matching projects.
+          </p>
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }
 type ExpensePage = {
@@ -164,9 +251,10 @@ function ExpenseReceiptPanel({
     <SidePanel open={panel.open} onOpenChange={panel.onOpenChange}>
       <SidePanelHeader
         title="Expense receipt"
+        eyebrow="Expense"
         description={expense.receipt?.name ?? ""}
       />
-      <SidePanelBody>
+      <SidePanelBody density="compact">
         {result.loading && <p role="status">Loading receipt…</p>}
         {result.error && <Alert>{result.error}</Alert>}
         {error && <Alert>{error}</Alert>}
@@ -177,9 +265,9 @@ function ExpenseReceiptPanel({
             className="min-h-96 w-full rounded-lg border border-border"
           />
         )}
-        <Button
+        <SidePanelButton
           type="button"
-          variant="outline"
+          variant="secondary"
           onClick={() => {
             setError("")
             void downloadAuthenticatedFile(
@@ -191,7 +279,7 @@ function ExpenseReceiptPanel({
           }}
         >
           Download receipt
-        </Button>
+        </SidePanelButton>
       </SidePanelBody>
     </SidePanel>
   )
@@ -280,7 +368,7 @@ function ExpenseForm({
         description="Record an operational expense."
       />
       <form className="flex min-h-0 flex-1 flex-col" onSubmit={submit}>
-        <SidePanelBody>
+        <SidePanelBody density="compact">
           <label htmlFor="expense-description">Description</label>
           <FormInput
             id="expense-description"
@@ -355,17 +443,17 @@ function ExpenseForm({
           {error && <Alert>{error}</Alert>}
         </SidePanelBody>
         <SidePanelFooter>
-          <Button
+          <SidePanelButton
             type="button"
-            variant="outline"
+            variant="secondary"
             onClick={() => panel.close()}
             disabled={pending}
           >
             Cancel
-          </Button>
-          <Button type="submit" variant="brand" disabled={pending}>
+          </SidePanelButton>
+          <SidePanelButton type="submit" disabled={pending}>
             {pending ? "Saving…" : "Save expense"}
-          </Button>
+          </SidePanelButton>
         </SidePanelFooter>
       </form>
     </SidePanel>
@@ -427,7 +515,7 @@ export function ExpensesPage({ description }: { description: string }) {
   }
   const grid = `grid items-center gap-3 @max-[720px]:grid-cols-2 ${
     canManage
-      ? "grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(6rem,1fr)_minmax(6rem,1fr)_minmax(0,1fr)_auto]"
+      ? "grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(6rem,1fr)_minmax(6rem,1fr)_minmax(0,1fr)_5rem]"
       : "grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(6rem,1fr)_minmax(6rem,1fr)_minmax(0,1fr)]"
   }`
   const columns = [
@@ -505,9 +593,8 @@ export function ExpensesPage({ description }: { description: string }) {
           variant="compact"
           className="sm:grid-cols-3"
         />
-        <section className="min-w-0 rounded-xl border border-border bg-background p-4">
-          <h2 className="mb-4 text-base font-semibold">Expense records</h2>
-          <div className="mb-4 flex flex-wrap items-center gap-2.5">
+        <section aria-label="Expense records" className="min-w-0">
+          <div className={`${filterBarClass} pb-4`}>
             <SearchField
               label="Search expenses"
               placeholder="Search expenses..."
@@ -526,9 +613,9 @@ export function ExpensesPage({ description }: { description: string }) {
               }}
             />
             <FilterSelect
+              adaptiveWidth
               label="Expense category"
               value={category}
-              triggerClassName="w-40"
               options={[
                 { value: "", label: "All Categories" },
                 ...[
@@ -565,27 +652,26 @@ export function ExpensesPage({ description }: { description: string }) {
                 }}
               />
             </div>
-            <Button
-              variant="outline"
-              size="panel"
-              onClick={clearFilters}
-              disabled={!filtered}
-            >
-              Clear filters
-            </Button>
+            {filtered && <ClearFiltersButton onClear={clearFilters} />}
           </div>
-          <ResponsiveDataTable label="Expenses" aria-busy={result.loading}>
+          <ResponsiveDataTable
+            label="Expenses"
+            aria-busy={result.loading}
+            className="text-xs"
+          >
             <ResponsiveDataTableHeader
               className="@max-[720px]:sr-only"
-              rowClassName={`${grid} bg-transparent`}
+              rowClassName={grid}
             >
               {columns.map((label) => (
                 <ResponsiveDataTableColumnHeader
                   key={label}
                   className={
-                    label === "Amount" || label === "Actions"
+                    label === "Amount"
                       ? "text-right"
-                      : undefined
+                      : ["Category", "Date", "Actions"].includes(label)
+                        ? "text-center"
+                        : undefined
                   }
                 >
                   {label}
@@ -633,17 +719,6 @@ export function ExpensesPage({ description }: { description: string }) {
                           ? undefined
                           : "Recorded expenses will appear here."
                       }
-                      action={
-                        filtered ? (
-                          <Button
-                            variant="outline"
-                            size="panel"
-                            onClick={clearFilters}
-                          >
-                            Clear filters
-                          </Button>
-                        ) : undefined
-                      }
                     />
                   </ResponsiveDataTableCell>
                 </ResponsiveDataTableRow>
@@ -651,8 +726,8 @@ export function ExpensesPage({ description }: { description: string }) {
                 data.rows.map((expense) => (
                   <ResponsiveDataTableRow
                     key={expense.id}
-                    variant="compact"
-                    className={`${grid} min-h-11 text-xs`}
+                    variant="directory"
+                    className={grid}
                   >
                     <ResponsiveDataTableCell className="min-w-0 font-medium [overflow-wrap:anywhere]">
                       {expense.description}
@@ -664,7 +739,7 @@ export function ExpensesPage({ description }: { description: string }) {
                       {expense.receipt && (
                         <Button
                           type="button"
-                          size="sm"
+                          size="panel"
                           variant="outline"
                           onClick={() => setReceiptPreview(expense)}
                         >
@@ -672,15 +747,15 @@ export function ExpensesPage({ description }: { description: string }) {
                         </Button>
                       )}
                     </ResponsiveDataTableCell>
-                    <ResponsiveDataTableCell className="min-w-0 [overflow-wrap:anywhere]">
-                      <Pill tone="neutral">
+                    <ResponsiveDataTableCell className="min-w-0 text-center @max-[720px]:text-left">
+                      <Pill tone={expenseCategoryTone(expense.category ?? "")}>
                         {expense.category || "Uncategorized"}
                       </Pill>
                     </ResponsiveDataTableCell>
-                    <ResponsiveDataTableCell className="text-right font-semibold tabular-nums @max-[720px]:text-left">
+                    <ResponsiveDataTableCell className="text-right tabular-nums @max-[720px]:text-left">
                       {money(expense.amount)}
                     </ResponsiveDataTableCell>
-                    <ResponsiveDataTableCell>
+                    <ResponsiveDataTableCell className="text-center @max-[720px]:text-left">
                       {day(expense.expenseDate.slice(0, 10))}
                     </ResponsiveDataTableCell>
                     <ResponsiveDataTableCell className="min-w-0 [overflow-wrap:anywhere]">
@@ -691,20 +766,24 @@ export function ExpensesPage({ description }: { description: string }) {
                     </ResponsiveDataTableCell>
                     {canManage && (
                       <ResponsiveDataTableCell>
-                        <div className="flex flex-wrap justify-end gap-1">
+                        <div className="flex flex-wrap justify-center gap-1 @max-[720px]:justify-start">
                           <Button
-                            size="sm"
-                            variant="outline"
+                            size={null}
+                            variant="rowAction"
+                            aria-label={`Edit ${expense.description}`}
                             onClick={() => setEditing(expense)}
                           >
-                            Edit
+                            <Pencil size={14} aria-hidden="true" />
+                            <HoverTooltip>Edit expense</HoverTooltip>
                           </Button>
                           <Button
-                            size="sm"
-                            variant="outline"
+                            size={null}
+                            variant="rowAction"
+                            aria-label={`Delete ${expense.description}`}
                             onClick={() => setDeleting(expense)}
                           >
-                            Delete
+                            <Trash2 size={14} aria-hidden="true" />
+                            <HoverTooltip>Delete expense</HoverTooltip>
                           </Button>
                         </div>
                       </ResponsiveDataTableCell>

@@ -1,6 +1,7 @@
 "use client"
 
 import { useState } from "react"
+import { SidePanelSection } from "@/components/ui/side-panel"
 import { Alert } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import {
@@ -70,8 +71,7 @@ export function InvoiceDeliveryHistory({
     }
   }
   return (
-    <section aria-label="Invoice delivery" className="grid gap-2 text-sm">
-      <h3 className="font-semibold">Invoice delivery</h3>
+    <SidePanelSection title="Invoice delivery">
       {error && (
         <div>
           <Alert>{error}</Alert>
@@ -134,6 +134,6 @@ export function InvoiceDeliveryHistory({
           )}
         </>
       )}
-    </section>
+    </SidePanelSection>
   )
 }

@@ -19,8 +19,10 @@ for (const role of ["ADMIN", "SUPERADMIN"] as const) {
       }),
     )
     await page.clock.setFixedTime(new Date("2026-11-27T08:00:00Z"))
+    let currentProject = ""
     await page.route("**/api/billing/expenses?**", (route) => {
       const query = new URL(route.request().url()).searchParams
+      currentProject = query.get("projectId") ?? ""
       const filtered =
         query.get("category") === "Software" ||
         query.get("projectId") === "project-1"
@@ -82,13 +84,29 @@ for (const role of ["ADMIN", "SUPERADMIN"] as const) {
     await page.getByRole("button", { name: "Page 2", exact: true }).click()
     await expect(table.getByText("Second-page subscription")).toBeVisible()
     await expect(totals.getByText("₱14,850.25")).toBeVisible()
-    await page
-      .getByRole("searchbox", { name: "Search projects to filter expenses" })
-      .fill("Brand")
-    await page
-      .getByRole("combobox", { name: "Filter expenses by project" })
-      .click()
-    await page.getByRole("option", { name: "Brand launch" }).click()
+    await expect(page.getByRole("searchbox")).toHaveCount(1)
+    const projectPicker = page.getByRole("button", {
+      name: "Filter expenses by project",
+    })
+    await expect(projectPicker).toContainText("All projects")
+    await projectPicker.press("Enter")
+    const projectSearch = page.getByRole("searchbox", {
+      name: "Search projects",
+    })
+    await expect(projectSearch).toBeFocused()
+    const lookup = page.waitForRequest((request) => {
+      const url = new URL(request.url())
+      return (
+        url.pathname.endsWith("/expense-projects") &&
+        url.searchParams.get("search") === "Brand"
+      )
+    })
+    await projectSearch.fill("Brand")
+    await lookup
+    expect(currentProject).toBe("")
+    await page.getByRole("menuitemradio", { name: "Brand launch" }).click()
+    await expect(projectPicker).toContainText("Brand launch")
+    await expect(page.getByRole("searchbox")).toHaveCount(1)
     await expect(table.getByText("Cloud subscription")).toBeVisible()
     await page.getByRole("button", { name: "Clear filters" }).click()
     await page.getByRole("combobox", { name: "Expense category" }).click()

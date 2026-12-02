@@ -6,7 +6,11 @@ import { apiRequest } from "@/features/auth/api/auth-api"
 import { useAsyncResource } from "@/lib/use-async-resource"
 import { SearchField } from "@/components/ui/search-field"
 import { useTableSearchQuery } from "@/components/ui/use-table-search-query"
-import { FilterSelect, filterBarClass } from "@/components/ui/filter-select"
+import {
+  ClearFiltersButton,
+  FilterSelect,
+  filterBarClass,
+} from "@/components/ui/filter-select"
 import { HoverTooltip } from "@/components/ui/hover-tooltip"
 import { Button } from "@/components/ui/button"
 import { KpiCards } from "@/components/ui/kpi-cards"
@@ -31,6 +35,11 @@ import {
 import {
   SidePanel,
   SidePanelBody,
+  DetailList,
+  DetailItem,
+  SidePanelSection,
+  SidePanelFooter,
+  SidePanelButton,
   SidePanelHeader,
   useSidePanel,
 } from "@/components/ui/side-panel"
@@ -90,18 +99,25 @@ function PaymentDetails({
     <SidePanel open={panel.open} onOpenChange={panel.onOpenChange}>
       <SidePanelHeader
         title="Payment details"
+        eyebrow="Billing payment"
         description="Collection and allocation information"
       />
-      <SidePanelBody>
-        <dl className="grid gap-3">
-          {fields.map(([label, value]) => (
-            <div key={label}>
-              <dt className="text-muted-foreground">{label}</dt>
-              <dd className="m-0 break-words">{value}</dd>
-            </div>
-          ))}
-        </dl>
+      <SidePanelBody density="compact">
+        <SidePanelSection title="Collection details">
+          <DetailList>
+            {fields.map(([label, value]) => (
+              <DetailItem key={label} label={label}>
+                {value}
+              </DetailItem>
+            ))}
+          </DetailList>
+        </SidePanelSection>
       </SidePanelBody>
+      <SidePanelFooter>
+        <SidePanelButton variant="secondary" onClick={() => panel.close()}>
+          Close
+        </SidePanelButton>
+      </SidePanelFooter>
     </SidePanel>
   )
 }
@@ -211,6 +227,7 @@ export function PaymentsPage() {
             }}
           />
           <FilterSelect
+            adaptiveWidth
             label="Payment source"
             value={source}
             options={[
@@ -224,6 +241,7 @@ export function PaymentsPage() {
             }}
           />
           <FilterSelect
+            adaptiveWidth
             label="Allocation"
             value={allocation}
             options={[
@@ -237,6 +255,7 @@ export function PaymentsPage() {
             }}
           />
           <FilterSelect
+            adaptiveWidth
             label="Payment status"
             value={status}
             options={[
@@ -252,8 +271,23 @@ export function PaymentsPage() {
               setPage(1)
             }}
           />
+          {(search.trim() || source || allocation || status) && (
+            <ClearFiltersButton
+              onClear={() => {
+                setSearch("")
+                setSource("")
+                setAllocation("")
+                setStatus("")
+                setPage(1)
+              }}
+            />
+          )}
         </div>
-        <ResponsiveDataTable label="Payments" aria-busy={result.loading}>
+        <ResponsiveDataTable
+          label="Payments"
+          aria-busy={result.loading}
+          className="text-xs"
+        >
           <ResponsiveDataTableHeader
             rowClassName={`${grid} max-[850px]:hidden`}
           >
@@ -417,18 +451,29 @@ function SandboxReconciliation() {
   return (
     <section aria-label="Sandbox reconciliation" className="grid gap-3">
       <h2 className="font-semibold">Sandbox reconciliation</h2>
-      <FilterSelect
-        label="Reconciliation status"
-        value={filter}
-        onChange={(value) => {
-          setFilter(value)
-          setPage(1)
-        }}
-        options={[
-          { value: "", label: "All sandbox attempts" },
-          { value: "exceptions", label: "Exceptions" },
-        ]}
-      />
+      <div className="flex flex-wrap items-center gap-2.5">
+        <FilterSelect
+          adaptiveWidth
+          label="Reconciliation status"
+          value={filter}
+          onChange={(value) => {
+            setFilter(value)
+            setPage(1)
+          }}
+          options={[
+            { value: "", label: "All sandbox attempts" },
+            { value: "exceptions", label: "Exceptions" },
+          ]}
+        />
+        {filter && (
+          <ClearFiltersButton
+            onClear={() => {
+              setFilter("")
+              setPage(1)
+            }}
+          />
+        )}
+      </div>
       {error && (
         <div>
           <Alert>{error}</Alert>
@@ -442,12 +487,23 @@ function SandboxReconciliation() {
       ) : (
         !error &&
         (data.rows.length ? (
-          <Table density="compact" aria-label="Sandbox attempts">
-            <TableHeader>
+          <Table density="directory" aria-label="Sandbox attempts">
+            <TableHeader tinted>
               <TableRow>
                 {["Invoice", "Reference", "Amount", "Outcome", "Details"].map(
                   (label) => (
-                    <TableHead key={label}>{label}</TableHead>
+                    <TableHead
+                      key={label}
+                      className={
+                        label === "Amount"
+                          ? "text-right"
+                          : label === "Details"
+                            ? "text-center"
+                            : undefined
+                      }
+                    >
+                      {label}
+                    </TableHead>
                   ),
                 )}
               </TableRow>
@@ -457,17 +513,29 @@ function SandboxReconciliation() {
                 <TableRow key={row.id}>
                   <TableCell>{row.invoice.invoiceNumber}</TableCell>
                   <TableCell>{row.reference}</TableCell>
-                  <TableCell>
+                  <TableCell className="text-right tabular-nums">
                     {row.currency} {row.amount}
                   </TableCell>
-                  <TableCell>{humanizeEnum(row.status)}</TableCell>
                   <TableCell>
+                    <Pill
+                      tone={
+                        row.status === "EXCEPTION" || row.status === "FAILED"
+                          ? "warning"
+                          : "neutral"
+                      }
+                    >
+                      {humanizeEnum(row.status)}
+                    </Pill>
+                  </TableCell>
+                  <TableCell className="text-center">
                     <Button
-                      variant="outline"
-                      size="sm"
+                      variant="rowAction"
+                      size={null}
+                      aria-label={`View details for ${row.invoice.invoiceNumber}`}
                       onClick={() => setSelected(row)}
                     >
-                      View details
+                      <Eye size={14} aria-hidden="true" />
+                      <HoverTooltip>View details</HoverTooltip>
                     </Button>
                   </TableCell>
                 </TableRow>
@@ -511,16 +579,28 @@ function SandboxDetails({
     <SidePanel open={panel.open} onOpenChange={panel.onOpenChange}>
       <SidePanelHeader
         title={attempt.invoice.invoiceNumber}
+        eyebrow="Sandbox checkout"
         description="Local simulator outcome"
       />
-      <SidePanelBody>
-        <p>Reference {attempt.reference}</p>
-        <p>
-          Amount {attempt.currency} {attempt.amount}
-        </p>
-        <p>Outcome {humanizeEnum(attempt.status)}</p>
+      <SidePanelBody density="compact">
+        <SidePanelSection title="Reconciliation details">
+          <DetailList>
+            <DetailItem label="Reference">{attempt.reference}</DetailItem>
+            <DetailItem label="Amount">
+              {attempt.currency} {attempt.amount}
+            </DetailItem>
+            <DetailItem label="Outcome">
+              {humanizeEnum(attempt.status)}
+            </DetailItem>
+          </DetailList>
+        </SidePanelSection>
         {attempt.exception && <Alert>{attempt.exception}</Alert>}
       </SidePanelBody>
+      <SidePanelFooter>
+        <SidePanelButton variant="secondary" onClick={() => panel.close()}>
+          Close
+        </SidePanelButton>
+      </SidePanelFooter>
     </SidePanel>
   )
 }

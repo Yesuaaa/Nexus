@@ -1,4 +1,11 @@
-// Standard PDF text streams use WinAnsi for the built-in Courier font.
+const pdfInteger = new Intl.NumberFormat("en-PH", { maximumFractionDigits: 0 })
+
+export function formatPdfAmount(value: string) {
+  const [whole, fraction = "00"] = value.replace(/^-/, "").split(".")
+  return `${value.startsWith("-") ? "-" : ""}${pdfInteger.format(BigInt(whole))}.${fraction.padEnd(2, "0")}`
+}
+
+// Standard PDF text streams use WinAnsi for the built-in fonts.
 export function pdfText(value: string) {
   return [...value.replace(/[’‘]/g, "'").replace(/[–—]/g, "-")]
     .map((character) => {
@@ -26,8 +33,10 @@ export function wrapPdfText(value: string, limit: number) {
 export function serializePdf(
   pages: string[],
   logo?: { jpeg: string; width: number; height: number },
+  typography: "courier" | "mixed" = "courier",
 ): Uint8Array<ArrayBuffer> {
-  const firstPageObject = logo ? 6 : 5
+  const mixed = typography === "mixed"
+  const firstPageObject = (logo ? 6 : 5) + (mixed ? 2 : 0)
   const objects = [
     "<< /Type /Catalog /Pages 2 0 R >>",
     "<< /Type /Pages /Count " +
@@ -44,9 +53,18 @@ export function serializePdf(
       `<< /Type /XObject /Subtype /Image /Width ${logo.width} /Height ${logo.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter [/ASCIIHexDecode /DCTDecode] /Length ${stream.length} >>\nstream\n${stream}\nendstream`,
     )
   }
+  if (mixed)
+    for (const font of ["Helvetica", "Helvetica-Bold"])
+      objects.push(
+        `<< /Type /Font /Subtype /Type1 /BaseFont /${font} /Encoding /WinAnsiEncoding >>`,
+      )
   for (const [index, stream] of pages.entries()) {
     objects.push(
-      "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Resources << /Font << /F1 3 0 R /F2 4 0 R >>" +
+      "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Resources << /Font << /F1 3 0 R /F2 4 0 R" +
+        (mixed
+          ? ` /F3 ${firstPageObject - 2} 0 R /F4 ${firstPageObject - 1} 0 R`
+          : "") +
+        " >>" +
         (logo ? " /XObject << /Logo 5 0 R >>" : "") +
         " >> /Contents " +
         (firstPageObject + 1 + index * 2) +

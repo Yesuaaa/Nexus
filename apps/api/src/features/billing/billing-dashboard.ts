@@ -10,6 +10,47 @@ import {
 } from "./billing-summary.js"
 import { paymentDate } from "./billing-writes.js"
 
+const revenueSortIndexes = {
+  invoiceNumber: 0,
+  client: 1,
+  issueDate: 3,
+  billed: 4,
+  collected: 5,
+  outstanding: 6,
+  status: 7,
+} as const
+
+type RevenueSortKey = keyof typeof revenueSortIndexes
+export type RevenueSort = { key: RevenueSortKey; direction: "asc" | "desc" }
+
+export function isRevenueSortKey(value: string): value is RevenueSortKey {
+  return Object.hasOwn(revenueSortIndexes, value)
+}
+
+const revenueStatusOrder: Record<string, number> = {
+  ISSUED: 0,
+  PARTIALLY_PAID: 1,
+  OVERDUE: 2,
+  PAID: 3,
+}
+
+function compareRevenue(a: string, b: string, key: RevenueSortKey) {
+  switch (key) {
+    case "billed":
+    case "collected":
+    case "outstanding":
+      return new Prisma.Decimal(a).comparedTo(b)
+    case "status":
+      return (revenueStatusOrder[a] ?? 4) - (revenueStatusOrder[b] ?? 4)
+    default:
+      // ISO dates sort chronologically. Names and invoice numbers use natural text order.
+      return a.localeCompare(b, "en-PH", {
+        numeric: key === "invoiceNumber",
+        sensitivity: "base",
+      })
+  }
+}
+
 /** Read-only report data; date-only fields and verification timestamps follow the existing report rules. */
 export async function billingDashboard(
   kind: string,
@@ -17,6 +58,7 @@ export async function billingDashboard(
   to: string,
   filters: Record<string, string>,
   page?: number,
+  sort?: RevenueSort,
 ) {
   if (
     !["revenue", "collections", "receivables", "expense-summary"].includes(kind)
@@ -412,6 +454,14 @@ export async function billingDashboard(
       (!filters.category || row.cells[2] === filters.category) &&
       (!filters.projectId || row.projectId === filters.projectId),
   )
+  if (kind === "revenue" && sort) {
+    const index = revenueSortIndexes[sort.key]
+    const direction = sort.direction === "asc" ? 1 : -1
+    matching.sort(
+      (a, b) =>
+        direction * compareRevenue(a.cells[index], b.cells[index], sort.key),
+    )
+  }
   const safePage = Math.min(
     page ?? 1,
     Math.max(1, Math.ceil(matching.length / PAGE_SIZE)),

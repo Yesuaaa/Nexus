@@ -5,10 +5,15 @@ import {
   SidePanel,
   SidePanelHeader,
   SidePanelBody,
+  DetailList,
+  DetailItem,
+  SidePanelSection,
+  SidePanelFooter,
+  SidePanelButton,
   useSidePanel,
 } from "@/components/ui/side-panel"
 import { InvoicePdfDownload } from "./invoice-pdf-download"
-import { day } from "../model/format"
+import { day, invoiceStatus } from "../model/format"
 import { apiRequest } from "@/features/auth/api/auth-api"
 import { useAsyncResource } from "@/lib/use-async-resource"
 import { money } from "../model/format"
@@ -18,7 +23,6 @@ import {
 } from "./billing-history-row"
 import { Alert } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
-import type { PillTone } from "@/components/ui/pill"
 
 type ClientInvoice = {
   id: string
@@ -105,9 +109,10 @@ function ClientInvoiceDetails({
     <SidePanel open={panel.open} onOpenChange={panel.onOpenChange}>
       <SidePanelHeader
         title={invoice.invoiceNumber}
+        eyebrow="Invoice"
         description="Invoice details and payment history"
       />
-      <SidePanelBody>
+      <SidePanelBody density="compact">
         {result.loading ? (
           <p role="status">Loading invoice details…</p>
         ) : result.error ? (
@@ -121,9 +126,8 @@ function ClientInvoiceDetails({
           data && (
             <>
               {data.checkoutEnabled && (
-                <section aria-label="Sandbox checkout" className="grid gap-2">
-                  <h3 className="font-semibold">Sandbox checkout</h3>
-                  <p className="text-sm">
+                <SidePanelSection title="Sandbox checkout">
+                  <p className="text-xs">
                     Simulated payments leave your invoice balance unchanged.
                   </p>
                   {checkoutError && <Alert>{checkoutError}</Alert>}
@@ -161,7 +165,7 @@ function ClientInvoiceDetails({
                   {!!data.checkouts?.length && (
                     <ul
                       aria-label="Sandbox payment history"
-                      className="grid gap-1 text-sm"
+                      className="grid gap-1 text-xs"
                     >
                       {data.checkouts.map((attempt) => (
                         <li key={attempt.reference}>
@@ -172,13 +176,13 @@ function ClientInvoiceDetails({
                       ))}
                     </ul>
                   )}
-                </section>
+                </SidePanelSection>
               )}
               <InvoicePdfDownload
                 path={`${path}/pdf`}
                 number={data.invoiceNumber}
               />
-              <dl className="grid grid-cols-2 gap-3 text-sm">
+              <DetailList layout="stacked">
                 {[
                   ["Billed to", data.clientName],
                   ["Service", data.service],
@@ -190,18 +194,16 @@ function ClientInvoiceDetails({
                   ["Paid", `₱${data.collected}`],
                   ["Outstanding", `₱${data.outstanding}`],
                 ].map(([label, value]) => (
-                  <div key={label}>
-                    <dt className="text-muted-foreground">{label}</dt>
-                    <dd className="m-0 break-words">{value}</dd>
-                  </div>
+                  <DetailItem key={label} label={label}>
+                    {value}
+                  </DetailItem>
                 ))}
-              </dl>
+              </DetailList>
               <p className="whitespace-pre-wrap break-words">
                 {data.description}
               </p>
               {data.itemization && (
-                <section aria-label="Invoice items">
-                  <h3 className="font-semibold">Invoice items</h3>
+                <SidePanelSection title="Invoice items">
                   {data.itemization.items.map((item, index) => (
                     <p key={index}>
                       {item.description} · {item.quantity} × ₱{item.unitPrice} =
@@ -213,18 +215,16 @@ function ClientInvoiceDetails({
                     {data.itemization.discount} · Tax (
                     {data.itemization.taxRate}%) ₱{data.itemization.tax}
                   </p>
-                </section>
+                </SidePanelSection>
               )}
               {data.paymentTerms && (
-                <section>
-                  <h3 className="font-semibold">Payment terms</h3>
+                <SidePanelSection title="Payment terms">
                   <p className="whitespace-pre-wrap break-words">
                     {data.paymentTerms}
                   </p>
-                </section>
+                </SidePanelSection>
               )}
-              <section aria-label="Payment history">
-                <h3 className="font-semibold">Payment history</h3>
+              <SidePanelSection title="Payment history">
                 {data.payments.length ? (
                   <ul className="divide-y divide-border pl-0">
                     {data.payments.map((payment, index) => (
@@ -252,30 +252,18 @@ function ClientInvoiceDetails({
                 ) : (
                   <p>No payments recorded for this invoice.</p>
                 )}
-              </section>
+              </SidePanelSection>
             </>
           )
         )}
       </SidePanelBody>
+      <SidePanelFooter>
+        <SidePanelButton variant="secondary" onClick={() => panel.close()}>
+          Close
+        </SidePanelButton>
+      </SidePanelFooter>
     </SidePanel>
   )
-}
-
-function invoiceStatus(status: string): { label: string; tone: PillTone } {
-  switch (status) {
-    case "PAID":
-      return { label: "Paid", tone: "success" }
-    case "ISSUED":
-      return { label: "Issued", tone: "info" }
-    case "OVERDUE":
-      return { label: "Overdue", tone: "danger" }
-    case "PARTIALLY_PAID":
-      return { label: "Partially paid", tone: "warning" }
-    case "DRAFT":
-      return { label: "Draft", tone: "neutral" }
-    default:
-      return { label: status, tone: "neutral" }
-  }
 }
 
 export function ClientInvoices() {

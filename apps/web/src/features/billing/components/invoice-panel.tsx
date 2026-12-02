@@ -4,9 +4,15 @@ import {
   SidePanel,
   SidePanelHeader,
   SidePanelBody,
+  DetailList,
+  DetailItem,
+  SidePanelSection,
+  SidePanelFooter,
+  SidePanelButton,
   useSidePanel,
 } from "@/components/ui/side-panel"
 import { Button } from "@/components/ui/button"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Alert } from "@/components/ui/alert"
 import { MoneyInput } from "@/components/ui/money-input"
 import { DateInput } from "@/components/ui/date-input"
@@ -160,6 +166,164 @@ export function InvoicePanel({
     ["Issue date", invoice.issueDate.slice(0, 10)],
     ["Due date", invoice.dueDate.slice(0, 10)],
   ]
+  const details = (
+    <>
+      {(invoice.status === "ISSUED" || invoice.status === "DRAFT") && (
+        <InvoicePdfDownload
+          path={`/api/billing/invoices/${encodeURIComponent(invoice.id)}/pdf`}
+          number={invoice.invoiceNumber}
+        />
+      )}
+      {canManage &&
+        invoice.status === "CANCELLED" &&
+        invoice.payments.length === 0 &&
+        !invoice.workflowPayment && (
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => {
+              onReplace(invoice)
+              panel.close()
+            }}
+          >
+            Create replacement invoice
+          </Button>
+        )}
+      {invoice.itemization && (
+        <SidePanelSection title="Invoice items">
+          {invoice.itemization.items.map((item, index) => (
+            <p key={index}>
+              {item.description} · {item.quantity} × ₱{item.unitPrice} = ₱
+              {item.lineTotal}
+            </p>
+          ))}
+          <p>
+            Subtotal: ₱{invoice.itemization.subtotal} · Discount: ₱
+            {invoice.itemization.discount}
+          </p>
+          <p>
+            Tax ({invoice.itemization.taxRate}%): ₱{invoice.itemization.tax}
+          </p>
+        </SidePanelSection>
+      )}
+      <DetailList layout="stacked">
+        {rows.map(([label, value]) => (
+          <DetailItem key={label} label={label}>
+            {value}
+          </DetailItem>
+        ))}
+      </DetailList>
+      <SidePanelSection title="Payment history">
+        {invoice.workflowPayment && (
+          <p>
+            Commencement payment: ₱{invoice.workflowPayment.amount}{" "}
+            {invoice.workflowPayment.reference}
+          </p>
+        )}
+        {invoice.payments.length ? (
+          <ul>
+            {invoice.payments.map((payment) => (
+              <li key={payment.id}>
+                ₱{payment.amount} · {payment.paidAt.slice(0, 10)}{" "}
+                {payment.reference} {payment.methodLabel} {payment.note}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          !invoice.workflowPayment && <p>No payments recorded.</p>
+        )}
+      </SidePanelSection>
+      {canManage && invoice.status === "DRAFT" && (
+        <Button
+          variant="outline"
+          onClick={() => panel.close(() => onEdit(invoice))}
+        >
+          Edit draft
+        </Button>
+      )}
+      {canManage && invoice.status === "DRAFT" && (
+        <Button variant="brand" onClick={() => setConfirmation("issue")}>
+          Issue invoice
+        </Button>
+      )}
+      {canManage &&
+        invoice.status === "ISSUED" &&
+        invoice.outstanding !== "0.00" && (
+          <Button variant="brand" onClick={() => setShowPayment(true)}>
+            Record payment
+          </Button>
+        )}
+      {canManage &&
+        invoice.status !== "CANCELLED" &&
+        !invoice.workflowPayment &&
+        !invoice.payments.length && (
+          <Button variant="outline" onClick={() => setConfirmation("cancel")}>
+            Cancel invoice
+          </Button>
+        )}
+      {showPayment && (
+        <form className="grid gap-3" onSubmit={submitPayment}>
+          <label htmlFor="invoice-payment-amount">Amount (PHP)</label>
+          <MoneyInput
+            id="invoice-payment-amount"
+            value={amount}
+            onValueChange={setAmount}
+            requirePositive
+          />
+          <label htmlFor="invoice-payment-date">Payment date</label>
+          <DateInput
+            id="invoice-payment-date"
+            required
+            value={paidAt}
+            onChange={(event) => setPaidAt(event.target.value)}
+          />
+          <label htmlFor="invoice-payment-reference">
+            Reference (optional)
+          </label>
+          <FormInput
+            id="invoice-payment-reference"
+            maxLength={300}
+            value={reference}
+            onChange={(event) => setReference(event.target.value)}
+          />
+          <FilterSelect
+            adaptiveWidth
+            label="Payment method"
+            value={methodId}
+            options={[
+              { value: "", label: "No method specified" },
+              ...(methods.data?.methods ?? []).map((method) => ({
+                value: method.id,
+                label: method.label,
+              })),
+            ]}
+            onChange={setMethodId}
+          />
+          {methods.error && <Alert>{methods.error}</Alert>}
+          <label htmlFor="invoice-payment-note">Note (optional)</label>
+          <FormTextarea
+            id="invoice-payment-note"
+            maxLength={2000}
+            value={note}
+            onChange={(event) => setNote(event.target.value)}
+          />
+          <Button type="submit" variant="brand" disabled={pending}>
+            {pending ? "Saving…" : "Save payment"}
+          </Button>
+        </form>
+      )}
+      {canManage && eligible.data?.payment && (
+        <Button
+          variant="outline"
+          onClick={() => setConfirmation("commencement")}
+        >
+          Apply commencement payment (₱{eligible.data.payment.amount})
+        </Button>
+      )}
+      {eligible.error && <Alert>{eligible.error}</Alert>}
+      {error && !confirmation && <Alert>{error}</Alert>}
+    </>
+  )
   return (
     <>
       <SidePanel
@@ -169,175 +333,50 @@ export function InvoicePanel({
       >
         <SidePanelHeader
           title={invoice.invoiceNumber}
+          eyebrow="Invoice"
           description="Invoice details and payment history"
         />
-        <SidePanelBody>
-          {invoice.status === "ISSUED" && (
-            <InvoicePdfDownload
-              path={`/api/billing/invoices/${encodeURIComponent(invoice.id)}/pdf`}
-              number={invoice.invoiceNumber}
-            />
-          )}
-          {canManage &&
-            invoice.status === "CANCELLED" &&
-            invoice.payments.length === 0 &&
-            !invoice.workflowPayment && (
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => {
-                  onReplace(invoice)
-                  panel.close()
-                }}
+        <SidePanelBody density="compact">
+          {invoice.status === "ISSUED" ? (
+            <Tabs defaultValue="details" className="min-w-0">
+              <TabsList
+                aria-label="Invoice sections"
+                variant="underline"
+                className="-mx-6 -mt-5 w-auto max-[560px]:-mx-5"
               >
-                Create replacement invoice
-              </Button>
-            )}
-          {invoice.itemization && (
-            <section aria-label="Invoice items">
-              <h3>Invoice items</h3>
-              {invoice.itemization.items.map((item, index) => (
-                <p key={index}>
-                  {item.description} · {item.quantity} × ₱{item.unitPrice} = ₱
-                  {item.lineTotal}
-                </p>
-              ))}
-              <p>
-                Subtotal: ₱{invoice.itemization.subtotal} · Discount: ₱
-                {invoice.itemization.discount}
-              </p>
-              <p>
-                Tax ({invoice.itemization.taxRate}%): ₱{invoice.itemization.tax}
-              </p>
-            </section>
-          )}
-          <dl className="grid grid-cols-2 gap-3 text-sm">
-            {rows.map(([label, value]) => (
-              <div key={label}>
-                <dt className="text-muted-foreground">{label}</dt>
-                <dd className="m-0 break-words">{value}</dd>
-              </div>
-            ))}
-          </dl>
-          <section>
-            <h3 className="font-semibold">Payment history</h3>
-            {invoice.workflowPayment && (
-              <p>
-                Commencement payment: ₱{invoice.workflowPayment.amount}{" "}
-                {invoice.workflowPayment.reference}
-              </p>
-            )}
-            {invoice.payments.length ? (
-              <ul>
-                {invoice.payments.map((payment) => (
-                  <li key={payment.id}>
-                    ₱{payment.amount} · {payment.paidAt.slice(0, 10)}{" "}
-                    {payment.reference} {payment.methodLabel} {payment.note}
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              !invoice.workflowPayment && <p>No payments recorded.</p>
-            )}
-          </section>
-          {canManage && invoice.status === "DRAFT" && (
-            <Button
-              variant="outline"
-              onClick={() => panel.close(() => onEdit(invoice))}
-            >
-              Edit draft
-            </Button>
-          )}
-          {canManage && invoice.status === "DRAFT" && (
-            <Button variant="brand" onClick={() => setConfirmation("issue")}>
-              Issue invoice
-            </Button>
-          )}
-          {canManage &&
-            invoice.status === "ISSUED" &&
-            invoice.outstanding !== "0.00" && (
-              <Button variant="brand" onClick={() => setShowPayment(true)}>
-                Record payment
-              </Button>
-            )}
-          {canManage &&
-            invoice.status !== "CANCELLED" &&
-            !invoice.workflowPayment &&
-            !invoice.payments.length && (
-              <Button
-                variant="outline"
-                onClick={() => setConfirmation("cancel")}
+                <TabsTrigger value="details" variant="underline">
+                  Details
+                </TabsTrigger>
+                <TabsTrigger value="delivery" variant="underline">
+                  Delivery
+                </TabsTrigger>
+              </TabsList>
+              <TabsContent
+                value="details"
+                className="mt-4 gap-4 data-[state=active]:grid"
               >
-                Cancel invoice
-              </Button>
-            )}
-          {showPayment && (
-            <form className="grid gap-3" onSubmit={submitPayment}>
-              <label htmlFor="invoice-payment-amount">Amount (PHP)</label>
-              <MoneyInput
-                id="invoice-payment-amount"
-                value={amount}
-                onValueChange={setAmount}
-                requirePositive
-              />
-              <label htmlFor="invoice-payment-date">Payment date</label>
-              <DateInput
-                id="invoice-payment-date"
-                required
-                value={paidAt}
-                onChange={(event) => setPaidAt(event.target.value)}
-              />
-              <label htmlFor="invoice-payment-reference">
-                Reference (optional)
-              </label>
-              <FormInput
-                id="invoice-payment-reference"
-                maxLength={300}
-                value={reference}
-                onChange={(event) => setReference(event.target.value)}
-              />
-              <FilterSelect
-                label="Payment method"
-                value={methodId}
-                options={[
-                  { value: "", label: "No method specified" },
-                  ...(methods.data?.methods ?? []).map((method) => ({
-                    value: method.id,
-                    label: method.label,
-                  })),
-                ]}
-                onChange={setMethodId}
-              />
-              {methods.error && <Alert>{methods.error}</Alert>}
-              <label htmlFor="invoice-payment-note">Note (optional)</label>
-              <FormTextarea
-                id="invoice-payment-note"
-                maxLength={2000}
-                value={note}
-                onChange={(event) => setNote(event.target.value)}
-              />
-              <Button type="submit" variant="brand" disabled={pending}>
-                {pending ? "Saving…" : "Save payment"}
-              </Button>
-            </form>
-          )}
-          {canManage && eligible.data?.payment && (
-            <Button
-              variant="outline"
-              onClick={() => setConfirmation("commencement")}
-            >
-              Apply commencement payment (₱{eligible.data.payment.amount})
-            </Button>
-          )}
-          {eligible.error && <Alert>{eligible.error}</Alert>}
-          {error && !confirmation && <Alert>{error}</Alert>}
-          {invoice.status === "ISSUED" && (
-            <InvoiceDeliveryHistory
-              invoiceId={invoice.id}
-              canManage={canManage}
-            />
+                {details}
+              </TabsContent>
+              <TabsContent value="delivery" className="mt-4">
+                <InvoiceDeliveryHistory
+                  invoiceId={invoice.id}
+                  canManage={canManage}
+                />
+              </TabsContent>
+            </Tabs>
+          ) : (
+            details
           )}
         </SidePanelBody>
+        <SidePanelFooter>
+          <SidePanelButton
+            variant="secondary"
+            disabled={pending}
+            onClick={() => panel.close()}
+          >
+            Close
+          </SidePanelButton>
+        </SidePanelFooter>
       </SidePanel>
       {confirmation && (
         <ConfirmationDialog

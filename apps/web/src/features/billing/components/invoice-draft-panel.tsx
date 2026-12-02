@@ -4,6 +4,7 @@ import {
   SidePanel,
   SidePanelHeader,
   SidePanelBody,
+  SidePanelButton,
   SidePanelFooter,
   useSidePanel,
 } from "@/components/ui/side-panel"
@@ -257,6 +258,7 @@ export function InvoiceDraftPanel({
       busy={pending}
     >
       <SidePanelHeader
+        eyebrow={recurring ? "Recurring Billing" : "Invoice draft"}
         title={
           recurring
             ? schedule
@@ -275,7 +277,7 @@ export function InvoiceDraftPanel({
         }
       />
       <form onSubmit={submit} className="flex min-h-0 flex-1 flex-col">
-        <SidePanelBody>
+        <SidePanelBody density="compact">
           {!schedule && (
             <>
               <SearchField
@@ -291,6 +293,7 @@ export function InvoiceDraftPanel({
               />
               {requests.error && <Alert>{requests.error}</Alert>}
               <FilterSelect
+                adaptiveWidth
                 label="Service request"
                 value={selected?.id ?? ""}
                 placeholder={
@@ -353,6 +356,7 @@ export function InvoiceDraftPanel({
               )}
               {!recurring && selected?.project && (
                 <FilterSelect
+                  adaptiveWidth
                   label="Project"
                   value={projectId}
                   options={[
@@ -548,17 +552,17 @@ export function InvoiceDraftPanel({
           {error && <Alert>{error}</Alert>}
         </SidePanelBody>
         <SidePanelFooter>
-          <Button
-            variant="outline"
+          <SidePanelButton
+            variant="secondary"
             type="button"
             onClick={() => panel.close()}
             disabled={pending}
           >
             Cancel
-          </Button>
-          <Button variant="brand" type="submit" disabled={pending}>
+          </SidePanelButton>
+          <SidePanelButton type="submit" disabled={pending}>
             {pending ? "Saving…" : recurring ? "Save schedule" : "Save draft"}
-          </Button>
+          </SidePanelButton>
         </SidePanelFooter>
       </form>
     </SidePanel>

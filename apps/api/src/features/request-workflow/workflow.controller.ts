@@ -17,6 +17,7 @@ import {
   listClientInvoices,
   readIssuedInvoice,
 } from "../billing/client-invoices.js"
+import { readInvoiceDocument } from "../billing/invoice-document.js"
 import { renderInvoicePdf } from "../billing/invoice-pdf.js"
 
 import {
@@ -65,13 +66,18 @@ requestWorkflowRouter.get(
         .json({ error: "Billing Logs are available to clients" })
     if (request.params.format && request.params.format !== "pdf")
       return response.status(404).json({ error: "Invoice format not found" })
-    const invoice = await readIssuedInvoice(String(request.params.id), user.id)
     response.set("Cache-Control", "private, no-store")
-    if (request.params.format === "pdf")
+    if (request.params.format === "pdf") {
+      const invoice = await readInvoiceDocument(
+        String(request.params.id),
+        user.id,
+      )
       return response
         .attachment(invoice.invoiceNumber + ".pdf")
         .type("application/pdf")
         .send(Buffer.from(renderInvoicePdf(invoice)))
+    }
+    const invoice = await readIssuedInvoice(String(request.params.id), user.id)
     const checkoutEnabled = invoiceSimulatorEnabled()
     return response.json({
       ...invoice,

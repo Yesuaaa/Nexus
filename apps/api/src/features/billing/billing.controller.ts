@@ -1,6 +1,6 @@
 import { Router, type Request } from "express"
 import { isRecordId } from "../../shared/validation.js"
-import { readIssuedInvoice } from "./client-invoices.js"
+import { readInvoiceDocument } from "./invoice-document.js"
 import { renderInvoicePdf } from "./invoice-pdf.js"
 import { Prisma } from "../../generated/prisma/client.js"
 import { requireAuth } from "../auth/auth.middleware.js"
@@ -21,7 +21,11 @@ import { listCollections } from "./billing-collections.js"
 import { billingOverview } from "./billing-overview.js"
 import { reportCsv } from "../../shared/report-csv.js"
 import { billingReport } from "./billing-reports.js"
-import { billingDashboard } from "./billing-dashboard.js"
+import {
+  billingDashboard,
+  isRevenueSortKey,
+  type RevenueSort,
+} from "./billing-dashboard.js"
 import {
   getBillingSettings,
   updateBillingSettings,
@@ -298,20 +302,40 @@ function reportQuery(request: Request) {
       fail(400, "Invalid report filter")
     filters[key] = value
   }
-  return { kind, from, to, filters }
+  const sortBy = parseQueryString(request.query.sortBy)
+  const sortOrder = parseQueryString(request.query.sortOrder)
+  let sort: RevenueSort | undefined
+  if (sortBy !== "" || sortOrder !== "") {
+    if (
+      kind !== "revenue" ||
+      !sortBy ||
+      !isRevenueSortKey(sortBy) ||
+      (sortOrder !== "asc" && sortOrder !== "desc")
+    )
+      fail(400, "Invalid report sort")
+    sort = { key: sortBy, direction: sortOrder }
+  }
+  return { kind, from, to, filters, sort }
 }
 
 billingRouter.get("/reports/:kind/dashboard", async (request, response) => {
-  const { kind, from, to, filters } = reportQuery(request)
+  const { kind, from, to, filters, sort } = reportQuery(request)
   const page = parsePage(request.query.page)
   if (page === null) fail(400, "Invalid report page")
   response.set("Cache-Control", "private, no-store")
-  response.json(await billingDashboard(kind, from, to, filters, page))
+  response.json(await billingDashboard(kind, from, to, filters, page, sort))
 })
 
 billingRouter.get("/reports/:kind/export", async (request, response) => {
-  const { kind, from, to, filters } = reportQuery(request)
-  const report = await billingDashboard(kind, from, to, filters)
+  const { kind, from, to, filters, sort } = reportQuery(request)
+  const report = await billingDashboard(
+    kind,
+    from,
+    to,
+    filters,
+    undefined,
+    sort,
+  )
   response.set("Cache-Control", "private, no-store")
   response
     .attachment(`converyn-${kind}.csv`)
@@ -605,7 +629,7 @@ billingRouter.post("/invoices/:id/delivery", async (request, response) => {
 })
 
 billingRouter.get("/invoices/:id/pdf", async (request, response) => {
-  const invoice = await readIssuedInvoice(String(request.params.id))
+  const invoice = await readInvoiceDocument(String(request.params.id))
   response.set("Cache-Control", "private, no-store")
   response
     .attachment(invoice.invoiceNumber + ".pdf")

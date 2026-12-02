@@ -277,6 +277,43 @@ export async function mockApi(
       await route.fulfill({ json: [] })
       return
     }
+    if (
+      pathname === "/api/billing/payments/reconciliation" &&
+      method === "GET"
+    ) {
+      await route.fulfill({
+        json: { enabled: false, rows: [], total: 0, page: 1, pageSize: 10 },
+      })
+      return
+    }
+    if (pathname === "/api/billing/recurring" && method === "GET") {
+      await route.fulfill({
+        json: {
+          schedulingEnabled: false,
+          rows: [],
+          total: 0,
+          page: 1,
+          pageSize: 10,
+        },
+      })
+      return
+    }
+    if (
+      /^\/api\/billing\/invoices\/[^/]+\/delivery$/.test(pathname) &&
+      method === "GET"
+    ) {
+      await route.fulfill({
+        json: {
+          enabled: false,
+          recipient: "client@example.test",
+          rows: [],
+          total: 0,
+          page: 1,
+          pageSize: 10,
+        },
+      })
+      return
+    }
     if (pathname === "/api/billing/payments" && method === "GET") {
       await route.fulfill({
         json: { rows: [], total: 0, page: 1, pageSize: 10 },

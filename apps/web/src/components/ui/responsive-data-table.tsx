@@ -2,6 +2,10 @@ import * as React from "react"
 import { focusRing } from "@/components/layout/styles"
 import { cn } from "@/lib/utils"
 
+export const dataTableFrame = "rounded-lg border border-[#e8ebef] bg-background"
+export const dataTableHeading =
+  "border-b border-[#dfe6eb] bg-[#e8eef2] text-xs font-semibold text-foreground"
+
 type ResponsiveDataTableProps = Omit<
   React.ComponentPropsWithoutRef<"div">,
   "role" | "aria-label"
@@ -18,7 +22,8 @@ const ResponsiveDataTable = React.forwardRef<
     role="table"
     aria-label={label}
     className={cn(
-      "@container min-w-0 overflow-x-clip rounded-lg border border-[#e8ebef] bg-background",
+      "@container min-w-0 overflow-x-clip",
+      dataTableFrame,
       className,
     )}
     {...props}
@@ -34,8 +39,7 @@ type ResponsiveDataTableHeaderProps = Omit<
   rowClassName?: string
 }
 
-const headerRowClass =
-  "min-h-[39px] rounded-t-[7px] border-b border-[#dfe6eb] bg-[#e8eef2] px-4 text-xs font-semibold text-foreground"
+const headerRowClass = cn("min-h-[39px] rounded-t-[7px] px-4", dataTableHeading)
 
 const ResponsiveDataTableHeader = React.forwardRef<
   HTMLDivElement,

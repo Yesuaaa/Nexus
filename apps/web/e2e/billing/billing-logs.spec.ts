@@ -322,6 +322,14 @@ test("client opens invoice details, reviews payment history and downloads the PD
     panel.getByRole("list", { name: "Sandbox payment history" }),
   ).toContainText("succeeded")
   await expect(panel.getByText(/Bank transfer.*REF-1/)).toBeVisible()
+  await panel.getByRole("button", { name: "Preview PDF" }).click()
+  const preview = page.getByRole("dialog", { name: "Invoice PDF preview" })
+  await expect(preview.getByTitle("Invoice PDF for INV-001")).toHaveAttribute(
+    "src",
+    /^blob:/,
+  )
+  await preview.getByRole("button", { name: "Close", exact: true }).click()
+  await expect(preview).toHaveCount(0)
   const started = page.waitForEvent("download")
   await panel.getByRole("button", { name: "Download PDF" }).click()
   expect((await started).suggestedFilename()).toBe("INV-001.pdf")

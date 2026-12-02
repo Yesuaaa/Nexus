@@ -1,6 +1,11 @@
 import { payslipLogo } from "./payslip-logo.js"
 
-import { pdfText, serializePdf, wrapPdfText as wrap } from "../../shared/pdf.js"
+import {
+  formatPdfAmount,
+  pdfText,
+  serializePdf,
+  wrapPdfText as wrap,
+} from "../../shared/pdf.js"
 
 type FinancialLine = { name: string; amount: string }
 
@@ -31,7 +36,6 @@ const muted = ".30 .34 .41"
 const blue = ".184 .357 1"
 const tint = ".94 .96 1"
 const border = ".82 .85 .90"
-const integer = new Intl.NumberFormat("en-PH", { maximumFractionDigits: 0 })
 
 export function renderPayslipPdf(
   data: PayslipDocument,
@@ -61,8 +65,7 @@ export function renderPayslipPdf(
     bold = false,
     maxWidth = 120,
   ) {
-    const [whole, fraction] = value.replace(/^-/, "").split(".")
-    const digits = `${value.startsWith("-") ? "-" : ""}${integer.format(BigInt(whole))}.${fraction}`
+    const digits = formatPdfAmount(value)
     size = Math.min(size, Math.floor(maxWidth / (digits.length * 0.6 + 0.67)))
     const x = end - digits.length * size * 0.6
     // Courier has no peso glyph. Draw it and preserve the Unicode value for extraction.

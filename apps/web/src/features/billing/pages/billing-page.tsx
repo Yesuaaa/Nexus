@@ -1,11 +1,7 @@
 "use client"
 
 import { useState } from "react"
-import {
-  managementRecordsClass,
-  managementToolbarClass,
-  managementTableRowClass,
-} from "../model/management-table-styles"
+import { managementTableRowClass } from "../model/management-table-styles"
 import {
   PageHeader,
   PageHeaderButton,
@@ -15,7 +11,7 @@ import { Banknote, Clock3, TriangleAlert, Eye } from "lucide-react"
 import { KpiCards } from "@/components/ui/kpi-cards"
 import { Alert } from "@/components/ui/alert"
 import { formatPayrollMoney } from "@/features/payroll/model/money"
-import { day } from "../model/format"
+import { day, invoiceStatus } from "../model/format"
 import { contentClass } from "@/components/layout/styles"
 import { EmptyState } from "@/components/ui/empty-state"
 import { SearchField } from "@/components/ui/search-field"
@@ -39,7 +35,11 @@ import { useAsyncResource } from "@/lib/use-async-resource"
 import { RecurringBillingPage } from "./recurring-billing"
 import { usePortalAccount } from "@/features/auth/providers/account-context"
 import { Button } from "@/components/ui/button"
-import { FilterSelect } from "@/components/ui/filter-select"
+import {
+  ClearFiltersButton,
+  FilterSelect,
+  filterBarClass,
+} from "@/components/ui/filter-select"
 import { InvoicePanel, type BillingInvoice } from "../components/invoice-panel"
 import { InvoiceDraftPanel } from "../components/invoice-draft-panel"
 import { PaymentsPage } from "./payments-page"
@@ -142,7 +142,7 @@ function Invoices() {
     "Status",
     "Actions",
   ]
-  const grid = `${managementTableRowClass} grid-cols-[1.1fr_1.2fr_1.2fr_1fr_1fr_1fr_1fr_auto]`
+  const grid = `${managementTableRowClass} grid-cols-[minmax(0,1.1fr)_minmax(0,1.2fr)_minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_3.5rem]`
   return (
     <>
       <PageHeader
@@ -180,12 +180,8 @@ function Invoices() {
             </Button>
           </div>
         )}
-        <section className={managementRecordsClass}>
-          <h2 className="m-0 text-base font-semibold">Invoice records</h2>
-          <p className="mt-1 mb-4 text-xs text-muted-foreground">
-            Manage invoices and track payment balances.
-          </p>
-          <div className={managementToolbarClass}>
+        <section aria-label="Invoice records" className="min-w-0">
+          <div className={`${filterBarClass} pb-4`}>
             <SearchField
               label="Search invoices"
               placeholder="Search invoices"
@@ -196,6 +192,7 @@ function Invoices() {
               }}
             />
             <FilterSelect
+              adaptiveWidth
               label="Invoice status"
               value={status}
               options={[
@@ -214,6 +211,7 @@ function Invoices() {
             />
             {clients.data && (
               <FilterSelect
+                adaptiveWidth
                 label="Client"
                 value={clientId}
                 options={[
@@ -231,6 +229,7 @@ function Invoices() {
             )}
             {clients.error && <Alert>{clients.error}</Alert>}
             <FilterSelect
+              adaptiveWidth
               label="Due date"
               value={due}
               options={[
@@ -243,8 +242,23 @@ function Invoices() {
                 setPage(1)
               }}
             />
+            {(search.trim() || status || clientId || due) && (
+              <ClearFiltersButton
+                onClear={() => {
+                  setSearch("")
+                  setStatus("")
+                  setClientId("")
+                  setDue("")
+                  setPage(1)
+                }}
+              />
+            )}
           </div>
-          <ResponsiveDataTable label="Invoices" aria-busy={result.loading}>
+          <ResponsiveDataTable
+            label="Invoices"
+            aria-busy={result.loading}
+            className="text-xs"
+          >
             <ResponsiveDataTableHeader
               rowClassName={`${grid} max-[850px]:hidden`}
             >
@@ -254,7 +268,11 @@ function Invoices() {
                   className={
                     column === "Total" || column === "Outstanding"
                       ? "text-right"
-                      : undefined
+                      : ["Service", "Due Date", "Status", "Actions"].includes(
+                            column,
+                          )
+                        ? "text-center"
+                        : undefined
                   }
                 >
                   {column}
@@ -287,24 +305,19 @@ function Invoices() {
                 data.rows.map((invoice) => (
                   <ResponsiveDataTableRow
                     key={invoice.id}
-                    variant="compact"
+                    variant="directory"
                     className={grid}
                   >
-                    <ResponsiveDataTableCell className="font-medium">
+                    <ResponsiveDataTableCell className="min-w-0 break-words font-medium">
                       {invoice.invoiceNumber}
                     </ResponsiveDataTableCell>
-                    <ResponsiveDataTableCell>
+                    <ResponsiveDataTableCell className="min-w-0 break-words">
                       {invoice.client.fullName || invoice.client.email}
                     </ResponsiveDataTableCell>
-                    <ResponsiveDataTableCell>
+                    <ResponsiveDataTableCell className="min-w-0 break-words text-center max-[850px]:text-left">
                       {invoice.request.service?.name ?? invoice.request.title}
-                      {invoice.request.service?.name && (
-                        <span className="block text-muted-foreground">
-                          {invoice.description}
-                        </span>
-                      )}
                     </ResponsiveDataTableCell>
-                    <ResponsiveDataTableCell>
+                    <ResponsiveDataTableCell className="text-center max-[850px]:text-left">
                       {day(invoice.dueDate)}
                     </ResponsiveDataTableCell>
                     <ResponsiveDataTableCell className="text-right tabular-nums">
@@ -313,41 +326,20 @@ function Invoices() {
                     <ResponsiveDataTableCell className="text-right tabular-nums">
                       {formatPayrollMoney(invoice.outstanding)}
                     </ResponsiveDataTableCell>
-                    <ResponsiveDataTableCell>
-                      <Pill
-                        tone={
-                          invoice.displayStatus === "PAID"
-                            ? "success"
-                            : invoice.displayStatus === "OVERDUE"
-                              ? "danger"
-                              : invoice.displayStatus === "PARTIALLY_PAID"
-                                ? "warning"
-                                : invoice.displayStatus === "ISSUED"
-                                  ? "info"
-                                  : "neutral"
-                        }
-                      >
-                        {(
-                          {
-                            PAID: "Paid",
-                            OVERDUE: "Overdue",
-                            PARTIALLY_PAID: "Partially paid",
-                            ISSUED: "Issued",
-                            DRAFT: "Draft",
-                            CANCELLED: "Cancelled",
-                          } as Record<string, string>
-                        )[invoice.displayStatus] ?? invoice.displayStatus}
+                    <ResponsiveDataTableCell className="flex items-center justify-center max-[850px]:justify-start">
+                      <Pill tone={invoiceStatus(invoice.displayStatus).tone}>
+                        {invoiceStatus(invoice.displayStatus).label}
                       </Pill>
                     </ResponsiveDataTableCell>
-                    <ResponsiveDataTableCell>
+                    <ResponsiveDataTableCell className="flex items-center justify-center max-[850px]:justify-start">
                       <Button
                         type="button"
-                        variant="ghost"
-                        size="boardAction"
+                        variant="rowAction"
+                        size={null}
                         aria-label={`View invoice ${invoice.invoiceNumber}`}
                         onClick={() => setSelected(invoice)}
                       >
-                        <Eye size={16} aria-hidden="true" />
+                        <Eye size={14} aria-hidden="true" />
                       </Button>
                     </ResponsiveDataTableCell>
                   </ResponsiveDataTableRow>

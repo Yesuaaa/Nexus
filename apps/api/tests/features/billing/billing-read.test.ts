@@ -298,6 +298,11 @@ test(
         },
       },
     })
+    const path = `${base}/request-workflows/billing/invoices`
+    const headers = { Authorization: `Bearer ${token}` }
+    const beforePayment = await fetch(`${path}/${issued.id}/pdf`, { headers })
+    assert.equal(beforePayment.status, 200)
+    const issuedBytes = await beforePayment.text()
     await prisma.invoicePayment.create({
       data: {
         invoiceId: issued.id,
@@ -309,8 +314,6 @@ test(
         idempotencyKey: "b941aa04-d492-4fc2-a110-d8a5461368dd",
       },
     })
-    const path = `${base}/request-workflows/billing/invoices`
-    const headers = { Authorization: `Bearer ${token}` }
     const detail = await fetch(`${path}/${issued.id}`, { headers })
     assert.equal(detail.status, 200)
     const invoice = (await detail.json()) as {
@@ -340,6 +343,23 @@ test(
     assert.match(content, /^%PDF-/)
     assert.match(content, /Original work/)
     assert.match(content, /Pay within 30 days/)
+    assert.equal(content, issuedBytes)
+    assert.match(content, /Balance due at issue/)
+    assert.match(content, /PHP 100\.00/)
+    assert.doesNotMatch(content, /REF-1|PHP 74\.50/)
+    await prisma.invoicePayment.create({
+      data: {
+        invoiceId: issued.id,
+        amount: "74.50",
+        paidAt: new Date("2026-01-06"),
+        createdById: admin.id,
+        idempotencyKey: "a941aa04-d492-4fc2-a110-d8a5461368dd",
+      },
+    })
+    assert.equal(
+      await (await fetch(`${path}/${issued.id}/pdf`, { headers })).text(),
+      issuedBytes,
+    )
     for (const invoiceNumber of ["CLIENT-DRAFT", "OTHER-ISSUED"]) {
       const hidden = await prisma.invoice.findUniqueOrThrow({
         where: { invoiceNumber },
@@ -367,6 +387,25 @@ test(
       ).status,
       200,
     )
+    await prisma.user.update({
+      where: { id: admin.id },
+      data: { role: Role.SUPERADMIN },
+    })
+    const superSession = await issueSession({ ...admin, role: Role.SUPERADMIN })
+    const superHeaders = { Authorization: `Bearer ${superSession.token}` }
+    const superPdf = await fetch(`${base}/billing/invoices/${issued.id}/pdf`, {
+      headers: superHeaders,
+    })
+    assert.equal(superPdf.status, 200)
+    assert.equal(await superPdf.text(), issuedBytes)
+    const draft = await prisma.invoice.findUniqueOrThrow({
+      where: { invoiceNumber: "CLIENT-DRAFT" },
+    })
+    const draftPdf = await fetch(`${base}/billing/invoices/${draft.id}/pdf`, {
+      headers: superHeaders,
+    })
+    assert.equal(draftPdf.status, 200)
+    assert.match(await draftPdf.text(), /DRAFT INVOICE/)
   },
 )
 
@@ -860,6 +899,97 @@ test(
     assert.equal(content.trimEnd().split("\r\n").length, 13)
     assert.ok(content.includes(`"'=SUM(1,2)"`))
     assert.ok(!content.includes("Service fee"))
+    const numericAmounts = [
+      "2.00",
+      "10.00",
+      "3.00",
+      "100.00",
+      "4.00",
+      "20.00",
+      "5.00",
+      "30.00",
+      "6.00",
+      "40.00",
+      "7.00",
+      "50.00",
+    ]
+    await prisma.invoice.createMany({
+      data: numericAmounts.map((total, index) => ({
+        clientId: client.id,
+        requestId: request.id,
+        invoiceNumber: "SORT-" + (index + 1),
+        description: "Sorting fixture",
+        status: "ISSUED",
+        total,
+        issueDate: new Date(Date.UTC(2026, 10, index + 1)),
+        dueDate: new Date("2099-02-01"),
+        createdById: admin.id,
+      })),
+    })
+    const criteria =
+      "from=2026-11-01&to=2026-11-30&search=SORT-&status=ISSUED&clientId=" +
+      client.id
+    const ordered = await dashboard(
+      "revenue",
+      criteria + "&sortBy=billed&sortOrder=asc",
+    )
+    const nextPage = await dashboard(
+      "revenue",
+      criteria + "&sortBy=billed&sortOrder=asc&page=2",
+    )
+    const expected = [
+      "2.00",
+      "3.00",
+      "4.00",
+      "5.00",
+      "6.00",
+      "7.00",
+      "10.00",
+      "20.00",
+      "30.00",
+      "40.00",
+      "50.00",
+      "100.00",
+    ]
+    assert.equal(ordered.total, 12)
+    assert.deepEqual(
+      [...ordered.rows, ...nextPage.rows].map((row) => row.cells[4]),
+      expected,
+    )
+    const descending = await dashboard(
+      "revenue",
+      criteria + "&sortBy=billed&sortOrder=desc",
+    )
+    assert.deepEqual(
+      descending.rows.map((row) => row.cells[4]),
+      [...expected].reverse().slice(0, 10),
+    )
+    const byDate = await dashboard(
+      "revenue",
+      criteria + "&sortBy=issueDate&sortOrder=asc",
+    )
+    const defaultOrder = await dashboard("revenue", criteria)
+    assert.equal(byDate.rows[0].cells[0], "SORT-1")
+    assert.equal(defaultOrder.rows[0].cells[0], "SORT-12")
+    const byStatus = await dashboard("revenue", "sortBy=status&sortOrder=desc")
+    assert.equal(byStatus.rows[0].cells[7], "PARTIALLY_PAID")
+    const sortedCsv = await exportReport(
+      "revenue",
+      criteria + "&sortBy=billed&sortOrder=asc&page=2",
+    )
+    assert.equal(sortedCsv.status, 200)
+    const sortedLines = (await sortedCsv.text())
+      .trimEnd()
+      .split("\r\n")
+      .slice(1)
+    assert.deepEqual(
+      sortedLines.map((line) => line.split(",")[4]),
+      expected.map((value) => JSON.stringify(value)),
+    )
+    assert.equal(
+      (await exportReport("revenue", "sortBy=unknown&sortOrder=asc")).status,
+      400,
+    )
     const collectionCsv = await (
       await exportReport("collections", "source=Commencement")
     ).text()
