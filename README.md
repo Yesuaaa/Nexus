@@ -37,6 +37,16 @@ pnpm dev
 
 The optional seed creates `superadmin@nexus.test`, `admin@nexus.test`, `staff@nexus.test`, and `client@nexus.test` with the shared local password. It can fill missing starter accounts and preserves existing credentials. It accepts only the local `nexus_dev` database in development mode and refuses a database with other accounts.
 
+To populate local UI tables after creating the starter accounts, run:
+
+```sh
+pnpm --filter @nexus/api db:seed:services
+pnpm --filter @nexus/api exec tsx prisma/seed/seed-demo-staff.ts
+pnpm --filter @nexus/api exec tsx prisma/seed/seed-local-ui.ts
+```
+
+The UI seed requires the local `nexus_dev` database, `NODE_ENV=development`, and `DEV_SEED_PASSWORD`. It adds sample pricing, packages, inquiries, client requests, projects, deliverables, messages, attendance, leave, compensation, payroll runs, and published demo payslips. Use `client@nexus.test`, `staff@nexus.test`, `head@nexus.test`, and the existing administrative accounts to explore the data. New sample clients use the development seed password; existing login passwords are preserved. Repeated runs reuse fixture records. Run the starter account seed before these larger seeds, since the starter seed refuses databases containing additional accounts. Demo payroll records do not send real payments. Refresh the app after seeding; data changes do not require a rebuild.
+
 Open http://localhost:5173. Next.js forwards `/api` to the API on port 3001. `/api/health` checks process liveness, `/api/db-check` checks PostgreSQL connectivity, and `/api/ready` also verifies the required schema and migration history. Optional frontend settings are documented in `apps/web/.env.example`.
 
 Service and profile images use Supabase Storage. For local image uploads, set `SUPABASE_URL`, `SUPABASE_SECRET_KEY`, and `SUPABASE_SERVICE_IMAGES_BUCKET` in the API environment. Use a development bucket and keep the key server-side. Request chat refreshes periodically with local PostgreSQL because the database does not publish Supabase Realtime broadcasts.

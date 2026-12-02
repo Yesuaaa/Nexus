@@ -153,6 +153,7 @@ function SidebarNavigationLink({
 /** A module with an Overview (cards & stats) and its main data table. */
 type NavGroup = {
   kind: "group"
+  overviewHref?: string
   label: string
   icon: NavIcon
   visible: (account: Account) => boolean
@@ -317,27 +318,66 @@ function GroupDisclosure({
   )
   return (
     <div className="min-w-0">
-      <button
-        type="button"
-        aria-expanded={open}
-        aria-controls={panelId}
-        onClick={onToggle}
-        className={cn(
-          rowClass,
-          focusRing,
-          groupActive && "text-[#203f8c] hover:text-[#203f8c]",
-        )}
-      >
-        <RowIcon icon={group.icon} active={groupActive} />
-        <span className="min-w-0 flex-1 truncate">{group.label}</span>
-        <ChevronDown
+      {group.overviewHref ? (
+        <div className="flex min-w-0 items-center">
+          <Link
+            href={group.overviewHref}
+            onClick={onNavigate}
+            transitionTypes={groupTransition(
+              group,
+              group.overviewHref,
+              pathname,
+            )}
+            className={cn(
+              rowClass,
+              focusRing,
+              "min-w-0 flex-1",
+              groupActive && "text-[#203f8c]",
+            )}
+          >
+            <RowIcon icon={group.icon} active={groupActive} />
+            <span className="min-w-0 flex-1 truncate">{group.label}</span>
+          </Link>
+          <button
+            type="button"
+            aria-label={`${open ? "Collapse" : "Expand"} ${group.label} menu`}
+            aria-expanded={open}
+            aria-controls={panelId}
+            onClick={onToggle}
+            className={cn(
+              "flex size-8 flex-none cursor-pointer items-center justify-center rounded-lg",
+              focusRing,
+            )}
+          >
+            <ChevronDown
+              className={cn("size-3.5 text-[#9aa4b5]", open && "rotate-180")}
+              aria-hidden="true"
+            />
+          </button>
+        </div>
+      ) : (
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls={panelId}
+          onClick={onToggle}
           className={cn(
-            "size-3.5 flex-none text-[#9aa4b5] transition-transform duration-200 motion-reduce:transition-none",
-            open && "rotate-180",
+            rowClass,
+            focusRing,
+            groupActive && "text-[#203f8c] hover:text-[#203f8c]",
           )}
-          aria-hidden="true"
-        />
-      </button>
+        >
+          <RowIcon icon={group.icon} active={groupActive} />
+          <span className="min-w-0 flex-1 truncate">{group.label}</span>
+          <ChevronDown
+            className={cn(
+              "size-3.5 flex-none text-[#9aa4b5] transition-transform duration-200 motion-reduce:transition-none",
+              open && "rotate-180",
+            )}
+            aria-hidden="true"
+          />
+        </button>
+      )}
       <div
         id={panelId}
         inert={!open}
@@ -400,6 +440,25 @@ function GroupFlyout({
   const groupActive = group.links.some((link) =>
     isGroupLinkActive(link, pathname),
   )
+  if (group.overviewHref) {
+    return (
+      <Link
+        href={group.overviewHref}
+        aria-label={group.label}
+        onClick={onNavigate}
+        className={cn(
+          rowClass,
+          "group relative",
+          focusRing,
+          collapsedRowClass,
+          groupActive && activeRowClass,
+        )}
+      >
+        <RowIcon icon={group.icon} active={groupActive} />
+        <CollapsedTooltip>{group.label}</CollapsedTooltip>
+      </Link>
+    )
+  }
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -691,6 +750,7 @@ export function Sidebar({
         `/${policy.id}`,
         policy.canAccess,
       )
+      if (policy.id === "services") group.overviewHref = "/services/overview"
       if (policy.id === "services" && showRequestsUnderService) {
         group.links.push({
           href: administrativeRequestsPath,
