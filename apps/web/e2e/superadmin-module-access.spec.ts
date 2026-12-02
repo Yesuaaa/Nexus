@@ -4,6 +4,13 @@ import {
   live,
   restoreSession,
 } from "./regression-support"
+import {
+  deferred,
+  emptyProjects,
+  moduleDetail,
+  observeReads,
+  workspace,
+} from "./support/pg031-module"
 import type { ProjectManagementOverview } from "../src/features/admin-project-management/api/project-management-api"
 
 configureRegressionTest()
@@ -193,13 +200,30 @@ test("backend denial prevents administrative entry content even when the browser
   page,
 }) => {
   await restoreSession(page, "SUPERADMIN")
-  await page.route("**/api/modules/project-management", (route) =>
-    route.fulfill({
+  // PG-031-F005-A001-T011
+  const first = deferred()
+  let calls = 0
+  await page.route("**/api/administrative-projects?*", (route) =>
+    route.fulfill({ json: emptyProjects }),
+  )
+  await page.route("**/api/modules/project-management", async (route) => {
+    calls++
+    if (calls > 1)
+      return route.fulfill({ json: moduleDetail("project-management") })
+    await first.promise
+    await route.fulfill({
       status: 403,
       json: { error: "Administrative module access is required" },
-    }),
-  )
-  await page.goto("/module/project-management")
+    })
+  })
+  try {
+    await page.goto("/module/project-management")
+    await expect
+      .soft(workspace(page).getByRole("status"))
+      .toHaveText("Opening workspace…")
+  } finally {
+    first.release()
+  }
   await expect(
     page
       .getByRole("alert")
@@ -208,6 +232,27 @@ test("backend denial prevents administrative entry content even when the browser
   await expect(
     page.getByRole("heading", { name: "Project Management", exact: true }),
   ).toHaveCount(0)
+  const retry = workspace(page).getByRole("button", {
+    name: "Retry",
+    exact: true,
+  })
+  for (
+    let tab = 0;
+    tab < 40 &&
+    !(await retry.evaluate((button) => button === document.activeElement));
+    tab++
+  )
+    await page.keyboard.press("Tab")
+  await expect(retry).toBeFocused()
+  await page.keyboard.press("Enter")
+  await expect(
+    workspace(page).getByRole("heading", {
+      name: "Project Management",
+      exact: true,
+    }),
+  ).toBeVisible()
+  await expect(workspace(page).getByRole("alert")).toHaveCount(0)
+  expect(calls).toBe(2)
 })
 
 for (const [role, width, readOnly] of [
@@ -371,12 +416,34 @@ for (const role of ["ADMIN", "STAFF", "USER"] as const)
 
 test("unknown and unavailable module routes disclose no administrative entry", async ({
   page,
+  context,
 }) => {
   await restoreSession(page, "SUPERADMIN")
+  const reads = observeReads(page)
   for (const id of ["unknown-module"]) {
-    await page.goto(`/module/${id}`)
+    const response = await page.goto(`/module/${id}`)
     await expect(
       page.getByRole("main", { name: "Administrative workspace" }),
     ).toHaveCount(0)
+    await test.step("PG-031-F001-A001-T001 unknown module document", async () => {
+      expect.soft(response?.status()).toBe(404)
+      expect
+        .soft(reads.filter((path) => path.startsWith("/api/modules")))
+        .toEqual([])
+    })
+  }
+  for (const role of ["STAFF", "SUPERADMIN"] as const) {
+    await test.step(`PG-031-F001-A002-T003 staff-only dynamic route as ${role}`, async () => {
+      const actorPage = await context.newPage()
+      try {
+        await restoreSession(actorPage, role)
+        const actorReads = observeReads(actorPage)
+        await actorPage.goto("/module/my-payroll")
+        await expect.soft(actorPage).toHaveURL(/\/module$/)
+        expect.soft(actorReads).not.toContain("/api/modules/my-payroll")
+      } finally {
+        await actorPage.close()
+      }
+    })
   }
 })
