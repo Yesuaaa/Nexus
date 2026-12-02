@@ -20,7 +20,7 @@ const navbarClass = [
 
 const desktopNavClass = [
   "flex items-center gap-2",
-  "[&_a]:rounded-full [&_button]:rounded-full",
+  "[&_a]:rounded-[4px] [&_button]:rounded-[4px]",
   "[&_a]:px-3.5 [&_a]:py-2.5 [&_a]:text-[14px] [&_a]:leading-[1.5] [&_a]:text-(color:--landing-muted) [&_a]:transition-colors [&_a]:duration-200",
   "[&_button]:px-3.5 [&_button]:py-2.5 [&_button]:text-[14px] [&_button]:leading-[1.5] [&_button]:text-(color:--landing-muted) [&_button]:transition-colors [&_button]:duration-200 [&_button]:[border:0] [&_button]:bg-transparent",
   "[&_a:hover]:bg-black/8 [&_a:hover]:text-(color:--landing-ink)",
@@ -254,10 +254,7 @@ export function LandingHeader() {
             className="block h-[74px] w-[148px] object-contain"
           />
         </Link>
-        <nav
-          className={`${desktopNavClass} ${isServicesCatalog ? "h-[49px] rounded-full bg-(--landing-paper) px-2 py-1" : ""}`}
-          aria-label="Main navigation"
-        >
+        <nav className={desktopNavClass} aria-label="Main navigation">
           {navigation.map((item) =>
             item.href ? (
               <Link key={item.label} href={item.href}>
