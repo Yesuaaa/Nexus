@@ -4,6 +4,13 @@ import { test } from "node:test"
 import { issueSession } from "../../../src/features/auth/auth.service.js"
 import type { Role } from "../../../src/generated/prisma/client.js"
 import { startPgliteApp } from "../../support/pglite-app.js"
+import {
+  assertError,
+  auditRow,
+  envelopeKeys,
+  history,
+  observe,
+} from "../../support/pg032-logs.js"
 
 type Log = {
   id: string
@@ -94,6 +101,112 @@ test(
     ])
       assert.equal((await request(`${endpoint}?${query}`)).status, 400)
     assert.equal((await read()).total, 0)
+
+    const pg032Department = await prisma.department.create({
+      data: { name: "PG032 Reader Boundary" },
+    })
+    const pg032Head = await prisma.user.create({
+      data: {
+        role: "STAFF",
+        email: "pg032-head@example.test",
+        fullName: "Synthetic Head",
+        departmentId: pg032Department.id,
+        passwordHash: "synthetic",
+      },
+    })
+    await prisma.department.update({
+      where: { id: pg032Department.id },
+      data: { headId: pg032Head.id },
+    })
+    const pg032Inactive = await prisma.user.create({
+      data: {
+        role: "SUPERADMIN",
+        email: "pg032-inactive@example.test",
+        fullName: "Inactive Reader",
+        passwordHash: "synthetic",
+      },
+    })
+    const inactiveSession = await issueSession(pg032Inactive)
+    await prisma.user.update({
+      where: { id: pg032Inactive.id },
+      data: { isActive: false },
+    })
+    // Keep the new positive and paging fixture outside all default-window
+    // reads in the original declaration.
+    const pg032Stamp = new Date(Date.now() - 35 * 86_400_000)
+    await prisma.attendanceAudit.create({
+      data: auditRow("pg032-bounds-sentinel", pg032Stamp),
+    })
+    const pg032Query = new URLSearchParams({
+      from: pg032Stamp.toISOString(),
+      to: pg032Stamp.toISOString(),
+    })
+    const pg032Before = await history(prisma)
+    const allowed = await request(`${endpoint}?${pg032Query}`)
+    const allowedResult = await observe(allowed)
+    const denials = await Promise.all(
+      [
+        fetch(base + endpoint),
+        request(endpoint, admin),
+        request(endpoint, staff),
+        request(endpoint, client),
+        request(endpoint, {
+          user: pg032Head,
+          token: (await issueSession(pg032Head)).token,
+        }),
+        request(endpoint, {
+          user: pg032Inactive,
+          token: inactiveSession.token,
+        }),
+      ].map(async (result) => observe(await result)),
+    )
+    assert.deepEqual(await history(prisma), pg032Before)
+    assert.equal(allowedResult.status, 200)
+    assert.equal(allowed.headers.get("cache-control"), "no-store")
+    assert.deepEqual(Object.keys(allowedResult.body).sort(), envelopeKeys)
+    assert.equal(allowedResult.body.total, 1)
+    denials.forEach((result, i) =>
+      assertError(result, [401, 403, 403, 403, 403, 401][i]),
+    )
+
+    const invalidFilters = [
+      ["extra=true", "Invalid log filters"],
+      ["source=leave&source=policies", "Invalid log filters"],
+      ["search=" + "z".repeat(81), "Invalid log filters"],
+      [
+        "page=100001",
+        "Choose a valid page and a log range of at most 366 days",
+      ],
+      ["actorId=invalid!", "Invalid log filters"],
+      ["subjectId=invalid!", "Invalid log filters"],
+      ["operationId=bad", "Invalid log filters"],
+      ["correlationId=bad", "Invalid log filters"],
+      ["range=bad", "Invalid log filters"],
+      ["event=bad", "Invalid log filters"],
+      ["source=bad", "Invalid log filters"],
+    ] as const
+    const rejected = await Promise.all(
+      invalidFilters.map(async ([query]) =>
+        observe(await request(`${endpoint}?${query}`)),
+      ),
+    )
+    const accepted = await Promise.all(
+      ["page=1", "page=100000", "search=" + "z".repeat(80)].map(async (query) =>
+        observe(await request(`${endpoint}?${pg032Query}&${query}`)),
+      ),
+    )
+    assert.deepEqual(await history(prisma), pg032Before)
+    rejected.forEach((result, i) =>
+      assertError(result, 400, invalidFilters[i][1]),
+    )
+    for (const result of accepted) {
+      assert.equal(result.status, 200)
+      assert.equal(result.body.page, 1)
+    }
+    assert.deepEqual(
+      (accepted[1].body.events as Log[]).map(({ id }) => id),
+      ["attendance:pg032-bounds-sentinel"],
+    )
 
     const policyResponse = await request("/attendance/policies", admin, {
       name: "PRIVATE-POLICY-LABEL",
