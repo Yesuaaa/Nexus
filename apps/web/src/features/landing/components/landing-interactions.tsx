@@ -4,7 +4,7 @@ import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { ArrowUpRight, Menu, X } from "lucide-react"
 import { useEffect, useRef, useState, type ReactNode } from "react"
-import { animate, useInView, useReducedMotion } from "motion/react"
+import { animate, motion, useInView, useReducedMotion } from "motion/react"
 import type { AnimationPlaybackControls } from "motion/react"
 import { publicHorizontalPadding } from "./landing-layout"
 import { publicPrimaryHoverClass } from "./public-button-styles"
@@ -492,6 +492,7 @@ export function ServiceMarquee({
   label?: string
   headingId?: string
 }) {
+  const reduceMotion = useReducedMotion()
   return (
     <section
       className="[padding:48px_0_54px] [border-block:1px_solid_var(--landing-line)] max-[761px]:[padding-block:36px_38px]"
@@ -507,7 +508,16 @@ export function ServiceMarquee({
         role="group"
         aria-label={label}
       >
-        <div className="flex w-[max-content] animate-[landing-service-marquee_50s_linear_infinite]">
+        {/* Two copies scroll left by half their width, so the loop is seamless. */}
+        <motion.div
+          className="flex w-[max-content]"
+          animate={
+            reduceMotion
+              ? undefined
+              : { transform: ["translateX(0%)", "translateX(-50%)"] }
+          }
+          transition={{ duration: 50, ease: "linear", repeat: Infinity }}
+        >
           {[0, 1].map((copy) => (
             <div
               className={
@@ -523,7 +533,7 @@ export function ServiceMarquee({
               ))}
             </div>
           ))}
-        </div>
+        </motion.div>
       </div>
     </section>
   )

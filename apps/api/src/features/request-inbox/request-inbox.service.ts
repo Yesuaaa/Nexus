@@ -85,10 +85,13 @@ export async function listInbox(userId: string, filters: InboxFilters) {
         closed: "CLOSED",
         cancelled: "CANCELLED",
       } as const
-      const statuses =
+      // Declined (CLOSED) bookings are shown as cancelled, so that filter covers both.
+      const statuses: (typeof statusByView)[keyof typeof statusByView][] =
         filters.view === "all"
           ? Object.values(statusByView)
-          : [statusByView[filters.view]]
+          : filters.view === "cancelled"
+            ? [statusByView.cancelled, statusByView.closed]
+            : [statusByView[filters.view]]
       const where: Prisma.ServiceRequestWhereInput = {
         ...departmentScope(userId),
         status: {
@@ -190,6 +193,129 @@ export async function getInboxRequest(userId: string, id: string) {
   })
   if (!request) throw new ServiceRequestsError(404, "Request not found")
   return request
+}
+
+const awaitingAcceptance = ["SUBMITTED", "UNDER_REVIEW"] as const
+const removableStatuses = ["CLOSED", "CANCELLED"] as const
+
+function requestLabel(
+  request: { referenceNumber: string | null; service: { name: string } },
+  id: string,
+) {
+  return `${request.service.name} (${request.referenceNumber ?? id})`
+}
+
+/** Closes a booking no department has accepted yet; clients see it as cancelled. */
+export async function declineInboxRequest(userId: string, id: string) {
+  const department = await requireDepartmentHead(userId)
+  return getPrisma()!.$transaction(async (tx) => {
+    const request = await tx.serviceRequest.findFirst({
+      where: {
+        id,
+        ...departmentScope(userId, { includeAcceptedElsewhere: true }),
+      },
+      select: {
+        status: true,
+        acceptedDepartmentId: true,
+        referenceNumber: true,
+        service: { select: { name: true } },
+      },
+    })
+    if (!request) throw new ServiceRequestsError(404, "Request not found")
+    if (
+      request.acceptedDepartmentId ||
+      !(awaitingAcceptance as readonly string[]).includes(request.status)
+    )
+      throw new ServiceRequestsError(
+        409,
+        "This request is no longer awaiting acceptance. Refresh the inbox.",
+      )
+    // Same guards as acceptance, so a decline can't overwrite a concurrent accept.
+    const updated = await tx.serviceRequest.updateMany({
+      where: {
+        id,
+        status: request.status,
+        acceptedDepartmentId: null,
+        service: {
+          departments: {
+            some: { id: department.id, ...activeDepartmentHead(userId) },
+          },
+        },
+      },
+      data: { status: "CLOSED" },
+    })
+    if (updated.count !== 1)
+      throw new ServiceRequestsError(
+        409,
+        "This request changed. Refresh the inbox and try again.",
+      )
+    await writeServiceLog(tx, "REQUEST_DECLINED", id, id, userId, undefined, {
+      targetLabel: requestLabel(request, id),
+      changes: [
+        {
+          field: "Status",
+          before: auditCode(request.status),
+          after: auditCode("CLOSED"),
+        },
+      ],
+    })
+    return tx.serviceRequest.findUniqueOrThrow({
+      where: { id },
+      select: requestSelect,
+    })
+  })
+}
+
+/**
+ * Permanently removes a declined or cancelled booking that no department ever
+ * accepted. Anything with a workflow, project, invoice, meeting or message is
+ * part of the business record and stays.
+ */
+export async function deleteInboxRequest(userId: string, id: string) {
+  await requireDepartmentHead(userId)
+  await getPrisma()!.$transaction(async (tx) => {
+    const request = await tx.serviceRequest.findFirst({
+      where: { id, ...departmentScope(userId) },
+      select: {
+        status: true,
+        acceptedDepartmentId: true,
+        referenceNumber: true,
+        service: { select: { name: true } },
+        workflow: { select: { requestId: true } },
+        project: { select: { id: true } },
+        _count: { select: { invoices: true, meetings: true, messages: true } },
+      },
+    })
+    if (!request) throw new ServiceRequestsError(404, "Request not found")
+    const { invoices, meetings, messages } = request._count
+    if (
+      request.acceptedDepartmentId ||
+      !(removableStatuses as readonly string[]).includes(request.status) ||
+      request.workflow ||
+      request.project ||
+      invoices + meetings + messages > 0
+    )
+      throw new ServiceRequestsError(
+        409,
+        "Only declined or cancelled requests that no department accepted can be deleted.",
+      )
+    await writeServiceLog(tx, "REQUEST_DELETED", id, id, userId, undefined, {
+      targetLabel: requestLabel(request, id),
+      changes: [{ field: "Record", before: "Existing", after: "Deleted" }],
+    })
+    const deleted = await tx.serviceRequest.deleteMany({
+      where: {
+        id,
+        acceptedDepartmentId: null,
+        status: { in: [...removableStatuses] },
+      },
+    })
+    if (deleted.count !== 1)
+      throw new ServiceRequestsError(
+        409,
+        "This request changed. Refresh the inbox and try again.",
+      )
+  })
 }
 
 export async function acceptInboxRequest(userId: string, id: string) {

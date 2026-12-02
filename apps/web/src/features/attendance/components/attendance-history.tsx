@@ -30,6 +30,7 @@ import {
   duration,
   isOvernight,
   isSuspendedSession,
+  minutesAsHours,
 } from "../model/attendance"
 import { AttendanceTableEmpty } from "./attendance-shared"
 import { AttendanceHistoryDetailsPanel } from "./attendance-history-details-panel"
@@ -177,7 +178,7 @@ export function AttendanceHistoryTable({
                     <span className="font-semibold tabular-nums">
                       {duration(day.workedMilliseconds)}
                     </span>{" "}
-                    / {day.requiredMinutes / 60}h
+                    / {minutesAsHours(day.requiredMinutes)}h
                   </ResponsiveDataTableCell>
                   <ResponsiveDataTableCell className="min-w-0">
                     <Pill tone={attendanceStatusTones[status]}>
