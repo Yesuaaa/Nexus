@@ -7,6 +7,11 @@ import {
 import { issueSession } from "../../../src/features/auth/auth.service.js"
 import { startPgliteApp } from "../../support/pglite-app.js"
 import {
+  compensationState,
+  embedded as pg034Embedded,
+  startCompensation,
+} from "../../support/pg034-compensation.js"
+import {
   embeddedGuard,
   payrollFixture,
   payrollRequest,
@@ -141,7 +146,11 @@ test(
   "Admin can generate periods, create and recalculate a draft run with immutable revisions",
   { timeout: 120_000 },
   async (t) => {
-    const { prisma, base } = await startApprovalEvidence(t)
+    const { prisma, base } =
+      process.env.DATABASE_URL === pg034Embedded ||
+      process.env.DIRECT_URL === pg034Embedded
+        ? await startCompensation(t)
+        : await startApprovalEvidence(t)
     const admin = await actor(prisma, "phase3-run-admin", Role.ADMIN)
     const superadmin = await actor(
       prisma,
@@ -308,6 +317,8 @@ test(
     )
     assert.equal(itemResponse.status, 200)
 
+    // PG-034-F008-A002-T023 observes immutable calculation inputs independently.
+    const pg034Before = await compensationState(prisma)
     const futureCompensationInput = {
       payType: "MONTHLY",
       baseRate: "30000.00",
@@ -335,6 +346,31 @@ test(
       }),
       2,
       "retrying the committed effective-date update must not create a duplicate version",
+    )
+    const pg034After = await compensationState(prisma)
+    for (const boundary of [
+      "employees",
+      "runs",
+      "calculations",
+      "items",
+      "itemComponents",
+      "payslips",
+      "batches",
+      "transfers",
+    ] as const)
+      assert.deepEqual(pg034After[boundary], pg034Before[boundary])
+    assert.equal(
+      pg034Before.items
+        .find(({ id }) => id === items.rows[0]?.id)
+        ?.grossAmount?.toFixed(2),
+      "25500.00",
+    )
+    const originalCompensation = pg034Before.versions.find(
+      ({ employeeId }) => employeeId === employee.id,
+    )
+    assert.equal(
+      items.rows[0]?.compensationSnapshot[0]?.id,
+      originalCompensation?.id,
     )
     await prisma.employee.update({
       where: { id: employee.id },
