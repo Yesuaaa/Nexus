@@ -467,6 +467,7 @@ export async function unpublishProjectNoteRevision(
         initialContext,
         workspaceId,
         projectId,
+        { allowArchived: true },
       )
     if (!project.requestId)
       throw new ServiceRequestsError(409, "This project has no linked request")

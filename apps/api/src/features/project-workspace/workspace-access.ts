@@ -277,6 +277,8 @@ export async function lockAndRevalidateProjectForEdit(
   initialContext: StaffContext,
   workspaceId: string,
   projectId: string,
+  // Withdrawing client-visible content must still work after a project closes.
+  options: { allowArchived?: boolean } = {},
 ) {
   const initialProject = await scopedProjectForEdit(
     tx,
@@ -305,7 +307,10 @@ export async function lockAndRevalidateProjectForEdit(
       409,
       "Project ownership changed. Reload before editing again.",
     )
-  if (terminalProjectStatuses.includes(project.status))
+  if (
+    !options.allowArchived &&
+    terminalProjectStatuses.includes(project.status)
+  )
     throw new ServiceRequestsError(409, "Archived projects cannot be edited")
   return { context, project, acceptedDepartmentId }
 }

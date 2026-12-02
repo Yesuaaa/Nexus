@@ -1,11 +1,19 @@
 import { Prisma } from "../../generated/prisma/client.js"
 import { getPrisma } from "../../lib/db.js"
 import { lockRows, lockServiceRequest } from "../../shared/db/locks.js"
+import { manilaCalendarDay } from "../../shared/calendar-date.js"
 import { fail } from "../../shared/http-error.js"
 import { isRecordId, isUuidV4 } from "../../shared/validation.js"
 import { writeServiceLog } from "../service-operation-logs/log-writer.js"
 import { isSandboxWorkflowPayment } from "../request-workflow/workflow-payment.js"
 import { invoiceSummary } from "./billing-summary.js"
+
+/** Declined (CLOSED) or cancelled requests can no longer be billed. */
+export const unbillableRequestStatuses = ["CLOSED", "CANCELLED"] as const
+function requireBillableRequest(status: string) {
+  if ((unbillableRequestStatuses as readonly string[]).includes(status))
+    fail(409, "Closed or cancelled service requests cannot be invoiced")
+}
 
 type LockedInvoice = NonNullable<Awaited<ReturnType<typeof readInvoice>>>
 async function readInvoice(tx: Prisma.TransactionClient, id: string) {
@@ -105,6 +113,8 @@ export async function recordInvoicePayment(
 ) {
   const value = amount(input.amount)
   const paidAt = paymentDate(input.paidAt, "payment date")
+  if (paidAt > manilaCalendarDay())
+    fail(400, "Payment date cannot be in the future")
   const reference = optionalText(input.reference, "reference", 300)
   const note = optionalText(input.note, "note", 2000)
   const methodId =
@@ -316,6 +326,7 @@ export async function issueInvoice(
       (invoice.projectId && request.project?.id !== invoice.projectId)
     )
       fail(409, "Invoice associations no longer match")
+    requireBillableRequest(request.status)
     if (
       invoice.quotationId &&
       !(await tx.workflowQuotation.findFirst({
@@ -422,9 +433,14 @@ async function validateDraftAssociations(
 ) {
   const request = await tx.serviceRequest.findUnique({
     where: { id: draft.requestId },
-    select: { clientId: true, project: { select: { id: true } } },
+    select: {
+      clientId: true,
+      status: true,
+      project: { select: { id: true } },
+    },
   })
   if (!request) fail(404, "Service request not found")
+  requireBillableRequest(request.status)
   if (draft.projectId && draft.projectId !== request.project?.id)
     fail(400, "Project does not belong to the service request")
   if (

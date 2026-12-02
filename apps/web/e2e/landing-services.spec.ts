@@ -1,5 +1,142 @@
 import { expect, test } from "@playwright/test"
 
+test("public service pagination uses the shared footer styling", async ({
+  page,
+}) => {
+  await page.goto("/explore/services")
+  const pagination = page.getByRole("navigation", { name: "Service pages" })
+  const footer = pagination.locator("..")
+  await expect(footer.getByRole("status")).toHaveCSS(
+    "color",
+    "rgb(96, 120, 158)",
+  )
+  await expect(
+    pagination.getByRole("button", { name: "Previous page" }),
+  ).toHaveCSS("opacity", "0.35")
+  await expect(footer).toHaveCSS("min-height", "62px")
+  await expect(footer).toHaveCSS("background-color", "rgba(0, 0, 0, 0)")
+})
+
+test("public catalog filters match the page background", async ({ page }) => {
+  await page.goto("/explore/services")
+  const search = page.getByRole("searchbox", { name: "Search services" })
+  const container = search.locator("..")
+  const category = page.getByRole("combobox", {
+    name: "Filter services by category",
+  })
+  await expect(container).toHaveCSS("background-color", "rgba(0, 0, 0, 0)")
+  await search.focus()
+  await expect(container).toHaveCSS("background-color", "rgba(0, 0, 0, 0)")
+  await expect(category).toHaveCSS("background-color", "rgba(0, 0, 0, 0)")
+})
+
+test("public catalog uses the available width on large screens", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1920, height: 900 })
+  await page.goto("/explore/services")
+  const filters = page.getByRole("search")
+  const bounds = await filters.boundingBox()
+  expect(bounds).not.toBeNull()
+  expect(bounds!.x).toBeCloseTo(48, 0)
+  expect(bounds!.width).toBeCloseTo(1824, 0)
+})
+
+test("the services navbar keeps its border and shadow at the top", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await page.goto("/explore/services")
+  const header = page.getByRole("banner")
+  await expect(header).not.toHaveCSS("border-bottom-color", "rgba(0, 0, 0, 0)")
+  await expect(header).not.toHaveCSS("box-shadow", "none")
+  await page.evaluate(() => window.scrollTo(0, 300))
+  await expect(header).not.toHaveCSS("border-bottom-color", "rgba(0, 0, 0, 0)")
+  await expect(header).not.toHaveCSS("box-shadow", "none")
+  await page.evaluate(() => window.scrollTo(0, 0))
+  await expect(header).not.toHaveCSS("border-bottom-color", "rgba(0, 0, 0, 0)")
+})
+
+test("the home hero arranges services and the featured project", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.goto("/")
+
+  const hero = page.getByRole("region", { name: /beyond design/i })
+  const services = hero.getByRole("link", { name: "Explore Services" })
+  const project = hero.getByRole("link", {
+    name: "Explore projects",
+  })
+  await expect(services).toHaveAttribute("href", "/explore/services")
+  await expect(project).toHaveAttribute("href", "/explore/projects")
+
+  const desktopServices = (await services.boundingBox())!
+  const desktopProject = (await project.boundingBox())!
+  expect(desktopServices.x + desktopServices.width).toBeLessThan(
+    desktopProject.x,
+  )
+
+  await page.setViewportSize({ width: 390, height: 844 })
+  const mobileServices = (await services.boundingBox())!
+  const mobileProject = (await project.boundingBox())!
+  expect(mobileServices.y + mobileServices.height).toBeLessThan(mobileProject.y)
+})
+
+test("Explore Services moves the panel and text together when the catalog is ready", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.emulateMedia({ reducedMotion: "no-preference" })
+  let releaseServices = () => {}
+  const servicesReady = new Promise<void>((resolve) => {
+    releaseServices = resolve
+  })
+  await page.route("**/explore/services?*", async (route) => {
+    await servicesReady
+    await route.continue()
+  })
+  await page.goto("/")
+  const explore = page.getByRole("link", {
+    name: "Explore Services",
+    exact: true,
+  })
+  await expect(explore).toBeVisible()
+  await expect(
+    page.getByRole("status", { name: "Loading Converyn" }),
+  ).toHaveCount(0)
+
+  const overlay = page.locator("[data-services-hero-overlay]")
+  const panel = overlay.locator("[data-services-hero-moving-panel]")
+  const source = page.locator("[data-services-hero-surface]")
+  const sourceWidth = (await source.boundingBox())!.width
+  try {
+    await explore.click()
+    await expect(overlay).toBeAttached()
+    await expect(
+      overlay.locator("[data-services-hero-moving-copy]"),
+    ).toHaveCount(3)
+    await expect(page.locator("[data-services-hero-destination]")).toHaveCount(
+      0,
+    )
+  } finally {
+    releaseServices()
+  }
+  await expect
+    .poll(async () => (await panel.boundingBox())?.width ?? 0)
+    .toBeGreaterThan(sourceWidth)
+  await expect(page).toHaveURL("/explore/services")
+  await expect(overlay).toHaveCount(0)
+  const hero = page.getByRole("region", { name: /find your next/i })
+  await expect(hero).toHaveCSS("min-height", "800px")
+  expect((await hero.boundingBox())?.width).toBe(1280)
+  await expect(page.getByRole("banner")).toHaveCSS(
+    "background-color",
+    "rgb(255, 255, 255)",
+  )
+})
+
 for (const linkName of ["Flow", "Contact"]) {
   test(`footer navigation to ${linkName} from services stays client-side`, async ({
     page,
@@ -37,36 +174,42 @@ test("landing preview uses catalog services and links to the selected service", 
         services: [
           {
             id: "first",
+            slug: "first-service",
             name: "First service",
             description: "First description",
             imageUrl: null,
           },
           {
             id: "second",
+            slug: "second-service",
             name: "Second service",
             description: "Second description",
             imageUrl: null,
           },
           {
             id: "third",
+            slug: "third-service",
             name: "Third service",
             description: "Third description",
             imageUrl: null,
           },
           {
             id: "fourth",
+            slug: "fourth-service",
             name: "Fourth service",
             description: "Fourth description",
             imageUrl: null,
           },
           {
             id: "fifth",
+            slug: "fifth-service",
             name: "Fifth service",
             description: "Fifth description",
             imageUrl: null,
           },
           {
             id: "sixth",
+            slug: "sixth-service",
             name: "Sixth service",
             description: "Sixth description",
             imageUrl: null,
@@ -94,8 +237,11 @@ test("landing preview uses catalog services and links to the selected service", 
   await expect(section.getByText("Second description")).toBeVisible()
   await expect(
     section.getByRole("link", { name: "View service" }),
-  ).toHaveAttribute("href", "/explore/services/second")
-  await expect(serviceLink).toHaveAttribute("href", "/explore/services/second")
+  ).toHaveAttribute("href", "/explore/services/second-service")
+  await expect(serviceLink).toHaveAttribute(
+    "href",
+    "/explore/services/second-service",
+  )
 
   const nextService = section.getByRole("link", { name: /third service/i })
   const current = (await serviceLink.boundingBox())!
@@ -117,52 +263,6 @@ test("landing preview uses catalog services and links to the selected service", 
   await expect(section.getByText("Third description")).toBeVisible()
 })
 
-test("the pinned hero canvas pauses behind Services and resumes on return", async ({
-  page,
-}) => {
-  await page.emulateMedia({ reducedMotion: "no-preference" })
-  await page.route("**/api/public/services?*", (route) =>
-    route.fulfill({ json: { services: [], total: 0, page: 1 } }),
-  )
-  await page.goto("/")
-  const canvas = page.locator("[data-pinned-hero] canvas")
-  await canvas.evaluate((element: HTMLCanvasElement) => {
-    const context = element.getContext("2d")!
-    const clear = context.clearRect.bind(context)
-    let paints = 0
-    context.clearRect = (...args) => {
-      element.dataset.paintCount = String(++paints)
-      clear(...args)
-    }
-  })
-
-  const paints = () =>
-    canvas.evaluate((element) => Number(element.dataset.paintCount ?? 0))
-  await expect.poll(paints).toBeGreaterThan(1)
-  await page
-    .locator("#expertise")
-    .evaluate((section) => section.scrollIntoView({ behavior: "instant" }))
-  await expect(canvas).toBeInViewport()
-  await expect
-    .poll(() =>
-      canvas.evaluate(
-        (element) =>
-          new Promise<number>((resolve) => {
-            const before = Number(element.dataset.paintCount)
-            window.setTimeout(
-              () => resolve(Number(element.dataset.paintCount) - before),
-              180,
-            )
-          }),
-      ),
-    )
-    .toBe(0)
-
-  const pausedPaints = await paints()
-  await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }))
-  await expect.poll(paints).toBeGreaterThan(pausedPaints)
-})
-
 test("landing preview provides retry when the catalog is unavailable", async ({
   page,
 }) => {
@@ -176,15 +276,25 @@ test("landing preview provides retry when the catalog is unavailable", async ({
   await expect(section.getByRole("button", { name: "Try again" })).toBeVisible()
 })
 
-test("a slow service opens with its content ready for the reveal", async ({
-  page,
-}) => {
+test("a slow service opens without an expanding reveal", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "no-preference" })
   await page.goto("/explore/services")
-  await page
-    .getByRole("link", { name: "View details for Test Service" })
-    .click()
-  await expect(page.locator("#module-reveal-mask")).toBeAttached()
+  const card = page.getByRole("link", { name: "View details for Test Service" })
+  const icon = card.locator(".service-icon-float")
+  const content = icon.locator("..")
+  await expect(icon).toHaveCSS("width", "56px")
+  await expect(icon).toHaveCSS("height", "56px")
+  await expect(content).toHaveCSS("display", "flex")
+  await expect(content).toHaveCSS("flex-direction", "column")
+  const cardBox = await card.boundingBox()
+  const nameBox = await card
+    .getByText("Test Service", { exact: true })
+    .boundingBox()
+  expect(cardBox).not.toBeNull()
+  expect(nameBox).not.toBeNull()
+  expect(nameBox!.y).toBeGreaterThan(cardBox!.y + cardBox!.height / 2)
+  await card.click()
+  await expect(page.locator("#module-reveal-mask")).toHaveCount(0)
   await expect(
     page.getByRole("heading", { name: "Test Service" }),
   ).toBeVisible()
@@ -193,11 +303,39 @@ test("a slow service opens with its content ready for the reveal", async ({
   ).toBeVisible()
   await expect(page.locator("#module-reveal-mask")).toHaveCount(0)
   await expect(
-    page.getByRole("link", { name: "Create an Account to Start Your Inquiry" }),
+    page.getByRole("link", { name: "Start your Inquiry" }),
   ).toHaveAttribute("href", "/register?service=service-1")
 })
 
-test("service detail serves content without JavaScript", async ({
+test("service detail displays its image without a shared transition", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" })
+  await page.goto("/explore/services")
+  const card = page.getByRole("link", { name: "View details for Test Service" })
+  await card.hover()
+  await expect(card.getByText("CONtinue")).toBeVisible()
+  await expect
+    .poll(() =>
+      card
+        .locator("img")
+        .evaluate(
+          (image: HTMLImageElement) => image.complete && image.naturalWidth > 0,
+        ),
+    )
+    .toBe(true)
+  await card.click()
+  const overlay = page.locator("[data-service-image-overlay]")
+  await expect(overlay).toHaveCount(0)
+  await expect(page).toHaveURL("/explore/services/test-service")
+  const header = page.getByRole("banner")
+  await expect(header).not.toHaveCSS("border-bottom-color", "rgba(0, 0, 0, 0)")
+  await expect(header).not.toHaveCSS("box-shadow", "none")
+  await expect(header).toHaveCSS("transition-property", "none")
+  await expect(page.getByRole("img", { name: "Service preview" })).toBeVisible()
+})
+
+test("old service links redirect to details that work without JavaScript", async ({
   browser,
   baseURL,
 }) => {
@@ -208,9 +346,15 @@ test("service detail serves content without JavaScript", async ({
   try {
     const page = await context.newPage()
     expect((await page.goto("/explore/services/service-1"))?.status()).toBe(200)
+    await expect(page).toHaveURL("/explore/services/test-service")
     await expect(
       page.getByRole("heading", { name: "Test Service" }),
     ).toBeVisible()
+    const benefit = page.getByText("A clearer identity", { exact: true })
+    const description = page.getByText("Stand out.", { exact: true })
+    await expect(description).toBeHidden()
+    await benefit.click()
+    await expect(description).toBeVisible()
   } finally {
     await context.close()
   }
@@ -239,6 +383,7 @@ test("Go Back restores the service search and page", async ({ page }) => {
         services: [
           {
             id: "service-1",
+            slug: "test-service",
             name: "Test Service",
             description: "Description",
             imageUrl: null,
@@ -258,14 +403,17 @@ test("Go Back restores the service search and page", async ({ page }) => {
     .click()
   await page.getByRole("option", { name: "Web & Development" }).click()
   await expect(page).toHaveURL("/explore/services?q=Test&category=code")
-  await page.getByRole("link", { name: "Next" }).click()
-  await expect(page.getByText("Page 2 of 2")).toBeVisible()
+  await page.getByRole("button", { name: "Next page" }).click()
+  await expect(page.getByRole("button", { name: "Page 2" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  )
   await page
     .getByRole("link", { name: "View details for Test Service" })
     .click()
   await expect(page.locator("#module-reveal-mask")).toHaveCount(0)
   await page.getByRole("link", { name: "Go Back" }).click()
-  await expect(page.locator("#module-reveal-mask")).toBeAttached()
+  await expect(page.locator("#module-reveal-mask")).toHaveCount(0)
   await expect(page).toHaveURL("/explore/services?q=Test&page=2&category=code")
   await expect(page.locator("#module-reveal-mask")).toHaveCount(0)
   await expect(
@@ -274,5 +422,8 @@ test("Go Back restores the service search and page", async ({ page }) => {
   await expect(
     page.getByRole("combobox", { name: "Filter services by category" }),
   ).toContainText("Web & Development")
-  await expect(page.getByText("Page 2 of 2")).toBeVisible()
+  await expect(page.getByRole("button", { name: "Page 2" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  )
 })

@@ -7,6 +7,7 @@ export type PublicPrice = {
 
 export type PublicService = {
   id: string
+  slug: string
   name: string
   description: string
   iconKey: string

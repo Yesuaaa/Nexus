@@ -7,6 +7,7 @@ import { motion, useReducedMotion } from "motion/react"
 import { ArrowUpRight, Sparkles } from "lucide-react"
 import { useAsyncResource } from "@/lib/use-async-resource"
 import { listPublicServices } from "@/features/public-services/api/public-services-api"
+import { publicServicePath } from "@/features/public-services/model/public-service-link"
 import type { PublicService } from "@/features/public-services/model/types"
 
 function ServiceImage({ service }: { service: PublicService }) {
@@ -105,7 +106,7 @@ export function LandingServices() {
             {selected.description}
           </p>
           <Link
-            href={`/explore/services/${encodeURIComponent(selected.id)}`}
+            href={publicServicePath(selected)}
             className="mt-6 inline-flex items-center gap-3 text-sm font-medium hover:text-(color:--landing-blue)"
           >
             View service <ArrowUpRight size={16} aria-hidden="true" />
@@ -146,7 +147,7 @@ export function LandingServices() {
             transition={{ duration: reduceMotion ? 0 : 0.5, ease: "easeOut" }}
           >
             <Link
-              href={`/explore/services/${encodeURIComponent(service.id)}`}
+              href={publicServicePath(service)}
               onPointerMove={(event) => previewOnPointerMove(event, index)}
               onFocus={() => setSelectedIndex(index)}
               className="group flex w-full cursor-pointer items-start gap-4 text-left"

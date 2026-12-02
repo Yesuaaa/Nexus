@@ -103,7 +103,25 @@ export function ProjectsRevealMotion({
     }
 
     const start = () => {
-      if (!preference.matches) targets.forEach((target) => play(target))
+      if (!preference.matches)
+        targets.forEach((target) => {
+          if (
+            (document.documentElement.hasAttribute(
+              "data-projects-hero-animating",
+            ) &&
+              target.closest("[data-projects-hero-destination]")) ||
+            (document.documentElement.hasAttribute(
+              "data-services-hero-returning",
+            ) &&
+              target.closest("[data-services-hero-origin]")) ||
+            (document.documentElement.hasAttribute(
+              "data-projects-hero-returning",
+            ) &&
+              target.closest("[data-services-hero-origin]"))
+          )
+            return
+          play(target)
+        })
       else targets.forEach((target) => target.style.removeProperty("opacity"))
     }
     const updatePreference = () => {
@@ -112,15 +130,9 @@ export function ProjectsRevealMotion({
         targets.forEach((target) => target.style.removeProperty("opacity"))
       }
     }
-    if (document.documentElement.dataset.publicReveal === "pending") {
-      targets.forEach((target) => {
-        target.style.opacity = "0"
-      })
-      window.addEventListener("public-reveal-complete", start, { once: true })
-    } else start()
+    start()
     preference.addEventListener("change", updatePreference)
     return () => {
-      window.removeEventListener("public-reveal-complete", start)
       preference.removeEventListener("change", updatePreference)
       stop()
       targets.forEach((target) => target.style.removeProperty("opacity"))

@@ -2,10 +2,11 @@ import { createServer } from "node:http"
 
 const service = {
   id: "service-1",
+  slug: "test-service",
   name: "Test Service",
   description: "A service available to public visitors.",
   iconKey: "design",
-  imageUrl: "/favicon.svg",
+  imageUrl: "/landing/converyn-product-discover.webp",
   imageAltText: "Service preview",
   clientRequirements: [],
   keyBenefits: [
@@ -31,7 +32,10 @@ createServer((request, response) => {
     response.end(
       JSON.stringify({ services: [service], total: 1, page: 1, pageSize: 12 }),
     )
-  } else if (pathname === "/api/public/services/service-1") {
+  } else if (
+    pathname === "/api/public/services/service-1" ||
+    pathname === "/api/public/services/test-service"
+  ) {
     setTimeout(() => response.end(JSON.stringify({ service })), 1_500)
   } else if (pathname === "/api/public/projects") {
     response.end(JSON.stringify({ projects: [project] }))

@@ -1,5 +1,57 @@
 import { expect, test } from "@playwright/test"
 
+test("homepage projects panel expands before revealing the projects hero", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.emulateMedia({ reducedMotion: "no-preference" })
+  let releaseProjects = () => {}
+  const projectsReady = new Promise<void>((resolve) => {
+    releaseProjects = resolve
+  })
+  await page.route("**/explore/projects?*", async (route) => {
+    await projectsReady
+    await route.continue()
+  })
+  await page.goto("/")
+  await expect(
+    page.getByRole("status", { name: "Loading Converyn" }),
+  ).toHaveCount(0)
+  const link = page.getByRole("link", { name: "Explore projects", exact: true })
+  const sourceStats = page.locator(
+    "[data-projects-hero-origin] [data-projects-hero-stats]",
+  )
+  const values = sourceStats.locator("[data-stat-value]")
+  const finalValues = await sourceStats.locator(".sr-only").allTextContents()
+  await expect
+    .poll(() => values.allTextContents())
+    .toEqual(finalValues.map((value) => value.trim()))
+  const before = await values.allTextContents()
+  const initialWidth = (await link.boundingBox())!.width
+  const panel = page.locator("[data-projects-hero-moving-panel]")
+  try {
+    await link.click()
+    await expect(panel).toBeAttached()
+    await expect(
+      page.locator("[data-projects-hero-moving-content]"),
+    ).toContainText("Explore projects")
+    await expect(
+      page.locator("[data-projects-hero-overlay] [data-stat-value]"),
+    ).toHaveText(before)
+  } finally {
+    releaseProjects()
+  }
+  await expect
+    .poll(async () => (await panel.boundingBox())?.width ?? 0)
+    .toBeGreaterThan(initialWidth + 20)
+  await expect(page).toHaveURL("/explore/projects")
+  await expect(panel).toHaveCount(0)
+  await expect(page.locator("[data-projects-hero-destination]")).toBeVisible()
+  await expect(
+    page.locator("[data-projects-hero-destination] [data-stat-value]"),
+  ).toHaveText(before)
+})
+
 test("hover reveals a blue overlay above the project image", async ({
   page,
 }) => {
@@ -13,19 +65,15 @@ test("hover reveals a blue overlay above the project image", async ({
   await expect(overlay).toHaveCSS("z-index", "10")
 })
 
-test("project cards reveal the detail page from the clicked point", async ({
-  page,
-}) => {
+test("project cards navigate without an expanding reveal", async ({ page }) => {
   await page.goto("/explore/projects")
   await page
     .getByRole("link", { name: "View Jollybee project details" })
     .click()
-  await expect(page.locator("#module-reveal-mask")).toBeAttached()
   await expect(page).toHaveURL(/\/explore\/projects\/jollybee$/)
   await expect(page.locator("#module-reveal-mask")).toHaveCount(0)
   await expect(page.getByRole("heading", { name: "Jollybee" })).toBeVisible()
   await page.getByRole("link", { name: "Go Back" }).click()
-  await expect(page.locator("#module-reveal-mask")).toBeAttached()
   await expect(page).toHaveURL(/\/explore\/projects$/)
   await expect(page.locator("#module-reveal-mask")).toHaveCount(0)
 })
