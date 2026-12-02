@@ -24,9 +24,15 @@ Revenue details use invoice issue date and can be filtered by client and derived
 
 Admin and Superadmin can download all matching detail rows as CSV. Downloads use the same filters and ordering as the table. The server currently reads the reporting period into memory to reuse its balance and sandbox classification rules. Database-level pagination and streaming exports remain follow-up work for larger datasets.
 
+## Phase 6: local invoice checkout
+
+The existing Xendit commencement flow is a prototype simulator. Invoice checkout uses its own local simulation and persistent checkout attempts. Set BILLING_LOCAL_SIMULATOR=true in the development API environment with a loopback PostgreSQL connection and apply the checkout migration only to the verified local database. Clients can simulate success or failure on their own eligible issued invoices. Billing Payments shows sandbox attempts and exceptions. Sandbox attempts never create invoice payments or affect balances or reports.
+
+Live provider checkout, signed callback verification, fee and settlement reconciliation, and any automated refund or dispute adjustments require a supported provider and agreed accounting rules.
+
 ## Remaining phases
 
-6. **Online payments and reconciliation:** select a provider; process verified, idempotent callbacks; handle fees, disputes, refunds, and corrections. Requires sandbox and concurrency testing before real transactions.
+6. **Live online payments and reconciliation:** select a provider; process verified, idempotent callbacks; handle fees, disputes, refunds, and corrections. Requires sandbox and concurrency testing before real transactions.
 7. **Invoice delivery and reminders:** choose delivery channel and sender, configure timing and permissions, retain delivery history, and exclude paid or cancelled invoices from inappropriate reminders.
 8. **Recurring billing:** define schedules, draft versus automatic issuance, retry behavior, pause and cancellation, and one-invoice-per-cycle idempotency.
 9. **Accounting decision:** decide whether to export to accounting software or separately design a general ledger, accounting periods, journal entries, and bank reconciliation. Current operational reports are not a general ledger.

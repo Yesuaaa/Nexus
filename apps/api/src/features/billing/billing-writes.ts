@@ -22,7 +22,7 @@ function totals(invoice: LockedInvoice) {
     outstanding,
   }
 }
-async function withInvoice<T>(
+export async function withInvoice<T>(
   id: string,
   operation: (
     tx: Prisma.TransactionClient,

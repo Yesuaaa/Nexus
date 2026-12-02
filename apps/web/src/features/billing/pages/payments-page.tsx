@@ -34,6 +34,14 @@ import {
   SidePanelHeader,
   useSidePanel,
 } from "@/components/ui/side-panel"
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table"
 import { day } from "../model/format"
 
 type Collection = {
@@ -368,9 +376,151 @@ export function PaymentsPage() {
           />
         )}
       </section>
+      <SandboxReconciliation />
       {selected && (
         <PaymentDetails payment={selected} onClose={() => setSelected(null)} />
       )}
     </section>
+  )
+}
+
+type SandboxAttempt = {
+  id: string
+  reference: string
+  amount: string
+  currency: string
+  status: string
+  exception: string | null
+  invoice: { invoiceNumber: string }
+}
+type SandboxPage = {
+  enabled: boolean
+  rows: SandboxAttempt[]
+  total: number
+  pageSize: number
+}
+
+function SandboxReconciliation() {
+  const [page, setPage] = useState(1)
+  const [filter, setFilter] = useState("")
+  const [selected, setSelected] = useState<SandboxAttempt | null>(null)
+  const { data, loading, error, retry } = useAsyncResource(
+    (signal) =>
+      apiRequest<SandboxPage>(
+        "/api/billing/payments/reconciliation?" +
+          new URLSearchParams({ page: String(page), filter }),
+        { signal },
+      ),
+    [page, filter],
+  )
+  if (!data?.enabled) return null
+  return (
+    <section aria-label="Sandbox reconciliation" className="grid gap-3">
+      <h2 className="font-semibold">Sandbox reconciliation</h2>
+      <FilterSelect
+        label="Reconciliation status"
+        value={filter}
+        onChange={(value) => {
+          setFilter(value)
+          setPage(1)
+        }}
+        options={[
+          { value: "", label: "All sandbox attempts" },
+          { value: "exceptions", label: "Exceptions" },
+        ]}
+      />
+      {error && (
+        <div>
+          <Alert>{error}</Alert>
+          <Button variant="outline" size="sm" onClick={retry}>
+            Try again
+          </Button>
+        </div>
+      )}
+      {loading ? (
+        <p role="status">Loading sandbox attempts…</p>
+      ) : (
+        !error &&
+        (data.rows.length ? (
+          <Table density="compact" aria-label="Sandbox attempts">
+            <TableHeader>
+              <TableRow>
+                {["Invoice", "Reference", "Amount", "Outcome", "Details"].map(
+                  (label) => (
+                    <TableHead key={label}>{label}</TableHead>
+                  ),
+                )}
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {data.rows.map((row) => (
+                <TableRow key={row.id}>
+                  <TableCell>{row.invoice.invoiceNumber}</TableCell>
+                  <TableCell>{row.reference}</TableCell>
+                  <TableCell>
+                    {row.currency} {row.amount}
+                  </TableCell>
+                  <TableCell>{humanizeEnum(row.status)}</TableCell>
+                  <TableCell>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setSelected(row)}
+                    >
+                      View details
+                    </Button>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        ) : (
+          <EmptyState
+            title="No sandbox attempts"
+            description="Matching checkout attempts will appear here."
+          />
+        ))
+      )}
+      {!!data.total && (
+        <TablePaginationFooter
+          {...pageRange(page, data.pageSize, data.total)}
+          total={data.total}
+          page={page}
+          totalPages={Math.ceil(data.total / data.pageSize)}
+          label="Sandbox attempt pages"
+          onPageChange={setPage}
+          disabled={loading}
+        />
+      )}
+      {selected && (
+        <SandboxDetails attempt={selected} onClose={() => setSelected(null)} />
+      )}
+    </section>
+  )
+}
+
+function SandboxDetails({
+  attempt,
+  onClose,
+}: {
+  attempt: SandboxAttempt
+  onClose: () => void
+}) {
+  const panel = useSidePanel(onClose)
+  return (
+    <SidePanel open={panel.open} onOpenChange={panel.onOpenChange}>
+      <SidePanelHeader
+        title={attempt.invoice.invoiceNumber}
+        description="Local simulator outcome"
+      />
+      <SidePanelBody>
+        <p>Reference {attempt.reference}</p>
+        <p>
+          Amount {attempt.currency} {attempt.amount}
+        </p>
+        <p>Outcome {humanizeEnum(attempt.status)}</p>
+        {attempt.exception && <Alert>{attempt.exception}</Alert>}
+      </SidePanelBody>
+    </SidePanel>
   )
 }

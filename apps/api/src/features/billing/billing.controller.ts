@@ -45,12 +45,34 @@ import {
   recordInvoicePayment,
 } from "./billing-writes.js"
 
+import {
+  invoiceSimulatorEnabled,
+  listInvoiceCheckouts,
+} from "./invoice-checkout.js"
+
 export const billingRouter = Router()
 billingRouter.use(requireAuth)
 billingRouter.use((request, _response, next) => {
   if (!hasBillingCapability(request.auth!.user, BillingCapability.READ))
     fail(403, "Billing access is required")
   next()
+})
+
+billingRouter.get("/payments/reconciliation", async (request, response) => {
+  const enabled = invoiceSimulatorEnabled()
+  const page = parsePage(request.query.page)
+  const filter = parseQueryString(request.query.filter)
+  if (page === null || filter === null || (filter && filter !== "exceptions"))
+    fail(400, "Invalid reconciliation filter")
+  response.set("Cache-Control", "private, no-store")
+  return response.json(
+    enabled
+      ? {
+          enabled,
+          ...(await listInvoiceCheckouts(page, filter === "exceptions")),
+        }
+      : { enabled, rows: [], total: 0, page, pageSize: 10 },
+  )
 })
 
 billingRouter.get("/requests", async (request, response) => {

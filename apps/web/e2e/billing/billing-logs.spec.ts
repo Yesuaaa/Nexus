@@ -255,6 +255,13 @@ test("client opens invoice details, reviews payment history and downloads the PD
   }
   const path = "**/api/request-workflows/billing/invoices"
   await page.route(path, (route) => route.fulfill({ json: [invoice] }))
+  let checkoutStatus = ""
+  await page.route(path + "/invoice-1/checkout", (route) => {
+    const { action, reference } = route.request().postDataJSON()
+    if (action === "succeed") expect(reference).toBe("INVOICE-SIM-123")
+    checkoutStatus = action === "start" ? "PENDING" : "SUCCEEDED"
+    return route.fulfill({ json: { status: checkoutStatus } })
+  })
   await page.route(path + "/invoice-1", (route) =>
     route.fulfill({
       json: {
@@ -264,6 +271,17 @@ test("client opens invoice details, reviews payment history and downloads the PD
         request: "Brand refresh",
         issueDate: "2026-11-01",
         paymentTerms: "Net 30",
+        checkoutEnabled: true,
+        checkouts: checkoutStatus
+          ? [
+              {
+                reference: "INVOICE-SIM-123",
+                amount: "75.00",
+                status: checkoutStatus,
+                exception: null,
+              },
+            ]
+          : [],
         payments: [
           {
             amount: "25.00",
@@ -297,6 +315,12 @@ test("client opens invoice details, reviews payment history and downloads the PD
   const panel = page.getByRole("dialog", { name: "INV-001" })
   await expect(panel.getByText("Graphic Design")).toBeVisible()
   await expect(panel.getByText("Net 30")).toBeVisible()
+  await expect(panel.getByText(/Bank transfer.*REF-1/)).toBeVisible()
+  await panel.getByRole("button", { name: "Pay invoice (sandbox)" }).click()
+  await panel.getByRole("button", { name: /Simulate payment of/ }).click()
+  await expect(
+    panel.getByRole("list", { name: "Sandbox payment history" }),
+  ).toContainText("succeeded")
   await expect(panel.getByText(/Bank transfer.*REF-1/)).toBeVisible()
   const started = page.waitForEvent("download")
   await panel.getByRole("button", { name: "Download PDF" }).click()

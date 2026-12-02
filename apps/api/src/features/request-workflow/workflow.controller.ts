@@ -19,6 +19,12 @@ import {
 } from "../billing/client-invoices.js"
 import { renderInvoicePdf } from "../billing/invoice-pdf.js"
 
+import {
+  actOnInvoiceCheckout,
+  clientInvoiceCheckouts,
+  invoiceSimulatorEnabled,
+} from "../billing/invoice-checkout.js"
+
 export const requestWorkflowRouter = Router()
 requestWorkflowRouter.use(requireAuth)
 requestWorkflowRouter.get("/outstanding-actions", async (request, response) => {
@@ -66,7 +72,41 @@ requestWorkflowRouter.get(
         .attachment(invoice.invoiceNumber + ".pdf")
         .type("application/pdf")
         .send(Buffer.from(renderInvoicePdf(invoice)))
-    return response.json(invoice)
+    const checkoutEnabled = invoiceSimulatorEnabled()
+    return response.json({
+      ...invoice,
+      checkoutEnabled,
+      checkouts: checkoutEnabled
+        ? await clientInvoiceCheckouts(invoice.id)
+        : [],
+    })
+  },
+)
+requestWorkflowRouter.post(
+  "/billing/invoices/:id/checkout",
+  json({ limit: "2kb" }),
+  async (request, response) => {
+    const user = request.auth!.user
+    if (user.role !== "USER")
+      return response.status(403).json({ error: "Client access required" })
+    const { action, reference } = request.body ?? {}
+    if (
+      !["start", "succeed", "fail"].includes(action) ||
+      (action !== "start" &&
+        (typeof reference !== "string" || reference.length > 64))
+    )
+      return response
+        .status(400)
+        .json({ error: "Invalid sandbox checkout action" })
+    response.set("Cache-Control", "private, no-store")
+    return response.json(
+      await actOnInvoiceCheckout(
+        String(request.params.id),
+        user.id,
+        action,
+        reference,
+      ),
+    )
   },
 )
 requestWorkflowRouter.get("/notifications", async (request, response) => {

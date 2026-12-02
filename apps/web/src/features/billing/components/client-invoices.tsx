@@ -1,4 +1,5 @@
 "use client"
+import { errorMessage } from "@/lib/error-message"
 import { useState } from "react"
 import {
   SidePanel,
@@ -49,6 +50,13 @@ type InvoiceDetail = ClientInvoice & {
   request: string
   issueDate: string
   paymentTerms: string
+  checkoutEnabled?: boolean
+  checkouts?: {
+    reference: string
+    amount: string
+    status: string
+    exception: string | null
+  }[]
   payments: {
     amount: string
     paidAt: string
@@ -73,6 +81,26 @@ function ClientInvoiceDetails({
     { fallbackError: "Could not load invoice details." },
   )
   const data = result.data
+  const [checkoutBusy, setCheckoutBusy] = useState(false)
+  const [checkoutError, setCheckoutError] = useState("")
+  const pending = data?.checkouts?.find(
+    (attempt) => attempt.status === "PENDING",
+  )
+  async function checkout(action: "start" | "succeed" | "fail") {
+    setCheckoutBusy(true)
+    setCheckoutError("")
+    try {
+      await apiRequest(path + "/checkout", {
+        method: "POST",
+        body: JSON.stringify({ action, reference: pending?.reference }),
+      })
+      result.retry()
+    } catch (error) {
+      setCheckoutError(errorMessage(error, "Could not update checkout."))
+    } finally {
+      setCheckoutBusy(false)
+    }
+  }
   return (
     <SidePanel open={panel.open} onOpenChange={panel.onOpenChange}>
       <SidePanelHeader
@@ -92,6 +120,60 @@ function ClientInvoiceDetails({
         ) : (
           data && (
             <>
+              {data.checkoutEnabled && (
+                <section aria-label="Sandbox checkout" className="grid gap-2">
+                  <h3 className="font-semibold">Sandbox checkout</h3>
+                  <p className="text-sm">
+                    Simulated payments leave your invoice balance unchanged.
+                  </p>
+                  {checkoutError && <Alert>{checkoutError}</Alert>}
+                  {pending ? (
+                    <div className="flex flex-wrap gap-2">
+                      <Button
+                        size="sm"
+                        disabled={checkoutBusy}
+                        onClick={() => checkout("succeed")}
+                      >
+                        Simulate payment of {money(pending.amount)}
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={checkoutBusy}
+                        onClick={() => checkout("fail")}
+                      >
+                        Simulate failure
+                      </Button>
+                    </div>
+                  ) : (
+                    Number(data.outstanding) > 0 && (
+                      <div>
+                        <Button
+                          size="sm"
+                          disabled={checkoutBusy}
+                          onClick={() => checkout("start")}
+                        >
+                          Pay invoice (sandbox)
+                        </Button>
+                      </div>
+                    )
+                  )}
+                  {!!data.checkouts?.length && (
+                    <ul
+                      aria-label="Sandbox payment history"
+                      className="grid gap-1 text-sm"
+                    >
+                      {data.checkouts.map((attempt) => (
+                        <li key={attempt.reference}>
+                          {money(attempt.amount)} ·{" "}
+                          {attempt.status.toLowerCase()}
+                          {attempt.exception && " · " + attempt.exception}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </section>
+              )}
               <InvoicePdfDownload
                 path={`${path}/pdf`}
                 number={data.invoiceNumber}
