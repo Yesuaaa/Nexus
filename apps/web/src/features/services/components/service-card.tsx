@@ -4,6 +4,7 @@ import Image from "next/image"
 import { useCardImageReveal } from "@/components/ui/use-card-image-reveal"
 import { Plus } from "lucide-react"
 import { focusRing } from "@/components/layout/styles"
+import { FloatingIcon } from "@/components/ui/floating-icon"
 import { useRadialHoverFill } from "@/components/ui/use-radial-hover-fill"
 import { useHoverLabel } from "@/components/ui/use-hover-label"
 import { cn } from "@/lib/utils"
@@ -95,12 +96,13 @@ export function ServiceCard({
         ref={contentRef}
         className="relative z-20 flex h-full min-w-0 flex-col p-6 text-white max-[560px]:p-5"
       >
-        <span
-          className="service-icon-float grid size-14 shrink-0 place-items-center rounded-2xl border-2 border-current bg-[rgb(22_48_105_/_10%)] max-[560px]:size-12"
+        <FloatingIcon
+          variant="service"
+          className="grid size-14 shrink-0 place-items-center rounded-2xl border-2 border-current bg-[rgb(22_48_105_/_10%)] max-[560px]:size-12"
           aria-hidden="true"
         >
           <ServiceIcon iconKey={service.iconKey} />
-        </span>
+        </FloatingIcon>
 
         <span className="mt-auto flex min-w-0 items-end justify-between gap-4">
           <span
