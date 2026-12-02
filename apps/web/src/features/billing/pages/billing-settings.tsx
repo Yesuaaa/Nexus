@@ -1,5 +1,5 @@
 "use client"
-import { useState, type FormEvent } from "react"
+import { useState, useSyncExternalStore, type FormEvent } from "react"
 import { usePortalAccount } from "@/features/auth/providers/account-context"
 import { apiRequest } from "@/features/auth/api/auth-api"
 import { useAsyncResource } from "@/lib/use-async-resource"
@@ -11,6 +11,7 @@ import { ConfirmationDialog } from "@/components/ui/confirmation-dialog"
 import { EmptyState } from "@/components/ui/empty-state"
 import { Form } from "@/components/ui/form"
 import { SettingsSection } from "@/components/ui/settings-section"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Skeleton } from "@/components/ui/skeleton"
 
 type Configuration = {
@@ -77,9 +78,9 @@ function ConfigurationForm({
       await apiRequest("/api/billing/settings", {
         method: "PATCH",
         body: JSON.stringify({
-          defaultTerms: terms,
-          defaultDueDays: Number(days),
-          invoicePrefix: prefix,
+          defaultTerms: billingTerms ? terms : config.defaultTerms,
+          defaultDueDays: billingTerms ? Number(days) : config.defaultDueDays,
+          invoicePrefix: billingTerms ? config.invoicePrefix : prefix,
           ...(billingTerms
             ? { reminderOffset: offset === "" ? null : Number(offset) }
             : {}),
@@ -194,7 +195,11 @@ function ConfigurationForm({
               variant="brand"
               disabled={pending}
             >
-              {pending ? "Saving…" : "Save settings"}
+              {pending
+                ? "Saving…"
+                : billingTerms
+                  ? "Save settings"
+                  : "Save numbering"}
             </Button>
           </Form>
         ) : (
@@ -452,7 +457,25 @@ function PaymentMethods({
     </div>
   )
 }
-export function BillingSettings({ title }: { title: string }) {
+const settingsTabs = [
+  ["billing-defaults", "Billing defaults"],
+  ["payment-methods", "Payment methods"],
+  ["invoice-numbering", "Invoice numbering"],
+] as const
+
+function subscribeToSettingsTab(onChange: () => void) {
+  window.addEventListener("hashchange", onChange)
+  return () => window.removeEventListener("hashchange", onChange)
+}
+
+function activeSettingsTab() {
+  const hash = window.location.hash.slice(1)
+  return (
+    settingsTabs.find(([value]) => value === hash)?.[0] ?? "billing-defaults"
+  )
+}
+
+export function BillingSettings() {
   const account = usePortalAccount()
   const canManage = account.role === "ADMIN"
   const result = useAsyncResource(
@@ -460,12 +483,17 @@ export function BillingSettings({ title }: { title: string }) {
     [],
     { fallbackError: "Could not load billing settings." },
   )
-  if (result.loading)
+  const activeTab = useSyncExternalStore(
+    subscribeToSettingsTab,
+    activeSettingsTab,
+    () => "billing-defaults",
+  )
+  if (result.loading && !result.data)
     return (
       <div className={`mt-5 ${settingsLayout}`} role="status">
         <span className="sr-only">Loading billing settings…</span>
         <Skeleton className="h-48 w-full" />
-        {title !== "Payment Methods" && <Skeleton className="h-32 w-full" />}
+        <Skeleton className="h-32 w-full" />
       </div>
     )
   if (result.error || !result.data)
@@ -480,21 +508,56 @@ export function BillingSettings({ title }: { title: string }) {
   return (
     <section className="mt-5 grid gap-4">
       {!canManage && <ReadOnlyNote />}
-      {title === "Payment Methods" ? (
-        <PaymentMethods
-          methods={result.data.methods}
-          canManage={canManage}
-          onSaved={result.retry}
-        />
-      ) : (
-        <ConfigurationForm
-          key={`${title}-${result.data.configuration.version}`}
-          title={title}
-          config={result.data.configuration}
-          canManage={canManage}
-          onSaved={result.retry}
-        />
-      )}
+      <Tabs
+        value={activeTab}
+        onValueChange={(value) => {
+          window.location.hash = value
+        }}
+        className="min-w-0"
+      >
+        <TabsList variant="underline" aria-label="Billing settings sections">
+          {settingsTabs.map(([value, label]) => (
+            <TabsTrigger key={value} value={value} variant="underline">
+              {label}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+        <TabsContent
+          value="billing-defaults"
+          forceMount
+          className="data-[state=inactive]:hidden"
+        >
+          <ConfigurationForm
+            title="Billing Configuration"
+            config={result.data.configuration}
+            canManage={canManage}
+            onSaved={result.retry}
+          />
+        </TabsContent>
+        <TabsContent
+          value="payment-methods"
+          forceMount
+          className="data-[state=inactive]:hidden"
+        >
+          <PaymentMethods
+            methods={result.data.methods}
+            canManage={canManage}
+            onSaved={result.retry}
+          />
+        </TabsContent>
+        <TabsContent
+          value="invoice-numbering"
+          forceMount
+          className="data-[state=inactive]:hidden"
+        >
+          <ConfigurationForm
+            title="Invoice Numbering"
+            config={result.data.configuration}
+            canManage={canManage}
+            onSaved={result.retry}
+          />
+        </TabsContent>
+      </Tabs>
     </section>
   )
 }

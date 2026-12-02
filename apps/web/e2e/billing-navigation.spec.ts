@@ -41,9 +41,7 @@ const routes = [
   ["reports/collections", "Collections"],
   ["reports/receivables", "Receivables"],
   ["reports/expense-summary", "Expense Summary"],
-  ["settings/billing-configuration", "Billing Configuration"],
-  ["settings/payment-methods", "Payment Methods"],
-  ["settings/invoice-numbering", "Invoice Numbering"],
+  ["settings", "Billing Settings"],
 ] as const
 
 for (const role of ["ADMIN", "SUPERADMIN"] as const) {
@@ -71,13 +69,15 @@ for (const role of ["ADMIN", "SUPERADMIN"] as const) {
       ).toBeVisible()
       await expect(
         page.getByRole("navigation", { name: "Breadcrumb" }),
-      ).toContainText(title)
+      ).toContainText(path === "settings" ? "Settings" : title)
       await expect(
         sidebar.getByRole("link", {
           name:
             path === "expenses" || path === "reports/expense-summary"
               ? "Expenses"
-              : title,
+              : path === "settings"
+                ? "Settings"
+                : title,
           exact: true,
         }),
       ).toHaveAttribute("aria-current", "page")
@@ -87,7 +87,6 @@ for (const role of ["ADMIN", "SUPERADMIN"] as const) {
     for (const [parent, child] of [
       ["management", "invoices"],
       ["reports", "revenue"],
-      ["settings", "billing-configuration"],
     ]) {
       await page.goto(`/billing-finance/${parent}`)
       await expect(page).toHaveURL(new RegExp(`${parent}/${child}$`))
@@ -241,17 +240,31 @@ test("Billing disclosures use route-aware expansion and active states", async ({
   })
   for (const [path, group, child] of [
     ["overview", "Billing & Finance", "Overview"],
-    ["management/invoices", "Billing & Finance", "Invoices"],
+    ["management/invoices", "Management", "Invoices"],
+    ["management/payments", "Management", "Payments"],
+    ["management/recurring-billing", "Management", "Recurring Billing"],
     ["expenses", "Reports", "Expenses"],
     ["reports/revenue", "Reports", "Revenue"],
     ["reports/collections", "Reports", "Collections"],
     ["reports/receivables", "Reports", "Receivables"],
     ["reports/expense-summary", "Reports", "Expenses"],
-    ["settings/billing-configuration", "Settings", "Billing Configuration"],
-    ["settings/payment-methods", "Settings", "Payment Methods"],
-    ["settings/invoice-numbering", "Settings", "Invoice Numbering"],
   ]) {
     await page.goto(`/billing-finance/${path}`)
+    if (group === "Management") {
+      const billing = sidebar.getByRole("button", {
+        name: "Billing & Finance",
+        exact: true,
+      })
+      await expect(billing).toHaveAttribute("aria-expanded", "true")
+      const controls = await billing.getAttribute("aria-controls")
+      const items = sidebar.locator('[id="' + controls + '"]')
+      await expect(
+        items.getByRole("link", { name: "Overview", exact: true }),
+      ).toBeVisible()
+      await expect(
+        items.getByRole("button", { name: "Management", exact: true }),
+      ).toBeVisible()
+    }
     await expect(
       sidebar.getByRole("button", { name: group, exact: true }),
     ).toHaveAttribute("aria-expanded", "true")
@@ -263,10 +276,26 @@ test("Billing disclosures use route-aware expansion and active states", async ({
       sidebar.getByRole("button", { name: group, exact: true }),
     ).toHaveAttribute("aria-expanded", "true")
   }
-  await sidebar.getByRole("button", { name: "Settings", exact: true }).click()
+  for (const [legacy, section] of [
+    ["billing-configuration", "billing-defaults"],
+    ["payment-methods", "payment-methods"],
+    ["invoice-numbering", "invoice-numbering"],
+  ]) {
+    await page.goto("/billing-finance/settings/" + legacy)
+    await expect(page).toHaveURL(
+      new RegExp("/billing-finance/settings#" + section + "$"),
+    )
+    const label = section.replaceAll("-", " ")
+    await expect(
+      page.getByRole("tab", { name: new RegExp(label, "i") }),
+    ).toHaveAttribute("aria-selected", "true")
+    await expect(
+      page.getByRole("tabpanel", { name: label, exact: false }),
+    ).toBeVisible()
+  }
   await expect(
-    sidebar.getByRole("button", { name: "Settings", exact: true }),
-  ).toHaveAttribute("aria-expanded", "false")
+    sidebar.getByRole("link", { name: "Settings", exact: true }),
+  ).toHaveAttribute("aria-current", "page")
   await expect(
     sidebar.getByRole("link", { name: "Calendar", exact: true }),
   ).toBeVisible()
@@ -620,6 +649,18 @@ test("Admin can persist billing configuration", async ({ page }) => {
   await page.goto("/billing-finance/settings/billing-configuration")
   await page.getByLabel("Default due period (days)").fill("14")
   await page.getByLabel("Payment reminder offset").fill("-3")
+  await page.getByRole("tab", { name: "Payment methods", exact: true }).click()
+  await expect(
+    page.getByRole("tabpanel", { name: "Payment methods", exact: true }),
+  ).toBeVisible()
+  await page
+    .getByRole("tab", { name: "Invoice numbering", exact: true })
+    .click()
+  await expect(
+    page.getByRole("button", { name: "Save numbering" }),
+  ).toBeVisible()
+  await page.getByRole("tab", { name: "Billing defaults", exact: true }).click()
+  await expect(page.getByLabel("Default due period (days)")).toHaveValue("14")
   await page.getByRole("button", { name: "Save settings" }).click()
   await expect.poll(() => saved).toBe(true)
 })
@@ -961,7 +1002,7 @@ test("collapsed Reports group opens Expenses", async ({ page }) => {
   await expect(page).toHaveURL(/billing-finance\/expenses$/)
   await expect(
     sidebar
-      .getByRole("button", { name: "Settings", exact: true })
+      .getByRole("link", { name: "Settings", exact: true })
       .locator("svg.lucide-settings"),
   ).toBeVisible()
 })

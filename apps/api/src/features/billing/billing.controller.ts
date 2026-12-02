@@ -186,12 +186,15 @@ billingRouter.get("/requests", async (request, response) => {
 })
 
 billingRouter.get("/payments", async (request, response) => {
+  const id = parseQueryString(request.query.id)
   const page = parsePage(request.query.page)
   const search = parseQueryString(request.query.search)
   const source = parseQueryString(request.query.source)
   const allocation = parseQueryString(request.query.allocation)
   const status = parseQueryString(request.query.status)
   if (
+    id === null ||
+    id.length > 200 ||
     page === null ||
     search === null ||
     search.length > 200 ||
@@ -206,7 +209,9 @@ billingRouter.get("/payments", async (request, response) => {
   )
     fail(400, "Invalid payment filters")
   response.set("Cache-Control", "private, no-store")
-  response.json(await listCollections(page, search, source, allocation, status))
+  response.json(
+    await listCollections(page, search, source, allocation, status, id),
+  )
 })
 
 billingRouter.get("/payments/summary", async (_request, response) => {
@@ -461,12 +466,15 @@ billingRouter.get("/invoice-clients", async (_request, response) => {
 })
 
 billingRouter.get("/invoices", async (request, response) => {
+  const id = parseQueryString(request.query.id)
   const page = parsePage(request.query.page)
   const search = parseQueryString(request.query.search)
   const status = parseQueryString(request.query.status)
   const clientId = parseQueryString(request.query.clientId)
   const due = parseQueryString(request.query.due)
   if (
+    id === null ||
+    id.length > 200 ||
     page === null ||
     search === null ||
     search.length > 200 ||
@@ -490,6 +498,7 @@ billingRouter.get("/invoices", async (request, response) => {
   const end = new Date(today.getTime() + 30 * 86400000)
   const derived = ["PAID", "PARTIALLY_PAID", "OVERDUE"].includes(status)
   const where: Prisma.InvoiceWhereInput = {
+    ...(id ? { id } : {}),
     ...(status
       ? {
           status: (derived ? "ISSUED" : status) as

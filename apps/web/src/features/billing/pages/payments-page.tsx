@@ -4,6 +4,10 @@ import { managementTableRowClass } from "../model/management-table-styles"
 import { Banknote, CheckCircle2, Clock3, Eye } from "lucide-react"
 import { apiRequest } from "@/features/auth/api/auth-api"
 import { useAsyncResource } from "@/lib/use-async-resource"
+import {
+  DataTableSkeletonRows,
+  TableSkeletonBody,
+} from "@/components/ui/data-table-skeleton"
 import { SearchField } from "@/components/ui/search-field"
 import { useTableSearchQuery } from "@/components/ui/use-table-search-query"
 import {
@@ -51,75 +55,17 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import { day } from "../model/format"
+import {
+  PaymentDetails,
+  paymentDay,
+  type Collection,
+} from "../components/payment-details"
 
-type Collection = {
-  id: string
-  source: "COMMENCEMENT" | "INVOICE"
-  clientName: string
-  amount: string
-  invoiceNumber: string | null
-  allocation: string
-  paidAt: string | null
-  reference: string | null
-  status: string
-  sandbox: boolean
-}
 type CollectionPage = { rows: Collection[]; total: number; pageSize: number }
 type PaymentSummary = {
   collected: string
   allocated: string
   unallocated: string
-}
-const paymentDay = ({ paidAt, source }: Collection) =>
-  paidAt ? day(paidAt, source === "COMMENCEMENT" ? "Asia/Manila" : "UTC") : "—"
-function PaymentDetails({
-  payment,
-  onClose,
-}: {
-  payment: Collection
-  onClose: () => void
-}) {
-  const panel = useSidePanel(onClose)
-  const fields = [
-    ["Client", payment.clientName],
-    ["Amount", formatPayrollMoney(payment.amount)],
-    [
-      "Source",
-      payment.source === "COMMENCEMENT"
-        ? "Commencement payment"
-        : "Invoice payment",
-    ],
-    ["Invoice", payment.invoiceNumber ?? "Unallocated"],
-    ["Date", paymentDay(payment)],
-    ["Reference", payment.reference ?? "None"],
-    ["Status", payment.sandbox ? "Test payment" : humanizeEnum(payment.status)],
-  ]
-  return (
-    <SidePanel open={panel.open} onOpenChange={panel.onOpenChange}>
-      <SidePanelHeader
-        title="Payment details"
-        eyebrow="Billing payment"
-        description="Collection and allocation information"
-      />
-      <SidePanelBody density="compact">
-        <SidePanelSection title="Collection details">
-          <DetailList>
-            {fields.map(([label, value]) => (
-              <DetailItem key={label} label={label}>
-                {value}
-              </DetailItem>
-            ))}
-          </DetailList>
-        </SidePanelSection>
-      </SidePanelBody>
-      <SidePanelFooter>
-        <SidePanelButton variant="secondary" onClick={() => panel.close()}>
-          Close
-        </SidePanelButton>
-      </SidePanelFooter>
-    </SidePanel>
-  )
 }
 export function PaymentsPage() {
   const [search, setSearch] = useState("")
@@ -128,7 +74,7 @@ export function PaymentsPage() {
   const [status, setStatus] = useState("")
   const [page, setPage] = useState(1)
   const [selected, setSelected] = useState<Collection | null>(null)
-  const { query } = useTableSearchQuery(search)
+  const { query, pending: searchPending } = useTableSearchQuery(search)
   const result = useAsyncResource(
     (signal) =>
       apiRequest<CollectionPage>(
@@ -285,7 +231,7 @@ export function PaymentsPage() {
         </div>
         <ResponsiveDataTable
           label="Payments"
-          aria-busy={result.loading}
+          aria-busy={searchPending || result.loading}
           className="text-xs"
         >
           <ResponsiveDataTableHeader
@@ -309,12 +255,12 @@ export function PaymentsPage() {
             ))}
           </ResponsiveDataTableHeader>
           <ResponsiveDataTableBody>
-            {result.loading ? (
-              <ResponsiveDataTableRow>
-                <ResponsiveDataTableCell>
-                  <p role="status">Loading payments…</p>
-                </ResponsiveDataTableCell>
-              </ResponsiveDataTableRow>
+            {searchPending || result.loading ? (
+              <DataTableSkeletonRows
+                label="payments"
+                rowClassName={grid + " min-h-14 px-4 py-3"}
+                cellClassNames={columns.map(() => "")}
+              />
             ) : result.error ? (
               <DataTableErrorRow
                 message={result.error}
@@ -406,7 +352,7 @@ export function PaymentsPage() {
             totalPages={Math.ceil(data.total / data.pageSize)}
             label="Payment pages"
             onPageChange={setPage}
-            disabled={result.loading}
+            disabled={searchPending || result.loading}
           />
         )}
       </section>
@@ -482,12 +428,13 @@ function SandboxReconciliation() {
           </Button>
         </div>
       )}
-      {loading ? (
-        <p role="status">Loading sandbox attempts…</p>
-      ) : (
-        !error &&
-        (data.rows.length ? (
-          <Table density="directory" aria-label="Sandbox attempts">
+      {!error &&
+        (loading || data.rows.length ? (
+          <Table
+            density="directory"
+            aria-label="Sandbox attempts"
+            aria-busy={loading}
+          >
             <TableHeader tinted>
               <TableRow>
                 {["Invoice", "Reference", "Amount", "Outcome", "Details"].map(
@@ -508,47 +455,50 @@ function SandboxReconciliation() {
                 )}
               </TableRow>
             </TableHeader>
-            <TableBody>
-              {data.rows.map((row) => (
-                <TableRow key={row.id}>
-                  <TableCell>{row.invoice.invoiceNumber}</TableCell>
-                  <TableCell>{row.reference}</TableCell>
-                  <TableCell className="text-right tabular-nums">
-                    {row.currency} {row.amount}
-                  </TableCell>
-                  <TableCell>
-                    <Pill
-                      tone={
-                        row.status === "EXCEPTION" || row.status === "FAILED"
-                          ? "warning"
-                          : "neutral"
-                      }
-                    >
-                      {humanizeEnum(row.status)}
-                    </Pill>
-                  </TableCell>
-                  <TableCell className="text-center">
-                    <Button
-                      variant="rowAction"
-                      size={null}
-                      aria-label={`View details for ${row.invoice.invoiceNumber}`}
-                      onClick={() => setSelected(row)}
-                    >
-                      <Eye size={14} aria-hidden="true" />
-                      <HoverTooltip>View details</HoverTooltip>
-                    </Button>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
+            {loading ? (
+              <TableSkeletonBody label="sandbox attempts" columns={5} />
+            ) : (
+              <TableBody>
+                {data.rows.map((row) => (
+                  <TableRow key={row.id}>
+                    <TableCell>{row.invoice.invoiceNumber}</TableCell>
+                    <TableCell>{row.reference}</TableCell>
+                    <TableCell className="text-right tabular-nums">
+                      {row.currency} {row.amount}
+                    </TableCell>
+                    <TableCell>
+                      <Pill
+                        tone={
+                          row.status === "EXCEPTION" || row.status === "FAILED"
+                            ? "warning"
+                            : "neutral"
+                        }
+                      >
+                        {humanizeEnum(row.status)}
+                      </Pill>
+                    </TableCell>
+                    <TableCell className="text-center">
+                      <Button
+                        variant="rowAction"
+                        size={null}
+                        aria-label={`View details for ${row.invoice.invoiceNumber}`}
+                        onClick={() => setSelected(row)}
+                      >
+                        <Eye size={14} aria-hidden="true" />
+                        <HoverTooltip>View details</HoverTooltip>
+                      </Button>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            )}
           </Table>
         ) : (
           <EmptyState
             title="No sandbox attempts"
             description="Matching checkout attempts will appear here."
           />
-        ))
-      )}
+        ))}
       {!!data.total && (
         <TablePaginationFooter
           {...pageRange(page, data.pageSize, data.total)}

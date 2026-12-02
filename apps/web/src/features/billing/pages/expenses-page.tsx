@@ -57,6 +57,7 @@ import {
 import { KpiCards } from "@/components/ui/kpi-cards"
 import { HoverTooltip } from "@/components/ui/hover-tooltip"
 import { Pill } from "@/components/ui/pill"
+import { Skeleton } from "@/components/ui/skeleton"
 import { DataTableSkeletonRows } from "@/components/ui/data-table-skeleton"
 import { day, expenseCategoryTone, money } from "../model/format"
 import {
@@ -195,11 +196,14 @@ function ExpenseProjectPicker({
           ))}
         </DropdownMenuRadioGroup>
         {loading && (
-          <p role="status" className="px-2 py-2 text-xs">
-            Searching projects…
-          </p>
+          <div role="status" className="grid gap-2 px-2 py-2">
+            <span className="sr-only">Searching projects…</span>
+            {[0, 1, 2].map((row) => (
+              <Skeleton key={row} className="h-8 w-full" />
+            ))}
+          </div>
         )}
-        {projects.error && <Alert>{projects.error}</Alert>}
+        {!loading && projects.error && <Alert>{projects.error}</Alert>}
         {!loading && !projects.error && available.length === 0 && (
           <p role="status" className="px-2 py-2 text-xs">
             No matching projects.
@@ -473,7 +477,7 @@ export function ExpensesPage({ description }: { description: string }) {
   const [deleting, setDeleting] = useState<Expense | null>(null)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState("")
-  const { query } = useTableSearchQuery(search)
+  const { query, pending: searchPending } = useTableSearchQuery(search)
   const invalidRange = Boolean(from && to && from > to)
   const filtered = Boolean(search || category || from || to || projectId)
   function clearFilters() {
@@ -656,7 +660,7 @@ export function ExpensesPage({ description }: { description: string }) {
           </div>
           <ResponsiveDataTable
             label="Expenses"
-            aria-busy={result.loading}
+            aria-busy={searchPending || result.loading}
             className="text-xs"
           >
             <ResponsiveDataTableHeader
@@ -679,7 +683,7 @@ export function ExpensesPage({ description }: { description: string }) {
               ))}
             </ResponsiveDataTableHeader>
             <ResponsiveDataTableBody>
-              {result.loading ? (
+              {searchPending || result.loading ? (
                 <DataTableSkeletonRows
                   label="expenses"
                   rowClassName={`${grid} px-4 py-3`}
@@ -801,7 +805,7 @@ export function ExpensesPage({ description }: { description: string }) {
               totalPages={Math.ceil(result.data.total / result.data.pageSize)}
               label="Expense pages"
               onPageChange={setPage}
-              disabled={result.loading}
+              disabled={searchPending || result.loading}
             />
           )}
         </section>

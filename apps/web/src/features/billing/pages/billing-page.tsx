@@ -14,6 +14,7 @@ import { formatPayrollMoney } from "@/features/payroll/model/money"
 import { day, invoiceStatus } from "../model/format"
 import { contentClass } from "@/components/layout/styles"
 import { EmptyState } from "@/components/ui/empty-state"
+import { DataTableSkeletonRows } from "@/components/ui/data-table-skeleton"
 import { SearchField } from "@/components/ui/search-field"
 import { useTableSearchQuery } from "@/components/ui/use-table-search-query"
 import {
@@ -65,7 +66,7 @@ function Invoices() {
   const [status, setStatus] = useState("")
   const [clientId, setClientId] = useState("")
   const [due, setDue] = useState("")
-  const { query } = useTableSearchQuery(search)
+  const { query, pending: searchPending } = useTableSearchQuery(search)
   const result = useAsyncResource(
     (signal) =>
       apiRequest<InvoiceList>(
@@ -256,7 +257,7 @@ function Invoices() {
           </div>
           <ResponsiveDataTable
             label="Invoices"
-            aria-busy={result.loading}
+            aria-busy={searchPending || result.loading}
             className="text-xs"
           >
             <ResponsiveDataTableHeader
@@ -280,12 +281,12 @@ function Invoices() {
               ))}
             </ResponsiveDataTableHeader>
             <ResponsiveDataTableBody>
-              {result.loading ? (
-                <ResponsiveDataTableRow>
-                  <ResponsiveDataTableCell>
-                    <p role="status">Loading invoices…</p>
-                  </ResponsiveDataTableCell>
-                </ResponsiveDataTableRow>
+              {searchPending || result.loading ? (
+                <DataTableSkeletonRows
+                  label="invoices"
+                  rowClassName={grid + " min-h-14 px-4 py-3"}
+                  cellClassNames={columns.map(() => "")}
+                />
               ) : result.error ? (
                 <DataTableErrorRow
                   message={result.error}
@@ -355,7 +356,7 @@ function Invoices() {
               totalPages={Math.ceil(data.total / data.pageSize)}
               label="Invoice pages"
               onPageChange={setPage}
-              disabled={result.loading}
+              disabled={searchPending || result.loading}
             />
           )}
         </section>
@@ -422,12 +423,8 @@ export function BillingPage({
           title,
         ) ? (
         <BillingReport title={title} />
-      ) : [
-          "Billing Configuration",
-          "Payment Methods",
-          "Invoice Numbering",
-        ].includes(title) ? (
-        <BillingSettings title={title} />
+      ) : title === "Billing Settings" ? (
+        <BillingSettings />
       ) : (
         <div className="mt-5">
           <EmptyState

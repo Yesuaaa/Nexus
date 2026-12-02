@@ -1,7 +1,7 @@
 "use client"
 
 import { useState, type CSSProperties } from "react"
-import { Banknote, CircleDollarSign, Clock3, Receipt } from "lucide-react"
+import { Banknote, CircleDollarSign, Clock3, Eye, Receipt } from "lucide-react"
 import {
   apiRequest,
   downloadAuthenticatedFile,
@@ -14,9 +14,14 @@ import {
   FilterSelect,
   filterBarClass,
 } from "@/components/ui/filter-select"
+import { HoverTooltip } from "@/components/ui/hover-tooltip"
 import { InfoTip } from "@/components/ui/info-tip"
 import { TableSortButton } from "@/components/ui/table-sort-button"
 import { useTableSort } from "@/components/ui/use-local-table"
+import {
+  DataTableSkeletonRows,
+  TableSkeletonBody,
+} from "@/components/ui/data-table-skeleton"
 import { SearchField } from "@/components/ui/search-field"
 import { Alert } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
@@ -34,6 +39,14 @@ import {
   ResponsiveDataTableRow,
   ResponsiveDataTableCell,
 } from "@/components/ui/responsive-data-table"
+import { InvoicePanel, type BillingInvoice } from "../components/invoice-panel"
+import { PaymentDetails, type Collection } from "../components/payment-details"
+import {
+  SidePanel,
+  SidePanelBody,
+  SidePanelHeader,
+  useSidePanel,
+} from "@/components/ui/side-panel"
 import { Pill } from "@/components/ui/pill"
 import {
   TablePaginationFooter,
@@ -194,6 +207,74 @@ function reportCell(column: string, value: string) {
   return amountColumns.has(column) ? formatMoney(value) : value
 }
 
+function ReportDetails({
+  id,
+  isPayment,
+  onClose,
+}: {
+  id: string
+  isPayment: boolean
+  onClose: () => void
+}) {
+  const panel = useSidePanel(onClose)
+  const params = new URLSearchParams({ id })
+  if (isPayment) {
+    params.set("id", id.replace(/^(manual|workflow)-/, ""))
+    params.set(
+      "source",
+      id.startsWith("workflow-") ? "COMMENCEMENT" : "INVOICE",
+    )
+  }
+  const endpoint = isPayment ? "payments" : "invoices"
+  const resource = useAsyncResource(
+    (signal) =>
+      apiRequest<{ rows: Array<BillingInvoice | Collection> }>(
+        "/api/billing/" + endpoint + "?" + params,
+        { signal },
+      ),
+    [id, isPayment],
+  )
+  const record = resource.data?.rows[0]
+  if (!resource.loading && !resource.error && record) {
+    if ("source" in record)
+      return <PaymentDetails payment={record} onClose={onClose} />
+    return (
+      <InvoicePanel
+        invoice={record}
+        canManage={false}
+        onClose={onClose}
+        onChanged={onClose}
+        onEdit={onClose}
+        onReplace={onClose}
+      />
+    )
+  }
+  return (
+    <SidePanel open={panel.open} onOpenChange={panel.onOpenChange}>
+      <SidePanelHeader
+        title={isPayment ? "Payment details" : "Invoice details"}
+        description="Report record details"
+      />
+      <SidePanelBody density="compact">
+        {resource.loading ? (
+          <p role="status">Loading details…</p>
+        ) : (
+          <>
+            <Alert>
+              {resource.error || "This record is no longer available."}
+            </Alert>
+            {resource.error && (
+              <Button variant="outline" size="sm" onClick={resource.retry}>
+                Retry
+              </Button>
+            )}
+          </>
+        )}
+      </SidePanelBody>
+    </SidePanel>
+  )
+}
+
 export function BillingReport({ title }: { title: string }) {
   const [period, setPeriod] = useState("6-months")
   const [customFrom, setCustomFrom] = useState("")
@@ -206,6 +287,11 @@ export function BillingReport({ title }: { title: string }) {
   const [exporting, setExporting] = useState(false)
   const [exportError, setExportError] = useState("")
   const [page, setPage] = useState(1)
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const isCollection = title === "Collections"
+  const hasRowActions =
+    isCollection || title === "Revenue" || title === "Receivables"
+  const rowActionLabel = isCollection ? "View payment" : "View invoice"
   const range =
     period === "custom"
       ? { from: customFrom, to: customTo }
@@ -257,7 +343,11 @@ export function BillingReport({ title }: { title: string }) {
   const ColumnHeader = isRevenue ? ResponsiveDataTableColumnHeader : TableHead
   const ReportRow = isRevenue ? ResponsiveDataTableRow : TableRow
   const ReportCell = isRevenue ? ResponsiveDataTableCell : TableCell
-  const columnHeaders = data?.columns.map((column) => {
+  const columns = [
+    ...(data?.columns ?? []),
+    ...(hasRowActions ? ["Actions"] : []),
+  ]
+  const columnHeaders = columns.map((column) => {
     const sortKey =
       isRevenue && Object.hasOwn(revenueSortKeys, column)
         ? revenueSortKeys[column as RevenueColumn]
@@ -276,7 +366,7 @@ export function BillingReport({ title }: { title: string }) {
         className={
           amountColumns.has(column)
             ? "text-right"
-            : centeredColumns.has(column)
+            : column === "Actions" || centeredColumns.has(column)
               ? "text-center"
               : undefined
         }
@@ -320,10 +410,36 @@ export function BillingReport({ title }: { title: string }) {
           {reportCell(data.columns[index], cell)}
         </ReportCell>
       ))}
+      {hasRowActions && (
+        <ReportCell className="text-center">
+          <Button
+            type="button"
+            variant="rowAction"
+            size={null}
+            aria-label={
+              row.cells[0] && row.cells[0] !== "—"
+                ? rowActionLabel + " " + row.cells[0]
+                : rowActionLabel
+            }
+            onClick={() => setSelectedId(row.id)}
+          >
+            <Eye size={14} aria-hidden="true" />
+            <HoverTooltip>{rowActionLabel}</HoverTooltip>
+          </Button>
+        </ReportCell>
+      )}
     </ReportRow>
   ))
   return (
     <section className="mt-5 grid gap-4">
+      {selectedId && (
+        <ReportDetails
+          key={selectedId}
+          id={selectedId}
+          isPayment={isCollection}
+          onClose={() => setSelectedId(null)}
+        />
+      )}
       <div className="flex flex-wrap items-center gap-3">
         <FilterSelect
           adaptiveWidth
@@ -550,24 +666,23 @@ export function BillingReport({ title }: { title: string }) {
               </Button>
             </div>
             {exportError && <Alert>{exportError}</Alert>}
-            {result.loading ? (
-              <div role="status">Loading report records…</div>
-            ) : result.error ? (
+            {result.error ? (
               <div>
                 <Alert>{result.error}</Alert>
                 <Button variant="outline" size="sm" onClick={result.retry}>
                   Try again
                 </Button>
               </div>
-            ) : data.rows.length ? (
+            ) : result.loading || data.rows.length ? (
               <>
                 {isRevenue ? (
                   <ResponsiveDataTable
                     label={title + " report"}
+                    aria-busy={result.loading}
                     className="text-xs"
                     style={
                       {
-                        "--report-columns": data.columns.length,
+                        "--report-columns": columns.length,
                       } as CSSProperties
                     }
                   >
@@ -577,15 +692,36 @@ export function BillingReport({ title }: { title: string }) {
                       {columnHeaders}
                     </ResponsiveDataTableHeader>
                     <ResponsiveDataTableBody>
-                      {reportRows}
+                      {result.loading ? (
+                        <DataTableSkeletonRows
+                          label="report records"
+                          rowClassName={
+                            revenueGrid + " min-h-14 px-4 py-3 max-[560px]:px-2"
+                          }
+                          cellClassNames={columns.map(() => "")}
+                        />
+                      ) : (
+                        reportRows
+                      )}
                     </ResponsiveDataTableBody>
                   </ResponsiveDataTable>
                 ) : (
-                  <Table density="directory" aria-label={title + " report"}>
+                  <Table
+                    density="directory"
+                    aria-label={title + " report"}
+                    aria-busy={result.loading}
+                  >
                     <TableHeader tinted>
                       <TableRow>{columnHeaders}</TableRow>
                     </TableHeader>
-                    <TableBody>{reportRows}</TableBody>
+                    {result.loading ? (
+                      <TableSkeletonBody
+                        label="report records"
+                        columns={Math.max(1, columns.length)}
+                      />
+                    ) : (
+                      <TableBody>{reportRows}</TableBody>
+                    )}
                   </Table>
                 )}
                 <TablePaginationFooter
@@ -595,6 +731,7 @@ export function BillingReport({ title }: { title: string }) {
                   totalPages={Math.ceil(data.total / data.pageSize)}
                   label="Report pages"
                   onPageChange={setPage}
+                  disabled={result.loading}
                 />
               </>
             ) : (

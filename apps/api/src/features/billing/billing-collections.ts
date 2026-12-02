@@ -22,6 +22,7 @@ export async function listCollections(
   source: string,
   allocation = "",
   status = "",
+  id = "",
 ) {
   const union = Prisma.sql`
     SELECT wp."id", 'COMMENCEMENT'::text AS "source", wp."amount", wp."currency", COALESCE(u."fullName", u."email") AS "clientName", i."id" AS "invoiceId", i."invoiceNumber", wp."verifiedAt" AS "paidAt", wp."reference", wp."status"::text AS "status", wp."verifiedById"
@@ -30,7 +31,7 @@ export async function listCollections(
     SELECT p."id", 'INVOICE'::text AS "source", p."amount", i."currency", COALESCE(u."fullName", u."email") AS "clientName", i."id" AS "invoiceId", i."invoiceNumber", p."paidAt", p."reference", 'RECORDED'::text AS "status", NULL::text AS "verifiedById"
     FROM "InvoicePayment" p JOIN "Invoice" i ON i."id" = p."invoiceId" JOIN "User" u ON u."id" = i."clientId"
   `
-  const filter = Prisma.sql`(${source} = '' OR "source" = ${source}) AND (${search} = '' OR strpos(lower(concat_ws(' ', "clientName", "invoiceNumber", "reference")), lower(${search})) > 0) AND (${allocation} = '' OR (${allocation} = 'ALLOCATED' AND "invoiceId" IS NOT NULL) OR (${allocation} = 'UNALLOCATED' AND "invoiceId" IS NULL)) AND (${status} = '' OR (${status} = 'TEST' AND "source" = 'COMMENCEMENT' AND "status" = 'VERIFIED' AND "verifiedById" IS NULL AND "reference" LIKE 'XENDIT-SANDBOX-%') OR (${status} <> 'TEST' AND "status" = ${status} AND NOT ("source" = 'COMMENCEMENT' AND "status" = 'VERIFIED' AND "verifiedById" IS NULL AND COALESCE("reference", '') LIKE 'XENDIT-SANDBOX-%')))`
+  const filter = Prisma.sql`(${id} = '' OR "id" = ${id}) AND (${source} = '' OR "source" = ${source}) AND (${search} = '' OR strpos(lower(concat_ws(' ', "clientName", "invoiceNumber", "reference")), lower(${search})) > 0) AND (${allocation} = '' OR (${allocation} = 'ALLOCATED' AND "invoiceId" IS NOT NULL) OR (${allocation} = 'UNALLOCATED' AND "invoiceId" IS NULL)) AND (${status} = '' OR (${status} = 'TEST' AND "source" = 'COMMENCEMENT' AND "status" = 'VERIFIED' AND "verifiedById" IS NULL AND "reference" LIKE 'XENDIT-SANDBOX-%') OR (${status} <> 'TEST' AND "status" = ${status} AND NOT ("source" = 'COMMENCEMENT' AND "status" = 'VERIFIED' AND "verifiedById" IS NULL AND COALESCE("reference", '') LIKE 'XENDIT-SANDBOX-%')))`
   const { skip, take } = pageWindow(page)
   const prisma = getPrisma()!
   const [rows, counts] = await prisma.$transaction(

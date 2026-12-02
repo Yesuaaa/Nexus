@@ -35,23 +35,17 @@ const pages: Record<string, [string, string]> = {
     "Expense Summary",
     "Review operational expense activity.",
   ],
-  "settings/billing-configuration": [
-    "Billing Configuration",
-    "Manage billing defaults and terms.",
-  ],
-  "settings/payment-methods": [
-    "Payment Methods",
-    "Manage payment method labels.",
-  ],
-  "settings/invoice-numbering": [
-    "Invoice Numbering",
-    "Manage invoice numbering conventions.",
+  settings: [
+    "Billing Settings",
+    "Manage billing defaults, payment methods, and invoice numbering.",
   ],
 }
 const defaults: Record<string, string> = {
   management: "management/invoices",
   reports: "reports/revenue",
-  settings: "settings/billing-configuration",
+  "settings/billing-configuration": "settings#billing-defaults",
+  "settings/payment-methods": "settings#payment-methods",
+  "settings/invoice-numbering": "settings#invoice-numbering",
 }
 
 export default async function Page({
