@@ -1093,9 +1093,12 @@ export async function actOnWorkflow(
       await lockRequest(tx, requestId)
       const { request } = await workflowAccess(tx, userId, requestId)
       if (command.type === "COMPLETE_SANDBOX_PAYMENT") {
-        const database = process.env.NODE_ENV === "production"
-          ? await tx.$queryRaw<{ name: string }[]>`SELECT current_database() AS name`
-          : []
+        const database =
+          process.env.NODE_ENV === "production"
+            ? await tx.$queryRaw<
+                { name: string }[]
+              >`SELECT current_database() AS name`
+            : []
         if (!localShowcasePaymentEnabled(process.env, database[0]?.name || ""))
           fail("Sandbox checkout is disabled", 422)
       }

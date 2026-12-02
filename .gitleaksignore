@@ -12,3 +12,10 @@ ba51e389f5576d73dbee28dc76f8df2b39072c7e:apps/api/src/client-requests.test.ts:ge
 7fbf2b2737051eea03ceabe6895da86f2e1c359f:apps/api/tests/features/billing/billing-read.test.ts:generic-api-key:274
 7fbf2b2737051eea03ceabe6895da86f2e1c359f:apps/api/tests/features/billing/billing-read.test.ts:generic-api-key:411
 7fbf2b2737051eea03ceabe6895da86f2e1c359f:apps/api/tests/features/billing/billing-read.test.ts:generic-api-key:516
+
+# Synthetic request and idempotency keys in attendance and billing test fixtures.
+2a1add0fa01ce94b434ad6736d9e0b934788f6b4:apps/api/tests/support/pg032-logs.ts:generic-api-key:55
+e9b972f737538e6d69d0dda3ea27c9c55070effa:apps/api/tests/features/billing/billing-read.test.ts:generic-api-key:356
+338f8acb7c3ab3f25f220d2e810f860041bae60a:apps/api/tests/features/billing/invoice-delivery.test.ts:generic-api-key:81
+6b0002258cea0c9209957d59e33c7e1973d5166a:apps/api/tests/features/billing/invoice-checkout.test.ts:generic-api-key:116
+3aaf3c7d286746bd922761d8835a4fa49196d616:apps/api/tests/features/billing/billing-read.test.ts:generic-api-key:305
