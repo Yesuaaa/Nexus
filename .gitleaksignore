@@ -12,3 +12,6 @@ ba51e389f5576d73dbee28dc76f8df2b39072c7e:apps/api/src/client-requests.test.ts:ge
 7fbf2b2737051eea03ceabe6895da86f2e1c359f:apps/api/tests/features/billing/billing-read.test.ts:generic-api-key:274
 7fbf2b2737051eea03ceabe6895da86f2e1c359f:apps/api/tests/features/billing/billing-read.test.ts:generic-api-key:411
 7fbf2b2737051eea03ceabe6895da86f2e1c359f:apps/api/tests/features/billing/billing-read.test.ts:generic-api-key:516
+
+# Synthetic request key used to test omission of private fields from attendance audit responses.
+2a1add0fa01ce94b434ad6736d9e0b934788f6b4:apps/api/tests/support/pg032-logs.ts:generic-api-key:55
