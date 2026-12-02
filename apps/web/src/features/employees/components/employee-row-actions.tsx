@@ -1,4 +1,12 @@
-import { Eye, KeyRound, Pencil, Trash2, UserCheck, UserX } from "lucide-react"
+import {
+  Archive,
+  Eye,
+  KeyRound,
+  Pencil,
+  Trash2,
+  UserCheck,
+  UserX,
+} from "lucide-react"
 import {
   RowActionLabel,
   RowActionsMenu,
@@ -91,13 +99,13 @@ export function EmployeeRowActions({
     items.push({
       action: archiveView ? "permanent" : "delete",
       label: (
-        <RowActionLabel icon={Trash2}>
-          {archiveView ? "Delete permanently" : "Delete account"}
+        <RowActionLabel icon={archiveView ? Trash2 : Archive}>
+          {archiveView ? "Delete permanently" : "Archive account"}
         </RowActionLabel>
       ),
       disabled:
         employee.accountIsActive !== false ||
-        (!archiveView && !employee.hasAccount),
+        (archiveView ? !employee.accountDeletedAt : !employee.hasAccount),
       className: dangerItem,
     })
 

@@ -13,6 +13,11 @@ import {
   ResponsiveDataTableHeader,
 } from "@/components/ui/responsive-data-table"
 import { cn } from "@/lib/utils"
+import {
+  TableSortButton,
+  type SortDirection,
+} from "@/components/ui/table-sort-button"
+import type { EmployeeSortKey } from "../hooks/use-employee-table"
 import type { Employee, EmploymentStatus } from "../api/employees-api"
 import {
   employmentStatusLabels,
@@ -186,6 +191,9 @@ function EmployeeManagementTable({
   onManageLogin,
   onManageDepartment,
   onRowsSettled,
+  sortKey,
+  sortDirection,
+  onSort,
 }: {
   employees: Employee[]
   archiveView?: boolean
@@ -204,6 +212,9 @@ function EmployeeManagementTable({
   ) => void
   onManageDepartment?: (departmentId: string) => void
   onRowsSettled?: () => void
+  sortKey: EmployeeSortKey
+  sortDirection: SortDirection
+  onSort: (key: EmployeeSortKey) => void
 }) {
   const [openMenuKey, setOpenMenuKey] = useState<string | null>(null)
   const initialLoading = loading && viewKey === ""
@@ -217,8 +228,21 @@ function EmployeeManagementTable({
         <ResponsiveDataTableColumnHeader>
           Employee ID
         </ResponsiveDataTableColumnHeader>
-        <ResponsiveDataTableColumnHeader>
-          Employee
+        <ResponsiveDataTableColumnHeader
+          aria-sort={
+            sortKey === "name"
+              ? sortDirection === "asc"
+                ? "ascending"
+                : "descending"
+              : "none"
+          }
+        >
+          <TableSortButton
+            label="Employee"
+            ariaLabel="Sort by employee name"
+            direction={sortKey === "name" ? sortDirection : null}
+            onClick={() => onSort("name")}
+          />
         </ResponsiveDataTableColumnHeader>
         <ResponsiveDataTableColumnHeader>
           Department
@@ -226,12 +250,50 @@ function EmployeeManagementTable({
         <ResponsiveDataTableColumnHeader>
           Position / Team
         </ResponsiveDataTableColumnHeader>
-        <ResponsiveDataTableColumnHeader>Type</ResponsiveDataTableColumnHeader>
-        <ResponsiveDataTableColumnHeader>
-          {archiveView ? "Date Archived" : "Start Date"}
+        <ResponsiveDataTableColumnHeader
+          aria-sort={
+            sortKey === "type"
+              ? sortDirection === "asc"
+                ? "ascending"
+                : "descending"
+              : "none"
+          }
+        >
+          <TableSortButton
+            label="Type"
+            direction={sortKey === "type" ? sortDirection : null}
+            onClick={() => onSort("type")}
+          />
         </ResponsiveDataTableColumnHeader>
-        <ResponsiveDataTableColumnHeader>
-          Status
+        <ResponsiveDataTableColumnHeader
+          aria-sort={
+            sortKey === "startDate"
+              ? sortDirection === "asc"
+                ? "ascending"
+                : "descending"
+              : "none"
+          }
+        >
+          <TableSortButton
+            label={archiveView ? "Date Archived" : "Start Date"}
+            direction={sortKey === "startDate" ? sortDirection : null}
+            onClick={() => onSort("startDate")}
+          />
+        </ResponsiveDataTableColumnHeader>
+        <ResponsiveDataTableColumnHeader
+          aria-sort={
+            sortKey === "status"
+              ? sortDirection === "asc"
+                ? "ascending"
+                : "descending"
+              : "none"
+          }
+        >
+          <TableSortButton
+            label="Status"
+            direction={sortKey === "status" ? sortDirection : null}
+            onClick={() => onSort("status")}
+          />
         </ResponsiveDataTableColumnHeader>
         <ResponsiveDataTableColumnHeader>
           Actions
