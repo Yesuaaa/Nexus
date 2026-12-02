@@ -12,9 +12,14 @@ test(
   { timeout: 120_000 },
   async (t) => {
     const target = process.env.PG029_POSTGRES_URL
+    if (!target) {
+      t.skip(
+        "PG029_POSTGRES_URL is unset; disposable PostgreSQL is unavailable",
+      )
+      return
+    }
     assert.ok(
-      target &&
-        target === process.env.DATABASE_URL &&
+      target === process.env.DATABASE_URL &&
         target === process.env.DIRECT_URL &&
         process.env.PG029_OWNED_PORT,
     )

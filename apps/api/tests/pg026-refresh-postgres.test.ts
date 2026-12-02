@@ -1,4 +1,4 @@
-﻿import assert from "node:assert/strict"
+import assert from "node:assert/strict"
 import { randomBytes, randomUUID } from "node:crypto"
 import { test } from "node:test"
 import { setTimeout as delay } from "node:timers/promises"
@@ -12,11 +12,14 @@ test(
   "PG-026-F017-A001-T017 refresh claims overlap across PostgreSQL connections",
   { timeout: 120_000 },
   async (t) => {
-    assert.ok(
-      process.env.PG026_POSTGRES_URL,
-      "Use a task-owned disposable target",
-    )
-    const url = new URL(process.env.PG026_POSTGRES_URL)
+    const databaseUrl = process.env.PG026_POSTGRES_URL
+    if (!databaseUrl) {
+      t.skip(
+        "PG026_POSTGRES_URL is unset; disposable PostgreSQL is unavailable",
+      )
+      return
+    }
+    const url = new URL(databaseUrl)
     assert.ok(
       url.protocol === "postgresql:" &&
         url.hostname === "127.0.0.1" &&

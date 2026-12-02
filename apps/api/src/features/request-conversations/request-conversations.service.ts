@@ -36,12 +36,27 @@ function lifecycleScope(): Prisma.RequestConversationWhereInput {
   return {}
 }
 
+function notDeletedWhileArchived(
+  userId: string,
+): Prisma.RequestConversationWhereInput {
+  return {
+    NOT: {
+      deletions: { some: { userId } },
+      bookings: { every: { status: { in: [...archivedStatuses] } } },
+    },
+  }
+}
+
 function visibleScope(
   userId: string,
   view?: ConversationView,
 ): Prisma.RequestConversationWhereInput {
   return {
-    AND: [participantScope(userId), ...(view ? [lifecycleScope()] : [])],
+    AND: [
+      participantScope(userId),
+      notDeletedWhileArchived(userId),
+      ...(view ? [lifecycleScope()] : []),
+    ],
   }
 }
 
@@ -151,11 +166,14 @@ async function resolveConversation(
   db: ConversationDb,
   userId: string,
   id: string,
+  includeDeleted = false,
 ) {
   const conversation = await db.requestConversation.findFirst({
     where: {
-      ...visibleScope(userId),
-      OR: [{ id }, { bookings: { some: { id } } }],
+      AND: [
+        includeDeleted ? participantScope(userId) : visibleScope(userId),
+        { OR: [{ id }, { bookings: { some: { id } } }] },
+      ],
     },
     select: {
       id: true,
@@ -727,7 +745,7 @@ export async function updateConversationMeeting(
 
 export async function deleteArchivedConversation(userId: string, id: string) {
   return getPrisma()!.$transaction(async (tx) => {
-    const conversation = await resolveConversation(tx, userId, id)
+    const conversation = await resolveConversation(tx, userId, id, true)
     await lockRows(tx, "RequestConversation", conversation.id)
     if (!isArchived(conversation.bookings))
       throw new ServiceRequestsError(
