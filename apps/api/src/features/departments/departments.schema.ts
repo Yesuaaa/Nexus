@@ -14,6 +14,20 @@ export const departmentColors = [
 
 export type DepartmentColor = (typeof departmentColors)[number]
 
+const LETTERS_AND_SPACES_RE = /^[\p{L} ]+$/u
+const LETTERS_ONLY_CODE_RE = /^[A-Z]+$/
+const DESCRIPTION_ALLOWED_RE = /^[\p{L} .,\r\n]+$/u
+const HAS_LETTER_RE = /\p{L}/u
+const DESCRIPTION_MAX_LENGTH = 500
+
+function isValidDescription(value: string): boolean {
+  return (
+    value.length <= DESCRIPTION_MAX_LENGTH &&
+    HAS_LETTER_RE.test(value) &&
+    DESCRIPTION_ALLOWED_RE.test(value)
+  )
+}
+
 function isDepartmentColor(value: unknown): value is DepartmentColor {
   return departmentColors.some((color) => color === value)
 }
@@ -55,11 +69,33 @@ export function validateDepartmentCreateInput(
   if (!name || name.length < 2 || name.length > 80) {
     return { error: "Department name must be between 2 and 80 characters" }
   }
+  if (!LETTERS_AND_SPACES_RE.test(name)) {
+    return {
+      error:
+        "Department name must contain letters and spaces only (no numbers or symbols)",
+    }
+  }
   if (!isDepartmentColor(color)) {
     return { error: "Invalid department color" }
   }
   if (code && (code.length < 2 || code.length > 20)) {
     return { error: "Department code must be between 2 and 20 characters" }
+  }
+  if (code && !LETTERS_ONLY_CODE_RE.test(code)) {
+    return {
+      error:
+        "Department code must contain letters only (no numbers or symbols)",
+    }
+  }
+  if (description && description.length > DESCRIPTION_MAX_LENGTH) {
+    return {
+      error: `Department description must be ${DESCRIPTION_MAX_LENGTH} characters or fewer`,
+    }
+  }
+  if (description && !isValidDescription(description)) {
+    return {
+      error: "Department description cannot contain numbers or symbols",
+    }
   }
 
   return {
@@ -113,6 +149,12 @@ export function validateDepartmentUpdateInput(body: unknown):
   if (name !== undefined && (name.length < 2 || name.length > 80)) {
     return { error: "Department name must be between 2 and 80 characters" }
   }
+  if (name !== undefined && !LETTERS_AND_SPACES_RE.test(name)) {
+    return {
+      error:
+        "Department name must contain letters and spaces only (no numbers or symbols)",
+    }
+  }
   if (color !== undefined && !isDepartmentColor(color)) {
     return { error: "Invalid department color" }
   }
@@ -122,6 +164,30 @@ export function validateDepartmentUpdateInput(body: unknown):
     (code.length < 2 || code.length > 20)
   ) {
     return { error: "Department code must be between 2 and 20 characters" }
+  }
+  if (code !== undefined && code !== null && !LETTERS_ONLY_CODE_RE.test(code)) {
+    return {
+      error:
+        "Department code must contain letters only (no numbers or symbols)",
+    }
+  }
+  if (
+    description !== undefined &&
+    description !== null &&
+    description.length > DESCRIPTION_MAX_LENGTH
+  ) {
+    return {
+      error: `Department description must be ${DESCRIPTION_MAX_LENGTH} characters or fewer`,
+    }
+  }
+  if (
+    description !== undefined &&
+    description !== null &&
+    !isValidDescription(description)
+  ) {
+    return {
+      error: "Department description cannot contain numbers or symbols",
+    }
   }
 
   return { value: { name, color, code, description, headId } }
@@ -199,6 +265,22 @@ export function validateTeamCreateInput(
   if (!name || name.length < 2 || name.length > 80) {
     return { error: "Team name must be between 2 and 80 characters" }
   }
+  if (!LETTERS_AND_SPACES_RE.test(name)) {
+    return {
+      error:
+        "Team name must contain letters and spaces only (no numbers or symbols)",
+    }
+  }
+  if (description && description.length > DESCRIPTION_MAX_LENGTH) {
+    return {
+      error: `Team description must be ${DESCRIPTION_MAX_LENGTH} characters or fewer`,
+    }
+  }
+  if (description && !isValidDescription(description)) {
+    return {
+      error: "Team description cannot contain numbers or symbols",
+    }
+  }
 
   if (
     memberIds === null ||
@@ -257,6 +339,81 @@ export function validateTeamUpdateInput(body: unknown):
   if (name !== undefined && (name.length < 2 || name.length > 80)) {
     return { error: "Team name must be between 2 and 80 characters" }
   }
+  if (name !== undefined && !LETTERS_AND_SPACES_RE.test(name)) {
+    return {
+      error:
+        "Team name must contain letters and spaces only (no numbers or symbols)",
+    }
+  }
+  if (
+    description !== undefined &&
+    description !== null &&
+    description.length > DESCRIPTION_MAX_LENGTH
+  ) {
+    return {
+      error: `Team description must be ${DESCRIPTION_MAX_LENGTH} characters or fewer`,
+    }
+  }
+  if (
+    description !== undefined &&
+    description !== null &&
+    !isValidDescription(description)
+  ) {
+    return {
+      error: "Team description cannot contain numbers or symbols",
+    }
+  }
 
   return { value: { name, description, leadId } }
+}
+
+export function validateDepartmentMemberUpdateInput(body: unknown):
+  | {
+      value: {
+        position?: string | null
+        teamId?: string | null
+      }
+      error?: never
+    }
+  | { value?: never; error: string } {
+  const input = (body && typeof body === "object" ? body : {}) as Record<
+    string,
+    unknown
+  >
+
+  let position: string | null | undefined = undefined
+  if (input.position !== undefined) {
+    if (input.position === null) {
+      position = null
+    } else if (typeof input.position === "string") {
+      const trimmed = input.position.trim()
+      if (!trimmed) {
+        position = null
+      } else if (trimmed.length < 2 || trimmed.length > 100) {
+        return { error: "Position must be between 2 and 100 characters" }
+      } else if (!LETTERS_AND_SPACES_RE.test(trimmed)) {
+        return {
+          error:
+            "Position must contain letters and spaces only (no numbers or symbols)",
+        }
+      } else {
+        position = trimmed
+      }
+    } else {
+      return { error: "Invalid position value" }
+    }
+  }
+
+  let teamId: string | null | undefined = undefined
+  if (input.teamId !== undefined) {
+    if (input.teamId === null) {
+      teamId = null
+    } else if (typeof input.teamId === "string") {
+      teamId = input.teamId.trim() ? input.teamId.trim() : null
+    } else {
+      return { error: "Invalid team ID" }
+    }
+  }
+
+  return { value: { position, teamId } }
 }
