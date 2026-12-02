@@ -3,6 +3,21 @@ import { test } from "node:test"
 import { Role } from "../../../src/generated/prisma/client.js"
 import { issueSession } from "../../../src/features/auth/auth.service.js"
 import { startPgliteApp } from "../../support/pglite-app.js"
+import {
+  callCompensation,
+  compensationState as captureCompensationState,
+  embedded,
+  historyPath,
+  revision,
+  seedVersion,
+  startCompensation,
+  writePath,
+} from "../../support/pg034-compensation.js"
+
+const startMappedCompensation = (t: Parameters<typeof startPgliteApp>[0]) =>
+  process.env.DATABASE_URL === embedded || process.env.DIRECT_URL === embedded
+    ? startCompensation(t)
+    : startPgliteApp(t)
 
 function manilaToday() {
   const parts = new Intl.DateTimeFormat("en-CA", {
@@ -21,7 +36,7 @@ test(
   "Payroll Phase 2 endpoints enforce the Payroll read and manage roles",
   { timeout: 120_000 },
   async (t) => {
-    const { prisma, base } = await startPgliteApp(t)
+    const { prisma, base } = await startMappedCompensation(t)
     async function actor(
       key: string,
       role: Role,
@@ -179,6 +194,55 @@ test(
       },
       beforeDeniedWrites,
     )
+
+    // PG-034-F002-A002-T005 extends the original permission matrix.
+    const creator = await prisma.user.findUniqueOrThrow({
+      where: { id: "payroll-admin" },
+    })
+    await seedVersion(prisma, employee.id, creator.id, "2020-01-01")
+    const expired = await actor("expired", Role.ADMIN)
+    const revoked = await actor("revoked", Role.ADMIN)
+    await prisma.session.updateMany({
+      where: { userId: "payroll-expired" },
+      data: { expiresAt: new Date("2020-01-01") },
+    })
+    await prisma.session.deleteMany({ where: { userId: "payroll-revoked" } })
+    const before = await captureCompensationState(prisma)
+    for (const path of ["", "/" + employee.id, historyPath(employee.id)]) {
+      for (const allowed of [admin, superadmin]) {
+        const result = await callCompensation(base, allowed.headers, path)
+        assert.equal(result.status, 200)
+        assert.match(JSON.stringify(result.json), /72500\.10/)
+      }
+      for (const [headers, status, message] of [
+        [staff.headers, 403, "Insufficient permissions"],
+        [client.headers, 403, "Insufficient permissions"],
+        ...[inactiveAdmin, deletedSuperadmin, expired, revoked].map(
+          ({ headers }) =>
+            [headers, 401, "Invalid or expired session"] as const,
+        ),
+        [{}, 401, "Authentication required"],
+      ] as const) {
+        assert.deepEqual(await callCompensation(base, headers, path), {
+          status,
+          json: { error: message },
+        })
+      }
+    }
+    for (const [headers, status, message] of [
+      ...[superadmin, staff, client].map(
+        ({ headers }) => [headers, 403, "Insufficient permissions"] as const,
+      ),
+      ...[inactiveAdmin, deletedSuperadmin, expired, revoked].map(
+        ({ headers }) => [headers, 401, "Invalid or expired session"] as const,
+      ),
+      [{}, 401, "Authentication required"],
+    ] as const)
+      assert.deepEqual(
+        await callCompensation(base, headers, writePath(employee.id), revision),
+        { status, json: { error: message } },
+      )
+    assert.deepEqual(await captureCompensationState(prisma), before)
   },
 )
 
@@ -186,7 +250,7 @@ test(
   "Payroll compensation and settings retain exact, effective-dated history",
   { timeout: 120_000 },
   async (t) => {
-    const { prisma, base } = await startPgliteApp(t)
+    const { prisma, base } = await startMappedCompensation(t)
     const adminUser = await prisma.user.create({
       data: {
         id: "payroll-phase2-admin",
@@ -432,6 +496,7 @@ test(
       changeReason: "Future rate revision",
       components: [],
     }
+    const beforeFuture = await captureCompensationState(prisma)
     const futureResponse = await request(
       `/payroll/compensation/${employee.id}/versions`,
       adminToken,
@@ -522,6 +587,114 @@ test(
     assert.ok(compensationAuditJson.includes("Initial compensation setup"))
     assert.ok(!compensationAuditJson.includes("72500.10"))
     assert.ok(!compensationAuditJson.includes("1250.05"))
+
+    // PG-034-F007-A003-T021 independently accounts for the accepted and rejected revision effects.
+    const afterFuture = await captureCompensationState(prisma)
+    const old = afterFuture.versions.find(
+      ({ id }) => id === first.compensation.id,
+    )!
+    const prior = beforeFuture.versions.find(({ id }) => id === old.id)!
+    const saved = afterFuture.versions.find(
+      ({ id }) => id === future.compensation.id,
+    )!
+    assert.deepEqual(
+      { ...old, effectiveTo: prior.effectiveTo, updatedAt: prior.updatedAt },
+      prior,
+    )
+    assert.equal(old.effectiveTo?.toISOString().slice(0, 10), "2099-03-31")
+    assert.equal(saved.employeeId, employee.id)
+    assert.equal(saved.createdById, prior.createdById)
+    assert.equal(saved.baseRate.toFixed(2), "3456.78")
+    assert.equal(saved.effectiveFrom.toISOString().slice(0, 10), "2099-04-01")
+    assert.equal(saved.effectiveTo, null)
+    assert.deepEqual(saved.components, [])
+    assert.deepEqual(
+      old.components.map(({ calculationType }) => calculationType),
+      ["FIXED", "FIXED"],
+    )
+    for (const [previousVersionId, versionId, reason] of [
+      [null, first.compensation.id, "Initial compensation setup"],
+      [first.compensation.id, future.compensation.id, "Future rate revision"],
+    ] as const) {
+      const observed = compensationAudit.find(
+        ({ changes }) =>
+          (changes as { versionId?: string }).versionId === versionId,
+      )
+      assert.equal(observed?.actorAccountId, prior.createdById)
+      assert.equal(observed?.actorRoleAtTime, "ADMIN")
+      assert.equal(observed?.origin, "PAYROLL_MANAGEMENT")
+      assert.equal(observed?.action, "VERSION_CREATED")
+      assert.deepEqual(observed?.changes, {
+        previousVersionId,
+        versionId,
+        reason,
+      })
+    }
+    assert.deepEqual(
+      afterFuture.versions.filter(
+        ({ employeeId }) => employeeId !== employee.id,
+      ),
+      beforeFuture.versions.filter(
+        ({ employeeId }) => employeeId !== employee.id,
+      ),
+    )
+    for (const layer of [
+      "employees",
+      "departments",
+      "runs",
+      "calculations",
+      "items",
+      "itemComponents",
+      "payslips",
+      "batches",
+      "transfers",
+    ] as const)
+      assert.deepEqual(afterFuture[layer], beforeFuture[layer])
+
+    // PG-034-F003-A002-T008 adds independent ordering and literal filter boundaries.
+    const tied = await prisma.employee.createManyAndReturn({
+      data: [
+        {
+          id: "pg034-order-z",
+          employeeId: "PG034-Z_%",
+          fullName: "PG034 Tie",
+          status: "INACTIVE",
+          departmentId: department.id,
+        },
+        {
+          id: "pg034-order-a",
+          employeeId: "PG034-A_%",
+          fullName: "PG034 Tie",
+          departmentId: department.id,
+        },
+        {
+          id: "pg034-order-b",
+          employeeId: "PG034-Axy",
+          fullName: "PG034 Tie",
+          departmentId: department.id,
+        },
+      ],
+    })
+    assert.equal(tied.length, 3)
+    const directoryBefore = await captureCompensationState(prisma)
+    const tieQuery = {
+      search: "PG034 Tie",
+      departmentId: department.id,
+      status: "NOT_CONFIGURED",
+    }
+    const sorted = await directory(tieQuery)
+    assert.deepEqual(
+      sorted.rows.map(({ employee }) => employee.employeeId),
+      ["PG034-A_%", "PG034-Axy", "PG034-Z_%"],
+    )
+    const far = await directory({ ...tieQuery, page: "100000" })
+    assert.deepEqual(far, { rows: [], total: 3, page: 100000, pageSize: 10 })
+    const literal = await directory({ search: "_%" })
+    assert.deepEqual(
+      literal.rows.map(({ employee }) => employee.employeeId),
+      ["PG034-A_%", "PG034-Z_%"],
+    )
+    assert.deepEqual(await captureCompensationState(prisma), directoryBefore)
 
     const invalidSchedule = await request(
       "/payroll/settings/versions",

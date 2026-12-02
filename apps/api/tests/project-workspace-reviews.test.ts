@@ -1085,3 +1085,55 @@ test(
     assert.equal(invalidStatus.status, 400)
   },
 )
+
+test(
+  "a published note can still be unpublished after the project closes",
+  { timeout: 120_000 },
+  async (t) => {
+    const { api, client, lead, prisma, project, staff } =
+      await createProjectFixture(t)
+    const notes = `/project-workspace/${project.id}/projects/${project.id}/notes`
+    const created = await api(staff.id, notes, "POST", {
+      content: "Note published before closure",
+    })
+    assert.equal(created.status, 201)
+    const note = (
+      (await created.json()) as {
+        workstreams: {
+          id: string
+          notes: { id: string; revisions: { id: string }[] }[]
+        }[]
+      }
+    ).workstreams.find(({ id }) => id === project.id)?.notes[0]
+    assert.ok(note)
+    const revision = `${notes}/${note.id}/revisions/${note.revisions[0]!.id}`
+    assert.equal(
+      (
+        await api(lead.id, `${revision}/review`, "PATCH", {
+          action: "APPROVE",
+          clientVisible: true,
+        })
+      ).status,
+      200,
+    )
+    await prisma.project.update({
+      where: { id: project.id },
+      data: { status: "COMPLETED" },
+    })
+
+    // Other edits stay blocked on the archived project.
+    const newNote = await api(staff.id, notes, "POST", { content: "Late" })
+    assert.equal(newNote.status, 409)
+    assert.equal(
+      (await api(lead.id, `${revision}/unpublish`, "POST")).status,
+      200,
+    )
+    const visible = (await (
+      await api(client.id, `/projects/${project.id}`)
+    ).json()) as { notes: { id: string }[] }
+    assert.equal(
+      visible.notes.some(({ id }) => id === note.revisions[0]!.id),
+      false,
+    )
+  },
+)

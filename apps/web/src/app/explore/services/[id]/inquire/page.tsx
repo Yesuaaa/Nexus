@@ -1,4 +1,6 @@
-import { redirect } from "next/navigation"
+import { headers } from "next/headers"
+import { notFound, redirect } from "next/navigation"
+import { readPublicService } from "@/features/public-services/api/public-service-detail.server"
 import {
   parseInquiryService,
   withInquiryService,
@@ -8,5 +10,13 @@ export default async function Page({
   params,
 }: PageProps<"/explore/services/[id]/inquire">) {
   const { id } = await params
-  redirect(withInquiryService("/register", parseInquiryService(id)))
+  if (!parseInquiryService(id)) notFound()
+  const result = await readPublicService(
+    id,
+    (await headers()).get("x-forwarded-for"),
+  )
+  if (result.status === "missing") notFound()
+  if (result.status === "unavailable")
+    redirect("/explore/services/" + encodeURIComponent(id))
+  redirect(withInquiryService("/register", result.service.id))
 }

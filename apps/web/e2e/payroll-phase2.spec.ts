@@ -33,7 +33,13 @@ const version = {
   ],
 }
 
-async function mockPayroll(page: Page, writes: unknown[], configured = true) {
+async function mockPayroll(
+  page: Page,
+  writes: unknown[],
+  configured = true,
+  scenario?: { update: boolean; future: boolean; reads: string[] },
+) {
+  let saved = version
   let preferences = {
     revision: 0,
     showCompanyLogo: true,
@@ -45,6 +51,8 @@ async function mockPayroll(page: Page, writes: unknown[], configured = true) {
     const request = route.request()
     const method = request.method()
     const path = new URL(request.url()).pathname
+    if (method === "GET" && path.startsWith("/api/payroll/compensation"))
+      scenario?.reads.push(path)
     if (path.endsWith("/settings/preferences")) {
       if (method === "PUT") {
         const payload = request.postDataJSON()
@@ -57,7 +65,15 @@ async function mockPayroll(page: Page, writes: unknown[], configured = true) {
       path.endsWith("/compensation/employee-payroll-1/versions")
     ) {
       writes.push(request.postDataJSON())
-      await route.fulfill({ status: 201, json: { compensation: version } })
+      if (scenario?.update)
+        saved = {
+          ...version,
+          id: "pg034-created-compensation",
+          baseRate: "75500.25",
+          effectiveFrom: "2026-05-01",
+          changeReason: "Annual compensation adjustment",
+        }
+      await route.fulfill({ status: 201, json: { compensation: saved } })
       return
     }
     if (method === "POST" && path.endsWith("/settings/versions")) {
@@ -92,7 +108,7 @@ async function mockPayroll(page: Page, writes: unknown[], configured = true) {
                 ...employee,
                 startDate: undefined,
               },
-              compensation: configured ? version : null,
+              compensation: configured ? saved : null,
               configurationStatus: configured ? "CONFIGURED" : "NOT_CONFIGURED",
             },
           ],
@@ -105,7 +121,13 @@ async function mockPayroll(page: Page, writes: unknown[], configured = true) {
     }
     if (method === "GET" && path.endsWith("/compensation/employee-payroll-1")) {
       await route.fulfill({
-        json: { employee, current: configured ? version : null, future: null },
+        json: {
+          employee,
+          current: configured && !scenario?.future ? saved : null,
+          future: scenario?.future
+            ? { ...version, effectiveFrom: "2099-12-31" }
+            : null,
+        },
       })
       return
     }
@@ -113,7 +135,15 @@ async function mockPayroll(page: Page, writes: unknown[], configured = true) {
       method === "GET" &&
       path.endsWith("/compensation/employee-payroll-1/history")
     ) {
-      await route.fulfill({ json: { rows: configured ? [version] : [] } })
+      await route.fulfill({
+        json: {
+          rows: scenario?.future
+            ? [{ ...version, effectiveFrom: "2099-12-31" }]
+            : configured
+              ? [saved]
+              : [],
+        },
+      })
       return
     }
     if (method === "GET" && path.endsWith("/settings/history")) {
@@ -173,7 +203,13 @@ test("Admin creates effective-dated compensation and payroll schedule revisions"
   await restoreSession(page, "ADMIN")
   await page.setViewportSize({ width: 800, height: 900 })
   const writes: unknown[] = []
-  await mockPayroll(page, writes)
+  const compensationScenario = {
+    update: true,
+    future: false,
+    reads: [] as string[],
+  }
+  await mockPayroll(page, writes, true, compensationScenario)
+  await page.clock.setFixedTime(new Date("2026-04-30T16:00:00Z"))
 
   await page.goto("/module/payroll/compensation")
   await expect(
@@ -191,6 +227,15 @@ test("Admin creates effective-dated compensation and payroll schedule revisions"
     .click()
   const baseRate = page.getByLabel("Base rate (PHP)")
   await expect(baseRate).toHaveValue("72,500.10")
+  // PG-034-F005-A002-T014 extends the original draft and confirmation assertions.
+  await expect(page.getByRole("combobox", { name: "Pay type" })).toContainText(
+    "Monthly",
+  )
+  await expect(page.getByLabel("Effective from")).toHaveValue("2026-05-01")
+  await expect(page.getByLabel("Effective from")).toHaveAttribute(
+    "min",
+    "2026-05-01",
+  )
   await baseRate.fill("")
   await page.getByRole("button", { name: "Review revision" }).click()
   await expect(baseRate).toHaveAccessibleDescription("Base rate is required.")
@@ -217,15 +262,37 @@ test("Admin creates effective-dated compensation and payroll schedule revisions"
   await page
     .getByLabel("Reason for change")
     .fill("Annual compensation adjustment")
+  await page
+    .getByLabel("Reason for change")
+    .fill("  Annual compensation adjustment  ")
   await page.getByRole("button", { name: "Review revision" }).click()
   await expect(
     page.getByRole("heading", { name: "Create this compensation revision?" }),
   ).toBeVisible()
   await expect(page.getByText("₱75,500.25", { exact: true })).toBeVisible()
+  expect(writes).toEqual([])
+  const earlierReads = compensationScenario.reads.length
+  const send = page.waitForRequest(
+    (request) =>
+      request.method() === "POST" &&
+      new URL(request.url()).pathname ===
+        "/api/payroll/compensation/employee-payroll-1/versions",
+  )
   await page
     .getByRole("button", { name: "Create revision", exact: true })
     .click()
   await expect.poll(() => writes.length).toBe(1)
+  expect((await send).postDataJSON()).toEqual({
+    payType: "MONTHLY",
+    baseRate: "75500.25",
+    currency: "PHP",
+    effectiveFrom: "2026-05-01",
+    changeReason: "Annual compensation adjustment",
+    components: [
+      { type: "ALLOWANCE", name: "Transport", amount: "1250.50" },
+      { type: "RECURRING_DEDUCTION", name: "Equipment", amount: "1500.00" },
+    ],
+  })
   expect(writes[0]).toMatchObject({
     payType: "MONTHLY",
     baseRate: "75500.25",
@@ -236,6 +303,44 @@ test("Admin creates effective-dated compensation and payroll schedule revisions"
       { type: "RECURRING_DEDUCTION", name: "Equipment", amount: "1500.00" },
     ]),
   })
+
+  await expect(
+    page.getByRole("dialog").getByText("₱75,500.25", { exact: true }),
+  ).toBeVisible()
+  await expect
+    .poll(() => compensationScenario.reads.slice(earlierReads))
+    .toEqual(
+      expect.arrayContaining([
+        "/api/payroll/compensation",
+        "/api/payroll/compensation/employee-payroll-1",
+        "/api/payroll/compensation/employee-payroll-1/history",
+      ]),
+    )
+  await page.getByRole("tab", { name: "History" }).click()
+  await expect(
+    page
+      .getByRole("dialog")
+      .getByText("Annual compensation adjustment", { exact: true }),
+  ).toBeVisible()
+  compensationScenario.future = true
+  await page.reload()
+  await page
+    .getByRole("button", { name: "View compensation for Ana Payroll" })
+    .click()
+  await page
+    .getByRole("button", { name: "Create revision", exact: true })
+    .click()
+  await expect(baseRate).toHaveValue("72,500.10")
+  await expect(page.getByLabel("Effective from")).toHaveValue("2100-01-01")
+  await expect(page.getByLabel("Effective from")).toHaveAttribute(
+    "min",
+    "2100-01-01",
+  )
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Cancel", exact: true })
+    .click()
+  expect(writes).toHaveLength(1)
 
   await page.goto("/module/payroll/settings")
   await expect(
@@ -354,7 +459,8 @@ test("Admin can open unconfigured compensation with the keyboard", async ({
   page,
 }) => {
   await restoreSession(page, "ADMIN")
-  await mockPayroll(page, [], false)
+  const writes: unknown[] = []
+  await mockPayroll(page, writes, false)
   await page.goto("/module/payroll/compensation")
 
   const action = page.getByRole("button", {
@@ -370,6 +476,59 @@ test("Admin can open unconfigured compensation with the keyboard", async ({
     .getByRole("button", { name: "Configure compensation", exact: true })
     .click()
   await expect(page.getByLabel("Base rate (PHP)")).toBeVisible()
+
+  // PG-034-F005-A001-T013 separately follows actual keyboard traversal.
+  await page.reload()
+  for (let step = 0; step < 50; step++) {
+    if (await action.evaluate((node) => node === document.activeElement)) break
+    await page.keyboard.press("Tab")
+  }
+  await expect(action).toBeFocused()
+  await page.keyboard.press("Enter")
+  const drawer = page.getByRole("dialog")
+  await expect(
+    drawer.getByRole("heading", { name: "Ana Payroll" }),
+  ).toBeVisible()
+  const overview = drawer.getByRole("tab", { name: "Overview" })
+  for (let step = 0; step < 24; step++) {
+    if (await overview.evaluate((node) => node === document.activeElement))
+      break
+    await page.keyboard.press("Tab")
+  }
+  await expect(overview).toBeFocused()
+  await page.keyboard.press("ArrowRight")
+  await expect(drawer.getByRole("tab", { name: "History" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  )
+  await expect(drawer.getByText("No compensation versions yet.")).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(drawer).toHaveCount(0)
+  await expect(action).toBeFocused()
+  await page.keyboard.press("Enter")
+  const configure = drawer.getByRole("button", {
+    name: "Configure compensation",
+    exact: true,
+  })
+  for (let step = 0; step < 24; step++) {
+    if (await configure.evaluate((node) => node === document.activeElement))
+      break
+    await page.keyboard.press("Tab")
+  }
+  await expect(configure).toBeFocused()
+  await page.keyboard.press("Enter")
+  await expect(drawer.getByLabel("Base rate (PHP)")).toBeVisible()
+  const cancel = drawer.getByRole("button", { name: "Cancel", exact: true })
+  for (let step = 0; step < 30; step++) {
+    if (await cancel.evaluate((node) => node === document.activeElement)) break
+    await page.keyboard.press("Tab")
+  }
+  await expect(cancel).toBeFocused()
+  await page.keyboard.press("Enter")
+  await expect(
+    drawer.getByRole("heading", { name: "Ana Payroll", exact: true }),
+  ).toBeVisible()
+  expect(writes).toEqual([])
 })
 
 test("Superadmin can read compensation and settings without write controls", async ({

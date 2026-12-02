@@ -7,6 +7,28 @@ export type ShowcaseCard = {
   fictional: boolean
 }
 
+export function showcaseStats(projects: ShowcaseCard[]) {
+  return [
+    { value: projects.length, label: "Showcase projects" },
+    {
+      value: new Set(
+        projects
+          .map((project) => project.client.trim().toLowerCase())
+          .filter(Boolean),
+      ).size,
+      label: "Featured brands",
+    },
+    {
+      value: new Set(
+        projects
+          .map((project) => project.type.trim().toLowerCase())
+          .filter(Boolean),
+      ).size,
+      label: "Project types",
+    },
+  ]
+}
+
 export type ShowcaseProject = ShowcaseCard & {
   year: number | null
   description: string

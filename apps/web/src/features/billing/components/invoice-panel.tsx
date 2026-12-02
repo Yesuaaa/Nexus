@@ -25,6 +25,12 @@ import { FilterSelect } from "@/components/ui/filter-select"
 import { InvoiceDeliveryHistory } from "./invoice-delivery-history"
 import { InvoicePdfDownload } from "./invoice-pdf-download"
 
+// The API rejects payment dates after today's date in Manila.
+const manilaToday = () =>
+  new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Manila" }).format(
+    new Date(),
+  )
+
 export type BillingInvoice = {
   id: string
   requestId: string

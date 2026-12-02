@@ -6,7 +6,8 @@ import { readPublicProject } from "@/features/projects/api/project-showcase.serv
 import { HistoryBackLink } from "@/components/ui/history-back-link"
 import { ShowcaseImageGrid } from "@/features/projects/components/showcase-image-grid"
 import { showcaseImageLayouts } from "@/features/projects/model/showcase-images"
-import { buttonSecondaryClass } from "@/features/landing/components/landing-page"
+import { buttonPrimaryClass } from "@/features/landing/components/public-button-styles"
+import { ProjectsRevealMotion } from "@/features/projects/components/projects-hero-motion"
 
 export default async function ProjectDetailPage({
   params,
@@ -40,38 +41,50 @@ export default async function ProjectDetailPage({
         aria-labelledby="project-detail-heading"
       >
         <HistoryBackLink href="/explore/projects" data-project-back-link />
-        <div className="mt-8 grid grid-cols-[1fr_2fr] gap-12 max-[761px]:grid-cols-1 max-[761px]:gap-8">
-          <dl className="flex flex-wrap gap-x-12 gap-y-4 text-sm min-[762px]:pt-20">
-            <div>
-              <dt className="text-(color:--landing-muted)">Client</dt>
-              <dd className="mt-1 font-semibold">{project.client}</dd>
-            </div>
-            <div>
-              <dt className="text-(color:--landing-muted)">Service</dt>
-              <dd className="mt-1 font-semibold">{project.type}</dd>
-            </div>
-            <div>
-              <dt className="text-(color:--landing-muted)">Year</dt>
-              <dd className="mt-1 font-semibold">{project.year ?? "—"}</dd>
-            </div>
-          </dl>
-          <div className="max-w-[580px]">
-            <h1
-              id="project-detail-heading"
-              className="!text-[clamp(32px,3vw,44px)] !font-medium !tracking-[-0.04em]"
+        <ProjectsRevealMotion>
+          <div className="mt-8 grid grid-cols-[1fr_2fr] gap-12 max-[761px]:grid-cols-1 max-[761px]:gap-8">
+            <dl
+              data-projects-reveal
+              className="flex flex-wrap gap-x-12 gap-y-4 text-sm min-[762px]:pt-20"
             >
-              {project.name}
-            </h1>
-            {project.fictional && (
-              <p className="text-sm text-(color:--landing-muted)">
-                Fictional example
+              <div>
+                <dt className="text-(color:--landing-muted)">Client</dt>
+                <dd className="mt-1 font-semibold">{project.client}</dd>
+              </div>
+              <div>
+                <dt className="text-(color:--landing-muted)">Service</dt>
+                <dd className="mt-1 font-semibold">{project.type}</dd>
+              </div>
+              <div>
+                <dt className="text-(color:--landing-muted)">Year</dt>
+                <dd className="mt-1 font-semibold">{project.year ?? "—"}</dd>
+              </div>
+            </dl>
+            <div className="max-w-[580px]">
+              <h1
+                id="project-detail-heading"
+                data-projects-reveal
+                className="!text-[clamp(32px,3vw,44px)] !font-medium !tracking-[-0.04em]"
+              >
+                {project.name}
+              </h1>
+              {project.fictional && (
+                <p
+                  data-projects-reveal
+                  className="text-sm text-(color:--landing-muted)"
+                >
+                  Fictional example
+                </p>
+              )}
+              <p
+                data-projects-reveal
+                className="mt-10 text-lg leading-relaxed whitespace-pre-line wrap-break-word"
+              >
+                {project.description}
               </p>
-            )}
-            <p className="mt-10 text-lg leading-relaxed whitespace-pre-line wrap-break-word">
-              {project.description}
-            </p>
+            </div>
           </div>
-        </div>
+        </ProjectsRevealMotion>
         <div
           role="group"
           aria-label="Project images"
@@ -83,7 +96,7 @@ export default async function ProjectDetailPage({
           <Link
             href="/explore/projects"
             data-project-back-link
-            className={buttonSecondaryClass}
+            className={buttonPrimaryClass}
           >
             Check All Works <ArrowUpRight size={20} aria-hidden="true" />
           </Link>

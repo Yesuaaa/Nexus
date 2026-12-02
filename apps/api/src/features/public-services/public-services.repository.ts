@@ -20,6 +20,7 @@ function db() {
 
 export const publicServiceSelect = {
   id: true,
+  slug: true,
   name: true,
   description: true,
   iconKey: true,
@@ -124,9 +125,12 @@ export const publicServicesRepository = {
     return { services, total, page, pageSize: 12 }
   },
 
-  async detail(id: string) {
+  async detail(identifier: string) {
     const service = await db().service.findFirst({
-      where: { id, isActive: true },
+      where: {
+        isActive: true,
+        OR: [{ id: identifier }, { slug: identifier }],
+      },
       select: publicServiceSelect,
     })
     if (!service) throw new HttpError(404, "This service is unavailable.")

@@ -4,14 +4,17 @@ import { useEffect, useRef } from "react"
 import { animate } from "motion"
 import type { AnimationPlaybackControls } from "motion/react"
 import { cubicOut } from "@/lib/animation-easing"
+import { Building2, FolderKanban, Layers3 } from "lucide-react"
 
-const stats = [
-  { value: 98, label: "Satisfaction", suffix: "%", decimals: 0 },
-  { value: 120, label: "Projects built", suffix: "+", decimals: 0 },
-  { value: 4.9, label: "Average rating", suffix: "★", decimals: 1 },
-]
+const statIcons = [FolderKanban, Building2, Layers3]
 
-export function HeroStats() {
+export function HeroStats({
+  stats,
+  centered = false,
+}: {
+  stats: { value: number; label: string }[]
+  centered?: boolean
+}) {
   const statsRef = useRef<HTMLUListElement>(null)
 
   useEffect(() => {
@@ -21,57 +24,61 @@ export function HeroStats() {
     const values = Array.from(
       container.querySelectorAll<HTMLElement>("[data-stat-value]"),
     )
-    const revealPending =
-      document.documentElement.dataset.publicReveal === "pending"
     const reducedMotion = window.matchMedia(
       "(prefers-reduced-motion: reduce)",
     ).matches
 
     const showFinalValues = () => {
       values.forEach((element, index) => {
-        element.textContent = stats[index].value.toFixed(stats[index].decimals)
+        element.textContent = String(stats[index].value)
       })
     }
 
-    if (reducedMotion) {
-      if (revealPending) {
-        window.addEventListener("public-reveal-complete", showFinalValues, {
-          once: true,
-        })
-        return () =>
-          window.removeEventListener("public-reveal-complete", showFinalValues)
-      }
+    if (
+      reducedMotion ||
+      (centered &&
+        document.documentElement.hasAttribute("data-projects-hero-animating"))
+    ) {
       showFinalValues()
       return
     }
 
     let visible = false
     let played = false
-    let revealReady = !revealPending
     const animations: AnimationPlaybackControls[] = []
+    const returningFromServices =
+      !centered &&
+      document.documentElement.hasAttribute("data-services-hero-returning")
+    if (returningFromServices)
+      values.forEach((element) => {
+        element.textContent = "0"
+      })
     const play = () => {
-      if (played || !visible || !revealReady || container.closest("[inert]"))
+      if (
+        played ||
+        !visible ||
+        container.closest("[inert]") ||
+        (returningFromServices &&
+          document.documentElement.hasAttribute("data-services-hero-returning"))
+      )
         return
       played = true
       values.forEach((element, index) => {
-        const { value, decimals } = stats[index]
+        const { value } = stats[index]
         animations.push(
           animate(0, value, {
             duration: 1.4,
             delay: index * 0.12,
             ease: cubicOut,
             onUpdate: (count) => {
-              element.textContent = count.toFixed(decimals)
+              element.textContent = String(Math.round(count))
             },
           }),
         )
       })
       observer.disconnect()
       loaderObserver.disconnect()
-    }
-    const onRevealComplete = () => {
-      revealReady = true
-      play()
+      returnObserver.disconnect()
     }
     const observer = new IntersectionObserver(
       ([entry]) => {
@@ -81,54 +88,59 @@ export function HeroStats() {
       { threshold: 0.4 },
     )
     const loaderObserver = new MutationObserver(play)
+    const returnObserver = new MutationObserver(play)
+    if (returningFromServices)
+      returnObserver.observe(document.documentElement, {
+        attributes: true,
+        attributeFilter: ["data-services-hero-returning"],
+      })
     const loader = container.closest("[inert]")
     if (loader)
       loaderObserver.observe(loader, {
         attributes: true,
         attributeFilter: ["inert"],
       })
-    if (revealPending)
-      window.addEventListener("public-reveal-complete", onRevealComplete, {
-        once: true,
-      })
     observer.observe(container)
     return () => {
       observer.disconnect()
       loaderObserver.disconnect()
-      window.removeEventListener("public-reveal-complete", onRevealComplete)
+      returnObserver.disconnect()
       animations.forEach((animation) => animation.stop())
     }
-  }, [])
+  }, [stats, centered])
 
   return (
     <ul
       ref={statsRef}
-      aria-label="Converyn at a glance"
-      className="relative z-10 col-start-1 grid w-full max-w-[840px] grid-cols-3 overflow-hidden rounded-md border border-[#203f8c]/15 bg-transparent [margin:22px_0_0] p-0 list-none max-[761px]:mt-0"
+      data-projects-hero-stats
+      aria-label="Project showcase at a glance"
+      className={`${centered ? "relative mt-8 w-full max-w-[480px]" : "absolute top-6 right-6 left-6 sm:top-8 sm:right-8 sm:left-8"} z-20 grid grid-cols-3 list-none gap-4 p-0 sm:gap-6`}
     >
-      {stats.map(({ value, label, suffix, decimals }) => (
-        <li
-          key={label}
-          className="flex min-w-0 flex-col items-center justify-center border-r border-[#203f8c]/15 px-4 py-7 text-center last:border-r-0 max-[761px]:px-2 max-[761px]:py-5"
-        >
-          <span
-            aria-hidden="true"
-            className="block text-[clamp(32px,3vw,40px)] leading-none font-medium tracking-[-0.05em] text-[#203f8c] [font-variant-numeric:tabular-nums]"
+      {stats.map(({ value, label }, index) => {
+        const Icon = statIcons[index]
+        return (
+          <li
+            key={label}
+            className="flex min-w-0 flex-col items-center text-center"
           >
-            <span data-stat-value>{(0).toFixed(decimals)}</span>
-            <span className="text-[0.5em] tracking-normal text-[#203f8c]/60">
-              {suffix}
+            <span aria-hidden="true" className="flex items-center gap-2">
+              {Icon && (
+                <Icon size={20} strokeWidth={1.6} className="text-white/75" />
+              )}
+              <span
+                className="text-[clamp(24px,2.5vw,34px)] leading-tight font-semibold tracking-[-0.04em] text-white [font-variant-numeric:tabular-nums]"
+                data-stat-value
+              >
+                {value}
+              </span>
             </span>
-          </span>
-          <span className="sr-only">
-            {value}
-            {suffix === "★" ? " out of 5" : suffix}{" "}
-          </span>
-          <span className="mt-2 block max-w-[190px] text-[10px] leading-[1.4] tracking-[0.08em] text-[#203f8c]/65 uppercase max-[761px]:text-[9px]">
-            {label}
-          </span>
-        </li>
-      ))}
+            <span className="sr-only">{value} </span>
+            <span className="mt-1 block text-xs leading-snug font-medium text-white/85 sm:text-sm">
+              {label}
+            </span>
+          </li>
+        )
+      })}
     </ul>
   )
 }

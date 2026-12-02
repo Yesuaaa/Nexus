@@ -233,13 +233,64 @@ export function changeShowcaseArchive(
   })
 }
 
-export function deleteArchivedShowcase(id: string, input: unknown) {
+export async function deleteArchivedShowcase(id: string, input: unknown) {
   if (!isPlainObject(input)) fail(400, "Invalid project details.")
   const version = integer(input.version, "Version", 0, 2147483646)
-  return entries().delete({
+  const deleted = await entries().delete({
     where: { id, version, archivedAt: { not: null } },
-    select: { id: true },
+    select: { id: true, image: true, additionalImages: true },
   })
+  await removeUnusedShowcaseImages([deleted.image, ...deleted.additionalImages])
+  return { id: deleted.id }
+}
+
+const localShowcaseImage = /^\/api\/service-images\/([a-f0-9-]{36}\.webp)$/
+const remoteShowcaseImage = /\/(project-showcase\/[a-f0-9-]{36}\.webp)$/
+
+/** Storage path of an image this feature uploaded, or null for any other URL. */
+function uploadedShowcaseImagePath(url: string) {
+  const local = localShowcaseImage.exec(url)
+  if (local) return `local-services/${local[1]}`
+  const remote = remoteShowcaseImage.exec(url)
+  if (!remote) return null
+  try {
+    return getServiceImageStorage().publicUrl(remote[1]!) === url
+      ? remote[1]!
+      : null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Best-effort removal of uploaded images that no showcase entry, service, or
+ * profile still uses. Local uploads share one folder with service images.
+ */
+async function removeUnusedShowcaseImages(urls: Iterable<string>) {
+  const prisma = getPrisma()
+  if (!prisma) return
+  for (const url of new Set(urls)) {
+    const path = uploadedShowcaseImagePath(url)
+    if (!path) continue
+    try {
+      const references = await Promise.all([
+        prisma.projectShowcaseEntry.count({
+          where: { OR: [{ image: url }, { additionalImages: { has: url } }] },
+        }),
+        prisma.service.count({ where: { imagePath: path } }),
+        prisma.user.count({ where: { profileImagePath: path } }),
+        prisma.employee.count({
+          where: { OR: [{ profileImageUrl: url }, { profileBannerUrl: url }] },
+        }),
+      ])
+      if (references.some(Boolean)) continue
+      if (path.startsWith("local-services/"))
+        await removeLocalServiceImage(path)
+      else await getServiceImageStorage().remove(path)
+    } catch (error) {
+      console.error(`Failed to remove unused showcase image ${path}`, error)
+    }
+  }
 }
 
 async function saveWithImages(input: unknown, id?: string) {
@@ -266,6 +317,10 @@ async function saveWithImages(input: unknown, id?: string) {
     if (!url) fail(503, "Image storage is unavailable.")
     return url
   }
+  let saved: Prisma.ProjectShowcaseEntryGetPayload<{
+    select: typeof managementSelect
+  }>
+  let replaced: string[]
   try {
     const serviceName = requiredText(input.type, "Service", 100)
     const prisma = getPrisma()
@@ -294,11 +349,16 @@ async function saveWithImages(input: unknown, id?: string) {
     const data = parseEntry({ ...input, image, additionalImages })
     if (!id) return await entries().create({ data, select: managementSelect })
     const version = integer(input.version, "Version", 0, 2147483646)
-    return await entries().update({
+    const previous = await entries().findUnique({
+      where: { id },
+      select: { image: true, additionalImages: true },
+    })
+    saved = await entries().update({
       where: { id, version, archivedAt: null },
       data: { ...data, version: { increment: 1 } },
       select: managementSelect,
     })
+    replaced = previous ? [previous.image, ...previous.additionalImages] : []
   } catch (error) {
     await Promise.allSettled(
       uploaded.map((path) =>
@@ -309,6 +369,10 @@ async function saveWithImages(input: unknown, id?: string) {
     )
     throw error
   }
+  // Outside the try: the saved entry now uses the new uploads, so a cleanup
+  // problem must never roll them back.
+  await removeUnusedShowcaseImages(replaced)
+  return saved
 }
 
 export function createShowcaseEntry(input: unknown) {

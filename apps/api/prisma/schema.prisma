@@ -512,6 +512,7 @@ model Service {
   inquiries ServiceInquiry[]
   id                        String           @id @default(cuid())
   name                      String           @unique
+  slug                      String           @unique @default(dbgenerated())
   description               String
   iconKey                   String           @default("sparkles") @db.VarChar(32)
   imagePath                 String?

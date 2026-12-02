@@ -53,13 +53,22 @@ import {
   listAssignableStaff,
   removeDepartmentMember,
   updateDepartmentMember,
+  updateTeam,
   type DepartmentDetail,
   type DepartmentMember,
   type DepartmentStaffOption,
+  type DepartmentTeam,
 } from "../api/departments-api"
+import {
+  validateMemberPosition,
+  validateTeamDraft,
+  type TeamField,
+} from "../model/department-validation"
 import { roleLabels } from "@/features/auth/model/roles"
 import { errorMessage } from "@/lib/error-message"
 import { useAsyncResource } from "@/lib/use-async-resource"
+
+const fieldErrorClass = "m-0 text-[11px] leading-4 font-normal text-[#bc3649]"
 
 const nameBadge =
   "flex-none rounded bg-[#e8eef8] px-1.5 py-px text-[10px] leading-4 font-semibold text-[#294a9b]"
@@ -115,6 +124,21 @@ export function ManageMembersDrawer({
   const [newTeamDesc, setNewTeamDesc] = useState("")
   const [newTeamMemberIds, setNewTeamMemberIds] = useState<string[]>([])
   const [creatingTeam, setCreatingTeam] = useState(false)
+  const [createTeamTouched, setCreateTeamTouched] = useState<
+    Partial<Record<TeamField, boolean>>
+  >({})
+  const [createTeamSubmitted, setCreateTeamSubmitted] = useState(false)
+
+  // Team editing state
+  const [editingTeam, setEditingTeam] = useState<DepartmentTeam | null>(null)
+  const [editTeamName, setEditTeamName] = useState("")
+  const [editTeamDesc, setEditTeamDesc] = useState("")
+  const [editTeamError, setEditTeamError] = useState("")
+  const [editTeamTouched, setEditTeamTouched] = useState<
+    Partial<Record<TeamField, boolean>>
+  >({})
+  const [editTeamSubmitted, setEditTeamSubmitted] = useState(false)
+
   const [assignMembersOpen, setAssignMembersOpen] = useState(false)
   const [assignTeamId, setAssignTeamId] = useState<string | null>(null)
   const [teamAssignSearch, setTeamAssignSearch] = useState("")
@@ -133,10 +157,12 @@ export function ManageMembersDrawer({
   function closeCreateTeam() {
     if (submitting) return
     setCreatingTeam(false)
+    setCreateTeamTouched({})
+    setCreateTeamSubmitted(false)
     requestAnimationFrame(() => createTeamTriggerRef.current?.focus())
   }
 
-  // Button that opened the per-row screens (assign to team, edit member).
+  // Button that opened the per-row screens (assign to team, edit member, edit team).
   const subviewOpenerRef = useRef<HTMLElement | null>(null)
 
   function restoreSubviewOpenerFocus() {
@@ -155,6 +181,27 @@ export function ManageMembersDrawer({
   function closeEditMember() {
     if (submitting) return
     setEditingMember(null)
+    setMemberPositionTouched(false)
+    setMemberSubmitted(false)
+    restoreSubviewOpenerFocus()
+  }
+
+  function startEditTeam(team: DepartmentTeam) {
+    subviewOpenerRef.current = document.getElementById(`team-manage-${team.id}`)
+    setEditingTeam(team)
+    setEditTeamName(team.name)
+    setEditTeamDesc(team.description ?? "")
+    setEditTeamError("")
+    setEditTeamTouched({})
+    setEditTeamSubmitted(false)
+  }
+
+  function closeEditTeam() {
+    if (submitting) return
+    setEditingTeam(null)
+    setEditTeamError("")
+    setEditTeamTouched({})
+    setEditTeamSubmitted(false)
     restoreSubviewOpenerFocus()
   }
 
@@ -206,6 +253,21 @@ export function ManageMembersDrawer({
   const [memberPosition, setMemberPosition] = useState("")
   const [memberTeamId, setMemberTeamId] = useState("")
   const [editMemberError, setEditMemberError] = useState("")
+  const [memberPositionTouched, setMemberPositionTouched] = useState(false)
+  const [memberSubmitted, setMemberSubmitted] = useState(false)
+
+  const memberPositionError = validateMemberPosition(memberPosition)
+  const visibleMemberPositionError =
+    memberPositionTouched || memberSubmitted ? memberPositionError : undefined
+
+  const createTeamErrors = validateTeamDraft({
+    name: newTeamName,
+    description: newTeamDesc,
+  })
+  const editTeamErrors = validateTeamDraft({
+    name: editTeamName,
+    description: editTeamDesc,
+  })
 
   const candidateRequestKey = `${debouncedAssignSearch}\u0000${candidatePage}\u0000${candidateRetry}\u0000${revision}`
   const candidateResultIsCurrent = candidateResult?.key === candidateRequestKey
@@ -333,6 +395,7 @@ export function ManageMembersDrawer({
   const subviewOpen =
     assignMembersOpen ||
     creatingTeam ||
+    editingTeam !== null ||
     assignTeam !== null ||
     removeTeam !== null ||
     editingMember !== null
@@ -459,7 +522,18 @@ export function ManageMembersDrawer({
 
   async function handleCreateTeam(e: React.FormEvent) {
     e.preventDefault()
-    if (!newTeamName.trim()) return
+    if (submitting) return
+    setCreateTeamSubmitted(true)
+    if (createTeamErrors.name) {
+      setActionError("")
+      document.getElementById("team-name")?.focus()
+      return
+    }
+    if (createTeamErrors.description) {
+      setActionError("")
+      document.getElementById("team-desc")?.focus()
+      return
+    }
     if (newTeamMemberIds.length === 0) {
       setActionError("Select at least one member before creating the team.")
       return
@@ -475,11 +549,47 @@ export function ManageMembersDrawer({
       setNewTeamName("")
       setNewTeamDesc("")
       setNewTeamMemberIds([])
+      setCreateTeamTouched({})
+      setCreateTeamSubmitted(false)
       setCreatingTeam(false)
       setRevision((r) => r + 1)
       onChanged()
     } catch (error: unknown) {
       setActionError(errorMessage(error, "Couldn't create this team."))
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  async function handleSaveTeamDetails(e: React.FormEvent) {
+    e.preventDefault()
+    if (!editingTeam || submitting) return
+    setEditTeamSubmitted(true)
+    if (editTeamErrors.name) {
+      setEditTeamError("")
+      document.getElementById("edit-team-name")?.focus()
+      return
+    }
+    if (editTeamErrors.description) {
+      setEditTeamError("")
+      document.getElementById("edit-team-desc")?.focus()
+      return
+    }
+    try {
+      setEditTeamError("")
+      setSubmitting(true)
+      await updateTeam(departmentId, editingTeam.id, {
+        name: editTeamName.trim(),
+        description: editTeamDesc.trim() || null,
+      })
+      setEditingTeam(null)
+      setEditTeamTouched({})
+      setEditTeamSubmitted(false)
+      restoreSubviewOpenerFocus()
+      setRevision((r) => r + 1)
+      onChanged()
+    } catch (error: unknown) {
+      setEditTeamError(errorMessage(error, "Couldn't update this team."))
     } finally {
       setSubmitting(false)
     }
@@ -510,13 +620,11 @@ export function ManageMembersDrawer({
 
   async function handleSaveMemberDetails(e: React.FormEvent) {
     e.preventDefault()
-    if (!editingMember) return
-
-    const lowerPos = memberPosition.trim().toLowerCase()
-    if (lowerPos === "dept head" || lowerPos === "department head") {
-      setEditMemberError(
-        "Only the assigned Department Head can have the title 'Department Head'. For regular members, please specify their job title (e.g. Specialist, Analyst, Coordinator).",
-      )
+    if (!editingMember || submitting) return
+    setMemberSubmitted(true)
+    if (memberPositionError) {
+      setEditMemberError("")
+      document.getElementById("mem-pos")?.focus()
       return
     }
 
@@ -528,6 +636,9 @@ export function ManageMembersDrawer({
         teamId: memberTeamId || null,
       })
       setEditingMember(null)
+      setMemberPositionTouched(false)
+      setMemberSubmitted(false)
+      restoreSubviewOpenerFocus()
       setRevision((r) => r + 1)
       onChanged()
     } catch (err: unknown) {
@@ -543,6 +654,8 @@ export function ManageMembersDrawer({
       return
     setEditingMember(member)
     setEditMemberError("")
+    setMemberPositionTouched(false)
+    setMemberSubmitted(false)
     setMemberPosition(
       member.position?.toLowerCase() === "dept head" ||
         member.position?.toLowerCase() === "department head"
@@ -565,13 +678,15 @@ export function ManageMembersDrawer({
             ? closeAssignMembers
             : creatingTeam
               ? closeCreateTeam
-              : removeTeamId !== null
-                ? closeRemoveTeamMembers
-                : assignTeamId !== null
-                  ? closeAssignTeam
-                  : editingMember !== null
-                    ? closeEditMember
-                    : null
+              : editingTeam !== null
+                ? closeEditTeam
+                : removeTeamId !== null
+                  ? closeRemoveTeamMembers
+                  : assignTeamId !== null
+                    ? closeAssignTeam
+                    : editingMember !== null
+                      ? closeEditMember
+                      : null
         if (closeInner) {
           event.preventDefault()
           closeInner()
@@ -901,7 +1016,11 @@ export function ManageMembersDrawer({
                         className={panelAssignButton}
                         onClick={() => {
                           setActionError("")
+                          setNewTeamName("")
+                          setNewTeamDesc("")
                           setNewTeamMemberIds([])
+                          setCreateTeamTouched({})
+                          setCreateTeamSubmitted(false)
                           setCreatingTeam(true)
                         }}
                         disabled={submitting}
@@ -987,6 +1106,18 @@ export function ManageMembersDrawer({
                                   }
                                   items={[
                                     {
+                                      action: "edit",
+                                      label: (
+                                        <span className="flex items-center gap-2">
+                                          <Pencil
+                                            size={14}
+                                            aria-hidden="true"
+                                          />
+                                          Edit team
+                                        </span>
+                                      ),
+                                    },
+                                    {
                                       action: "assign",
                                       label: (
                                         <span className="flex items-center gap-2">
@@ -1028,7 +1159,9 @@ export function ManageMembersDrawer({
                                     },
                                   ]}
                                   onAction={(action) => {
-                                    if (action === "assign") {
+                                    if (action === "edit") {
+                                      startEditTeam(team)
+                                    } else if (action === "assign") {
                                       subviewOpenerRef.current =
                                         document.getElementById(
                                           `team-manage-${team.id}`,
@@ -1097,10 +1230,12 @@ export function ManageMembersDrawer({
             member={editingMember}
             teams={detail?.teams || []}
             position={memberPosition}
+            positionError={visibleMemberPositionError}
             teamId={memberTeamId}
             error={editMemberError}
             submitting={submitting}
             onPositionChange={setMemberPosition}
+            onPositionBlur={() => setMemberPositionTouched(true)}
             onTeamChange={setMemberTeamId}
             onCancel={closeEditMember}
             onSubmit={(event) => void handleSaveMemberDetails(event)}
@@ -1459,6 +1594,7 @@ export function ManageMembersDrawer({
         onBack={closeCreateTeam}
       >
         <Form
+          noValidate
           onSubmit={(event) => void handleCreateTeam(event)}
           className="flex min-h-0 flex-1 flex-col"
         >
@@ -1471,9 +1607,32 @@ export function ManageMembersDrawer({
                 placeholder="e.g. Software engineering"
                 value={newTeamName}
                 onChange={(event) => setNewTeamName(event.target.value)}
+                onBlur={() =>
+                  setCreateTeamTouched((prev) => ({ ...prev, name: true }))
+                }
+                aria-invalid={Boolean(
+                  (createTeamTouched.name || createTeamSubmitted) &&
+                  createTeamErrors.name,
+                )}
+                aria-describedby={
+                  (createTeamTouched.name || createTeamSubmitted) &&
+                  createTeamErrors.name
+                    ? "team-name-error"
+                    : undefined
+                }
                 required
                 disabled={submitting}
               />
+              {(createTeamTouched.name || createTeamSubmitted) &&
+                createTeamErrors.name && (
+                  <p
+                    id="team-name-error"
+                    className={fieldErrorClass}
+                    aria-live="polite"
+                  >
+                    {createTeamErrors.name}
+                  </p>
+                )}
             </label>
             <label className={panelField} htmlFor="team-desc">
               Description <span className="sr-only">(optional)</span>
@@ -1482,8 +1641,34 @@ export function ManageMembersDrawer({
                 placeholder="What does this team do? (optional)"
                 value={newTeamDesc}
                 onChange={(event) => setNewTeamDesc(event.target.value)}
+                onBlur={() =>
+                  setCreateTeamTouched((prev) => ({
+                    ...prev,
+                    description: true,
+                  }))
+                }
+                aria-invalid={Boolean(
+                  (createTeamTouched.description || createTeamSubmitted) &&
+                  createTeamErrors.description,
+                )}
+                aria-describedby={
+                  (createTeamTouched.description || createTeamSubmitted) &&
+                  createTeamErrors.description
+                    ? "team-desc-error"
+                    : undefined
+                }
                 disabled={submitting}
               />
+              {(createTeamTouched.description || createTeamSubmitted) &&
+                createTeamErrors.description && (
+                  <p
+                    id="team-desc-error"
+                    className={fieldErrorClass}
+                    aria-live="polite"
+                  >
+                    {createTeamErrors.description}
+                  </p>
+                )}
             </label>
             <EmployeeSelection
               employees={newTeamMemberCandidates}
@@ -1516,6 +1701,112 @@ export function ManageMembersDrawer({
             </SidePanelButton>
           </SidePanelFooter>
         </Form>
+      </PanelSubview>
+      <PanelSubview
+        open={canManage && editingTeam !== null}
+        id="edit-team"
+        title="Edit team"
+        description="Update the team name and description."
+        backLabel="Back to teams"
+        disabled={submitting}
+        initialFocusId="edit-team-name"
+        onBack={closeEditTeam}
+      >
+        {editingTeam && (
+          <Form
+            noValidate
+            onSubmit={(event) => void handleSaveTeamDetails(event)}
+            className="flex min-h-0 flex-1 flex-col"
+          >
+            <div className="grid min-h-0 flex-1 content-start gap-4 overflow-y-auto overscroll-contain px-6 py-5 max-[560px]:px-5">
+              {editTeamError && (
+                <SidePanelAlert>{editTeamError}</SidePanelAlert>
+              )}
+              <label className={panelField} htmlFor="edit-team-name">
+                Team name{" "}
+                <FormInput
+                  id="edit-team-name"
+                  placeholder="e.g. Software engineering"
+                  value={editTeamName}
+                  onChange={(event) => setEditTeamName(event.target.value)}
+                  onBlur={() =>
+                    setEditTeamTouched((prev) => ({ ...prev, name: true }))
+                  }
+                  aria-invalid={Boolean(
+                    (editTeamTouched.name || editTeamSubmitted) &&
+                    editTeamErrors.name,
+                  )}
+                  aria-describedby={
+                    (editTeamTouched.name || editTeamSubmitted) &&
+                    editTeamErrors.name
+                      ? "edit-team-name-error"
+                      : undefined
+                  }
+                  required
+                  disabled={submitting}
+                />
+                {(editTeamTouched.name || editTeamSubmitted) &&
+                  editTeamErrors.name && (
+                    <p
+                      id="edit-team-name-error"
+                      className={fieldErrorClass}
+                      aria-live="polite"
+                    >
+                      {editTeamErrors.name}
+                    </p>
+                  )}
+              </label>
+              <label className={panelField} htmlFor="edit-team-desc">
+                Description <span className="sr-only">(optional)</span>
+                <FormInput
+                  id="edit-team-desc"
+                  placeholder="What does this team do? (optional)"
+                  value={editTeamDesc}
+                  onChange={(event) => setEditTeamDesc(event.target.value)}
+                  onBlur={() =>
+                    setEditTeamTouched((prev) => ({
+                      ...prev,
+                      description: true,
+                    }))
+                  }
+                  aria-invalid={Boolean(
+                    (editTeamTouched.description || editTeamSubmitted) &&
+                    editTeamErrors.description,
+                  )}
+                  aria-describedby={
+                    (editTeamTouched.description || editTeamSubmitted) &&
+                    editTeamErrors.description
+                      ? "edit-team-desc-error"
+                      : undefined
+                  }
+                  disabled={submitting}
+                />
+                {(editTeamTouched.description || editTeamSubmitted) &&
+                  editTeamErrors.description && (
+                    <p
+                      id="edit-team-desc-error"
+                      className={fieldErrorClass}
+                      aria-live="polite"
+                    >
+                      {editTeamErrors.description}
+                    </p>
+                  )}
+              </label>
+            </div>
+            <SidePanelFooter>
+              <SidePanelButton
+                variant="secondary"
+                disabled={submitting}
+                onClick={closeEditTeam}
+              >
+                Cancel
+              </SidePanelButton>
+              <SidePanelButton type="submit" disabled={submitting}>
+                {submitting ? "Saving..." : "Save changes"}
+              </SidePanelButton>
+            </SidePanelFooter>
+          </Form>
+        )}
       </PanelSubview>
     </SidePanel>
   )
