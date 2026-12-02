@@ -419,20 +419,16 @@ test("PG-028-F023-A001-T023 keyboard and rail breakpoint", async ({
             (child) => child.getBoundingClientRect().width > 0,
           ).length,
         }))
-        await test
-          .info()
-          .attach(scope + "-" + width + "-geometry", {
-            body: JSON.stringify(geometry),
-            contentType: "application/json",
-          })
+        await test.info().attach(scope + "-" + width + "-geometry", {
+          body: JSON.stringify(geometry),
+          contentType: "application/json",
+        })
         // The compiled max-[767px] utility uses "not all and (min-width:767px)".
-        expect
-          .soft(geometry)
-          .toEqual({
-            tracks: width < 767 ? 1 : 2,
-            overflow: false,
-            visiblePanes: width < 767 ? 1 : 2,
-          })
+        expect.soft(geometry).toEqual({
+          tracks: width < 767 ? 1 : 2,
+          overflow: false,
+          visiblePanes: width < 767 ? 1 : 2,
+        })
         await tabTo(page, composer)
         const dialogTrigger = page.getByRole("button", {
           name: /^View .*profile/i,

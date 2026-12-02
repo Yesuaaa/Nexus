@@ -306,12 +306,10 @@ test("PG-029-F019-A001-T019 stale result and navigation", async ({ page }) => {
       page.getByRole("heading", { name: project.name, exact: true }),
     ).toBeVisible()
     release()
-    await test
-      .info()
-      .attach("detail settlement", {
-        body: await settled,
-        contentType: "text/plain",
-      })
+    await test.info().attach("detail settlement", {
+      body: await settled,
+      contentType: "text/plain",
+    })
     await expect(
       page.getByRole("heading", { name: project.name, exact: true }),
     ).toBeVisible()
