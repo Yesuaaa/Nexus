@@ -100,7 +100,7 @@ test(
       403,
     )
     assert.equal(
-      (await post(adminHeaders, { ...scheduleInput, requestId: "invalid" }))
+      (await post(adminHeaders, { ...scheduleInput, requestId: "invalid/id" }))
         .status,
       400,
     )
@@ -129,6 +129,22 @@ test(
     assert.equal(draft.total.toFixed(2), "495.00")
     assert.equal(draft.recurringTerms, "Net 15")
     assert.equal(iso(draft.dueDate), "2028-02-15")
+    const issue = await fetch(
+      base + "/billing/invoices/" + draft.id + "/issue",
+      {
+        method: "POST",
+        headers: adminHeaders,
+        body: JSON.stringify({ version: draft.version }),
+      },
+    )
+    assert.equal(issue.status, 200, await issue.clone().text())
+    const issued = await prisma.invoice.findUniqueOrThrow({
+      where: { id: draft.id },
+    })
+    assert.deepEqual(
+      (issued.issuedSnapshot as { paymentTerms: string }).paymentTerms,
+      "Net 15",
+    )
 
     await prisma.serviceRequest.update({
       where: { id: request.id },
