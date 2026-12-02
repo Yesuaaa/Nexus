@@ -4,6 +4,7 @@ import { test } from "node:test"
 import { issueSession } from "../../../src/features/auth/auth.service.js"
 import type { Role } from "../../../src/generated/prisma/client.js"
 import { startPgliteApp } from "../../support/pglite-app.js"
+import { envelopeKeys, history, observe } from "../../support/pg032-logs.js"
 
 type Logs = {
   events: {
@@ -354,5 +355,132 @@ test(
         400,
       )
     assert.deepEqual(await state(), beforeReads)
+
+    const privateActor = await prisma.user.create({
+      data: {
+        role: "STAFF",
+        email: "pg032-private@example.test",
+        fullName: "pg032-private-name@example.test",
+        passwordHash: "synthetic",
+      },
+    })
+    const privateEmployee = await prisma.employee.create({
+      data: {
+        employeeId: "pg032-projection",
+        fullName: "pg032-private-employee@example.test",
+      },
+    })
+    const policyOperation = randomUUID()
+    await prisma.attendanceAudit.create({
+      data: {
+        id: "pg032-private-policy",
+        actionId: "pg032-private-policy-action",
+        entityId: "pg032-policy",
+        entityType: "AttendancePolicy",
+        action: "UPDATE",
+        reason: "pg032-private-policy-reason",
+        actorId: privateActor.id,
+        employeeId: privateEmployee.id,
+        operationId: policyOperation,
+        before: { name: "pg032-private-old-policy" },
+        after: { name: "pg032-private-new-policy" },
+        createdAt: new Date(Date.now() - 60_000),
+      },
+    })
+    const safeBefore = await history(prisma)
+    const projected = await observe(
+      await request(
+        `${endpoint}?source=time-logs&search=Time+Logs`,
+        superadmin,
+      ),
+    )
+    const visible = (projected.body.events as Record<string, unknown>[])[0]
+    assert.equal(projected.status, 200)
+    assert.deepEqual(Object.keys(projected.body).sort(), envelopeKeys)
+    assert.ok(visible)
+    assert.deepEqual(Object.keys(visible).sort(), [
+      "action",
+      "actor",
+      "actorId",
+      "actorRole",
+      "changes",
+      "correlationId",
+      "createdAt",
+      "effects",
+      "endpoint",
+      "event",
+      "failureCode",
+      "failureReason",
+      "id",
+      "message",
+      "operationId",
+      "outcome",
+      "requestId",
+      "source",
+      "status",
+      "subjectId",
+      "summaryDetail",
+      "target",
+    ])
+    assert.deepEqual(Object.keys(visible.actor as object).sort(), [
+      "attribution",
+      "id",
+      "name",
+      "role",
+    ])
+    const effect = (visible.effects as Record<string, unknown>[])[0]
+    assert.deepEqual(Object.keys(effect).sort(), [
+      "action",
+      "changes",
+      "id",
+      "notes",
+      "target",
+    ])
+    assert.deepEqual(Object.keys(effect.target as object).sort(), [
+      "id",
+      "label",
+      "type",
+    ])
+    assert.equal(visible.source, "time-logs")
+    assert.ok(punchIds.includes(String(visible.id)))
+    assert.doesNotMatch(
+      JSON.stringify(projected.body),
+      /writerTransaction|originalSession|requestKey|reviewNote|passwordHash|fullName|"before":\{|"after":\{/,
+    )
+    for (const privateValue of privateFields) {
+      assert.ok(!JSON.stringify(projected.body).includes(privateValue))
+      assert.equal((await read({ search: privateValue })).total, 0)
+    }
+    const policyView = await observe(
+      await request(`${endpoint}?operationId=${policyOperation}`, superadmin),
+    )
+    assert.equal(policyView.status, 200)
+    assert.equal(policyView.body.total, 1)
+    const policyLog = (policyView.body.events as Record<string, unknown>[])[0]
+    assert.equal(policyLog.id, policyOperation)
+    assert.deepEqual(policyLog.actor, {
+      id: privateActor.id,
+      name: privateActor.id,
+      role: null,
+      attribution: "UNAVAILABLE",
+    })
+    assert.deepEqual(policyLog.target, {
+      id: "pg032-policy",
+      type: "Attendance policy",
+      label: null,
+    })
+    const policyEffect = (policyLog.effects as Record<string, unknown>[])[0]
+    assert.deepEqual(policyEffect.changes, [{ field: "Policy name" }])
+    for (const marker of [
+      "pg032-private-name@example.test",
+      "pg032-private-employee@example.test",
+      "pg032-private-old-policy",
+      "pg032-private-new-policy",
+      "pg032-private-policy-reason",
+    ]) {
+      assert.ok(!JSON.stringify(policyView.body).includes(marker))
+      assert.equal((await read({ search: marker })).total, 0)
+    }
+    assert.deepEqual(await history(prisma), safeBefore)
   },
 )
