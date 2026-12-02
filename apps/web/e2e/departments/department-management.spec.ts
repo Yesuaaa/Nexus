@@ -76,7 +76,7 @@ test("PG-021-F001-A007-T001 preset, manual color and pending edit", async ({
   await expect(name).toHaveValue("Executive")
   await expect(code).toHaveValue("EXEC")
   await expect(description).toHaveValue(
-    "Executive leadership & strategic management",
+    "Executive leadership and strategic management",
   )
   await preset.click()
   await page.getByRole("option", { name: "Custom Department Name..." }).click()
@@ -398,7 +398,7 @@ test("PG-021-F001-A002-T001 directory loading, error, empty and retained rows on
   await expect(first).toBeVisible()
   await page.getByRole("button", { name: "Create Department" }).click()
   const dialog = page.getByRole("dialog")
-  await dialog.getByLabel("Department Name").fill("Department 02")
+  await dialog.getByLabel("Department Name").fill("Department Two")
   try {
     await dialog.getByRole("button", { name: "Create Department" }).click()
     await reloadEntered.promise
@@ -687,37 +687,49 @@ test.describe("Department Management page regressions", () => {
     expect(createBodies).toHaveLength(0)
 
     await name.fill("A")
-    const shortNamePost = page.waitForRequest(
-      (request) =>
-        request.method() === "POST" &&
-        new URL(request.url()).pathname === "/api/departments",
-    )
     await submit.click()
-    expect((await shortNamePost).postDataJSON()).toMatchObject({ name: "A" })
     await expect(
       dialog.getByText("Department name must be between 2 and 80 characters", {
         exact: true,
       }),
     ).toBeVisible()
     await expect(name).toHaveValue("A")
+    expect(createBodies).toHaveLength(0)
 
     const longName = "N".repeat(81)
     await name.fill(longName)
-    const longNamePost = page.waitForRequest(
-      (request) =>
-        request.method() === "POST" &&
-        new URL(request.url()).pathname === "/api/departments",
-    )
     await submit.click()
-    expect((await longNamePost).postDataJSON()).toMatchObject({
-      name: longName,
-    })
     await expect(
       dialog.getByText("Department name must be between 2 and 80 characters", {
         exact: true,
       }),
     ).toBeVisible()
     await expect(name).toHaveValue(longName)
+    expect(createBodies).toHaveLength(0)
+
+    await name.fill("Operations 1!")
+    await code.fill("OPS-1")
+    await description.fill("Handles 24/7 ops & triage")
+    await submit.click()
+    await expect(
+      dialog.getByText(
+        "Department name must contain letters and spaces only (no numbers or symbols)",
+        { exact: true },
+      ),
+    ).toBeVisible()
+    await expect(
+      dialog.getByText(
+        "Department code must contain letters only (no numbers or symbols)",
+        { exact: true },
+      ),
+    ).toBeVisible()
+    await expect(
+      dialog.getByText(
+        "Department description cannot contain numbers or symbols",
+        { exact: true },
+      ),
+    ).toBeVisible()
+    expect(createBodies).toHaveLength(0)
 
     await name.fill("  Operations  ")
     await code.fill(" ops ")
@@ -733,7 +745,7 @@ test.describe("Department Management page regressions", () => {
       code: "OPS",
       description: "Coordinates internal teams",
     })
-    await expect(createBodies).toHaveLength(3)
+    await expect(createBodies).toHaveLength(1)
     await expect(
       dialog.getByText("Department name or code already exists", {
         exact: true,
@@ -744,7 +756,7 @@ test.describe("Department Management page regressions", () => {
     // PG-021-F001-A031-T001
     expect(directoryReads).toBe(initialReads)
 
-    await code.fill(" ops2 ")
+    await code.fill(" opsx ")
     const retryPost = page.waitForRequest(
       (request) =>
         request.method() === "POST" &&
@@ -753,14 +765,14 @@ test.describe("Department Management page regressions", () => {
     await submit.click()
     expect((await retryPost).postDataJSON()).toMatchObject({
       name: "Operations",
-      code: "OPS2",
+      code: "OPSX",
       description: "Coordinates internal teams",
     })
     await expect(dialog).toHaveCount(0)
     await expect(
       page.getByRole("button", { name: "Operations", exact: true }),
     ).toBeVisible()
-    expect(createBodies).toHaveLength(4)
+    expect(createBodies).toHaveLength(2)
     expect(directoryReads).toBe(initialReads + 1)
   })
 })
