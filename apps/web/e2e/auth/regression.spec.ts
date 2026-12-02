@@ -394,7 +394,7 @@ test.describe("Authentication and session regression", () => {
     await page.goto("/")
     await expect(page).toHaveURL(/\/$/)
     await expect(
-      page.getByRole("heading", { name: /Creative ideas/i }),
+      page.getByRole("heading", { name: /find your next/i }),
     ).toBeVisible()
 
     for (const path of [
@@ -499,7 +499,7 @@ test.describe("Authentication and session regression", () => {
       const page = await context.newPage()
       await page.goto("/")
       await expect(
-        page.getByRole("heading", { name: /CREATIVE IDEAS/ }),
+        page.getByRole("heading", { name: /find your next/i }),
       ).toBeVisible()
       await page
         .getByRole("link", { name: "Explore Services", exact: true })
@@ -510,7 +510,7 @@ test.describe("Authentication and session regression", () => {
     }
   })
 
-  test("module selection reveals the destination from the clicked point", async ({
+  test("module selection navigates without an expanding reveal", async ({
     page,
   }) => {
     await page.emulateMedia({ reducedMotion: "no-preference" })
@@ -549,62 +549,9 @@ test.describe("Authentication and session regression", () => {
       name: "Open Project Management workspace",
     })
     await expect(card).toBeVisible()
-    const box = await card.boundingBox()
-    expect(box).not.toBeNull()
-    const x = box!.x + 45
-    const y = box!.y + 65
-    await page.mouse.click(x, y)
-    const opening = page.locator('#module-reveal-mask rect[fill="black"]')
-    await expect(opening).toBeAttached()
-    await expect(opening).toHaveCSS(
-      "clip-path",
-      new RegExp(`at ${Math.round(x)}px ${Math.round(y)}px`),
-    )
-    await page.evaluate(() => {
-      const sample = document.createElement("div")
-      sample.id = "reveal-pixel-sample"
-      sample.style.cssText =
-        "position:fixed;inset:0;z-index:99;background:rgb(255,0,255);pointer-events:none"
-      document.body.append(sample)
-    })
-    await expect
-      .poll(async () =>
-        opening.evaluate((element) =>
-          parseFloat(getComputedStyle(element).clipPath.slice(7)),
-        ),
-      )
-      .toBeGreaterThan(30)
-    const screenshot = await page.screenshot()
-    const pixels = await page.evaluate(
-      async ({ image, x, y }) => {
-        const bitmap = new Image()
-        bitmap.src = `data:image/png;base64,${image}`
-        await bitmap.decode()
-        const canvas = document.createElement("canvas")
-        canvas.width = bitmap.width
-        canvas.height = bitmap.height
-        const context = canvas.getContext("2d")!
-        context.drawImage(bitmap, 0, 0)
-        return [
-          [x, y],
-          [2, 2],
-        ].map(([left, top]) =>
-          Array.from(context.getImageData(left, top, 1, 1).data),
-        )
-      },
-      {
-        image: screenshot.toString("base64"),
-        x: Math.round(x),
-        y: Math.round(y),
-      },
-    )
-    expect(pixels[0]).toEqual([255, 0, 255, 255])
-    expect(pixels[1]).not.toEqual([255, 0, 255, 255])
-    await page
-      .locator("#reveal-pixel-sample")
-      .evaluate((element) => element.remove())
+    await card.click()
     await expect(page).toHaveURL(/project-management/)
-    await expect(opening).toHaveCount(0)
+    await expect(page.locator("#module-reveal-mask")).toHaveCount(0)
   })
 
   test("invalid login credentials show toast error and retain entered email", async ({

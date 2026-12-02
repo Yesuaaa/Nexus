@@ -4,7 +4,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import dynamic from "next/dynamic"
 import { PanelLoading } from "@/components/ui/panel-loading"
 import { sileo } from "@/lib/toast"
-import { CheckCircle2, ChevronLeft, ChevronRight } from "lucide-react"
+import { CheckCircle2 } from "lucide-react"
+import { ServicePagination } from "../components/service-pagination"
 import { ConfirmationDialog } from "@/components/ui/confirmation-dialog"
 import { EmptyState } from "@/components/ui/empty-state"
 import { Pill } from "@/components/ui/pill"
@@ -710,68 +711,14 @@ export function ClientServicesPage({
               )}
 
               {!loading && filteredServices.length > 0 && (
-                <footer className="mt-5 flex min-h-[62px] items-center justify-between gap-4 rounded-xl border border-[#dce3ee] px-4 py-2 text-xs text-[#60789e] max-[560px]:flex-col max-[560px]:justify-center">
-                  <span>
-                    Showing {firstVisible}&ndash;{lastVisible} of{" "}
-                    {filteredServices.length} services
-                  </span>
-                  <nav
-                    className="flex items-center gap-1.5"
-                    aria-label="Service pages"
-                  >
-                    <button
-                      type="button"
-                      className={cn(
-                        "grid size-9 cursor-pointer place-items-center rounded-lg border border-[#dce3ee] bg-background text-[#294c96] hover:bg-[#eef3ff] disabled:cursor-not-allowed disabled:opacity-35",
-                        focusRing,
-                      )}
-                      disabled={currentPage === 1}
-                      onClick={() =>
-                        setPage((current) => Math.max(1, current - 1))
-                      }
-                      aria-label="Previous page"
-                    >
-                      <ChevronLeft size={17} aria-hidden="true" />
-                    </button>
-                    {Array.from(
-                      { length: pageCount },
-                      (_, index) => index + 1,
-                    ).map((pageNumber) => (
-                      <button
-                        key={pageNumber}
-                        type="button"
-                        className={cn(
-                          "size-9 cursor-pointer rounded-lg border-0 text-xs font-bold",
-                          pageNumber === currentPage
-                            ? "bg-[#294c96] text-white"
-                            : "bg-transparent text-[#294c96] hover:bg-[#eef3ff]",
-                          focusRing,
-                        )}
-                        onClick={() => setPage(pageNumber)}
-                        aria-label={`Page ${pageNumber}`}
-                        aria-current={
-                          pageNumber === currentPage ? "page" : undefined
-                        }
-                      >
-                        {pageNumber}
-                      </button>
-                    ))}
-                    <button
-                      type="button"
-                      className={cn(
-                        "grid size-9 cursor-pointer place-items-center rounded-lg border border-[#dce3ee] bg-background text-[#294c96] hover:bg-[#eef3ff] disabled:cursor-not-allowed disabled:opacity-35",
-                        focusRing,
-                      )}
-                      disabled={currentPage === pageCount}
-                      onClick={() =>
-                        setPage((current) => Math.min(pageCount, current + 1))
-                      }
-                      aria-label="Next page"
-                    >
-                      <ChevronRight size={17} aria-hidden="true" />
-                    </button>
-                  </nav>
-                </footer>
+                <ServicePagination
+                  from={firstVisible}
+                  to={lastVisible}
+                  total={filteredServices.length}
+                  page={currentPage}
+                  pageCount={pageCount}
+                  onPageChange={setPage}
+                />
               )}
             </>
           )}

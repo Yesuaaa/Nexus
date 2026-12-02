@@ -1,48 +1,47 @@
 "use client"
 
 import Link from "next/link"
-import { ArrowUpRight, ChevronDown, Menu, X } from "lucide-react"
+import { usePathname } from "next/navigation"
+import { ArrowUpRight, Menu, X } from "lucide-react"
 import { useEffect, useRef, useState, type ReactNode } from "react"
 import { animate, useInView, useReducedMotion } from "motion/react"
 import type { AnimationPlaybackControls } from "motion/react"
+import { publicHorizontalPadding } from "./landing-layout"
+import { publicPrimaryHoverClass } from "./public-button-styles"
 
 const headerClass =
-  "sticky top-0 z-40 bg-(--landing-paper)/45 backdrop-blur-[1.5px] [border-bottom:1px_solid_var(--landing-line)]"
+  "sticky top-0 z-[60] border-b transition-[box-shadow,border-color] duration-300 motion-reduce:transition-none"
 
 const navbarClass = [
-  "max-w-[1360px] h-(--landing-header-height) mx-auto px-12 flex items-center justify-between gap-7",
-  "max-[1101px]:px-8",
+  "h-(--landing-header-height) flex items-center justify-between gap-7",
+  publicHorizontalPadding,
   "max-[851px]:gap-5",
-  "max-[761px]:px-6",
 ].join(" ")
 
 const desktopNavClass = [
   "flex items-center gap-2",
-  "[&_a]:rounded-lg [&_a]:px-3.5 [&_a]:py-2.5 [&_a]:text-[13px] [&_a]:leading-[1.5] [&_a]:text-(color:--landing-muted) [&_a]:transition-colors [&_a]:duration-200",
-  "[&_button]:rounded-lg [&_button]:px-3.5 [&_button]:py-2.5 [&_button]:text-[13px] [&_button]:leading-[1.5] [&_button]:text-(color:--landing-muted) [&_button]:transition-colors [&_button]:duration-200 [&_button]:[border:0] [&_button]:bg-transparent",
+  "[&_a]:rounded-full [&_button]:rounded-full",
+  "[&_a]:px-3.5 [&_a]:py-2.5 [&_a]:text-[14px] [&_a]:leading-[1.5] [&_a]:text-(color:--landing-muted) [&_a]:transition-colors [&_a]:duration-200",
+  "[&_button]:px-3.5 [&_button]:py-2.5 [&_button]:text-[14px] [&_button]:leading-[1.5] [&_button]:text-(color:--landing-muted) [&_button]:transition-colors [&_button]:duration-200 [&_button]:[border:0] [&_button]:bg-transparent",
   "[&_a:hover]:bg-black/8 [&_a:hover]:text-(color:--landing-ink)",
   "[&_button:hover:not(:disabled)]:bg-black/8 [&_button:hover:not(:disabled)]:text-(color:--landing-ink)",
   "max-[851px]:gap-1",
-  "max-[851px]:[&_a]:text-[12px]",
-  "max-[851px]:[&_button]:text-[12px]",
+  "max-[851px]:[&_a]:text-[13px]",
+  "max-[851px]:[&_button]:text-[13px]",
   "max-[761px]:hidden",
 ].join(" ")
 
 const portalLinkClass = [
-  "text-[13px] leading-[1.5] text-(color:--landing-muted) [transition:color_250ms]",
+  "text-[14px] leading-[1.5] text-(color:--landing-muted) [transition:color_250ms]",
   "hover:text-(color:--landing-blue)",
-  "max-[851px]:text-[12px]",
+  "max-[851px]:text-[13px]",
   "max-[761px]:hidden",
 ].join(" ")
 
 const navCtaClass = [
-  "inline-flex items-center justify-center gap-5 [padding:13px_20px] [border:1px_solid_var(--landing-ink)] rounded-[4px] bg-(--landing-ink) text-(color:--landing-paper) text-[13px] [transition:background_500ms_ease-in-out,color_500ms_ease-in-out]",
-  "hover:bg-transparent hover:text-(color:--landing-ink)",
-  "focus-visible:bg-transparent focus-visible:text-(color:--landing-ink)",
-  "[&_svg]:[transition:transform_500ms_ease-in-out]",
-  "[&:hover_svg]:[transform:translateX(5px)]",
-  "[&:focus-visible_svg]:[transform:translateX(5px)]",
-  "max-[851px]:text-[12px] max-[851px]:px-3.75 max-[851px]:gap-3.5",
+  "inline-flex items-center justify-center gap-5 [padding:13px_20px] border rounded-[4px] text-[14px]",
+  publicPrimaryHoverClass,
+  "max-[851px]:text-[13px] max-[851px]:px-3.75 max-[851px]:gap-3.5",
 ].join(" ")
 
 const menuToggleClass = [
@@ -52,7 +51,7 @@ const menuToggleClass = [
 
 const mobileNavClass = [
   "grid [padding:6px_24px_20px] bg-(--landing-paper) [border-top:1px_solid_var(--landing-line)]",
-  "[&_:is(a,button)]:flex [&_:is(a,button)]:items-center [&_:is(a,button)]:justify-between [&_:is(a,button)]:w-full [&_:is(a,button)]:[padding:16px_0] [&_:is(a,button)]:text-(color:--landing-ink) [&_:is(a,button)]:text-[14px] [&_:is(a,button)]:text-left [&_:is(a,button)]:[border:0] [&_:is(a,button)]:[border-bottom:1px_solid_var(--landing-line)] [&_:is(a,button)]:bg-transparent",
+  "[&_:is(a,button)]:flex [&_:is(a,button)]:items-center [&_:is(a,button)]:justify-between [&_:is(a,button)]:w-full [&_:is(a,button)]:[padding:16px_0] [&_:is(a,button)]:text-(color:--landing-ink) [&_:is(a,button)]:text-[15px] [&_:is(a,button)]:text-left [&_:is(a,button)]:[border:0] [&_:is(a,button)]:[border-bottom:1px_solid_var(--landing-line)] [&_:is(a,button)]:bg-transparent",
 ].join(" ")
 
 const pageClass = [
@@ -105,27 +104,6 @@ const marqueeItemClass = [
   "inline-flex shrink-0 items-center justify-between gap-12.5 min-h-17.5 px-6.5 text-(color:--landing-ink) text-[24px] font-medium tracking-[-0.7px] [transition:color_300ms]",
   "hover:text-(color:--landing-blue)",
   "max-[761px]:min-h-14.5 max-[761px]:gap-8 max-[761px]:px-5 max-[761px]:text-[20px]",
-].join(" ")
-
-const faqTriggerClass = [
-  "flex items-center justify-between gap-5 w-full min-h-14 py-4 [border:0] bg-transparent text-(color:--landing-ink) [font-family:inherit] text-[15px] font-semibold leading-[1.4] text-left cursor-pointer",
-  "focus-visible:[outline:2px_solid_var(--landing-blue)] focus-visible:outline-offset-[3px]",
-  "[&_svg]:shrink-0 [&_svg]:text-(color:--landing-muted) [&_svg]:[transition:transform_200ms_ease-out,color_200ms_ease-out]",
-  '[&[aria-expanded="true"]_svg]:[transform:rotate(180deg)] [&[aria-expanded="true"]_svg]:text-(color:--landing-blue)',
-  "max-[851px]:text-[14px]",
-  "max-[761px]:min-h-14 max-[761px]:text-[15px]",
-  "motion-reduce:[&_svg]:transition-none!",
-].join(" ")
-
-const faqAnswerClass = [
-  "grid grid-rows-[0fr] [transition:grid-template-rows_200ms_ease-out]",
-  "motion-reduce:transition-none!",
-  "data-[open=true]:grid-rows-[1fr] data-[open=true]:[&_p]:opacity-100 data-[open=true]:[&_p]:[transform:translateY(0)]",
-].join(" ")
-
-const faqAnswerTextClass = [
-  "[padding:0_38px_18px_0] text-[15px] leading-[1.5] text-(color:--landing-muted) opacity-0 [transform:translateY(-5px)] [transition:opacity_200ms_ease-out,transform_200ms_ease-out]",
-  "motion-reduce:transition-none!",
 ].join(" ")
 
 const navigation = [
@@ -202,14 +180,19 @@ export function ContactHeading() {
 }
 
 export function LandingHeader() {
+  const pathname = usePathname()
+  const isServicesCatalog = pathname === "/explore/services"
+  const isServiceDetail = pathname.startsWith("/explore/services/")
   const [menuOpen, setMenuOpen] = useState(false)
   const [overApproach, setOverApproach] = useState(false)
+  const [scrolled, setScrolled] = useState(false)
   const headerRef = useRef<HTMLElement>(null)
 
   useEffect(() => {
     let frame = 0
     const update = () => {
       frame = 0
+      setScrolled(window.scrollY > 0)
       const approach = document.getElementById("approach")
       const header = headerRef.current
       if (!approach || !header) {
@@ -250,7 +233,8 @@ export function LandingHeader() {
   return (
     <header
       ref={headerRef}
-      className={`${headerClass} ${overApproach ? 'z-[60] border-white/15! bg-[#121214]/85! text-white backdrop-blur-md before:pointer-events-none before:absolute before:z-10 before:[inset:0_var(--landing-frame-inset)] before:border-x before:border-white/15 before:content-[""] [&_nav[aria-label="Main_navigation"]_a]:text-white/85 [&_nav[aria-label="Main_navigation"]_a:hover]:bg-white/10 [&_nav[aria-label="Main_navigation"]_a:hover]:text-white' : ""}`}
+      data-services-hero-navbar
+      className={`${headerClass} ${isServiceDetail ? "transition-none!" : ""} ${isServicesCatalog ? "bg-white" : "bg-(--landing-paper)"} ${scrolled || isServicesCatalog || isServiceDetail ? "border-(--landing-line) shadow-[0_4px_16px_rgb(7_15_31_/_6%)]" : "border-transparent"} ${overApproach ? 'border-white/15! bg-[#121214]! text-white [&_nav[aria-label="Main_navigation"]_a]:text-white/85 [&_nav[aria-label="Main_navigation"]_a:hover]:bg-white/10 [&_nav[aria-label="Main_navigation"]_a:hover]:text-white' : ""}`}
     >
       <div className={navbarClass}>
         <Link
@@ -265,12 +249,15 @@ export function LandingHeader() {
                 : "/auth/converyn-logo-w-text.svg"
             }
             alt=""
-            width={134}
-            height={67}
-            className="block h-[67px] w-[134px] object-contain"
+            width={148}
+            height={74}
+            className="block h-[74px] w-[148px] object-contain"
           />
         </Link>
-        <nav className={desktopNavClass} aria-label="Main navigation">
+        <nav
+          className={`${desktopNavClass} ${isServicesCatalog ? "h-[49px] rounded-full bg-(--landing-paper) px-2 py-1" : ""}`}
+          aria-label="Main navigation"
+        >
           {navigation.map((item) =>
             item.href ? (
               <Link key={item.label} href={item.href}>
@@ -290,10 +277,7 @@ export function LandingHeader() {
           >
             Log in
           </Link>
-          <Link
-            href="/register"
-            className={`${navCtaClass} ${overApproach ? "border-white! bg-white! text-[#121214]! hover:bg-transparent! hover:text-white! focus-visible:bg-transparent! focus-visible:text-white!" : ""}`}
-          >
+          <Link href="/register" className={navCtaClass}>
             Sign up <ArrowUpRight size={16} aria-hidden="true" />
           </Link>
           <button
@@ -545,51 +529,5 @@ export function ServiceMarquee({
         </div>
       </div>
     </section>
-  )
-}
-
-type LandingFaqItem = {
-  question: string
-  answer: string
-}
-
-export function LandingFaq({ items }: { items: readonly LandingFaqItem[] }) {
-  const [openQuestion, setOpenQuestion] = useState<string | null>(null)
-
-  return (
-    <div data-reveal>
-      {items.map((item, index) => {
-        const open = openQuestion === item.question
-        const answerId = `landing-faq-answer-${index + 1}`
-
-        return (
-          <div
-            className="[border-bottom:1px_solid_var(--landing-line)]"
-            key={item.question}
-          >
-            <button
-              type="button"
-              className={faqTriggerClass}
-              aria-expanded={open}
-              aria-controls={answerId}
-              onClick={() => setOpenQuestion(open ? null : item.question)}
-            >
-              <span>{item.question}</span>
-              <ChevronDown size={20} aria-hidden="true" />
-            </button>
-            <div
-              id={answerId}
-              className={faqAnswerClass}
-              data-open={open}
-              aria-hidden={!open}
-            >
-              <div className="min-h-0 overflow-hidden">
-                <p className={faqAnswerTextClass}>{item.answer}</p>
-              </div>
-            </div>
-          </div>
-        )
-      })}
-    </div>
   )
 }

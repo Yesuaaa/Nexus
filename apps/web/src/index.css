@@ -7,7 +7,11 @@
 @source "./components/ui";
 @source "./features/auth";
 @source "./features/landing";
+@source "./features/projects/components/project-showcase-card.tsx";
+@source "./features/projects/components/project-scroll-image.tsx";
 @source "./features/public-services";
+@source "./features/services/components/service-card.tsx";
+@source "./features/services/components/service-pagination.tsx";
 @source "./features/not-found";
 @source "./lib";
 
@@ -296,6 +300,41 @@ body {
  */
 ::view-transition {
   pointer-events: none;
+}
+
+[data-services-hero-animating] [data-services-hero-copy],
+[data-services-hero-animating] [data-services-hero-surface],
+[data-services-hero-animating] [data-services-hero-card],
+[data-services-hero-animating] [data-services-hero-destination] a {
+  opacity: 0;
+}
+[data-services-hero-animating] [data-services-hero-navbar] {
+  background-color: var(--services-hero-navbar-color) !important;
+  border-bottom-color: var(--landing-line) !important;
+  box-shadow: 0 4px 16px rgb(7 15 31 / 6%) !important;
+  transition: none !important;
+}
+[data-services-hero-returning] [data-services-hero-return-reveal] {
+  opacity: 0;
+}
+[data-services-hero-returning] [data-projects-hero-return-copy],
+[data-services-hero-returning] [data-projects-hero-stats] {
+  opacity: 0;
+}
+
+[data-projects-hero-animating] [data-projects-hero-destination] {
+  opacity: var(--projects-hero-destination-opacity, 0);
+}
+[data-projects-hero-returning] [data-projects-hero-origin] {
+  opacity: 0;
+}
+[data-projects-hero-returning]
+  [data-services-hero-origin]
+  [data-projects-reveal],
+[data-projects-hero-returning]
+  [data-services-hero-origin]
+  > [data-services-hero-return-reveal] {
+  opacity: 0;
 }
 
 ::view-transition-old(.nav-forward) {

@@ -1,6 +1,7 @@
 import { headers } from "next/headers"
-import { notFound } from "next/navigation"
+import { notFound, redirect } from "next/navigation"
 import { readPublicService } from "@/features/public-services/api/public-service-detail.server"
+import { publicServicePath } from "@/features/public-services/model/public-service-link"
 import { parseInquiryService } from "@/features/public-services/model/service-inquiry-link"
 import { PublicServiceDetails } from "@/features/public-services/pages/public-services-page"
 
@@ -16,6 +17,8 @@ export default async function Page({
     (await headers()).get("x-forwarded-for"),
   )
   if (result.status === "missing") notFound()
+  if (result.status === "available" && id !== result.service.slug)
+    redirect(publicServicePath(result.service))
   return (
     <PublicServiceDetails
       service={result.status === "available" ? result.service : null}

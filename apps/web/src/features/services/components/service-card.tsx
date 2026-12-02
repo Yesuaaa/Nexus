@@ -1,6 +1,8 @@
 "use client"
 
 import Image from "next/image"
+import Link from "next/link"
+import { useState } from "react"
 import { useCardImageReveal } from "@/components/ui/use-card-image-reveal"
 import { Plus } from "lucide-react"
 import { focusRing } from "@/components/layout/styles"
@@ -10,25 +12,28 @@ import { cn } from "@/lib/utils"
 import type { Service } from "../api/services-api"
 import { ServiceIcon } from "./service-icon"
 
-export function ServiceCard({
-  service,
-  onSelect,
-}: {
-  service: Service
-  onSelect: (service: Service) => void
-}) {
+type CardService = { name: string; iconKey: string; imageUrl: string | null }
+
+type ServiceCardProps =
+  | { service: Service; onSelect: (service: Service) => void; href?: never }
+  | { service: CardService; href: string; onSelect?: never }
+
+export function ServiceCard(props: ServiceCardProps) {
+  const { service } = props
+  const [imageFailed, setImageFailed] = useState(false)
+  const hasImage = Boolean(service.imageUrl && !imageFailed)
   const {
     cardRef,
     fillRef,
     contentRef,
     showFill: showRadialFill,
     hideFill: hideRadialFill,
-  } = useRadialHoverFill<HTMLButtonElement>()
+  } = useRadialHoverFill<HTMLSpanElement>()
   const {
     labelRef: nameRef,
     show: showServiceName,
     restore: restoreServiceName,
-  } = useHoverLabel(service.name)
+  } = useHoverLabel(service.name, "CONtinue...")
 
   const {
     revealRef: imageRevealRef,
@@ -37,33 +42,20 @@ export function ServiceCard({
   } = useCardImageReveal(cardRef, 1.03)
 
   function showFill(clientX?: number, clientY?: number) {
-    if (service.imageUrl) showReveal(clientX, clientY)
+    if (hasImage) showReveal(clientX, clientY)
     else showRadialFill(clientX, clientY)
     showServiceName()
   }
 
   function hideFill() {
-    if (service.imageUrl) hideReveal()
+    if (hasImage) hideReveal()
     else hideRadialFill()
     restoreServiceName()
   }
 
-  return (
-    <button
-      ref={cardRef}
-      type="button"
-      className={cn(
-        "group relative aspect-square w-full cursor-pointer overflow-hidden rounded-2xl border-0 bg-[#294c96] p-0 text-left text-white shadow-[0_8px_24px_rgb(26_58_128_/_10%)] transition-shadow duration-300 hover:shadow-[0_14px_34px_rgb(26_58_128_/_22%)] motion-reduce:transition-none",
-        focusRing,
-      )}
-      onClick={() => onSelect(service)}
-      onMouseEnter={(event) => showFill(event.clientX, event.clientY)}
-      onMouseLeave={hideFill}
-      onFocus={() => showFill()}
-      onBlur={hideFill}
-      aria-label={`Explore ${service.name}`}
-    >
-      {service.imageUrl ? (
+  const content = (
+    <span ref={cardRef} className="absolute inset-0 block">
+      {hasImage && service.imageUrl ? (
         <span
           ref={imageRevealRef}
           className="pointer-events-none absolute inset-0 origin-center [clip-path:circle(0px_at_50%_50%)]"
@@ -75,6 +67,8 @@ export function ServiceCard({
             fill
             sizes="(max-width: 560px) 100vw, (max-width: 1080px) 50vw, 25vw"
             className="object-cover"
+            unoptimized={Boolean(props.href)}
+            onError={() => setImageFailed(true)}
           />
           <span className="absolute inset-0 bg-[rgb(12_31_76_/_45%)]" />
         </span>
@@ -117,6 +111,42 @@ export function ServiceCard({
           </span>
         </span>
       </span>
+    </span>
+  )
+  const className = cn(
+    "group relative aspect-square w-full cursor-pointer overflow-hidden rounded-2xl border-0 bg-[#294c96] p-0 text-left text-white shadow-[0_8px_24px_rgb(26_58_128_/_10%)] transition-shadow duration-300 hover:shadow-[0_14px_34px_rgb(26_58_128_/_22%)] motion-reduce:transition-none",
+    focusRing,
+  )
+  const interaction = {
+    onMouseEnter: (event: React.MouseEvent<HTMLElement>) =>
+      showFill(event.clientX, event.clientY),
+    onMouseLeave: hideFill,
+    onFocus: () => showFill(),
+    onBlur: hideFill,
+  }
+
+  if (props.onSelect === undefined) {
+    return (
+      <Link
+        href={props.href}
+        aria-label={`View details for ${service.name}`}
+        className={cn(className, "block")}
+        {...interaction}
+      >
+        {content}
+      </Link>
+    )
+  }
+  const { onSelect, service: selectedService } = props
+  return (
+    <button
+      type="button"
+      aria-label={`Explore ${service.name}`}
+      className={className}
+      onClick={() => onSelect(selectedService)}
+      {...interaction}
+    >
+      {content}
     </button>
   )
 }
