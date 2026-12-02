@@ -23,6 +23,7 @@ import {
 import { assertDepartmentHeadTitle } from "./leadership.policy.js"
 import {
   validateDepartmentCreateInput,
+  validateDepartmentMemberUpdateInput,
   validateDepartmentUpdateInput,
   validateMemberAssignmentInput,
 } from "./departments.schema.js"
@@ -406,21 +407,14 @@ export const departmentsService = {
   async updateMember(
     departmentId: string,
     memberId: string,
-    body: { position?: unknown; teamId?: unknown },
+    body: unknown,
     operation: ManagementOperation,
   ) {
-    const position =
-      body.position !== undefined
-        ? typeof body.position === "string" && body.position.trim()
-          ? body.position.trim()
-          : null
-        : undefined
-    const teamId =
-      body.teamId !== undefined
-        ? typeof body.teamId === "string" && body.teamId.trim()
-          ? body.teamId.trim()
-          : null
-        : undefined
+    const parsed = validateDepartmentMemberUpdateInput(body)
+    if (!parsed.value) {
+      throw new DepartmentError(400, parsed.error)
+    }
+    const { position, teamId } = parsed.value
 
     const prisma = getPrisma()!
     const employee = await prisma.employee.findFirst({
