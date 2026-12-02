@@ -17,8 +17,6 @@ import { lockRows } from "../../shared/db/locks.js"
 const archivedStatuses = ["CLOSED", "CANCELLED", "CONCLUDED"] as const
 const MESSAGE_RETENTION_MS = 30 * 24 * 60 * 60 * 1000
 
-export type ConversationView = "active" | "archived"
-
 function participantScope(
   userId: string,
 ): Prisma.RequestConversationWhereInput {
@@ -32,16 +30,17 @@ function participantScope(
   }
 }
 
-function lifecycleScope(): Prisma.RequestConversationWhereInput {
-  return {}
-}
-
-function visibleScope(
-  userId: string,
-  view?: ConversationView,
-): Prisma.RequestConversationWhereInput {
+function visibleScope(userId: string): Prisma.RequestConversationWhereInput {
   return {
-    AND: [participantScope(userId), ...(view ? [lifecycleScope()] : [])],
+    AND: [
+      participantScope(userId),
+      {
+        OR: [
+          { deletions: { none: { userId } } },
+          { bookings: { some: { status: { notIn: [...archivedStatuses] } } } },
+        ],
+      },
+    ],
   }
 }
 
@@ -151,10 +150,13 @@ async function resolveConversation(
   db: ConversationDb,
   userId: string,
   id: string,
+  { includeDeleted = false } = {},
 ) {
   const conversation = await db.requestConversation.findFirst({
     where: {
-      ...visibleScope(userId),
+      ...(includeDeleted
+        ? { AND: [participantScope(userId)] }
+        : visibleScope(userId)),
       OR: [{ id }, { bookings: { some: { id } } }],
     },
     select: {
@@ -197,7 +199,7 @@ async function unreadCount(
 
 async function totalActiveUnread(userId: string) {
   const rows = await getPrisma()!.requestConversation.findMany({
-    where: { ...visibleScope(userId, "active") },
+    where: { ...visibleScope(userId) },
     select: {
       id: true,
       clientId: true,
@@ -217,13 +219,9 @@ async function totalActiveUnread(userId: string) {
   return counts.reduce((total, count) => total + count, 0)
 }
 
-export async function listConversations(
-  userId: string,
-  before?: string,
-  view: ConversationView = "active",
-) {
+export async function listConversations(userId: string, before?: string) {
   const db = getPrisma()!
-  const scope = visibleScope(userId, view)
+  const scope = visibleScope(userId)
   const boundary = before
     ? await db.requestConversation.findFirst({
         where: { ...scope, id: before },
@@ -727,7 +725,9 @@ export async function updateConversationMeeting(
 
 export async function deleteArchivedConversation(userId: string, id: string) {
   return getPrisma()!.$transaction(async (tx) => {
-    const conversation = await resolveConversation(tx, userId, id)
+    const conversation = await resolveConversation(tx, userId, id, {
+      includeDeleted: true,
+    })
     await lockRows(tx, "RequestConversation", conversation.id)
     if (!isArchived(conversation.bookings))
       throw new ServiceRequestsError(

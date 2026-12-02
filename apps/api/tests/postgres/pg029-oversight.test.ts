@@ -9,7 +9,7 @@ import { oversightGet, seedOversight } from "../support/pg029-fixture.js"
 
 test(
   "PG-029-F022-A001-T022 linked rows and count share a PostgreSQL read snapshot",
-  { timeout: 120_000 },
+  { timeout: 120_000, skip: !process.env.PG029_POSTGRES_URL },
   async (t) => {
     const target = process.env.PG029_POSTGRES_URL
     assert.ok(

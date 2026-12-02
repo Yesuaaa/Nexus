@@ -2,6 +2,8 @@ packages:
   - apps/*
 
 overrides:
+  # Keep transitive consumers on a release patched for GHSA-ghv9-86vm-4v8m.
+  "cross-spawn@>=7.0.0 <7.1.0": "7.1.0"
   # Remove when Prisma configuration uses a patched Effect release.
   "@prisma/config>effect": "3.22.1"
   # Keep glob consumers on a release that fixes GHSA-g3hv-75wg-m249.
