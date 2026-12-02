@@ -26,14 +26,33 @@ test(
   async (t) => {
     const password = process.env.PAYROLL_POSTGRES_TEST_PASSWORD
     assert.match(password ?? "", /^[a-f\d]{32}$/)
+    const port = process.env.PG033_NATIVE_OWNED === "1" ? 55433 : 5432
     assert.equal(
-      process.env.DATABASE_URL,
-      `postgresql://payroll_91b:${password}@127.0.0.1:5432/nexus_payroll_91b?sslmode=disable`,
+      process.env.DATABASE_URL ===
+        `postgresql://payroll_91b:${password}@127.0.0.1:${port}/nexus_payroll_91b?sslmode=disable`,
+      true,
+      "Expected the owned native loopback datasource",
     )
-    assert.equal(process.env.DIRECT_URL, undefined)
+    if (process.env.PG033_NATIVE_OWNED === "1") {
+      assert.equal(
+        process.env.DIRECT_URL === process.env.DATABASE_URL,
+        true,
+        "PG-033 requires the same scoped native target for both datasource variables",
+      )
+    } else {
+      assert.equal(process.env.DIRECT_URL, undefined)
+    }
     assert.equal(process.env.DATABASE_POOL_MAX, "4")
     const prisma = getPrisma()!
     t.after(disconnectPrisma)
+    const expectedAddress =
+      process.env.PG033_NATIVE_OWNED === "1"
+        ? process.env.PG033_NATIVE_SERVER_ADDRESS
+        : "127.0.0.1"
+    assert.match(
+      expectedAddress ?? "",
+      /^(127\.0\.0\.1|172\.(1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3}|10\.\d{1,3}\.\d{1,3}\.\d{1,3})$/,
+    )
     const [identity] = await prisma.$queryRaw<
       { database: string; role: string; address: string }[]
     >`SELECT current_database() AS database, current_user AS role, host(inet_server_addr()) AS address`
@@ -42,7 +61,7 @@ test(
       {
         database: "nexus_payroll_91b",
         role: "payroll_91b",
-        address: "127.0.0.1",
+        address: expectedAddress,
       },
     )
     assert.equal(await prisma.payrollConfiguration.count(), 0)
@@ -896,6 +915,64 @@ test(
             "Snapshot migration preserved existing approved financial records",
           )
         }
+        // PG-033-F008-A001-T022: retain all approved snapshot guards and check the event independently.
+        const approvalEvent = before.approvalEvents.find(
+          ({ action }) => action === "PAYROLL_APPROVED",
+        )
+        assert.ok(approvalEvent)
+        const eventWriter = new pg.Client({
+          connectionString: process.env.DATABASE_URL,
+          connectionTimeoutMillis: 3_000,
+          statement_timeout: 5_000,
+        })
+        const siblingRows = await prisma.payrollRun.findMany({
+          where: { id: { not: run.id } },
+          orderBy: { id: "asc" },
+        })
+        try {
+          await eventWriter.connect()
+          const { rows } = await eventWriter.query<{
+            db: string
+            role: string
+          }>("SELECT current_database() AS db, current_user AS role")
+          assert.deepEqual(rows[0], {
+            db: "nexus_payroll_91b",
+            role: "payroll_91b",
+          })
+          for (const sql of [
+            'UPDATE "PayrollApprovalEvent" SET "actorName" = $2 WHERE id = $1',
+            'DELETE FROM "PayrollApprovalEvent" WHERE id = $1',
+          ]) {
+            await eventWriter.query("BEGIN")
+            try {
+              await assert.rejects(
+                eventWriter.query(
+                  sql,
+                  sql.startsWith("UPDATE")
+                    ? [approvalEvent.id, "Synthetic attempted edit"]
+                    : [approvalEvent.id],
+                ),
+                /Payroll approval history is append-only/,
+              )
+            } finally {
+              await eventWriter.query("ROLLBACK")
+            }
+          }
+        } finally {
+          await eventWriter.end()
+        }
+        assert.deepEqual(await readSnapshot(), before)
+        assert.deepEqual(
+          await prisma.payrollRun.findMany({
+            where: { id: { not: run.id } },
+            orderBy: { id: "asc" },
+          }),
+          siblingRows,
+        )
+        snapshotTest.diagnostic(
+          "PG-033 retained approval event rejected independent UPDATE and DELETE",
+        )
+
         const guards = await prisma.$queryRaw<
           { table_name: string; operations: string[] }[]
         >`
