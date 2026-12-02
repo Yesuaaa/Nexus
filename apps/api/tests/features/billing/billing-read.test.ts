@@ -111,6 +111,10 @@ test(
         { headers: { Authorization: `Bearer ${token}` } },
       )
       assert.equal(report.status, expected, `report ${role}`)
+      const csv = await fetch(`${base}/billing/reports/revenue/export`, {
+        headers: { Authorization: `Bearer ${token}` },
+      })
+      assert.equal(csv.status, expected, `export ${role}`)
       if (expected === 200)
         assert.deepEqual(await response.json(), {
           rows: [],
@@ -779,6 +783,7 @@ test(
       assert.equal(response.status, 200)
       return response.json() as Promise<{
         metrics: { label: string; value: string }[]
+        total: number
         rows: { cells: string[] }[]
         chart: { first: string; second: string }[]
         breakdown: { label: string; value: string }[]
@@ -802,6 +807,72 @@ test(
     assert.equal(expense.metrics[0].value, "10.00")
     assert.deepEqual(expense.breakdown, [{ label: "Software", value: "10.00" }])
     assert.equal(expense.rows.length, 1)
+    const filteredRevenue = await dashboard(
+      "revenue",
+      "clientId=" + client.id + "&status=PARTIALLY_PAID",
+    )
+    assert.equal(filteredRevenue.total, 1)
+    assert.equal(
+      (await dashboard("revenue", "status=PAID")).metrics[0].value,
+      "100.00",
+    )
+    const commencement = await dashboard(
+      "collections",
+      "source=Commencement&allocation=Unallocated",
+    )
+    assert.equal(commencement.total, 1)
+    assert.equal(commencement.rows[0].cells[4], "5.00")
+    assert.equal((await dashboard("receivables", "status=OVERDUE")).total, 0)
+    assert.equal(
+      (await dashboard("expense-summary", "projectId=missing")).total,
+      0,
+    )
+    await prisma.expense.createMany({
+      data: Array.from({ length: 12 }, (_, index) => ({
+        description: index === 0 ? "=SUM(1,2)" : "Export row " + index,
+        category: "Export",
+        amount: "1.00",
+        expenseDate: new Date("2026-11-10"),
+        createdById: admin.id,
+      })),
+    })
+    const first = await dashboard("expense-summary", "category=Export")
+    const second = await dashboard("expense-summary", "category=Export&page=2")
+    assert.equal(first.total, 12)
+    assert.equal(first.rows.length, 10)
+    assert.equal(second.rows.length, 2)
+    assert.equal(
+      new Set([...first.rows, ...second.rows].map((row) => row.cells[1])).size,
+      12,
+    )
+    assert.equal(first.metrics[0].value, "22.00")
+    const exportReport = (kind: string, query: string) =>
+      fetch(`${base}/billing/reports/${kind}/export?${query}`, {
+        headers: { Authorization: `Bearer ${token}` },
+      })
+    const csv = await exportReport("expense-summary", "category=Export&page=2")
+    assert.equal(csv.status, 200)
+    assert.match(
+      csv.headers.get("content-disposition") ?? "",
+      /converyn-expense-summary.csv/,
+    )
+    const content = await csv.text()
+    assert.equal(content.trimEnd().split("\r\n").length, 13)
+    assert.ok(content.includes(`"'=SUM(1,2)"`))
+    assert.ok(!content.includes("Service fee"))
+    const collectionCsv = await (
+      await exportReport("collections", "source=Commencement")
+    ).text()
+    assert.ok(collectionCsv.includes('"5.00"'))
+    assert.ok(!collectionCsv.includes("SANDBOX"))
+    assert.equal(
+      (await exportReport("collections", "source=bogus")).status,
+      400,
+    )
+    assert.equal(
+      (await fetch(`${base}/billing/reports/revenue/export`)).status,
+      401,
+    )
     const receivables = await dashboard(
       "receivables",
       "from=2099-01-01&to=2099-01-31",

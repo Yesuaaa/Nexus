@@ -2,7 +2,11 @@
 
 import { useState } from "react"
 import { Banknote, CircleDollarSign, Clock3, Receipt } from "lucide-react"
-import { apiRequest } from "@/features/auth/api/auth-api"
+import {
+  apiRequest,
+  downloadAuthenticatedFile,
+} from "@/features/auth/api/auth-api"
+import { errorMessage } from "@/lib/error-message"
 import { useAsyncResource } from "@/lib/use-async-resource"
 import { DateInput } from "@/components/ui/date-input"
 import { FilterSelect } from "@/components/ui/filter-select"
@@ -29,6 +33,10 @@ import {
 } from "@/components/ui/table"
 
 type Dashboard = {
+  total: number
+  page: number
+  pageSize: number
+  facets: Record<string, { value: string; label: string }[]>
   metrics: {
     label: string
     value: string
@@ -75,6 +83,45 @@ function periodRange(period: string) {
     to: stamp(today),
   }
 }
+const options = (values: string[]) =>
+  values.map((value) => ({ value, label: value.replaceAll("_", " ") }))
+const detailFilters: Record<
+  string,
+  { key: string; label: string; choices?: ReturnType<typeof options> }[]
+> = {
+  Revenue: [
+    { key: "clientId", label: "Client" },
+    {
+      key: "status",
+      label: "Status",
+      choices: options(["ISSUED", "PARTIALLY_PAID", "PAID", "OVERDUE"]),
+    },
+  ],
+  Collections: [
+    {
+      key: "source",
+      label: "Source",
+      choices: options(["Invoice payment", "Commencement"]),
+    },
+    {
+      key: "allocation",
+      label: "Allocation",
+      choices: options(["Allocated", "Unallocated"]),
+    },
+  ],
+  Receivables: [
+    { key: "clientId", label: "Client" },
+    {
+      key: "status",
+      label: "Due status",
+      choices: options(["CURRENT", "OVERDUE"]),
+    },
+  ],
+  "Expense Summary": [
+    { key: "category", label: "Category" },
+    { key: "projectId", label: "Project" },
+  ],
+}
 const icons = [Receipt, Banknote, CircleDollarSign, Clock3]
 const amountColumns = new Set([
   "Billed",
@@ -88,31 +135,39 @@ export function BillingReport({ title }: { title: string }) {
   const [customFrom, setCustomFrom] = useState("")
   const [customTo, setCustomTo] = useState("")
   const [search, setSearch] = useState("")
+  const [filters, setFilters] = useState<Record<string, string>>({})
+  const [exporting, setExporting] = useState(false)
+  const [exportError, setExportError] = useState("")
   const [page, setPage] = useState(1)
   const range =
     period === "custom"
       ? { from: customFrom, to: customTo }
       : periodRange(period)
+  const endpoint = "/api/billing/reports/" + kinds[title]
+  const query = new URLSearchParams({ ...range, ...filters, search })
   const result = useAsyncResource(
     (signal) =>
-      apiRequest<Dashboard>(
-        `/api/billing/reports/${kinds[title]}/dashboard?${new URLSearchParams(range)}`,
-        { signal },
-      ),
-    [title, range.from, range.to],
+      apiRequest<Dashboard>(`${endpoint}/dashboard?${query}&page=${page}`, {
+        signal,
+      }),
+    [endpoint, query.toString(), page],
     { fallbackError: "Couldn't load the report." },
   )
   const data = result.data
-  const filtered =
-    data?.rows.filter((row) =>
-      row.cells.join(" ").toLowerCase().includes(search.toLowerCase()),
-    ) ?? []
-  const pageSize = 10
-  const safePage = Math.min(
-    page,
-    Math.max(1, Math.ceil(filtered.length / pageSize)),
-  )
-  const shown = filtered.slice((safePage - 1) * pageSize, safePage * pageSize)
+  async function exportCsv() {
+    setExportError("")
+    setExporting(true)
+    try {
+      await downloadAuthenticatedFile(
+        `${endpoint}/export?${query}`,
+        `converyn-${kinds[title]}.csv`,
+      )
+    } catch (error) {
+      setExportError(errorMessage(error, "Couldn't export the report."))
+    } finally {
+      setExporting(false)
+    }
+  }
   const chartHasData = data?.chart.some(
     (row) => Number(row.first) || Number(row.second),
   )
@@ -184,7 +239,7 @@ export function BillingReport({ title }: { title: string }) {
               : "Filter by transaction date."}
         </p>
       </div>
-      {result.loading ? (
+      {result.loading && !data ? (
         <div role="status" aria-label="Loading report" className="grid gap-4">
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             {[0, 1, 2, 3].map((i) => (
@@ -194,7 +249,7 @@ export function BillingReport({ title }: { title: string }) {
           <Skeleton className="h-60" />
           <Skeleton className="h-48" />
         </div>
-      ) : result.error || !data ? (
+      ) : !data ? (
         <div>
           <Alert>{result.error || "Couldn't load the report."}</Alert>
           <Button variant="outline" size="sm" onClick={result.retry}>
@@ -302,10 +357,10 @@ export function BillingReport({ title }: { title: string }) {
           </div>
           <OverviewPanel
             title="Detailed Report"
-            description="Search the records in the selected period"
+            description="Search and filters apply to the detailed records and CSV. The summary and charts reflect the full reporting period."
             variant="compact"
           >
-            <div className="mb-3">
+            <div className="mb-3 flex flex-wrap items-center gap-3">
               <SearchField
                 label="Search report records"
                 placeholder="Search records"
@@ -315,8 +370,48 @@ export function BillingReport({ title }: { title: string }) {
                   setPage(1)
                 }}
               />
+              {detailFilters[title].map(({ key, label, choices }) => (
+                <FilterSelect
+                  key={key}
+                  label={label}
+                  value={filters[key] ?? ""}
+                  onChange={(value) => {
+                    setFilters((current) => ({ ...current, [key]: value }))
+                    setPage(1)
+                  }}
+                  options={[
+                    {
+                      value: "",
+                      label:
+                        "All " +
+                        (key === "status"
+                          ? "statuses"
+                          : label.toLowerCase() + "s"),
+                    },
+                    ...(choices ?? data.facets?.[key] ?? []),
+                  ]}
+                />
+              ))}
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={exporting || result.loading || !!result.error}
+                onClick={exportCsv}
+              >
+                {exporting ? "Exporting…" : "Download CSV"}
+              </Button>
             </div>
-            {shown.length ? (
+            {exportError && <Alert>{exportError}</Alert>}
+            {result.loading ? (
+              <div role="status">Loading report records…</div>
+            ) : result.error ? (
+              <div>
+                <Alert>{result.error}</Alert>
+                <Button variant="outline" size="sm" onClick={result.retry}>
+                  Try again
+                </Button>
+              </div>
+            ) : data.rows.length ? (
               <>
                 <Table density="compact" aria-label={`${title} report`}>
                   <TableHeader>
@@ -327,7 +422,7 @@ export function BillingReport({ title }: { title: string }) {
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {shown.map((row) => (
+                    {data.rows.map((row) => (
                       <TableRow key={row.id}>
                         {row.cells.map((cell, index) => (
                           <TableCell key={data.columns[index]}>
@@ -350,10 +445,10 @@ export function BillingReport({ title }: { title: string }) {
                   </TableBody>
                 </Table>
                 <TablePaginationFooter
-                  {...pageRange(safePage, pageSize, filtered.length)}
-                  total={filtered.length}
-                  page={safePage}
-                  totalPages={Math.ceil(filtered.length / pageSize)}
+                  {...pageRange(data.page, data.pageSize, data.total)}
+                  total={data.total}
+                  page={data.page}
+                  totalPages={Math.ceil(data.total / data.pageSize)}
                   label="Report pages"
                   onPageChange={setPage}
                 />
@@ -362,8 +457,8 @@ export function BillingReport({ title }: { title: string }) {
               <EmptyState
                 title="No report records"
                 description={
-                  search
-                    ? "Try a different search."
+                  search || Object.values(filters).some(Boolean)
+                    ? "Try changing the search or filters."
                     : "Try selecting a broader reporting range."
                 }
               />

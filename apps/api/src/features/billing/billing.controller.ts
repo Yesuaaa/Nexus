@@ -1,4 +1,4 @@
-import { Router } from "express"
+import { Router, type Request } from "express"
 import { isRecordId } from "../../shared/validation.js"
 import { readIssuedInvoice } from "./client-invoices.js"
 import { renderInvoicePdf } from "./invoice-pdf.js"
@@ -19,6 +19,7 @@ import { getPrisma } from "../../lib/db.js"
 import { manilaCalendarDay } from "../../shared/calendar-date.js"
 import { listCollections } from "./billing-collections.js"
 import { billingOverview } from "./billing-overview.js"
+import { reportCsv } from "../../shared/report-csv.js"
 import { billingReport } from "./billing-reports.js"
 import { billingDashboard } from "./billing-dashboard.js"
 import {
@@ -174,12 +175,64 @@ billingRouter.delete("/payment-methods/:id", async (request, response) => {
   response.json({ ok: true })
 })
 
-billingRouter.get("/reports/:kind/dashboard", async (request, response) => {
+const detailFilters: Record<string, Record<string, readonly string[]>> = {
+  revenue: {
+    clientId: [],
+    status: ["ISSUED", "PARTIALLY_PAID", "PAID", "OVERDUE"],
+  },
+  collections: {
+    source: ["Invoice payment", "Commencement"],
+    allocation: ["Allocated", "Unallocated"],
+  },
+  receivables: { clientId: [], status: ["CURRENT", "OVERDUE"] },
+  "expense-summary": { category: [], projectId: [] },
+}
+
+function reportQuery(request: Request) {
+  const kind = String(request.params.kind)
+  if (!Object.hasOwn(detailFilters, kind)) fail(404, "Report not found")
   const from = parseQueryString(request.query.from)
   const to = parseQueryString(request.query.to)
   if (from === null || to === null) fail(400, "Invalid report date range")
+  const filters: Record<string, string> = {}
+  for (const key of [
+    "search",
+    "clientId",
+    "status",
+    "source",
+    "allocation",
+    "category",
+    "projectId",
+  ]) {
+    const value = parseQueryString(request.query[key])
+    const allowed = key === "search" ? [] : detailFilters[kind][key]
+    if (
+      value === null ||
+      value.length > 200 ||
+      (value && (!allowed || (allowed.length && !allowed.includes(value))))
+    )
+      fail(400, "Invalid report filter")
+    filters[key] = value
+  }
+  return { kind, from, to, filters }
+}
+
+billingRouter.get("/reports/:kind/dashboard", async (request, response) => {
+  const { kind, from, to, filters } = reportQuery(request)
+  const page = parsePage(request.query.page)
+  if (page === null) fail(400, "Invalid report page")
   response.set("Cache-Control", "private, no-store")
-  response.json(await billingDashboard(String(request.params.kind), from, to))
+  response.json(await billingDashboard(kind, from, to, filters, page))
+})
+
+billingRouter.get("/reports/:kind/export", async (request, response) => {
+  const { kind, from, to, filters } = reportQuery(request)
+  const report = await billingDashboard(kind, from, to, filters)
+  response.set("Cache-Control", "private, no-store")
+  response
+    .attachment(`converyn-${kind}.csv`)
+    .type("text/csv; charset=utf-8")
+    .send(reportCsv(report.columns, report.rows))
 })
 
 billingRouter.get("/reports/:kind", async (request, response) => {

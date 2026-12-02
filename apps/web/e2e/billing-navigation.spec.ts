@@ -778,10 +778,26 @@ test("financial dashboards share date controls and searchable details", async ({
             ? [{ label: "0–30 days", value: "45.00" }]
             : [],
         columns: ["Reference", "Amount"],
-        rows: [{ id: "r1", cells: ["REPORT-123", "45.00"] }],
+        rows:
+          url.searchParams.get("search") === "missing"
+            ? []
+            : [{ id: "r1", cells: ["REPORT-123", "45.00"] }],
+        total: url.searchParams.get("search") === "missing" ? 0 : 11,
+        page: Number(url.searchParams.get("page")),
+        pageSize: 10,
+        facets: {},
         chart: [{ label: "2026-11", first: "45.00", second: "0.00" }],
         breakdown: [{ label: "Category A", value: "45.00" }],
       },
+    })
+  })
+  await page.route("**/api/billing/reports/revenue/export**", (route) => {
+    expect(new URL(route.request().url()).searchParams.get("status")).toBe(
+      "PAID",
+    )
+    return route.fulfill({
+      contentType: "text/csv",
+      body: "Reference,Amount\r\nREPORT-123,45.00\r\n",
     })
   })
   for (const [path, title] of [
@@ -798,11 +814,17 @@ test("financial dashboards share date controls and searchable details", async ({
       page.getByRole("table", { name: `${title} report` }),
     ).toContainText("REPORT-123")
     await expect(page.getByText("Category A")).toBeVisible()
-    if (path === "revenue")
+    if (path === "revenue") {
+      await page.getByRole("combobox", { name: "Status" }).click()
+      await page.getByRole("option", { name: "PAID", exact: true }).click()
+      const download = page.waitForEvent("download")
+      await page.getByRole("button", { name: "Download CSV" }).click()
+      expect((await download).suggestedFilename()).toBe("converyn-revenue.csv")
       await page.screenshot({
         path: testInfo.outputPath("revenue-desktop.png"),
         fullPage: true,
       })
+    }
     await page
       .getByRole("searchbox", { name: "Search report records" })
       .fill("missing")

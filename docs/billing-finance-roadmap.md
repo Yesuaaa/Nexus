@@ -18,13 +18,18 @@ Expenses can carry one optional PDF, PNG, or JPEG receipt up to 5 MB and one opt
 
 Expense approvals are deferred. Before adding them, decide who can submit and approve expenses, whether self-approval is permitted, and which states count in reports.
 
+## Phase 5: financial report details and CSV exports
+
+Revenue details use invoice issue date and can be filtered by client and derived invoice status. Collections use payment date or Manila verification date and can be filtered by source and allocation. Receivables use due date and current balances, with client and current/overdue filters. Expense Summary uses expense date with category and project filters. Each report supports server-side search and pagination. Summary cards, charts, and breakdowns cover the selected period independently of detail filters.
+
+Admin and Superadmin can download all matching detail rows as CSV. Downloads use the same filters and ordering as the table. The server currently reads the reporting period into memory to reuse its balance and sandbox classification rules. Database-level pagination and streaming exports remain follow-up work for larger datasets.
+
 ## Remaining phases
 
-3. **Reports and exports:** scalable filtering, financial breakdowns, exports, and reconciliation against source data. Define date semantics, report basis, and supported export formats.
-4. **Online payments and reconciliation:** select a provider; process verified, idempotent callbacks; handle fees, disputes, refunds, and corrections. Requires sandbox and concurrency testing before real transactions.
-5. **Invoice delivery and reminders:** choose delivery channel and sender, configure timing and permissions, retain delivery history, and exclude paid or cancelled invoices from inappropriate reminders.
-6. **Recurring billing:** define schedules, draft versus automatic issuance, retry behavior, pause and cancellation, and one-invoice-per-cycle idempotency.
-7. **Accounting decision:** decide whether to export to accounting software or separately design a general ledger, accounting periods, journal entries, and bank reconciliation. Current operational reports are not a general ledger.
+6. **Online payments and reconciliation:** select a provider; process verified, idempotent callbacks; handle fees, disputes, refunds, and corrections. Requires sandbox and concurrency testing before real transactions.
+7. **Invoice delivery and reminders:** choose delivery channel and sender, configure timing and permissions, retain delivery history, and exclude paid or cancelled invoices from inappropriate reminders.
+8. **Recurring billing:** define schedules, draft versus automatic issuance, retry behavior, pause and cancellation, and one-invoice-per-cycle idempotency.
+9. **Accounting decision:** decide whether to export to accounting software or separately design a general ledger, accounting periods, journal entries, and bank reconciliation. Current operational reports are not a general ledger.
 
 ## Cross-cutting requirements
 
