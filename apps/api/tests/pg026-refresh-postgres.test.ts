@@ -10,7 +10,7 @@ import { closeServer, listen } from "./support/pglite-app.js"
 
 test(
   "PG-026-F017-A001-T017 refresh claims overlap across PostgreSQL connections",
-  { timeout: 120_000 },
+  { timeout: 120_000, skip: !process.env.PG026_POSTGRES_URL },
   async (t) => {
     assert.ok(
       process.env.PG026_POSTGRES_URL,
