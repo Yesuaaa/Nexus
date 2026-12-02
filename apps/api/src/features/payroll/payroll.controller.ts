@@ -163,6 +163,9 @@ payrollRouter.get(
     const status = parseQueryString(request.query.status)
     const frequency = parseQueryString(request.query.frequency)
     if (
+      Object.keys(request.query).some((key) =>
+        /^(page|search|status|frequency)\[/.test(key),
+      ) ||
       page === null ||
       search === null ||
       status === null ||

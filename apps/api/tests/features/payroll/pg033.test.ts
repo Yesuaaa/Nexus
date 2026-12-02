@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
-import { test, type TestContext } from "node:test"
+import { before, test, type TestContext } from "node:test"
 import {
+  embeddedGuard,
   marker,
   payrollActor,
   payrollFixture,
@@ -8,6 +9,11 @@ import {
   payrollRows,
   payrollSnapshot,
 } from "../../support/pg033-payroll.js"
+
+before(() => {
+  process.env.DATABASE_URL = embeddedGuard
+  process.env.DIRECT_URL = embeddedGuard
+})
 
 async function setup(t: TestContext) {
   const { prisma, base } = await payrollFixture(t)

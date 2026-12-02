@@ -280,6 +280,7 @@ export function InvoicePanel({
           <DateInput
             id="invoice-payment-date"
             required
+            max={manilaToday()}
             value={paidAt}
             onChange={(event) => setPaidAt(event.target.value)}
           />
