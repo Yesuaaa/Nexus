@@ -6,12 +6,28 @@ import {
 } from "../../../src/generated/prisma/client.js"
 import { issueSession } from "../../../src/features/auth/auth.service.js"
 import { startPgliteApp } from "../../support/pglite-app.js"
+import {
+  embeddedGuard,
+  payrollFixture,
+  payrollRequest,
+  payrollRows,
+  payrollSnapshot,
+} from "../../support/pg033-payroll.js"
+
+function startApprovalEvidence(t: Parameters<typeof startPgliteApp>[0]) {
+  if (
+    process.env.DATABASE_URL === embeddedGuard ||
+    process.env.DIRECT_URL === embeddedGuard
+  )
+    return payrollFixture(t)
+  return startPgliteApp(t)
+}
 
 test(
   "Payroll Phase 3 period and run reads enforce the existing Payroll role split",
   { timeout: 120_000 },
   async (t) => {
-    const { prisma, base } = await startPgliteApp(t)
+    const { prisma, base } = await startApprovalEvidence(t)
 
     async function actor(
       key: string,
@@ -77,6 +93,47 @@ test(
       const anonymous = await fetch(`${base}${path}`)
       assert.equal(anonymous.status, 401, `${path} should require a session`)
     }
+
+    // PG-033-F001-A002-T002 preserves the existing status loop and expands exact read boundaries.
+    const expired = await actor("expired", Role.ADMIN)
+    const revoked = await actor("revoked", Role.ADMIN)
+    await prisma.session.updateMany({
+      where: { userId: expired.user.id },
+      data: { expiresAt: new Date("2020-01-01") },
+    })
+    await prisma.session.deleteMany({ where: { userId: revoked.user.id } })
+    const seed = await payrollRows(prisma, admin.user.id)
+    const row = await seed(1)
+    const before = await payrollSnapshot(prisma)
+    const paths = [
+      "/approvals",
+      `/runs/${row.id}`,
+      `/runs/${row.id}/approval-history`,
+      `/runs/${row.id}/items?calculationId=${row.revision.id}`,
+      `/runs/${row.id}/items/${row.revision.item}`,
+    ]
+    for (const path of paths) {
+      for (const allowed of [admin, superadmin]) {
+        const response = await payrollRequest(base, allowed.headers, path)
+        assert.equal(response.status, 200)
+        assert.match(JSON.stringify(response.json), new RegExp(row.id))
+      }
+      for (const denied of [staff, client])
+        assert.deepEqual(await payrollRequest(base, denied.headers, path), {
+          status: 403,
+          json: { error: "Insufficient permissions" },
+        })
+      for (const denied of [inactiveAdmin, deletedSuperadmin, expired, revoked])
+        assert.deepEqual(await payrollRequest(base, denied.headers, path), {
+          status: 401,
+          json: { error: "Invalid or expired session" },
+        })
+      assert.deepEqual(await payrollRequest(base, {}, path), {
+        status: 401,
+        json: { error: "Authentication required" },
+      })
+    }
+    assert.deepEqual(await payrollSnapshot(prisma), before)
   },
 )
 
@@ -84,7 +141,7 @@ test(
   "Admin can generate periods, create and recalculate a draft run with immutable revisions",
   { timeout: 120_000 },
   async (t) => {
-    const { prisma, base } = await startPgliteApp(t)
+    const { prisma, base } = await startApprovalEvidence(t)
     const admin = await actor(prisma, "phase3-run-admin", Role.ADMIN)
     const superadmin = await actor(
       prisma,
@@ -367,11 +424,12 @@ test(
       action: "submit" | "approve" | "reject",
       calculationId: string,
       reason?: string,
+      extra?: object,
     ) =>
       fetch(`${base}/payroll/runs/${run.id}/${action}`, {
         method: "POST",
         headers: { ...user.headers, "Content-Type": "application/json" },
-        body: JSON.stringify({ calculationId, reason }),
+        body: JSON.stringify({ calculationId, reason, ...extra }),
       })
     const secondId = recalculated.calculationHistory[0]!.id
     assert.equal(
@@ -396,7 +454,16 @@ test(
       (await approvalRequest(reviewer, "submit", secondId)).status,
       409,
     )
-    const submission = await approvalRequest(reviewer, "submit", authoredId)
+    const submission = await approvalRequest(
+      reviewer,
+      "submit",
+      authoredId,
+      undefined,
+      {
+        actorId: admin.user.id,
+        status: "APPROVED",
+      },
+    )
     assert.equal(submission.status, 200, await submission.text())
     assert.equal(
       (await approvalRequest(reviewer, "submit", authoredId)).status,
@@ -455,6 +522,41 @@ test(
       )
     }
     assert.deepEqual(await readApprovalState(), beforeDeniedApproval)
+
+    // PG-033-F004-A003-T012 checks operation guards through actual sessions.
+    const inactive = await actor(prisma, "pg033-inactive-decider", Role.ADMIN)
+    const revoked = await actor(prisma, "pg033-revoked-decider", Role.ADMIN)
+    await prisma.user.update({
+      where: { id: inactive.user.id },
+      data: { isActive: false },
+    })
+    await prisma.session.deleteMany({ where: { userId: revoked.user.id } })
+    const actorCases = [
+      ...[superadmin, staff, client].map(({ headers }) => ({
+        headers,
+        status: 403,
+        error: "Insufficient permissions",
+      })),
+      ...[inactive, revoked].map(({ headers }) => ({
+        headers,
+        status: 401,
+        error: "Invalid or expired session",
+      })),
+      { headers: {}, status: 401, error: "Authentication required" },
+    ]
+    const deniedBaseline = await payrollSnapshot(prisma)
+    for (const { headers, status, error } of actorCases) {
+      for (const action of ["submit", "approve", "reject"] as const) {
+        assert.deepEqual(
+          await payrollRequest(base, headers, `/runs/${run.id}/${action}`, {
+            calculationId: authoredId,
+            reason: "Synthetic review",
+          }),
+          { status, json: { error } },
+        )
+      }
+    }
+    assert.deepEqual(await payrollSnapshot(prisma), deniedBaseline)
     assert.equal(
       (await approvalRequest(reviewer, "reject", authoredId, " ")).status,
       400,
@@ -470,6 +572,23 @@ test(
         .status,
       200,
     )
+    const rejectedState = await readApprovalState()
+    assert.equal(
+      rejectedState.events.find(
+        ({ calculationId, action }) =>
+          calculationId === authoredId && action === "PAYROLL_SUBMITTED",
+      )?.actorId,
+      reviewer.user.id,
+    )
+    const sibling = await prisma.payrollRun.create({
+      data: {
+        periodId: generated.rows.find(
+          ({ startDate }) => startDate === "2026-01-01",
+        )!.id,
+        createdById: admin.user.id,
+      },
+    })
+    const deferredFinancial = await payrollSnapshot(prisma)
     assert.equal(
       (await approvalRequest(reviewer, "submit", authoredId)).status,
       409,
@@ -483,7 +602,25 @@ test(
       (await approvalRequest(admin, "submit", revisedId)).status,
       200,
     )
+    const forged = await payrollRequest(
+      base,
+      reviewer.headers,
+      `/runs/${run.id}/approve`,
+      {
+        calculationId: authoredId,
+        actorId: admin.user.id,
+        status: "APPROVED",
+      },
+    )
+    assert.deepEqual(forged, {
+      status: 409,
+      json: {
+        error:
+          "The payroll calculation changed; refresh and review the current revision",
+      },
+    })
     const beforeStaleApproval = await readApprovalState()
+    assert.equal(beforeStaleApproval.run.status, "PENDING_APPROVAL")
     assert.equal(
       (await approvalRequest(reviewer, "approve", authoredId)).status,
       409,
@@ -495,6 +632,44 @@ test(
     ])
     assert.deepEqual(competing.map(({ status }) => status).sort(), [200, 409])
     const approvedState = await readApprovalState()
+
+    // PG-033-F005-A003-T015 verifies decision attribution, revision and independent financial rows.
+    const decisionsByAction = Object.fromEntries(
+      approvedState.events.map((event) => [event.action, event]),
+    )
+    const approvedBy =
+      competing[0]!.status === 200 ? reviewer.user.id : calculator.user.id
+    for (const [action, calculationId, actorId] of [
+      ["PAYROLL_SUBMITTED", authoredId, reviewer.user.id],
+      ["PAYROLL_REJECTED", authoredId, reviewer.user.id],
+      ["PAYROLL_RESUBMITTED", revisedId, admin.user.id],
+      ["PAYROLL_APPROVED", revisedId, approvedBy],
+    ] as const) {
+      assert.equal(decisionsByAction[action]?.calculationId, calculationId)
+      assert.equal(decisionsByAction[action]?.actorId, actorId)
+      const audit = approvedState.audit.find((event) => event.action === action)
+      assert.equal(audit?.actorAccountId, actorId)
+      assert.equal(audit?.actorRoleAtTime, "ADMIN")
+      assert.equal(audit?.origin, "PAYROLL_MANAGEMENT")
+      assert.match(audit?.operationId ?? "", /^[0-9a-f-]{36}$/)
+      assert.equal(
+        (audit?.changes as { calculationId?: string }).calculationId,
+        calculationId,
+      )
+    }
+    assert.equal(approvedState.run.status, "APPROVED")
+    assert.deepEqual(
+      approvedState.revisions.find(({ id }) => id === authoredId),
+      rejectedState.revisions.find(({ id }) => id === authoredId),
+    )
+    const currentFinancial = await payrollSnapshot(prisma)
+    assert.deepEqual(
+      currentFinancial.runs.find(({ id }) => id === sibling.id),
+      sibling,
+    )
+    assert.deepEqual(currentFinancial.payslips, deferredFinancial.payslips)
+    assert.deepEqual(currentFinancial.batches, deferredFinancial.batches)
+    assert.deepEqual(currentFinancial.transfers, deferredFinancial.transfers)
     assert.equal(
       (await approvalRequest(reviewer, "approve", revisedId)).status,
       409,
