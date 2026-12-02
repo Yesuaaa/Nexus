@@ -10,6 +10,14 @@ import type {
   AttendanceWorkday,
 } from "../src/features/attendance/api/attendance-api"
 import type { LeaveRequest } from "../src/features/leave/api/leave-api"
+import {
+  chooseFilter,
+  expectFresh,
+  logApi,
+  watchLogs,
+  windowA,
+  windowB,
+} from "./support/pg032-logs"
 
 configureRegressionTest()
 test.skip(live, "Attendance administration uses isolated API fixtures")
@@ -22,6 +30,7 @@ test("Workforce Logs keeps the same cutoff across pages until refreshed", async 
   await restoreSession(page, "SUPERADMIN")
   const refreshedAsOf = "2026-11-14T08:01:00Z"
   const queries: URLSearchParams[] = []
+  const { writes } = watchLogs(page)
   let newOperation = false
   await page.route("**/api/workforce-compliance-logs?**", (route) => {
     const query = new URL(route.request().url()).searchParams
@@ -33,6 +42,7 @@ test("Workforce Logs keeps the same cutoff across pages until refreshed", async 
     return route.fulfill({
       json: {
         asOf: showNew ? refreshedAsOf : stamp,
+        snapshot: showNew ? windowB : windowA,
         events: [
           {
             id: messages[pageNumber - 1],
@@ -41,6 +51,8 @@ test("Workforce Logs keeps the same cutoff across pages until refreshed", async 
             event: "CREATED",
             action: "Created",
             outcome: "SUCCESS",
+            target: { id: null, type: null, label: null },
+            changes: [],
             actor: {
               id: null,
               name: "System",
@@ -83,6 +95,55 @@ test("Workforce Logs keeps the same cutoff across pages until refreshed", async 
   ).toBeVisible()
   expect(queries.at(-1)?.has("asOf")).toBe(false)
   expect(queries.at(-1)?.get("page")).toBe("1")
+  // PG-032-F012-A001-T012
+  const search = page.getByRole("searchbox", { name: "Search logs" })
+  await expect(search).toHaveAttribute("maxlength", "80")
+  expect(queries.at(-1)?.has("snapshot")).toBe(false)
+  await page.getByRole("button", { name: "Next page", exact: true }).click()
+  await expect.poll(() => queries.at(-1)?.get("snapshot")).toBe(windowB)
+  await expect(page.getByText("Showing 2–2 of 3 logs")).toBeVisible()
+  await chooseFilter(page, "Filter by time", "Last 7 days")
+  await expectFresh(queries, { range: "7d" })
+  await chooseFilter(page, "Filter by area", "Time Logs")
+  await expectFresh(queries, { range: "7d", source: "time-logs" })
+  await chooseFilter(page, "Filter by action", "Created")
+  await expectFresh(queries, {
+    range: "7d",
+    source: "time-logs",
+    event: "CREATED",
+  })
+  await chooseFilter(page, "Filter by time", "Last 30 days")
+  await expectFresh(queries, { source: "time-logs", event: "CREATED" })
+  await search.fill("  Recorded  ")
+  await expectFresh(queries, {
+    source: "time-logs",
+    event: "CREATED",
+    search: "Recorded",
+  })
+  await expect(
+    page.getByText("Recorded a break.", { exact: true }),
+  ).toBeVisible()
+  const before = queries.length
+  const redundant = page
+    .waitForRequest((request) => new URL(request.url()).pathname === logApi, {
+      timeout: 600,
+    })
+    .catch(() => null)
+  await search.fill(" Recorded ")
+  await page.evaluate(() => {
+    window.dispatchEvent(new Event("focus"))
+  })
+  expect(await redundant).toBeNull()
+  expect(queries).toHaveLength(before)
+  await page.getByRole("button", { name: "Next page", exact: true }).click()
+  await expect(page.getByText("Showing 2–2 of 3 logs")).toBeVisible()
+  expect(queries.at(-1)?.get("search")).toBe("Recorded")
+  expect(queries.at(-1)?.get("snapshot")).toBe(windowB)
+  expect(queries.at(-1)?.get("asOf")).toBe(refreshedAsOf)
+  await search.clear()
+  await search.pressSequentially("x".repeat(81))
+  await expect(search).toHaveValue("x".repeat(80))
+  expect(writes).toEqual([])
 })
 
 test("HR can approve transferred leave after the receiving Head verifies", async ({
@@ -288,6 +349,32 @@ for (const width of [1440, 390]) {
         () => document.documentElement.scrollWidth <= innerWidth,
       ),
     ).toBe(true)
+    // PG-032-F015-A001-T015
+    await page
+      .getByRole("button", { name: "Close log details", exact: true })
+      .click()
+    await expect(drawer).toHaveCount(0)
+    await page.getByRole("searchbox", { name: "Search logs" }).click()
+    const trigger = page.getByRole("button", {
+      name: `View log: ${leaveLogMessage}`,
+      exact: true,
+    })
+    for (
+      let step = 0;
+      step < 30 &&
+      !(await trigger.evaluate((node) => node === document.activeElement));
+      step++
+    )
+      await page.keyboard.press("Tab")
+    await expect(trigger).toBeFocused()
+    await page.keyboard.press("Enter")
+    await expect(drawer).toHaveAccessibleName("Log details")
+    expect(
+      await drawer.evaluate((node) => node.contains(document.activeElement)),
+    ).toBe(true)
+    await page.keyboard.press("Escape")
+    await expect(drawer).toHaveCount(0)
+    await expect(trigger).toBeFocused()
   })
 }
 
