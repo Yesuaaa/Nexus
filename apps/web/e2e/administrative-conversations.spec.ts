@@ -462,7 +462,7 @@ test("metadata errors, retry and pagination use the existing read-only UI", asyn
     }),
   ).toBeVisible()
   failed = false
-  await page.getByRole("button", { name: "Retry", exact: true }).click()
+  await page.getByRole("button", { name: "Try again", exact: true }).click()
   const table = page.getByRole("table", {
     name: "Business conversations",
     exact: true,
