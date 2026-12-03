@@ -17,6 +17,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material3.*
 import com.nexus.app.core.components.NexusSearchField
+import com.nexus.app.core.components.NexusSkeletonPage
+import com.nexus.app.core.components.*
+import androidx.compose.material.icons.outlined.Assignment
+import com.nexus.app.core.components.SkeletonLayout
 import androidx.compose.ui.Alignment
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
@@ -61,6 +65,15 @@ fun BookedRequestsScreen(
         onBackFromDetails?.invoke()
     }
 
+    if (state.detailLoading && state.detail == null) {
+        NexusSkeletonPage(SkeletonLayout.DETAIL, modifier)
+        return
+    }
+    if (state.loading && state.detailId == null && !state.loaded) {
+        NexusSkeletonPage(SkeletonLayout.REQUESTS, modifier)
+        return
+    }
+
     if (state.detailId != null) {
         val detail = state.detail
         LazyColumn(modifier.fillMaxSize().background(Color(0xFFF7F8FA)),
@@ -69,7 +82,6 @@ fun BookedRequestsScreen(
             item { TextButton(shape = NexusButtonShape, onClick = { closeDetails() }, enabled = !state.cancelling,
                 contentPadding = PaddingValues(0.dp)) { Text("←  Back to booked requests") } }
             item { PageHeading("Request details", detail?.referenceNumber ?: state.detailId.orEmpty()) }
-            if (state.detailLoading) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
             state.detailError?.let { item { RetryNotice(it) { viewModel.open(state.detailId!!) } } }
             if (detail != null) {
                 item { BookingPanel(detail.title.ifBlank { detail.service.name }) {
@@ -126,31 +138,27 @@ fun BookedRequestsScreen(
                 PullToRefreshDefaults.Indicator(state = refreshState, isRefreshing = state.loading,
                     modifier = Modifier.align(Alignment.TopCenter), containerColor = Color.White, color = NexusColors.PrimaryBlue)
             },
-            modifier = modifier.fillMaxSize().background(Color(0xFFF7F8FA))) {
-            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 8.dp + LocalNexusBottomPadding.current),
+            modifier = modifier.fillMaxSize().background(NexusCollectionStyle.Background)) {
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 16.dp + LocalNexusBottomPadding.current),
                 verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                item { Text("Track your requests, review project details, and follow their progress.", fontSize = 13.sp, lineHeight = 20.sp, color = NexusColors.TextSecondary) }
-                item { NexusButton("+ New Service Request", onNewRequestClick) }
+                item { Text("Track your requests, review project details, and follow their progress.", fontSize = 13.sp,
+                    lineHeight = 20.sp, color = NexusCollectionStyle.Muted) }
+                item { NexusButton("+  New Service Request", onNewRequestClick) }
                 item {
                     val summary = state.result.summary
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf(summary.total to "Total requests", summary.pending to "Pending review",
-                            summary.inProgress to "In review", summary.completed to "Closed").forEach { (count, label) ->
-                            Column(Modifier.weight(1f).background(NexusColors.PrimaryBlue, RoundedCornerShape(8.dp)).padding(start = 8.dp, end = 4.dp, top = 12.dp, bottom = 12.dp)) {
-                                Text(count.toString(), fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
-                                Text(label, fontSize = 10.sp, color = Color.White)
-                            }
-                        }
-                    }
+                    NexusCollectionStats(listOf(summary.total to "Total requests", summary.pending to "Pending review",
+                        summary.inProgress to "In review", summary.completed to "Closed"))
                 }
-                item { NexusSearchField(state.filters.search, viewModel::search, "Search reference, service, or package") }
-                item { Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterMenu(if (state.filters.status.isEmpty()) "All statuses" else statusLabel(state.filters.status),
-                        listOf("" to "All statuses") + listOf("SUBMITTED", "UNDER_REVIEW", "AWAITING_CLIENT_INFO",
-                            "READY_FOR_QUOTATION", "ACTIVATED", "CONCLUDED", "CLOSED", "CANCELLED").map { it to statusLabel(it) },
-                        modifier = Modifier.weight(1f), onSelect = viewModel::status)
-                    FilterMenu(if (state.filters.sortOrder == "desc") "Newest first" else "Oldest first",
-                        listOf("desc" to "Newest first", "asc" to "Oldest first"), modifier = Modifier.weight(1f), onSelect = viewModel::sort)
+                item { NexusSearchField(state.filters.search, viewModel::search, "Search reference, service, or package", soft = true) }
+                item { NexusFilterTabs(listOf("" to "All", "SUBMITTED" to "Pending", "UNDER_REVIEW" to "In review", "CLOSED" to "Closed"),
+                    state.filters.status, viewModel::status) }
+                item { Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically) {
+                    NexusCollectionMenu(listOf("" to "All statuses") + listOf("SUBMITTED", "UNDER_REVIEW", "AWAITING_CLIENT_INFO",
+                        "READY_FOR_QUOTATION", "ACTIVATED", "CONCLUDED", "CLOSED", "CANCELLED").map { it to statusLabel(it) },
+                        state.filters.status, viewModel::status, Modifier.weight(1f), plain = true)
+                    NexusCollectionMenu(listOf("desc" to "Newest first", "asc" to "Oldest first"),
+                        state.filters.sortOrder, viewModel::sort)
                 } }
                 state.error?.let { item { RetryNotice(it) { viewModel.refresh() } } }
                 if (!state.loading && state.error == null && state.result.requests.isEmpty()) item {
@@ -167,7 +175,7 @@ fun BookedRequestsScreen(
                     Card(onClick = { viewModel.open(request.id) }, enabled = !state.loading,
                         modifier = Modifier.fillMaxWidth(),
                         colors = CardDefaults.cardColors(containerColor = Color.White),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, NexusColors.Border)) {
+                        shape = RoundedCornerShape(18.dp), elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)) {
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                 Text(request.title.ifBlank { request.service.name }, modifier = Modifier.weight(1f),
@@ -185,16 +193,8 @@ fun BookedRequestsScreen(
                     }
                 }
                 item {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("${state.result.total} results", fontSize = 12.sp, color = NexusColors.TextSecondary)
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            TextButton(shape = NexusButtonShape, onClick = { viewModel.page(state.filters.page - 1) },
-                                enabled = !state.loading && state.filters.page > 1) { Text("Previous") }
-                            TextButton(shape = NexusButtonShape, onClick = {}, enabled = false) { Text("${state.filters.page} / ${state.result.pages}") }
-                            TextButton(shape = NexusButtonShape, onClick = { viewModel.page(state.filters.page + 1) },
-                                enabled = !state.loading && state.filters.page < state.result.pages) { Text("Next") }
-                        }
-                    }
+                    NexusCollectionPagination("${state.result.total} results", state.filters.page, state.result.pages,
+                        !state.loading, viewModel::page)
                 }
             }
         }

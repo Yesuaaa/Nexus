@@ -29,7 +29,7 @@ internal fun ProjectPage(content: @Composable ColumnScope.() -> Unit) {
 }
 @Composable
 internal fun ProjectCard(content: @Composable ColumnScope.() -> Unit) {
-    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(8.dp), color = Color.White, border = BorderStroke(1.dp, NexusColors.Border)) {
+    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), color = Color.White, border = BorderStroke(1.dp, NexusColors.Border)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
     }
 }
@@ -70,7 +70,6 @@ internal fun ProjectProgressBar(completed: Int, total: Int) {
 }
 @Composable
 internal fun ProjectFeedback(state: ProjectsState, retry: () -> Unit) {
-    if (state.loading) LinearProgressIndicator(Modifier.fillMaxWidth(), color = NexusColors.PrimaryBlue)
     state.error?.let { error ->
         ProjectCard {
             Text(error, color = NexusColors.ErrorRed, fontSize = 13.sp)

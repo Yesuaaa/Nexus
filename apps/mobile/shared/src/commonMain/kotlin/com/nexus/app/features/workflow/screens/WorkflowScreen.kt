@@ -16,6 +16,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import com.nexus.app.core.components.NexusButton
+import com.nexus.app.core.components.NexusSkeletonPage
+import com.nexus.app.core.components.SkeletonLayout
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
@@ -66,6 +68,7 @@ fun WorkflowScreen(id: String, onBack: () -> Unit, conversationId: String? = nul
     }
     val conversation = history?.conversation
     val workflow = state.workflow
+    if (state.busy && workflow == null) { NexusSkeletonPage(SkeletonLayout.DETAIL); return }
     LazyColumn(Modifier.fillMaxSize().background(ConversationStyle.Background), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         item {
             Row(Modifier.clickable(onClick = onBack).padding(bottom = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

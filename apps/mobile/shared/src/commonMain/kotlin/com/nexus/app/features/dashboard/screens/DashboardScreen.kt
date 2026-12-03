@@ -2,64 +2,272 @@ package com.nexus.app.features.dashboard.screens
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.ChatBubbleOutline
+import androidx.compose.material.icons.outlined.Assignment
+import androidx.compose.material.icons.outlined.PersonOutline
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.nexus.app.core.components.LocalNexusBottomPadding
-import com.nexus.app.core.components.LocalNexusLayout
-import com.nexus.app.core.components.NexusButton
-import com.nexus.app.core.components.NexusButtonVariant
-import com.nexus.app.core.components.NexusEmptyState
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import com.nexus.app.core.components.*
 import com.nexus.app.core.theme.NexusColors
+import com.nexus.app.features.dashboard.viewmodel.DashboardViewModel
+import com.nexus.app.features.projects.model.*
+import kotlinx.datetime.Clock
+import kotlinx.datetime.Instant
+import org.koin.compose.viewmodel.koinViewModel
 import nexusmobile.shared.generated.resources.Res
 import nexusmobile.shared.generated.resources.empty_dashboard_welcome
 
+private val Ink = Color(0xFF1A2233)
+private val Muted = Color(0xFF52627A)
+private val Blue = NexusColors.PrimaryBlue
+
 @Composable
 fun DashboardScreen(
-    modifier: Modifier = Modifier,
-    onServices: () -> Unit = {},
+    modifier: Modifier = Modifier, accountName: String? = null,
     onRequests: () -> Unit = {},
-    onProjects: () -> Unit = {},
-    onCalendar: () -> Unit = {},
+    onProjects: () -> Unit = {}, onCalendar: () -> Unit = {}, onInbox: () -> Unit = {},
+    onProject: (String) -> Unit = {}, onDeliverable: (String) -> Unit = {},
+    onRequest: (String) -> Unit = {}, onConversation: (String, Boolean) -> Unit = { _, _ -> },
+    onBookService: (String) -> Unit = {}, viewModel: DashboardViewModel = koinViewModel(),
 ) {
-    val layout = LocalNexusLayout.current
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(NexusColors.SurfaceLight)
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = layout.gutter, vertical = layout.gap)
-            .padding(bottom = LocalNexusBottomPadding.current),
-        verticalArrangement = Arrangement.spacedBy(layout.gap)
-    ) {
-        NexusEmptyState(
-            illustration = Res.drawable.empty_dashboard_welcome,
-            description = "Access your services, requests, projects, and calendar from the navigation menu.",
-            compact = true,
-        )
-        DashboardShortcut("Services", "Explore services and book a consultation with the EXP team.", "Browse services", onServices)
-        DashboardShortcut("Booked requests", "Track your requests and review updates from your department.", "View requests", onRequests)
-        DashboardShortcut("My projects", "Follow project progress and review shared deliverables.", "View projects", onProjects)
-        DashboardShortcut("Calendar", "See upcoming consultations, meetings, and project milestones.", "Open calendar", onCalendar)
+    val state by viewModel.state.collectAsState()
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(viewModel, lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { viewModel.load() }
+    }
+    if (!state.loaded) { NexusSkeletonPage(SkeletonLayout.DASHBOARD, modifier); return }
+    val next = state.events.filter { it.type in setOf("consultation", "meeting") && !it.completed && !it.pending &&
+        runCatching { Instant.parse(it.startsAt) >= Clock.System.now() }.getOrDefault(false) }.minByOrNull { it.startsAt }
+    val name = accountName?.trim()?.split(Regex("\\s+"))?.firstOrNull()?.takeIf { it.isNotBlank() }
+    Column(modifier.fillMaxSize().background(NexusCollectionStyle.Background).verticalScroll(rememberScrollState())
+        .padding(start = 16.dp, end = 16.dp, top = 22.dp, bottom = 24.dp + LocalNexusBottomPadding.current),
+        verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(if (name == null) "Welcome back!" else "Welcome back, $name!", fontSize = 20.sp,
+                lineHeight = 28.sp, fontWeight = FontWeight.SemiBold, color = Ink)
+            Copy(when {
+                state.errors.any { it in setOf("projects", "needs input", "deliverables") } -> "Some updates couldn't be loaded."
+                state.actionCount == 0 -> "You're all caught up."
+                state.actionCount == 1 -> "1 item needs your response."
+                else -> "${state.actionCount} items need your response."
+            }, 14)
+        }
+        if (state.errors.isEmpty() && state.actionCount == 0 && state.activeProjects.isEmpty() && state.requests.requests.isEmpty() &&
+            state.messages.isEmpty() && state.events.isEmpty()) {
+            DashboardPanel {
+                NexusEmptyState(
+                    illustration = Res.drawable.empty_dashboard_welcome,
+                    description = "Your services, requests, projects, and appointments will appear here as you get started.",
+                    compact = true,
+                )
+            }
+        }
+        if (state.errors.isNotEmpty()) DashboardPanel {
+            Copy("Couldn't refresh: ${state.errors.sorted().joinToString()}. Your other sections are still available.")
+            TextButton(onClick = viewModel::load, enabled = !state.loading, contentPadding = PaddingValues(0.dp)) {
+                Text(if (state.loading) "Refreshing…" else "Retry loading updates", color = Blue)
+            }
+        }
+        Column(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(Color(0xFF101B36), Color(0xFF184AB9))), RoundedCornerShape(14.dp))
+            .padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(Icons.Outlined.CalendarMonth, null, Modifier.size(18.dp), tint = Color.White)
+                Text("NEXT UP", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = .5.sp)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(next?.title ?: if ("calendar" in state.errors) "Schedule unavailable" else "No upcoming appointments",
+                        fontSize = 14.sp, lineHeight = 19.sp, color = Color.White, fontWeight = FontWeight.Medium)
+                    next?.let { Text("${displayDate(it.startsAt)} · ${calendarTime(it.startsAt)} PHT", color = Color.White.copy(alpha = .85f), fontSize = 11.sp) }
+                }
+                DashboardButton("View Calendar  →", onCalendar, Modifier.widthIn(max = 142.dp), light = true, compact = true)
+            }
+        }
+        DashboardPanel(container = Color(0xFFF2F5FB)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Surface(color = Color(0xFFE5ECFF), shape = RoundedCornerShape(10.dp)) {
+                    Icon(Icons.Outlined.Assignment, null, Modifier.padding(9.dp).size(18.dp), tint = Blue)
+                }
+                Column {
+                    Heading("Needs Your Input")
+                    Copy(if (state.errors.any { it in setOf("projects", "needs input", "deliverables") }) "Some updates unavailable"
+                        else "${state.actionCount} ${if (state.actionCount == 1) "action" else "actions"}")
+                }
+            }
+            if (state.actions.isEmpty()) Copy(if (state.errors.any { it in setOf("projects", "deliverables", "needs input") })
+                "Your action items couldn't be fully loaded." else "No items need your response right now.")
+            state.actions.take(3).forEach { action ->
+                Surface(color = Color(0xFFFFFEFA), shape = RoundedCornerShape(10.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Heading(action.title, 14); Copy(action.context)
+                        TextButton(onClick = { action.projectId?.let(onDeliverable) ?: action.requestId?.let(onRequest) },
+                            modifier = Modifier.align(Alignment.Start), contentPadding = PaddingValues(0.dp)) {
+                            Text("${action.action}  ›", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Blue)
+                        }
+                    }
+                }
+            }
+            if (state.actionCount > state.actions.take(3).size) {
+                Row {
+                    TextButton(onClick = onProjects) { Text("All projects", color = Blue, fontSize = 12.sp) }
+                    TextButton(onClick = onRequests) { Text("All requests", color = Blue, fontSize = 12.sp) }
+                }
+            }
+        }
+        DashboardSection("Active Projects", if ("projects" in state.errors) "Updates unavailable" else "${state.activeProjects.size} projects · ${state.activeProjects.count { it.status == "ON_HOLD" }} on hold", onProjects) {
+            if (state.activeProjects.isEmpty()) EmptySection("projects" in state.errors, "No active projects yet. Your activated services will appear here.")
+            state.activeProjects.take(2).forEach { project -> DashboardRow({ onProject(project.id) }) {
+                TitleStatus(project.request?.service?.name ?: "Project", project.status)
+                Heading(project.name, 14)
+                val progress = progressFraction(project.completedTasks, project.taskCount)
+                LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)), color = Blue, trackColor = NexusColors.Border)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("${(progress * 100).toInt()}%", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Ink)
+                    Copy("  of ${project.taskCount} tasks", 11); Spacer(Modifier.weight(1f))
+                    val team = state.teams[project.id].orEmpty()
+                    team.take(3).forEach { initials -> Initials(initials, Modifier.padding(start = 4.dp).size(25.dp)) }
+                    if (team.size > 3) Text(" +${team.size - 3}", fontSize = 10.sp, color = Muted)
+                }
+            } }
+        }
+        DashboardSection("Booked Requests", if ("requests" in state.errors) "Updates unavailable" else "${state.requests.total} requests · ${state.requests.summary.pending} pending", onRequests) {
+            if (state.requests.requests.isEmpty()) EmptySection("requests" in state.errors, "No booked requests yet. Start by exploring our services.")
+            state.requests.requests.take(2).forEach { request -> DashboardRow({ onRequest(request.id) }) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f)) { Heading(request.title.ifBlank { request.service.name }, 14) }
+                    Text("›", color = Blue)
+                }
+                DashboardStatus(request.status)
+                Metadata(Icons.Outlined.CalendarMonth, "Requested ${displayDate(request.createdAt)} · ${runCatching { calendarTime(request.createdAt) }.getOrDefault("")} PHT")
+                Metadata(Icons.Outlined.PersonOutline, request.preferredSpecialistName?.let { "Preferred: $it" } ?: request.packageName ?: "Standard service")
+            } }
+        }
+        DashboardPanel {
+            Text("YOUR LAST BOOKED SERVICE", fontSize = 10.sp, letterSpacing = .5.sp, color = Muted)
+            val last = state.requests.requests.maxByOrNull { it.createdAt }
+            if (last == null) EmptySection("requests" in state.errors, "Your most recently booked service will appear here.")
+            else Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Heading(last.service.name, 14)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Copy(displayDate(last.createdAt), 11); DashboardStatus(last.status)
+                    }
+                }
+                DashboardButton("Book Again  ›", { onBookService(last.service.id) }, Modifier.widthIn(max = 135.dp), compact = true)
+            }
+        }
+        DashboardSection("From Your Team", onViewAll = onInbox, viewLabel = "View inbox", messageIcon = true) {
+            val messages = state.messages.sortedByDescending { it.createdAt }.take(2)
+            if (messages.isEmpty()) EmptySection(state.errors.any { it in setOf("team messages", "project team") }, "Messages from your team will appear here.")
+            messages.forEach { message -> DashboardRow({ onConversation(message.id, message.project) }, grouped = true) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Initials(message.initials, Modifier.size(34.dp))
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Box(Modifier.weight(1f)) { Heading(message.title, 12) }; Copy(displayDate(message.createdAt), 9)
+                        }
+                        Text(message.preview, color = Muted, fontSize = 12.sp, lineHeight = 17.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
+                    if (message.unread > 0) Badge(containerColor = Blue) { Text(message.unread.toString(), color = Color.White) }
+                    Text("›", color = Blue)
+                }
+            } }
+        }
     }
 }
 
 @Composable
-private fun DashboardShortcut(title: String, description: String, action: String, onClick: () -> Unit) {
-    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = NexusColors.Background),
-        border = BorderStroke(1.dp, NexusColors.Border)) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = NexusColors.HeaderDarkNavy)
-            Text(description, fontSize = 13.sp, lineHeight = 20.sp, color = NexusColors.TextSecondary)
-            NexusButton(action, onClick, variant = NexusButtonVariant.OUTLINE, compact = true)
-        }
+private fun DashboardPanel(container: Color = Color.White, content: @Composable ColumnScope.() -> Unit) {
+    Surface(Modifier.fillMaxWidth(), color = container, shape = RoundedCornerShape(14.dp), border = BorderStroke(1.dp, Color(0xFFDDE4EE))) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
     }
+}
+
+@Composable
+private fun DashboardSection(title: String, subtitle: String? = null, onViewAll: (() -> Unit)? = null,
+    viewLabel: String = "View all", messageIcon: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
+    val body: @Composable ColumnScope.() -> Unit = {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                if (messageIcon) { Icon(Icons.Outlined.ChatBubbleOutline, null, Modifier.size(16.dp), tint = Blue); Spacer(Modifier.width(8.dp)) }
+                Column(Modifier.weight(1f)) { Heading(title); subtitle?.let { Copy(it) } }
+                onViewAll?.let { Text("$viewLabel  ›", Modifier.clickable(onClick = it).padding(vertical = 8.dp), color = Blue, fontSize = 10.sp) }
+            }
+            if (messageIcon) HorizontalDivider(color = NexusColors.Border)
+            content()
+    }
+    if (messageIcon) DashboardPanel(content = body)
+    else Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp), content = body)
+}
+
+@Composable
+private fun DashboardRow(onClick: () -> Unit, grouped: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
+    Surface(onClick = onClick, color = Color.White, shape = RoundedCornerShape(14.dp), shadowElevation = if (grouped) 0.dp else 2.dp) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = if (grouped) 0.dp else 14.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
+    }
+    if (grouped) HorizontalDivider(color = NexusColors.Border.copy(alpha = .7f))
+}
+
+@Composable
+private fun TitleStatus(title: String, status: String) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
+        Text(title, Modifier.weight(1f), fontSize = 10.sp, lineHeight = 15.sp, color = Muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        DashboardStatus(status)
+    }
+}
+
+@Composable
+private fun DashboardStatus(status: String) {
+    val active = status in setOf("IN_PROGRESS", "ACTIVATED")
+    val hold = status == "ON_HOLD"
+    Surface(color = if (active) Color(0xFFDFF2E8) else if (hold) Color(0xFFFFF2D8) else Color(0xFFEDF1FB), shape = RoundedCornerShape(4.dp)) {
+        Text("● " + if (status == "SUBMITTED") "Pending" else statusLabel(status), Modifier.padding(horizontal = 6.dp, vertical = 4.dp), fontSize = 9.sp,
+            color = if (active) Color(0xFF247654) else if (hold) Color(0xFF986100) else Blue)
+    }
+}
+
+@Composable private fun Metadata(icon: androidx.compose.ui.graphics.vector.ImageVector, text: String) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        Icon(icon, null, Modifier.size(12.dp), tint = Muted); Copy(text, 10)
+    }
+}
+
+@Composable
+private fun DashboardButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier,
+    light: Boolean = false, compact: Boolean = false) {
+    Button(onClick, modifier.heightIn(min = if (compact) 40.dp else 44.dp), shape = RoundedCornerShape(7.dp),
+        colors = ButtonDefaults.buttonColors(containerColor = if (light) Color.White else Blue, contentColor = if (light) Blue else Color.White),
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 9.dp)) {
+        Text(label, fontSize = 12.sp, lineHeight = 17.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+@Composable private fun Initials(text: String, modifier: Modifier) {
+    Surface(modifier, shape = RoundedCornerShape(50), color = Color(0xFFEBF0FF)) {
+        Box(contentAlignment = Alignment.Center) { Text(text, fontSize = 9.sp, color = Blue) }
+    }
+}
+@Composable private fun Heading(text: String, size: Int = 15) { Text(text, fontSize = size.sp, lineHeight = (size + 5).sp, color = Ink, fontWeight = FontWeight.SemiBold) }
+@Composable private fun Copy(text: String, size: Int = 12) { Text(text, fontSize = size.sp, lineHeight = (size + 6).sp, color = Muted) }
+@Composable private fun EmptySection(failed: Boolean, empty: String) {
+    Box(Modifier.padding(16.dp)) { Copy(if (failed) "This section couldn't be loaded. Use Retry above to refresh." else empty) }
 }

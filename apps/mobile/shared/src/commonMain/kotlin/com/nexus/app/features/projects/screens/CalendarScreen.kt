@@ -23,6 +23,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nexus.app.core.components.NexusButton
 import com.nexus.app.core.components.NexusEmptyState
+import com.nexus.app.core.components.NexusNavIcons
+import com.nexus.app.core.components.NexusSkeletonPage
+import com.nexus.app.core.components.SkeletonLayout
 import nexusmobile.shared.generated.resources.Res
 import nexusmobile.shared.generated.resources.empty_calendar_day
 import nexusmobile.shared.generated.resources.empty_calendar_upcoming
@@ -58,6 +61,7 @@ fun CalendarScreen(onBooking: () -> Unit, onEvent: (CalendarEvent) -> Unit, view
     val monthEvents = state.events.filter { calendarDate(it.startsAt).let { date -> date.year == month.year && date.monthNumber == month.monthNumber } }.sortedBy { it.startsAt }
     val upcoming = state.events.filter { !it.completed && Instant.parse(it.startsAt) >= Clock.System.now() }.minByOrNull { it.startsAt }
     ProjectLoadEffect("calendar", viewModel::calendar)
+    if (state.loading && state.events.isEmpty()) { NexusSkeletonPage(SkeletonLayout.CALENDAR); return }
     ProjectPage {
         ProjectHeading("Schedule")
         NexusButton("+  Book a consultation", onBooking)

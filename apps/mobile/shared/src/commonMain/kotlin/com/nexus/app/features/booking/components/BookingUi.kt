@@ -14,12 +14,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.SubcomposeAsyncImage
 import com.nexus.app.core.components.NexusDropdown
+import com.nexus.app.core.components.NexusSkeletonPlaceholder
 import com.nexus.app.core.network.ApiEndpoints
 import com.nexus.app.core.theme.NexusColors
 
@@ -35,11 +39,11 @@ fun PageHeading(title: String, description: String = "") {
 
 @Composable
 fun BookingPanel(title: String, content: @Composable ColumnScope.() -> Unit) {
-    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp),
+    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(containerColor = Color.White),
-        border = androidx.compose.foundation.BorderStroke(1.dp, NexusColors.Border)) {
+        elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = NexusColors.HeaderDarkNavy)
+            if (title.isNotBlank()) Text(title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = NexusColors.HeaderDarkNavy)
             content()
         }
     }
@@ -54,12 +58,21 @@ fun InfoLine(label: String, value: String) {
 }
 
 @Composable
-fun BookingProgress(step: Int) {
+fun BookingProgress(step: Int, inverse: Boolean = false) {
+    val currentStep = step.coerceIn(1, 4)
+    val active = if (inverse) Color.White else NexusColors.PrimaryBlue
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("STEP $step OF 4", fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
-            color = NexusColors.PrimaryBlue)
-        LinearProgressIndicator(progress = { step / 4f }, modifier = Modifier.fillMaxWidth().height(4.dp),
-            color = NexusColors.PrimaryBlue, trackColor = NexusColors.Border)
+        Text("STEP $currentStep OF 4", fontSize = 11.sp, fontWeight = FontWeight.Bold,
+            color = active.copy(alpha = if (inverse) .78f else 1f))
+        Row(Modifier.fillMaxWidth().semantics {
+            progressBarRangeInfo = ProgressBarRangeInfo(currentStep / 4f, 0f..1f, 3)
+        }, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            repeat(4) { index ->
+                Box(Modifier.weight(1f).height(4.dp).background(
+                    if (index < currentStep) active else if (inverse) Color.White.copy(alpha = .28f) else NexusColors.Border,
+                    RoundedCornerShape(2.dp)))
+            }
+        }
     }
 }
 
@@ -88,9 +101,7 @@ fun ServiceImage(
                 model = if (url.startsWith("/")) ApiEndpoints.DEFAULT_BASE_URL + url else url,
                 contentDescription = description, contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
-                loading = { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                } },
+                loading = { NexusSkeletonPlaceholder(Modifier.fillMaxSize()) },
                 error = { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Icon(fallbackIcon, "Image unavailable", tint = NexusColors.PrimaryBlue,
                         modifier = Modifier.size(32.dp))

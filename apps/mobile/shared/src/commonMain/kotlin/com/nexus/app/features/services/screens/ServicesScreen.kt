@@ -8,6 +8,10 @@ import nexusmobile.shared.generated.resources.empty_services_category
 
 import com.nexus.app.core.components.LocalNexusBottomPadding
 import com.nexus.app.core.components.NexusSearchField
+import com.nexus.app.core.components.NexusSkeletonPage
+import com.nexus.app.core.components.NexusSkeletonContent
+import com.nexus.app.core.components.SkeletonLayout
+import com.nexus.app.core.components.NexusCollectionStyle
 import com.nexus.app.core.components.NexusDialogButton
 import com.nexus.app.core.components.NexusAlertDialog
 import com.nexus.app.core.theme.NexusButtonShape
@@ -26,13 +30,18 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Inventory2
+import androidx.compose.material.icons.outlined.ReceiptLong
+import androidx.compose.material.icons.outlined.WorkOutline
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -43,7 +52,10 @@ import com.nexus.app.core.theme.NexusColors
 import com.nexus.app.features.booking.components.*
 import com.nexus.app.features.booking.model.*
 import com.nexus.app.features.booking.viewmodel.BookingViewModel
+import com.nexus.app.features.services.components.serviceIcon
 import com.nexus.app.features.services.components.ServiceIcons
+import com.nexus.app.features.services.components.ServicesHero
+import com.nexus.app.features.services.components.ServiceCardArtwork
 import com.nexus.app.features.conversations.components.SpecialistProfileSheet
 import org.koin.compose.viewmodel.koinViewModel
 
@@ -55,12 +67,14 @@ fun ServicesScreen(
     onBookedRequests: () -> Unit = {},
     onRequestCreated: (String) -> Unit = {},
     modifier: Modifier = Modifier,
+    initialServiceId: String? = null,
     viewModel: BookingViewModel = koinViewModel()
 ) {
     val state by viewModel.state.collectAsState()
     val toast = LocalNexusToast.current
     var currentPage by rememberSaveable(state.search, state.department) { mutableStateOf(1) }
     var pendingService by remember { mutableStateOf<CatalogService?>(null) }
+    var showDrafts by remember { mutableStateOf(false) }
     LaunchedEffect(viewModel) {
         viewModel.toasts.collect { toast.show(it.title, it.message, it.kind) }
     }
@@ -96,15 +110,28 @@ fun ServicesScreen(
             viewModel.chooseService(target)
         }
     }
+    var openedInitialService by rememberSaveable(initialServiceId) { mutableStateOf(false) }
+    LaunchedEffect(initialServiceId, state.loading, state.services) {
+        if (!openedInitialService && initialServiceId != null && !state.loading) {
+            state.services.find { it.id == initialServiceId }?.let { target ->
+                openedInitialService = true
+                exploreService(target)
+            }
+        }
+    }
+    if (state.loading && state.services.isEmpty()) {
+        NexusSkeletonPage(SkeletonLayout.SERVICES, modifier)
+        return
+    }
     LazyColumn(
-        modifier.fillMaxSize().background(Color(0xFFF7F8FA)).imePadding(),
-        contentPadding = PaddingValues(start = 24.dp, end = 24.dp,
+        modifier.fillMaxSize().background(NexusCollectionStyle.Background).imePadding(),
+        contentPadding = PaddingValues(start = if (state.step in 2..3) 12.dp else 24.dp, end = if (state.step in 2..3) 12.dp else 24.dp,
             top = when {
                 state.receipt != null -> 24.dp
                 state.step > 1 -> 0.dp
                 else -> 20.dp
             }, bottom = 20.dp + LocalNexusBottomPadding.current),
-        verticalArrangement = Arrangement.spacedBy(20.dp)
+        verticalArrangement = Arrangement.spacedBy(if (state.step in 2..3) 14.dp else 20.dp)
     ) {
         if (state.receipt != null) {
             val receipt = state.receipt!!
@@ -120,15 +147,7 @@ fun ServicesScreen(
                     variant = NexusButtonVariant.OUTLINE)
             }
         } else if (state.step == 1) {
-            item {
-                PageHeading("Build Your Brand with Converyn",
-                    "Discover digital services crafted to amplify your presence and turn ideas into business impact.")
-            }
-            item { TextButton(shape = NexusButtonShape, onClick = onBookedRequests, contentPadding = PaddingValues(0.dp)) { Text("My booked requests  →") } }
-            if (service != null) item {
-                OutlinedButton(shape = NexusButtonShape, onClick = { viewModel.goTo(if (state.packageSelected) 3 else 2) }) { Text("Continue your draft") }
-            }
-            item { BookingProgress(1) }
+            item { ServicesHero(onBookedRequests, { showDrafts = true }, if (service != null) 1 else 0) }
             item { NexusSearchField(state.search, viewModel::search, "Search services") }
             item {
                 val departments = state.services.flatMap { it.departments }.distinctBy { it.id }
@@ -137,7 +156,6 @@ fun ServicesScreen(
                     listOf("" to allLabel) + departments.map { it.id to it.name },
                     modifier = Modifier.width(224.dp), onSelect = viewModel::department)
             }
-            if (state.loading) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
             state.error?.let { item { RetryNotice(it, viewModel::loadCatalog) } }
             if (!state.loading && state.error == null && filteredServices.isEmpty()) item {
                 BookingPanel("No services found") {
@@ -161,13 +179,7 @@ fun ServicesScreen(
                             border = BorderStroke(1.dp, Color.White.copy(alpha = .18f)),
                             colors = CardDefaults.cardColors(containerColor = NexusColors.ServiceCardNavy)) {
                             Box(Modifier.fillMaxWidth().height(160.dp)) {
-                                if (!item.imageUrl.isNullOrBlank()) {
-                                    ServiceImage(item.imageUrl, item.imageAltText ?: item.name, Modifier.matchParentSize(),
-                                        fallbackIcon = ServiceIcons.forService(item.name, item.iconKey))
-                                    Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(
-                                        Color.Black.copy(alpha = .28f), Color.Black.copy(alpha = .62f),
-                                    ))))
-                                }
+                                ServiceCardArtwork(item, Modifier.matchParentSize())
                                 Column(Modifier.fillMaxSize().padding(12.dp)) {
                                     Surface(shape = RoundedCornerShape(8.dp),
                                         color = Color.White.copy(alpha = .06f),
@@ -236,19 +248,16 @@ fun ServicesScreen(
                     Icon(Icons.Outlined.ArrowBack, null, Modifier.size(16.dp))
                     Text(" Back")
                 }
-                PageHeading(when (state.step) {
-                    2 -> "Choose Your Package"
-                    3 -> "Project Requirements"
-                    else -> "Who would you like to work with?"
-                })
+                if (state.step == 4) PageHeading("Who would you like to work with?")
             }
-            item { BookingProgress(state.step) }
+            item { if (state.step in 2..3) ServicesHero(step = state.step) else BookingProgress(state.step) }
             if (state.step == 2 && service != null) {
-                item { Text("Find the right package for your goals. We'll help bring your vision to life.", fontSize = 13.sp, color = NexusColors.TextSecondary) }
-                item { BookingPanel("Selected service") {
-                    Text(service.name, fontWeight = FontWeight.SemiBold)
-                    Text(service.departments.joinToString { it.name }, fontSize = 12.sp, color = NexusColors.TextSecondary)
-                    TextButton(shape = NexusButtonShape, contentPadding = PaddingValues(0.dp), modifier = Modifier.align(Alignment.Start), onClick = { viewModel.showDetails(service) }) { Text("View service details") }
+                item { BookingPanel("") {
+                    SelectionRow(serviceIcon(service), "Selected service", service.name, service.departments.firstOrNull()?.name, highlighted = true)
+                    HorizontalDivider(color = NexusColors.Border)
+                    TextButton(shape = NexusButtonShape, contentPadding = PaddingValues(0.dp), modifier = Modifier.fillMaxWidth(), onClick = { viewModel.showDetails(service) }) {
+                        Text("View service details", Modifier.weight(1f)); Text("→")
+                    }
                 } }
                 item { PageHeading("Packages & pricing", "Choose a service option to see what's included.") }
                 if (service.packages.none { it.isActive }) {
@@ -269,24 +278,24 @@ fun ServicesScreen(
                     enabled = state.packageSelected, modifier = Modifier.fillMaxWidth()) }
             }
             if (state.step == 3 && service != null) {
-                item { Text("Share your goals, requirements, and expected timeline so we can understand your project.",
-                    fontSize = 13.sp, color = NexusColors.TextSecondary) }
-                item { SelectionSummary(service.name, selectedPackage?.name ?: "Standard service", selectedPrice) }
-                item { PageHeading("Tell us about your project", "Your draft stays available while you work through these steps.") }
-                item { RequirementField("Project goals", "What do you want to achieve?", state.draft.goals, 2000,
-                    state.fieldErrors["goals"], !locked) { viewModel.updateField("goals", it) } }
-                item { RequirementField("Project requirements", "Describe the deliverables, features, or support you need.", state.draft.requirements, 5000,
-                    state.fieldErrors["requirements"], !locked) { viewModel.updateField("requirements", it) } }
-                item { RequirementField("Expected timeline", "For example: within six weeks, with a launch in January.", state.draft.expectedTimeline, 300,
-                    state.fieldErrors["expectedTimeline"], !locked) { viewModel.updateField("expectedTimeline", it) } }
-                item { RequirementField("Additional details (optional)", "Add any useful context.", state.draft.additionalDetails, 5000,
-                    state.fieldErrors["additionalDetails"], !locked, required = false) { viewModel.updateField("additionalDetails", it) } }
+                item { SelectionSummary(service.name, selectedPackage?.name ?: "Standard service", selectedPrice, serviceIcon(service)) }
+                item { BookingPanel("Tell us about your project") {
+                    Text("Your draft stays available while you work through these steps.", fontSize = 12.sp, lineHeight = 18.sp, color = NexusColors.TextSecondary)
+                    RequirementField("Project goals", "What do you want to achieve?", state.draft.goals, 2000,
+                        state.fieldErrors["goals"], !locked) { viewModel.updateField("goals", it) }
+                    RequirementField("Project requirements", "Describe the deliverables, features, or support you need.", state.draft.requirements, 5000,
+                        state.fieldErrors["requirements"], !locked) { viewModel.updateField("requirements", it) }
+                    RequirementField("Expected timeline", "For example: within six weeks, with a launch in January.", state.draft.expectedTimeline, 300,
+                        state.fieldErrors["expectedTimeline"], !locked) { viewModel.updateField("expectedTimeline", it) }
+                    RequirementField("Additional details (optional)", "Add any useful context.", state.draft.additionalDetails, 5000,
+                        state.fieldErrors["additionalDetails"], !locked, required = false) { viewModel.updateField("additionalDetails", it) }
+                } }
                 if (service.clientRequirements.isNotEmpty()) item { BookingPanel("What we'll need") {
                     service.clientRequirements.forEach { Text("• $it", fontSize = 13.sp) }
                 } }
                 item { Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = { toast.show("Draft saved", "Your draft is kept while you continue in the app.", com.nexus.app.core.components.ToastKind.INFO) },
-                        enabled = !locked, shape = NexusButtonShape,
+                        enabled = !locked, shape = RoundedCornerShape(6.dp),
                         border = androidx.compose.foundation.BorderStroke(1.dp, NexusColors.PrimaryBlue),
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = NexusColors.PrimaryBlue),
                         modifier = Modifier.heightIn(min = 44.dp)) { Text("Save requirements") }
@@ -300,7 +309,7 @@ fun ServicesScreen(
                 item { SpecialistOption("Let the department assign a specialist",
                     "We'll match your project with an available team member.",
                     state.draft.preferredSpecialistId == null, !locked) { viewModel.chooseSpecialist(null) } }
-                if (state.specialistsLoading) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+                if (state.specialistsLoading && state.specialists.isEmpty()) item { NexusSkeletonContent(SkeletonLayout.SPECIALISTS) }
                 state.specialistError?.let { item { RetryNotice(it, viewModel::loadSpecialists) } }
                 items(state.specialists, key = { it.id }) { specialist ->
                     BookingPanel(specialist.fullName) {
@@ -361,9 +370,9 @@ fun ServicesScreen(
                             Icon(Icons.Outlined.Close, "Close service details")
                         }
                     }
-                    ServiceImage(details.imageUrl, details.imageAltText ?: details.name,
-                        Modifier.fillMaxWidth().height(220.dp.coerceAtMost(sheetMaxHeight * 0.35f)),
-                        fallbackIcon = ServiceIcons.forService(details.name, details.iconKey))
+                    ServiceCardArtwork(details, Modifier.fillMaxWidth()
+                        .height(220.dp.coerceAtMost(sheetMaxHeight * 0.35f)).clip(RoundedCornerShape(18.dp)),
+                        darkened = false, contentDescription = details.imageAltText ?: details.name)
                     PageHeading(details.name, details.description)
                     InfoLine("Pricing", details.price())
                     details.keyBenefits.forEach { benefit ->
@@ -380,6 +389,22 @@ fun ServicesScreen(
                         enabled = !locked, modifier = Modifier.fillMaxWidth())
                 }
             }
+        }
+    }
+
+    if (showDrafts) ModalBottomSheet(onDismissRequest = { showDrafts = false }, containerColor = Color.White) {
+        Column(Modifier.fillMaxWidth().padding(20.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            PageHeading("Your drafts")
+            if (service == null) Text("No drafts yet. Choose a service to start a request.", color = NexusColors.TextSecondary)
+            else BookingPanel(service.name) {
+                Text(selectedPackage?.name ?: "Standard service", color = NexusColors.TextSecondary)
+                Text(state.draft.goals.ifBlank { "Continue your service request." }, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                NexusButton("Continue draft", {
+                    showDrafts = false
+                    viewModel.goTo(if (!state.packageSelected) 2 else if (state.draft.errors().isNotEmpty()) 3 else 4)
+                })
+            }
+            TextButton(onClick = { showDrafts = false }) { Text("Close") }
         }
     }
 
@@ -416,12 +441,28 @@ fun ServicesScreen(
 }
 
 @Composable
-private fun SelectionSummary(service: String, pkg: String, price: String) {
+private fun SelectionSummary(service: String, pkg: String, price: String, icon: ImageVector = Icons.Outlined.WorkOutline) {
     BookingPanel("Your selection") {
-        InfoLine("Service", service)
-        InfoLine("Package", pkg)
-        HorizontalDivider()
-        InfoLine("Pricing", price)
+        SelectionRow(icon, "Service", service)
+        HorizontalDivider(color = NexusColors.Border)
+        SelectionRow(Icons.Outlined.Inventory2, "Package", pkg)
+        HorizontalDivider(color = NexusColors.Border)
+        SelectionRow(Icons.Outlined.ReceiptLong, "Pricing", price)
+    }
+}
+@Composable
+private fun SelectionRow(icon: ImageVector, label: String, value: String, badge: String? = null, highlighted: Boolean = false) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Surface(shape = RoundedCornerShape(12.dp), color = if (highlighted) NexusColors.PrimaryBlue else NexusColors.SurfaceHover) {
+            Icon(icon, null, Modifier.padding(10.dp).size(18.dp), tint = if (highlighted) Color.White else NexusColors.PrimaryBlue)
+        }
+        Column(Modifier.weight(1f)) {
+            Text(label, fontSize = 11.sp, color = NexusColors.TextSecondary)
+            Text(value, fontSize = 14.sp, lineHeight = 19.sp, color = NexusColors.HeaderDarkNavy, fontWeight = FontWeight.Medium)
+        }
+        badge?.let { Surface(color = NexusColors.SurfaceHover, shape = RoundedCornerShape(4.dp)) {
+            Text(it, Modifier.padding(horizontal = 8.dp, vertical = 4.dp), fontSize = 10.sp, color = NexusColors.PrimaryBlue)
+        } }
     }
 }
 @Composable
@@ -432,7 +473,8 @@ private fun PackageOption(name: String, description: String, price: String, feat
     Card(
         onClick = onSelect,
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(20.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 5.dp),
         colors = CardDefaults.cardColors(
             containerColor = if (selected) NexusColors.PrimaryBlue else Color.White,
             contentColor = foreground
@@ -441,9 +483,11 @@ private fun PackageOption(name: String, description: String, price: String, feat
             if (selected) NexusColors.PrimaryBlue else NexusColors.Border)
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(name, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = foreground)
-            Text(description, fontSize = 13.sp, color = secondary)
-            Text(price, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = foreground)
+            Surface(color = if (selected) Color.White.copy(alpha = .18f) else NexusColors.SurfaceHover, shape = RoundedCornerShape(5.dp)) {
+                Text(name, Modifier.padding(horizontal = 9.dp, vertical = 5.dp), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = foreground)
+            }
+            Text(description, fontSize = 13.sp, lineHeight = 20.sp, color = secondary)
+            Text(price, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = foreground)
             features.forEach { Text("\u2022 $it", fontSize = 13.sp, color = secondary) }
             OutlinedButton(
                 onClick = onSelect, modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
@@ -451,10 +495,9 @@ private fun PackageOption(name: String, description: String, price: String, feat
                 border = androidx.compose.foundation.BorderStroke(1.dp,
                     if (selected) Color.White.copy(alpha = 0.65f) else NexusColors.Border),
                 colors = ButtonDefaults.outlinedButtonColors(
-                    contentColor = if (selected) Color.White else NexusColors.PrimaryBlue)
+                    containerColor = Color.White, contentColor = NexusColors.PrimaryBlue)
             ) {
-                Text(if (selected) "Selected" else "Select this package",
-                    color = if (selected) Color.White else NexusColors.PrimaryBlue)
+                Text(if (selected) "✓  Selected" else "Select this package", color = NexusColors.PrimaryBlue)
             }
         }
     }
@@ -478,16 +521,17 @@ private fun SpecialistOption(title: String, description: String, selected: Boole
 private fun RequirementField(label: String, hint: String, value: String, limit: Int, error: String?,
     enabled: Boolean, required: Boolean = true, onChange: (String) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(label + if (required) " *" else "", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-        Text(hint, fontSize = 12.sp, color = NexusColors.TextSecondary)
-        OutlinedTextField(value, onChange, modifier = Modifier.fillMaxWidth(), enabled = enabled,
-            minLines = if (limit == 300) 2 else 4, maxLines = 8,
+        Row { Text(label, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = NexusColors.HeaderDarkNavy)
+            if (required) Text(" *", color = NexusColors.ErrorRed, fontSize = 13.sp) }
+        Text(hint, fontSize = 11.sp, lineHeight = 16.sp, color = NexusColors.TextSecondary)
+        OutlinedTextField(value, onChange, modifier = Modifier.fillMaxWidth().heightIn(min = if (limit == 300) 56.dp else 132.dp), enabled = enabled,
+            minLines = if (limit == 300) 1 else 5, maxLines = 8,
             isError = error != null, shape = RoundedCornerShape(10.dp),
-            supportingText = {
-                Column {
-                    error?.let { Text(it) }
-                    Text("${value.length} / $limit", modifier = Modifier.align(Alignment.End))
-                }
-            })
+            textStyle = androidx.compose.ui.text.TextStyle(fontSize = 13.sp, color = NexusColors.HeaderDarkNavy),
+            colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = NexusCollectionStyle.Background,
+                unfocusedContainerColor = NexusCollectionStyle.Background, disabledContainerColor = NexusCollectionStyle.Background,
+                focusedBorderColor = NexusColors.PrimaryBlue, unfocusedBorderColor = Color.Transparent))
+        error?.let { Text(it, fontSize = 11.sp, color = NexusColors.ErrorRed) }
+        Text("${value.length} / $limit", modifier = Modifier.align(Alignment.End), fontSize = 10.sp, color = NexusColors.TextSecondary)
     }
 }

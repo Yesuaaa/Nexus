@@ -25,7 +25,6 @@ import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
@@ -55,6 +54,9 @@ import com.nexus.app.core.theme.NexusColors
 import com.nexus.app.features.billing.model.BillingPayment
 import com.nexus.app.features.billing.viewmodel.BillingUiState
 import com.nexus.app.features.billing.viewmodel.BillingViewModel
+import com.nexus.app.core.components.NexusSkeletonContent
+import com.nexus.app.core.components.NexusSkeletonPlaceholder
+import com.nexus.app.core.components.SkeletonLayout
 import kotlinx.datetime.Instant
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
@@ -99,12 +101,7 @@ fun BillingLogsScreen(
 
         when {
             state.loading -> {
-                Box(
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 32.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    CircularProgressIndicator(color = NexusColors.PrimaryBlue)
-                }
+                NexusSkeletonContent(SkeletonLayout.BILLING)
             }
 
             state.error != null -> {
@@ -628,19 +625,7 @@ private fun ProofAttachmentSection(
             if (isImage) {
                 when {
                     loading -> {
-                        Box(
-                            modifier = Modifier
-                                .size(72.dp)
-                                .clip(RoundedCornerShape(8.dp))
-                                .border(1.dp, NexusColors.Border, RoundedCornerShape(8.dp)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(20.dp),
-                                strokeWidth = 2.dp,
-                                color = NexusColors.PrimaryBlue
-                            )
-                        }
+                        NexusSkeletonPlaceholder(Modifier.size(72.dp))
                     }
 
                     preview != null -> {

@@ -1,6 +1,7 @@
 package com.nexus.app.features.conversations.components
 
 import com.nexus.app.core.theme.NexusButtonShape
+import com.nexus.app.core.components.NexusSkeletonPlaceholder
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -60,7 +61,7 @@ fun ConversationAttachmentCard(
                         onError = { image = null; error = "Couldn't display image preview." },
                         contentScale = ContentScale.Fit, modifier = Modifier.fillMaxWidth().heightIn(min = 100.dp, max = 260.dp))
                 } ?: if (error == null) {
-                    LinearProgressIndicator(Modifier.fillMaxWidth())
+                    NexusSkeletonPlaceholder(Modifier.fillMaxWidth().height(160.dp))
                 } else Unit
             }
             FileAttachmentCard(file, ::download)

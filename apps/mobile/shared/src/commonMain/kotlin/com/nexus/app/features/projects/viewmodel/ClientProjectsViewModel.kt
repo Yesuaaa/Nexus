@@ -39,6 +39,7 @@ data class ClientProjectsState(
                     val matchesFilter = when (filter) {
                         "ALL" -> true
                         "ACTIVE" -> project.status == "IN_PROGRESS" || project.status == "ON_HOLD"
+                        "SHARED" -> project.deliverableCount > 0
                         else -> project.status == filter
                     }
                     val searchable = listOfNotNull(

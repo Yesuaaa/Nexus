@@ -11,6 +11,7 @@ import org.koin.core.module.dsl.viewModel
 import org.koin.dsl.module
 
 val appModule = module {
+    viewModel { com.nexus.app.features.dashboard.viewmodel.DashboardViewModel(get(), get(), get()) }
     single { com.nexus.app.features.projects.api.ProjectsRepository(get()) }
     viewModel { com.nexus.app.features.projects.viewmodel.ProjectsViewModel(get()) }
     viewModel { com.nexus.app.features.projects.viewmodel.ClientProjectsViewModel(get()) }

@@ -17,7 +17,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nexus.app.core.components.*
-import com.nexus.app.core.theme.NexusButtonShape
 import com.nexus.app.core.theme.NexusColors
 import com.nexus.app.features.projects.components.ClientProjectDetailsSheet
 import com.nexus.app.features.projects.components.ProjectStatusPill
@@ -40,120 +39,29 @@ fun ClientProjectsScreen(
 ) {
     val state by viewModel.state.collectAsState()
     val scrollState = rememberScrollState()
+    if (state.loading && state.rawProjects.isEmpty()) {
+        NexusSkeletonPage(SkeletonLayout.PROJECTS, modifier)
+        return
+    }
 
-    val statusOptions = listOf(
-        "ALL" to "All Statuses",
-        "ACTIVE" to "Active",
-        "COMPLETED" to "Completed",
-        "CANCELLED" to "Cancelled"
-    )
-
-    val sortOptions = listOf(
-        "NEWEST" to "Latest",
-        "OLDEST" to "Oldest"
-    )
-
+    val statusOptions = listOf("ALL" to "All Statuses", "ACTIVE" to "Active", "COMPLETED" to "Completed", "SHARED" to "Shared")
+    val sortOptions = listOf("NEWEST" to "Latest", "OLDEST" to "Oldest")
     Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(NexusColors.SurfaceLight)
-            .imePadding()
+        modifier = modifier.fillMaxSize().background(NexusCollectionStyle.Background).imePadding()
             .verticalScroll(scrollState)
-            .padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 8.dp + LocalNexusBottomPadding.current),
+            .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 16.dp + LocalNexusBottomPadding.current),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        Text(
-            text = "Follow project progress and review work shared with you.",
-            fontSize = 13.sp,
-            color = NexusColors.TextSecondary
-        )
-
-        // Action Button: + New Service Request
-        NexusButton(
-            text = "+  New Service Request",
-            onClick = onNewRequest,
-            modifier = Modifier.fillMaxWidth()
-        )
-
-        // 3 KPI Summary Cards
-        Row(
-            modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            val kpis = listOf(
-                Triple(state.activeCount, "Active projects", "Currently underway"),
-                Triple(state.completedCount, "Completed", "Finished projects"),
-                Triple(state.deliverableCount, "Shared deliverables", "Ready for your review")
-            )
-            kpis.forEach { (count, title, hint) ->
-                Surface(
-                    modifier = Modifier.weight(1f).fillMaxHeight(),
-                    color = NexusColors.PrimaryBlue,
-                    shape = RoundedCornerShape(10.dp)
-                ) {
-                    Column(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Text(
-                            text = count.toString(),
-                            color = Color.White,
-                            fontSize = 24.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = title,
-                            color = Color.White,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Text(
-                            text = hint,
-                            color = Color.White.copy(alpha = 0.85f),
-                            fontSize = 10.sp,
-                            lineHeight = 13.sp
-                        )
-                    }
-                }
-            }
-        }
-
-        // Search Bar
-        NexusSearchField(state.query, viewModel::onQueryChange, "Search project, service or reference")
-
-        // Dropdowns: Status Filter & Sort Order
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Box(modifier = Modifier.weight(1f)) {
-                val currentStatusLabel = statusOptions.firstOrNull { it.first == state.filter }?.second ?: "All Statuses"
-                NexusDropdown(
-                    label = currentStatusLabel,
-                    options = statusOptions,
-                    selectedValue = state.filter,
-                    onSelect = viewModel::onFilterChange,
-                    scrollable = false
-                )
-            }
-            Box(modifier = Modifier.weight(1f)) {
-                val currentSortLabel = sortOptions.firstOrNull { it.first == state.sort }?.second ?: "Latest"
-                NexusDropdown(
-                    label = currentSortLabel,
-                    options = sortOptions,
-                    selectedValue = state.sort,
-                    onSelect = viewModel::onSortChange,
-                    scrollable = false
-                )
-            }
-        }
-
-        // Loading Indicator
-        if (state.loading) {
-            LinearProgressIndicator(
-                modifier = Modifier.fillMaxWidth(),
-                color = NexusColors.PrimaryBlue
-            )
+        Text("Follow project progress and review work shared with you.", fontSize = 13.sp,
+            lineHeight = 20.sp, color = NexusCollectionStyle.Muted)
+        NexusCollectionStats(listOf(state.activeCount to "Active projects", state.completedCount to "Completed",
+            state.deliverableCount to "Shared deliverables"))
+        NexusSearchField(state.query, viewModel::onQueryChange, "Search project, service or reference", soft = true)
+        NexusFilterTabs(statusOptions, state.filter, viewModel::onFilterChange)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("${state.visibleProjects.size} projects", fontSize = 11.sp, color = NexusCollectionStyle.Muted)
+            NexusCollectionMenu(sortOptions, state.sort, viewModel::onSortChange)
         }
 
         // Error Banner
@@ -234,6 +142,9 @@ fun ClientProjectsScreen(
                         },
                         description = "Try another search or status filter.",
                     )
+                    TextButton(onClick = { viewModel.onQueryChange(""); viewModel.onFilterChange("ALL") }) {
+                        Text("Clear filters")
+                    }
                 }
             }
         }
@@ -249,9 +160,9 @@ fun ClientProjectsScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable { viewModel.selectProject(project) },
-                shape = RoundedCornerShape(10.dp),
+                shape = RoundedCornerShape(18.dp),
                 color = Color.White,
-                border = BorderStroke(1.dp, NexusColors.Border)
+                shadowElevation = 3.dp
             ) {
                 Column(
                     modifier = Modifier.padding(16.dp),
@@ -352,44 +263,9 @@ fun ClientProjectsScreen(
             }
         }
 
-        // Pagination Controls
         if (state.visibleProjects.isNotEmpty()) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 8.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "Showing ${state.fromItem}–${state.toItem} of ${state.visibleProjects.size}",
-                    fontSize = 12.sp,
-                    color = NexusColors.TextSecondary
-                )
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    TextButton(
-                        onClick = { viewModel.onPageChange(state.currentPage - 1) },
-                        enabled = state.currentPage > 1
-                    ) {
-                        Text("Prev", fontSize = 12.sp)
-                    }
-                    Text(
-                        text = "${state.currentPage} / ${state.totalPages}",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = NexusColors.PrimaryBlue
-                    )
-                    TextButton(
-                        onClick = { viewModel.onPageChange(state.currentPage + 1) },
-                        enabled = state.currentPage < state.totalPages
-                    ) {
-                        Text("Next", fontSize = 12.sp)
-                    }
-                }
-            }
+            NexusCollectionPagination("Showing ${state.fromItem}–${state.toItem} of ${state.visibleProjects.size}",
+                state.currentPage, state.totalPages, !state.loading, viewModel::onPageChange)
         }
     }
 

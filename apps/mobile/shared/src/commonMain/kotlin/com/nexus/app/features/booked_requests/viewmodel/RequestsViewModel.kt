@@ -12,7 +12,7 @@ import kotlinx.coroutines.flow.*
 
 data class RequestsState(
     val filters: RequestFilters = RequestFilters(), val result: RequestsPage = RequestsPage(),
-    val loading: Boolean = false, val error: String? = null,
+    val loading: Boolean = false, val error: String? = null, val loaded: Boolean = false,
     val detail: RequestRecord? = null, val detailId: String? = null,
     val detailLoading: Boolean = false, val detailError: String? = null,
     val cancelling: Boolean = false
@@ -44,9 +44,9 @@ class RequestsViewModel(private val repository: BookingGateway) : ViewModel() {
             if (debounce) delay(300)
             try {
                 val result = repository.requests(filters)
-                mutableState.update { it.copy(result = result, loading = false) }
+                mutableState.update { it.copy(result = result, loading = false, loaded = true) }
             } catch (e: CancellationException) { throw e }
-            catch (e: Exception) { mutableState.update { it.copy(loading = false, error = message(e)) } }
+            catch (e: Exception) { mutableState.update { it.copy(loading = false, error = message(e), loaded = true) } }
         }
     }
     fun open(id: String) {
