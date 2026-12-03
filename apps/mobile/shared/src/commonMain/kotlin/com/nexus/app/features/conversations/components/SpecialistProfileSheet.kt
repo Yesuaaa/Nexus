@@ -16,6 +16,8 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.OpenInNew
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import com.nexus.app.core.components.NexusSkeletonContent
+import com.nexus.app.core.components.SkeletonLayout
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -66,6 +68,14 @@ fun SpecialistProfileSheet(
 
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Column(Modifier.fillMaxSize().background(Color.White).systemBarsPadding()) {
+            if (loading) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.End) {
+                    IconButton(onClick = onClose) { Icon(Icons.Outlined.Close, "Close profile", tint = ConversationStyle.Navy) }
+                }
+                NexusSkeletonContent(SkeletonLayout.PROFILE, Modifier.weight(1f)
+                    .verticalScroll(rememberScrollState()).padding(20.dp))
+                return@Column
+            }
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
                 Box(Modifier.fillMaxWidth().height(148.dp).background(ConversationStyle.Navy)) {
                     profile.bannerUrl?.let { AsyncImage(model = it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
@@ -104,7 +114,6 @@ fun SpecialistProfileSheet(
                         }
                     }
                 }
-                if (loading) LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 20.dp), color = ConversationStyle.Navy)
                 if (error != null) Column(Modifier.padding(20.dp)) {
                     Text(error, fontSize = 14.sp, lineHeight = 21.sp, color = ConversationStyle.Muted)
                     TextButton(shape = NexusButtonShape, onClick = onRetry) { Text("Try again", color = ConversationStyle.Navy) }

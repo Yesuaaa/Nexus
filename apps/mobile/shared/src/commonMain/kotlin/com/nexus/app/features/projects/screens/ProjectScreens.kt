@@ -28,6 +28,7 @@ fun MyProjectsScreen(onNewRequest: () -> Unit, onProject: (String) -> Unit, view
     var sort by rememberSaveable { mutableStateOf("UPDATED") }
     var page by rememberSaveable { mutableStateOf(0) }
     ProjectLoadEffect("projects", viewModel::list)
+    if (state.loading && state.projects.isEmpty()) { NexusSkeletonPage(SkeletonLayout.PROJECTS); return }
     val statuses = listOf("ALL" to "All Statuses", "IN_PROGRESS" to "In progress", "ON_HOLD" to "On hold", "COMPLETED" to "Completed", "CANCELLED" to "Cancelled")
     val filtered = state.projects.filter { project ->
         (status == "ALL" || project.status == status) && listOf(project.name, project.request?.service?.name.orEmpty(), project.request?.referenceNumber.orEmpty()).any { it.contains(query.trim(), true) }
@@ -45,7 +46,7 @@ fun MyProjectsScreen(onNewRequest: () -> Unit, onProject: (String) -> Unit, view
             ).forEach { (count, label, hint) ->
                 Surface(Modifier.weight(1f).fillMaxHeight(), color = NexusColors.PrimaryBlue, shape = androidx.compose.foundation.shape.RoundedCornerShape(8.dp)) {
                     Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                        Text(count.toString(), color = Color.White, fontSize = 26.sp, lineHeight = 30.sp, fontWeight = FontWeight.SemiBold)
+                        NexusCountUp(count, color = Color.White, fontSize = 26.sp, lineHeight = 30.sp, fontWeight = FontWeight.SemiBold)
                         Text(label, color = Color.White, fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.Medium)
                         Text(hint, modifier = Modifier.padding(top = 3.dp), color = Color.White, fontSize = 12.sp, lineHeight = 16.sp)
                     }
@@ -102,6 +103,7 @@ fun ProjectScreen(id: String, overview: Boolean, onBack: () -> Unit, onOpen: () 
         state.success?.let { toast.show(it, "", ToastKind.SUCCESS); viewModel.clearFeedback() }
     }
     ProjectLoadEffect(id) { viewModel.open(id) }
+    if (state.loading && state.project == null) { NexusSkeletonPage(SkeletonLayout.DETAIL); return }
     ProjectPage {
         ProjectBack("Back to My Projects", onBack)
         ProjectFeedback(state) { viewModel.open(id) }
@@ -303,6 +305,7 @@ fun ProjectFormScreen(id: String, edit: Boolean, onBack: () -> Unit, viewModel: 
     LaunchedEffect(state.success) {
         state.success?.let { toast.show(it, "", ToastKind.SUCCESS); viewModel.clearFeedback(); onBack() }
     }
+    if (state.loading && state.project == null) { NexusSkeletonPage(SkeletonLayout.FORM); return }
     ProjectPage {
         ProjectBack("Back to project", onBack, !state.saving)
         ProjectHeading(if (edit) "Edit project brief" else "Request a project change")

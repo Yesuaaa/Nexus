@@ -2,6 +2,7 @@ package com.nexus.app.core.components
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Search
@@ -11,6 +12,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
@@ -20,9 +22,11 @@ import com.nexus.app.core.theme.NexusButtonShape
 import com.nexus.app.core.theme.NexusColors
 
 @Composable
-fun NexusSearchField(value: String, onValueChange: (String) -> Unit, placeholder: String, modifier: Modifier = Modifier) {
-    Surface(modifier.fillMaxWidth().height(48.dp), shape = NexusButtonShape,
-        color = Color.White, border = BorderStroke(1.dp, NexusColors.Border)) {
+fun NexusSearchField(value: String, onValueChange: (String) -> Unit, placeholder: String, modifier: Modifier = Modifier, soft: Boolean = false) {
+    val shape = if (soft) RoundedCornerShape(12.dp) else NexusButtonShape
+    Surface(modifier.fillMaxWidth().height(48.dp).then(if (soft) Modifier.shadow(5.dp, shape,
+        ambientColor = NexusColors.PrimaryBlue.copy(alpha = .06f), spotColor = NexusColors.PrimaryBlue.copy(alpha = .06f)) else Modifier), shape = shape,
+        color = Color.White, border = if (soft) null else BorderStroke(1.dp, NexusColors.Border)) {
         Row(Modifier.padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Icon(Icons.Outlined.Search, null, Modifier.size(20.dp), tint = NexusColors.TextSecondary)

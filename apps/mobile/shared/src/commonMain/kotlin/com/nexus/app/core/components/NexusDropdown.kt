@@ -1,6 +1,5 @@
 package com.nexus.app.core.components
 
-import com.nexus.app.core.theme.NexusButtonShape
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -83,15 +82,15 @@ fun NexusDropdown(
                 }
             },
             enabled = enabled,
-            modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
-            shape = NexusButtonShape,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp).dropdownShadow(),
+            shape = RoundedCornerShape(8.dp),
             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
             border = BorderStroke(1.dp, NexusColors.Border),
-            colors = ButtonDefaults.outlinedButtonColors(containerColor = Color.White, contentColor = NexusColors.TextPrimary)
+            colors = ButtonDefaults.outlinedButtonColors(containerColor = Color.White, contentColor = Color.Black)
         ) {
-            Text(label, Modifier.weight(1f), color = NexusColors.TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(label, Modifier.weight(1f), color = Color.Black, fontSize = 13.sp, fontWeight = FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.width(12.dp))
-            Icon(Icons.Outlined.KeyboardArrowDown, null, Modifier.size(18.dp), tint = NexusColors.TextSecondary)
+            Icon(Icons.Outlined.KeyboardArrowDown, null, Modifier.size(18.dp), tint = Color.Black)
         }
         if (expanded && enabled) Popup(
             popupPositionProvider = position,
@@ -113,13 +112,13 @@ fun NexusDropdown(
                             val selected = value == selectedValue
                             Row(
                                 Modifier.fillMaxWidth().height(44.dp)
-                                    .background(if (selected) NexusColors.SurfaceHover else Color.White)
+                                    .background(Color.White)
                                     .selectable(selected = selected, onClick = { expanded = false; onSelect(value) })
                                     .padding(horizontal = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(text, Modifier.weight(1f), color = NexusColors.TextPrimary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                if (selected) Icon(Icons.Outlined.Check, null, Modifier.padding(start = 8.dp).size(18.dp), tint = NexusColors.TextPrimary)
+                                Text(text, Modifier.weight(1f), color = Color.Black, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                if (selected) Icon(Icons.Outlined.Check, null, Modifier.padding(start = 8.dp).size(18.dp), tint = Color.Black)
                             }
                         }
                     }

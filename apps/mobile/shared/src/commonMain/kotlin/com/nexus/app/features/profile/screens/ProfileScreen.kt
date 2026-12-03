@@ -1,6 +1,8 @@
 package com.nexus.app.features.profile.screens
 
 import com.nexus.app.core.components.LocalNexusBottomPadding
+import com.nexus.app.core.components.NexusSkeletonContent
+import com.nexus.app.core.components.SkeletonLayout
 import com.nexus.app.core.components.NexusDialogButton
 import com.nexus.app.core.components.NexusAlertDialog
 import com.nexus.app.core.theme.NexusButtonShape
@@ -92,10 +94,16 @@ fun ProfileScreen(
                 }
             }
         }
-        if (state.loading) LinearProgressIndicator(Modifier.fillMaxWidth(), color = blue)
+        if (state.loading && (entry?.destination?.route == "settings" || (entry == null && initialSettings))) {
+            LinearProgressIndicator(Modifier.fillMaxWidth(), color = blue)
+        }
         NavHost(nav, startDestination = if (initialSettings) "settings" else "overview", modifier = Modifier.weight(1f)) {
             composable("overview") {
                 AccountPage {
+                    if (state.loading && profile == null) {
+                        NexusSkeletonContent(SkeletonLayout.PROFILE)
+                        return@AccountPage
+                    }
                     val account = profile?.user ?: user
                     ProfileIdentity(profile, account, preferences, { nav.navigate("images") }, { nav.navigate("details") })
                     AccountCard {

@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
@@ -27,6 +28,7 @@ import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
 import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -94,10 +96,10 @@ fun NexusTopAppBar(
                     }
                 }
                 IconButton(onClick = onChatClick, enabled = accountActionsEnabled, modifier = Modifier.size(44.dp)) {
-                    BadgedBox(badge = {
-                        if (chatUnread > 0) Badge(containerColor = if (scrolled) Color.White else Color(0xFF3B82F6), modifier = Modifier.size(8.dp))
-                    }) {
+                    Box(Modifier.size(24.dp)) {
                         Icon(Icons.Outlined.ChatBubbleOutline, contentDescription = if (chatUnread > 0) "Messages, unread messages" else "Messages", modifier = Modifier.size(24.dp), tint = foreground)
+                        if (chatUnread > 0) Box(Modifier.align(Alignment.TopEnd).offset(x = (-1).dp, y = (-1).dp)
+                            .size(10.dp).background(if (scrolled) Color.White else NexusColors.PrimaryBlue, CircleShape))
                     }
                 }
                 Box {

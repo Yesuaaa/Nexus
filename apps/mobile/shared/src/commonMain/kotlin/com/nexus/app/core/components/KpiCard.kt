@@ -29,8 +29,8 @@ fun KpiCard(
             .padding(horizontal = 12.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        Text(
-            text = count.toString(),
+        NexusCountUp(
+            count = count,
             fontSize = 22.sp,
             fontWeight = FontWeight.Bold,
             color = NexusColors.HeaderDarkNavy
