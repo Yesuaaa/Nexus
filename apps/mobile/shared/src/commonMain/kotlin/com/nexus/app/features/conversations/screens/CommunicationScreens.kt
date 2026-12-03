@@ -1,6 +1,9 @@
 package com.nexus.app.features.conversations.screens
 
 import com.nexus.app.core.components.LocalNexusBottomPadding
+import com.nexus.app.core.components.NexusSkeletonPage
+import com.nexus.app.core.components.NexusSkeletonContent
+import com.nexus.app.core.components.SkeletonLayout
 import com.nexus.app.core.theme.NexusButtonShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -21,6 +24,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -63,6 +67,7 @@ fun NotificationsScreen(
     }
     var expanded by rememberSaveable { mutableStateOf<String?>(null) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.refresh() }
+    if (state.loading && groups.isEmpty()) { NexusSkeletonPage(SkeletonLayout.NOTIFICATIONS); return }
     LazyColumn(Modifier.fillMaxSize().background(NexusColors.SurfaceLight).padding(horizontal = 20.dp),
         contentPadding = PaddingValues(bottom = LocalNexusBottomPadding.current),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -78,7 +83,6 @@ fun NotificationsScreen(
             }
         }
         item {
-            if (state.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
             state.error?.let { Text(it, color = NexusColors.ErrorRed, modifier = Modifier.padding(vertical = 12.dp)) }
         }
         if (!state.loading && groups.isEmpty()) item { Text("You're all caught up.", Modifier.padding(16.dp)) }
@@ -141,6 +145,7 @@ fun MessagesScreen(
 ) {
     val state by viewModel.state.collectAsState()
     var search by rememberSaveable { mutableStateOf("") }
+    var searchFocused by remember { mutableStateOf(false) }
     val rows = remember(state.page, state.projectPage, state.archived, search) {
         fun preview(message: com.nexus.app.features.conversations.model.ChatMessage?): String =
             message?.let { if (it.deletedAt != null) "Message deleted" else it.body.orEmpty() } ?: "Start a conversation"
@@ -180,6 +185,11 @@ fun MessagesScreen(
     val projectConversations = state.projectPage.conversations.associateBy { it.id }
     val hasMore = state.page.nextCursor != null || state.projectPage.nextCursor != null
 
+    if (state.loading && state.page.conversations.isEmpty() && state.projectPage.conversations.isEmpty()) {
+        NexusSkeletonPage(SkeletonLayout.INBOX)
+        return
+    }
+
     LazyColumn(
         Modifier.fillMaxSize().background(NexusColors.SurfaceLight).padding(horizontal = 20.dp),
         contentPadding = PaddingValues(top = 20.dp, bottom = 20.dp + LocalNexusBottomPadding.current),
@@ -198,13 +208,13 @@ fun MessagesScreen(
             androidx.compose.foundation.text.BasicTextField(
                 value = search,
                 onValueChange = { search = it },
-                modifier = Modifier.fillMaxWidth().height(44.dp),
+                modifier = Modifier.fillMaxWidth().height(44.dp).onFocusChanged { searchFocused = it.isFocused },
                 singleLine = true,
                 textStyle = androidx.compose.ui.text.TextStyle(fontSize = 14.sp, color = ConversationStyle.Ink),
                 cursorBrush = androidx.compose.ui.graphics.SolidColor(ConversationStyle.Navy),
                 decorationBox = { input ->
                     Surface(Modifier.fillMaxSize(), shape = RoundedCornerShape(6.dp), color = Color.White,
-                        border = androidx.compose.foundation.BorderStroke(1.dp, ConversationStyle.Navy.copy(alpha = .45f))) {
+                        border = androidx.compose.foundation.BorderStroke(1.dp, if (searchFocused) ConversationStyle.Navy else NexusColors.Border)) {
                         Row(Modifier.fillMaxSize().padding(horizontal = 12.dp),
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             Icon(Icons.Outlined.Search, null, Modifier.size(18.dp), tint = ConversationStyle.Navy)
@@ -244,7 +254,6 @@ fun MessagesScreen(
             }
         }
         item {
-            if (state.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
             state.error?.let {
                 Text("Unable to load conversations. Please try again.", color = NexusColors.ErrorRed)
                 TextButton(
@@ -304,6 +313,7 @@ fun MessagesScreen(
                                 row.service.name + if (row.bookings.size > 1) " - ${row.bookings.size} bookings" else "",
                                 fontSize = 12.sp,
                                 color = NexusColors.TextSecondary,
+                                maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                             )
                             Text(
                                 row.lastMessage?.let { if (it.deletedAt != null) "Message deleted" else it.body.orEmpty() }
@@ -312,9 +322,10 @@ fun MessagesScreen(
                                 fontSize = 12.sp,
                                 lineHeight = 18.sp,
                                 color = ConversationStyle.Muted,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                             )
                         }
-                        if (row.unreadCount > 0) Badge(containerColor = Color(0xFF3B82F6), contentColor = Color.White) { Text(row.unreadCount.toString()) }
+                        ConversationUnreadCount(row.unreadCount)
                     }
                 }
             }
@@ -327,6 +338,15 @@ fun MessagesScreen(
                     enabled = !state.loading,
                 ) { Text("Load more") }
             }
+        }
+    }
+}
+
+@Composable
+private fun ConversationUnreadCount(count: Int) {
+    Box(Modifier.padding(start = 14.dp, end = 4.dp).widthIn(min = 20.dp), contentAlignment = Alignment.Center) {
+        if (count > 0) Badge(containerColor = NexusColors.PrimaryBlue, contentColor = Color.White) {
+            Text(if (count > 99) "99+" else count.toString(), fontSize = 10.sp)
         }
     }
 }
@@ -367,6 +387,7 @@ private fun ProjectConversationCard(
                     fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = ConversationStyle.Ink,
+                    maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                 )
                 Text(
                     text = "$prefix \u00B7 $members",
@@ -378,13 +399,13 @@ private fun ProjectConversationCard(
                 Text(
                     text = preview,
                     maxLines = 2,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                     fontSize = 12.sp,
                     lineHeight = 18.sp,
                     color = ConversationStyle.Muted,
                 )
             }
-            if (project.unreadCount > 0) Badge { Text(project.unreadCount.toString()) }
-            Text(" >", color = NexusColors.PrimaryBlue)
+            ConversationUnreadCount(project.unreadCount)
         }
     }
 }
@@ -442,6 +463,7 @@ fun ChatScreen(
     }
 
 
+    if (state.loading && state.history == null) { NexusSkeletonPage(SkeletonLayout.CHAT); return }
     Column(Modifier.fillMaxSize().imePadding().background(ConversationStyle.Background)) {
         Row(Modifier.fillMaxWidth().height(60.dp).background(Color.White).padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically) {
@@ -603,7 +625,7 @@ internal fun ConversationBookingSheet(bookings: List<ConversationBooking>, onDis
             }
             Column(Modifier.heightIn(max = 300.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("Choose the service this tool applies to.", fontSize = 14.sp, color = ConversationStyle.Ink)
-                if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+                if (loading) NexusSkeletonContent(SkeletonLayout.SPECIALISTS)
                 if (error != null) {
                     Text(error, color = NexusColors.ErrorRed, fontSize = 12.sp)
                     TextButton(shape = NexusButtonShape, onClick = onRetry, enabled = !loading) { Text("Retry booking options") }
@@ -667,6 +689,8 @@ fun ProjectConversationScreen(
         }
     }
 
+    if (state.projectLoading && history == null) { NexusSkeletonPage(SkeletonLayout.CHAT); return }
+
     Column(Modifier.fillMaxSize().imePadding().background(ConversationStyle.Background)) {
         Row(
             Modifier.fillMaxWidth().height(60.dp).background(Color.White).padding(horizontal = 12.dp),
@@ -706,9 +730,6 @@ fun ProjectConversationScreen(
             }
         }
         HorizontalDivider(color = ConversationStyle.Divider)
-        if (state.projectLoading) {
-            LinearProgressIndicator(Modifier.fillMaxWidth(), color = ConversationStyle.Navy)
-        }
         LazyColumn(
             Modifier.weight(1f).fillMaxWidth(),
             state = list,

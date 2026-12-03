@@ -23,6 +23,8 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.nexus.app.core.components.NexusButton
 import com.nexus.app.core.components.NexusButtonVariant
+import com.nexus.app.core.components.NexusSkeletonPage
+import com.nexus.app.core.components.SkeletonLayout
 import com.nexus.app.core.theme.NexusColors
 import com.nexus.app.features.projects.model.*
 import com.nexus.app.features.projects.viewmodel.ProjectChatViewModel
@@ -51,6 +53,7 @@ fun ProjectChatScreen(id: String, userId: String, onBack: () -> Unit, onDelivera
             list.scrollToItem(count)
         }
     }
+    if (state.loading && state.history == null) { NexusSkeletonPage(SkeletonLayout.CHAT); return }
     Column(Modifier.fillMaxSize().background(NexusColors.SurfaceLight).imePadding().padding(horizontal = 20.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f)) { ProjectBack("Back to project", onBack) }
@@ -70,7 +73,6 @@ fun ProjectChatScreen(id: String, userId: String, onBack: () -> Unit, onDelivera
         if (participantsSubtitle != null) {
             ProjectCopy(participantsSubtitle)
         }
-        if (state.loading) LinearProgressIndicator(Modifier.fillMaxWidth(), color = NexusColors.PrimaryBlue)
         state.error?.let {
             Text(it, fontSize = 13.sp, color = NexusColors.ErrorRed)
             TextButton({ viewModel.refresh(id) }, enabled = !state.loading && !state.sending) { Text("Refresh messages") }

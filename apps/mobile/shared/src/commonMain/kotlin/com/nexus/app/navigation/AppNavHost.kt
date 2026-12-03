@@ -87,6 +87,7 @@ object Routes {
     const val REGISTER = "register"
     const val DASHBOARD = "dashboard"
     const val SERVICES = "services"
+    const val BOOK_SERVICE = "services/book/{serviceId}"
     const val BOOKED_REQUESTS = "booked_requests"
     const val CALENDAR = "calendar"
     const val PROJECTS = "projects"
@@ -104,7 +105,7 @@ object Routes {
     const val HELP = "help"
     const val REQUEST_DETAIL = "request/{requestId}"
 
-    val main = setOf(BILLING_LOGS, NOTIFICATIONS, MESSAGES, CHAT, WORKFLOW, DASHBOARD, SERVICES, BOOKED_REQUESTS, PROFILE, SETTINGS, HELP, REQUEST_DETAIL, CALENDAR, PROJECTS, PROJECT_DETAILS, PROJECT_OVERVIEW, PROJECT_BRIEF, PROJECT_REQUEST, PROJECT_CHAT)
+    val main = setOf(BILLING_LOGS, NOTIFICATIONS, MESSAGES, CHAT, WORKFLOW, DASHBOARD, SERVICES, BOOK_SERVICE, BOOKED_REQUESTS, PROFILE, SETTINGS, HELP, REQUEST_DETAIL, CALENDAR, PROJECTS, PROJECT_DETAILS, PROJECT_OVERVIEW, PROJECT_BRIEF, PROJECT_REQUEST, PROJECT_CHAT)
 }
 
 private fun BottomTab.route() = when (this) {
@@ -117,7 +118,7 @@ private fun BottomTab.route() = when (this) {
 
 private fun routeToTab(route: String?): BottomTab? = when (route) {
     Routes.DASHBOARD -> BottomTab.DASHBOARD
-    Routes.SERVICES -> BottomTab.SERVICES
+    Routes.SERVICES, Routes.BOOK_SERVICE -> BottomTab.SERVICES
     Routes.CALENDAR -> BottomTab.CALENDAR
     Routes.BOOKED_REQUESTS, Routes.REQUEST_DETAIL -> BottomTab.BOOKED_REQUESTS
     Routes.PROJECTS, Routes.PROJECT_DETAILS, Routes.PROJECT_OVERVIEW, Routes.PROJECT_BRIEF, Routes.PROJECT_REQUEST, Routes.PROJECT_CHAT -> BottomTab.PROJECTS
@@ -284,7 +285,7 @@ fun AppNavHost(modifier: Modifier = Modifier) {
     val pageTitle = when (route) {
         Routes.BILLING_LOGS -> "Billing Logs"
         Routes.DASHBOARD -> "Dashboard"
-        Routes.SERVICES -> "Services"
+        Routes.SERVICES, Routes.BOOK_SERVICE -> "Services"
         Routes.BOOKED_REQUESTS -> "Booked Requests"
         Routes.CALENDAR -> "Calendar"
         Routes.PROJECTS -> "My Projects"
@@ -516,16 +517,29 @@ fun AppNavHost(modifier: Modifier = Modifier) {
                     }
                     composable(Routes.DASHBOARD) {
                         DashboardScreen(
-                            onServices = { navController.switchTab(Routes.SERVICES) },
+                            accountName = user?.fullName,
                             onRequests = { navController.switchTab(Routes.BOOKED_REQUESTS) },
                             onProjects = { navController.switchTab(Routes.PROJECTS) },
                             onCalendar = { navController.switchTab(Routes.CALENDAR) },
+                            onInbox = { navController.navigate(Routes.MESSAGES) },
+                            onProject = { navController.navigate("projects/$it/overview") },
+                            onDeliverable = { navController.navigate("projects/$it/overview?tab=DELIVERABLES") },
+                            onRequest = { navController.navigate("request/$it") },
+                            onConversation = { id, project -> navController.navigate(if (project) "projects/$id/chat" else "chat/$id") },
+                            onBookService = { navController.navigate("services/book/$it") },
                         )
                     }
                     composable(Routes.SERVICES) {
                         ServicesScreen(
                             onBookedRequests = { navController.switchTab(Routes.BOOKED_REQUESTS) },
                             onRequestCreated = { id -> navController.navigate("request/$id") }
+                        )
+                    }
+                    composable(Routes.BOOK_SERVICE) { entry ->
+                        ServicesScreen(
+                            initialServiceId = entry.arguments?.getString("serviceId"),
+                            onBookedRequests = { navController.switchTab(Routes.BOOKED_REQUESTS) },
+                            onRequestCreated = { id -> navController.navigate("request/$id") },
                         )
                     }
                     composable(Routes.BOOKED_REQUESTS) {
