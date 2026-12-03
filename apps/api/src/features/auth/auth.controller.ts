@@ -16,11 +16,16 @@ import { settingsRouter } from "./settings.controller.js"
 export const authRouter = Router()
 authRouter.use(settingsRouter)
 
-authRouter.post("/profile/images", requireAuth, async (request, response) => {
-  response
-    .status(201)
-    .json(await uploadProfileImage(request.auth!.user.id, request.body))
-})
+authRouter.post(
+  "/profile/images",
+  requireAuth,
+  requirePermission(Permission.PROFILE_READ),
+  async (request, response) => {
+    response
+      .status(201)
+      .json(await uploadProfileImage(request.auth!.user.id, request.body))
+  },
+)
 
 authRouter.get(
   "/profile",
@@ -103,6 +108,7 @@ authRouter.post(
   "/change-password",
   requireAuth,
   requirePermission(Permission.PROFILE_CHANGE_PASSWORD),
+  authRateLimit({ production: 10, development: 100 }),
   async (request, response) => {
     await authService.changePassword({
       userId: request.auth!.user.id,

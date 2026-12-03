@@ -8,8 +8,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -25,6 +23,11 @@ import com.nexus.app.features.projects.components.ProjectStatusPill
 import com.nexus.app.features.projects.model.displayDate
 import com.nexus.app.features.projects.viewmodel.ClientProjectsViewModel
 import org.koin.compose.viewmodel.koinViewModel
+import nexusmobile.shared.generated.resources.Res
+import nexusmobile.shared.generated.resources.empty_projects_list
+import nexusmobile.shared.generated.resources.empty_projects_search
+import nexusmobile.shared.generated.resources.empty_projects_active
+import nexusmobile.shared.generated.resources.empty_projects_completed
 
 @Composable
 fun ClientProjectsScreen(
@@ -87,14 +90,63 @@ fun ClientProjectsScreen(
             }
         }
 
-        if (!state.loading && state.error == null && state.visibleProjects.isEmpty()) {
-            val noProjects = state.rawProjects.isEmpty()
-            NexusCollectionEmpty(Icons.Outlined.FolderOpen,
-                if (noProjects) "No projects yet" else "No projects match",
-                if (noProjects) "Once a booked service is activated, it will appear here with its progress and shared deliverables."
-                else "Try another search or status filter.",
-                action = if (noProjects) "Book a service" else "Clear filters",
-                onAction = { if (noProjects) onNewRequest() else { viewModel.onQueryChange(""); viewModel.onFilterChange("ALL") } })
+        // Empty State: No projects at all
+        if (!state.loading && state.error == null && state.rawProjects.isEmpty()) {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp),
+                color = Color.White,
+                border = BorderStroke(1.dp, Color(0xFFE2E8F0))
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    NexusEmptyState(
+                        illustration = Res.drawable.empty_projects_list,
+                        title = "No projects yet",
+                        description = "Once a booked service is activated, it will appear here with its progress and shared deliverables.",
+                    )
+                    NexusButton(
+                        text = "Book a service",
+                        onClick = onNewRequest,
+                        modifier = Modifier.padding(top = 6.dp)
+                    )
+                }
+            }
+        }
+
+        // Empty State: Search / Filter matches nothing
+        if (!state.loading && state.error == null && state.rawProjects.isNotEmpty() && state.visibleProjects.isEmpty()) {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp),
+                color = Color.White,
+                border = BorderStroke(1.dp, Color(0xFFE2E8F0))
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    val statusOnly = state.query.isBlank()
+                    NexusEmptyState(
+                        illustration = when {
+                            statusOnly && state.filter == "ACTIVE" -> Res.drawable.empty_projects_active
+                            statusOnly && state.filter == "COMPLETED" -> Res.drawable.empty_projects_completed
+                            else -> Res.drawable.empty_projects_search
+                        },
+                        title = when {
+                            statusOnly && state.filter == "ACTIVE" -> "No active projects"
+                            statusOnly && state.filter == "COMPLETED" -> "No completed projects yet"
+                            else -> "No projects match"
+                        },
+                        description = "Try another search or status filter.",
+                    )
+                    TextButton(onClick = { viewModel.onQueryChange(""); viewModel.onFilterChange("ALL") }) {
+                        Text("Clear filters")
+                    }
+                }
+            }
         }
 
         // Project List Cards

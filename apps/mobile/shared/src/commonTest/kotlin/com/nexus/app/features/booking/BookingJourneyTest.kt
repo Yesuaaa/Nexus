@@ -9,7 +9,7 @@ import kotlinx.coroutines.test.*
 import kotlin.test.*
 
 internal class FakeBookingGateway : BookingGateway {
-    val service = CatalogService("service", "Design", packages = listOf(ServicePackage("pkg", "Standard")))
+    val service = CatalogService("service", "Design", iconKey = "design", packages = listOf(ServicePackage("pkg", "Standard")))
     val record = RequestRecord("request", service = RequestService("service", "Design"))
     var submission: suspend (BookingDraft) -> RequestReceipt = { RequestReceipt("request") }
     var cancellation: suspend () -> Unit = {}

@@ -8,6 +8,7 @@ import {
   isUuidV4,
   recordIdParam,
 } from "../../shared/validation.js"
+import { authRateLimit } from "../auth/auth.limiter.js"
 import { requireAuth } from "../auth/auth.middleware.js"
 import { verifyAccessToken } from "../auth/auth.jwt.js"
 import { HttpError } from "../../shared/http-error.js"
@@ -114,33 +115,37 @@ export function createRequestConversationsRouter(
       ),
     )
   })
-  router.post("/:id/messages", async (request, response) => {
-    const input: unknown = request.body
-    if (
-      !input ||
-      typeof input !== "object" ||
-      !("body" in input) ||
-      !isMessageBody(input.body) ||
-      !("clientMessageId" in input) ||
-      !isUuidV4(input.clientMessageId) ||
-      ("bookingId" in input &&
-        input.bookingId !== null &&
-        !isRecordId(input.bookingId))
-    )
-      return response.status(400).json({
-        error: "Enter a message of 1–4000 characters and a valid message ID",
-      })
-    const message = await sendConversationMessage(
-      request.auth!.user.id,
-      String(request.params.id),
-      input.body.trim(),
-      input.clientMessageId,
-      "bookingId" in input && typeof input.bookingId === "string"
-        ? input.bookingId
-        : null,
-    )
-    response.status(201).json({ message })
-  })
+  router.post(
+    "/:id/messages",
+    authRateLimit({ production: 60, development: 300 }),
+    async (request, response) => {
+      const input: unknown = request.body
+      if (
+        !input ||
+        typeof input !== "object" ||
+        !("body" in input) ||
+        !isMessageBody(input.body) ||
+        !("clientMessageId" in input) ||
+        !isUuidV4(input.clientMessageId) ||
+        ("bookingId" in input &&
+          input.bookingId !== null &&
+          !isRecordId(input.bookingId))
+      )
+        return response.status(400).json({
+          error: "Enter a message of 1–4000 characters and a valid message ID",
+        })
+      const message = await sendConversationMessage(
+        request.auth!.user.id,
+        String(request.params.id),
+        input.body.trim(),
+        input.clientMessageId,
+        "bookingId" in input && typeof input.bookingId === "string"
+          ? input.bookingId
+          : null,
+      )
+      response.status(201).json({ message })
+    },
+  )
   router.patch("/:id/messages/:messageId", async (request, response) => {
     if (request.auth!.user.role !== "STAFF")
       return response.status(403).json({
