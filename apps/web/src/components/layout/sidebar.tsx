@@ -16,6 +16,7 @@ import {
   Images,
   Inbox,
   MessageSquareText,
+  MessageSquare,
   MessagesSquare,
   MoveLeft,
   Settings,
@@ -988,14 +989,24 @@ export function Sidebar({
             <>
               {activeModuleId && <p className={sectionLabelClass}>Shared</p>}
               {sharedNavigation.map((policy) => (
-                <SidebarNavigationLink
-                  key={policy.id}
-                  policy={policy}
-                  account={account}
-                  pathname={pathname}
-                  collapsed={collapsed}
-                  onNavigate={onCloseDrawer}
-                />
+                <div key={policy.id} className="contents">
+                  <SidebarNavigationLink
+                    policy={policy}
+                    account={account}
+                    pathname={pathname}
+                    collapsed={collapsed}
+                    onNavigate={onCloseDrawer}
+                  />
+                  {isClient && policy.id === "services" && (
+                    <SidebarLink
+                      href="/messages"
+                      label="Chats"
+                      icon={MessageSquare}
+                      collapsed={collapsed}
+                      onNavigate={onCloseDrawer}
+                    />
+                  )}
+                </div>
               ))}
               {!isClient && (
                 <SidebarLink

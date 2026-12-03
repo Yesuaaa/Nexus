@@ -3,7 +3,7 @@ import { WorkflowNotificationProvider } from "@/features/workflow-notifications/
 import { DashboardConversationsProvider } from "@/features/request-conversations/hooks/use-dashboard-conversations"
 
 import { useEffect, useState, type ReactNode } from "react"
-import { usePathname, useSearchParams } from "next/navigation"
+import { usePathname } from "next/navigation"
 import { cn } from "@/lib/utils"
 import type { Account } from "@/features/auth/model/types"
 import { canAccessMessages } from "@/features/auth/model/permissions"
@@ -37,12 +37,7 @@ export function AppLayout({
   children: ReactNode
 }) {
   const pathname = usePathname()
-  const searchParams = useSearchParams()
-  const hideSidebar =
-    pathname === "/messages" &&
-    (searchParams.get("scope") === "service" ||
-      searchParams.get("scope") === "project" ||
-      searchParams.get("mode") === "internal")
+  const showWorkspaceNavigation = pathname !== "/messages"
   const [collapsed, setCollapsed] = useState(
     () =>
       readSidebarCollapsedPreference() ??
@@ -82,13 +77,18 @@ export function AppLayout({
 
   return (
     <div
-      className="relative h-dvh overflow-hidden bg-[var(--portal-canvas)] text-sm text-foreground"
+      className={cn(
+        "relative h-dvh overflow-hidden bg-[var(--portal-canvas)] text-sm text-foreground [--chat-sidebar-width:clamp(240px,20vw,360px)] has-[[data-conversation-rail=collapsed]]:[--chat-sidebar-width:76px]",
+        collapsed
+          ? "[--workspace-sidebar-width:64px]"
+          : "[--workspace-sidebar-width:232px]",
+      )}
       data-variant="management"
       data-role={account.role}
       data-collapsed={collapsed}
       data-drawer-open={drawerOpen}
     >
-      {drawerOpen && !hideSidebar && (
+      {drawerOpen && showWorkspaceNavigation && (
         <button
           type="button"
           className="fixed inset-0 z-20 hidden w-full cursor-pointer border-0 bg-[rgb(15_28_53_/_48%)] max-[767px]:block"
@@ -96,7 +96,7 @@ export function AppLayout({
           onClick={() => setDrawerOpen(false)}
         />
       )}
-      {!hideSidebar && (
+      {showWorkspaceNavigation && (
         <Sidebar
           account={account}
           collapsed={collapsed}
@@ -109,7 +109,11 @@ export function AppLayout({
         className={cn(
           "h-dvh min-w-0 overflow-x-hidden overflow-y-auto overscroll-contain p-2 transition-[margin-left] duration-[240ms] max-[767px]:m-0 max-[767px]:p-1.5 motion-reduce:transition-none",
           // Sidebar inset (8px) + its width; the p-2 above is the 8px gap.
-          hideSidebar ? "ml-0" : collapsed ? "ml-[72px]" : "ml-[240px]",
+          !showWorkspaceNavigation
+            ? "ml-[calc(var(--chat-sidebar-width)+8px)]"
+            : collapsed
+              ? "ml-[72px]"
+              : "ml-[240px]",
         )}
       >
         <WorkflowNotificationProvider key={account.id}>
@@ -123,8 +127,7 @@ export function AppLayout({
               drawerOpen={drawerOpen}
               onOpenMenu={() => setDrawerOpen(true)}
               onSignOut={onSignOut}
-              showMessages={canAccessMessages(account)}
-              showNavigationMenu={!hideSidebar}
+              showNavigationMenu={showWorkspaceNavigation}
             />
             {children}
           </DashboardConversationsProvider>

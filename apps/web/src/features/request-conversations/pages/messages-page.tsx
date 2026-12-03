@@ -21,6 +21,7 @@ import {
 import { PanelIcon } from "@/components/layout/icons"
 import { Alert } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
+import { HoverTooltip } from "@/components/ui/hover-tooltip"
 import { usePortalAccount } from "@/features/auth/providers/account-context"
 import { cn } from "@/lib/utils"
 import {
@@ -585,47 +586,44 @@ function ConversationInbox({
       : result?.nextCursor || projectChats.result?.nextCursor
   const moreConversationsLoading = loadingMore || projectChats.loadingMore
   const nextView = view === "active" ? "archived" : "active"
+  const backLabel = isClient ? "Back to dashboard" : "Back to workspace"
   return (
-    <main
-      aria-label="Messages"
-      className={cn(
-        contentClass,
-        "grid h-[calc(100dvh-94px)] min-h-[480px] overflow-hidden rounded-[20px] transition-[grid-template-columns] duration-[240ms] ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none max-[767px]:h-[calc(100dvh-80px)] max-[767px]:min-h-[420px] max-[767px]:grid-cols-1",
-        railCollapsed
-          ? "grid-cols-[76px_minmax(0,1fr)]"
-          : "grid-cols-[clamp(220px,20vw,360px)_minmax(0,1fr)]",
-      )}
-    >
+    <>
       <nav
         aria-label="Conversations"
+        data-conversation-rail={railCollapsed ? "collapsed" : "expanded"}
         className={cn(
-          "flex min-h-0 flex-col border-r border-[#efefee] max-[767px]:border-r-0",
+          "fixed inset-y-2 left-2 z-30 flex min-h-0 w-(--chat-sidebar-width) flex-col overflow-hidden rounded-[14px] border border-[#dedede] bg-background transition-[width] duration-[240ms] max-[767px]:static max-[767px]:mt-1.5 max-[767px]:h-[calc(100dvh-76px)] max-[767px]:w-auto motion-reduce:transition-none",
           hasSelection && "max-[767px]:hidden",
         )}
       >
         <header
           className={cn(
-            "flex h-[68px] shrink-0 items-center gap-2 transition-[padding] duration-[240ms] ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none",
-            railCollapsed ? "justify-center px-3" : "px-5",
-            "max-[767px]:justify-between max-[767px]:px-5",
+            "flex h-[68px] shrink-0 items-center gap-2 px-3",
+            railCollapsed &&
+              "h-auto flex-col-reverse gap-1 py-2 max-[767px]:h-[68px] max-[767px]:flex-row max-[767px]:gap-2 max-[767px]:py-0",
           )}
         >
-          <div
+          <Link
+            href={isClient ? "/dashboard" : "/module"}
+            aria-label={backLabel}
+            className={iconButtonClass}
+          >
+            <ArrowLeft size={18} strokeWidth={1.75} aria-hidden="true" />
+            <HoverTooltip side="right">{backLabel}</HoverTooltip>
+          </Link>
+          <h1
             className={cn(
-              "mr-auto flex min-w-0 items-center gap-2",
-              railCollapsed
-                ? "hidden max-[767px]:flex max-[767px]:max-w-32"
-                : "max-w-full",
+              "mr-auto min-w-0 truncate text-sm font-semibold",
+              railCollapsed && "hidden max-[767px]:block",
             )}
           >
-            <h1 className="m-0 min-w-0 overflow-hidden text-sm font-semibold whitespace-nowrap">
-              {serviceOnly
-                ? "Service Messages"
-                : projectOnly
-                  ? "Project Messages"
-                  : "Messages"}
-            </h1>
-          </div>
+            {serviceOnly
+              ? "Service Messages"
+              : projectOnly
+                ? "Project Messages"
+                : "Messages"}
+          </h1>
           {mode === "requests" && Boolean(unreadCount) && (
             <span
               role="status"
@@ -654,6 +652,9 @@ function ConversationInbox({
               onClick={() => setConversationRail(!conversationRailCollapsed)}
             >
               <PanelIcon />
+              {railCollapsed && (
+                <HoverTooltip side="right">Expand conversations</HoverTooltip>
+              )}
             </button>
           )}
         </header>
@@ -665,23 +666,6 @@ function ConversationInbox({
             Business conversation oversight
           </Link>
         )}
-        <Link
-          href="/module"
-          aria-label="Back to workspace"
-          className={cn(
-            "mx-5 mb-2 flex h-9 items-center gap-2 rounded-lg border border-[#e1e4ea] px-3 text-xs font-medium text-[#294a9b] transition-colors hover:bg-[#f4f7fc]",
-            focusRing,
-            railCollapsed &&
-              "mx-auto w-10 justify-center px-0 max-[767px]:mx-5 max-[767px]:w-auto max-[767px]:justify-start max-[767px]:px-3",
-          )}
-        >
-          <ArrowLeft className="size-4 shrink-0" aria-hidden="true" />
-          <span
-            className={cn(railCollapsed && "sr-only max-[767px]:not-sr-only")}
-          >
-            Back to workspace
-          </span>
-        </Link>
         <ConversationSearch
           value={search}
           onChange={setSearch}
@@ -713,13 +697,23 @@ function ConversationInbox({
                 ) : (
                   <List size={16} aria-hidden="true" />
                 )}
+                {railCollapsed && (
+                  <HoverTooltip side="right">
+                    {nextView === "archived"
+                      ? "Archived conversations"
+                      : "Active conversations"}
+                  </HoverTooltip>
+                )}
               </Button>
             ) : undefined
           }
         />
         <div
           id="conversation-list"
-          className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto px-5 pb-3"
+          className={cn(
+            "min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto px-5 pb-3",
+            railCollapsed && "px-2 max-[767px]:px-5",
+          )}
         >
           {searchEmpty && (
             <p
@@ -906,6 +900,9 @@ function ConversationInbox({
                         imageUrl={conversation.participant.imageUrl}
                         className="size-9 shrink-0"
                       />
+                      {railCollapsed && (
+                        <HoverTooltip side="right">{name}</HoverTooltip>
+                      )}
                       {railCollapsed && Boolean(conversation.unreadCount) && (
                         <span
                           aria-hidden="true"
@@ -997,6 +994,9 @@ function ConversationInbox({
                         imageUrl={contact.imageUrl}
                         className="size-9 shrink-0"
                       />
+                      {railCollapsed && (
+                        <HoverTooltip side="right">{name}</HoverTooltip>
+                      )}
                       <span
                         className={cn(
                           "min-w-0 flex-1",
@@ -1050,9 +1050,11 @@ function ConversationInbox({
           )}
         </div>
       </nav>
-      <div
+      <main
+        aria-label="Messages"
         className={cn(
-          "flex min-h-0 min-w-0 flex-col",
+          contentClass,
+          "flex h-[calc(100dvh-84px)] min-w-0 flex-col overflow-hidden max-[767px]:h-[calc(100dvh-76px)]",
           !hasSelection && "max-[767px]:hidden",
         )}
       >
@@ -1111,7 +1113,7 @@ function ConversationInbox({
             </p>
           </div>
         )}
-      </div>
-    </main>
+      </main>
+    </>
   )
 }

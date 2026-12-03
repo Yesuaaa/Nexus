@@ -1,8 +1,9 @@
 "use client"
 
 import Link from "next/link"
-import { LogOut, Receipt, UserRound, Settings } from "lucide-react"
-import { iconButtonClass } from "@/components/layout/styles"
+import { ChevronDown, LogOut, Receipt, UserRound, Settings } from "lucide-react"
+import { focusRing } from "@/components/layout/styles"
+import { Avatar } from "@/components/ui/avatar"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -21,10 +22,22 @@ export function AccountMenu({ onSignOut }: { onSignOut: () => void }) {
       <DropdownMenuTrigger asChild>
         <button
           type="button"
-          className={`${iconButtonClass} data-[state=open]:outline-none data-[state=open]:focus-visible:outline-none`}
+          className={`flex h-10 max-w-[180px] cursor-pointer items-center gap-2 rounded-full border-0 bg-[#f5f5f5] py-1 pr-3 pl-1 text-xs font-medium text-[#1b1b1b] transition-colors hover:bg-[#ebedf1] data-[state=open]:bg-[#ebedf1] max-[767px]:max-w-[150px] ${focusRing}`}
           aria-label="Account menu"
         >
-          <UserRound size={18} strokeWidth={1.75} aria-hidden="true" />
+          <Avatar
+            name={account.fullName}
+            imageUrl={account.imageUrl}
+            className="size-8 bg-[#294a9b] text-[10px] text-white"
+          />
+          <span className="min-w-0 flex-1 truncate">
+            {account.fullName?.trim() || "My account"}
+          </span>
+          <ChevronDown
+            size={14}
+            className="shrink-0 text-[#555]"
+            aria-hidden="true"
+          />
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent

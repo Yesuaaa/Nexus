@@ -58,13 +58,13 @@ export function WorkflowNotifications() {
         <button
           type="button"
           aria-label={`Notifications${result?.unreadCount ? `, ${result.unreadCount} unread` : ""}`}
-          className={`${iconButtonClass} relative data-[state=open]:outline-none`}
+          className={`${iconButtonClass} relative text-[#1b1b1b] data-[state=open]:outline-none`}
         >
           <Bell size={18} strokeWidth={1.75} aria-hidden="true" />
           {Boolean(result?.unreadCount) && (
             <span
               aria-hidden="true"
-              className="absolute top-0.5 right-0 grid min-w-4 place-items-center rounded-full bg-[#203f8c] px-1 text-[9px] text-white"
+              className="absolute top-0.5 right-0 grid h-4 min-w-4 place-items-center rounded-full bg-[#161616] px-1 text-[9px] font-medium text-white"
             >
               {result!.unreadCount > 99 ? "99+" : result!.unreadCount}
             </span>

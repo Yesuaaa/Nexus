@@ -69,6 +69,10 @@ for (const role of ["SUPERADMIN"] as const) {
       },
     )
     await page.goto("/module")
+    await expect(page.getByRole("img", { name: "Converyn" })).toBeVisible()
+    await expect(
+      page.getByRole("button", { name: /^Notifications/ }),
+    ).toBeVisible()
     await page
       .getByRole("link", {
         name: "Open Project Management workspace",
@@ -298,7 +302,9 @@ test("Client moves directly between services and projects without switching work
   await expect(
     page.getByRole("link", { name: "Help & Support", exact: true }),
   ).toBeVisible()
-  await expect(page.getByRole("link", { name: /^Messages/ })).toBeVisible()
+  await expect(
+    menu.getByRole("link", { name: "Chats", exact: true }),
+  ).toBeVisible()
 
   await page.route("**/api/projects", (route) => route.fulfill({ json: [] }))
   await page
@@ -361,7 +367,9 @@ for (const workspace of [
       .click()
     const menu = mainMenu(page)
 
-    await page.getByRole("link", { name: /^Messages/ }).click()
+    await menu
+      .getByRole("link", { name: "Internal Messages", exact: true })
+      .click()
     await expect(page).toHaveURL(/\/messages\?mode=internal$/)
     await expect(page.locator("#app-sidebar")).toHaveCount(0)
 
@@ -380,7 +388,7 @@ for (const workspace of [
 
     for (const label of ["Profile", "Settings"]) {
       await page
-        .getByRole("button", { name: "Open account menu", exact: true })
+        .getByRole("button", { name: "Account menu", exact: true })
         .click()
       await page.getByRole("menuitem", { name: label, exact: true }).click()
       await expect(page).toHaveURL(
@@ -414,7 +422,9 @@ test("management access loss clears People & HR context", async ({ page }) => {
   await page.route("**/api/internal-conversations/contacts", (route) =>
     route.fulfill({ json: [] }),
   )
-  await page.getByRole("link", { name: /^Messages/ }).click()
+  await mainMenu(page)
+    .getByRole("link", { name: "Internal Messages", exact: true })
+    .click()
   await expect(page).toHaveURL(/\/messages\?mode=internal$/)
   await expect(page.locator("#app-sidebar")).toHaveCount(0)
 
@@ -647,10 +657,11 @@ test("shared and compatibility deep links derive the correct navigation scope", 
 
   await page.goto("/messages?project=project-1")
   await expect(page).toHaveURL(/\/messages\?project=project-1$/)
-  await expect(page.getByRole("link", { name: /^Messages/ })).toHaveAttribute(
-    "aria-current",
-    "page",
-  )
+  await expect(page.locator("#app-sidebar")).toHaveCount(0)
+  await expect(
+    page.getByRole("navigation", { name: "Conversations" }),
+  ).toBeVisible()
+  await page.getByRole("link", { name: "Back to dashboard" }).click()
   await expect(menu.getByRole("link", { name: "Dashboard" })).toBeVisible()
   await expect(
     menu.getByRole("link", { name: "Switch Workspace" }),

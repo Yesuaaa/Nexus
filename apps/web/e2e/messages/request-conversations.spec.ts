@@ -561,6 +561,9 @@ for (const width of [1440, 390]) {
       "href",
       "/messages?scope=service&request=shared-design",
     )
+    await expect(
+      rail.getByRole("link", { name: "Back to workspace", exact: true }),
+    ).toHaveAttribute("href", "/module")
     await link.click()
     await expect(
       page.getByRole("region", { name: "Request conversation" }),
@@ -573,9 +576,6 @@ for (const width of [1440, 390]) {
       page.getByRole("region", { name: "Request conversation" }),
     ).toBeVisible()
     await expect(page.locator("#app-sidebar")).toHaveCount(0)
-    await expect(
-      page.getByRole("link", { name: "Back to workspace", exact: true }),
-    ).toHaveAttribute("href", "/module")
     await expect(
       page.getByRole("button", { name: "Open navigation menu" }),
     ).toHaveCount(0)
@@ -819,19 +819,31 @@ for (const width of [1440, 390]) {
 }
 
 for (const width of [1440, 390]) {
-  test(`top bar opens the conversation list on a separate page at ${width}px`, async ({
+  test(`sidebar opens the conversation list at ${width}px`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: 920 })
     const state = stateFixture()
     await mock(page, state, "USER")
     await page.goto("/dashboard")
-    await page.getByRole("link", { name: "Messages", exact: true }).click()
+    await expect(
+      page
+        .locator("[data-portal-topbar]")
+        .getByRole("link", { name: /^Messages/ }),
+    ).toHaveCount(0)
+    if (width < 768)
+      await page.getByRole("button", { name: "Open navigation menu" }).click()
+    await page.getByRole("link", { name: "Chats", exact: true }).click()
     await expect(page).toHaveURL(/\/messages$/)
     const conversations = page.getByRole("navigation", {
       name: "Conversations",
       exact: true,
     })
+    await expect(page.locator("#app-sidebar")).toHaveCount(0)
+    await expect(conversations).toHaveCSS(
+      "position",
+      width === 390 ? "static" : "fixed",
+    )
     await conversations
       .getByRole("link", { name: /Dani Head, Design:/ })
       .click()
@@ -844,6 +856,9 @@ for (const width of [1440, 390]) {
       await expect(conversations).toBeVisible()
       await expect(page).toHaveURL(/\/messages$/)
     }
+    await conversations.getByRole("link", { name: "Back to dashboard" }).click()
+    await expect(page).toHaveURL(/\/dashboard$/)
+    await expect(page.locator("#app-sidebar")).toHaveCount(1)
   })
 }
 
@@ -868,7 +883,9 @@ test("messages page handles an empty inbox and a failed conversation list", asyn
   state.accepted = true
   await page.reload()
   await expect(
-    page.getByRole("navigation", { name: "Conversations" }).getByRole("link"),
+    page.getByRole("navigation", { name: "Conversations" }).getByRole("link", {
+      name: /Dani Head, Design:/,
+    }),
   ).toHaveCount(1)
 })
 
@@ -2104,11 +2121,11 @@ test("pagination and head handoff retain direct conversation entries", async ({
     name: "Conversations",
     exact: true,
   })
-  await expect(nav.getByRole("link")).toHaveCount(1)
+  await expect(nav.locator("[data-conversation-id]")).toHaveCount(1)
   await nav
     .getByRole("button", { name: "Load more conversations", exact: true })
     .click()
-  await expect(nav.getByRole("link")).toHaveCount(2)
+  await expect(nav.locator("[data-conversation-id]")).toHaveCount(2)
   original.acceptedDepartment!.head = {
     id: "replacement",
     fullName: "Rae Head",
@@ -2117,7 +2134,7 @@ test("pagination and head handoff retain direct conversation entries", async ({
   await expect(
     nav.getByRole("link", { name: /^Rae Head, Design: 3 bookings/ }),
   ).toHaveAttribute("href", "/messages?request=shared-design")
-  await expect(nav.getByRole("link")).toHaveCount(2)
+  await expect(nav.locator("[data-conversation-id]")).toHaveCount(2)
 })
 
 test("collapsed rail opens department conversations directly", async ({
@@ -2142,7 +2159,8 @@ test("collapsed rail opens department conversations directly", async ({
   await nav
     .getByRole("button", { name: "Collapse conversations", exact: true })
     .click()
-  await expect(nav.getByRole("link")).toHaveCount(2)
+  await expect(nav).toHaveCSS("width", "76px")
+  await expect(nav.locator("[data-conversation-id]")).toHaveCount(2)
   await nav.getByRole("link", { name: /^Dani Head, Design:/ }).click()
   await expect(page).toHaveURL(/request=shared-design$/)
   await expect(page.getByLabel("Message", { exact: true })).toBeEnabled()

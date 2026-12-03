@@ -7,6 +7,7 @@ import { focusRing } from "@/components/layout/styles"
 import { cn } from "@/lib/utils"
 import { messagePreview } from "../model/conversation-groups"
 import { Avatar } from "@/components/ui/avatar"
+import { HoverTooltip } from "@/components/ui/hover-tooltip"
 import type { ConversationSummary } from "../api/request-conversations-api"
 import type { ProjectConversationSummary } from "../api/project-conversations-api"
 
@@ -220,6 +221,7 @@ export function ConversationRow({
             aria-hidden="true"
           />
         )}
+        {railCollapsed && <HoverTooltip side="right">{name}</HoverTooltip>}
       </Link>
     </div>
   )
