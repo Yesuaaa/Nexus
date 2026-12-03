@@ -29,6 +29,8 @@ const eventDescriptions: Record<
   REQUEST_SUBMITTED: "Submitted a service request.",
   REQUEST_ACCEPTED: "Accepted a service request for department review.",
   REQUEST_CANCELLED: "Cancelled a service request.",
+  REQUEST_DECLINED: "Declined a service request.",
+  REQUEST_DELETED: "Deleted a service request.",
   REQUEST_CONCLUDED: "Concluded a completed service request.",
   FILE_UPLOADED: "Uploaded a file to the service-request workflow.",
   CAPACITY_UPDATED: "Updated department workload capacity.",
@@ -128,6 +130,8 @@ export const serviceIncidentOperations: Record<string, string> = {
   "GET /api/request-inbox": "loading the department request inbox",
   "GET /api/request-inbox/:id": "loading a department service request",
   "POST /api/request-inbox/:id/accept": "accepting a service request",
+  "POST /api/request-inbox/:id/decline": "declining a service request",
+  "DELETE /api/request-inbox/:id": "deleting a service request",
   "GET /api/request-workflows/billing": "loading workflow billing records",
   "GET /api/request-workflows/notifications": "loading workflow notifications",
   "PATCH /api/request-workflows/notifications/read-all":

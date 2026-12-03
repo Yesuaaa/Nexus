@@ -35,7 +35,7 @@ import {
   type AttendancePolicy,
 } from "../api/attendance-api"
 import { attendanceWeekNames } from "./attendance-policy-panel"
-import { scheduledClockTime } from "../model/attendance"
+import { minutesAsHours, scheduledClockTime } from "../model/attendance"
 
 const assignmentStatusLabels = {
   CURRENT: "Current",
@@ -133,13 +133,13 @@ export function AttendancePolicyDetailsPanel({
                         {day.scheduledEndMinute < day.scheduledStartMinute &&
                           " (next day)"}
                         <span className="block">
-                          {day.requiredMinutes / 60} required hours
+                          {minutesAsHours(day.requiredMinutes)} required hours
                           {!!day.scheduledUnpaidBreakMinutes &&
                             ` · ${day.scheduledUnpaidBreakMinutes} min unpaid break`}
                         </span>
                       </>
                     ) : (
-                      `${day.requiredMinutes / 60} required hours`
+                      `${minutesAsHours(day.requiredMinutes)} required hours`
                     )}
                   </DetailItem>
                 ))}
@@ -154,7 +154,7 @@ export function AttendancePolicyDetailsPanel({
                 </DetailItem>
                 <DetailItem label="Timezone">{policy.timeZone}</DetailItem>
                 <DetailItem label="Required hours">
-                  {weeklyMinutes / 60} hrs/week
+                  {minutesAsHours(weeklyMinutes)} hrs/week
                 </DetailItem>
                 <DetailItem label="Unpaid breaks">
                   {policy.unpaidBreaksEnabled ? "Enabled" : "Disabled"}

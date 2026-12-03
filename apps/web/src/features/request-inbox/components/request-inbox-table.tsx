@@ -42,6 +42,14 @@ function StatusCell({ request }: { request: InboxRequest }) {
 
 type InboxAction = "view" | "chat" | "delete"
 
+/** Mirrors the API rule: only bookings closed before any department took them. */
+function canDeleteRequest(request: InboxRequest) {
+  return (
+    !request.acceptedDepartmentId &&
+    (request.status === "CLOSED" || request.status === "CANCELLED")
+  )
+}
+
 const dangerItem =
   "text-[#c33945] hover:bg-[#fff0f1] focus:bg-[#fff0f1] focus:text-[#c33945] focus-visible:bg-[#fff0f1]"
 
@@ -69,19 +77,19 @@ function RequestInboxRowActions({
       ),
     },
   ]
-  if (!readOnly)
-    items.push(
-      {
-        action: "chat",
-        label: <RowActionLabel icon={MessageSquare}>Go to chat</RowActionLabel>,
-      },
-      {
+  if (!readOnly) {
+    items.push({
+      action: "chat",
+      label: <RowActionLabel icon={MessageSquare}>Go to chat</RowActionLabel>,
+    })
+    if (canDeleteRequest(request))
+      items.push({
         action: "delete",
         label: <RowActionLabel icon={Trash2}>Delete request</RowActionLabel>,
         className: dangerItem,
         separatorBefore: true,
-      },
-    )
+      })
+  }
   return (
     <RowActionsMenu
       triggerId={`request-actions-${request.id}`}

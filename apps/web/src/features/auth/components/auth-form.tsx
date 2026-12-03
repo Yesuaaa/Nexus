@@ -244,7 +244,11 @@ export function AuthContent({
               onFocus={() => handleFieldFocus("password")}
               autoComplete="current-password"
               error={visibleError("password")}
-              recoveryLink
+              recoveryHref={
+                portal === "workforce"
+                  ? "/forgot-password?portal=workforce"
+                  : "/forgot-password"
+              }
               copy={copy}
             />
           ) : (

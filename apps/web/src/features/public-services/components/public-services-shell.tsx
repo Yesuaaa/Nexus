@@ -22,7 +22,9 @@ export function PublicServicesShell({
   hideFrame?: boolean
 }) {
   return (
-    <LandingMotion className={hideFrame ? "before:hidden" : ""}>
+    <LandingMotion
+      className={`${styles.servicesRoot} ${hideFrame ? "before:hidden" : ""}`}
+    >
       <LandingSmoothScroll />
       <a href="#public-main" className={styles.skipLink}>
         Skip to content
@@ -30,7 +32,7 @@ export function PublicServicesShell({
       <LandingHeader />
       <main
         id="public-main"
-        className={`${styles.main} ${sora.variable} !max-w-[1360px] !px-12 max-[1101px]:!px-8 max-[761px]:!px-6 [&_h1]:[font-family:var(--font-public-heading),sans-serif] [&_h2]:[font-family:var(--font-public-heading),sans-serif] [&_h3]:[font-family:var(--font-public-heading),sans-serif]`}
+        className={`${styles.main} ${sora.variable} !px-12 max-[1101px]:!px-8 max-[761px]:!px-6 [&_h1]:[font-family:var(--font-public-heading),sans-serif] [&_h2]:[font-family:var(--font-public-heading),sans-serif] [&_h3]:[font-family:var(--font-public-heading),sans-serif]`}
       >
         {children}
       </main>

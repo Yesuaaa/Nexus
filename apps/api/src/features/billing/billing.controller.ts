@@ -33,6 +33,7 @@ import {
   createInvoice,
   editInvoice,
   recordInvoicePayment,
+  unbillableRequestStatuses,
 } from "./billing-writes.js"
 
 export const billingRouter = Router()
@@ -48,15 +49,20 @@ billingRouter.get("/requests", async (request, response) => {
   const search = parseQueryString(request.query.search)
   if (page === null || search === null || search.length > 200)
     fail(400, "Invalid request search")
-  const where: Prisma.ServiceRequestWhereInput = search
-    ? {
-        OR: [
-          { title: { contains: search, mode: "insensitive" } },
-          { referenceNumber: { contains: search, mode: "insensitive" } },
-          { client: { fullName: { contains: search, mode: "insensitive" } } },
-        ],
-      }
-    : {}
+  const where: Prisma.ServiceRequestWhereInput = {
+    status: { notIn: [...unbillableRequestStatuses] },
+    ...(search
+      ? {
+          OR: [
+            { title: { contains: search, mode: "insensitive" } },
+            { referenceNumber: { contains: search, mode: "insensitive" } },
+            {
+              client: { fullName: { contains: search, mode: "insensitive" } },
+            },
+          ],
+        }
+      : {}),
+  }
   const result = await paginate(page, {
     rows: (db, window) =>
       db.serviceRequest.findMany({

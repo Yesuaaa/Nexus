@@ -1,7 +1,7 @@
 import { FormInput, FormTextarea } from "@/components/ui/form-input"
 import { formFieldClass } from "@/components/ui/form-control-styles"
 import { Form } from "@/components/ui/form"
-import { useState } from "react"
+import { useRef, useState } from "react"
 import { focusRing } from "@/components/layout/styles"
 import {
   autoDepartmentColor,
@@ -38,13 +38,26 @@ import {
   type EligibleHead,
 } from "../api/departments-api"
 import type { DepartmentColor } from "../model/department-color"
+import {
+  validateDepartmentDraft,
+  type DepartmentField,
+} from "../model/department-validation"
 import { errorMessage } from "@/lib/error-message"
 import { useAsyncResource } from "@/lib/use-async-resource"
 
 const noHeads: EligibleHead[] = []
 
+const fieldIds: Record<DepartmentField, string> = {
+  name: "dept-name",
+  code: "dept-code",
+  description: "dept-desc",
+}
+
+const fieldOrder: DepartmentField[] = ["name", "code", "description"]
+
 const fieldClass = formFieldClass
 const labelClass = "text-xs font-semibold"
+const fieldErrorClass = "m-0 text-[11px] leading-4 text-[#bc3649]"
 const inputClass = `w-full min-w-0 rounded-lg border border-[#d6dfec] bg-background px-3 text-sm text-foreground placeholder:text-[#9aa8bb] ${focusRing}`
 
 export function DepartmentFormPanel({
@@ -85,6 +98,21 @@ export function DepartmentFormPanel({
   const loadingHeads = heads.loading
   const [error, setError] = useState("")
   const [submitting, setSubmitting] = useState(false)
+  const [touched, setTouched] = useState<
+    Partial<Record<DepartmentField, boolean>>
+  >({})
+  const [submitted, setSubmitted] = useState(false)
+  const formRef = useRef<HTMLFormElement>(null)
+
+  const fieldErrors = validateDepartmentDraft({ name, code, description })
+
+  function visibleError(field: DepartmentField): string | undefined {
+    return touched[field] || submitted ? fieldErrors[field] : undefined
+  }
+
+  function markTouched(field: DepartmentField) {
+    setTouched((prev) => (prev[field] ? prev : { ...prev, [field]: true }))
+  }
 
   function syncColor(nextName: string) {
     if (!colorTouched) setColor(autoDepartmentColor(nextName))
@@ -92,6 +120,9 @@ export function DepartmentFormPanel({
 
   function handlePresetChange(presetName: string) {
     setSelectedPreset(presetName)
+    setTouched({})
+    setSubmitted(false)
+    setError("")
     if (!presetName || presetName === "CUSTOM") {
       setName("")
       setCode("")
@@ -113,8 +144,13 @@ export function DepartmentFormPanel({
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
     if (submitting) return
-    if (!name.trim()) {
-      setError("Please enter a department name")
+    setSubmitted(true)
+    const firstInvalid = fieldOrder.find((field) => fieldErrors[field])
+    if (firstInvalid) {
+      setError("")
+      formRef.current
+        ?.querySelector<HTMLElement>(`#${fieldIds[firstInvalid]}`)
+        ?.focus()
       return
     }
 
@@ -164,7 +200,12 @@ export function DepartmentFormPanel({
         }
         closeDisabled={submitting}
       />
-      <Form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
+      <Form
+        ref={formRef}
+        noValidate
+        onSubmit={handleSubmit}
+        className="flex min-h-0 flex-1 flex-col"
+      >
         <SidePanelBody>
           {error && <SidePanelAlert>{error}</SidePanelAlert>}
           <fieldset
@@ -218,8 +259,22 @@ export function DepartmentFormPanel({
                   syncColor(e.target.value)
                   if (selectedPreset !== "CUSTOM") setSelectedPreset("CUSTOM")
                 }}
+                onBlur={() => markTouched("name")}
+                aria-invalid={Boolean(visibleError("name"))}
+                aria-describedby={
+                  visibleError("name") ? "dept-name-error" : undefined
+                }
                 required
               />
+              {visibleError("name") && (
+                <p
+                  id="dept-name-error"
+                  className={fieldErrorClass}
+                  aria-live="polite"
+                >
+                  {visibleError("name")}
+                </p>
+              )}
             </div>
 
             <div className={fieldClass}>
@@ -231,8 +286,22 @@ export function DepartmentFormPanel({
                 placeholder="e.g. IT, HR, FIN"
                 value={code}
                 onChange={(e) => setCode(e.target.value.toUpperCase())}
+                onBlur={() => markTouched("code")}
+                aria-invalid={Boolean(visibleError("code"))}
+                aria-describedby={
+                  visibleError("code") ? "dept-code-error" : undefined
+                }
                 maxLength={20}
               />
+              {visibleError("code") && (
+                <p
+                  id="dept-code-error"
+                  className={fieldErrorClass}
+                  aria-live="polite"
+                >
+                  {visibleError("code")}
+                </p>
+              )}
             </div>
 
             {/* Color picker: directly below Department Code */}
@@ -305,7 +374,21 @@ export function DepartmentFormPanel({
                 placeholder="Briefly describe what this department manages..."
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
+                onBlur={() => markTouched("description")}
+                aria-invalid={Boolean(visibleError("description"))}
+                aria-describedby={
+                  visibleError("description") ? "dept-desc-error" : undefined
+                }
               />
+              {visibleError("description") && (
+                <p
+                  id="dept-desc-error"
+                  className={fieldErrorClass}
+                  aria-live="polite"
+                >
+                  {visibleError("description")}
+                </p>
+              )}
             </div>
           </fieldset>
         </SidePanelBody>

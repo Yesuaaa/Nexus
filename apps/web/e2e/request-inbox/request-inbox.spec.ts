@@ -441,8 +441,8 @@ async function mockInbox(
         const declining = match[2] === "/decline"
         expect(request.method()).toBe(declining ? "POST" : "DELETE")
         state.mutations.push(`${request.method()} ${url.pathname}`)
-        // These UI endpoints are not implemented by the current API. Exercise
-        // failure recovery without inventing a successful server contract.
+        // Successful decline/delete is covered by the API suite
+        // (request-inbox.test.ts); these mocks exercise failure recovery.
         return route.fulfill({
           status: state.mutationError,
           json: { error: "Please retry." },
@@ -518,6 +518,8 @@ for (const width of [1440, 390]) {
   }) => {
     await page.setViewportSize({ width, height: 920 })
     const state = await mockInbox(page)
+    // Delete is offered only for bookings closed before any department took them.
+    state.requests[0]!.status = "CANCELLED"
     await page.goto("/request-inbox")
     const review = requestActions(page, "booking-1")
     const label = "Delete request"
@@ -540,7 +542,7 @@ for (const width of [1440, 390]) {
     await confirm.click()
     await expect.poll(() => state.mutations.length).toBe(1)
     await expect(confirm).toBeEnabled()
-    expect(state.requests[0].status).toBe("SUBMITTED")
+    expect(state.requests[0].status).toBe("CANCELLED")
     expect(state.requests).toHaveLength(11)
     state.mutationError = 404
     await confirm.click()
@@ -548,7 +550,7 @@ for (const width of [1440, 390]) {
     expect(state.mutations).toEqual(
       Array(2).fill("DELETE /api/request-inbox/booking-1"),
     )
-    expect(state.requests[0].status).toBe("SUBMITTED")
+    expect(state.requests[0].status).toBe("CANCELLED")
     expect(state.requests).toHaveLength(11)
     await page.reload()
     await expect(page.getByText("Showing 1–10 of 11")).toBeVisible()

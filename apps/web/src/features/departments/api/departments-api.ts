@@ -6,7 +6,7 @@ export const COMPANY_DEPARTMENT_PRESETS = [
   {
     name: "Executive",
     code: "EXEC",
-    description: "Executive leadership & strategic management",
+    description: "Executive leadership and strategic management",
   },
   {
     name: "Administration",

@@ -26,6 +26,7 @@ import {
   duration,
   isOvernight,
   isSuspendedSession,
+  minutesAsHours,
 } from "../model/attendance"
 
 export function AttendanceHistoryDetailsPanel({
@@ -75,11 +76,12 @@ export function AttendanceHistoryDetailsPanel({
             <DetailItem label="Policy">{day.policy.name}</DetailItem>
             <AttendanceScheduleDetails day={day} />
             <DetailItem label="Worked / required">
-              {duration(day.workedMilliseconds)} / {day.requiredMinutes / 60}h
+              {duration(day.workedMilliseconds)} /{" "}
+              {minutesAsHours(day.requiredMinutes)}h
             </DetailItem>
             {leaveMinutes > 0 && (
               <DetailItem label="Approved leave">
-                {leaveMinutes / 60}h
+                {minutesAsHours(leaveMinutes)}h
               </DetailItem>
             )}
             <DetailItem label="Status">

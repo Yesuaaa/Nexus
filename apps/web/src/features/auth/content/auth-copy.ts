@@ -63,6 +63,13 @@ const copy = {
     password: "Password",
     confirmPassword: "Confirm Password",
     forgotPassword: "Forgot password?",
+    recoveryTitle: "Reset your password",
+    recoveryClientBody:
+      "Password resets by email aren't available yet. Email our support team from the address on your account and we'll help you sign in again.",
+    recoveryWorkforceBody:
+      "Team accounts are managed by your organization. Ask a Superadmin to reset your password in Account Management, then sign in with the new password they give you.",
+    recoveryEmailSupport: "Email support",
+    backToSignIn: "Back to sign in",
     showPassword: "Show",
     hidePassword: "Hide",
     passwordHint: "Use at least 12 characters.",
@@ -158,6 +165,13 @@ const copy = {
     password: "Password",
     confirmPassword: "Kumpirmahin ang password",
     forgotPassword: "Nakalimutan ang password?",
+    recoveryTitle: "I-reset ang iyong password",
+    recoveryClientBody:
+      "Hindi pa available ang pag-reset ng password sa email. Mag-email sa aming support team gamit ang email ng iyong account at tutulungan ka naming makapag-sign in muli.",
+    recoveryWorkforceBody:
+      "Ang inyong organisasyon ang namamahala sa mga team account. Hilingin sa isang Superadmin na i-reset ang iyong password sa Account Management, saka mag-sign in gamit ang bagong password na ibibigay nila.",
+    recoveryEmailSupport: "Mag-email sa support",
+    backToSignIn: "Bumalik sa pag-sign in",
     showPassword: "Ipakita ang",
     hidePassword: "Itago ang",
     passwordHint: "Gumamit ng hindi bababa sa 12 character.",

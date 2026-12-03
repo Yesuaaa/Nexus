@@ -286,6 +286,112 @@ test(
     )
 
     await t.test(
+      "department, member, and team APIs reject numbers and symbols in text inputs",
+      async () => {
+        for (const payload of [
+          { name: "Engineering 1" },
+          { name: "Sales & Marketing" },
+          { name: "Operations", code: "OPS1" },
+          { name: "Operations", code: "OPS-A" },
+          { name: "Operations", description: "Tier 1 support" },
+          { name: "Operations", description: "Brand & growth" },
+        ]) {
+          const response = await request("/departments", "POST", payload)
+          assert.equal(
+            response.status,
+            400,
+            `Expected 400 for POST /departments ${JSON.stringify(payload)}, got ${response.status}`,
+          )
+        }
+
+        for (const payload of [
+          { name: "Product 2" },
+          { code: "PROD-2" },
+          { description: "Version 2 roadmap!" },
+        ]) {
+          const response = await request("/departments/dept-a", "PUT", payload)
+          assert.equal(
+            response.status,
+            400,
+            `Expected 400 for PUT /departments/dept-a ${JSON.stringify(payload)}, got ${response.status}`,
+          )
+        }
+
+        for (const position of ["Engineer 2", "Senior/Lead", "A"]) {
+          const response = await request(
+            "/departments/dept-a/members/emp-deputy",
+            "PATCH",
+            { position },
+          )
+          assert.equal(
+            response.status,
+            400,
+            `Expected 400 for PATCH member position "${position}", got ${response.status}`,
+          )
+        }
+
+        const validMemberUpdate = await request(
+          "/departments/dept-a/members/emp-deputy",
+          "PATCH",
+          { position: "Lead Designer" },
+        )
+        assert.equal(
+          validMemberUpdate.status,
+          200,
+          JSON.stringify(validMemberUpdate.payload),
+        )
+
+        for (const payload of [
+          { name: "Squad 1" },
+          { name: "Core & Infra" },
+          { name: "Core Platform", description: "Handles 24/7 ops" },
+        ]) {
+          const response = await request(
+            "/departments/dept-a/teams",
+            "POST",
+            payload,
+          )
+          assert.equal(
+            response.status,
+            400,
+            `Expected 400 for POST team ${JSON.stringify(payload)}, got ${response.status}`,
+          )
+        }
+
+        for (const payload of [
+          { name: "Design 2" },
+          { name: "Design@HQ" },
+          { description: "UI/UX & motion" },
+        ]) {
+          const response = await request(
+            "/departments/dept-a/teams/team-a",
+            "PUT",
+            payload,
+          )
+          assert.equal(
+            response.status,
+            400,
+            `Expected 400 for PUT team ${JSON.stringify(payload)}, got ${response.status}`,
+          )
+        }
+
+        const validTeamUpdate = await request(
+          "/departments/dept-a/teams/team-a",
+          "PUT",
+          {
+            name: "Product Design",
+            description: "Visual design, research, and systems.",
+          },
+        )
+        assert.equal(
+          validTeamUpdate.status,
+          200,
+          JSON.stringify(validTeamUpdate.payload),
+        )
+      },
+    )
+
+    await t.test(
       "team lead reassignment updates the lead and synchronizes employee placement",
       async () => {
         const assignDeputy = await request(

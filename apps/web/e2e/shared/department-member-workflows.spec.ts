@@ -765,3 +765,128 @@ test("[NEX-011] admin creates a team, assigns an employee, and removes the assig
     body: { teamId: null },
   })
 })
+
+test("department drawer validates member position, team creation, and team editing against numbers and symbols", async ({
+  page,
+}) => {
+  const member = qaMember("QA Member", "qa-member", "qa-dept")
+  const team: DepartmentTeam = {
+    id: "qa-team",
+    name: "Core Platform",
+    description: "Core infrastructure services.",
+    leadId: null,
+    lead: null,
+    memberCount: 1,
+    departmentId: "qa-dept",
+    createdAt: member.createdAt,
+    updatedAt: member.createdAt,
+  }
+  member.teamId = team.id
+  member.team = { id: team.id, name: team.name }
+  const detail = () => qaDetail("qa-dept", "QA Department", [member], [team])
+
+  let memberPatches = 0
+  let teamPosts = 0
+  let teamPuts = 0
+
+  await restoreSession(page, "ADMIN", { initialDepartments: [detail()] })
+  await page.route("**/api/departments/qa-dept", (route) =>
+    route.fulfill({ json: { department: detail() } }),
+  )
+  await page.route("**/api/departments/qa-dept/members/qa-member", (route) => {
+    memberPatches++
+    const body = route.request().postDataJSON() as { position: string | null }
+    member.position = body.position
+    return route.fulfill({ json: { employee: member } })
+  })
+  await page.route("**/api/departments/qa-dept/teams", (route) => {
+    teamPosts++
+    return route.fulfill({ status: 201, json: { team } })
+  })
+  await page.route("**/api/departments/qa-dept/teams/qa-team", (route) => {
+    if (route.request().method() !== "PUT") return route.fallback()
+    teamPuts++
+    const body = route.request().postDataJSON() as {
+      name: string
+      description: string | null
+    }
+    team.name = body.name
+    team.description = body.description
+    return route.fulfill({ json: { team } })
+  })
+
+  await page.goto("/departments")
+  await page.getByRole("button", { name: "QA Department", exact: true }).click()
+
+  // 1. Edit member position validation
+  await page.getByRole("button", { name: "Edit QA Member" }).click()
+  const position = page.getByLabel("Job title / position")
+  await position.fill("Engineer 2!")
+  await page.getByRole("button", { name: "Save details" }).click()
+  await expect(
+    page.getByText(
+      "Position must contain letters and spaces only (no numbers or symbols)",
+      { exact: true },
+    ),
+  ).toBeVisible()
+  expect(memberPatches).toBe(0)
+  await page.getByRole("button", { name: "Cancel" }).click()
+
+  // 2. Create team validation
+  await page.getByRole("tab", { name: "Teams" }).click()
+  await page.getByRole("button", { name: "Create Team", exact: true }).click()
+  await page.getByLabel("Team name", { exact: true }).fill("Squad 1!")
+  await page.getByLabel(/Description/).fill("Ops & support 24/7")
+  await page
+    .getByRole("list", { name: "Available team members" })
+    .getByRole("button", { name: "Add", exact: true })
+    .click()
+  await page.getByRole("button", { name: "Save team" }).click()
+  await expect(
+    page.getByText(
+      "Team name must contain letters and spaces only (no numbers or symbols)",
+      { exact: true },
+    ),
+  ).toBeVisible()
+  await expect(
+    page.getByText("Team description cannot contain numbers or symbols", {
+      exact: true,
+    }),
+  ).toBeVisible()
+  expect(teamPosts).toBe(0)
+  await page.getByRole("button", { name: "Cancel" }).click()
+
+  // 3. Edit team validation and successful save
+  const card = page.getByRole("region", { name: "Core Platform team" })
+  await card.getByRole("button", { name: "Manage Core Platform team" }).click()
+  await page.getByRole("menuitem", { name: "Edit team", exact: true }).click()
+  await expect(
+    page.getByRole("heading", { name: "Edit team", exact: true }),
+  ).toBeVisible()
+  const editName = page.locator("#edit-team-name")
+  const editDesc = page.locator("#edit-team-desc")
+  await expect(editName).toHaveValue("Core Platform")
+  await editName.fill("Platform #2")
+  await editDesc.fill("Tier 2 & infra")
+  await page.getByRole("button", { name: "Save changes" }).click()
+  await expect(
+    page.getByText(
+      "Team name must contain letters and spaces only (no numbers or symbols)",
+      { exact: true },
+    ),
+  ).toBeVisible()
+  await expect(
+    page.getByText("Team description cannot contain numbers or symbols", {
+      exact: true,
+    }),
+  ).toBeVisible()
+  expect(teamPuts).toBe(0)
+
+  await editName.fill("Platform Reliability")
+  await editDesc.fill("Maintains reliability, observability, and tooling.")
+  await page.getByRole("button", { name: "Save changes" }).click()
+  expect(teamPuts).toBe(1)
+  await expect(
+    page.getByRole("region", { name: "Platform Reliability team" }),
+  ).toBeVisible()
+})

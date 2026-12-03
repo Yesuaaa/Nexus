@@ -100,10 +100,11 @@ test(
         { position: "Senior Specialist" },
       )
       assert.equal(updated.status, 200)
+      const teamLabel = index === 0 ? "Alpha" : "Beta"
       const created = await request(
         `/departments/${department.id}/teams`,
         "POST",
-        { name: `Team ${index}`, memberIds: [employees[index].id] },
+        { name: `Team ${teamLabel}`, memberIds: [employees[index].id] },
       )
       assert.equal(created.status, 201, await created.clone().text())
       const team = ((await created.json()) as { team: { id: string } }).team
@@ -112,7 +113,7 @@ test(
           await request(
             `/departments/${department.id}/teams/${team.id}`,
             "PUT",
-            { name: `Updated team ${index}` },
+            { name: `Updated team ${teamLabel}` },
           )
         ).status,
         200,

@@ -17,6 +17,12 @@ import { errorMessage } from "@/lib/error-message"
 import { useAsyncResource } from "@/lib/use-async-resource"
 import { FilterSelect } from "@/components/ui/filter-select"
 
+// The API rejects payment dates after today's date in Manila.
+const manilaToday = () =>
+  new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Manila" }).format(
+    new Date(),
+  )
+
 export type BillingInvoice = {
   id: string
   requestId: string
@@ -227,6 +233,7 @@ export function InvoicePanel({
               <DateInput
                 id="invoice-payment-date"
                 required
+                max={manilaToday()}
                 value={paidAt}
                 onChange={(event) => setPaidAt(event.target.value)}
               />

@@ -6,12 +6,8 @@ import { useHoverLabel } from "@/components/ui/use-hover-label"
 import { ArrowRight, ChevronDown, Plus } from "lucide-react"
 import { CloseIcon } from "@/components/layout/icons"
 import { focusRing } from "@/components/layout/styles"
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogTitle,
-} from "@/components/ui/dialog"
+import { DetailDialogContent } from "@/components/ui/detail-dialog"
+import { Dialog, DialogDescription, DialogTitle } from "@/components/ui/dialog"
 import { useAnimatedPanelClose } from "@/components/ui/use-animated-panel-close"
 import { useRestoreFocus } from "@/lib/use-restore-focus"
 import { cn } from "@/lib/utils"
@@ -42,10 +38,10 @@ export function ServiceShowcaseDialog({
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent
-        showCloseButton={false}
-        overlayClassName="nexus-panel-overlay z-[110] bg-[rgb(13_28_57_/_58%)]"
-        className="nexus-detail-dialog z-[110] grid aspect-[896/492] max-h-[calc(100dvh-28px)] w-[min(896px,calc(100vw-28px),calc(182.1138dvh-51px))] max-w-[896px] grid-cols-[40%_60%] gap-0 overflow-hidden rounded-2xl border-0 bg-white p-0 text-[#111827] shadow-[0_24px_80px_rgb(7_20_48_/_28%)] max-[700px]:aspect-auto max-[700px]:w-[calc(100vw-28px)] max-[700px]:grid-cols-1"
+      <DetailDialogContent
+        open={open}
+        overlayClassName="z-[110] bg-[rgb(13_28_57_/_58%)]"
+        className="z-[110] grid aspect-[896/492] max-h-[calc(100dvh-28px)] w-[min(896px,calc(100vw-28px),calc(182.1138dvh-51px))] max-w-[896px] grid-cols-[40%_60%] gap-0 overflow-hidden rounded-2xl border-0 bg-white p-0 text-[#111827] shadow-[0_24px_80px_rgb(7_20_48_/_28%)] max-[700px]:aspect-auto max-[700px]:w-[calc(100vw-28px)] max-[700px]:grid-cols-1"
         onCloseAutoFocus={restoreFocus.onCloseAutoFocus}
       >
         <div
@@ -171,7 +167,7 @@ export function ServiceShowcaseDialog({
             <ArrowRight size={17} aria-hidden="true" />
           </button>
         </div>
-      </DialogContent>
+      </DetailDialogContent>
     </Dialog>
   )
 }

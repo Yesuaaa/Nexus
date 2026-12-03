@@ -52,8 +52,8 @@ export function PriceFields({
   currency?: string
 }) {
   return (
-    <div className="grid grid-cols-2 gap-3 max-[560px]:grid-cols-1">
-      <div className="grid min-w-0 gap-1.5">
+    <div className="grid grid-cols-2 items-start gap-3 max-[560px]:grid-cols-1">
+      <div className="grid min-w-0 content-start gap-1.5">
         <label className="text-xs font-semibold" htmlFor={`${idPrefix}-model`}>
           Pricing Model
         </label>
@@ -77,7 +77,7 @@ export function PriceFields({
         </Select>
       </div>
       {needsAmount(model) && (
-        <div className="grid min-w-0 gap-1.5">
+        <div className="grid min-w-0 content-start gap-1.5">
           <label
             className="text-xs font-semibold"
             htmlFor={`${idPrefix}-amount`}
@@ -98,7 +98,7 @@ export function PriceFields({
         </div>
       )}
       {model === "RECURRING" && (
-        <div className="grid min-w-0 gap-1.5">
+        <div className="grid min-w-0 content-start gap-1.5">
           <label
             className="text-xs font-semibold"
             htmlFor={`${idPrefix}-interval`}

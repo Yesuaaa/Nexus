@@ -12,12 +12,8 @@ import {
 } from "lucide-react"
 import { focusRing } from "@/components/layout/styles"
 import { buttonTones } from "@/components/ui/button-variants"
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogTitle,
-} from "@/components/ui/dialog"
+import { DetailDialogContent } from "@/components/ui/detail-dialog"
+import { Dialog, DialogDescription, DialogTitle } from "@/components/ui/dialog"
 import { useAnimatedPanelClose } from "@/components/ui/use-animated-panel-close"
 import { getInitials } from "@/lib/initials"
 import { useAsyncResource } from "@/lib/use-async-resource"
@@ -152,10 +148,10 @@ export function SpecialistProfileDialog({
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent
-        showCloseButton={false}
-        overlayClassName="nexus-panel-overlay z-[110] bg-[rgb(13_28_57_/_58%)]"
-        className="nexus-detail-dialog z-[110] flex max-h-[calc(100dvh-32px)] w-[min(1000px,calc(100vw-32px))] max-w-[1000px] flex-col gap-0 overflow-hidden rounded-2xl border border-[#dce3ee] bg-white p-0 text-[#17243a] shadow-[0_24px_80px_rgb(7_20_48_/_28%)] max-[560px]:max-h-[calc(100dvh-20px)] max-[560px]:w-[calc(100vw-20px)]"
+      <DetailDialogContent
+        open={open}
+        overlayClassName="z-[110] bg-[rgb(13_28_57_/_58%)]"
+        className="z-[110] flex max-h-[calc(100dvh-32px)] w-[min(1000px,calc(100vw-32px))] max-w-[1000px] flex-col gap-0 overflow-hidden rounded-2xl border border-[#dce3ee] bg-white p-0 text-[#17243a] shadow-[0_24px_80px_rgb(7_20_48_/_28%)] max-[560px]:max-h-[calc(100dvh-20px)] max-[560px]:w-[calc(100vw-20px)]"
         onCloseAutoFocus={restoreFocus.onCloseAutoFocus}
       >
         <header className="relative flex h-36 shrink-0 items-end gap-4 bg-[#203f80] px-6 py-4 text-white sm:h-44 max-[560px]:px-4">
@@ -485,7 +481,7 @@ export function SpecialistProfileDialog({
             )}
           </div>
         </footer>
-      </DialogContent>
+      </DetailDialogContent>
     </Dialog>
   )
 }

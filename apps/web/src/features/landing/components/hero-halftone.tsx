@@ -104,7 +104,6 @@ function paintFrame(
   { dots, centerX, centerY, wideLayout }: ReturnType<typeof makeGrid>,
   elapsed: number,
   animateIndicator: boolean,
-  showIndicator: boolean,
 ) {
   const phase = (elapsed / FIELD_LOOP_MS) * TURN
   const ribbonPhase = phase * (wideLayout ? 3 : 2)
@@ -159,7 +158,6 @@ function paintFrame(
     context.fill(paths[index])
   }
 
-  if (!showIndicator) return
   context.globalAlpha = 1
   context.fillStyle = blues[0]
   context.beginPath()
@@ -175,7 +173,7 @@ function paintFrame(
   context.fill()
 }
 
-export function HeroHalftone({ background = false }: { background?: boolean }) {
+export function HeroHalftone() {
   const canvasRef = useRef<HTMLCanvasElement>(null)
 
   useEffect(() => {
@@ -196,15 +194,7 @@ export function HeroHalftone({ background = false }: { background?: boolean }) {
 
     function paint() {
       if (!context || !grid) return
-      paintFrame(
-        context,
-        width,
-        height,
-        grid,
-        elapsed,
-        !reducedMotion.matches,
-        !background,
-      )
+      paintFrame(context, width, height, grid, elapsed, !reducedMotion.matches)
     }
 
     function tick(now: number) {
@@ -284,25 +274,13 @@ export function HeroHalftone({ background = false }: { background?: boolean }) {
       reducedMotion.removeEventListener("change", updateMotionPreference)
       document.removeEventListener("visibilitychange", updatePlayback)
     }
-  }, [background])
+  }, [])
 
   return (
-    <div
-      className={
-        background
-          ? "pointer-events-none absolute inset-0 opacity-20"
-          : "relative max-[761px]:aspect-[4/3] max-[761px]:w-full max-[761px]:max-w-[290px] max-[761px]:justify-self-center min-[761px]:absolute min-[761px]:top-[calc(-1px_-_var(--landing-header-height))] min-[761px]:right-[calc(-1_*_var(--landing-frame-inset))] min-[761px]:bottom-0 min-[761px]:left-[40%]"
-      }
-    >
-      <canvas
-        ref={canvasRef}
-        aria-hidden="true"
-        className={
-          background
-            ? "pointer-events-none absolute inset-0 block size-full"
-            : "pointer-events-none absolute inset-0 block size-full min-[761px]:[mask-image:linear-gradient(to_left,#000_0_max(0px,calc(var(--landing-frame-inset)_-_8px)),transparent_max(0px,calc(var(--landing-frame-inset)_-_8px))_calc(var(--landing-frame-inset)_+_8px),#000_calc(var(--landing-frame-inset)_+_8px))]"
-        }
-      />
-    </div>
+    <canvas
+      ref={canvasRef}
+      aria-hidden="true"
+      className="pointer-events-none absolute inset-0 block size-full"
+    />
   )
 }

@@ -5,7 +5,7 @@
 Converyn's public catalog is at `/explore/services`. Search and pagination are part of the URL, so going back from a service restores the catalog view.
 
 1. Browse or search active services without signing in.
-2. Open `/explore/services/:id` for details rendered by the web server. A missing or inactive service returns 404. A temporary upstream failure offers a retry.
+2. Open `/explore/services/:slug` for details rendered by the web server. Existing ID-based links redirect to the slug. A missing or inactive service returns 404. A temporary upstream failure offers a retry.
 3. Choose the inquiry action to open `/register?service=:id`. The legacy inquiry URL redirects there, and switching to sign-in preserves the service ID.
 4. After authentication, clients enter the existing request flow for the selected service. If another request draft exists, the client is prompted before switching services. Unavailable services cannot be started.
 
@@ -21,6 +21,8 @@ There is no department publication setting, so internal departments are delibera
 
 The public and signed-in service catalogs filter by the existing Icon Category. Public category filtering is applied by the API before pagination and is retained in the catalog URL. Icon Category is also used to select service artwork.
 
+The database assigns each service a name-based slug and adds a numeric suffix when the URL is already in use. The slug stays stable when the service is renamed. The migration assigns slugs to existing services, and inquiry submission still uses the database ID.
+
 ## API
 
 Browser requests are same-origin through Next's existing `/api` proxy. The server-rendered detail page reads the same public API through the configured `API_PROXY_TARGET`. Public endpoints require no Bearer token and have no cookie session.
@@ -28,7 +30,7 @@ Browser requests are same-origin through Next's existing `/api` proxy. The serve
 | Endpoint                                         | Purpose                                                                    |
 | ------------------------------------------------ | -------------------------------------------------------------------------- |
 | GET /api/public/services?q=&page=1               | Search active services; returns services, total, page, pageSize.           |
-| GET /api/public/services/:id                     | Public service details.                                                    |
+| GET /api/public/services/:slugOrId               | Public service details by slug or existing ID.                             |
 | POST /api/public/services/:id/inquiries          | Submit an independent guest inquiry.                                       |
 | GET /api/service-inquiries?status=PENDING&page=1 | Authenticated inquiry review inbox, 25/page. Status ALL lists every state. |
 | PATCH /api/service-inquiries/:id                 | Save a review with status, internalNote, version.                          |

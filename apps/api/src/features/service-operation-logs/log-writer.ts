@@ -18,6 +18,8 @@ export const serviceLogEvents = {
   REQUEST_SUBMITTED: "requests",
   REQUEST_ACCEPTED: "requests",
   REQUEST_CANCELLED: "requests",
+  REQUEST_DECLINED: "requests",
+  REQUEST_DELETED: "requests",
   REQUEST_CONCLUDED: "requests",
   WORKFLOW_ACTION_COMPLETED: "workflow",
   FILE_UPLOADED: "workflow",
