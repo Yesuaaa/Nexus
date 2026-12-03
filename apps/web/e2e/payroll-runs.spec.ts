@@ -159,6 +159,32 @@ function itemFor(run: ReturnType<typeof runFor>, revision: number) {
   }
 }
 
+function latch() {
+  let open!: () => void
+  const wait = new Promise<void>((resolve) => {
+    open = resolve
+  })
+  return { wait, open }
+}
+
+async function enableControlledObsoleteDelivery(page: Page) {
+  await page.addInitScript(() => {
+    const original = window.fetch.bind(window)
+    window.fetch = (input, init) => {
+      const url = new URL(
+        input instanceof Request ? input.url : input,
+        location.href,
+      )
+      if (
+        url.pathname + url.search ===
+        document.documentElement?.dataset.pg039Deliver
+      )
+        return original(input, { ...init, signal: null })
+      return original(input, init)
+    }
+  })
+}
+
 async function mockPayrollRuns(page: Page, initialRun = false) {
   const periods = initialRun ? [period(2026, 11)] : []
   const runs: ReturnType<typeof runFor>[] = initialRun
@@ -503,6 +529,37 @@ test("Create Draft Run reloads and selects periods for the chosen year", async (
 
   const listedYears: number[] = []
   let generatedYear = 0
+  const oldYearRequests = [
+    { arrived: latch(), release: latch() },
+    { arrived: latch(), release: latch() },
+  ]
+  let heldOldYearRequests = 0
+  await page.route("**/api/payroll/periods?*", async (route) => {
+    const request = route.request()
+    const url = new URL(request.url())
+    if (
+      request.method() === "GET" &&
+      url.pathname === "/api/payroll/periods" &&
+      url.searchParams.get("year") === "2026" &&
+      heldOldYearRequests < oldYearRequests.length
+    ) {
+      const requestGate = oldYearRequests[heldOldYearRequests++]!
+      requestGate.arrived.open()
+      await requestGate.release.wait
+      await route
+        .fulfill({
+          json: {
+            rows: [period(2026, 12)],
+            total: 1,
+            page: 1,
+            pageSize: 10,
+          },
+        })
+        .catch(() => {})
+      return
+    }
+    return route.fallback()
+  })
   page.on("request", (request) => {
     const url = new URL(request.url())
     if (url.pathname !== "/api/payroll/periods") return
@@ -514,17 +571,49 @@ test("Create Draft Run reloads and selects periods for the chosen year", async (
     }
   })
 
+  await enableControlledObsoleteDelivery(page)
   await page.goto("/module/payroll/runs")
   await page.getByRole("button", { name: "Create draft run" }).click()
   const panel = page.getByRole("dialog")
   const yearInput = page.getByRole("spinbutton", {
     name: "Payroll period year",
   })
+  const abortedRequest = page.waitForEvent("requestfailed", {
+    predicate: (request) =>
+      new URL(request.url()).searchParams.get("year") === "2026",
+    timeout: 5000,
+  })
+  await oldYearRequests[0]!.arrived.wait
   await yearInput.fill("2027")
   await expect.poll(() => listedYears).toContain(2027)
   await expect(
     panel.getByRole("heading", { name: "No payroll periods generated" }),
   ).toBeVisible()
+  expect((await abortedRequest).failure()?.errorText).toMatch(/abort/i)
+  oldYearRequests[0]!.release.open()
+
+  const obsoleteYearPath = "/api/payroll/periods?page=1&year=2026"
+  await page.evaluate((path) => {
+    document.documentElement.dataset.pg039Deliver = path
+  }, obsoleteYearPath)
+  await yearInput.fill("2026")
+  await oldYearRequests[1]!.arrived.wait
+  await yearInput.fill("2027")
+  await expect(
+    panel.getByRole("heading", { name: "No payroll periods generated" }),
+  ).toBeVisible()
+  const obsoleteYearResponse = page.waitForResponse((response) => {
+    const url = new URL(response.url())
+    return url.pathname + url.search === obsoleteYearPath
+  })
+  oldYearRequests[1]!.release.open()
+  await (await obsoleteYearResponse).finished()
+  await expect(
+    panel.getByRole("heading", { name: "No payroll periods generated" }),
+  ).toBeVisible()
+  await expect(
+    page.getByRole("option", { name: "December 2026", exact: true }),
+  ).toHaveCount(0)
 
   await panel.getByRole("button", { name: "Generate periods for 2027" }).click()
   const generationPanel = page.getByRole("dialog")
@@ -627,13 +716,49 @@ test("Create Draft Run sorts semimonthly periods and supports bounded keyboard s
   })
     .flat()
     .reverse()
+  const tiedPeriods = [
+    {
+      ...semiMonthlyPeriod(2028, 1, 1, 15),
+      id: "period-2028-tie-b",
+    },
+    {
+      ...semiMonthlyPeriod(2028, 1, 1, 15),
+      id: "period-2028-tie-a",
+    },
+  ]
+  const requestedPages: string[] = []
   await page.route("**/api/payroll/periods**", async (route) => {
     const request = route.request()
     const url = new URL(request.url())
-    if (request.method() !== "GET" || url.searchParams.get("year") !== "2027")
+    const requestedYear = Number(url.searchParams.get("year"))
+    if (request.method() !== "GET" || ![2027, 2028].includes(requestedYear))
       return route.fallback()
+    requestedPages.push(url.search)
+    const pageNumber = Number(url.searchParams.get("page"))
+    const pageSize = 10
+    const rowsForYear = requestedYear === 2027 ? periods : tiedPeriods
     return route.fulfill({
-      json: { rows: periods, total: periods.length, page: 1, pageSize: 50 },
+      json: {
+        rows: rowsForYear.slice(
+          (pageNumber - 1) * pageSize,
+          pageNumber * pageSize,
+        ),
+        total: rowsForYear.length,
+        page: pageNumber,
+        pageSize,
+      },
+    })
+  })
+  await page.route("**/api/payroll/runs", async (route) => {
+    if (route.request().method() !== "POST") return route.fallback()
+    const { periodId } = route.request().postDataJSON() as {
+      periodId: string
+    }
+    const selectedPeriod = tiedPeriods.find(({ id }) => id === periodId)
+    if (!selectedPeriod) return route.fulfill({ status: 404 })
+    await route.fulfill({
+      status: 201,
+      json: runFor(selectedPeriod),
     })
   })
 
@@ -647,6 +772,11 @@ test("Create Draft Run sorts semimonthly periods and supports bounded keyboard s
   await expect(
     panel.getByRole("combobox", { name: "Choose payroll period" }),
   ).toBeVisible()
+  expect(requestedPages).toEqual([
+    "?page=1&year=2027",
+    "?page=2&year=2027",
+    "?page=3&year=2027",
+  ])
 
   const periodSelect = panel.getByRole("combobox", {
     name: "Choose payroll period",
@@ -754,6 +884,33 @@ test("Create Draft Run sorts semimonthly periods and supports bounded keyboard s
   await page.keyboard.press("Escape")
   await expect(listbox).toHaveCount(0)
   await expect(periodSelect).toBeFocused()
+
+  await yearInput.fill("2028")
+  await expect.poll(() => requestedPages).toContain("?page=1&year=2028")
+  await periodSelect.focus()
+  await page.keyboard.press("Enter")
+  await expect(listbox.getByRole("option")).toHaveCount(2)
+  await expect(listbox.getByRole("option")).toHaveText([
+    "January 1–15, 2028",
+    "January 1–15, 2028",
+  ])
+  await page.keyboard.press("Home")
+  await page.keyboard.press("Enter")
+  const tieCreateRequest = page.waitForRequest(
+    (request) =>
+      request.method() === "POST" &&
+      new URL(request.url()).pathname === "/api/payroll/runs",
+  )
+  await panel.getByRole("button", { name: "Create draft", exact: true }).click()
+  expect((await tieCreateRequest).postDataJSON()).toEqual({
+    periodId: "period-2028-tie-a",
+  })
+  expect(requestedPages).toEqual([
+    "?page=1&year=2027",
+    "?page=2&year=2027",
+    "?page=3&year=2027",
+    "?page=1&year=2028",
+  ])
 })
 
 test("Create Draft Run explains when all generated periods already have runs", async ({
