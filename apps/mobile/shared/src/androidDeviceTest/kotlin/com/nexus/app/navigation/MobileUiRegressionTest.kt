@@ -142,8 +142,58 @@ class MobileUiRegressionTest {
         }
         compose.onNodeWithText("Search services").performScrollTo().performTextInput("nonexistent")
         compose.onNodeWithText("No services found").performScrollTo().assertIsDisplayed()
+        screenshot("services-empty")
         compose.onNodeWithText("Reset and refresh").performScrollTo().performClick()
         compose.onNodeWithText("Design").performScrollTo().assertIsDisplayed()
+        screenshot("services-category-icons")
+        compose.onNodeWithText("Design").performClick()
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("Service details").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithContentDescription("Design").assertIsDisplayed()
+        screenshot("services-design-details")
+    }
+
+    @Test fun calendarEmptyStatesWaitForSuccessfulLoadAndRetry() {
+        val responseGate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val calls = java.util.concurrent.atomic.AtomicInteger()
+        val client = HttpClient(MockEngine {
+            if (calls.incrementAndGet() == 1) {
+                responseGate.await()
+                respond("""{"error":"Schedule unavailable"}""", HttpStatusCode.ServiceUnavailable,
+                    headersOf(HttpHeaders.ContentType, "application/json"))
+            } else {
+                respond("[]", headers = headersOf(HttpHeaders.ContentType, "application/json"))
+            }
+        }) {
+            install(ContentNegotiation) { json() }
+            defaultRequest { url("https://nexus.test") }
+        }
+        compose.setContent {
+            DisposableEffect(client) { onDispose { client.close() } }
+            com.nexus.app.core.theme.NexusTheme {
+                com.nexus.app.features.projects.screens.CalendarScreen(
+                    onBooking = {}, onEvent = {},
+                    viewModel = remember { ProjectsViewModel(ProjectsRepository(client)) },
+                )
+            }
+        }
+        compose.waitUntil(10_000) { calls.get() > 0 }
+        compose.onNodeWithText("No events on this day").assertDoesNotExist()
+        compose.onNodeWithText("No upcoming events scheduled.").assertDoesNotExist()
+        compose.onNodeWithText("No events scheduled for this month.").assertDoesNotExist()
+
+        responseGate.complete(Unit)
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("Schedule unavailable").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("No events on this day").assertDoesNotExist()
+        compose.onNodeWithText("No upcoming events scheduled.").assertDoesNotExist()
+        compose.onNodeWithText("No events scheduled for this month.").assertDoesNotExist()
+        compose.onNodeWithText("Retry").performScrollTo().performClick()
+
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("No events on this day").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("No events on this day").performScrollTo().assertIsDisplayed()
+        screenshot("calendar-empty-day")
+        compose.onNodeWithText("No events scheduled for this month.").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("No upcoming events scheduled.").assertIsDisplayed()
+        screenshot("calendar-empty-month")
     }
 
     @Test fun requestCancellationRequiresConfirmationAndCanBeDismissed() {

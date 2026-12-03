@@ -17,7 +17,10 @@ import com.nexus.app.core.components.LocalNexusBottomPadding
 import com.nexus.app.core.components.LocalNexusLayout
 import com.nexus.app.core.components.NexusButton
 import com.nexus.app.core.components.NexusButtonVariant
+import com.nexus.app.core.components.NexusEmptyState
 import com.nexus.app.core.theme.NexusColors
+import nexusmobile.shared.generated.resources.Res
+import nexusmobile.shared.generated.resources.empty_dashboard_welcome
 
 @Composable
 fun DashboardScreen(
@@ -37,8 +40,11 @@ fun DashboardScreen(
             .padding(bottom = LocalNexusBottomPadding.current),
         verticalArrangement = Arrangement.spacedBy(layout.gap)
     ) {
-        Text("Access your services, requests, projects, and calendar from the navigation menu.",
-            fontSize = 14.sp, lineHeight = 21.sp, color = NexusColors.TextSecondary)
+        NexusEmptyState(
+            illustration = Res.drawable.empty_dashboard_welcome,
+            description = "Access your services, requests, projects, and calendar from the navigation menu.",
+            compact = true,
+        )
         DashboardShortcut("Services", "Explore services and book a consultation with the EXP team.", "Browse services", onServices)
         DashboardShortcut("Booked requests", "Track your requests and review updates from your department.", "View requests", onRequests)
         DashboardShortcut("My projects", "Follow project progress and review shared deliverables.", "View projects", onProjects)

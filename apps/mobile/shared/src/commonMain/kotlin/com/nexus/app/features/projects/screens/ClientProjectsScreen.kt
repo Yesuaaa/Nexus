@@ -8,8 +8,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -26,6 +24,11 @@ import com.nexus.app.features.projects.components.ProjectStatusPill
 import com.nexus.app.features.projects.model.displayDate
 import com.nexus.app.features.projects.viewmodel.ClientProjectsViewModel
 import org.koin.compose.viewmodel.koinViewModel
+import nexusmobile.shared.generated.resources.Res
+import nexusmobile.shared.generated.resources.empty_projects_list
+import nexusmobile.shared.generated.resources.empty_projects_search
+import nexusmobile.shared.generated.resources.empty_projects_active
+import nexusmobile.shared.generated.resources.empty_projects_completed
 
 @Composable
 fun ClientProjectsScreen(
@@ -188,36 +191,13 @@ fun ClientProjectsScreen(
                 border = BorderStroke(1.dp, Color(0xFFE2E8F0))
             ) {
                 Column(
-                    modifier = Modifier.padding(24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Surface(
-                        color = Color(0xFFEDF2F9),
-                        shape = RoundedCornerShape(24.dp),
-                        modifier = Modifier.size(48.dp)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Outlined.FolderOpen,
-                                contentDescription = null,
-                                tint = NexusColors.PrimaryBlue,
-                                modifier = Modifier.size(24.dp)
-                            )
-                        }
-                    }
-                    Text(
-                        text = "No projects yet",
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = NexusColors.TextPrimary
-                    )
-                    Text(
-                        text = "Once a booked service is activated, it will appear here with its progress and shared deliverables.",
-                        fontSize = 12.sp,
-                        color = NexusColors.TextSecondary,
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                        lineHeight = 18.sp
+                    NexusEmptyState(
+                        illustration = Res.drawable.empty_projects_list,
+                        title = "No projects yet",
+                        description = "Once a booked service is activated, it will appear here with its progress and shared deliverables.",
                     )
                     NexusButton(
                         text = "Book a service",
@@ -237,20 +217,22 @@ fun ClientProjectsScreen(
                 border = BorderStroke(1.dp, Color(0xFFE2E8F0))
             ) {
                 Column(
-                    modifier = Modifier.padding(24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Text(
-                        text = "No projects match",
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = NexusColors.TextPrimary
-                    )
-                    Text(
-                        text = "Try another search or status filter.",
-                        fontSize = 12.sp,
-                        color = NexusColors.TextSecondary
+                    val statusOnly = state.query.isBlank()
+                    NexusEmptyState(
+                        illustration = when {
+                            statusOnly && state.filter == "ACTIVE" -> Res.drawable.empty_projects_active
+                            statusOnly && state.filter == "COMPLETED" -> Res.drawable.empty_projects_completed
+                            else -> Res.drawable.empty_projects_search
+                        },
+                        title = when {
+                            statusOnly && state.filter == "ACTIVE" -> "No active projects"
+                            statusOnly && state.filter == "COMPLETED" -> "No completed projects yet"
+                            else -> "No projects match"
+                        },
+                        description = "Try another search or status filter.",
                     )
                 }
             }

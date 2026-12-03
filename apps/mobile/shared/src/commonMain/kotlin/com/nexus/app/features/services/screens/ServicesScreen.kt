@@ -1,5 +1,11 @@
 package com.nexus.app.features.services.screens
 
+import com.nexus.app.core.components.NexusEmptyState
+import nexusmobile.shared.generated.resources.Res
+import nexusmobile.shared.generated.resources.empty_services_catalog
+import nexusmobile.shared.generated.resources.empty_services_search
+import nexusmobile.shared.generated.resources.empty_services_category
+
 import com.nexus.app.core.components.LocalNexusBottomPadding
 import com.nexus.app.core.components.NexusSearchField
 import com.nexus.app.core.components.NexusDialogButton
@@ -20,14 +26,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.AutoAwesome
-import androidx.compose.material.icons.outlined.Code
-import androidx.compose.material.icons.outlined.MailOutline
-import androidx.compose.material.icons.outlined.Paid
-import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material.icons.outlined.Share
-import androidx.compose.material.icons.outlined.Videocam
-import androidx.compose.material.icons.outlined.WorkOutline
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -45,6 +43,7 @@ import com.nexus.app.core.theme.NexusColors
 import com.nexus.app.features.booking.components.*
 import com.nexus.app.features.booking.model.*
 import com.nexus.app.features.booking.viewmodel.BookingViewModel
+import com.nexus.app.features.services.components.ServiceIcons
 import com.nexus.app.features.conversations.components.SpecialistProfileSheet
 import org.koin.compose.viewmodel.koinViewModel
 
@@ -142,8 +141,15 @@ fun ServicesScreen(
             state.error?.let { item { RetryNotice(it, viewModel::loadCatalog) } }
             if (!state.loading && state.error == null && filteredServices.isEmpty()) item {
                 BookingPanel("No services found") {
-                    Text(if (state.services.isEmpty()) "No active services are available yet. Please check again later."
-                        else "Try another search or department.", color = NexusColors.TextSecondary)
+                    NexusEmptyState(
+                        illustration = when {
+                            state.services.isEmpty() -> Res.drawable.empty_services_catalog
+                            state.search.isNotBlank() -> Res.drawable.empty_services_search
+                            else -> Res.drawable.empty_services_category
+                        },
+                        description = if (state.services.isEmpty()) "No active services are available yet. Please check again later."
+                            else "Try another search or department.",
+                    )
                     TextButton(shape = NexusButtonShape, onClick = { viewModel.search(""); viewModel.department(""); viewModel.loadCatalog() }) { Text("Reset and refresh") }
                 }
             }
@@ -156,7 +162,8 @@ fun ServicesScreen(
                             colors = CardDefaults.cardColors(containerColor = NexusColors.ServiceCardNavy)) {
                             Box(Modifier.fillMaxWidth().height(160.dp)) {
                                 if (!item.imageUrl.isNullOrBlank()) {
-                                    ServiceImage(item.imageUrl, item.imageAltText ?: item.name, Modifier.matchParentSize())
+                                    ServiceImage(item.imageUrl, item.imageAltText ?: item.name, Modifier.matchParentSize(),
+                                        fallbackIcon = ServiceIcons.forService(item.name, item.iconKey))
                                     Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(
                                         Color.Black.copy(alpha = .28f), Color.Black.copy(alpha = .62f),
                                     ))))
@@ -166,16 +173,7 @@ fun ServicesScreen(
                                         color = Color.White.copy(alpha = .06f),
                                         border = BorderStroke(1.dp, Color.White.copy(alpha = .65f))) {
                                         Box(Modifier.size(36.dp), contentAlignment = Alignment.Center) {
-                                            Icon(when (item.iconKey.lowercase()) {
-                                                "social" -> Icons.Outlined.Share
-                                                "advertising" -> Icons.Outlined.Paid
-                                                "video" -> Icons.Outlined.Videocam
-                                                "code" -> Icons.Outlined.Code
-                                                "search" -> Icons.Outlined.Search
-                                                "email" -> Icons.Outlined.MailOutline
-                                                "sparkles" -> Icons.Outlined.AutoAwesome
-                                                else -> Icons.Outlined.WorkOutline
-                                            }, null, Modifier.size(22.dp), tint = Color.White)
+                                            Icon(ServiceIcons.forService(item.name, item.iconKey), null, Modifier.size(22.dp), tint = Color.White)
                                         }
                                     }
                                     Spacer(Modifier.weight(1f))
@@ -364,7 +362,8 @@ fun ServicesScreen(
                         }
                     }
                     ServiceImage(details.imageUrl, details.imageAltText ?: details.name,
-                        Modifier.fillMaxWidth().height(220.dp.coerceAtMost(sheetMaxHeight * 0.35f)))
+                        Modifier.fillMaxWidth().height(220.dp.coerceAtMost(sheetMaxHeight * 0.35f)),
+                        fallbackIcon = ServiceIcons.forService(details.name, details.iconKey))
                     PageHeading(details.name, details.description)
                     InfoLine("Pricing", details.price())
                     details.keyBenefits.forEach { benefit ->

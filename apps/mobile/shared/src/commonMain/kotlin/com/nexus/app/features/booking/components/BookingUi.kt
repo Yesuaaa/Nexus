@@ -13,6 +13,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -72,10 +73,15 @@ fun RetryNotice(message: String, onRetry: () -> Unit) {
 }
 
 @Composable
-fun ServiceImage(url: String?, description: String?, modifier: Modifier = Modifier) {
+fun ServiceImage(
+    url: String?,
+    description: String?,
+    modifier: Modifier = Modifier,
+    fallbackIcon: ImageVector = Icons.Outlined.WorkOutline,
+) {
     Box(modifier.background(NexusColors.SurfaceHover), contentAlignment = Alignment.Center) {
         if (url.isNullOrBlank()) {
-            Icon(Icons.Outlined.WorkOutline, description, tint = NexusColors.PrimaryBlue,
+            Icon(fallbackIcon, description, tint = NexusColors.PrimaryBlue,
                 modifier = Modifier.size(32.dp))
         } else {
             SubcomposeAsyncImage(
@@ -86,7 +92,8 @@ fun ServiceImage(url: String?, description: String?, modifier: Modifier = Modifi
                     CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
                 } },
                 error = { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Outlined.WorkOutline, "Image unavailable", tint = NexusColors.PrimaryBlue)
+                    Icon(fallbackIcon, "Image unavailable", tint = NexusColors.PrimaryBlue,
+                        modifier = Modifier.size(32.dp))
                 } }
             )
         }

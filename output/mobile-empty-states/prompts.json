@@ -1,0 +1,156 @@
+{
+  "mode": "built-in image_gen",
+  "style": "Use case: stylized-concept. Asset type: individual mobile empty-state illustration, square canvas, transparent background. Match the user's reference: precise thin charcoal-black monoline contours, gently hand-drawn technical editorial illustration, three-quarter isometric view, white opaque object interiors, very restrained deep navy #263E73 accent areas and short diagonal navy hatch details. Spacious airy composition, one central compact vignette, consistent fine line weight, lots of transparent negative space and at least 12% padding on every edge, readable at 160dp. No words, no letters, no numbers, no labels, no logos, no watermark, no border, no gradients, no drop shadows, no grey backdrop, no large colored blob. This is one standalone illustration, not a sheet or a collage.",
+  "assets": [
+    {
+      "page": "dashboard",
+      "file": "dashboard/01-quiet-workspace.png",
+      "use": "No activity yet",
+      "prompt": "Use case: stylized-concept. Asset type: individual mobile empty-state illustration, square canvas, transparent background. Match the user's reference: precise thin charcoal-black monoline contours, gently hand-drawn technical editorial illustration, three-quarter isometric view, white opaque object interiors, very restrained deep navy #263E73 accent areas and short diagonal navy hatch details. Spacious airy composition, one central compact vignette, consistent fine line weight, lots of transparent negative space and at least 12% padding on every edge, readable at 160dp. No words, no letters, no numbers, no labels, no logos, no watermark, no border, no gradients, no drop shadows, no grey backdrop, no large colored blob. This is one standalone illustration, not a sheet or a collage. Subject: A small isometric desktop monitor showing a completely empty dashboard of three outlined blank cards, with a compact keyboard in front and one tiny floating navy sparkle."
+    },
+    {
+      "page": "dashboard",
+      "file": "dashboard/02-empty-inbox.png",
+      "use": "No recent updates",
+      "prompt": "Use case: stylized-concept. Asset type: individual mobile empty-state illustration, square canvas, transparent background. Match the user's reference: precise thin charcoal-black monoline contours, gently hand-drawn technical editorial illustration, three-quarter isometric view, white opaque object interiors, very restrained deep navy #263E73 accent areas and short diagonal navy hatch details. Spacious airy composition, one central compact vignette, consistent fine line weight, lots of transparent negative space and at least 12% padding on every edge, readable at 160dp. No words, no letters, no numbers, no labels, no logos, no watermark, no border, no gradients, no drop shadows, no grey backdrop, no large colored blob. This is one standalone illustration, not a sheet or a collage. Subject: An empty shallow desktop inbox tray with one small clock leaning beside it and two tiny navy activity dots floating above. The open empty tray is the central subject."
+    },
+    {
+      "page": "dashboard",
+      "file": "dashboard/03-first-steps.png",
+      "use": "Welcome / first visit",
+      "prompt": "Use case: stylized-concept. Asset type: individual mobile empty-state illustration, square canvas, transparent background. Match the user's reference: precise thin charcoal-black monoline contours, gently hand-drawn technical editorial illustration, three-quarter isometric view, white opaque object interiors, very restrained deep navy #263E73 accent areas and short diagonal navy hatch details. Spacious airy composition, one central compact vignette, consistent fine line weight, lots of transparent negative space and at least 12% padding on every edge, readable at 160dp. No words, no letters, no numbers, no labels, no logos, no watermark, no border, no gradients, no drop shadows, no grey backdrop, no large colored blob. This is one standalone illustration, not a sheet or a collage. Subject: A small open laptop displaying a blank dashboard panel, with a folded paper airplane just beginning to rise from the keyboard and a short delicate dotted flight path."
+    },
+    {
+      "page": "dashboard",
+      "file": "dashboard/04-clear-overview.png",
+      "use": "Nothing to summarize",
+      "prompt": "Use case: stylized-concept. Asset type: individual mobile empty-state illustration, square canvas, transparent background. Match the user's reference: precise thin charcoal-black monoline contours, gently hand-drawn technical editorial illustration, three-quarter isometric view, white opaque object interiors, very restrained deep navy #263E73 accent areas and short diagonal navy hatch details. Spacious airy composition, one central compact vignette, consistent fine line weight, lots of transparent negative space and at least 12% padding on every edge, readable at 160dp. No words, no letters, no numbers, no labels, no logos, no watermark, no border, no gradients, no drop shadows, no grey backdrop, no large colored blob. This is one standalone illustration, not a sheet or a collage. Subject: Three floating blank rounded dashboard tiles arranged as a compact isometric stack above a small desktop stand, with an outlined magnifying glass in front."
+    },
+    {
+      "page": "dashboard",
+      "file": "dashboard/05-all-caught-up.png",
+      "use": "All caught up",
+      "prompt": "Use case: stylized-concept. Asset type: individual mobile empty-state illustration, square canvas, transparent background. Match the user's reference: precise thin charcoal-black monoline contours, gently hand-drawn technical editorial illustration, three-quarter isometric view, white opaque object interiors, very restrained deep navy #263E73 accent areas and short diagonal navy hatch details. Spacious airy composition, one central compact vignette, consistent fine line weight, lots of transparent negative space and at least 12% padding on every edge, readable at 160dp. No words, no letters, no numbers, no labels, no logos, no watermark, no border, no gradients, no drop shadows, no grey backdrop, no large colored blob. This is one standalone illustration, not a sheet or a collage. Subject: A tidy small desk organizer holding a closed notebook, beside a delicate outlined circular check badge and a resting pen. Calm completed-work feeling."
+    },
+    {
+      "page": "services",
+      "file": "services/01-empty-catalog.png",
+      "use": "No services available",
+      "prompt": "Use case: stylized-concept. Asset type: individual mobile empty-state illustration, square canvas, transparent background. Match the user's reference: precise thin charcoal-black monoline contours, gently hand-drawn technical editorial illustration, three-quarter isometric view, white opaque object interiors, very restrained deep navy #263E73 accent areas and short diagonal navy hatch details. Spacious airy composition, one central compact vignette, consistent fine line weight, lots of transparent negative space and at least 12% padding on every edge, readable at 160dp. No words, no letters, no numbers, no labels, no logos, no watermark, no border, no gradients, no drop shadows, no grey backdrop, no large colored blob. This is one standalone illustration, not a sheet or a collage. Subject: An open isometric catalog binder with completely blank pages, two navy index tabs, and a small floating outlined gear. Digital professional services catalog."
+    },
+    {
+      "page": "services",
+      "file": "services/02-service-search.png",
+      "use": "No matching services",
+      "prompt": "Use case: stylized-concept. Asset type: individual mobile empty-state illustration, square canvas, transparent background. Match the user's reference: precise thin charcoal-black monoline contours, gently hand-drawn technical editorial illustration, three-quarter isometric view, white opaque object interiors, very restrained deep navy #263E73 accent areas and short diagonal navy hatch details. Spacious airy composition, one central compact vignette, consistent fine line weight, lots of transparent negative space and at least 12% padding on every edge, readable at 160dp. No words, no letters, no numbers, no labels, no logos, no watermark, no border, no gradients, no drop shadows, no grey backdrop, no large colored blob. This is one standalone illustration, not a sheet or a collage. Subject: A magnifying glass hovering over three blank isometric service cards fanned across a desk plane, one tiny navy question-mark-shaped curved flourish but no actual text or punctuation."
+    },
+    {
+      "page": "services",
+      "file": "services/03-empty-category.png",
+      "use": "No services in category",
+      "prompt": "Use case: stylized-concept. Asset type: individual mobile empty-state illustration, square canvas, transparent background. Match the user's reference: precise thin charcoal-black monoline contours, gently hand-drawn technical editorial illustration, three-quarter isometric view, white opaque object interiors, very restrained deep navy #263E73 accent areas and short diagonal navy hatch details. Spacious airy composition, one central compact vignette, consistent fine line weight, lots of transparent negative space and at least 12% padding on every edge, readable at 160dp. No words, no letters, no numbers, no labels, no logos, no watermark, no border, no gradients, no drop shadows, no grey backdrop, no large colored blob. This is one standalone illustration, not a sheet or a collage. Subject: An open little compartmented toolbox with empty compartments, a single navy gear resting beside it, and a tiny outlined sparkle. Professional digital services metaphor."
+    },
+    {
+      "page": "services",
+      "file": "services/04-new-offerings.png",
+      "use": "Services coming soon",
+      "prompt": "Use case: stylized-concept. Asset type: individual mobile empty-state illustration, square canvas, transparent background. Match the user's reference: precise thin charcoal-black monoline contours, gently hand-drawn technical editorial illustration, three-quarter isometric view, white opaque object interiors, very restrained deep navy #263E73 accent areas and short diagonal navy hatch details. Spacious airy composition, one central compact vignette, consistent fine line weight, lots of transparent negative space and at least 12% padding on every edge, readable at 160dp. No words, no letters, no numbers, no labels, no logos, no watermark, no border, no gradients, no drop shadows, no grey backdrop, no large colored blob. This is one standalone illustration, not a sheet or a collage. Subject: A compact isometric laptop with a blank browser window and a small outlined hourglass standing beside its keyboard, navy hatch accents on its lid edge."
+    },
+    {
+      "page": "services",
+      "file": "services/05-explore-services.png",
+      "use": "Explore service options",
+      "prompt": "Use case: stylized-concept. Asset type: individual mobile empty-state illustration, square canvas, transparent background. Match the user's reference: precise thin charcoal-black monoline contours, gently hand-drawn technical editorial illustration, three-quarter isometric view, white opaque object interiors, very restrained deep navy #263E73 accent areas and short diagonal navy hatch details. Spacious airy composition, one central compact vignette, consistent fine line weight, lots of transparent negative space and at least 12% padding on every edge, readable at 160dp. No words, no letters, no numbers, no labels, no logos, no watermark, no border, no gradients, no drop shadows, no grey backdrop, no large colored blob. This is one standalone illustration, not a sheet or a collage. Subject: Three empty standing catalog cards beside a compact compass with a navy needle, all resting on a thin isometric base. Discovery of digital services."
+    },
+    {
+      "page": "requests",
+      "file": "requests/01-no-requests.png",
+      "use": "No booked requests",
+      "prompt": "Use case: stylized-concept. Asset type: individual mobile empty-state illustration, square canvas, transparent background. Match the user's reference: precise thin charcoal-black monoline contours, gently hand-drawn technical editorial illustration, three-quarter isometric view, white opaque object interiors, very restrained deep navy #263E73 accent areas and short diagonal navy hatch details. Spacious airy composition, one central compact vignette, consistent fine line weight, lots of transparent negative space and at least 12% padding on every edge, readable at 160dp. No words, no letters, no numbers, no labels, no logos, no watermark, no border, no gradients, no drop shadows, no grey backdrop, no large colored blob. This is one standalone illustration, not a sheet or a collage. Subject: An empty isometric document inbox with one blank booking form standing behind it, a small navy paper clip and a pen laid diagonally in front."
+    },
+    {
+      "page": "requests",
+      "file": "requests/02-request-search.png",
+      "use": "No matching requests",
+      "prompt": "Use case: stylized-concept. Asset type: individual mobile empty-state illustration, square canvas, transparent background. Match the user's reference: precise thin charcoal-black monoline contours, gently hand-drawn technical editorial illustration, three-quarter isometric view, white opaque object interiors, very restrained deep navy #263E73 accent areas and short diagonal navy hatch details. Spacious airy composition, one central compact vignette, consistent fine line weight, lots of transparent negative space and at least 12% padding on every edge, readable at 160dp. No words, no letters, no numbers, no labels, no logos, no watermark, no border, no gradients, no drop shadows, no grey backdrop, no large colored blob. This is one standalone illustration, not a sheet or a collage. Subject: An outlined magnifying glass leaning across a blank booking clipboard, with two small navy index tabs on the paper edge."
+    },
+    {
+      "page": "requests",
+      "file": "requests/03-awaiting-first-booking.png",
+      "use": "Create first request",
+      "prompt": "Use case: stylized-concept. Asset type: individual mobile empty-state illustration, square canvas, transparent background. Match the user's reference: precise thin charcoal-black monoline contours, gently hand-drawn technical editorial illustration, three-quarter isometric view, white opaque object interiors, very restrained deep navy #263E73 accent areas and short diagonal navy hatch details. Spacious airy composition, one central compact vignette, consistent fine line weight, lots of transparent negative space and at least 12% padding on every edge, readable at 160dp. No words, no letters, no numbers, no labels, no logos, no watermark, no border, no gradients, no drop shadows, no grey backdrop, no large colored blob. This is one standalone illustration, not a sheet or a collage. Subject: A single blank request form hovering over an open envelope, a slim pen ready beside it, and a tiny navy plus symbol on a separate small round badge."
+    },
+    {
+      "page": "requests",
+      "file": "requests/04-no-pending-requests.png",
+      "use": "No pending requests",
+      "prompt": "Use case: stylized-concept. Asset type: individual mobile empty-state illustration, square canvas, transparent background. Match the user's reference: precise thin charcoal-black monoline contours, gently hand-drawn technical editorial illustration, three-quarter isometric view, white opaque object interiors, very restrained deep navy #263E73 accent areas and short diagonal navy hatch details. Spacious airy composition, one central compact vignette, consistent fine line weight, lots of transparent negative space and at least 12% padding on every edge, readable at 160dp. No words, no letters, no numbers, no labels, no logos, no watermark, no border, no gradients, no drop shadows, no grey backdrop, no large colored blob. This is one standalone illustration, not a sheet or a collage. Subject: An empty two-tier paper tray with a small outlined clock resting beside it. Tiny navy highlights on the clock hands and tray edge. No papers in the trays."
+    },
+    {
+      "page": "requests",
+      "file": "requests/05-requests-complete.png",
+      "use": "No outstanding requests",
+      "prompt": "Use case: stylized-concept. Asset type: individual mobile empty-state illustration, square canvas, transparent background. Match the user's reference: precise thin charcoal-black monoline contours, gently hand-drawn technical editorial illustration, three-quarter isometric view, white opaque object interiors, very restrained deep navy #263E73 accent areas and short diagonal navy hatch details. Spacious airy composition, one central compact vignette, consistent fine line weight, lots of transparent negative space and at least 12% padding on every edge, readable at 160dp. No words, no letters, no numbers, no labels, no logos, no watermark, no border, no gradients, no drop shadows, no grey backdrop, no large colored blob. This is one standalone illustration, not a sheet or a collage. Subject: A small closed document folder with an outlined circular check badge leaning against it and a neat navy paper clip. Calm administrative completion."
+    },
+    {
+      "page": "calendar",
+      "file": "calendar/01-empty-day.png",
+      "use": "No events today",
+      "prompt": "Use case: stylized-concept. Asset type: individual mobile empty-state illustration, square canvas, transparent background. Match the user's reference: precise thin charcoal-black monoline contours, gently hand-drawn technical editorial illustration, three-quarter isometric view, white opaque object interiors, very restrained deep navy #263E73 accent areas and short diagonal navy hatch details. Spacious airy composition, one central compact vignette, consistent fine line weight, lots of transparent negative space and at least 12% padding on every edge, readable at 160dp. No words, no letters, no numbers, no labels, no logos, no watermark, no border, no gradients, no drop shadows, no grey backdrop, no large colored blob. This is one standalone illustration, not a sheet or a collage. Subject: A freestanding isometric desk calendar with a blank grid of empty squares, two navy binder rings and a tiny outlined sun beside it. No numerals."
+    },
+    {
+      "page": "calendar",
+      "file": "calendar/02-no-upcoming-events.png",
+      "use": "No upcoming events",
+      "prompt": "Use case: stylized-concept. Asset type: individual mobile empty-state illustration, square canvas, transparent background. Match the user's reference: precise thin charcoal-black monoline contours, gently hand-drawn technical editorial illustration, three-quarter isometric view, white opaque object interiors, very restrained deep navy #263E73 accent areas and short diagonal navy hatch details. Spacious airy composition, one central compact vignette, consistent fine line weight, lots of transparent negative space and at least 12% padding on every edge, readable at 160dp. No words, no letters, no numbers, no labels, no logos, no watermark, no border, no gradients, no drop shadows, no grey backdrop, no large colored blob. This is one standalone illustration, not a sheet or a collage. Subject: A blank open weekly planner seen in three-quarter isometric view, with a small analog clock resting beside it and a navy ribbon bookmark. No numerals."
+    },
+    {
+      "page": "calendar",
+      "file": "calendar/03-quiet-month.png",
+      "use": "No events this month",
+      "prompt": "Use case: stylized-concept. Asset type: individual mobile empty-state illustration, square canvas, transparent background. Match the user's reference: precise thin charcoal-black monoline contours, gently hand-drawn technical editorial illustration, three-quarter isometric view, white opaque object interiors, very restrained deep navy #263E73 accent areas and short diagonal navy hatch details. Spacious airy composition, one central compact vignette, consistent fine line weight, lots of transparent negative space and at least 12% padding on every edge, readable at 160dp. No words, no letters, no numbers, no labels, no logos, no watermark, no border, no gradients, no drop shadows, no grey backdrop, no large colored blob. This is one standalone illustration, not a sheet or a collage. Subject: A compact stack of three blank calendar pages with empty grid outlines, curled upper corner, navy binding strip, and a single small outlined leaf."
+    },
+    {
+      "page": "calendar",
+      "file": "calendar/04-no-meetings.png",
+      "use": "No consultations booked",
+      "prompt": "Use case: stylized-concept. Asset type: individual mobile empty-state illustration, square canvas, transparent background. Match the user's reference: precise thin charcoal-black monoline contours, gently hand-drawn technical editorial illustration, three-quarter isometric view, white opaque object interiors, very restrained deep navy #263E73 accent areas and short diagonal navy hatch details. Spacious airy composition, one central compact vignette, consistent fine line weight, lots of transparent negative space and at least 12% padding on every edge, readable at 160dp. No words, no letters, no numbers, no labels, no logos, no watermark, no border, no gradients, no drop shadows, no grey backdrop, no large colored blob. This is one standalone illustration, not a sheet or a collage. Subject: A small isometric laptop showing a blank video-call window beside a miniature blank desk calendar, with a navy camera symbol inside a tiny circular badge. No text."
+    },
+    {
+      "page": "calendar",
+      "file": "calendar/05-open-schedule.png",
+      "use": "Available schedule",
+      "prompt": "Use case: stylized-concept. Asset type: individual mobile empty-state illustration, square canvas, transparent background. Match the user's reference: precise thin charcoal-black monoline contours, gently hand-drawn technical editorial illustration, three-quarter isometric view, white opaque object interiors, very restrained deep navy #263E73 accent areas and short diagonal navy hatch details. Spacious airy composition, one central compact vignette, consistent fine line weight, lots of transparent negative space and at least 12% padding on every edge, readable at 160dp. No words, no letters, no numbers, no labels, no logos, no watermark, no border, no gradients, no drop shadows, no grey backdrop, no large colored blob. This is one standalone illustration, not a sheet or a collage. Subject: An open blank day planner with a slim pen laid diagonally beside it and a small outlined plus badge at its corner. Navy bookmark and short diagonal navy hatching."
+    },
+    {
+      "page": "projects",
+      "file": "projects/01-no-projects.png",
+      "use": "No projects yet",
+      "prompt": "Use case: stylized-concept. Asset type: individual mobile empty-state illustration, square canvas, transparent background. Match the user's reference: precise thin charcoal-black monoline contours, gently hand-drawn technical editorial illustration, three-quarter isometric view, white opaque object interiors, very restrained deep navy #263E73 accent areas and short diagonal navy hatch details. Spacious airy composition, one central compact vignette, consistent fine line weight, lots of transparent negative space and at least 12% padding on every edge, readable at 160dp. No words, no letters, no numbers, no labels, no logos, no watermark, no border, no gradients, no drop shadows, no grey backdrop, no large colored blob. This is one standalone illustration, not a sheet or a collage. Subject: An open isometric project folder with an empty interior, one blank document emerging behind it, a small navy paper clip and a single outlined sparkle."
+    },
+    {
+      "page": "projects",
+      "file": "projects/02-project-search.png",
+      "use": "No matching projects",
+      "prompt": "Use case: stylized-concept. Asset type: individual mobile empty-state illustration, square canvas, transparent background. Match the user's reference: precise thin charcoal-black monoline contours, gently hand-drawn technical editorial illustration, three-quarter isometric view, white opaque object interiors, very restrained deep navy #263E73 accent areas and short diagonal navy hatch details. Spacious airy composition, one central compact vignette, consistent fine line weight, lots of transparent negative space and at least 12% padding on every edge, readable at 160dp. No words, no letters, no numbers, no labels, no logos, no watermark, no border, no gradients, no drop shadows, no grey backdrop, no large colored blob. This is one standalone illustration, not a sheet or a collage. Subject: A large outlined magnifying glass inspecting two blank project folders stacked at a slight angle, navy tabs on the folder edges."
+    },
+    {
+      "page": "projects",
+      "file": "projects/03-no-active-projects.png",
+      "use": "No active projects",
+      "prompt": "Use case: stylized-concept. Asset type: individual mobile empty-state illustration, square canvas, transparent background. Match the user's reference: precise thin charcoal-black monoline contours, gently hand-drawn technical editorial illustration, three-quarter isometric view, white opaque object interiors, very restrained deep navy #263E73 accent areas and short diagonal navy hatch details. Spacious airy composition, one central compact vignette, consistent fine line weight, lots of transparent negative space and at least 12% padding on every edge, readable at 160dp. No words, no letters, no numbers, no labels, no logos, no watermark, no border, no gradients, no drop shadows, no grey backdrop, no large colored blob. This is one standalone illustration, not a sheet or a collage. Subject: A compact isometric project kanban board on two small feet with three completely empty outlined columns, a tiny navy flag beside it. No cards or text."
+    },
+    {
+      "page": "projects",
+      "file": "projects/04-no-deliverables.png",
+      "use": "No deliverables yet",
+      "prompt": "Use case: stylized-concept. Asset type: individual mobile empty-state illustration, square canvas, transparent background. Match the user's reference: precise thin charcoal-black monoline contours, gently hand-drawn technical editorial illustration, three-quarter isometric view, white opaque object interiors, very restrained deep navy #263E73 accent areas and short diagonal navy hatch details. Spacious airy composition, one central compact vignette, consistent fine line weight, lots of transparent negative space and at least 12% padding on every edge, readable at 160dp. No words, no letters, no numbers, no labels, no logos, no watermark, no border, no gradients, no drop shadows, no grey backdrop, no large colored blob. This is one standalone illustration, not a sheet or a collage. Subject: An open shallow archive box with a blank file card leaning beside it and a tiny outlined cloud with a navy upward arrow above. Project files waiting to arrive."
+    },
+    {
+      "page": "projects",
+      "file": "projects/05-no-completed-projects.png",
+      "use": "No completed projects yet",
+      "prompt": "Use case: stylized-concept. Asset type: individual mobile empty-state illustration, square canvas, transparent background. Match the user's reference: precise thin charcoal-black monoline contours, gently hand-drawn technical editorial illustration, three-quarter isometric view, white opaque object interiors, very restrained deep navy #263E73 accent areas and short diagonal navy hatch details. Spacious airy composition, one central compact vignette, consistent fine line weight, lots of transparent negative space and at least 12% padding on every edge, readable at 160dp. No words, no letters, no numbers, no labels, no logos, no watermark, no border, no gradients, no drop shadows, no grey backdrop, no large colored blob. This is one standalone illustration, not a sheet or a collage. Subject: A rolled project blueprint beside a blank milestone checklist and a small unfilled outlined flag on a short stand. Navy ribbon around the rolled paper."
+    }
+  ]
+}
