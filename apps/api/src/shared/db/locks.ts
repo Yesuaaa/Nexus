@@ -10,7 +10,9 @@
  * A transaction that locks rows in several of these tables must take them in
  * this order, which every existing transaction follows:
  *
- *   ServiceRequest → Department → Project → ProjectMilestone
+ *   ServiceRequest → Department → Invoice → BillingConfiguration / BillingPaymentMethod
+ *   ServiceRequest → Department → Project → ProjectMilestone → ProjectNote
+ *   → ProjectNoteRevision
  *
  * (A ProjectWorkspaceGroup is locked before its Projects.) Within one table,
  * `lockRows` locks ids one statement at a time in sorted order, so two
@@ -19,14 +21,26 @@
  * Account rows keep the order of their existing call sites: employee writes
  * lock Department → Employee → User, and `syncEmployeeForUser` locks the
  * Employee row (by `userId`) before falling back to the User row.
+ * Department deletion retains its existing User -> Employee -> cascaded Team
+ * write order after locking its Department. Team locks protect cascade snapshots;
+ * this is not a new lock-order convention for standalone Team/Employee writes.
  */
 import { Prisma } from "../../generated/prisma/client.js"
 
 export type LockableTable =
+  | "AttendanceAdjustment"
+  | "LeaveRequest"
   | "ServiceRequest"
+  | "Invoice"
+  | "Expense"
+  | "BillingConfiguration"
+  | "BillingPaymentMethod"
   | "Department"
+  | "Team"
   | "Project"
   | "ProjectMilestone"
+  | "ProjectNote"
+  | "ProjectNoteRevision"
   | "ProjectWorkspaceGroup"
   | "RequestConversation"
   | "PricingTemplate"
@@ -45,10 +59,19 @@ type LockIds =
   string | null | undefined | readonly (string | null | undefined)[]
 
 const lockableTables: ReadonlySet<string> = new Set<LockableTable>([
+  "AttendanceAdjustment",
+  "LeaveRequest",
   "ServiceRequest",
+  "Invoice",
+  "Expense",
+  "BillingConfiguration",
+  "BillingPaymentMethod",
   "Department",
+  "Team",
   "Project",
   "ProjectMilestone",
+  "ProjectNote",
+  "ProjectNoteRevision",
   "ProjectWorkspaceGroup",
   "RequestConversation",
   "PricingTemplate",

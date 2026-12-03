@@ -1,32 +1,87 @@
-import { json, Router } from "express"
-import { recordIdParam } from "../../shared/validation.js"
-import { requireAuth } from "../auth/auth.middleware.js"
+import { json, Router, type Response } from "express"
+import { isRecordId, recordIdParam } from "../../shared/validation.js"
+import { requireAuth, requirePermission } from "../auth/auth.middleware.js"
+import { Permission } from "../auth/auth.permissions.js"
 import { fail } from "../../shared/http-error.js"
+import { parsePage } from "../../shared/query/pagination.js"
+import { parseWorkspaceIdentity } from "./workspace-identity.js"
 import {
   addProjectTask,
-  assignProjectTeamLead,
-  cancelProjectWorkspace,
-  createProjectWorkspaces,
-  getProjectWorkspace,
-  listApprovedBookings,
-  listProjectWorkspaceTemplates,
-  listProjectWorkspaces,
-  renameProjectWorkspace,
+  mutateKanbanColumn,
   updateProjectTask,
   saveProjectPlan,
+} from "./project-plan.service.js"
+import {
+  assignProjectTeamLead,
+  cancelProjectWorkspace,
+  updateProjectWorkspaceStatus,
+} from "./workspace-lifecycle.service.js"
+import {
+  createProjectWorkspaces,
+  listApprovedBookings,
+  listProjectWorkspaceTemplates,
+} from "./workspace-creation.service.js"
+import {
+  getProjectWorkspace,
+  getAdminProjectManagementWorkspaceDetails,
+} from "./workspace-details.service.js"
+import {
+  listProjectWorkspaces,
+  listWorkspaceDirectory,
+} from "./workspace-directory.service.js"
+import { renameProjectWorkspace } from "./workspace-rename.service.js"
+import {
   updateProjectDeliverable,
-  uploadProjectDeliverable,
-  removeProjectDeliverableAttachment,
   reviewProjectDeliverable,
   sendProjectDeliverableToClient,
+  escalateProjectDeliverable,
+} from "./deliverables.service.js"
+import {
+  uploadProjectDeliverable,
+  removeProjectDeliverableAttachment,
   downloadProjectDeliverable,
-  updateProjectWorkspaceStatus,
-} from "./project-workspace.service.js"
+  downloadProjectDeliverableSubmission,
+} from "./deliverable-files.service.js"
+import {
+  createProjectNote,
+  createProjectNoteRevision,
+  reviewProjectNoteRevision,
+  escalateProjectNoteRevision,
+  unpublishProjectNoteRevision,
+} from "./project-notes.service.js"
+import { getProjectWorkspaceOverview } from "./project-workspace-overview.service.js"
 
 export const projectWorkspaceRouter = Router()
 projectWorkspaceRouter.use(requireAuth)
 
-for (const parameter of ["id", "projectId", "taskId", "deliverableId"])
+projectWorkspaceRouter.param(
+  "id",
+  (_request, _response, next, value: string) => {
+    parseWorkspaceIdentity(value)
+    next()
+  },
+)
+
+projectWorkspaceRouter.param(
+  "departmentId",
+  recordIdParam("Invalid department ID"),
+)
+projectWorkspaceRouter.param(
+  "identity",
+  (_request, _response, next, value: string) => {
+    parseWorkspaceIdentity(value)
+    next()
+  },
+)
+
+for (const parameter of [
+  "projectId",
+  "taskId",
+  "deliverableId",
+  "submissionId",
+  "noteId",
+  "revisionId",
+])
   projectWorkspaceRouter.param(
     parameter,
     recordIdParam("Invalid project workspace ID"),
@@ -40,6 +95,74 @@ projectWorkspaceRouter.get("/", async (request, response) => {
       limit: Number.isInteger(limit) && limit > 0 ? limit : undefined,
     }),
   )
+})
+
+projectWorkspaceRouter.get("/directory", async (request, response) => {
+  const rawDepartmentId = request.query.departmentId ?? ""
+  const departmentId =
+    typeof rawDepartmentId === "string"
+      ? rawDepartmentId.trim()
+      : rawDepartmentId
+  const {
+    page: inputPage,
+    search = "",
+    status = "",
+    sort = "recent",
+    view = "active",
+  } = request.query
+  const page = parsePage(inputPage)
+  if (
+    !page ||
+    typeof search !== "string" ||
+    search.length > 200 ||
+    typeof departmentId !== "string" ||
+    (departmentId !== "" && !isRecordId(departmentId)) ||
+    typeof status !== "string" ||
+    ![
+      "",
+      "PLANNED",
+      "IN_PROGRESS",
+      "ON_HOLD",
+      "COMPLETED",
+      "CANCELLED",
+    ].includes(status) ||
+    (sort !== "recent" &&
+      sort !== "name" &&
+      sort !== "client" &&
+      sort !== "projects") ||
+    (view !== "active" && view !== "archive" && view !== "all")
+  )
+    fail(400, "Invalid workspace directory filters")
+  response.json(
+    await listWorkspaceDirectory(request.auth!.user.id, {
+      page,
+      search: search.trim(),
+      departmentId,
+      status,
+      sort,
+      view,
+    }),
+  )
+})
+
+projectWorkspaceRouter.get(
+  "/admin/departments/:departmentId/workspaces/:identity",
+  requirePermission(Permission.MODULES_ACCESS_ALL),
+  requirePermission(Permission.ORGANIZATION_READ_ALL),
+  requirePermission(Permission.DEPARTMENTS_READ),
+  async (request, response) => {
+    response.json(
+      await getAdminProjectManagementWorkspaceDetails(
+        request.auth!.user.id,
+        String(request.params.departmentId),
+        String(request.params.identity),
+      ),
+    )
+  },
+)
+
+projectWorkspaceRouter.get("/overview", async (request, response) => {
+  response.json(await getProjectWorkspaceOverview(request.auth!.user.id))
 })
 
 projectWorkspaceRouter.get("/templates", async (request, response) => {
@@ -130,6 +253,46 @@ projectWorkspaceRouter.put(
   },
 )
 
+projectWorkspaceRouter.post("/:id/columns", async (request, response) => {
+  response.json(
+    await mutateKanbanColumn(
+      request.auth!.user.id,
+      String(request.params.id),
+      "create",
+      null,
+      request.body as unknown,
+    ),
+  )
+})
+projectWorkspaceRouter.patch(
+  "/:id/columns/:columnId",
+  async (request, response) => {
+    response.json(
+      await mutateKanbanColumn(
+        request.auth!.user.id,
+        String(request.params.id),
+        "rename",
+        String(request.params.columnId),
+        request.body as unknown,
+      ),
+    )
+  },
+)
+projectWorkspaceRouter.delete(
+  "/:id/columns/:columnId",
+  async (request, response) => {
+    response.json(
+      await mutateKanbanColumn(
+        request.auth!.user.id,
+        String(request.params.id),
+        "delete",
+        String(request.params.columnId),
+        null,
+      ),
+    )
+  },
+)
+
 projectWorkspaceRouter.post(
   "/:id/projects/:projectId/tasks",
   async (request, response) => {
@@ -163,6 +326,12 @@ projectWorkspaceRouter.patch(
         String(request.params.projectId),
         String(request.params.taskId),
         status,
+        body &&
+          typeof body === "object" &&
+          "columnId" in body &&
+          typeof body.columnId === "string"
+          ? body.columnId
+          : null,
       ),
     )
   },
@@ -248,6 +417,20 @@ projectWorkspaceRouter.post(
 )
 
 projectWorkspaceRouter.post(
+  "/:id/projects/:projectId/deliverables/:deliverableId/escalate",
+  async (request, response) => {
+    response.json(
+      await escalateProjectDeliverable(
+        request.auth!.user.id,
+        String(request.params.id),
+        String(request.params.projectId),
+        String(request.params.deliverableId),
+      ),
+    )
+  },
+)
+
+projectWorkspaceRouter.post(
   "/:id/projects/:projectId/deliverables/:deliverableId/send",
   async (request, response) => {
     response.json(
@@ -261,6 +444,125 @@ projectWorkspaceRouter.post(
   },
 )
 
+projectWorkspaceRouter.post(
+  "/:id/projects/:projectId/notes",
+  json({ limit: "8kb" }),
+  async (request, response) => {
+    response
+      .status(201)
+      .json(
+        await createProjectNote(
+          request.auth!.user.id,
+          String(request.params.id),
+          String(request.params.projectId),
+          request.body as unknown,
+        ),
+      )
+  },
+)
+
+projectWorkspaceRouter.post(
+  "/:id/projects/:projectId/notes/:noteId/revisions",
+  json({ limit: "8kb" }),
+  async (request, response) => {
+    response
+      .status(201)
+      .json(
+        await createProjectNoteRevision(
+          request.auth!.user.id,
+          String(request.params.id),
+          String(request.params.projectId),
+          String(request.params.noteId),
+          request.body as unknown,
+        ),
+      )
+  },
+)
+
+projectWorkspaceRouter.patch(
+  "/:id/projects/:projectId/notes/:noteId/revisions/:revisionId/review",
+  json({ limit: "8kb" }),
+  async (request, response) => {
+    response.json(
+      await reviewProjectNoteRevision(
+        request.auth!.user.id,
+        String(request.params.id),
+        String(request.params.projectId),
+        String(request.params.noteId),
+        String(request.params.revisionId),
+        request.body as unknown,
+      ),
+    )
+  },
+)
+
+projectWorkspaceRouter.post(
+  "/:id/projects/:projectId/notes/:noteId/revisions/:revisionId/escalate",
+  async (request, response) => {
+    response.json(
+      await escalateProjectNoteRevision(
+        request.auth!.user.id,
+        String(request.params.id),
+        String(request.params.projectId),
+        String(request.params.noteId),
+        String(request.params.revisionId),
+      ),
+    )
+  },
+)
+
+projectWorkspaceRouter.post(
+  "/:id/projects/:projectId/notes/:noteId/revisions/:revisionId/unpublish",
+  async (request, response) => {
+    response.json(
+      await unpublishProjectNoteRevision(
+        request.auth!.user.id,
+        String(request.params.id),
+        String(request.params.projectId),
+        String(request.params.noteId),
+        String(request.params.revisionId),
+      ),
+    )
+  },
+)
+
+function sendDeliverableDownload(
+  response: Response,
+  file: { name: string; mimeType: string; size: number; data: Uint8Array },
+) {
+  const extensionByType: Record<string, string> = {
+    "application/pdf": ".pdf",
+    "application/msword": ".doc",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document":
+      ".docx",
+    "image/png": ".png",
+    "image/jpeg": ".jpg",
+    "text/plain": ".txt",
+  }
+  response.set({
+    "Content-Type": file.mimeType,
+    "Content-Disposition": `attachment; filename="download${extensionByType[file.mimeType] ?? ""}"; filename*=UTF-8''${encodeURIComponent(file.name).replace(/['()]/g, (character) => `%${character.charCodeAt(0).toString(16)}`)}`,
+    "Content-Length": String(file.size),
+    "X-Content-Type-Options": "nosniff",
+    "Content-Security-Policy": "sandbox; default-src 'none'",
+  })
+  response.send(Buffer.from(file.data))
+}
+
+projectWorkspaceRouter.get(
+  "/:id/projects/:projectId/deliverables/:deliverableId/submissions/:submissionId/attachment",
+  async (request, response) => {
+    const file = await downloadProjectDeliverableSubmission(
+      request.auth!.user.id,
+      String(request.params.id),
+      String(request.params.projectId),
+      String(request.params.deliverableId),
+      String(request.params.submissionId),
+    )
+    sendDeliverableDownload(response, file)
+  },
+)
+
 projectWorkspaceRouter.get(
   "/:id/projects/:projectId/deliverables/:deliverableId/attachment",
   async (request, response) => {
@@ -270,22 +572,6 @@ projectWorkspaceRouter.get(
       String(request.params.projectId),
       String(request.params.deliverableId),
     )
-    const extensionByType: Record<string, string> = {
-      "application/pdf": ".pdf",
-      "application/msword": ".doc",
-      "application/vnd.openxmlformats-officedocument.wordprocessingml.document":
-        ".docx",
-      "image/png": ".png",
-      "image/jpeg": ".jpg",
-      "text/plain": ".txt",
-    }
-    response.set({
-      "Content-Type": file.mimeType,
-      "Content-Disposition": `attachment; filename="download${extensionByType[file.mimeType] ?? ""}"; filename*=UTF-8''${encodeURIComponent(file.name).replace(/['()]/g, (character) => `%${character.charCodeAt(0).toString(16)}`)}`,
-      "Content-Length": String(file.size),
-      "X-Content-Type-Options": "nosniff",
-      "Content-Security-Policy": "sandbox; default-src 'none'",
-    })
-    response.send(Buffer.from(file.data))
+    sendDeliverableDownload(response, file)
   },
 )

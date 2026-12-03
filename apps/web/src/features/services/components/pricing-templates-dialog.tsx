@@ -4,6 +4,7 @@ import { FormInput } from "@/components/ui/form-input"
 import { formFieldClass } from "@/components/ui/form-control-styles"
 
 import { Form } from "@/components/ui/form"
+import { ConfirmationDialog } from "@/components/ui/confirmation-dialog"
 
 import { useState, type FormEvent, type ReactNode } from "react"
 import { sileo } from "@/lib/toast"
@@ -34,6 +35,8 @@ import {
 } from "../api/services-api"
 import { needsAmount, PriceFields } from "./service-price-fields"
 import { errorMessage } from "@/lib/error-message"
+import { LETTERS_ONLY_NAME_PATTERN } from "@/lib/validation"
+import { isValidCurrency } from "../model/pricing-validation"
 
 const inputClass = `h-10 w-full min-w-0 rounded-lg border border-[#d6dfec] bg-background px-3 text-sm ${focusRing}`
 const fieldClass = formFieldClass
@@ -77,6 +80,18 @@ function TemplateEditor({
   const [error, setError] = useState("")
   const [deleteError, setDeleteError] = useState("")
   const linkedServices = template.services ?? []
+  const nameIssue =
+    name.length > 0
+      ? !LETTERS_ONLY_NAME_PATTERN.test(name.trim())
+        ? "Template name must contain letters and spaces only"
+        : name.trim().length < 2
+          ? "Enter a template name with at least 2 characters"
+          : ""
+      : ""
+  const currencyIssue =
+    currency.length > 0 && !isValidCurrency(currency)
+      ? "Enter a recognized three-letter currency code, such as PHP or USD"
+      : ""
 
   function setBusy(value: boolean) {
     setPending(value)
@@ -89,6 +104,16 @@ function TemplateEditor({
     if (pending) return
     if (name.trim().length < 2) {
       setError("Enter a template name with at least 2 characters")
+      return
+    }
+    if (!LETTERS_ONLY_NAME_PATTERN.test(name.trim())) {
+      setError("Template name must contain letters and spaces only")
+      return
+    }
+    if (!isValidCurrency(currency)) {
+      setError(
+        "Enter a recognized three-letter currency code, such as PHP or USD",
+      )
       return
     }
     if (
@@ -171,19 +196,40 @@ function TemplateEditor({
           disabled={pending}
           className="m-0 grid min-w-0 gap-4 border-0 p-0"
         >
-          <div className="grid grid-cols-[minmax(0,1fr)_96px] gap-3">
+          <div className="grid grid-cols-[minmax(0,1fr)_96px] items-start gap-3">
             <div className={fieldClass}>
               <label className={labelClass} htmlFor="managed-template-name">
                 Template Name
               </label>
               <FormInput
                 id="managed-template-name"
+                aria-invalid={Boolean(nameIssue)}
+                aria-describedby={
+                  nameIssue ? "managed-template-name-error" : undefined
+                }
                 value={name}
-                onChange={(event) => setName(event.target.value)}
+                onChange={(event) => {
+                  event.currentTarget.setCustomValidity(
+                    event.target.value.trim() &&
+                      !LETTERS_ONLY_NAME_PATTERN.test(event.target.value.trim())
+                      ? "Template name must contain letters and spaces only"
+                      : "",
+                  )
+                  setName(event.target.value)
+                }}
                 minLength={2}
                 maxLength={100}
                 required
               />
+              {nameIssue && (
+                <p
+                  id="managed-template-name-error"
+                  role="status"
+                  className="m-0 text-[11px] leading-5 font-normal text-[#bc3649]"
+                >
+                  {nameIssue}
+                </p>
+              )}
             </div>
             <div className={fieldClass}>
               <label className={labelClass} htmlFor="managed-template-currency">
@@ -191,14 +237,34 @@ function TemplateEditor({
               </label>
               <FormInput
                 id="managed-template-currency"
-                value={currency}
-                onChange={(event) =>
-                  setCurrency(event.target.value.toUpperCase())
+                aria-invalid={Boolean(currencyIssue)}
+                aria-describedby={
+                  currencyIssue ? "managed-template-currency-error" : undefined
                 }
-                pattern="[A-Za-z]{3}"
+                value={currency}
+                onChange={(event) => {
+                  const value = event.target.value.toUpperCase()
+                  event.currentTarget.setCustomValidity(
+                    value && !isValidCurrency(value)
+                      ? "Enter a recognized three-letter currency code, such as PHP or USD"
+                      : "",
+                  )
+                  setCurrency(value)
+                }}
+                pattern="[A-Z]{3}"
+                title="Use a recognized three-letter currency code, such as PHP or USD"
                 maxLength={3}
                 required
               />
+              {currencyIssue && (
+                <p
+                  id="managed-template-currency-error"
+                  role="status"
+                  className="m-0 text-[11px] leading-5 font-normal text-[#bc3649] [overflow-wrap:anywhere]"
+                >
+                  {currencyIssue}
+                </p>
+              )}
             </div>
           </div>
           <PriceFields
@@ -297,6 +363,7 @@ export function PricingTemplatesDialog({
   onDeleted: (id: string) => void
 }) {
   const panel = useSidePanel(onClose)
+  const [confirmingExit, setConfirmingExit] = useState(false)
   const [selectedId, setSelectedId] = useState(
     initialTemplateId ?? templates[0]?.id ?? "",
   )
@@ -309,6 +376,10 @@ export function PricingTemplatesDialog({
   const confirmingDelete =
     selected !== undefined && confirmingDeleteId === selected.id
 
+  function requestClose() {
+    if (!pending) setConfirmingExit(true)
+  }
+
   function cancelDelete() {
     if (pending) return
     setConfirmingDeleteId(null)
@@ -318,12 +389,15 @@ export function PricingTemplatesDialog({
   return (
     <SidePanel
       open={panel.open}
-      onOpenChange={panel.onOpenChange}
+      onOpenChange={(open) => {
+        if (!open) requestClose()
+      }}
       dismissible={false}
       busy={pending}
-      // Escape backs out of a pending deletion; the panel itself stays open.
+      // Escape cancels deletion first, then confirms before leaving the editor.
       onEscapeKeyDown={() => {
         if (confirmingDelete) cancelDelete()
+        else if (!confirmingExit) requestClose()
       }}
     >
       <SidePanelHeader
@@ -368,7 +442,10 @@ export function PricingTemplatesDialog({
           confirmingDelete={confirmingDelete}
           onStartDelete={() => setConfirmingDeleteId(selected.id)}
           onCancelDelete={cancelDelete}
-          onSaved={onSaved}
+          onSaved={(saved) => {
+            onSaved(saved)
+            panel.close()
+          }}
           onDeleted={(id) => {
             setConfirmingDeleteId(null)
             onDeleted(id)
@@ -390,6 +467,21 @@ export function PricingTemplatesDialog({
             </SheetClose>
           </SidePanelFooter>
         </>
+      )}
+      {confirmingExit && (
+        <ConfirmationDialog
+          title="Exit pricing templates?"
+          description="Any unsaved changes will be discarded. Are you sure you want to exit?"
+          confirmLabel="Discard and exit"
+          pendingLabel="Closing..."
+          cancelLabel="Keep editing"
+          pending={false}
+          onClose={() => setConfirmingExit(false)}
+          onConfirm={() => {
+            setConfirmingExit(false)
+            panel.close()
+          }}
+        />
       )}
     </SidePanel>
   )

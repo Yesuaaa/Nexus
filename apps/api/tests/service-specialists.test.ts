@@ -631,6 +631,7 @@ test(
         )
         const safeKeys = [
           "id",
+          "referenceNumber",
           "title",
           "status",
           "packageName",
@@ -739,7 +740,6 @@ test(
             "preferredSpecialist",
             "pricingModel",
             "quotedPrice",
-            "referenceNumber",
           ].sort(),
         )
         assert.equal(

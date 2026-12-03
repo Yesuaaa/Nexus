@@ -1,0 +1,926 @@
+import {
+  expect,
+  test,
+  type Page,
+  type Locator,
+  type Route,
+} from "@playwright/test"
+import {
+  accountFor,
+  configureRegressionTest,
+  restoreSession,
+} from "./regression-support"
+
+configureRegressionTest()
+
+const routePath = "/module/payroll/compensation"
+const api = "/api/payroll/compensation"
+const department = { id: "pg034-engineering", name: "Synthetic Engineering" }
+const marker = "PG034 literal <pg034-marker>Compensation</pg034-marker>"
+const entry = {
+  id: "version-one",
+  payType: "MONTHLY",
+  baseRate: "72500.10",
+  currency: "PHP",
+  effectiveFrom: "2026-01-01",
+  effectiveTo: null,
+  changeReason: "Synthetic starting revision",
+  createdAt: "2026-01-01T00:00:00.000Z",
+  components: [
+    {
+      id: "initial-component",
+      type: "ALLOWANCE",
+      name: "Transport",
+      amount: "1250.05",
+      calculationType: "FIXED",
+    },
+  ],
+}
+function row(
+  index = 1,
+  name = "Synthetic Employee " + String(index).padStart(2, "0"),
+  configured = true,
+) {
+  return {
+    employee: {
+      id: "pg034-employee-" + index,
+      employeeId: "SYN-" + index,
+      fullName: name,
+      employmentType: "FULL_TIME",
+      status: "ACTIVE",
+      department,
+    },
+    compensation: configured ? entry : null,
+    configurationStatus: configured ? "CONFIGURED" : "NOT_CONFIGURED",
+  }
+}
+type Row = ReturnType<typeof row>
+type Handler = (
+  route: Route,
+  path: string,
+  query: URLSearchParams,
+) => Promise<boolean>
+
+async function mock(page: Page, rows: Row[], handler?: Handler) {
+  const hits: {
+    method: string
+    path: string
+    query: URLSearchParams
+    body: unknown
+  }[] = []
+  await page.route("**/api/payroll/compensation**", async (route) => {
+    const request = route.request()
+    const { pathname, searchParams } = new URL(request.url())
+    hits.push({
+      method: request.method(),
+      path: pathname,
+      query: searchParams,
+      body: request.postDataJSON(),
+    })
+    if (await handler?.(route, pathname, searchParams)) return
+    if (pathname === api) {
+      const search = searchParams.get("search")?.toLowerCase() || ""
+      const page = Number(searchParams.get("page") || "1")
+      const filtered = rows.filter(
+        ({ employee, compensation, configurationStatus }) =>
+          (!search ||
+            employee.fullName.toLowerCase().includes(search) ||
+            employee.employeeId.toLowerCase().includes(search)) &&
+          (!searchParams.has("departmentId") ||
+            employee.department.id === searchParams.get("departmentId")) &&
+          (!searchParams.has("payType") ||
+            compensation?.payType === searchParams.get("payType")) &&
+          (!searchParams.has("status") ||
+            configurationStatus === searchParams.get("status")),
+      )
+      return route.fulfill({
+        json: {
+          rows: filtered.slice((page - 1) * 10, page * 10),
+          total: filtered.length,
+          page,
+          pageSize: 10,
+        },
+      })
+    }
+    const found = rows.find(
+      ({ employee }) =>
+        pathname === api + "/" + employee.id ||
+        pathname === api + "/" + employee.id + "/history",
+    )
+    if (found && pathname.endsWith("/history"))
+      return route.fulfill({
+        json: { rows: found.compensation ? [found.compensation] : [] },
+      })
+    if (found)
+      return route.fulfill({
+        json: {
+          employee: { ...found.employee, startDate: "2020-01-01" },
+          current: found.compensation,
+          future: null,
+        },
+      })
+    return route.fulfill({
+      status: 404,
+      json: { error: "Unexpected synthetic route" },
+    })
+  })
+  return hits
+}
+
+const action = (page: Page, item: Row) =>
+  page.getByRole("button", {
+    name:
+      (item.compensation ? "View" : "Configure") +
+      " compensation for " +
+      item.employee.fullName,
+    exact: true,
+  })
+const directory = (page: Page) =>
+  page.getByRole("region", { name: "Compensation directory" })
+const panel = (page: Page) => page.getByRole("dialog").first()
+const review = (page: Page) =>
+  panel(page).getByRole("button", { name: "Review revision", exact: true })
+const confirmation = (page: Page) =>
+  page.getByRole("dialog", { name: "Create this compensation revision?" })
+const confirm = (page: Page) =>
+  confirmation(page).getByRole("button", {
+    name: "Create revision",
+    exact: true,
+  })
+const search = (page: Page) =>
+  page.getByRole("searchbox", { name: "Search employees" })
+
+async function keyboardReach(page: Page, target: Locator) {
+  for (let step = 0; step < 46; step++) {
+    if (await target.evaluate((node) => node === document.activeElement)) break
+    await page.keyboard.press("Tab")
+  }
+  await expect(target).toBeFocused()
+}
+
+async function startEdit(page: Page, item: Row) {
+  await action(page, item).click()
+  await panel(page)
+    .getByRole("button", {
+      name: item.compensation ? "Create revision" : "Configure compensation",
+      exact: true,
+    })
+    .click()
+  await expect(
+    panel(page).getByRole("heading", { name: "New compensation version" }),
+  ).toBeVisible()
+}
+
+async function choose(page: Page, label: string, value: string) {
+  await page.getByRole("combobox", { name: label, exact: true }).click()
+  await page.getByRole("option", { name: value, exact: true }).click()
+}
+
+async function typeDraft(page: Page, reason = "Synthetic reason") {
+  await choose(page, "Pay type", "Monthly")
+  await page.getByLabel("Base rate (PHP)").fill("42000.10")
+  await page.getByLabel("Reason for change").fill(reason)
+}
+
+async function departments(page: Page) {
+  await page.route("**/api/departments", (route) =>
+    route.fulfill({ json: { departments: [department] } }),
+  )
+}
+
+function barrier() {
+  let release!: () => void
+  const waiting = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  return { waiting, release }
+}
+
+for (const kind of [
+  "missing-read",
+  "inactive",
+  "deleted",
+  "anonymous",
+] as const) {
+  test(`PG-034-F001-A003-T003 admission: ${kind}`, async ({ page }) => {
+    if (kind === "missing-read")
+      await restoreSession(page, "ADMIN", {
+        account: {
+          permissions: accountFor("ADMIN").permissions.filter(
+            (permission) => permission !== "payroll:read",
+          ),
+        },
+      })
+    if (kind === "inactive")
+      await restoreSession(page, "ADMIN", { account: { isActive: false } })
+    if (kind === "deleted")
+      await restoreSession(page, "SUPERADMIN", {
+        account: { accountDeletedAt: "2026-05-01T00:00:00.000Z" },
+      })
+    const hits = await mock(page, [row()])
+    await page.goto(routePath)
+    await expect(page).toHaveURL(
+      (url) => url.pathname === (kind === "anonymous" ? "/login" : "/module"),
+    )
+    await expect(
+      page.getByRole("heading", { name: "Employee Compensation", exact: true }),
+    ).toHaveCount(0)
+    await expect(
+      page.getByRole("button", { name: "Create revision", exact: true }),
+    ).toHaveCount(0)
+    expect(hits).toEqual([])
+  })
+}
+
+for (const kind of ["composed filters", "department recovery"] as const) {
+  test(`PG-034-F003-A001-T007 ${kind}`, async ({ page }) => {
+    await restoreSession(page, "ADMIN")
+    let departmentReady = kind !== "department recovery"
+    await page.route("**/api/departments", (route) =>
+      departmentReady
+        ? route.fulfill({ json: { departments: [department] } })
+        : route.fulfill({
+            status: 503,
+            json: { error: "Synthetic picker error" },
+          }),
+    )
+    const rows = Array.from({ length: 22 }, (_, index) =>
+      row(index + 1, undefined, index % 2 === 0),
+    )
+    const hits = await mock(page, rows)
+    await page.goto(routePath)
+    await expect(action(page, rows[0]!)).toBeVisible()
+    if (kind === "department recovery") {
+      const warning = page
+        .getByRole("alert")
+        .filter({ hasText: "Couldn't load the department filter" })
+      await expect(warning).toBeVisible()
+      await search(page).fill("Employee 01")
+      await expect(
+        directory(page).getByText("Showing 1–1 of 1 employees"),
+      ).toBeVisible()
+      const count = hits.length
+      departmentReady = true
+      await warning.getByRole("button", { name: "Retry", exact: true }).click()
+      await expect(warning).toHaveCount(0)
+      await page
+        .getByRole("combobox", { name: "Filter by department", exact: true })
+        .click()
+      await expect(
+        page.getByRole("option", { name: department.name, exact: true }),
+      ).toBeVisible()
+      await page.keyboard.press("Escape")
+      await expect(search(page)).toHaveValue("Employee 01")
+      expect(hits).toHaveLength(count)
+      return
+    }
+    await page.getByRole("button", { name: "Next page" }).click()
+    await expect(
+      directory(page).getByText("Showing 11–20 of 22 employees"),
+    ).toBeVisible()
+    await search(page).fill("Employee")
+    await expect(
+      directory(page).getByText("Showing 1–10 of 22 employees"),
+    ).toBeVisible()
+    await choose(page, "Filter by department", department.name)
+    await choose(page, "Filter by pay type", "Monthly")
+    await choose(page, "Filter by configuration status", "Configured")
+    await expect(
+      directory(page).getByText("Showing 1–10 of 11 employees"),
+    ).toBeVisible()
+    await expect
+      .poll(() => Object.fromEntries(hits.at(-1)!.query))
+      .toEqual({
+        page: "1",
+        search: "Employee",
+        departmentId: department.id,
+        payType: "MONTHLY",
+        status: "CONFIGURED",
+      })
+    await search(page).fill("no matching employee")
+    await expect(
+      page.getByText("No compensation configurations found.", { exact: true }),
+    ).toBeVisible()
+    await page.getByRole("button", { name: "Clear filters" }).click()
+    await expect(
+      directory(page).getByText("Showing 1–10 of 22 employees"),
+    ).toBeVisible()
+    await expect
+      .poll(() => Object.fromEntries(hits.at(-1)!.query))
+      .toEqual({ page: "1" })
+    await search(page).fill("no matching employee")
+    await expect(
+      page.getByText("No employees match your search or filters.", {
+        exact: true,
+      }),
+    ).toBeVisible()
+    rows.splice(0)
+    await page.getByRole("button", { name: "Clear filters" }).click()
+    await expect(
+      page.getByText("No employees found.", { exact: true }),
+    ).toBeVisible()
+    rows.push(row(23, undefined, false))
+    await page.reload()
+    await expect(
+      page
+        .getByRole("status")
+        .filter({ hasText: "No compensation configurations yet." }),
+    ).toBeVisible()
+  })
+}
+
+const widths = [
+  ...[819, 820, 821].map((width) => ({ kind: "container", width })),
+  ...[559, 560, 561].map((width) => ({ kind: "filter", width })),
+  ...[639, 640, 641].map((width) => ({ kind: "panel", width })),
+]
+
+for (const { kind, width } of widths) {
+  test(`PG-034-F004-A003-T012 ${kind} at ${width} CSS px`, async ({ page }) => {
+    const item = row()
+    await page.setViewportSize({
+      width: kind === "container" ? 1440 : width,
+      height: 900,
+    })
+    await restoreSession(page, "ADMIN")
+    await departments(page)
+    await mock(page, [item, row(2, undefined, false)])
+    await page.goto(routePath)
+    const trigger = action(page, item)
+    await expect(trigger).toBeVisible()
+    if (kind === "container") {
+      const table = directory(page).getByRole("table", {
+        name: "Employee compensation",
+      })
+      const measured = await table.evaluate((el, target) => {
+        const owner = [
+          el,
+          ...(function* parents(node: Element) {
+            while (node.parentElement) {
+              node = node.parentElement
+              yield node
+            }
+          })(el),
+        ].find((node) => getComputedStyle(node).containerType !== "normal")
+        if (!(owner instanceof HTMLElement))
+          throw new Error("Expected an actual query container")
+        owner.style.width = target + "px"
+        owner.style.padding = "0"
+        owner.style.boxSizing = "content-box"
+        return owner.clientWidth
+      }, width)
+      expect(measured).toBe(width)
+      const selected = table.getByRole("row").filter({ has: trigger })
+      await expect(selected.getByRole("cell")).toHaveCount(width < 820 ? 6 : 8)
+      const positions = await selected
+        .getByRole("cell")
+        .evaluateAll((cells) =>
+          cells.map((cell) => Math.round(cell.getBoundingClientRect().top)),
+        )
+      expect(new Set(positions).size).toBeGreaterThan(width < 820 ? 1 : 0)
+      const compactLabel = selected.getByText("Rate", { exact: true })
+      if (width < 820) {
+        await expect(compactLabel).toBeVisible()
+      } else {
+        await expect(compactLabel).toBeHidden()
+        const lefts = await selected
+          .getByRole("cell")
+          .evaluateAll((cells) =>
+            cells.map((cell) => Math.round(cell.getBoundingClientRect().left)),
+          )
+        const headers = await table
+          .getByRole("columnheader")
+          .evaluateAll((cells) =>
+            cells.map((cell) => Math.round(cell.getBoundingClientRect().left)),
+          )
+        expect(lefts).toEqual(headers)
+      }
+    }
+    if (kind === "filter") {
+      expect(
+        await page.evaluate(() => ({
+          width: innerWidth,
+          small: matchMedia("(width < 560px)").matches,
+        })),
+      ).toEqual({ width, small: width < 560 })
+      const applied = await search(page).evaluate((input) => {
+        const filter = input.closest('div[class~="max-[560px]:w-full"]')
+        if (!filter?.parentElement)
+          throw new Error("Expected the responsive filter group")
+        return {
+          group: Math.round(filter.getBoundingClientRect().width),
+          parent: Math.round(
+            filter.parentElement.getBoundingClientRect().width,
+          ),
+        }
+      })
+      if (width < 560) expect(applied.group).toBe(applied.parent)
+      for (const name of [
+        "Filter by department",
+        "Filter by pay type",
+        "Filter by configuration status",
+      ]) {
+        await expect(
+          page.getByRole("combobox", { name, exact: true }),
+        ).toBeVisible()
+      }
+      await expect(
+        page.getByRole("combobox", { name: "Filter by department" }),
+      ).toBeVisible()
+    }
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(kind === "container" ? 1440 : width)
+    await keyboardReach(page, trigger)
+    await page.keyboard.press("Enter")
+    await expect(
+      panel(page).getByRole("heading", {
+        name: item.employee.fullName,
+        exact: true,
+      }),
+    ).toBeVisible()
+    if (kind === "panel") {
+      await panel(page)
+        .getByRole("button", { name: "Create revision", exact: true })
+        .click()
+      await expect(page.getByLabel("Base rate (PHP)")).toBeVisible()
+      const sized = await panel(page).evaluate((el) => ({
+        width: Math.round(el.getBoundingClientRect().width),
+        max: getComputedStyle(el).maxWidth,
+        overflow: el.scrollWidth > el.clientWidth,
+      }))
+      expect(sized).toEqual({
+        width: Math.min(width, 640),
+        max: width >= 640 ? "640px" : "none",
+        overflow: false,
+      })
+      await panel(page)
+        .getByRole("button", { name: "Add allowance", exact: true })
+        .click()
+      const allowanceNames = panel(page).getByLabel("Allowance name", {
+        exact: true,
+      })
+      await expect(allowanceNames).toHaveCount(2)
+      const tracks = await allowanceNames.last().evaluate((control) => {
+        const component = control.closest('div[class*="sm:grid-cols-"]')
+        if (!component) throw new Error("Expected compensation component grid")
+        return getComputedStyle(component).gridTemplateColumns.split(/\s+/)
+          .length
+      })
+      expect(tracks).toBe(width >= 640 ? 3 : 1)
+    }
+  })
+}
+
+for (const kind of ["invalid form", "component cap"] as const) {
+  test(`PG-034-F005-A003-T015 ${kind}`, async ({ page }) => {
+    const item = row(1, undefined, false)
+    await restoreSession(page, "ADMIN")
+    const hits = await mock(page, [item])
+    await page.goto(routePath)
+    await startEdit(page, item)
+    if (kind === "invalid form") {
+      await page.getByLabel("Base rate (PHP)").fill("42000.10")
+      await page.getByLabel("Reason for change").fill("Synthetic draft")
+      await review(page).click()
+      await expect(panel(page).getByRole("alert")).toContainText(
+        "Choose a pay type before continuing.",
+      )
+      await expect(confirmation(page)).toHaveCount(0)
+    }
+    await typeDraft(page, "")
+    if (kind === "invalid form") {
+      const rate = page.getByLabel("Base rate (PHP)")
+      await rate.fill("0")
+      await review(page).click()
+      await expect(rate).toBeFocused()
+      await expect(confirmation(page)).toHaveCount(0)
+      await rate.fill("42000.10")
+      const date = page.getByLabel("Effective from")
+      const current = await date.inputValue()
+      await date.fill("2020-01-01")
+      await review(page).click()
+      await expect(date).toBeFocused()
+      await expect(confirmation(page)).toHaveCount(0)
+      await date.fill(current)
+      for (const reason of ["  ", "ab"]) {
+        await page.getByLabel("Reason for change").fill(reason)
+        await review(page).click()
+        await expect(page.getByLabel("Reason for change")).toBeFocused()
+        await expect(confirmation(page)).toHaveCount(0)
+      }
+      await page.getByLabel("Reason for change").fill("abc")
+      await page.getByRole("button", { name: "Add allowance" }).click()
+      await page.getByLabel("Allowance name").fill(" ")
+      await review(page).click()
+      await expect(page.getByLabel("Allowance name")).toBeFocused()
+      await expect(confirmation(page)).toHaveCount(0)
+      await page.getByLabel("Allowance name").fill("Transient allowance")
+      await page
+        .getByRole("button", {
+          name: "Remove Transient allowance",
+          exact: true,
+        })
+        .click()
+      await review(page).click()
+      await expect(confirmation(page)).toBeVisible()
+    } else {
+      await page.getByLabel("Reason for change").fill("r".repeat(500))
+      for (let index = 1; index <= 30; index++) {
+        await page.getByRole("button", { name: "Add deduction" }).click()
+        await page
+          .getByLabel("Deduction name")
+          .last()
+          .fill("Synthetic deduction " + index)
+        await page.getByLabel("Amount (PHP)", { exact: true }).last().fill("0")
+      }
+      await review(page).click()
+      await expect(confirmation(page)).toBeVisible()
+      await confirmation(page).getByRole("button", { name: "Cancel" }).click()
+      await page.getByRole("button", { name: "Add allowance" }).click()
+      await page.getByLabel("Allowance name").fill("Extra synthetic component")
+      await page.getByLabel("Amount (PHP)", { exact: true }).last().fill("1")
+      await review(page).click()
+      await expect(panel(page).getByRole("alert")).toContainText(
+        "Enter up to 30 fixed compensation components.",
+      )
+      await expect(confirmation(page)).toHaveCount(0)
+      await page
+        .getByRole("button", { name: "Remove Extra synthetic component" })
+        .click()
+      await expect(page.getByLabel("Deduction name")).toHaveCount(30)
+    }
+    expect(hits.filter(({ method }) => method === "POST")).toEqual([])
+  })
+}
+
+for (const kind of ["cancel", "pending", "pre-commit error"] as const) {
+  test(`PG-034-F006-A001-T016 ${kind}`, async ({ page }) => {
+    const item = row()
+    const hold = barrier()
+    let calls = 0
+    await restoreSession(page, "ADMIN")
+    const hits = await mock(page, [item], async (route, path) => {
+      if (path !== api + "/" + item.employee.id + "/versions") return false
+      calls++
+      if (kind === "pending") await hold.waiting
+      if (kind === "pre-commit error" && calls === 1) {
+        await route.fulfill({
+          status: 409,
+          json: { error: "Synthetic revision rejected" },
+        })
+      } else {
+        item.compensation = { ...entry, id: "updated", baseRate: "42000.10" }
+        await route.fulfill({
+          status: 201,
+          json: { compensation: item.compensation },
+        })
+      }
+      return true
+    })
+    try {
+      await page.goto(routePath)
+      await startEdit(page, item)
+      await typeDraft(page)
+      await review(page).click()
+      await expect(confirmation(page)).toBeVisible()
+      if (kind === "cancel") {
+        await confirmation(page)
+          .getByRole("button", { name: "Cancel", exact: true })
+          .click()
+        await expect(review(page)).toBeFocused()
+        await review(page).click()
+        await page.keyboard.press("Escape")
+        await expect(review(page)).toBeFocused()
+        await panel(page)
+          .getByRole("button", { name: "Cancel", exact: true })
+          .click()
+        await expect(
+          panel(page).getByRole("heading", {
+            name: item.employee.fullName,
+            exact: true,
+          }),
+        ).toBeVisible()
+        expect(calls).toBe(0)
+        return
+      }
+      await confirm(page).click()
+      if (kind === "pending") {
+        await expect(
+          confirmation(page).getByRole("button", { name: "Creating…" }),
+        ).toBeDisabled()
+        await page.keyboard.press("Enter")
+        expect(calls).toBe(1)
+        hold.release()
+      } else {
+        await expect(panel(page).getByRole("alert")).toContainText(
+          "Synthetic revision rejected",
+        )
+        await expect(page.getByLabel("Base rate (PHP)")).toHaveValue(
+          "42,000.10",
+        )
+        await expect(page.getByLabel("Reason for change")).toHaveValue(
+          "Synthetic reason",
+        )
+        await expect(
+          page.getByText("Compensation revision created", { exact: true }),
+        ).toHaveCount(0)
+        await review(page).click()
+        await confirm(page).click()
+      }
+      await expect(
+        page.getByText("Compensation revision created", { exact: true }),
+      ).toBeVisible()
+      await expect(
+        panel(page).getByText("₱42,000.10", { exact: true }),
+      ).toBeVisible()
+      const lastWrite = hits.map(({ method }) => method).lastIndexOf("POST")
+      await expect
+        .poll(() => hits.slice(lastWrite + 1).map(({ path }) => path))
+        .toEqual(
+          expect.arrayContaining([
+            api,
+            api + "/" + item.employee.id,
+            api + "/" + item.employee.id + "/history",
+          ]),
+        )
+      expect(calls).toBe(kind === "pending" ? 1 : 2)
+    } finally {
+      hold.release()
+    }
+  })
+}
+
+async function race(
+  page: Page,
+  kind: "directory race" | "drawer race",
+  event: "delivered" | "net::ERR_ABORTED",
+) {
+  const a = row(1, "Old synthetic")
+  const b = row(2, "Current synthetic")
+  a.compensation = { ...entry, changeReason: "Obsolete revision reason" }
+  b.compensation = {
+    ...entry,
+    id: "current-revision",
+    baseRate: "48000.10",
+    changeReason: "Current revision reason",
+  }
+  const hold = barrier()
+  const paths =
+    kind === "directory race"
+      ? [api]
+      : [api + "/" + a.employee.id, api + "/" + a.employee.id + "/history"]
+  const events: { path: string; event: string }[] = []
+  const match = (url: URL) =>
+    paths.includes(url.pathname) &&
+    (kind === "drawer race" || url.searchParams.get("search") === "Old")
+  if (event === "delivered") {
+    await page.addInitScript(
+      ({ paths, isList }) => {
+        const fetchOriginal = window.fetch.bind(window)
+        window.fetch = (request, options) => {
+          const url = new URL(
+            request instanceof Request ? request.url : String(request),
+            location.origin,
+          )
+          if (
+            url.origin === location.origin &&
+            paths.includes(url.pathname) &&
+            (!isList || url.searchParams.get("search") === "Old")
+          ) {
+            return fetchOriginal(request, {
+              ...options,
+              signal: new AbortController().signal,
+            })
+          }
+          return fetchOriginal(request, options)
+        }
+      },
+      { paths, isList: kind === "directory race" },
+    )
+  }
+  page.on("requestfailed", (req) => {
+    const url = new URL(req.url())
+    if (match(url))
+      events.push({
+        path: url.pathname,
+        event: req.failure()?.errorText || "failed",
+      })
+  })
+  page.on("requestfinished", (req) => {
+    const url = new URL(req.url())
+    if (match(url)) events.push({ path: url.pathname, event: "delivered" })
+  })
+  await restoreSession(page, "ADMIN")
+  await mock(page, [a, b], async (route, path, query) => {
+    if (
+      !paths.includes(path) ||
+      (kind === "directory race" && query.get("search") !== "Old")
+    )
+      return false
+    events.push({ path, event: "held" })
+    await hold.waiting
+    events.push({ path, event: "released" })
+    const json =
+      path === api
+        ? { rows: [a], page: 1, pageSize: 10, total: 1 }
+        : path.endsWith("/history")
+          ? { rows: [a.compensation] }
+          : { employee: a.employee, current: a.compensation, future: null }
+    await route.fulfill({ json }).catch(() => {})
+    return true
+  })
+  try {
+    await page.goto(routePath)
+    if (kind === "directory race") await search(page).fill("Old")
+    else await action(page, a).click()
+    for (const path of paths)
+      await expect.poll(() => events).toContainEqual({ path, event: "held" })
+    if (kind === "directory race") {
+      await search(page).fill("Current")
+      await expect(action(page, b)).toBeVisible()
+    } else {
+      await page.keyboard.press("Escape")
+      await action(page, b).click()
+      await expect(
+        panel(page).getByRole("heading", {
+          name: b.employee.fullName,
+          exact: true,
+        }),
+      ).toBeVisible()
+    }
+    hold.release()
+    for (const path of paths)
+      await expect.poll(() => events).toContainEqual({ path, event })
+    if (kind === "directory race") {
+      await expect(action(page, a)).toHaveCount(0)
+      await expect(action(page, b)).toBeVisible()
+      await expect(
+        directory(page).getByRole("cell").filter({ hasText: "₱48,000.10" }),
+      ).toBeVisible()
+      await expect(
+        directory(page).getByRole("cell").filter({ hasText: "₱72,500.10" }),
+      ).toHaveCount(0)
+    } else {
+      await expect(
+        panel(page).getByRole("heading", {
+          name: a.employee.fullName,
+          exact: true,
+        }),
+      ).toHaveCount(0)
+      await expect(
+        panel(page).getByRole("heading", {
+          name: b.employee.fullName,
+          exact: true,
+        }),
+      ).toBeVisible()
+      await expect(
+        panel(page).getByText("₱48,000.10", { exact: true }),
+      ).toBeVisible()
+      await expect(
+        panel(page).getByText("Obsolete revision reason", { exact: true }),
+      ).toHaveCount(0)
+      await panel(page)
+        .getByRole("tab", { name: "History", exact: true })
+        .click()
+      await expect(
+        panel(page)
+          .getByRole("tabpanel", { name: "History" })
+          .getByText("Current revision reason", { exact: true }),
+      ).toBeVisible()
+      await expect(
+        panel(page).getByText("Obsolete revision reason", { exact: true }),
+      ).toHaveCount(0)
+      await panel(page)
+        .getByRole("tab", { name: "Overview", exact: true })
+        .click()
+      await panel(page)
+        .getByRole("button", { name: "Create revision", exact: true })
+        .click()
+      await expect(
+        panel(page).getByText(
+          "For " + b.employee.fullName + " · " + b.employee.employeeId,
+        ),
+      ).toBeVisible()
+    }
+  } finally {
+    hold.release()
+    await test.info().attach("transport-" + event, {
+      body: JSON.stringify(events),
+      contentType: "application/json",
+    })
+  }
+}
+
+for (const kind of [
+  "directory race",
+  "drawer race",
+  "directory failure",
+  "paired read failure",
+] as const) {
+  test(`PG-034-F006-A002-T017 ${kind}`, async ({ page, browser, baseURL }) => {
+    if (kind === "directory race" || kind === "drawer race") {
+      const errors: unknown[] = []
+      for (const outcome of ["net::ERR_ABORTED", "delivered"] as const) {
+        const context = await browser.newContext({
+          baseURL,
+          reducedMotion: "reduce",
+        })
+        try {
+          await race(await context.newPage(), kind, outcome)
+        } catch (error) {
+          errors.push(error)
+        } finally {
+          await context.close()
+        }
+      }
+      if (errors.length)
+        throw new AggregateError(errors, "PG-034 transport branch failed")
+      return
+    }
+    const item = row()
+    const failing =
+      kind === "directory failure"
+        ? api
+        : api + "/" + item.employee.id + "/history"
+    let recovered = false
+    await restoreSession(page, "ADMIN")
+    const hits = await mock(page, [item], async (route, path) => {
+      if (path !== failing || recovered) return false
+      await route.fulfill({
+        status: 503,
+        json: { error: "Synthetic read unavailable" },
+      })
+      return true
+    })
+    await page.goto(routePath)
+    if (kind === "paired read failure") await action(page, item).click()
+    const area = kind === "directory failure" ? directory(page) : panel(page)
+    await expect(area.getByRole("alert")).toContainText(
+      "Synthetic read unavailable",
+    )
+    if (kind === "paired read failure")
+      await expect(area.getByText("₱72,500.10", { exact: true })).toHaveCount(0)
+    const before = hits.length
+    recovered = true
+    await area.getByRole("button", { name: "Try again", exact: true }).click()
+    await expect(area.getByRole("alert")).toHaveCount(0)
+    const returnedRate =
+      kind === "directory failure"
+        ? area.getByRole("cell").filter({ hasText: "₱72,500.10" })
+        : area.getByText("₱72,500.10", { exact: true })
+    await expect(returnedRate).toBeVisible()
+    expect(hits.slice(before).map(({ path }) => path)).toEqual(
+      expect.arrayContaining(
+        kind === "directory failure"
+          ? [api]
+          : [api + "/" + item.employee.id, failing],
+      ),
+    )
+  })
+}
+
+test("PG-034-F006-A003-T018 literal name, history and component text", async ({
+  page,
+}) => {
+  const item = row(1, marker)
+  item.compensation = {
+    ...entry,
+    changeReason: marker,
+    components: [{ ...entry.components[0]!, name: marker }],
+  }
+  await page.addInitScript(() => {
+    window.addEventListener("pg034-rendered", () => {
+      document.documentElement.dataset.pg034MarkerEvent = "fired"
+    })
+    customElements.define(
+      "pg034-marker",
+      class extends HTMLElement {
+        connectedCallback() {
+          window.dispatchEvent(new Event("pg034-rendered"))
+        }
+      },
+    )
+  })
+  await restoreSession(page, "ADMIN")
+  await mock(page, [item])
+  await page.goto(routePath)
+  await expect(directory(page).getByText(marker, { exact: true })).toBeVisible()
+  await action(page, item).click()
+  await expect(
+    panel(page).getByRole("heading", { name: marker, exact: true }),
+  ).toBeVisible()
+  await panel(page).getByRole("tab", { name: "History" }).click()
+  const history = panel(page).getByRole("tabpanel", { name: "History" })
+  await expect(history.getByText(marker, { exact: true })).toBeVisible()
+  await expect(
+    history.getByText("Allowance: " + marker + " · ₱1,250.05", {
+      exact: true,
+    }),
+  ).toBeVisible()
+  await expect(page.locator("pg034-marker")).toHaveCount(0)
+  await expect(page.locator("html")).not.toHaveAttribute(
+    "data-pg034-marker-event",
+    "fired",
+  )
+})

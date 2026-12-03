@@ -1,128 +1,62 @@
 "use client"
 
 import Image from "next/image"
-import { useEffect, useRef } from "react"
-import { gsap } from "gsap"
+import Link from "next/link"
+import { useState } from "react"
+import { useCardImageReveal } from "@/components/ui/use-card-image-reveal"
 import { Plus } from "lucide-react"
 import { focusRing } from "@/components/layout/styles"
+import { FloatingIcon } from "@/components/ui/floating-icon"
 import { useRadialHoverFill } from "@/components/ui/use-radial-hover-fill"
 import { useHoverLabel } from "@/components/ui/use-hover-label"
 import { cn } from "@/lib/utils"
 import type { Service } from "../api/services-api"
 import { ServiceIcon } from "./service-icon"
 
-export function ServiceCard({
-  service,
-  onSelect,
-}: {
-  service: Service
-  onSelect: (service: Service) => void
-}) {
-  const imageRevealRef = useRef<HTMLSpanElement>(null)
+type CardService = { name: string; iconKey: string; imageUrl: string | null }
+
+type ServiceCardProps =
+  | { service: Service; onSelect: (service: Service) => void; href?: never }
+  | { service: CardService; href: string; onSelect?: never }
+
+export function ServiceCard(props: ServiceCardProps) {
+  const { service } = props
+  const [imageFailed, setImageFailed] = useState(false)
+  const hasImage = Boolean(service.imageUrl && !imageFailed)
   const {
     cardRef,
     fillRef,
     contentRef,
     showFill: showRadialFill,
     hideFill: hideRadialFill,
-  } = useRadialHoverFill<HTMLButtonElement>()
+  } = useRadialHoverFill<HTMLSpanElement>()
   const {
     labelRef: nameRef,
     show: showServiceName,
     restore: restoreServiceName,
-  } = useHoverLabel(service.name)
+  } = useHoverLabel(service.name, "CONtinue...")
 
-  useEffect(() => {
-    const imageReveal = imageRevealRef.current
-
-    return () => {
-      gsap.killTweensOf(imageReveal)
-    }
-  }, [])
+  const {
+    revealRef: imageRevealRef,
+    showReveal,
+    hideReveal,
+  } = useCardImageReveal(cardRef, 1.03)
 
   function showFill(clientX?: number, clientY?: number) {
-    const card = cardRef.current
-    const imageReveal = imageRevealRef.current
-    const content = contentRef.current
-    if (!service.imageUrl || !imageReveal) {
-      showRadialFill(clientX, clientY)
-      showServiceName()
-      return
-    }
-    if (!card || !content) return
-
-    const bounds = card.getBoundingClientRect()
-    const localX = (clientX ?? bounds.left + bounds.width / 2) - bounds.left
-    const localY = (clientY ?? bounds.top + bounds.height / 2) - bounds.top
-    const diameter = Math.hypot(bounds.width, bounds.height) * 2
-    const durationScale = window.matchMedia("(prefers-reduced-motion: reduce)")
-      .matches
-      ? 0
-      : 1
-
-    gsap.killTweensOf([imageReveal, content])
-    gsap.set(imageReveal, {
-      clipPath: `circle(0px at ${localX}px ${localY}px)`,
-      scale: 1,
-    })
-    gsap.to(imageReveal, {
-      clipPath: `circle(${diameter / 2}px at ${localX}px ${localY}px)`,
-      scale: 1.03,
-      duration: 0.55 * durationScale,
-      ease: "power3.out",
-    })
-    gsap.to(content, {
-      color: "#ffffff",
-      duration: 0.2 * durationScale,
-    })
+    if (hasImage) showReveal(clientX, clientY)
+    else showRadialFill(clientX, clientY)
     showServiceName()
   }
 
   function hideFill() {
-    const imageReveal = imageRevealRef.current
-    const content = contentRef.current
-    if (!service.imageUrl || !imageReveal) {
-      hideRadialFill()
-      restoreServiceName()
-      return
-    }
-    if (!content) return
-
-    const durationScale = window.matchMedia("(prefers-reduced-motion: reduce)")
-      .matches
-      ? 0
-      : 1
-
-    gsap.killTweensOf([imageReveal, content])
-    gsap.to(imageReveal, {
-      clipPath: "circle(0px at 50% 50%)",
-      scale: 1,
-      duration: 0.4 * durationScale,
-      ease: "power3.inOut",
-    })
-    gsap.to(content, {
-      color: "#ffffff",
-      duration: 0.2 * durationScale,
-    })
+    if (hasImage) hideReveal()
+    else hideRadialFill()
     restoreServiceName()
   }
 
-  return (
-    <button
-      ref={cardRef}
-      type="button"
-      className={cn(
-        "group relative aspect-square w-full cursor-pointer overflow-hidden rounded-2xl border-0 bg-[#294c96] p-0 text-left text-white shadow-[0_8px_24px_rgb(26_58_128_/_10%)] transition-shadow duration-300 hover:shadow-[0_14px_34px_rgb(26_58_128_/_22%)] motion-reduce:transition-none",
-        focusRing,
-      )}
-      onClick={() => onSelect(service)}
-      onMouseEnter={(event) => showFill(event.clientX, event.clientY)}
-      onMouseLeave={hideFill}
-      onFocus={() => showFill()}
-      onBlur={hideFill}
-      aria-label={`Explore ${service.name}`}
-    >
-      {service.imageUrl ? (
+  const content = (
+    <span ref={cardRef} className="absolute inset-0 block">
+      {hasImage && service.imageUrl ? (
         <span
           ref={imageRevealRef}
           className="pointer-events-none absolute inset-0 origin-center [clip-path:circle(0px_at_50%_50%)]"
@@ -134,6 +68,8 @@ export function ServiceCard({
             fill
             sizes="(max-width: 560px) 100vw, (max-width: 1080px) 50vw, 25vw"
             className="object-cover"
+            unoptimized={Boolean(props.href)}
+            onError={() => setImageFailed(true)}
           />
           <span className="absolute inset-0 bg-[rgb(12_31_76_/_45%)]" />
         </span>
@@ -154,12 +90,13 @@ export function ServiceCard({
         ref={contentRef}
         className="relative z-20 flex h-full min-w-0 flex-col p-6 text-white max-[560px]:p-5"
       >
-        <span
-          className="service-icon-float grid size-14 shrink-0 place-items-center rounded-2xl border-2 border-current bg-[rgb(22_48_105_/_10%)] max-[560px]:size-12"
+        <FloatingIcon
+          variant="service"
+          className="grid size-14 shrink-0 place-items-center rounded-2xl border-2 border-current bg-[rgb(22_48_105_/_10%)] max-[560px]:size-12"
           aria-hidden="true"
         >
           <ServiceIcon iconKey={service.iconKey} />
-        </span>
+        </FloatingIcon>
 
         <span className="mt-auto flex min-w-0 items-end justify-between gap-4">
           <span
@@ -176,6 +113,42 @@ export function ServiceCard({
           </span>
         </span>
       </span>
+    </span>
+  )
+  const className = cn(
+    "group relative aspect-square w-full cursor-pointer overflow-hidden rounded-2xl border-0 bg-[#294c96] p-0 text-left text-white shadow-[0_8px_24px_rgb(26_58_128_/_10%)] transition-shadow duration-300 hover:shadow-[0_14px_34px_rgb(26_58_128_/_22%)] motion-reduce:transition-none",
+    focusRing,
+  )
+  const interaction = {
+    onMouseEnter: (event: React.MouseEvent<HTMLElement>) =>
+      showFill(event.clientX, event.clientY),
+    onMouseLeave: hideFill,
+    onFocus: () => showFill(),
+    onBlur: hideFill,
+  }
+
+  if (props.onSelect === undefined) {
+    return (
+      <Link
+        href={props.href}
+        aria-label={`View details for ${service.name}`}
+        className={cn(className, "block")}
+        {...interaction}
+      >
+        {content}
+      </Link>
+    )
+  }
+  const { onSelect, service: selectedService } = props
+  return (
+    <button
+      type="button"
+      aria-label={`Explore ${service.name}`}
+      className={className}
+      onClick={() => onSelect(selectedService)}
+      {...interaction}
+    >
+      {content}
     </button>
   )
 }

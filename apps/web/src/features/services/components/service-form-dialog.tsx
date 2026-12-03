@@ -1,6 +1,7 @@
 "use client"
 
 import { Form } from "@/components/ui/form"
+import { ConfirmationDialog } from "@/components/ui/confirmation-dialog"
 
 import Image from "next/image"
 import { useRef, useState, type ReactNode } from "react"
@@ -56,25 +57,29 @@ import { ServiceIcon, serviceIconOptions } from "./service-icon"
 import { needsAmount, PriceFields } from "./service-price-fields"
 import { serviceActionsTriggerId } from "./service-row-actions"
 import { errorMessage } from "@/lib/error-message"
+import { imageAsWebp } from "@/lib/image-as-webp"
 import { RequiredMark } from "@/components/ui/required-mark"
+
+import { LETTERS_ONLY_NAME_PATTERN } from "@/lib/validation"
+import { isValidCurrency } from "../model/pricing-validation"
 
 const fieldClass = formFieldClass
 const labelClass = "text-xs font-semibold"
-const inputClass = `w-full min-w-0 rounded-lg border border-[#d6dfec] bg-background px-3 text-sm text-foreground placeholder:text-[#9aa8bb] ${focusRing}`
+const inputClass = `w-full min-w-0 rounded-lg border border-[#d6dfec] bg-background px-3 text-sm font-normal text-foreground placeholder:text-[#9aa8bb] ${focusRing}`
 const secondaryButtonClass = `inline-flex h-[34px] flex-none cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-[#e1e4ea] bg-background px-3 text-xs font-semibold whitespace-nowrap text-foreground transition-colors hover:bg-[#f1f5fc] disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none ${focusRing}`
 const removeButtonClass = `inline-flex cursor-pointer items-center gap-1 rounded-sm border-0 bg-transparent p-0 text-xs font-semibold text-[#b4234d] ${focusRing}`
 const cardClass = "grid gap-3 rounded-lg border border-[#e8ebef] p-3.5"
 // Shared popup style: no border/ring, soft navy-tinted shadow
 const menuContentClass =
   "z-[130] border-0 bg-white p-1 ring-0 shadow-[0_8px_24px_rgb(18_36_73_/_14%)]"
-const imageTypes = ["image/webp"]
+const imageTypes = ["image/jpeg", "image/png", "image/webp"]
 const maxImageBytes = 2 * 1024 * 1024
 const initialFormSteps = [
   { label: "Details", description: "Basic information and service image" },
   { label: "Benefits", description: "Client-facing value and outcomes" },
   { label: "Requirements", description: "Client needs and consultation" },
   {
-    label: "Options",
+    label: "Pricing & Packages",
     description: "Choose single pricing or multiple packages",
   },
 ] as const
@@ -237,6 +242,7 @@ export function ServiceFormDialog({
   )
   const [pricingModel, setPricingModel] = useState<PricingModel>("CUSTOM_QUOTE")
   const [amount, setAmount] = useState("")
+  const [currency, setCurrency] = useState("PHP")
   const [billingInterval, setBillingInterval] =
     useState<BillingInterval | null>(null)
   const [isPricingPublic, setIsPricingPublic] = useState(true)
@@ -249,6 +255,8 @@ export function ServiceFormDialog({
   const [currentStep, setCurrentStep] = useState(0)
   const [error, setError] = useState("")
   const [submitting, setSubmitting] = useState(false)
+  const [confirmingCancel, setConfirmingCancel] = useState(false)
+  const [processingImage, setProcessingImage] = useState(false)
   const isEditing = Boolean(service)
   const formSteps = [
     ...initialFormSteps,
@@ -273,6 +281,25 @@ export function ServiceFormDialog({
   function showError(message: string) {
     setError(message)
     scrollBodyToTop()
+  }
+
+  function requestClose() {
+    if (submitting) return
+    if (isEditing) panel.close()
+    else setConfirmingCancel(true)
+  }
+
+  function nameError(value: string, label: string) {
+    return (label === "Pricing template name" || !isEditing) &&
+      !LETTERS_ONLY_NAME_PATTERN.test(value.trim())
+      ? `${label} must contain letters and spaces only`
+      : ""
+  }
+
+  function validateNameInput(input: HTMLInputElement, label: string) {
+    input.setCustomValidity(
+      input.value.trim() ? nameError(input.value, label) : "",
+    )
   }
 
   function goToStep(step: number) {
@@ -310,31 +337,52 @@ export function ServiceFormDialog({
     )
   }
 
-  function handleImage(file: File | undefined) {
+  async function handleImage(file: File | undefined) {
     if (!file) return
-    if (!imageTypes.includes(file.type) || file.size > maxImageBytes) {
-      showError("Choose a WebP image up to 2 MB")
+    if (
+      !imageTypes.includes(file.type) ||
+      file.size === 0 ||
+      file.size > maxImageBytes
+    ) {
+      showError("Choose a JPEG, PNG, or WebP image up to 2 MB")
       if (imageInputRef.current) imageInputRef.current.value = ""
       return
     }
-    const reader = new FileReader()
-    reader.onload = () => {
-      if (typeof reader.result === "string") {
-        setImageDataUrl(reader.result)
-        setImagePreviewUrl(reader.result)
-        setRemoveImage(false)
-        setImageAltText((current) => current || `${name || "Service"} image`)
-        setError("")
+    setProcessingImage(true)
+    try {
+      const image = await imageAsWebp(file)
+      if (!image.size || image.size > maxImageBytes) {
+        showError("The converted WebP image must be no larger than 2 MB")
+        return
       }
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader()
+        reader.onload = () =>
+          typeof reader.result === "string"
+            ? resolve(reader.result)
+            : reject(new Error("Image could not be read"))
+        reader.onerror = () => reject(new Error("Image could not be read"))
+        reader.readAsDataURL(image)
+      })
+      setImageDataUrl(dataUrl)
+      setImagePreviewUrl(dataUrl)
+      setRemoveImage(false)
+      setImageAltText((current) => current || `${name || "Service"} image`)
+      setError("")
+    } catch {
+      showError("The selected image could not be converted or read")
+    } finally {
+      setProcessingImage(false)
+      if (imageInputRef.current) imageInputRef.current.value = ""
     }
-    reader.onerror = () => showError("The selected image could not be read")
-    reader.readAsDataURL(file)
   }
 
   function validateStep(step: number) {
     if (step === 0) {
       if (name.trim().length < 2)
         return "Service name must contain at least 2 characters"
+      const invalidName = nameError(name, "Service name")
+      if (invalidName) return invalidName
       if (description.trim().length < 2)
         return "Please enter a brief service description"
       if (departmentIds.length === 0)
@@ -354,6 +402,10 @@ export function ServiceFormDialog({
     if (step === 4 && offering === "pricing" && pricingChoice === "new") {
       if (templateName.trim().length < 2)
         return "Enter a name for the pricing template"
+      const invalidName = nameError(templateName, "Pricing template name")
+      if (invalidName) return invalidName
+      if (!isValidCurrency(currency))
+        return "Enter a recognized three-letter currency code, such as PHP or USD"
       if (
         needsAmount(pricingModel) &&
         (!Number.isFinite(Number(amount)) || Number(amount) <= 0)
@@ -368,6 +420,11 @@ export function ServiceFormDialog({
       for (const [index, servicePackage] of packages.entries()) {
         if (servicePackage.name.trim().length < 2)
           return `Enter a name for package ${index + 1}`
+        const invalidName = nameError(
+          servicePackage.name,
+          `Package ${index + 1} name`,
+        )
+        if (invalidName) return invalidName
         if (servicePackage.description.trim().length < 2)
           return `Enter a description for package ${index + 1}`
         if (
@@ -410,7 +467,7 @@ export function ServiceFormDialog({
 
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault()
-    if (submitting) return
+    if (submitting || processingImage) return
     if (currentStep < formSteps.length - 1) {
       goToNextStep()
       return
@@ -459,7 +516,7 @@ export function ServiceFormDialog({
           ? {
               name: templateName.trim(),
               pricingModel,
-              currency: "PHP",
+              currency,
               amount: needsAmount(pricingModel) ? Number(amount) : null,
               billingInterval:
                 pricingModel === "RECURRING" ? billingInterval : null,
@@ -504,7 +561,9 @@ export function ServiceFormDialog({
   return (
     <SidePanel
       open={panel.open}
-      onOpenChange={panel.onOpenChange}
+      onOpenChange={(open) => {
+        if (!open) requestClose()
+      }}
       dismissible={false}
       busy={submitting}
       fallbackFocus={() =>
@@ -624,7 +683,8 @@ export function ServiceFormDialog({
                       ref={imageInputRef}
                       id="service-image"
                       type="file"
-                      accept="image/webp"
+                      accept="image/jpeg,image/png,image/webp"
+                      disabled={processingImage}
                       className="peer sr-only"
                       onChange={(event) => handleImage(event.target.files?.[0])}
                     />
@@ -632,6 +692,7 @@ export function ServiceFormDialog({
                       htmlFor="service-image"
                       className={cn(
                         secondaryButtonClass,
+                        "peer-disabled:pointer-events-none peer-disabled:opacity-50",
                         "peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-[#294a9b]",
                       )}
                     >
@@ -640,6 +701,7 @@ export function ServiceFormDialog({
                     {imagePreviewUrl && (
                       <button
                         type="button"
+                        disabled={processingImage}
                         className={cn(removeButtonClass, "justify-center")}
                         onClick={() => {
                           setImageDataUrl(null)
@@ -654,7 +716,8 @@ export function ServiceFormDialog({
                       </button>
                     )}
                     <p className="m-0 text-[10px] leading-relaxed text-[#8290a5]">
-                      WebP only. Maximum 2 MB.
+                      JPEG, PNG, or WebP up to 2 MB. JPEG and PNG are converted
+                      to WebP.
                     </p>
                   </div>
                   <div className="grid content-start gap-4">
@@ -665,11 +728,28 @@ export function ServiceFormDialog({
                       <FormInput
                         id="service-name"
                         value={name}
-                        onChange={(event) => setName(event.target.value)}
+                        onChange={(event) => {
+                          validateNameInput(event.currentTarget, "Service name")
+                          setName(event.target.value)
+                        }}
                         maxLength={100}
                         required
                         autoFocus
+                        aria-describedby={
+                          name.trim() && nameError(name, "Service name")
+                            ? "service-name-hint"
+                            : undefined
+                        }
                       />
+                      {name.trim() && nameError(name, "Service name") && (
+                        <p
+                          id="service-name-hint"
+                          className="m-0 text-[11px] text-[#738096]"
+                        >
+                          Use letters and spaces only for service, package, and
+                          pricing template names.
+                        </p>
+                      )}
                     </div>
                     <div className={fieldClass}>
                       <label
@@ -774,6 +854,7 @@ export function ServiceFormDialog({
                         {departments.map((department) => (
                           <DropdownMenuCheckboxItem
                             key={department.id}
+                            className="text-xs font-normal"
                             checked={departmentIds.includes(department.id)}
                             onCheckedChange={(checked) =>
                               setDepartmentIds((current) =>
@@ -1065,7 +1146,7 @@ export function ServiceFormDialog({
                 <StepIntro
                   id="service-step-pricing"
                   title="Pricing"
-                  description="Reuse a template across services or create a new PHP pricing configuration."
+                  description="Reuse a template across services or create a new pricing configuration."
                 />
                 <div className={fieldClass}>
                   <label className={labelClass} htmlFor="pricing-template">
@@ -1125,15 +1206,45 @@ export function ServiceFormDialog({
                       <FormInput
                         id="pricing-template-name"
                         value={templateName}
-                        onChange={(event) =>
+                        onChange={(event) => {
+                          validateNameInput(
+                            event.currentTarget,
+                            "Pricing template name",
+                          )
                           setTemplateName(event.target.value)
-                        }
+                        }}
                         maxLength={100}
+                        required
+                      />
+                    </div>
+                    <div className={fieldClass}>
+                      <label
+                        className={labelClass}
+                        htmlFor="pricing-template-currency"
+                      >
+                        Currency
+                      </label>
+                      <FormInput
+                        id="pricing-template-currency"
+                        value={currency}
+                        onChange={(event) => {
+                          const value = event.target.value.toUpperCase()
+                          event.currentTarget.setCustomValidity(
+                            value && !isValidCurrency(value)
+                              ? "Enter a recognized three-letter currency code, such as PHP or USD"
+                              : "",
+                          )
+                          setCurrency(value)
+                        }}
+                        pattern="[A-Z]{3}"
+                        maxLength={3}
+                        title="Use a recognized three-letter currency code, such as PHP or USD"
                         required
                       />
                     </div>
                     <PriceFields
                       idPrefix="service-pricing"
+                      currency={currency}
                       model={pricingModel}
                       amount={amount}
                       billingInterval={billingInterval}
@@ -1219,11 +1330,15 @@ export function ServiceFormDialog({
                         <FormInput
                           id={`${servicePackage.id}-name`}
                           value={servicePackage.name}
-                          onChange={(event) =>
+                          onChange={(event) => {
+                            validateNameInput(
+                              event.currentTarget,
+                              "Package name",
+                            )
                             updatePackage(servicePackage.id, {
                               name: event.target.value,
                             })
-                          }
+                          }}
                           maxLength={80}
                           required
                         />
@@ -1373,7 +1488,7 @@ export function ServiceFormDialog({
           <div className="flex gap-2">
             <SidePanelButton
               variant="secondary"
-              onClick={() => panel.close()}
+              onClick={requestClose}
               disabled={submitting}
             >
               Cancel
@@ -1381,7 +1496,9 @@ export function ServiceFormDialog({
             <SidePanelButton
               type="submit"
               className="gap-1"
-              disabled={submitting || departments.length === 0}
+              disabled={
+                submitting || processingImage || departments.length === 0
+              }
             >
               {currentStep < formSteps.length - 1 ? (
                 <>
@@ -1399,6 +1516,21 @@ export function ServiceFormDialog({
           </div>
         </SidePanelFooter>
       </Form>
+      {confirmingCancel && (
+        <ConfirmationDialog
+          title="Discard this service?"
+          description="Your service has not been saved. Cancelling will discard everything entered in this form."
+          confirmLabel="Discard service"
+          pendingLabel="Discarding..."
+          cancelLabel="Keep editing"
+          pending={false}
+          onClose={() => setConfirmingCancel(false)}
+          onConfirm={() => {
+            setConfirmingCancel(false)
+            panel.close()
+          }}
+        />
+      )}
     </SidePanel>
   )
 }

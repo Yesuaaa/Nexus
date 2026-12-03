@@ -6,6 +6,7 @@ import Link from "next/link"
 import { useRouter } from "next/navigation"
 import {
   Archive,
+  ArrowLeft,
   ChevronDown,
   List,
   LoaderCircle,
@@ -28,6 +29,7 @@ import {
   type RequestMessage,
 } from "../api/request-conversations-api"
 import { Avatar } from "@/components/ui/avatar"
+import { conversationRowTones } from "@/components/ui/button-variants"
 import {
   ConversationListItem,
   ProjectConversationListItem,
@@ -46,10 +48,12 @@ import {
 } from "../model/conversation-groups"
 import { matchesConversationSearch } from "../model/conversation-search"
 import { ConversationSearch } from "../components/conversation-search"
+import { ConversationListSkeleton } from "../components/conversation-list-skeleton"
 import { errorMessage } from "@/lib/error-message"
 import { watchVisibleRefresh } from "@/lib/visible-refresh"
 import { useWorkspaceModuleId } from "@/features/workspaces/providers/workspace-provider"
 import { getMessagesView } from "../model/messages-view"
+import { canInspectBusinessConversations } from "@/features/auth/model/permissions"
 
 const conversationRailStorageKey = "nexus.messages.conversation-rail-collapsed"
 
@@ -143,7 +147,7 @@ function ConversationInbox({
       })
   }, [internalError])
   const [loadingMore, setLoadingMore] = useState(false)
-  const [internalLoading, setInternalLoading] = useState(false)
+  const [internalLoading, setInternalLoading] = useState(mode === "internal")
   const [internalLoadingMore, setInternalLoadingMore] = useState(false)
   const [creatingInternal, setCreatingInternal] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
@@ -653,6 +657,31 @@ function ConversationInbox({
             </button>
           )}
         </header>
+        {canInspectBusinessConversations(account) && (
+          <Link
+            href="/messages/oversight"
+            className={`mx-5 mb-3 rounded-lg border border-[#e1e4ea] px-3 py-2 text-xs font-medium text-[#294a9b] ${focusRing}`}
+          >
+            Business conversation oversight
+          </Link>
+        )}
+        <Link
+          href="/module"
+          aria-label="Back to workspace"
+          className={cn(
+            "mx-5 mb-2 flex h-9 items-center gap-2 rounded-lg border border-[#e1e4ea] px-3 text-xs font-medium text-[#294a9b] transition-colors hover:bg-[#f4f7fc]",
+            focusRing,
+            railCollapsed &&
+              "mx-auto w-10 justify-center px-0 max-[767px]:mx-5 max-[767px]:w-auto max-[767px]:justify-start max-[767px]:px-3",
+          )}
+        >
+          <ArrowLeft className="size-4 shrink-0" aria-hidden="true" />
+          <span
+            className={cn(railCollapsed && "sr-only max-[767px]:not-sr-only")}
+          >
+            Back to workspace
+          </span>
+        </Link>
         <ConversationSearch
           value={search}
           onChange={setSearch}
@@ -715,41 +744,10 @@ function ConversationInbox({
             </p>
           )}
           {mode === "requests" && conversationsLoading && (
-            <p
-              role="status"
-              className={cn(
-                "p-5 text-xs text-[#52627a]",
-                railCollapsed && "px-0 text-center",
-                "max-[767px]:px-5 max-[767px]:text-left",
-              )}
-            >
-              {railCollapsed ? (
-                <>
-                  <LoaderCircle
-                    size={18}
-                    aria-hidden="true"
-                    className="mx-auto animate-spin motion-reduce:animate-none max-[767px]:hidden"
-                  />
-                  <span className="sr-only max-[767px]:not-sr-only">
-                    Loading conversations…
-                  </span>
-                </>
-              ) : (
-                "Loading conversations…"
-              )}
-            </p>
+            <ConversationListSkeleton railCollapsed={railCollapsed} />
           )}
           {mode === "internal" && internalLoading && (
-            <p
-              role="status"
-              className={cn(
-                "p-5 text-xs text-[#52627a]",
-                railCollapsed && "px-0 text-center",
-                "max-[767px]:px-5 max-[767px]:text-left",
-              )}
-            >
-              Loading internal chats…
-            </p>
+            <ConversationListSkeleton internal railCollapsed={railCollapsed} />
           )}
           {mode === "requests" &&
             !conversationsLoading &&
@@ -897,8 +895,8 @@ function ConversationInbox({
                         "flex items-center gap-3 rounded-xl px-3 py-3 no-underline transition-colors",
                         focusRing,
                         selected
-                          ? "bg-[#203f8c] text-white"
-                          : "text-[#182235] hover:bg-[#e9eef5] hover:text-[#203a78]",
+                          ? conversationRowTones.selected
+                          : conversationRowTones.idle,
                         railCollapsed &&
                           "relative mx-auto h-14 w-full max-w-14 justify-center gap-0 px-0 max-[767px]:h-auto max-[767px]:w-full max-[767px]:justify-start max-[767px]:gap-3 max-[767px]:px-3",
                       )}

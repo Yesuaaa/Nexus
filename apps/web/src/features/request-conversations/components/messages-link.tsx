@@ -4,6 +4,7 @@ import Link from "next/link"
 import { usePathname, useSearchParams } from "next/navigation"
 import { useEffect, useState } from "react"
 import { MessageSquare } from "lucide-react"
+import { HoverTooltip } from "@/components/ui/hover-tooltip"
 import { iconButtonClass } from "@/components/layout/styles"
 import { usePortalAccount } from "@/features/auth/providers/account-context"
 import { watchVisibleRefresh } from "@/lib/visible-refresh"
@@ -16,6 +17,7 @@ import {
 import { listConversations } from "../api/request-conversations-api"
 import { listInternalConversations } from "../api/internal-conversations-api"
 import { listProjectConversations } from "../api/project-conversations-api"
+import { useDashboardConversations } from "../hooks/use-dashboard-conversations"
 import {
   unreadMessagesEvent,
   type UnreadMessagesUpdate,
@@ -33,6 +35,7 @@ function AccountMessagesLink({
   const pathname = usePathname()
   // The open inbox already refreshes its active list and publishes its count.
   const inboxKind = pathname === "/messages" ? view : null
+  const dashboardOwnsLists = useDashboardConversations() !== null
   const [counts, setCounts] = useState({
     requests: 0,
     internal: 0,
@@ -54,29 +57,36 @@ function AccountMessagesLink({
       loading = true
       // Keep the last known count when one source is temporarily unavailable.
       await Promise.allSettled([
-        ...(inboxKind !== "service" && inboxKind !== "unified"
+        ...(!dashboardOwnsLists &&
+        inboxKind !== "service" &&
+        inboxKind !== "unified"
           ? [listConversations(undefined, controller.signal)]
           : []),
         ...(internal && inboxKind !== "internal"
           ? [listInternalConversations(undefined, controller.signal)]
           : []),
-        ...(projects && inboxKind !== "project" && inboxKind !== "unified"
+        ...(projects &&
+        !dashboardOwnsLists &&
+        inboxKind !== "project" &&
+        inboxKind !== "unified"
           ? [listProjectConversations("active", undefined, controller.signal)]
           : []),
       ])
       loading = false
     }
     window.addEventListener(unreadMessagesEvent, update)
-    void refresh()
-    const stopRefresh = watchVisibleRefresh(() => void refresh(), {
-      intervalMs: 30_000,
-    })
+    if (!dashboardOwnsLists) void refresh()
+    const stopRefresh = dashboardOwnsLists
+      ? undefined
+      : watchVisibleRefresh(() => void refresh(), {
+          intervalMs: 30_000,
+        })
     return () => {
       controller.abort()
-      stopRefresh()
+      stopRefresh?.()
       window.removeEventListener(unreadMessagesEvent, update)
     }
-  }, [internal, projects, inboxKind])
+  }, [internal, projects, inboxKind, dashboardOwnsLists])
 
   const unreadCount =
     counts.requests +
@@ -87,9 +97,10 @@ function AccountMessagesLink({
       href={messagesViewHref(view)}
       aria-label={`Messages${unreadCount ? `, ${unreadCount} unread` : ""}`}
       aria-current={pathname === "/messages" ? "page" : undefined}
-      className={`${iconButtonClass} relative ${pathname === "/messages" ? "bg-[#e9eef5] text-[#203a78]" : ""}`}
+      className={`${iconButtonClass} group relative ${pathname === "/messages" ? "bg-[#e9eef5] text-[#203a78]" : ""}`}
     >
       <MessageSquare size={21} strokeWidth={1.7} aria-hidden="true" />
+      <HoverTooltip side="bottom">Chats</HoverTooltip>
       {unreadCount > 0 && (
         <span
           aria-hidden="true"

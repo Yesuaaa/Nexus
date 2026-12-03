@@ -14,10 +14,10 @@ import {
 } from "./conversation-meetings.validation.js"
 import { lockRows } from "../../shared/db/locks.js"
 
-const archivedStatuses = ["CLOSED", "CANCELLED"] as const
+const archivedStatuses = ["CLOSED", "CANCELLED", "CONCLUDED"] as const
 const MESSAGE_RETENTION_MS = 30 * 24 * 60 * 60 * 1000
 
-export type ConversationView = "active" | "archived"
+type ConversationView = "active" | "archived"
 
 function participantScope(
   userId: string,
@@ -39,14 +39,10 @@ function lifecycleScope(
   const deletionFilter: Prisma.RequestConversationWhereInput = {
     deletions: { none: { userId } },
   }
-  if (view === "active") {
-    return {
-      AND: [
-        deletionFilter,
-        { bookings: { some: { status: { notIn: [...archivedStatuses] } } } },
-      ],
-    }
+  const activeBookings = {
+    bookings: { some: { status: { notIn: [...archivedStatuses] } } },
   }
+  if (view === "active") return activeBookings
   if (view === "archived") {
     return {
       AND: [
@@ -60,7 +56,7 @@ function lifecycleScope(
       ],
     }
   }
-  return deletionFilter
+  return { OR: [deletionFilter, activeBookings] }
 }
 
 function visibleScope(
@@ -178,10 +174,13 @@ async function resolveConversation(
   db: ConversationDb,
   userId: string,
   id: string,
+  { includeDeleted = false } = {},
 ) {
   const conversation = await db.requestConversation.findFirst({
     where: {
-      ...visibleScope(userId),
+      ...(includeDeleted
+        ? { AND: [participantScope(userId)] }
+        : visibleScope(userId)),
       OR: [{ id }, { bookings: { some: { id } } }],
     },
     select: {
@@ -227,7 +226,7 @@ async function unreadCount(
 
 async function totalActiveUnread(userId: string) {
   const rows = await getPrisma()!.requestConversation.findMany({
-    where: { ...visibleScope(userId, "active") },
+    where: visibleScope(userId, "active"),
     select: {
       id: true,
       clientId: true,
@@ -250,7 +249,7 @@ async function totalActiveUnread(userId: string) {
 export async function listConversations(
   userId: string,
   before?: string,
-  view: ConversationView = "active",
+  view?: ConversationView,
 ) {
   const db = getPrisma()!
   const scope = visibleScope(userId, view)
@@ -338,6 +337,19 @@ export async function listConversations(
       },
       bookings: row.bookings.map(serializeBooking),
       lastMessage: messages[0] ? serializeMessage(messages[0]) : null,
+      lastTeamMessage: await (async () => {
+        if (row.clientId !== userId) return null
+        const message = await db.serviceRequestMessage.findFirst({
+          where: {
+            conversationId: row.id,
+            senderId: { not: row.clientId },
+            deletedAt: null,
+          },
+          select: messageSelect,
+          orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        })
+        return message ? serializeMessage(message) : null
+      })(),
       unreadCount: await unreadCount(
         row.id,
         userId,
@@ -385,6 +397,34 @@ export function getConversationStreamAccess(userId: string, id: string) {
       throw new ServiceRequestsError(404, "Conversation not found")
     return conversation
   })
+}
+
+/**
+ * What the owning client sees before a department accepts the request, when no
+ * conversation exists yet. Null when this is not such a request.
+ */
+export async function getWaitingConversation(userId: string, id: string) {
+  const request = await getPrisma()!.serviceRequest.findFirst({
+    where: {
+      id,
+      clientId: userId,
+      client: { ...activeAccount, role: "USER" },
+      conversationId: null,
+      acceptedDepartmentId: null,
+      status: { notIn: [...archivedStatuses] },
+    },
+    select: { id: true },
+  })
+  if (!request) return null
+  return {
+    archived: false,
+    selectedBookingId: null,
+    conversation: null,
+    canSend: false,
+    messages: [],
+    meetings: [],
+    nextCursor: null,
+  }
 }
 
 export async function getConversationAccess(
@@ -724,7 +764,9 @@ export async function updateConversationMeeting(
 
 export async function deleteArchivedConversation(userId: string, id: string) {
   return getPrisma()!.$transaction(async (tx) => {
-    const conversation = await resolveConversation(tx, userId, id)
+    const conversation = await resolveConversation(tx, userId, id, {
+      includeDeleted: true,
+    })
     await lockRows(tx, "RequestConversation", conversation.id)
     if (!isArchived(conversation.bookings))
       throw new ServiceRequestsError(

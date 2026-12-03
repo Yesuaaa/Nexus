@@ -20,6 +20,7 @@ import {
 } from "./request-conversations.realtime.js"
 import {
   getConversationAccess,
+  getWaitingConversation,
   getConversationStreamAccess,
   listConversations,
   listConversationMessages,
@@ -39,8 +40,8 @@ export function createRequestConversationsRouter(
   router.use(requireAuth)
   router.get("/", async (request, response) => {
     const before = request.query.before
-    const view = request.query.view ?? "active"
-    if (view !== "active" && view !== "archived")
+    const { view } = request.query
+    if (view !== undefined && view !== "active" && view !== "archived")
       return response.status(400).json({ error: "Invalid conversation view" })
     if (!isOptionalRecordId(before))
       return response.status(400).json({ error: "Invalid conversation cursor" })
@@ -60,7 +61,16 @@ export function createRequestConversationsRouter(
       request.auth!.user.id,
       id,
       booking,
-    )
+    ).catch((error: unknown) => {
+      if (error instanceof HttpError && error.status === 404) return null
+      throw error
+    })
+    if (!access) {
+      const waiting = await getWaitingConversation(request.auth!.user.id, id)
+      if (!waiting)
+        return response.status(404).json({ error: "Conversation not found" })
+      return response.json(waiting)
+    }
     const history = await listConversationMessages(
       request.auth!.user.id,
       id,

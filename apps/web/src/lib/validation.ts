@@ -9,6 +9,9 @@
 /** Letters (any script), spaces, periods, apostrophes, and hyphens. */
 export const NAME_PATTERN = /^\p{L}[\p{L} .'’-]*$/u
 
+/** Names limited to Unicode letters, combining marks, and spaces. */
+export const LETTERS_ONLY_NAME_PATTERN = /^\p{L}[\p{L}\p{M} ]*$/u
+
 /** A conventional address with any domain, e.g. name@example.org. */
 export const EMAIL_PATTERN =
   /^[A-Za-z0-9]+([._+-][A-Za-z0-9]+)*@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}$/

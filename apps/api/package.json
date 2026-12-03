@@ -7,18 +7,22 @@
     "dev": "prisma generate && tsx watch src/index.ts",
     "build": "prisma generate && node node_modules/typescript/lib/tsc.js",
     "typecheck": "prisma generate && node node_modules/typescript/lib/tsc.js --noEmit -p tests/tsconfig.json",
-    "test": "prisma generate && node node_modules/typescript/lib/tsc.js --noEmit -p tests/tsconfig.json && tsx --test \"tests/**/*.test.ts\"",
+    "test": "prisma generate && node scripts/run-tests.mjs",
     "start": "node dist/index.js",
     "db:generate": "prisma generate",
     "db:seed": "prisma generate && prisma db seed",
-    "db:seed:services": "prisma generate && tsx prisma/seed.ts --services-only",
+    "db:seed:dev": "prisma generate && tsx prisma/seed/seed.ts --dev-accounts",
+    "db:seed:services": "prisma generate && tsx prisma/seed/seed.ts --services-only",
+    "db:seed:services:additional": "prisma generate && tsx prisma/seed/seed.ts --additional-services",
+    "db:seed:attendance-adjustments": "prisma generate && tsx prisma/seed/seed-attendance-adjustments.ts",
+    "db:seed:attendance-requests": "prisma generate && tsx prisma/seed/seed-attendance-requests.ts",
     "db:migrate": "prisma migrate dev",
     "db:studio": "node -e \"process.env.DATABASE_URL = process.env.DIRECT_URL; require('child_process').spawn('npx', ['prisma', 'studio'], { stdio: 'inherit', shell: true })\"",
-    "test:project-chat": "prisma generate && tsx --test tests/project-conversations.test.ts",
-    "test:calendar": "prisma generate && tsx --test tests/calendar.test.ts",
+    "test:project-chat": "prisma generate && node scripts/run-tests.mjs tests/project-conversations.test.ts",
+    "test:calendar": "prisma generate && node scripts/run-tests.mjs tests/calendar.test.ts",
     "test:regression": "pnpm test",
-    "test:smoke": "prisma generate && tsx --test tests/backend-regression.test.ts",
-    "test:api-regression": "prisma generate && tsx --test tests/backend-regression.test.ts tests/api-system-regression.test.ts",
+    "test:smoke": "prisma generate && node scripts/run-tests.mjs tests/backend-regression.test.ts",
+    "test:api-regression": "prisma generate && node scripts/run-tests.mjs tests/backend-regression.test.ts tests/api-system-regression.test.ts",
     "test:mobile": "prisma generate && node node_modules/typescript/lib/tsc.js && node --test dist/mobile/regression.spec.js"
   },
   "dependencies": {
@@ -29,7 +33,8 @@
     "dotenv": "^17.0.0",
     "express": "^5.0.0",
     "jose": "^6.2.13",
-    "pg": "^8.16.0"
+    "pg": "^8.16.0",
+    "sharp": "0.35.5"
   },
   "devDependencies": {
     "@electric-sql/pglite": "0.4.3",

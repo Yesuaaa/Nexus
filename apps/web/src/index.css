@@ -6,6 +6,13 @@
 @source not "./app/(portal)";
 @source "./components/ui";
 @source "./features/auth";
+@source "./features/legal";
+@source "./features/landing";
+@source "./features/projects/components/project-showcase-card.tsx";
+@source "./features/projects/components/project-scroll-image.tsx";
+@source "./features/public-services";
+@source "./features/services/components/service-card.tsx";
+@source "./features/services/components/service-pagination.tsx";
 @source "./features/not-found";
 @source "./lib";
 
@@ -37,7 +44,13 @@ body {
   color: var(--foreground);
 }
 
-/* Keep auth entry effects independent of JavaScript/hydration. */
+/*
+ * Other animations use Motion (motion/react). These two stay in CSS on
+ * purpose: auth entries must play before JavaScript loads (Motion would
+ * render the sign-in form invisible until hydration), and the page
+ * transitions below animate ::view-transition pseudo-elements, which React
+ * components cannot reach.
+ */
 .auth-form-enter {
   animation: auth-form-in 450ms ease-out;
 }
@@ -46,29 +59,6 @@ body {
 }
 .auth-photo-enter {
   animation: auth-photo-in 1s ease-in-out;
-}
-.service-icon-float {
-  animation: service-icon-float 1.6s cubic-bezier(0.37, 0, 0.63, 1) infinite
-    alternate;
-}
-.request-icon-float {
-  animation: request-icon-float 2.8s ease-in-out infinite alternate;
-}
-@keyframes service-icon-float {
-  from {
-    transform: translateY(0);
-  }
-  to {
-    transform: translateY(-6px);
-  }
-}
-@keyframes request-icon-float {
-  from {
-    transform: translateY(0);
-  }
-  to {
-    transform: translateY(-2px);
-  }
 }
 @keyframes auth-form-in {
   from {
@@ -102,10 +92,6 @@ body {
   .auth-form-enter,
   .auth-hero-enter,
   .auth-photo-enter {
-    animation: none;
-  }
-  .service-icon-float,
-  .request-icon-float {
     animation: none;
   }
 }
@@ -175,71 +161,6 @@ body {
   filter: drop-shadow(0 8px 20px rgb(23 39 53 / 14%));
 }
 
-.nexus-panel-overlay {
-  animation: nexus-panel-overlay-in 180ms ease-out both;
-}
-
-.nexus-panel-overlay[data-state="closed"] {
-  animation: nexus-panel-overlay-out 150ms ease-in both;
-}
-
-.nexus-detail-dialog {
-  animation: nexus-detail-dialog-in 190ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
-}
-
-.nexus-detail-dialog[data-state="closed"] {
-  animation: nexus-detail-dialog-out 150ms ease-in both;
-}
-
-@keyframes nexus-panel-overlay-in {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
-}
-
-@keyframes nexus-panel-overlay-out {
-  from {
-    opacity: 1;
-  }
-  to {
-    opacity: 0;
-  }
-}
-
-@keyframes nexus-detail-dialog-in {
-  from {
-    opacity: 0;
-    transform: scale(0.985);
-  }
-  to {
-    opacity: 1;
-    transform: scale(1);
-  }
-}
-
-@keyframes nexus-detail-dialog-out {
-  from {
-    opacity: 1;
-    transform: scale(1);
-  }
-  to {
-    opacity: 0;
-    transform: scale(0.985);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .nexus-panel-overlay,
-  .nexus-panel-overlay[data-state="closed"],
-  .nexus-detail-dialog,
-  .nexus-detail-dialog[data-state="closed"] {
-    animation: none !important;
-  }
-}
-
 /* Center auth toasts above the form near the top of the page. */
 .auth-toast-region [data-sileo-viewport][data-position="top-center"] {
   left: 78.5%;
@@ -261,5 +182,117 @@ body {
   .auth-toast-region [data-sileo-viewport][data-position="top-center"] {
     transform: translateX(-50%) scale(calc((100vw - 24px) / 350px));
     transform-origin: top center;
+  }
+}
+
+/*
+ * Phones scroll without drawn scrollbars (touch browsers overlay them anyway);
+ * this keeps narrow desktop windows and device previews from showing
+ * classic scrollbars. Scrolling itself is unchanged.
+ */
+@media (max-width: 767px) {
+  * {
+    scrollbar-width: none;
+  }
+  *::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+/*
+ * Module page transitions (ModuleTransition + Link transitionTypes).
+ * Forward (Overview → Management) slides left; back slides right. The old
+ * page leaves fast, the new one fades in after it; sidebar and topbar sit
+ * outside the transition and stay put.
+ */
+::view-transition {
+  pointer-events: none;
+}
+
+[data-services-hero-animating] [data-services-hero-copy],
+[data-services-hero-animating] [data-services-hero-surface],
+[data-services-hero-animating] [data-services-hero-card],
+[data-services-hero-animating] [data-services-hero-destination] a {
+  opacity: 0;
+}
+[data-services-hero-animating] [data-services-hero-navbar] {
+  background-color: var(--services-hero-navbar-color) !important;
+  border-bottom-color: var(--landing-line) !important;
+  box-shadow: 0 4px 16px rgb(7 15 31 / 6%) !important;
+  transition: none !important;
+}
+[data-services-hero-returning] [data-services-hero-return-reveal] {
+  opacity: 0;
+}
+[data-services-hero-returning] [data-projects-hero-return-copy],
+[data-services-hero-returning] [data-projects-hero-stats] {
+  opacity: 0;
+}
+
+[data-projects-hero-animating] [data-projects-hero-destination] {
+  opacity: var(--projects-hero-destination-opacity, 0);
+}
+[data-projects-hero-returning] [data-projects-hero-origin] {
+  opacity: 0;
+}
+[data-projects-hero-returning]
+  [data-services-hero-origin]
+  [data-projects-reveal],
+[data-projects-hero-returning]
+  [data-services-hero-origin]
+  > [data-services-hero-return-reveal] {
+  opacity: 0;
+}
+
+::view-transition-old(.nav-forward) {
+  --slide-offset: -48px;
+  animation:
+    150ms ease-in both module-fade reverse,
+    360ms cubic-bezier(0.32, 0.72, 0, 1) both module-slide reverse;
+}
+::view-transition-new(.nav-forward) {
+  --slide-offset: 48px;
+  animation:
+    210ms ease-out 150ms both module-fade,
+    360ms cubic-bezier(0.32, 0.72, 0, 1) both module-slide;
+}
+::view-transition-old(.nav-back) {
+  --slide-offset: 48px;
+  animation:
+    150ms ease-in both module-fade reverse,
+    360ms cubic-bezier(0.32, 0.72, 0, 1) both module-slide reverse;
+}
+::view-transition-new(.nav-back) {
+  --slide-offset: -48px;
+  animation:
+    210ms ease-out 150ms both module-fade,
+    360ms cubic-bezier(0.32, 0.72, 0, 1) both module-slide;
+}
+
+@keyframes module-fade {
+  from {
+    opacity: 0;
+    filter: blur(2px);
+  }
+  to {
+    opacity: 1;
+    filter: blur(0);
+  }
+}
+@keyframes module-slide {
+  from {
+    translate: var(--slide-offset);
+  }
+  to {
+    translate: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(*),
+  ::view-transition-new(*),
+  ::view-transition-group(*) {
+    animation-duration: 0s !important;
+    animation-delay: 0s !important;
   }
 }

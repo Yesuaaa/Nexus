@@ -4,6 +4,10 @@ import type {
   ProjectStatus,
   ProjectTaskStatus,
 } from "@/features/project-management/model/project-contracts"
+import {
+  serializeWorkspaceDirectoryState,
+  type WorkspaceDirectoryState,
+} from "../model/workspace-directory-state"
 
 export type {
   ProjectDeliverableStatus,
@@ -12,15 +16,40 @@ export type {
 } from "@/features/project-management/model/project-contracts"
 
 const projectWorkspaceListChangedEvent = "project-workspace-list-changed"
+const projectWorkspaceListChangedStorageKey =
+  "nexus.project-workspace-list-changed"
 
 export function notifyProjectWorkspaceListChanged() {
   window.dispatchEvent(new Event(projectWorkspaceListChangedEvent))
+  try {
+    window.localStorage.setItem(
+      projectWorkspaceListChangedStorageKey,
+      `${Date.now()}-${Math.random().toString(36).slice(2)}`,
+    )
+  } catch {
+    // Keep same-tab refresh working when browser storage is unavailable.
+  }
 }
 
-export function onProjectWorkspaceListChanged(callback: () => void) {
-  window.addEventListener(projectWorkspaceListChangedEvent, callback)
-  return () =>
-    window.removeEventListener(projectWorkspaceListChangedEvent, callback)
+export function onProjectWorkspaceListChanged(
+  callback: () => void,
+  { crossTabOnly = false }: { crossTabOnly?: boolean } = {},
+) {
+  if (!crossTabOnly)
+    window.addEventListener(projectWorkspaceListChangedEvent, callback)
+  const handleStorage = (event: StorageEvent) => {
+    if (
+      event.key === projectWorkspaceListChangedStorageKey &&
+      event.newValue !== null
+    )
+      callback()
+  }
+  window.addEventListener("storage", handleStorage)
+  return () => {
+    if (!crossTabOnly)
+      window.removeEventListener(projectWorkspaceListChangedEvent, callback)
+    window.removeEventListener("storage", handleStorage)
+  }
 }
 
 export type ProjectTask = {
@@ -32,7 +61,80 @@ export type ProjectTask = {
   status: ProjectTaskStatus
 }
 
-export type ProjectDeliverable = ManagedProjectDeliverable
+export type ProjectDeliverableSubmission = {
+  id: string
+  version: number
+  note: string | null
+  status:
+    | "IN_REVIEW"
+    | "ESCALATED"
+    | "REJECTED"
+    | "APPROVED"
+    | "SENT_TO_CLIENT"
+    | "WITHDRAWN"
+  submittedAt: string
+  submittedById: string
+  submittedBy: { id: string; fullName: string | null }
+  reviewedAt: string | null
+  feedback: string | null
+  escalatedAt: string | null
+  reviewedBy: { id: string; fullName: string | null } | null
+  workflowFile: {
+    id: string
+    name: string
+    mimeType: string
+    size: number
+    createdAt: string
+  }
+}
+
+export type ProjectDeliverable = ManagedProjectDeliverable & {
+  submissions?: ProjectDeliverableSubmission[]
+}
+
+export type ProjectNoteRevision = {
+  id: string
+  revision: number
+  content: string
+  authorId: string
+  status:
+    "SUBMITTED" | "ESCALATED" | "APPROVED" | "REVISION_REQUIRED" | "REJECTED"
+  submittedAt: string
+  reviewedAt: string | null
+  feedback: string | null
+  escalatedAt: string | null
+  clientVisible: boolean
+  publishedAt: string | null
+  publishedById: string | null
+  publishedBy: { id: string; fullName: string | null } | null
+  supersededAt: string | null
+  supersededByRevisionId: string | null
+  supersededByRevision: { id: string; revision: number } | null
+  unpublishedAt: string | null
+  unpublishedById: string | null
+  unpublishedBy: { id: string; fullName: string | null } | null
+  author: { id: string; fullName: string | null }
+  reviewedBy: { id: string; fullName: string | null } | null
+}
+
+export type ProjectWorkspaceNote = {
+  id: string
+  createdAt: string
+  updatedAt: string
+  createdBy: { id: string; fullName: string | null }
+  revisions: ProjectNoteRevision[]
+}
+
+export type ProjectWorkspaceChangeRequest = {
+  id: string
+  kind: "CHANGE" | "CANCELLATION"
+  details: string
+  status: "PENDING" | "ACCEPTED" | "NOT_APPROVED"
+  responseNote: string | null
+  createdAt: string
+  reviewedAt: string | null
+  requestedBy: { fullName: string | null }
+}
 
 export type ProjectWorkPlan = {
   phases: { id: string; title: string; tasks: ProjectTask[] }[]
@@ -75,6 +177,13 @@ export type ProjectWorkspaceWorkstream = {
   completedTaskCount: number
   plan?: ProjectWorkPlan | null
   milestones?: ProjectDeliverable[]
+  notes?: ProjectWorkspaceNote[]
+  changeRequests?: ProjectWorkspaceChangeRequest[]
+  isTeamLead?: boolean
+  hasTeamLead?: boolean
+  isDepartmentHead?: boolean
+  canReviewDeliverables?: boolean
+  canReviewRequests?: boolean
   canUploadDeliverables: boolean
   staff?: {
     id: string
@@ -90,6 +199,8 @@ export type ProjectWorkspaceWorkstream = {
 
 export type ProjectWorkspaceSummary = {
   id: string
+  rowId: string
+  kind: "group" | "ungrouped-project"
   name: string
   structure: "SEPARATE" | "MULTI_WORKSTREAM"
   status: ProjectStatus
@@ -98,9 +209,10 @@ export type ProjectWorkspaceSummary = {
   activityCount: number
   canCreate: boolean
   canManage: boolean
+  canRename: boolean
   workstreams: Omit<
     ProjectWorkspaceWorkstream,
-    "plan" | "milestones" | "staff"
+    "plan" | "milestones" | "staff" | "notes" | "changeRequests"
   >[]
 }
 
@@ -109,6 +221,8 @@ export type ProjectWorkspaceDetail = Omit<
   "workstreams"
 > & {
   workstreams: ProjectWorkspaceWorkstream[]
+  kanbanColumns: { id: string; name: string }[]
+  kanbanAssignments: { projectId: string; taskId: string; columnId: string }[]
   activity: {
     id: string
     type: string
@@ -130,6 +244,11 @@ export const listProjectWorkspaces = (
   return apiRequest<{
     workspaces: ProjectWorkspaceSummary[]
     canCreate: boolean
+    projectCounts: {
+      total: number
+      byStatus: Record<ProjectStatus, number>
+    }
+    resultsTruncated: boolean
   }>(`/api/project-workspace${suffix}`, { signal })
 }
 
@@ -138,6 +257,161 @@ export const getProjectWorkspace = (id: string, signal?: AbortSignal) =>
     `/api/project-workspace/${encodeURIComponent(id)}`,
     { signal },
   )
+
+export type WorkspaceDirectoryRow = {
+  rowId: string
+  id: string
+  kind: "group" | "ungrouped-project"
+  name: string
+  clientName: string | null
+  statuses: ProjectStatus[]
+  projectCount: number
+  departmentNames: string[]
+  updatedAt: string
+  progress: { completed: number; total: number } | null
+  canManage: boolean
+  canRename: boolean
+}
+
+export type AdminProjectWorkspaceMember = {
+  id: string
+  fullName: string
+  position: string | null
+}
+
+export type AdminProjectWorkspaceProject = {
+  id: string
+  name: string
+  description: string | null
+  status: ProjectStatus
+  client: { id: string; fullName: string | null }
+  department: { id: string; name: string }
+  workspace: { id: string; name: string } | null
+  leads: AdminProjectWorkspaceMember[]
+  team: (AdminProjectWorkspaceMember & { isTeamLead: boolean })[]
+  startDate: string | null
+  taskDueDates: string[]
+  tasks: { total: number; completed: number; incomplete: number }
+  progress: { completed: number; total: number } | null
+}
+
+export type AdminProjectManagementWorkspaceDetails = {
+  identity: string
+  kind: "group" | "ungrouped-project"
+  id: string
+  name: string
+  structure: "SEPARATE" | "MULTI_WORKSTREAM" | null
+  department: {
+    id: string
+    name: string
+    head: {
+      id: string
+      fullName: string | null
+      email: string
+      position: string | null
+    } | null
+    memberCount: number
+  }
+  clients: { id: string; fullName: string | null }[]
+  statuses: ProjectStatus[]
+  projectCount: number
+  unplannedProjectCount: number
+  progress: { completed: number; total: number } | null
+  teamMembers: AdminProjectWorkspaceMember[]
+  projects: AdminProjectWorkspaceProject[]
+  activity: {
+    id: string
+    projectId: string
+    projectName: string
+    type: string
+    summary: string
+    createdAt: string
+    actor: { fullName: string | null } | null
+  }[]
+}
+
+export type ProjectWorkspaceOverviewTask = {
+  id: string
+  title: string
+  projectId: string
+  projectName: string
+  dueDate: string
+  status: ProjectTaskStatus
+}
+
+export type ProjectWorkspaceOverview = {
+  totals: {
+    totalProjects: number
+    inProgress: number
+    completed: number
+    onHold: number
+    planned: number
+    cancelled: number
+    workspaceGroups: number
+    projectsWithTasks: number
+    projectsWithoutTasks: number
+    totalTasks: number
+    completedTasks: number
+    outstandingTasks: number
+    upcomingTasks: number
+    overdueTasks: number
+  }
+  statusDistribution: { status: ProjectStatus; count: number }[]
+  clientDistribution: { id: string; name: string; projectCount: number }[]
+  workspaceProgress: {
+    identity: string
+    kind: "group" | "ungrouped-project"
+    name: string
+    projectCount: number
+    completedTasks: number
+    totalTasks: number
+  }[]
+  upcomingDeadlines: ProjectWorkspaceOverviewTask[]
+  overdueTaskList: ProjectWorkspaceOverviewTask[]
+}
+
+export function projectWorkspaceHref(
+  identity: string,
+  returnState?: WorkspaceDirectoryState,
+) {
+  const query = returnState ? serializeWorkspaceDirectoryState(returnState) : ""
+  return `/project-workspace/${encodeURIComponent(identity)}${query ? `?${query}` : ""}`
+}
+
+export type WorkspaceDirectoryQuery = Omit<WorkspaceDirectoryState, "sort"> & {
+  sort: "recent" | "name" | "client" | "projects"
+}
+
+export function listWorkspaceDirectory(
+  query: WorkspaceDirectoryQuery,
+  signal: AbortSignal,
+) {
+  const params = new URLSearchParams({ ...query, page: String(query.page) })
+  return apiRequest<{
+    rows: WorkspaceDirectoryRow[]
+    page: number
+    pageSize: number
+    total: number
+    totalPages: number
+    hasWorkspaces: boolean
+  }>(`/api/project-workspace/directory?${params}`, { signal })
+}
+
+export function getAdminProjectManagementWorkspaceDetails(
+  departmentId: string,
+  identity: string,
+  signal?: AbortSignal,
+) {
+  return apiRequest<AdminProjectManagementWorkspaceDetails>(
+    `/api/project-workspace/admin/departments/${encodeURIComponent(departmentId)}/workspaces/${encodeURIComponent(identity)}`,
+    { signal },
+  )
+}
+
+export const getProjectWorkspaceOverview = (signal?: AbortSignal) =>
+  apiRequest<ProjectWorkspaceOverview>("/api/project-workspace/overview", {
+    signal,
+  })
 
 export const listProjectWorkspaceTemplates = (signal?: AbortSignal) =>
   apiRequest<ProjectWorkspaceTemplate[]>("/api/project-workspace/templates", {
@@ -219,10 +493,11 @@ export const updateProjectTask = (
   projectId: string,
   taskId: string,
   status: ProjectTaskStatus,
+  columnId: string | null = null,
 ) =>
   apiRequest<ProjectWorkspaceDetail>(
     `/api/project-workspace/${encodeURIComponent(workspaceId)}/projects/${encodeURIComponent(projectId)}/tasks/${encodeURIComponent(taskId)}`,
-    { method: "PATCH", body: JSON.stringify({ status }) },
+    { method: "PATCH", body: JSON.stringify({ status, columnId }) },
   )
 
 const deliverablePath = (
@@ -231,6 +506,76 @@ const deliverablePath = (
   deliverableId: string,
 ) =>
   `/api/project-workspace/${encodeURIComponent(workspaceId)}/projects/${encodeURIComponent(projectId)}/deliverables/${encodeURIComponent(deliverableId)}`
+
+const notePath = (workspaceId: string, projectId: string) =>
+  `/api/project-workspace/${encodeURIComponent(workspaceId)}/projects/${encodeURIComponent(projectId)}/notes`
+
+const noteRevisionPath = (
+  workspaceId: string,
+  projectId: string,
+  noteId: string,
+  revisionId: string,
+) =>
+  `${notePath(workspaceId, projectId)}/${encodeURIComponent(noteId)}/revisions/${encodeURIComponent(revisionId)}`
+
+export const createProjectNote = (
+  workspaceId: string,
+  projectId: string,
+  content: string,
+) =>
+  apiRequest<ProjectWorkspaceDetail>(notePath(workspaceId, projectId), {
+    method: "POST",
+    body: JSON.stringify({ content }),
+  })
+
+export const createProjectNoteRevision = (
+  workspaceId: string,
+  projectId: string,
+  noteId: string,
+  content: string,
+) =>
+  apiRequest<ProjectWorkspaceDetail>(
+    `${notePath(workspaceId, projectId)}/${encodeURIComponent(noteId)}/revisions`,
+    { method: "POST", body: JSON.stringify({ content }) },
+  )
+
+export const reviewProjectNoteRevision = (
+  workspaceId: string,
+  projectId: string,
+  noteId: string,
+  revisionId: string,
+  input: {
+    action: "APPROVE" | "REQUEST_REVISION" | "REJECT"
+    feedback?: string
+    clientVisible?: boolean
+  },
+) =>
+  apiRequest<ProjectWorkspaceDetail>(
+    `${noteRevisionPath(workspaceId, projectId, noteId, revisionId)}/review`,
+    { method: "PATCH", body: JSON.stringify(input) },
+  )
+
+export const escalateProjectNoteRevision = (
+  workspaceId: string,
+  projectId: string,
+  noteId: string,
+  revisionId: string,
+) =>
+  apiRequest<ProjectWorkspaceDetail>(
+    `${noteRevisionPath(workspaceId, projectId, noteId, revisionId)}/escalate`,
+    { method: "POST" },
+  )
+
+export const unpublishProjectNoteRevision = (
+  workspaceId: string,
+  projectId: string,
+  noteId: string,
+  revisionId: string,
+) =>
+  apiRequest<ProjectWorkspaceDetail>(
+    `${noteRevisionPath(workspaceId, projectId, noteId, revisionId)}/unpublish`,
+    { method: "POST" },
+  )
 
 export const updateProjectDeliverable = (
   workspaceId: string,
@@ -327,6 +672,16 @@ export const rejectProjectDeliverable = (
     { method: "POST", body: JSON.stringify({ reason }) },
   )
 
+export const escalateProjectDeliverable = (
+  workspaceId: string,
+  projectId: string,
+  deliverableId: string,
+) =>
+  apiRequest<ProjectWorkspaceDetail>(
+    `${deliverablePath(workspaceId, projectId, deliverableId)}/escalate`,
+    { method: "POST" },
+  )
+
 export const sendProjectDeliverableToClient = (
   workspaceId: string,
   projectId: string,
@@ -343,9 +698,27 @@ export async function downloadProjectDeliverableAttachment(
   deliverableId: string,
   fileName: string,
 ) {
-  const response = await apiStreamRequest(
+  await downloadProjectWorkspaceFile(
     `${deliverablePath(workspaceId, projectId, deliverableId)}/attachment`,
+    fileName,
   )
+}
+
+export async function downloadProjectDeliverableSubmissionAttachment(
+  workspaceId: string,
+  projectId: string,
+  deliverableId: string,
+  submissionId: string,
+  fileName: string,
+) {
+  await downloadProjectWorkspaceFile(
+    `${deliverablePath(workspaceId, projectId, deliverableId)}/submissions/${encodeURIComponent(submissionId)}/attachment`,
+    fileName,
+  )
+}
+
+async function downloadProjectWorkspaceFile(path: string, fileName: string) {
+  const response = await apiStreamRequest(path)
   const url = URL.createObjectURL(await response.blob())
   const anchor = document.createElement("a")
   anchor.href = url
@@ -353,3 +726,22 @@ export async function downloadProjectDeliverableAttachment(
   anchor.click()
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
+
+export const mutateKanbanColumn = (
+  workspaceId: string,
+  action: "create" | "rename" | "delete",
+  columnId: string | null,
+  name = "",
+  afterColumnId?: string,
+) =>
+  apiRequest<ProjectWorkspaceDetail>(
+    `/api/project-workspace/${encodeURIComponent(workspaceId)}/columns${columnId ? `/${encodeURIComponent(columnId)}` : ""}`,
+    {
+      method:
+        action === "create" ? "POST" : action === "rename" ? "PATCH" : "DELETE",
+      body: JSON.stringify({
+        name,
+        ...(afterColumnId ? { afterColumnId } : {}),
+      }),
+    },
+  )

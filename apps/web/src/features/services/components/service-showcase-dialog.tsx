@@ -1,17 +1,13 @@
 "use client"
 
 import Image from "next/image"
-import { useCallback, useEffect, useRef } from "react"
-import { gsap } from "gsap"
+import { motion, useReducedMotion } from "motion/react"
+import { useHoverLabel } from "@/components/ui/use-hover-label"
 import { ArrowRight, ChevronDown, Plus } from "lucide-react"
 import { CloseIcon } from "@/components/layout/icons"
 import { focusRing } from "@/components/layout/styles"
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogTitle,
-} from "@/components/ui/dialog"
+import { DetailDialogContent } from "@/components/ui/detail-dialog"
+import { Dialog, DialogDescription, DialogTitle } from "@/components/ui/dialog"
 import { useAnimatedPanelClose } from "@/components/ui/use-animated-panel-close"
 import { useRestoreFocus } from "@/lib/use-restore-focus"
 import { cn } from "@/lib/utils"
@@ -30,69 +26,22 @@ export function ServiceShowcaseDialog({
   const { open, handleOpenChange, closeAfterTransition } =
     useAnimatedPanelClose(onClose)
   const restoreFocus = useRestoreFocus()
-  const nameRef = useRef<HTMLSpanElement>(null)
-  const typeTweenRef = useRef<gsap.core.Tween | null>(null)
+  const reducedMotion = useReducedMotion()
+  const {
+    labelRef: nameRef,
+    show: showExplore,
+    restore: restoreServiceName,
+  } = useHoverLabel(service.name, "Explore")
   const departmentLabel =
     service.departments.map((department) => department.name).join(" · ") ||
     "EXP Service"
 
-  const animateIcon = useCallback((icon: HTMLSpanElement | null) => {
-    if (!icon) return
-    const media = gsap.matchMedia()
-    media.add("(prefers-reduced-motion: no-preference)", () => {
-      gsap.to(icon, {
-        y: -6,
-        duration: 1.6,
-        ease: "sine.inOut",
-        repeat: -1,
-        yoyo: true,
-      })
-    })
-
-    return () => media.revert()
-  }, [])
-
-  useEffect(
-    () => () => {
-      typeTweenRef.current?.kill()
-    },
-    [],
-  )
-
-  function showExplore() {
-    const name = nameRef.current
-    if (!name) return
-    typeTweenRef.current?.kill()
-
-    const target = "EXPlore"
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      name.textContent = target
-      return
-    }
-
-    const progress = { characters: 0 }
-    name.textContent = ""
-    typeTweenRef.current = gsap.to(progress, {
-      characters: target.length,
-      duration: 0.5,
-      ease: "none",
-      onUpdate: () => {
-        name.textContent = target.slice(0, Math.ceil(progress.characters))
-      },
-    })
-  }
-
-  function restoreServiceName() {
-    typeTweenRef.current?.kill()
-    if (nameRef.current) nameRef.current.textContent = service.name
-  }
-
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent
-        showCloseButton={false}
-        overlayClassName="nexus-panel-overlay z-[110] bg-[rgb(13_28_57_/_58%)]"
-        className="nexus-detail-dialog z-[110] grid aspect-[896/492] max-h-[calc(100dvh-28px)] w-[min(896px,calc(100vw-28px),calc(182.1138dvh-51px))] max-w-[896px] grid-cols-[40%_60%] gap-0 overflow-hidden rounded-2xl border-0 bg-white p-0 text-[#111827] shadow-[0_24px_80px_rgb(7_20_48_/_28%)] max-[700px]:aspect-auto max-[700px]:w-[calc(100vw-28px)] max-[700px]:grid-cols-1"
+      <DetailDialogContent
+        open={open}
+        overlayClassName="z-[110] bg-[rgb(13_28_57_/_58%)]"
+        className="z-[110] grid aspect-[896/492] max-h-[calc(100dvh-28px)] w-[min(896px,calc(100vw-28px),calc(182.1138dvh-51px))] max-w-[896px] grid-cols-[40%_60%] gap-0 overflow-hidden rounded-2xl border-0 bg-white p-0 text-[#111827] shadow-[0_24px_80px_rgb(7_20_48_/_28%)] max-[700px]:aspect-auto max-[700px]:w-[calc(100vw-28px)] max-[700px]:grid-cols-1"
         onCloseAutoFocus={restoreFocus.onCloseAutoFocus}
       >
         <div
@@ -118,12 +67,19 @@ export function ServiceShowcaseDialog({
             className="pointer-events-none absolute inset-0 flex min-w-0 flex-col p-6 text-white max-[560px]:p-5"
             aria-hidden="true"
           >
-            <span
-              ref={animateIcon}
+            <motion.span
+              initial={{ y: 0 }}
+              animate={{ y: reducedMotion ? 0 : -6 }}
+              transition={{
+                duration: reducedMotion ? 0 : 1.6,
+                ease: (progress) => (1 - Math.cos(Math.PI * progress)) / 2,
+                repeat: reducedMotion ? 0 : Infinity,
+                repeatType: "reverse",
+              }}
               className="grid size-14 shrink-0 place-items-center rounded-2xl border-2 border-current bg-[rgb(22_48_105_/_10%)] max-[560px]:size-12"
             >
               <ServiceIcon iconKey={service.iconKey} />
-            </span>
+            </motion.span>
             <span className="mt-auto flex min-w-0 items-end justify-between gap-4">
               <span
                 ref={nameRef}
@@ -211,7 +167,7 @@ export function ServiceShowcaseDialog({
             <ArrowRight size={17} aria-hidden="true" />
           </button>
         </div>
-      </DialogContent>
+      </DetailDialogContent>
     </Dialog>
   )
 }

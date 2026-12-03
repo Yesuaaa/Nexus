@@ -17,9 +17,18 @@ export const Permission = {
   DEPARTMENTS_DELETE: "departments:delete",
   EMPLOYEES_READ: "employees:read",
   EMPLOYEES_MANAGE: "employees:manage",
+  PAYROLL_READ: "payroll:read",
+  PAYROLL_MANAGE: "payroll:manage",
   SERVICES_READ: "services:read",
   SERVICES_MANAGE: "services:manage",
+  SERVICE_INQUIRIES_READ: "service-inquiries:read",
+  SERVICE_INQUIRIES_MANAGE: "service-inquiries:manage",
   CLIENTS_READ: "clients:read",
+  CLIENTS_CREATE: "clients:create",
+  MODULES_ACCESS_ALL: "modules:access-all",
+  ORGANIZATION_READ_ALL: "organization:read-all",
+  ADMINISTRATION_MANAGE_ALL: "administration:manage-all",
+  BUSINESS_CONVERSATIONS_INSPECT: "conversations:inspect-business",
 } as const
 
 export type Permission = (typeof Permission)[keyof typeof Permission]
@@ -45,7 +54,16 @@ const adminPermissions = [
   ...departmentManagementPermissions,
   Permission.SERVICES_READ,
   Permission.SERVICES_MANAGE,
+  Permission.SERVICE_INQUIRIES_READ,
+  Permission.SERVICE_INQUIRIES_MANAGE,
+  Permission.CLIENTS_READ,
+  Permission.CLIENTS_CREATE,
+  Permission.EMPLOYEES_READ,
+  Permission.EMPLOYEES_MANAGE,
 ] as const
+
+const payrollReadPermissions = [Permission.PAYROLL_READ] as const
+const payrollManagementPermissions = [Permission.PAYROLL_MANAGE] as const
 
 const accountManagementPermissions = [
   Permission.ACCOUNTS_READ,
@@ -58,18 +76,27 @@ const accountManagementPermissions = [
   Permission.ACCOUNTS_STATUS_PRIVILEGED,
 ] as const
 
+// Administrative authority only; these grants never imply operational membership.
+const globalAdministrativePermissions = [
+  Permission.MODULES_ACCESS_ALL,
+  Permission.ORGANIZATION_READ_ALL,
+  Permission.ADMINISTRATION_MANAGE_ALL,
+  Permission.BUSINESS_CONVERSATIONS_INSPECT,
+] as const
+
 const rolePermissions: Record<Role, readonly Permission[]> = {
   [Role.USER]: commonPermissions,
   [Role.STAFF]: staffPermissions,
   [Role.ADMIN]: [
     ...adminPermissions,
-    Permission.CLIENTS_READ,
-    Permission.EMPLOYEES_READ,
-    Permission.EMPLOYEES_MANAGE,
+    ...payrollReadPermissions,
+    ...payrollManagementPermissions,
   ],
   [Role.SUPERADMIN]: [
-    ...departmentManagementPermissions,
+    ...adminPermissions,
+    ...payrollReadPermissions,
     ...accountManagementPermissions,
+    ...globalAdministrativePermissions,
   ],
 }
 

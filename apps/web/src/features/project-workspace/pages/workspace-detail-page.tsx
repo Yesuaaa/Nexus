@@ -3,19 +3,40 @@ import { WorkspaceTeam } from "../components/workspace-team"
 import { WorkspaceActivity } from "../components/workspace-activity"
 import { WorkspaceDeliverables } from "../components/workspace-deliverables"
 
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import Link from "next/link"
 import { useSearchParams } from "next/navigation"
-import { CheckCircle2, ChevronDown, Pause, Play } from "lucide-react"
+import {
+  CheckCircle2,
+  ChevronDown,
+  MessageSquare,
+  Pause,
+  Play,
+  SlidersHorizontal,
+} from "lucide-react"
 import { contentClass } from "@/components/layout/styles"
+import {
+  compactHeaderActionClass,
+  PageHeader,
+  PageHeaderButton,
+} from "@/components/layout/page-header"
 import { ProjectSummary } from "../components/project-summary"
+import { ProjectSummarySkeleton } from "../components/project-summary-skeleton"
 import { WorkspaceOverview } from "../components/workspace-overview"
+import { WorkspaceBoard } from "../components/workspace-board"
+import { WorkspaceNotes } from "../components/workspace-notes"
+import { WorkspaceRequests } from "../components/workspace-requests"
 import { PlanEditor, emptyPlan } from "../components/plan-editor"
 import { Alert } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
-import { pillToneClass } from "@/components/ui/pill"
-import { statusTone } from "@/features/projects/model/project-status"
-import { humanizeEnum } from "@/lib/format"
+import { EmptyState } from "@/components/ui/empty-state"
+import { OverviewPanel, RowsSkeleton } from "@/components/ui/overview-panel"
+import { Pill } from "@/components/ui/pill"
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import {
+  statusLabel,
+  statusTone,
+} from "@/features/projects/model/project-status"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -27,6 +48,8 @@ import {
   dropdownMenuClass,
 } from "@/components/ui/dropdown-styles"
 import {
+  notifyProjectWorkspaceListChanged,
+  onProjectWorkspaceListChanged,
   saveProjectPlan,
   updateProjectWorkspaceStatus,
   type ProjectWorkPlan,
@@ -35,23 +58,88 @@ import {
   getProjectWorkspace,
   type ProjectWorkspaceDetail,
 } from "../api/project-workspace-api"
+import type { ProjectOverviewSection } from "../model/project-overview-summary"
 import { errorMessage } from "@/lib/error-message"
 import { useAsyncResource } from "@/lib/use-async-resource"
+import { useBreadcrumbLabel } from "@/components/layout/breadcrumbs"
+
+type DetailTab =
+  | "overview"
+  | "work"
+  | "deliverables"
+  | "notes"
+  | "requests"
+  | "team"
+  | "activity"
+
+const detailTabs: DetailTab[] = [
+  "overview",
+  "work",
+  "deliverables",
+  "notes",
+  "requests",
+  "team",
+  "activity",
+]
+
+function readDetailTab(value: string | null): DetailTab {
+  const normalized = value?.toLowerCase()
+  return detailTabs.includes(normalized as DetailTab)
+    ? (normalized as DetailTab)
+    : "overview"
+}
 
 export function WorkspaceDetailPage({ id }: { id: string }) {
   const searchParams = useSearchParams()
-  const project = useAsyncResource<ProjectWorkspaceDetail>(
-    (signal) => getProjectWorkspace(id, signal),
+  const project = useAsyncResource<{
+    workspace: ProjectWorkspaceDetail | null
+    error: string
+  }>(
+    async (signal) => {
+      try {
+        return { workspace: await getProjectWorkspace(id, signal), error: "" }
+      } catch (reason) {
+        return {
+          workspace: null,
+          error: errorMessage(reason, "Couldn't load project"),
+        }
+      }
+    },
     [id],
     { fallbackError: "Couldn't load project" },
   )
-  const workspace = project.data ?? null
-  const setWorkspace = project.setData
-  const [actionError, setError] = useState("")
-  const error = actionError || project.error
-  const [tab, setTab] = useState(
-    searchParams.get("tab") === "deliverables" ? "Deliverables" : "Overview",
+  const workspace = project.data?.workspace
+    ? {
+        ...project.data.workspace,
+        id: id.includes(":") ? id : project.data.workspace.id,
+      }
+    : null
+  useEffect(
+    () => onProjectWorkspaceListChanged(project.retry, { crossTabOnly: true }),
+    [project.retry],
   )
+  useBreadcrumbLabel(id, workspace?.name)
+  const setWorkspace = (updated: ProjectWorkspaceDetail) => {
+    project.setData((current) =>
+      current ? { ...current, workspace: updated } : current,
+    )
+  }
+  function updateWorkspaceAndNotify(updated: ProjectWorkspaceDetail) {
+    setWorkspace(updated)
+    notifyProjectWorkspaceListChanged()
+  }
+  const [actionError, setError] = useState("")
+  const loadError = project.data?.error || project.error
+  const error = actionError || (project.loading ? "" : loadError)
+  const tab = readDetailTab(searchParams.get("tab"))
+  const [workView, setWorkView] = useState("list")
+  const detailPath = `/project-workspace/${encodeURIComponent(id)}`
+  function tabHref(next: DetailTab) {
+    const query = new URLSearchParams(searchParams.toString())
+    if (next === "overview") query.delete("tab")
+    else query.set("tab", next)
+    return `${detailPath}${query.size ? `?${query}` : ""}`
+  }
   const [busy, setBusy] = useState(false)
   const [statusBusy, setStatusBusy] = useState(false)
   const [editing, setEditing] = useState<{
@@ -64,7 +152,7 @@ export function WorkspaceDetailPage({ id }: { id: string }) {
     if (!editing || busy) return
     setBusy(true)
     try {
-      setWorkspace(
+      updateWorkspaceAndNotify(
         await saveProjectPlan(
           id,
           editing.projectId,
@@ -87,7 +175,7 @@ export function WorkspaceDetailPage({ id }: { id: string }) {
     setStatusBusy(true)
     setError("")
     try {
-      setWorkspace(await updateProjectWorkspaceStatus(id, action))
+      updateWorkspaceAndNotify(await updateProjectWorkspaceStatus(id, action))
     } catch (reason) {
       setError(errorMessage(reason, "Couldn't update project status"))
     } finally {
@@ -99,6 +187,9 @@ export function WorkspaceDetailPage({ id }: { id: string }) {
     (stream) => stream.plan?.phases.flatMap((phase) => phase.tasks) ?? [],
   )
   const deliverables = workstreams.flatMap((stream) => stream.milestones ?? [])
+  const chatWorkstreams = workstreams.filter(
+    (stream) => stream.canUploadDeliverables && stream.startDate,
+  )
   const terminal =
     workstreams.length > 0 &&
     workstreams.every((stream) =>
@@ -136,208 +227,249 @@ export function WorkspaceDetailPage({ id }: { id: string }) {
             )
           ? "Send every deliverable to the client first."
           : "This workspace has no active services to complete."
+  const workViewSelector = (
+    <Tabs value={workView} onValueChange={setWorkView}>
+      <TabsList aria-label="Work view">
+        <TabsTrigger value="list">List</TabsTrigger>
+        <TabsTrigger value="board">Board</TabsTrigger>
+      </TabsList>
+    </Tabs>
+  )
   return (
-    <main className={`${contentClass} p-8`}>
+    <main className={`${contentClass} p-[clamp(16px,2.1vw,32px)]`}>
       {error && (
         <Alert variant="text" className="text-base">
           {error}
+          {!workspace && loadError && (
+            <Button
+              className="ml-2"
+              variant="outline"
+              size="sm"
+              onClick={project.retry}
+            >
+              Try again
+            </Button>
+          )}
         </Alert>
       )}
       {!workspace ? (
-        <p role="status">Loading project…</p>
+        project.loading ? (
+          tab === "overview" ? (
+            <ProjectSummarySkeleton />
+          ) : (
+            <>
+              <PageHeader title="Project workspace" />
+              <div className="mt-5" role="status">
+                <span className="sr-only">Loading project…</span>
+                <RowsSkeleton />
+              </div>
+            </>
+          )
+        ) : loadError ? null : (
+          <EmptyState title="Project workspace not found" role="status" />
+        )
       ) : (
         <>
-          <header className="min-w-0">
-            <div className="flex min-w-0 items-start justify-between gap-4">
-              <h1 className="m-0 break-words text-[clamp(21px,2vw,25px)] leading-[1.25] font-[650] tracking-[-0.03em]">
-                {workspace.name}
-              </h1>
-              <div className="flex shrink-0 items-center gap-2">
-                <span
-                  className={`inline-flex items-center rounded-md px-2.5 py-1 text-[11px] font-medium capitalize ${pillToneClass(statusTone(workspace.status))}`}
-                >
-                  {humanizeEnum(workspace.status, { capitalize: false })}
-                </span>
-                {workspace.canManage && !terminal && (
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <button
-                        type="button"
-                        disabled={statusBusy}
-                        aria-label="Manage project status"
-                        className="inline-flex h-8 items-center gap-2 rounded-md border border-[#ccd5e2] bg-white px-3 text-xs font-medium text-[#203f8c] shadow-sm hover:bg-[#f7f9fc] focus-visible:ring-2 focus-visible:ring-[#294c96] focus-visible:ring-offset-2 focus-visible:outline-none disabled:opacity-60"
-                      >
-                        Manage status{" "}
-                        <ChevronDown size={14} aria-hidden="true" />
-                      </button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent
-                      align="end"
-                      sideOffset={6}
-                      className={`${dropdownMenuClass} w-64 text-xs outline-none`}
+          <PageHeader
+            title={workspace.name}
+            meta={
+              <Pill tone={statusTone(workspace.status)}>
+                {statusLabel(workspace.status)}
+              </Pill>
+            }
+            mobileActions={chatWorkstreams.length > 1 ? "stack" : "icon"}
+            actions={
+              chatWorkstreams.length > 0 ||
+              (workspace.canManage && !terminal) ? (
+                <>
+                  {chatWorkstreams.map((stream) => (
+                    <Button
+                      key={stream.id}
+                      asChild
+                      variant="outline"
+                      size="header"
+                      className={compactHeaderActionClass}
                     >
-                      {workstreams.some(
-                        (stream) => stream.status === "IN_PROGRESS",
-                      ) && (
-                        <DropdownMenuItem
+                      <Link
+                        href={`/messages?project=${encodeURIComponent(stream.id)}`}
+                        aria-label={`Chat with client · ${stream.name}`}
+                      >
+                        <MessageSquare size={15} aria-hidden="true" />
+                        Chat with client
+                      </Link>
+                    </Button>
+                  ))}
+                  {workspace.canManage && !terminal && (
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <PageHeaderButton
+                          type="button"
                           disabled={statusBusy}
+                          aria-label="Manage project status"
+                        >
+                          <SlidersHorizontal size={15} aria-hidden="true" />
+                          Manage status
+                          <ChevronDown
+                            size={14}
+                            className="group-data-[compact]/header:max-[560px]:hidden"
+                            aria-hidden="true"
+                          />
+                        </PageHeaderButton>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent
+                        align="end"
+                        sideOffset={6}
+                        className={`${dropdownMenuClass} w-64 text-xs outline-none`}
+                      >
+                        {workstreams.some(
+                          (stream) => stream.status === "IN_PROGRESS",
+                        ) && (
+                          <DropdownMenuItem
+                            disabled={statusBusy}
+                            className={dropdownItemClass}
+                            onSelect={() =>
+                              void changeWorkspaceStatus("ON_HOLD")
+                            }
+                          >
+                            <span className="flex items-center gap-2">
+                              <Pause size={14} aria-hidden="true" /> Put on hold
+                            </span>
+                          </DropdownMenuItem>
+                        )}
+                        {workstreams.some(
+                          (stream) => stream.status === "ON_HOLD",
+                        ) && (
+                          <DropdownMenuItem
+                            disabled={statusBusy}
+                            className={dropdownItemClass}
+                            onSelect={() =>
+                              void changeWorkspaceStatus("RESUME")
+                            }
+                          >
+                            <span className="flex items-center gap-2">
+                              <Play size={14} aria-hidden="true" /> Resume
+                              project
+                            </span>
+                          </DropdownMenuItem>
+                        )}
+                        <DropdownMenuItem
+                          disabled={statusBusy || !canComplete}
                           className={dropdownItemClass}
-                          onSelect={() => void changeWorkspaceStatus("ON_HOLD")}
+                          onSelect={() =>
+                            void changeWorkspaceStatus("COMPLETE")
+                          }
                         >
                           <span className="flex items-center gap-2">
-                            <Pause size={14} aria-hidden="true" /> Put on hold
+                            <CheckCircle2 size={14} aria-hidden="true" /> Mark
+                            complete
                           </span>
                         </DropdownMenuItem>
-                      )}
-                      {workstreams.some(
-                        (stream) => stream.status === "ON_HOLD",
-                      ) && (
-                        <DropdownMenuItem
-                          disabled={statusBusy}
-                          className={dropdownItemClass}
-                          onSelect={() => void changeWorkspaceStatus("RESUME")}
-                        >
-                          <span className="flex items-center gap-2">
-                            <Play size={14} aria-hidden="true" /> Resume project
-                          </span>
-                        </DropdownMenuItem>
-                      )}
-                      <DropdownMenuItem
-                        disabled={statusBusy || !canComplete}
-                        className={dropdownItemClass}
-                        onSelect={() => void changeWorkspaceStatus("COMPLETE")}
-                      >
-                        <span className="flex items-center gap-2">
-                          <CheckCircle2 size={14} aria-hidden="true" /> Mark
-                          complete
-                        </span>
-                      </DropdownMenuItem>
-                      {!canComplete && (
-                        <p className="m-0 px-2.5 py-2 text-[11px] leading-4 text-[#738096]">
-                          {completionBlockReason}
-                        </p>
-                      )}
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                )}
-              </div>
-            </div>
-          </header>
-          {workstreams.some(
-            (stream) => stream.canUploadDeliverables && stream.startDate,
-          ) && (
-            <div
-              className="mt-4 flex flex-wrap gap-2"
-              aria-label="Project chats"
-            >
-              {workstreams
-                .filter(
-                  (stream) => stream.canUploadDeliverables && stream.startDate,
-                )
-                .map((stream) => (
-                  <Button
-                    key={stream.id}
-                    asChild
-                    variant="outline"
-                    className="text-xs"
-                  >
-                    <Link
-                      href={`/messages?project=${encodeURIComponent(stream.id)}`}
-                    >
-                      Chat with client · {stream.name}
-                    </Link>
-                  </Button>
-                ))}
-            </div>
-          )}
-          <nav
-            aria-label="Project sections"
-            className="my-6 flex gap-6 border-b border-[#e1e4ea]"
-          >
-            {["Overview", "Work", "Deliverables", "Team", "Activity"].map(
-              (item) => (
-                <button
-                  key={item}
-                  onClick={() => setTab(item)}
-                  className={`border-b-2 px-1 pb-3 text-xs focus:outline-none focus-visible:ring-2 focus-visible:ring-[#294c96] focus-visible:ring-offset-2 ${tab === item ? "border-[#203f8c] font-semibold text-[#203f8c]" : "border-transparent text-[#738096]"}`}
-                >
-                  {item}
-                </button>
-              ),
-            )}
-          </nav>
-          {tab === "Work" && editing && (
-            <section className="mb-5 rounded-xl border border-[#dfe4ec] p-5">
-              <h2 className="text-sm font-semibold">
-                Edit plan · {editing.name}
-              </h2>
-              <p className="text-xs text-[#738096]">
-                Rename phases and tasks, add work, or remove items. Removing a
-                phase also removes its tasks when you save.
-              </p>
-              <PlanEditor
-                plan={editing.plan}
-                onChange={(plan) =>
-                  setEditing((current) =>
-                    current ? { ...current, plan } : null,
-                  )
-                }
-                disabled={busy}
-              />
-              <div className="mt-4 flex justify-end gap-2">
-                <Button
-                  variant="outline"
-                  disabled={busy}
-                  onClick={() => setEditing(null)}
-                >
-                  Discard changes
-                </Button>
-                <Button
-                  variant="brand"
-                  disabled={busy}
-                  onClick={() => void savePlan()}
-                >
-                  {busy ? "Saving…" : "Save plan"}
-                </Button>
-              </div>
-            </section>
-          )}
-          {tab === "Overview" ? (
-            <ProjectSummary
-              workspace={workspace}
-              onViewTeam={() => setTab("Team")}
-              onViewDeliverables={() => setTab("Deliverables")}
-            />
-          ) : tab === "Work" ? (
-            !editing && (
-              <WorkspaceOverview
+                        {!canComplete && (
+                          <p className="m-0 px-2.5 py-2 text-[11px] leading-4 text-[#65718a]">
+                            {completionBlockReason}
+                          </p>
+                        )}
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  )}
+                </>
+              ) : undefined
+            }
+          />
+          <div className="mt-[18px] min-w-0 max-[560px]:mt-[14px]">
+            {tab === "overview" && (
+              <ProjectSummary
                 workspace={workspace}
-                busy={busy}
-                onUpdated={setWorkspace}
-                onEditPlan={(stream) =>
-                  setEditing({
-                    projectId: stream.id,
-                    name: stream.serviceName,
-                    updatedAt: stream.updatedAt,
-                    plan: structuredClone(stream.plan ?? emptyPlan()),
-                  })
+                sectionHref={(section: ProjectOverviewSection) =>
+                  tabHref(section)
                 }
               />
-            )
-          ) : tab === "Deliverables" ? (
-            <WorkspaceDeliverables
-              workspace={workspace}
-              onUpdated={setWorkspace}
-            />
-          ) : tab === "Activity" ? (
-            <WorkspaceActivity workspace={workspace} />
-          ) : (
-            <WorkspaceTeam
-              workspace={workspace}
-              onUpdated={setWorkspace}
-              onChanged={project.retry}
-            />
-          )}
+            )}
+            {tab === "work" &&
+              (editing ? (
+                <OverviewPanel
+                  title={`Edit plan · ${editing.name}`}
+                  description="Rename phases and tasks, add work, or remove items. Removing a phase also removes its tasks when you save."
+                >
+                  <PlanEditor
+                    plan={editing.plan}
+                    onChange={(plan) =>
+                      setEditing((current) =>
+                        current ? { ...current, plan } : null,
+                      )
+                    }
+                    disabled={busy}
+                  />
+                  <div className="mt-4 flex justify-end gap-2">
+                    <Button
+                      variant="outline"
+                      disabled={busy}
+                      onClick={() => setEditing(null)}
+                    >
+                      Discard changes
+                    </Button>
+                    <Button
+                      variant="brand"
+                      disabled={busy}
+                      onClick={() => void savePlan()}
+                    >
+                      {busy ? "Saving…" : "Save plan"}
+                    </Button>
+                  </div>
+                </OverviewPanel>
+              ) : workView === "board" ? (
+                <WorkspaceBoard
+                  viewSwitcher={workViewSelector}
+                  workspace={workspace}
+                  onUpdated={updateWorkspaceAndNotify}
+                />
+              ) : (
+                <>
+                  <div className="mb-4 flex justify-end">
+                    {workViewSelector}
+                  </div>
+                  <WorkspaceOverview
+                    workspace={workspace}
+                    busy={busy}
+                    onUpdated={updateWorkspaceAndNotify}
+                    onEditPlan={(stream) =>
+                      setEditing({
+                        projectId: stream.id,
+                        name: stream.serviceName,
+                        updatedAt: stream.updatedAt,
+                        plan: structuredClone(stream.plan ?? emptyPlan()),
+                      })
+                    }
+                  />
+                </>
+              ))}
+            {tab === "deliverables" && (
+              <WorkspaceDeliverables
+                workspace={workspace}
+                onUpdated={setWorkspace}
+              />
+            )}
+            {tab === "notes" && (
+              <WorkspaceNotes
+                workspace={workspace}
+                onUpdated={updateWorkspaceAndNotify}
+              />
+            )}
+            {tab === "requests" && (
+              <WorkspaceRequests
+                workspace={workspace}
+                onChanged={project.retry}
+              />
+            )}
+            {tab === "team" && (
+              <WorkspaceTeam
+                workspace={workspace}
+                onUpdated={updateWorkspaceAndNotify}
+                onChanged={project.retry}
+              />
+            )}
+            {tab === "activity" && <WorkspaceActivity workspace={workspace} />}
+          </div>
         </>
       )}
     </main>

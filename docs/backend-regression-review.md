@@ -54,10 +54,6 @@ profile updates must preserve both User and linked Employee records.
 
 ## Open architecture findings
 
-- Inbox decline/delete controls call routes that are still absent from the
-  controller. Successful browser mocks must not be treated as backend coverage.
-  Implement the server contract, lifecycle rules, and persistence/RBAC tests
-  before claiming these operations work end to end.
 - Profile contact validation currently accepts broader international-style
   strings than the repository's Philippine mobile-number convention. This
   review records the mismatch; aligning the profile UI/API requires a separate
