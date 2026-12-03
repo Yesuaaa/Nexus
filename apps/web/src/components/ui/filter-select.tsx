@@ -15,6 +15,19 @@ export type FilterSelectOption<T extends string> = {
   disabled?: boolean
 }
 
+/**
+ * Toolbar row for a search field followed by filter selects. On phones it
+ * becomes a two-column grid: the first item (the search) spans the row,
+ * selects pair up, and a lone last item spans the row, instead of every
+ * control taking a full-width row of its own.
+ */
+export const filterBarClass =
+  "flex flex-wrap items-center gap-2.5 max-[560px]:grid max-[560px]:grid-cols-2 max-[560px]:gap-2 max-[560px]:[&>*:first-child]:col-span-2 max-[560px]:[&>*:last-child:nth-child(even)]:col-span-2"
+
+/** Selects-only variant: pairs up on phones, a lone last item spans the row. */
+export const filterGridClass =
+  "flex flex-wrap items-center gap-2 max-[560px]:grid max-[560px]:grid-cols-2 max-[560px]:[&>*:last-child:nth-child(odd)]:col-span-2"
+
 /** Toolbar filter/sort trigger: 34px tall (44px on phones), full width on phones. */
 export const filterSelectTriggerClass =
   "h-[34px] border-[#e1e4ea] text-xs max-[560px]:h-11 max-[560px]:w-full"
@@ -39,6 +52,7 @@ export function FilterSelect<T extends string>({
   className,
   triggerClassName,
   menuClassName,
+  fitOptions = false,
 }: {
   value: T
   options: FilterSelectOption<T>[]
@@ -56,6 +70,8 @@ export function FilterSelect<T extends string>({
   /** Trigger classes, e.g. a width. Merged over the standard toolbar style. */
   triggerClassName?: string
   menuClassName?: string
+  /** Wrap trigger and option labels within the matching trigger/popup width. */
+  fitOptions?: boolean
 }) {
   const selectedIndex = options.findIndex((option) => option.value === value)
   const selected = options[selectedIndex]
@@ -75,7 +91,12 @@ export function FilterSelect<T extends string>({
         }}
       >
         <SelectTrigger
-          className={cn(filterSelectTriggerClass, triggerClassName)}
+          className={cn(
+            filterSelectTriggerClass,
+            triggerClassName,
+            fitOptions &&
+              "h-auto min-h-[34px] whitespace-normal max-[560px]:h-auto max-[560px]:min-h-11 [&>span]:line-clamp-none [&>span]:[overflow-wrap:anywhere]",
+          )}
           aria-label={
             announceValue ? `${label}: ${selected?.label ?? ""}` : label
           }
@@ -85,12 +106,14 @@ export function FilterSelect<T extends string>({
         <SelectContent
           align={align === "right" ? "end" : "start"}
           className={menuClassName}
+          fitOptions={fitOptions}
         >
           {options.map((option, index) => (
             <SelectItem
               key={option.value || `option-${index}`}
               value={`option-${index}`}
               disabled={option.disabled}
+              wrapLabel={fitOptions}
             >
               {option.label}
             </SelectItem>

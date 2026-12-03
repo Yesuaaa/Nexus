@@ -16,14 +16,14 @@ import {
 import { contentClass } from "@/components/layout/styles"
 import { Button } from "@/components/ui/button"
 import { ClientTableSkeleton } from "@/components/ui/client-table-skeleton"
-import { EmptyState } from "@/components/ui/empty-state"
-import { FilterSelect } from "@/components/ui/filter-select"
+import { FilterSelect, filterBarClass } from "@/components/ui/filter-select"
 import { KpiCards } from "@/components/ui/kpi-cards"
 import { usePaginatedList } from "@/components/ui/use-paginated-list"
 import { TableSearchStatus } from "@/components/ui/table-search-status"
 import { TablePaginationFooter } from "@/components/ui/table-pagination-footer"
 import { SearchField } from "@/components/ui/search-field"
 import type { ServiceRequestStatus } from "@/features/service-operations/model/service-request-contracts"
+import { serviceRequestStatusValues } from "@/features/service-operations/model/service-request-contracts"
 import { cn } from "@/lib/utils"
 import {
   listMyServiceRequests,
@@ -44,9 +44,9 @@ const initial: ClientRequestsResponse = {
 
 const statusOptions: { value: ServiceRequestStatus | ""; label: string }[] = [
   { value: "", label: "All Statuses" },
-  ...Object.entries(serviceRequestStatuses).map(([value, item]) => ({
-    value: value as ServiceRequestStatus,
-    label: item.label,
+  ...serviceRequestStatusValues.map((value) => ({
+    value,
+    label: serviceRequestStatuses[value].label,
   })),
 ]
 const sortOptions: { value: "asc" | "desc"; label: string }[] = [
@@ -64,12 +64,15 @@ function matchesTableSearch(item: ServiceRequestSummary, query: string) {
   ].some((value) => value?.toLowerCase().includes(query))
 }
 
-export function ClientServiceRequestsPage() {
+export function ClientServiceRequestsPage({
+  requestId,
+}: { requestId?: string } = {}) {
   const [search, setSearch] = useState("")
   const query = search.trim()
   const [status, setStatus] = useState<ServiceRequestStatus | "">("")
   const [sortOrder, setSortOrder] = useState<"asc" | "desc">("desc")
   const [selected, setSelected] = useState<ServiceRequestSummary | null>(null)
+  const [dismissedLinkedRequest, setDismissedLinkedRequest] = useState(false)
   const filtered = Boolean(query || status)
 
   const list = usePaginatedList({
@@ -91,6 +94,11 @@ export function ClientServiceRequestsPage() {
   })
   const { setPage, retry } = list
   const summary = (list.data ?? initial).summary
+  const visibleRequest =
+    selected ??
+    (!dismissedLinkedRequest && requestId
+      ? list.data?.requests.find((item) => item.id === requestId)
+      : null)
 
   function clearFilters() {
     setSearch("")
@@ -106,23 +114,23 @@ export function ClientServiceRequestsPage() {
       iconClassName: "text-[#2058d4]",
     },
     {
-      label: "Pending Review",
+      label: "Pending",
       value: summary.pending,
-      description: "Awaiting department review",
+      description: "Waiting for Department Head acceptance",
       icon: Clock3,
       iconClassName: "text-[#b78112]",
     },
     {
-      label: "In Review",
+      label: "In Progress",
       value: summary.inProgress,
-      description: "Review and quotation preparation",
+      description: "Under review or activated",
       icon: LoaderCircle,
       iconClassName: "text-[#2058d4]",
     },
     {
-      label: "Closed",
+      label: "Concluded",
       value: summary.completed,
-      description: "Closed service requests",
+      description: "Accomplished service requests",
       icon: CheckCircle2,
       iconClassName: "text-[#159447]",
     },
@@ -157,7 +165,7 @@ export function ClientServiceRequestsPage() {
         />
       </div>
       <section className="@container mt-6 min-w-0" aria-label="Request history">
-        <div className="flex flex-wrap items-center gap-2.5 pb-4 max-[560px]:flex-col max-[560px]:items-stretch">
+        <div className={`${filterBarClass} pb-4`}>
           <SearchField
             label="Search service requests"
             placeholder="Search reference, service or package…"
@@ -198,52 +206,30 @@ export function ClientServiceRequestsPage() {
             </Button>
           )}
         </div>
-        {!list.hasLoaded ? (
+        {!list.hasLoaded ||
+        list.searchSkeleton ||
+        (list.loading && !list.hasCurrentData && !list.previewing) ? (
           <ClientTableSkeleton
             label="your service requests"
             columns={6}
             gridClassName="grid grid-cols-[76px_minmax(180px,1.25fr)_minmax(180px,1.25fr)_minmax(120px,.8fr)_minmax(130px,.9fr)_140px] items-center gap-3.5"
           />
-        ) : list.error ? (
-          <div
-            role="alert"
-            className="grid min-h-64 place-content-center gap-4 rounded-lg border border-[#e1e4ea] p-6 text-center text-sm text-[#52627a]"
-          >
-            <p>{list.error}</p>
-            <Button variant="outline" onClick={retry}>
-              Try again
-            </Button>
-          </div>
         ) : (
           <ClientRequestsTable
             requests={list.rows}
             viewKey={list.tableViewKey}
             quickKey={query}
             onRowsSettled={list.onRowsSettled}
+            loading={list.loading}
+            error={list.error}
+            onRetry={retry}
             emptyMessage={
-              list.loading ? (
-                "Searching requests…"
+              list.loading && list.previewing ? (
+                <span role="status">Searching…</span>
+              ) : filtered ? (
+                "No service requests match your search or filters."
               ) : (
-                <EmptyState
-                  headingLevel={2}
-                  icon={ClipboardList}
-                  title={
-                    filtered
-                      ? "No matching requests"
-                      : "No service requests yet"
-                  }
-                  description={
-                    filtered
-                      ? "Try a different search or status filter."
-                      : "Explore our services and tell us what you need."
-                  }
-                  action={
-                    <Button asChild variant="outline" className="text-xs">
-                      <Link href="/services">Browse services</Link>
-                    </Button>
-                  }
-                  className="border-0 p-0"
-                />
+                "No service requests yet. Browse services to get started."
               )
             }
             onView={(request) => {
@@ -254,7 +240,9 @@ export function ClientServiceRequestsPage() {
           />
         )}
         <TableSearchStatus
-          active={list.loading && list.previewing}
+          active={
+            list.loading && list.previewing && Boolean(list.preview?.length)
+          }
           label="requests"
         />
         {list.footer && (
@@ -266,10 +254,13 @@ export function ClientServiceRequestsPage() {
           />
         )}
       </section>
-      {selected && (
+      {visibleRequest && (
         <ClientRequestDetails
-          request={selected}
-          onClose={() => setSelected(null)}
+          request={visibleRequest}
+          onClose={() => {
+            setDismissedLinkedRequest(true)
+            setSelected(null)
+          }}
         />
       )}
     </main>

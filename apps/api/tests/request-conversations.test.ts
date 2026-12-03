@@ -170,6 +170,17 @@ test(
       })
 
     await t.test(
+      "malformed conversation identifiers are rejected before record lookup",
+      async () => {
+        const response = await history("invalid id", client)
+        assert.equal(response.status, 400)
+        assert.deepEqual(await response.json(), {
+          error: "Invalid request id",
+        })
+      },
+    )
+
+    await t.test(
       "concurrent acceptance reuses one client-department conversation",
       async () => {
         const [acceptedA, acceptedB] = await Promise.all([
@@ -241,23 +252,36 @@ test(
           ((await response.json()) as { error: string }).error,
           /temporarily/,
         )
-        const entries = logs.mock.calls.map((call) =>
-          JSON.parse(String(call.arguments[0])),
-        ) as {
-          event?: string
-          method?: string
-          path?: string
-          error?: { name?: string; code?: string }
-        }[]
+        const readEntries = () =>
+          logs.mock.calls.map((call) =>
+            JSON.parse(String(call.arguments[0])),
+          ) as {
+            event?: string
+            endpoint?: string
+            status?: number
+            error?: { name?: string; code?: string }
+          }[]
+        const entries = readEntries()
         assert.ok(
           entries.some(
             (entry) =>
               entry.event === "api.request_failed" &&
-              entry.method === "GET" &&
-              entry.path === "/api/auth/me" &&
+              entry.status === 503 &&
+              entry.endpoint === "GET /api/auth/me" &&
               entry.error?.name === "PrismaClientKnownRequestError" &&
               entry.error.code === "P1017",
           ),
+        )
+
+        logs.mock.resetCalls()
+        await fetch(`${base}/request-conversations/private-id?before=secret`, {
+          headers: client.headers,
+        })
+        assert.deepEqual(
+          readEntries()
+            .filter((entry) => entry.event === "api.request_failed")
+            .map((entry) => entry.endpoint),
+          ["GET /api/request-conversations"],
         )
         assert.equal(
           JSON.stringify(entries).includes("Connection closed"),
@@ -270,6 +294,8 @@ test(
       "streams stay alive during slow validation, queue changes, and still revoke access",
       { timeout: 25_000 },
       async (subtest) => {
+        // Drive the keep-alive independently of the PostgreSQL pool's idle timer.
+        subtest.mock.timers.enable({ apis: ["setInterval"] })
         const controller = new AbortController()
         subtest.after(() => controller.abort())
         const response = await fetch(
@@ -295,6 +321,10 @@ test(
         const blocked = new Promise<void>((resolve) => {
           unblock = resolve
         })
+        let markValidationStarted = () => {}
+        const validationStarted = new Promise<void>((resolve) => {
+          markValidationStarted = resolve
+        })
         subtest.after(unblock)
         const originalMethod = prisma.session.findFirst
         const originalFind = originalMethod.bind(prisma.session)
@@ -308,12 +338,15 @@ test(
           "findFirst",
           async (...args: Parameters<typeof originalFind>) => {
             checks++
+            markValidationStarted()
             await blocked
             return originalFind(...args)
           },
         )
         notify!()
         notify!()
+        await validationStarted
+        subtest.mock.timers.tick(10_000)
         await readUntil(() => received.includes(": keep-alive"))
         assert.equal(checks, 1)
         assert.equal(received.includes("event: messages-changed"), false)
@@ -816,11 +849,19 @@ test(
           where: { id: bookingB.id },
           data: { status: "CANCELLED" },
         })
-        const active = (await (await list()).json()) as {
+        const active = (await (await list(client, "?view=active")).json()) as {
           conversations: { id: string; status: string }[]
         }
         assert.ok(
           !active.conversations.some((row) => row.id === designConversation.id),
+        )
+        const unfiltered = (await (await list()).json()) as {
+          conversations: { id: string }[]
+        }
+        assert.ok(
+          unfiltered.conversations.some(
+            (row) => row.id === designConversation.id,
+          ),
         )
         const archivedList = (await (
           await list(client, "?view=archived")

@@ -1,12 +1,28 @@
+import {
+  publicServicesRouter,
+  serviceInquiriesRouter,
+} from "./features/public-services/public-services.controller.js"
 import cors from "cors"
+import { serviceLogContext } from "./features/service-operation-logs/log-context.js"
+import { serviceLogsRouter } from "./features/service-operation-logs/log-controller.js"
+import { projectLogsRouter } from "./features/project-management-logs/controller.js"
+import { peopleHrLogsRouter } from "./features/people-hr-logs/controller.js"
+import { workforceComplianceLogsRouter } from "./features/workforce-compliance-logs/controller.js"
 import { trustedProxyAddresses } from "./features/auth/session-location.js"
 import { requireAuth } from "./features/auth/auth.middleware.js"
 import { authRateLimit } from "./features/auth/auth.limiter.js"
 import express from "express"
+import { localServiceImageDirectory } from "./features/services/service-image-storage.js"
 import { authRouter } from "./features/auth/auth.controller.js"
 import { departmentsRouter } from "./features/departments/departments.controller.js"
 import { employeesRouter } from "./features/employees/employees.controller.js"
-import { healthRouter } from "./features/health/health.controller.js"
+import { staffPayrollRouter } from "./features/payroll/payroll-documents.controller.js"
+import { payrollRouter } from "./features/payroll/payroll.controller.js"
+import { billingRouter } from "./features/billing/billing.controller.js"
+import {
+  createHealthRouter,
+  requireReadyDatabase,
+} from "./features/health/health.controller.js"
 import { usersRouter } from "./features/users/users.controller.js"
 import { servicesRouter } from "./features/services/services.controller.js"
 import { clientsRouter } from "./features/clients/clients.controller.js"
@@ -18,15 +34,33 @@ import { internalConversationsRouter } from "./features/internal-conversations/i
 import type { ConversationRealtime } from "./features/request-conversations/request-conversations.realtime.js"
 import { requestWorkflowRouter } from "./features/request-workflow/workflow.controller.js"
 import { projectsRouter } from "./features/projects/projects.controller.js"
+import {
+  projectShowcaseRouter,
+  publicProjectShowcaseRouter,
+} from "./features/project-showcase/project-showcase.controller.js"
 import { projectWorkspaceRouter } from "./features/project-workspace/project-workspace.controller.js"
+import { projectManagementRouter } from "./features/admin-project-management/project-management.controller.js"
 import { projectConversationsRouter } from "./features/project-conversations/project-conversations.controller.js"
 import { devErrorInterceptor, handleError } from "./shared/error-handler.js"
 import { requestContext } from "./shared/request-context.js"
 
 import { workloadRouter } from "./features/workload/workload.controller.js"
+import { createAttendanceRouter } from "./features/attendance/routes.js"
+import { createLeaveRouter } from "./features/leave/routes.js"
+import { modulesRouter } from "./features/modules/modules.controller.js"
+import { administrativeProjectsRouter } from "./features/projects/administrative-projects.js"
+import { administrativeRequestsRouter } from "./features/request-inbox/administrative-requests.js"
+import { administrativeWorkloadRouter } from "./features/workload/administrative-workload.controller.js"
+import { administrativeConversationsRouter } from "./features/request-conversations/administrative-conversations.controller.js"
+import { assistantRouter } from "./features/assistant/assistant.controller.js"
 
 export function createApp(
-  options: { conversationRealtime?: ConversationRealtime } = {},
+  options: {
+    conversationRealtime?: ConversationRealtime
+    attendanceClock?: () => Date
+    isShuttingDown?: () => boolean
+    requireReadyDatabase?: boolean
+  } = {},
 ) {
   const app = express()
   app.set("trust proxy", trustedProxyAddresses(process.env.TRUST_PROXY))
@@ -39,8 +73,32 @@ export function createApp(
       exposedHeaders: ["X-Request-Id"],
     }),
   )
+  app.use(
+    "/api/service-images",
+    express.static(localServiceImageDirectory, {
+      fallthrough: false,
+      dotfiles: "deny",
+      index: false,
+    }),
+  )
   app.use("/api", noStore)
+  app.use("/api", createHealthRouter(options.isShuttingDown))
+  if (options.requireReadyDatabase) {
+    app.use(
+      "/api",
+      requireReadyDatabase(options.isShuttingDown ?? (() => false)),
+    )
+  }
   app.use(devErrorInterceptor)
+  app.use("/api/public/projects", publicProjectShowcaseRouter)
+  app.use("/api/project-showcase", projectShowcaseRouter)
+  app.use("/api/public", publicServicesRouter)
+  app.use("/api/service-inquiries", serviceInquiriesRouter)
+  app.use(serviceLogContext)
+  app.use("/api/service-operation-logs", serviceLogsRouter)
+  app.use("/api/project-management-logs", projectLogsRouter)
+  app.use("/api/people-hr-logs", peopleHrLogsRouter)
+  app.use("/api/workforce-compliance-logs", workforceComplianceLogsRouter)
   app.use("/api/services", servicesRouter)
   app.use(
     "/api/service-requests",
@@ -48,6 +106,8 @@ export function createApp(
     serviceRequestsRouter,
   )
   app.use("/api/client", express.json({ limit: "64kb" }), clientServicesRouter)
+  // Chat history exceeds the default 16kb body limit.
+  app.use("/api/assistant", express.json({ limit: "128kb" }), assistantRouter)
   app.use("/api/request-workflows", requestWorkflowRouter)
   app.use(
     "/api/auth/profile/images",
@@ -81,14 +141,28 @@ export function createApp(
   app.use(express.json({ limit: "16kb" }))
   app.use("/api/auth", authRouter)
   app.use("/api/users", usersRouter)
+  app.use("/api/modules", modulesRouter)
+  app.use("/api/administrative-projects", administrativeProjectsRouter)
+  app.use("/api/administrative-requests", administrativeRequestsRouter)
+  app.use("/api/administrative-workload", administrativeWorkloadRouter)
+  app.use(
+    "/api/administrative-conversations",
+    administrativeConversationsRouter,
+  )
   app.use("/api/departments", departmentsRouter)
   app.use("/api/employees", employeesRouter)
+  app.use("/api/payroll", payrollRouter)
+  app.use("/api/billing", billingRouter)
+  app.use("/api/staff/my-payroll", staffPayrollRouter)
   app.use("/api/clients", clientsRouter)
   app.use("/api/request-inbox", requestInboxRouter)
   app.use("/api/projects", projectsRouter)
   app.use("/api/project-workspace", projectWorkspaceRouter)
+  app.use("/api/project-management", projectManagementRouter)
   app.use("/api/project-conversations", projectConversationsRouter)
   app.use("/api/workload", workloadRouter)
+  app.use("/api/attendance", createAttendanceRouter(options.attendanceClock))
+  app.use("/api/leave", createLeaveRouter(options.attendanceClock))
   app.use(
     "/api/request-conversations",
     createRequestConversationsRouter(options.conversationRealtime),
@@ -98,7 +172,6 @@ export function createApp(
     express.json({ limit: "16kb" }),
     internalConversationsRouter,
   )
-  app.use("/api", healthRouter)
   app.use(handleError)
   return app
 }

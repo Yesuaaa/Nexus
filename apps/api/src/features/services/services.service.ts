@@ -1,13 +1,20 @@
 import {
   isForeignKeyViolation,
+  isPrismaCode,
   isRecordNotFound,
   isUniqueConflict,
 } from "../../lib/errors.js"
 import { safeHttpsUrl } from "../../shared/validation.js"
 import {
+  ImageNormalizationError,
+  normalizeImageDataUrlToWebp,
+} from "../../shared/image-normalization.js"
+import {
   getServiceImageStorage,
   ServiceImageStorageError,
   serviceImagePublicUrl,
+  uploadLocalServiceImage,
+  removeLocalServiceImage,
 } from "./service-image-storage.js"
 import { servicesRepository } from "./services.repository.js"
 import {
@@ -66,8 +73,22 @@ function persistenceInput(
 
 async function uploadImage(dataUrl: string) {
   try {
-    return await getServiceImageStorage().upload(dataUrl)
+    const normalized = await normalizeImageDataUrlToWebp(dataUrl, {
+      maxInputBytes: 2 * 1024 * 1024,
+      maxOutputBytes: 2 * 1024 * 1024,
+      maxInputPixels: 25_000_000,
+      maxWidth: 2560,
+      maxHeight: 2560,
+    })
+    return process.env.SERVICE_IMAGE_STORAGE === "local"
+      ? await uploadLocalServiceImage(
+          `data:image/webp;base64,${normalized.data.toString("base64")}`,
+        )
+      : await getServiceImageStorage().uploadWebp(normalized.data)
   } catch (error) {
+    if (error instanceof ImageNormalizationError) {
+      throw new ServicesError(400, error.message)
+    }
     if (error instanceof ServiceImageStorageError) {
       throw new ServicesError(503, error.message)
     }
@@ -78,7 +99,8 @@ async function uploadImage(dataUrl: string) {
 async function removeImageBestEffort(path: string | null) {
   if (!path) return
   try {
-    await getServiceImageStorage().remove(path)
+    if (path.startsWith("local-services/")) await removeLocalServiceImage(path)
+    else await getServiceImageStorage().remove(path)
   } catch (error) {
     safeLog("error", "storage.obsolete_service_image_cleanup_failed", {}, error)
   }
@@ -89,6 +111,14 @@ function uniqueConflict() {
     409,
     "A service, pricing template, or package with this name already exists",
   )
+}
+
+function pricingRangeError(error: unknown) {
+  if (isPrismaCode(error, "P2020"))
+    throw new ServicesError(
+      400,
+      "A service price is outside the supported range",
+    )
 }
 
 function publicSocialLinks(
@@ -189,6 +219,7 @@ export const servicesService = {
           409,
           "A pricing template with this name already exists",
         )
+      pricingRangeError(error)
       throw error
     }
   },
@@ -254,6 +285,7 @@ export const servicesService = {
     } catch (error) {
       await removeImageBestEffort(uploadedPath)
       if (isUniqueConflict(error)) throw uniqueConflict()
+      pricingRangeError(error)
       throw error
     }
   },
@@ -378,6 +410,7 @@ export const servicesService = {
     } catch (error) {
       await removeImageBestEffort(uploadedPath)
       if (isUniqueConflict(error)) throw uniqueConflict()
+      pricingRangeError(error)
       throw error
     }
   },

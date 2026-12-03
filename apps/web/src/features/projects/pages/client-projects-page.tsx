@@ -4,15 +4,13 @@ import { useDatePreferences } from "@/features/settings/providers/preferences-pr
 import Link from "next/link"
 import { useMemo, useState } from "react"
 import { CheckCircle2, FileCheck2, FolderKanban, Plus } from "lucide-react"
-import { Alert } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { contentClass } from "@/components/layout/styles"
 import {
   ClientPageHeader,
   clientPageHeaderActionClass,
 } from "@/components/layout/client-page-header"
-import { EmptyState } from "@/components/ui/empty-state"
-import { FilterSelect } from "@/components/ui/filter-select"
+import { FilterSelect, filterBarClass } from "@/components/ui/filter-select"
 import { KpiCards } from "@/components/ui/kpi-cards"
 import { ClientTableSkeleton } from "@/components/ui/client-table-skeleton"
 import { SearchField } from "@/components/ui/search-field"
@@ -51,6 +49,7 @@ export function ClientProjectsPage() {
     data: projects = noProjects,
     loading,
     error,
+    retry,
   } = useAsyncResource((signal) => listClientProjects(signal), [], {
     fallbackError: "Couldn't load your projects.",
   })
@@ -68,8 +67,8 @@ export function ClientProjectsPage() {
     (total, project) => total + project.deliverableCount,
     0,
   )
+  const normalized = query.trim().toLocaleLowerCase()
   const visibleProjects = useMemo(() => {
-    const normalized = query.trim().toLocaleLowerCase()
     return projects
       .filter((project) => {
         const matchesFilter =
@@ -92,10 +91,11 @@ export function ClientProjectsPage() {
           new Date(first.updatedAt).getTime()
         return sort === "NEWEST" ? updatedDifference : -updatedDifference
       })
-  }, [filter, projects, query, sort])
+  }, [filter, projects, normalized, sort])
   const table = useLocalTable(visibleProjects, {
-    view: [filter, sort, query],
+    view: [filter, sort, normalized],
     loading,
+    search: query,
   })
 
   const projectStats = [
@@ -152,7 +152,7 @@ export function ClientProjectsPage() {
           className="grid-cols-3 max-[900px]:grid-cols-2 max-[560px]:grid-cols-1"
         />
 
-        <div className="flex flex-wrap items-center gap-2.5 pb-1 max-[560px]:flex-col max-[560px]:items-stretch">
+        <div className={`${filterBarClass} pb-1`}>
           <SearchField
             label="Search projects"
             placeholder="Search project, service or reference…"
@@ -176,49 +176,27 @@ export function ClientProjectsPage() {
           />
         </div>
 
-        {error ? (
-          <Alert as="div" className="rounded-xl px-5 py-6 text-sm">
-            {error}
-          </Alert>
-        ) : loading ? (
+        {loading || table.searchPending ? (
           <ClientTableSkeleton
             label="your projects"
             columns={7}
             gridClassName="grid grid-cols-[76px_minmax(180px,1.25fr)_minmax(180px,1.25fr)_minmax(145px,.9fr)_minmax(100px,.7fr)_minmax(130px,.9fr)_120px] items-center gap-3.5"
           />
-        ) : projects.length === 0 ? (
-          <EmptyState
-            as="section"
-            size="lg"
-            headingLevel={2}
-            icon={FolderKanban}
-            title="No projects yet"
-            description="Once a booked service is activated, it will appear here with its progress and shared deliverables."
-            className="bg-white/60"
-            action={
-              <Button variant="brand" asChild>
-                <Link href="/services">
-                  <Plus size={16} aria-hidden="true" />
-                  Book a service
-                </Link>
-              </Button>
-            }
-          />
-        ) : visibleProjects.length === 0 ? (
-          <EmptyState
-            as="section"
-            title="No projects match"
-            description="Try another search or status filter."
-            className="bg-white"
-          />
         ) : (
           <>
             <ClientProjectsTable
               projects={table.visible}
+              emptyMessage={
+                projects.length === 0
+                  ? "No projects yet. Activated services will appear here."
+                  : "No projects match your search or filters."
+              }
               formatDate={formatDate}
               viewKey={table.viewKey}
               quickKey={`${filter}:${sort}:${query}`}
               onRowsSettled={table.onRowsSettled}
+              error={error}
+              onRetry={retry}
             />
             <TablePaginationFooter
               {...table.footer}

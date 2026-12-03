@@ -130,6 +130,234 @@ test(
           departmentId: marketing.id,
         }),
       })
+    const decline = (id: string, actor = head) =>
+      fetch(`${base}/request-inbox/${id}/decline`, {
+        method: "POST",
+        headers: actor.headers,
+      })
+    const remove = (id: string, actor = head) =>
+      fetch(`${base}/request-inbox/${id}`, {
+        method: "DELETE",
+        headers: actor.headers,
+      })
+    const inboxRequest = (
+      title: string,
+      fields: {
+        status?: "SUBMITTED" | "UNDER_REVIEW" | "CLOSED" | "CANCELLED"
+        acceptedDepartmentId?: string
+        serviceId?: string
+        referenceNumber?: string
+      } = {},
+    ) =>
+      prisma.serviceRequest.create({
+        data: { clientId: client.id, serviceId: service.id, title, ...fields },
+      })
+    const statusOf = async (id: string) =>
+      (await prisma.serviceRequest.findUnique({
+        where: { id },
+        select: { status: true, acceptedDepartmentId: true },
+      })) ?? null
+
+    await t.test(
+      "decline closes an unaccepted booking for linked heads only and is logged",
+      async () => {
+        const pending = await inboxRequest("Decline pending", {
+          referenceNumber: "SR-DECLINE-1",
+        })
+        const reviewed = await inboxRequest("Decline reviewed", {
+          status: "UNDER_REVIEW",
+          referenceNumber: "SR-DECLINE-2",
+        })
+        const accepted = await inboxRequest("Decline accepted", {
+          status: "UNDER_REVIEW",
+          acceptedDepartmentId: design.id,
+          referenceNumber: "SR-DECLINE-3",
+        })
+        const cancelled = await inboxRequest("Decline cancelled", {
+          status: "CANCELLED",
+          referenceNumber: "SR-DECLINE-4",
+        })
+        const ids = [pending.id, reviewed.id, accepted.id, cancelled.id]
+        try {
+          const path = `${base}/request-inbox/${pending.id}/decline`
+          assert.equal((await fetch(path, { method: "POST" })).status, 401)
+          for (const actor of [client, staff, admin, superadmin])
+            assert.equal((await decline(pending.id, actor)).status, 403)
+          // Marketing isn't linked to this service, so it can't see the booking.
+          assert.equal((await decline(pending.id, otherHead)).status, 404)
+          assert.equal((await decline("missing")).status, 404)
+          assert.deepEqual(await statusOf(pending.id), {
+            status: "SUBMITTED",
+            acceptedDepartmentId: null,
+          })
+
+          const response = await decline(pending.id)
+          assert.equal(response.status, 200)
+          const body = (await response.json()) as {
+            serviceRequest: { id: string; status: string }
+          }
+          assert.equal(body.serviceRequest.id, pending.id)
+          assert.equal(body.serviceRequest.status, "CLOSED")
+          assert.deepEqual(await statusOf(pending.id), {
+            status: "CLOSED",
+            acceptedDepartmentId: null,
+          })
+          assert.equal(
+            await prisma.requestWorkflow.count({
+              where: { requestId: pending.id },
+            }),
+            0,
+          )
+          const clientView = (await (
+            await get(`/service-requests/${pending.id}`, client)
+          ).json()) as { serviceRequest: { status: string } }
+          assert.equal(clientView.serviceRequest.status, "CLOSED")
+          const log = await prisma.serviceOperationLog.findFirstOrThrow({
+            where: { event: "REQUEST_DECLINED", requestId: pending.id },
+          })
+          assert.equal(log.actorId, head.id)
+          assert.equal(log.targetType, "Service request")
+          assert.deepEqual(log.changes, [
+            { field: "Status", before: "Submitted", after: "Closed" },
+          ])
+          // A declined booking can be neither declined again nor accepted.
+          assert.equal((await decline(pending.id)).status, 409)
+          assert.equal((await accept(pending.id)).status, 409)
+
+          // A booking accepted earlier but released can still be declined.
+          assert.equal((await decline(reviewed.id)).status, 200)
+          assert.equal((await statusOf(reviewed.id))?.status, "CLOSED")
+          for (const id of [accepted.id, cancelled.id])
+            assert.equal((await decline(id)).status, 409)
+          assert.deepEqual(await statusOf(accepted.id), {
+            status: "UNDER_REVIEW",
+            acceptedDepartmentId: design.id,
+          })
+          assert.equal((await statusOf(cancelled.id))?.status, "CANCELLED")
+
+          // Declined bookings are listed under the inbox's Cancelled filter.
+          const cancelledView = (await (
+            await get("/request-inbox?view=cancelled&search=SR-DECLINE-")
+          ).json()) as { serviceRequests: { id: string }[] }
+          assert.deepEqual(
+            new Set(cancelledView.serviceRequests.map((row) => row.id)),
+            new Set([pending.id, reviewed.id, cancelled.id]),
+          )
+        } finally {
+          await prisma.serviceRequest.deleteMany({ where: { id: { in: ids } } })
+        }
+      },
+    )
+    await t.test(
+      "a decline racing an accept on a shared booking has exactly one winner",
+      async () => {
+        const raced = await inboxRequest("Shared race", {
+          serviceId: shared.id,
+        })
+        const responses = await Promise.all([
+          decline(raced.id),
+          accept(raced.id, otherHead),
+        ])
+        assert.deepEqual(
+          responses.map((response) => response.status).sort(),
+          [200, 409],
+        )
+        const stored = await statusOf(raced.id)
+        if (responses[0]!.status === 200) {
+          assert.deepEqual(stored, {
+            status: "CLOSED",
+            acceptedDepartmentId: null,
+          })
+          await prisma.serviceRequest.delete({ where: { id: raced.id } })
+        } else
+          // Marketing won; the booking leaves Design's inbox scope.
+          assert.deepEqual(stored, {
+            status: "UNDER_REVIEW",
+            acceptedDepartmentId: marketing.id,
+          })
+      },
+    )
+    await t.test(
+      "delete removes only declined or cancelled bookings no department accepted",
+      async () => {
+        const submitted = await inboxRequest("Delete submitted")
+        const cancelled = await inboxRequest("Delete cancelled", {
+          status: "CANCELLED",
+        })
+        const declined = await inboxRequest("Delete declined", {
+          status: "CLOSED",
+        })
+        const acceptedThenCancelled = await inboxRequest("Delete accepted", {
+          status: "CANCELLED",
+          acceptedDepartmentId: design.id,
+        })
+        const discussed = await inboxRequest("Delete with messages", {
+          status: "CANCELLED",
+        })
+        const conversation = await prisma.requestConversation.create({
+          data: { clientId: client.id, departmentId: design.id },
+        })
+        await prisma.serviceRequestMessage.create({
+          data: {
+            conversationId: conversation.id,
+            requestId: discussed.id,
+            senderId: client.id,
+            clientMessageId: "4d6c0e5e-1f36-4b8e-9c55-1f1e5c3a7b21",
+            body: "Still interested?",
+          },
+        })
+        const ids = [
+          submitted.id,
+          cancelled.id,
+          declined.id,
+          acceptedThenCancelled.id,
+          discussed.id,
+        ]
+        try {
+          const path = `${base}/request-inbox/${cancelled.id}`
+          assert.equal((await fetch(path, { method: "DELETE" })).status, 401)
+          for (const actor of [client, staff, admin, superadmin])
+            assert.equal((await remove(cancelled.id, actor)).status, 403)
+          assert.equal((await remove(cancelled.id, otherHead)).status, 404)
+          for (const id of [
+            submitted.id,
+            acceptedThenCancelled.id,
+            discussed.id,
+          ])
+            assert.equal((await remove(id)).status, 409)
+          assert.equal(
+            await prisma.serviceRequest.count({
+              where: {
+                id: {
+                  in: [submitted.id, acceptedThenCancelled.id, discussed.id],
+                },
+              },
+            }),
+            3,
+          )
+
+          for (const id of [cancelled.id, declined.id]) {
+            const response = await remove(id)
+            assert.equal(response.status, 204)
+            assert.equal(await statusOf(id), null)
+            const log = await prisma.serviceOperationLog.findFirstOrThrow({
+              where: { event: "REQUEST_DELETED", requestId: id },
+            })
+            assert.equal(log.actorId, head.id)
+            assert.match(log.targetLabel ?? "", /^Website \(/)
+            assert.deepEqual(log.changes, [
+              { field: "Record", before: "Existing", after: "Deleted" },
+            ])
+          }
+          assert.equal((await remove(cancelled.id)).status, 404)
+        } finally {
+          await prisma.requestConversation.delete({
+            where: { id: conversation.id },
+          })
+          await prisma.serviceRequest.deleteMany({ where: { id: { in: ids } } })
+        }
+      },
+    )
 
     await t.test(
       "all status filters and stable column sorting work across pages",
@@ -201,9 +429,17 @@ test(
             const result = await list(
               `view=${view}&sortBy=reference&sortDir=asc`,
             )
-            assert.equal(result.total, status === "SUBMITTED" ? 3 : 2)
+            // Declined (CLOSED) bookings also appear under Cancelled.
+            const expected =
+              view === "cancelled" ? ["CANCELLED", "CLOSED"] : [status]
+            assert.equal(
+              result.total,
+              status === "SUBMITTED" ? 3 : view === "cancelled" ? 4 : 2,
+            )
             assert.ok(
-              result.serviceRequests.every((row) => row.status === status),
+              result.serviceRequests.every((row) =>
+                expected.includes(row.status),
+              ),
             )
           }
           for (const sortBy of [
@@ -316,6 +552,24 @@ test(
           new Set([booking.id, contested.id]),
         )
         assert.deepEqual(list.department, { id: design.id, name: "Design" })
+        const overviewResponse = await get("/request-inbox/overview")
+        assert.equal(overviewResponse.status, 200)
+        const overview = (await overviewResponse.json()) as {
+          department: object
+          total: number
+          statusCounts: Record<string, number>
+          recentRequests: { id: string }[]
+        }
+        assert.deepEqual(overview.department, {
+          id: design.id,
+          name: "Design",
+        })
+        assert.equal(overview.total, 2)
+        assert.equal(overview.statusCounts.SUBMITTED, 2)
+        assert.deepEqual(
+          new Set(overview.recentRequests.map((item) => item.id)),
+          new Set([booking.id, contested.id]),
+        )
         assert.equal(
           list.serviceRequests.find((item) => item.id === booking.id)
             ?.referenceNumber,

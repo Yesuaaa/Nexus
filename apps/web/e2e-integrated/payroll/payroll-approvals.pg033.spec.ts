@@ -1,0 +1,200 @@
+import { expect, test } from "@playwright/test"
+
+type Session = { token: string; refreshToken: string }
+type Run = { id: string; status: string; updatedAt: string }
+type Event = {
+  calculationId: string
+  action: string
+  actorId: string
+  reason: string | null
+}
+type Audit = {
+  subjectId: string
+  action: string
+  actorAccountId: string
+  actorRoleAtTime: string
+  changes: unknown
+}
+type Snapshot = {
+  plan: { id: string; revision: { id: string }; cutoff: string }
+  reviewer: string
+  reader: string
+  receipts: {
+    path: string
+    actor: string | null
+    query: string
+    revision: string | null
+    status: number
+  }[]
+  state: {
+    runs: Run[]
+    events: Event[]
+    audit: Audit[]
+    calculations: unknown
+    items: unknown
+    components: unknown
+    payslips: unknown
+    batches: unknown
+    transfers: unknown
+  }
+}
+
+test("PG-033-F007-A002-T020 real rewrite and scoped approval", async ({
+  page,
+  request,
+  baseURL,
+}, info) => {
+  const upstream = "http://127.0.0.1:5334/__pg033"
+  const key = process.env.PG033_BROWSER_KEY ?? ""
+  expect(key).toMatch(/^[a-f0-9]{32}$/)
+  const options = { headers: { "x-pg033-key": key } }
+  const snapshot = async () =>
+    (await (await request.get(upstream, options)).json()) as Snapshot
+  const session = async (role: "reviewer" | "reader") =>
+    (await (
+      await request.get(upstream + "/session/" + role, options)
+    ).json()) as Session
+  const before = await snapshot()
+  const { id, revision, cutoff } = before.plan
+  const runPath = "/api/payroll/runs/" + id
+  const reviewer = await session("reviewer")
+  await page.addInitScript((pair: Session) => {
+    sessionStorage.setItem("nexus.auth.token", pair.token)
+    sessionStorage.setItem("nexus.auth.refreshToken", pair.refreshToken)
+  }, reviewer)
+
+  const queue = page.waitForResponse(
+    (response) => new URL(response.url()).pathname === "/api/payroll/approvals",
+    { timeout: 15_000 },
+  )
+  await page.goto("/module/payroll/approvals")
+  expect((await queue).status()).toBe(200)
+  const detailResult = page.waitForResponse(
+    (response) => response.url() === baseURL + runPath,
+  )
+  const itemResult = page.waitForResponse(
+    (response) => new URL(response.url()).pathname === runPath + "/items",
+  )
+  await page
+    .getByRole("button", { name: "View payroll approval for " + cutoff })
+    .click()
+  expect((await detailResult).status()).toBe(200)
+  const panel = page
+    .getByRole("dialog")
+    .filter({ has: page.getByRole("heading", { name: "Approval Details" }) })
+  await expect(
+    panel.getByText("₱41,500.00", { exact: true }).first(),
+  ).toBeVisible()
+  await panel.getByRole("tab", { name: "Employees" }).click()
+  expect((await itemResult).status()).toBe(200)
+  await expect(panel.getByText("PG033-EMP-001", { exact: true })).toBeVisible()
+  const denied = await request.post(runPath + "/approve", {
+    headers: { authorization: "Bearer " + (await session("reader")).token },
+    data: { calculationId: revision.id },
+  })
+  const afterDenial = await snapshot()
+  expect.soft(denied.status()).toBe(403)
+  expect
+    .soft(await denied.json())
+    .toEqual({ error: "Insufficient permissions" })
+  expect.soft(afterDenial.state).toEqual(before.state)
+
+  await panel.getByRole("tab", { name: "Approval" }).click()
+  await panel.getByRole("button", { name: "Approve", exact: true }).click()
+  const decision = page.waitForResponse(
+    (response) =>
+      response.url() === baseURL + runPath + "/approve" &&
+      response.request().method() === "POST",
+  )
+  await page
+    .getByRole("dialog")
+    .last()
+    .getByRole("button", { name: "Approve", exact: true })
+    .click()
+  const response = await decision
+  const after = await snapshot()
+  await info.attach("owned Express receipts and projections", {
+    body: JSON.stringify({
+      origin: baseURL,
+      receipts: after.receipts,
+      provider: "owned PGlite",
+    }),
+    contentType: "application/json",
+  })
+  expect.soft(response.status()).toBe(200)
+  expect.soft(await response.json()).toMatchObject({
+    id,
+    status: "APPROVED",
+    latestCalculation: { id: revision.id, netTotal: "41500.00" },
+  })
+  expect.soft(after.receipts).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        path: "GET /api/payroll/approvals",
+        actor: before.reviewer,
+        status: 200,
+      }),
+      expect.objectContaining({
+        path: "GET " + runPath,
+        actor: before.reviewer,
+        status: 200,
+      }),
+      expect.objectContaining({
+        path: "GET " + runPath + "/items",
+        actor: before.reviewer,
+        status: 200,
+        query: expect.stringContaining("calculationId=" + revision.id),
+      }),
+      expect.objectContaining({
+        path: "POST " + runPath + "/approve",
+        actor: before.reader,
+        status: 403,
+      }),
+      expect.objectContaining({
+        path: "POST " + runPath + "/approve",
+        actor: before.reviewer,
+        status: 200,
+        revision: revision.id,
+      }),
+    ]),
+  )
+  expect
+    .soft(after.state.runs.find((row) => row.id === id)?.status)
+    .toBe("APPROVED")
+  expect
+    .soft(after.state.runs.filter((row) => row.id !== id))
+    .toEqual(before.state.runs.filter((row) => row.id !== id))
+  const newEvents = after.state.events.filter(
+    ({ action }) => action === "PAYROLL_APPROVED",
+  )
+  expect.soft(newEvents).toHaveLength(1)
+  expect.soft(newEvents[0]).toMatchObject({
+    calculationId: revision.id,
+    actorId: before.reviewer,
+    reason: null,
+  })
+  expect.soft(after.state.audit).toEqual([
+    expect.objectContaining({
+      subjectId: id,
+      actorAccountId: before.reviewer,
+      actorRoleAtTime: "ADMIN",
+      action: "PAYROLL_APPROVED",
+      changes: { calculationId: revision.id },
+    }),
+  ])
+  for (const field of [
+    "calculations",
+    "items",
+    "components",
+    "payslips",
+    "batches",
+    "transfers",
+  ] as const)
+    expect.soft(after.state[field]).toEqual(before.state[field])
+  await expect(
+    page.getByText("Payroll approved", { exact: true }),
+  ).toBeVisible()
+  await expect(
+    panel.getByText("Revision 1 Approved", { exact: true }),
+  ).toBeVisible()
+})

@@ -1,0 +1,436 @@
+"use client"
+
+import Image from "next/image"
+import Link from "next/link"
+import { useRouter, useSearchParams } from "next/navigation"
+import { useEffect, useRef, useState } from "react"
+import { SimpleAccordion } from "@/components/ui/simple-accordion"
+import { SearchField } from "@/components/ui/search-field"
+import { HistoryBackLink } from "@/components/ui/history-back-link"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
+import { focusRing } from "@/components/layout/styles"
+import { cn } from "@/lib/utils"
+import { serviceIconOptions } from "@/features/services/components/service-icon"
+import { ServiceCard } from "@/features/services/components/service-card"
+import { ServicePagination } from "@/features/services/components/service-pagination"
+import { ServicesHeroCopy } from "@/features/landing/components/services-hero-copy"
+import { ServicesHeroBackLink } from "@/features/landing/components/services-hero-link"
+import { PinnedHero } from "@/features/landing/components/landing-interactions"
+import { buttonPrimaryClass } from "@/features/landing/components/public-button-styles"
+import {
+  ArrowUpRight,
+  ChevronDown,
+  Search,
+  Sparkles,
+  Check,
+  Code2,
+  Palette,
+  Target,
+  Megaphone,
+  Video,
+  Mail,
+  Headphones,
+} from "lucide-react"
+import { useAsyncResource } from "@/lib/use-async-resource"
+import { listPublicServices } from "../api/public-services-api"
+import { publicServicePath } from "../model/public-service-link"
+import { withInquiryService } from "../model/service-inquiry-link"
+import { priceLabel, type PublicService } from "../model/types"
+import styles from "../components/public-services.module.css"
+
+const icons = {
+  social: Megaphone,
+  advertising: Target,
+  business: Headphones,
+  video: Video,
+  code: Code2,
+  search: Search,
+  email: Mail,
+  design: Palette,
+  sparkles: Sparkles,
+}
+
+export function ServiceVisual({
+  service,
+  large = false,
+  iconOnly = false,
+}: {
+  service: PublicService
+  large?: boolean
+  iconOnly?: boolean
+}) {
+  const [failed, setFailed] = useState(false)
+  const Icon = icons[service.iconKey as keyof typeof icons] ?? Sparkles
+
+  return (
+    <div className={large ? styles.detailVisual : styles.serviceVisual}>
+      {service.imageUrl && !failed && !iconOnly ? (
+        <Image
+          src={service.imageUrl}
+          alt={service.imageAltText || service.name}
+          fill
+          loading={large ? "eager" : undefined}
+          sizes={
+            large
+              ? "(max-width: 760px) 100vw, 50vw"
+              : "(max-width: 760px) 100vw, 33vw"
+          }
+          unoptimized
+          onError={() => setFailed(true)}
+          className={styles.coverImage}
+        />
+      ) : (
+        <Icon size={large ? 110 : 64} strokeWidth={1} aria-hidden="true" />
+      )}
+    </div>
+  )
+}
+
+export function PublicState({
+  message,
+  loading,
+  onRetry,
+}: {
+  message: string
+  loading?: boolean
+  onRetry?: () => void
+}) {
+  return (
+    <div className={styles.state} role={onRetry ? "alert" : "status"}>
+      {loading && <span className={styles.loadingMark} aria-hidden="true" />}
+      <p>{message}</p>
+      {onRetry && (
+        <button type="button" className={styles.secondary} onClick={onRetry}>
+          Try again
+        </button>
+      )}
+    </div>
+  )
+}
+
+const catalogPath = "/explore/services"
+
+function catalogHref(query: string, page = 1, category = "") {
+  const params = new URLSearchParams()
+  if (query) params.set("q", query)
+  if (page > 1) params.set("page", String(page))
+  if (category) params.set("category", category)
+  return params.size ? `${catalogPath}?${params}` : catalogPath
+}
+
+export function PublicServicesPage() {
+  const router = useRouter()
+  const params = useSearchParams()
+  const query = (params.get("q") ?? "").trim().slice(0, 120)
+  const category = serviceIconOptions.some(
+    (option) => option.value === params.get("category"),
+  )
+    ? (params.get("category") ?? "")
+    : ""
+  const [search, setSearch] = useState(query)
+  const [previousQuery, setPreviousQuery] = useState(query)
+  const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  if (previousQuery !== query) {
+    setPreviousQuery(query)
+    setSearch(query)
+  }
+  useEffect(
+    () => () => {
+      if (searchTimer.current) clearTimeout(searchTimer.current)
+    },
+    [],
+  )
+  const requestedPage = params.get("page") ?? ""
+  const page = /^[1-9][0-9]{0,4}$/.test(requestedPage)
+    ? Number(requestedPage)
+    : 1
+  const resource = useAsyncResource(
+    (signal) => listPublicServices(query, page, signal, category),
+    [query, page, category],
+    {
+      fallbackError: "We couldn't load services. Please try again.",
+    },
+  )
+
+  return (
+    <>
+      <PinnedHero>
+        <section
+          data-services-hero-destination
+          aria-labelledby="services-hero-heading"
+          className={styles.servicesHero}
+        >
+          <div
+            data-services-hero-surface
+            aria-hidden="true"
+            className="absolute inset-0 -z-10 bg-white"
+          />
+          <div className={styles.servicesHeroCopy}>
+            <div
+              data-services-hero-card
+              aria-hidden="true"
+              className={styles.servicesHeroCard}
+            >
+              <span data-services-hero-line="top" />
+              <span data-services-hero-line="bottom" />
+              <span data-services-hero-line="left" />
+              <span data-services-hero-line="right" />
+            </div>
+            <ServicesHeroBackLink />
+            <ServicesHeroCopy
+              headingId="services-hero-heading"
+              description="Explore our services, discover what fits, and share what you have in mind. A conversation comes before any commitment."
+            />
+            <a
+              href="#services-catalog"
+              aria-label="Browse services"
+              data-services-hero-scroll
+              className="mt-8 inline-flex size-10 items-center justify-center rounded text-[#203f8c]"
+            >
+              <ChevronDown size={20} aria-hidden="true" />
+            </a>
+          </div>
+        </section>
+      </PinnedHero>
+      <div className="relative z-10 bg-white pt-12 before:pointer-events-none before:absolute before:inset-y-0 before:left-1/2 before:-z-10 before:w-[100cqw] before:-translate-x-1/2 before:border-t before:border-[#121214]/10 before:bg-white before:shadow-[0_-4px_16px_rgb(7_15_31_/_6%)] before:content-['']">
+        <h2
+          data-reveal
+          className="mb-5! text-[clamp(24px,2.5vw,34px)]! leading-tight! tracking-[-0.04em]! text-[#121214]"
+        >
+          Explore our services
+        </h2>
+        <div
+          id="services-catalog"
+          role="search"
+          className="grid grid-cols-[minmax(0,1fr)_224px] gap-3 max-[700px]:grid-cols-1"
+        >
+          <SearchField
+            size="large"
+            id="service-search"
+            name="q"
+            label="Search services"
+            containerClassName="bg-transparent !shadow-none focus-within:bg-transparent"
+            className="focus-visible:!outline-none"
+            maxLength={120}
+            placeholder="Search services..."
+            value={search}
+            onChange={(event) => {
+              const value = event.target.value
+              setSearch(value)
+              if (searchTimer.current) clearTimeout(searchTimer.current)
+              searchTimer.current = setTimeout(() => {
+                router.push(catalogHref(value.trim(), 1, category), {
+                  scroll: false,
+                })
+                searchTimer.current = null
+              }, 300)
+            }}
+          />
+          <Select
+            value={category || "all"}
+            onValueChange={(value) => {
+              if (searchTimer.current) clearTimeout(searchTimer.current)
+              searchTimer.current = null
+              router.push(
+                catalogHref(search.trim(), 1, value === "all" ? "" : value),
+                { scroll: false },
+              )
+            }}
+          >
+            <SelectTrigger
+              className={cn(
+                "h-12 rounded-xl border-[#dce3ee] bg-transparent px-4 text-sm font-semibold text-[#17233a] shadow-[0_1px_2px_rgb(31_55_94_/_4%)]",
+                focusRing,
+              )}
+              aria-label="Filter services by category"
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All Categories</SelectItem>
+              {serviceIconOptions.map((option) => (
+                <SelectItem key={option.value} value={option.value}>
+                  {option.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+        {resource.loading ? (
+          <PublicState loading message="Finding services for you…" />
+        ) : resource.error ? (
+          <PublicState message={resource.error} onRetry={resource.retry} />
+        ) : !resource.data?.services.length ? (
+          <PublicState
+            message={
+              query || category
+                ? "No services match your search or category. Try another filter."
+                : "New services are on their way. Please check back soon."
+            }
+          />
+        ) : (
+          <>
+            <div className="mt-6 grid grid-cols-4 gap-3 max-[1200px]:grid-cols-3 max-[960px]:grid-cols-2 max-[560px]:grid-cols-1">
+              {resource.data.services.map((service) => (
+                <ServiceCard
+                  key={service.id}
+                  service={service}
+                  href={publicServicePath(service)}
+                />
+              ))}
+            </div>
+            <ServicePagination
+              from={(resource.data.page - 1) * resource.data.pageSize + 1}
+              to={Math.min(
+                resource.data.page * resource.data.pageSize,
+                resource.data.total,
+              )}
+              total={resource.data.total}
+              page={resource.data.page}
+              pageCount={Math.max(
+                1,
+                Math.ceil(resource.data.total / resource.data.pageSize),
+              )}
+              onPageChange={(nextPage) =>
+                router.push(catalogHref(query, nextPage, category), {
+                  scroll: false,
+                })
+              }
+            />
+          </>
+        )}
+      </div>
+    </>
+  )
+}
+
+export function PublicServiceDetails({
+  service,
+}: {
+  service: PublicService | null
+}) {
+  const router = useRouter()
+  return (
+    <>
+      <HistoryBackLink href={catalogPath} className={styles.back} />
+      {!service ? (
+        <div className={styles.state} role="alert">
+          <p>Service details are temporarily unavailable.</p>
+          <button
+            type="button"
+            className={styles.secondary}
+            onClick={() => router.refresh()}
+          >
+            Try again
+          </button>
+        </div>
+      ) : (
+        <ServiceDetailContent service={service} />
+      )}
+    </>
+  )
+}
+
+function ServiceDetailContent({ service }: { service: PublicService }) {
+  const inquiryHref = withInquiryService("/register", service.id)
+  return (
+    <>
+      <div className={styles.detailHero}>
+        <div className={styles.detailCopy}>
+          <h1>{service.name}</h1>
+          <p className={styles.description}>{service.description}</p>
+          {service.keyBenefits.length > 0 && (
+            <SimpleAccordion
+              items={service.keyBenefits}
+              className="mt-7"
+              titleClassName={styles.benefitTitle}
+            />
+          )}
+          {service.pricing?.amount !== null &&
+            service.pricing?.amount !== undefined &&
+            service.pricing.pricingModel !== "CUSTOM_QUOTE" && (
+              <span className={styles.price}>
+                {priceLabel(service.pricing)}
+              </span>
+            )}
+          <Link
+            href={inquiryHref}
+            data-service-inquiry-link
+            className={`${buttonPrimaryClass} mt-6`}
+          >
+            Start your Inquiry
+            <ArrowUpRight size={18} />
+          </Link>
+          <p className={styles.small}>
+            An inquiry starts a conversation. It does not confirm a booking.
+          </p>
+        </div>
+        <ServiceVisual
+          key={`${service.id}:${service.imageUrl ?? ""}`}
+          service={service}
+          large
+        />
+      </div>
+      {!!service.packages.length && (
+        <section
+          className={styles.detailSection}
+          aria-labelledby="plans-heading"
+        >
+          <h2 id="plans-heading">Find a plan that fits.</h2>
+          <div className={styles.benefits}>
+            {service.packages.map((plan) => (
+              <article className={styles.plan} key={plan.id}>
+                {plan.isRecommended && (
+                  <span className={styles.recommended}>Recommended</span>
+                )}
+                <h3>{plan.name}</h3>
+                <p>{plan.description}</p>
+                <strong className={styles.price}>
+                  {priceLabel(plan.pricing)}
+                </strong>
+                <ul>
+                  {plan.includedFeatures.map((feature, index) => (
+                    <li key={index}>
+                      <Check size={15} />
+                      {feature}
+                    </li>
+                  ))}
+                </ul>
+                <Link
+                  href={inquiryHref}
+                  data-service-inquiry-link
+                  className={styles.secondary}
+                >
+                  Discuss this service
+                  <ArrowUpRight size={16} />
+                </Link>
+              </article>
+            ))}
+          </div>
+        </section>
+      )}
+      {!!service.clientRequirements.length && (
+        <section
+          className={styles.detailSection}
+          aria-labelledby="requirements-heading"
+        >
+          <h2 id="requirements-heading">Helpful to have in mind.</h2>
+          <ul className={styles.requirements}>
+            {service.clientRequirements.map((item, index) => (
+              <li key={index}>
+                <Check size={17} />
+                {item}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+    </>
+  )
+}

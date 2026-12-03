@@ -355,7 +355,7 @@ test(
           "page=-1",
           "page=1.5",
           "page=1e2",
-          "page=1000001",
+          "page=100001",
           "page=9007199254740992",
           "status=UNKNOWN",
           "sortOrder=sideways",
@@ -381,7 +381,7 @@ test(
             query,
           )
         }
-        for (const query of ["search=&status=&sortOrder=", "page=1000000"]) {
+        for (const query of ["search=&status=&sortOrder=", "page=100000"]) {
           const response = await request(
             `/client/service-requests?${query}`,
             client.token,

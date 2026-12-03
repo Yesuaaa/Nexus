@@ -1,8 +1,12 @@
 import { expect, test, type Page } from "@playwright/test"
 import type { Account } from "../src/features/auth/model/types"
-import { Permissions } from "../src/features/auth/model/permissions"
+import {
+  canAccessPayroll,
+  Permissions,
+} from "../src/features/auth/model/permissions"
 import type { Department } from "../src/features/departments/api/departments-api"
 import type { Employee } from "../src/features/employees/api/employees-api"
+import type { ServiceListing } from "../src/features/public-services/model/types"
 import type {
   PricingTemplate,
   PricingConfigurationInput,
@@ -10,6 +14,7 @@ import type {
   ServiceInput,
 } from "../src/features/services/api/services-api"
 import { defaultPreferences } from "../src/features/settings/api/settings-api"
+import { moduleRegistry } from "../src/features/workspaces/model/module-registry"
 
 const pageErrors = new WeakMap<Page, string[]>()
 export const live = process.env.NEXUS_E2E_LIVE === "1"
@@ -77,17 +82,25 @@ export function accountFor(
       Permissions.DEPARTMENTS_DELETE,
     )
   }
-  if (role === "ADMIN") {
+  if (role === "ADMIN" || role === "SUPERADMIN") {
     permissions.push(
       Permissions.CLIENTS_READ,
+      Permissions.CLIENTS_CREATE,
       Permissions.EMPLOYEES_READ,
       Permissions.EMPLOYEES_MANAGE,
       Permissions.SERVICES_READ,
       Permissions.SERVICES_MANAGE,
     )
   }
+  if (role === "ADMIN")
+    permissions.push(Permissions.PAYROLL_READ, Permissions.PAYROLL_MANAGE)
+  if (role === "SUPERADMIN") permissions.push(Permissions.PAYROLL_READ)
   if (role === "SUPERADMIN") {
     permissions.push(
+      Permissions.MODULES_ACCESS_ALL,
+      Permissions.ORGANIZATION_READ_ALL,
+      Permissions.ADMINISTRATION_MANAGE_ALL,
+      Permissions.BUSINESS_CONVERSATIONS_INSPECT,
       Permissions.ACCOUNTS_READ,
       Permissions.ACCOUNTS_RESET_PASSWORD,
       Permissions.ACCOUNTS_CREATE_BASIC,
@@ -225,6 +238,8 @@ export async function mockApi(
     {
       id: "employee-1",
       employeeId: "EMP-001",
+      accountRole: "STAFF",
+      accountId: "employee-account-1",
       fullName: "Alex Employee",
       email: "alex.employee@example.com",
       contactNumber: "09123456789",
@@ -254,6 +269,80 @@ export async function mockApi(
     const url = new URL(request.url())
     const pathname = url.pathname
     expect(url.origin).toBe(new URL(page.url()).origin)
+
+    if (
+      pathname === "/api/request-workflows/billing/invoices" &&
+      method === "GET"
+    ) {
+      await route.fulfill({ json: [] })
+      return
+    }
+    if (pathname === "/api/billing/payments" && method === "GET") {
+      await route.fulfill({
+        json: { rows: [], total: 0, page: 1, pageSize: 10 },
+      })
+      return
+    }
+    if (pathname === "/api/billing/expenses" && method === "GET") {
+      await route.fulfill({
+        json: { rows: [], total: 0, page: 1, pageSize: 10 },
+      })
+      return
+    }
+    if (pathname.startsWith("/api/billing/reports/") && method === "GET") {
+      await route.fulfill({
+        json: {
+          metrics: [],
+          chartTitle: "Report chart",
+          breakdownTitle: "Breakdown",
+          series: ["First", "Second"],
+          aging: [],
+          columns: [],
+          rows: [],
+          chart: [],
+          breakdown: [],
+        },
+      })
+      return
+    }
+    if (pathname === "/api/billing/settings" && method === "GET") {
+      await route.fulfill({
+        json: {
+          configuration: {
+            defaultTerms: "",
+            defaultDueDays: 30,
+            invoicePrefix: "INV",
+            version: 0,
+          },
+          methods: [],
+        },
+      })
+      return
+    }
+    if (pathname === "/api/billing/overview" && method === "GET") {
+      await route.fulfill({
+        json: {
+          totals: {
+            invoiced: "0.00",
+            collected: "0.00",
+            outstanding: "0.00",
+            overdue: "0.00",
+            current: "0.00",
+            unallocated: "0.00",
+            expenses: "0.00",
+            netCollections: "0.00",
+            monthlyExpenses: "0.00",
+          },
+          aging: ["0.00", "0.00", "0.00", "0.00"],
+          performance: [],
+          activity: [],
+          recentPayments: [],
+          outstandingInvoices: [],
+          unallocated: [],
+        },
+      })
+      return
+    }
 
     if (pathname === "/api/auth/login" && method === "POST") {
       const data = request.postDataJSON() as {
@@ -306,6 +395,17 @@ export async function mockApi(
       return
     }
 
+    if (pathname === "/api/public/services" && method === "GET") {
+      const listing: ServiceListing = {
+        services: [],
+        total: 0,
+        page: 1,
+        pageSize: 12,
+      }
+      await route.fulfill({ json: listing })
+      return
+    }
+
     expect(request.headers().authorization).toBe(
       `Bearer ${options?.accessToken?.() ?? "test-session"}`,
     )
@@ -320,6 +420,63 @@ export async function mockApi(
       return
     }
 
+    if (pathname === "/api/administrative-projects" && method === "GET") {
+      await route.fulfill({
+        json: {
+          projects: [],
+          departments: [],
+          total: 0,
+          page: 1,
+          pageSize: 10,
+        },
+      })
+      return
+    }
+    if (pathname === "/api/project-workspace/directory" && method === "GET") {
+      await route.fulfill({
+        json: {
+          rows: [],
+          total: 0,
+          page: 1,
+          pageSize: 10,
+          totalPages: 0,
+          hasWorkspaces: false,
+        },
+      })
+      return
+    }
+    if (pathname.startsWith("/api/modules/") && method === "GET") {
+      const id = pathname.split("/").at(-1) as keyof typeof moduleRegistry
+      const module = Object.hasOwn(moduleRegistry, id)
+        ? moduleRegistry[id]
+        : undefined
+      if (
+        !canAccessPayroll(currentUser) &&
+        !currentUser.permissions.includes(Permissions.MODULES_ACCESS_ALL)
+      ) {
+        await route.fulfill({
+          status: 403,
+          json: { error: "Administrative module access is required" },
+        })
+      } else if (!module?.implemented) {
+        await route.fulfill({
+          status: 404,
+          json: { error: "Module not available" },
+        })
+      } else {
+        await route.fulfill({
+          json: {
+            module: {
+              id,
+              title: module.title,
+              description: module.description,
+              href: module.administrativePath ?? `/module/${id}`,
+            },
+          },
+        })
+      }
+      return
+    }
     if (pathname === "/api/project-workspace" && method === "GET") {
       await route.fulfill({
         json: {
@@ -444,6 +601,7 @@ export async function mockApi(
           !search ||
           employee.fullName.toLowerCase().includes(search) ||
           employee.employeeId.toLowerCase().includes(search) ||
+          (employee.contactNumber?.toLowerCase().includes(search) ?? false) ||
           (employee.email?.toLowerCase().includes(search) ?? false),
       )
       await route.fulfill({
@@ -521,6 +679,22 @@ export async function mockApi(
           status: 404,
           json: { error: "User not found" },
         })
+      }
+      return
+    }
+
+    const accountUpdateMatch = pathname.match(/^\/api\/users\/([^/]+)$/)
+    if (accountUpdateMatch && method === "PATCH") {
+      const targetId = decodeURIComponent(accountUpdateMatch[1])
+      const data = request.postDataJSON() as Partial<
+        Pick<Account, "fullName" | "email" | "contactNumber" | "role">
+      >
+      const target = users.find((user) => user.id === targetId)
+      if (target) {
+        Object.assign(target, data)
+        await route.fulfill({ json: { user: target } })
+      } else {
+        await route.fulfill({ status: 404, json: { error: "User not found" } })
       }
       return
     }
@@ -621,6 +795,37 @@ export async function mockApi(
     if (pathname === "/api/services" && method === "GET") {
       await route.fulfill({ json: { services } })
       return
+    }
+    if (
+      method === "GET" &&
+      (pathname === "/api/projects" || pathname === "/api/projects/calendar")
+    ) {
+      return route.fulfill({ json: [] })
+    }
+    if (
+      method === "GET" &&
+      pathname === "/api/request-workflows/outstanding-actions"
+    ) {
+      return route.fulfill({
+        json: { actions: [], total: 0, page: 1, pageSize: 10 },
+      })
+    }
+    if (method === "GET" && pathname === "/api/client/service-requests") {
+      return route.fulfill({
+        json: {
+          requests: [],
+          page: 1,
+          pageSize: 10,
+          total: 0,
+          summary: {
+            total: 0,
+            pending: 0,
+            inProgress: 0,
+            completed: 0,
+            cancelled: 0,
+          },
+        },
+      })
     }
     if (pathname === "/api/client/services" && method === "GET") {
       await route.fulfill({

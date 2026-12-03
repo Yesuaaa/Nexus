@@ -1,5 +1,7 @@
 "use client"
 
+import Link from "next/link"
+
 import { useState } from "react"
 import dynamic from "next/dynamic"
 import { SidePanelLoading } from "@/components/ui/panel-loading"
@@ -208,12 +210,18 @@ export function ServiceManagementPage() {
       aria-label="Service management"
     >
       <PageHeader
+        mobileActions="stack"
         headingId="service-management-heading"
         title="Service Management"
         description="Create and manage company services and assign responsible departments."
         actions={
           canManage && (
             <>
+              {hasPermission(actor, Permissions.SERVICE_INQUIRIES_READ) && (
+                <Button asChild variant="brandOutline" size="header">
+                  <Link href="/service-inquiries">Guest Inquiries</Link>
+                </Button>
+              )}
               <Button
                 type="button"
                 variant="brandOutline"
@@ -243,6 +251,7 @@ export function ServiceManagementPage() {
           services={services}
           departments={departments}
           loading={loading}
+          initialLoading={loading && !catalog.data}
           error={error}
           canManage={canManage}
           onView={setDetailsTarget}

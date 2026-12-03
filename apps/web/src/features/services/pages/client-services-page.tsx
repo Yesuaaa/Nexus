@@ -4,7 +4,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import dynamic from "next/dynamic"
 import { PanelLoading } from "@/components/ui/panel-loading"
 import { sileo } from "@/lib/toast"
-import { CheckCircle2, ChevronLeft, ChevronRight } from "lucide-react"
+import { CheckCircle2 } from "lucide-react"
+import { ServicePagination } from "../components/service-pagination"
 import { ConfirmationDialog } from "@/components/ui/confirmation-dialog"
 import { EmptyState } from "@/components/ui/empty-state"
 import { Pill } from "@/components/ui/pill"
@@ -34,6 +35,7 @@ import {
 } from "../api/client-services-api"
 import { Button } from "@/components/ui/button"
 import { SearchField } from "@/components/ui/search-field"
+import { serviceIconOptions } from "../components/service-icon"
 import { ServiceCard } from "../components/service-card"
 import {
   createProjectRequirementsDraft,
@@ -86,7 +88,11 @@ function ServiceCardSkeleton() {
   )
 }
 
-export function ClientServicesPage() {
+export function ClientServicesPage({
+  inquiryService,
+}: {
+  inquiryService?: string
+}) {
   const focusConfirmation = useCallback(
     (element: HTMLHeadingElement | null) => {
       element?.focus()
@@ -98,7 +104,7 @@ export function ClientServicesPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState("")
   const [search, setSearch] = useState("")
-  const [departmentId, setDepartmentId] = useState("all")
+  const [category, setCategory] = useState("all")
   const [page, setPage] = useState(1)
   const [selectedService, setSelectedService] = useState<Service | null>(null)
   const [detailState, setDetailState] = useState<{
@@ -161,6 +167,16 @@ export function ClientServicesPage() {
         if (!hydrated.current) {
           hydrated.current = true
           const draft = readServiceDraft(sessionStorage, account.id)
+          const requested = availableServices.find(
+            (item) => item.id === inquiryService,
+          )
+          if (
+            requested &&
+            !availableServices.some((item) => item.id === draft?.serviceId)
+          ) {
+            setPackageService(requested)
+            setCurrentStep(2)
+          }
           if (draft) {
             const service = availableServices.find(
               (item) => item.id === draft.serviceId,
@@ -206,9 +222,10 @@ export function ClientServicesPage() {
               }
             } else {
               clearServiceDraft(sessionStorage, account.id)
-              setDraftNotice(
-                "Your saved service is no longer available. Choose another service to start a new request.",
-              )
+              if (!requested)
+                setDraftNotice(
+                  "Your saved service is no longer available. Choose another service to start a new request.",
+                )
             }
           }
         }
@@ -227,7 +244,7 @@ export function ClientServicesPage() {
     return () => {
       active = false
     }
-  }, [revision, account.id])
+  }, [revision, account.id, inquiryService])
 
   useEffect(() => {
     if (!draftReady || !packageService || submittedRequest) return
@@ -258,24 +275,10 @@ export function ClientServicesPage() {
     submittedRequest,
   ])
 
-  const departments = useMemo(() => {
-    const uniqueDepartments = new Map<string, Service["departments"][number]>()
-    services.forEach((service) => {
-      service.departments.forEach((department) => {
-        uniqueDepartments.set(department.id, department)
-      })
-    })
-    return [...uniqueDepartments.values()].sort((left, right) =>
-      left.name.localeCompare(right.name),
-    )
-  }, [services])
-
   const filteredServices = useMemo(() => {
     const query = search.trim().toLocaleLowerCase()
     return services.filter((service) => {
-      const matchesDepartment =
-        departmentId === "all" ||
-        service.departments.some((department) => department.id === departmentId)
+      const matchesCategory = category === "all" || service.iconKey === category
       const matchesSearch =
         query.length === 0 ||
         service.name.toLocaleLowerCase().includes(query) ||
@@ -283,11 +286,14 @@ export function ClientServicesPage() {
         service.departments.some((department) =>
           department.name.toLocaleLowerCase().includes(query),
         )
-      return matchesDepartment && matchesSearch
+      return matchesCategory && matchesSearch
     })
-  }, [departmentId, search, services])
+  }, [category, search, services])
 
   const pageCount = Math.max(1, Math.ceil(filteredServices.length / pageSize))
+  const requestedService = services.find(
+    (service) => service.id === inquiryService,
+  )
   const currentPage = Math.min(page, pageCount)
   const pageStart = (currentPage - 1) * pageSize
   const visibleServices = filteredServices.slice(
@@ -302,8 +308,8 @@ export function ClientServicesPage() {
     setPage(1)
   }
 
-  function updateDepartment(value: string) {
-    setDepartmentId(value)
+  function updateCategory(value: string) {
+    setCategory(value)
     setPage(1)
   }
 
@@ -501,6 +507,31 @@ export function ClientServicesPage() {
           Step {currentStep} of 4
         </span>
       </div>
+      {inquiryService &&
+        !loading &&
+        !error &&
+        !submittedRequest &&
+        (requestedService ? (
+          packageService?.id !== requestedService.id && (
+            <Button
+              type="button"
+              variant="outline"
+              className="mt-4"
+              onClick={() =>
+                packageService
+                  ? setPendingService(requestedService)
+                  : applyService(requestedService)
+              }
+            >
+              Continue inquiry for {requestedService.name}
+            </Button>
+          )
+        ) : (
+          <p className="mt-4 text-sm text-muted-foreground" role="status">
+            This service is no longer available. You can browse the available
+            services.
+          </p>
+        ))}
       {draftNotice && !submittedRequest && (
         <p
           role="status"
@@ -608,25 +639,23 @@ export function ClientServicesPage() {
               value={search}
               onChange={(event) => updateSearch(event.target.value)}
               placeholder="Search services..."
-              containerClassName="focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-[#294a9b]"
+              containerClassName="focus-within:!bg-background"
             />
-            <Select value={departmentId} onValueChange={updateDepartment}>
+            <Select value={category} onValueChange={updateCategory}>
               <SelectTrigger
                 className={cn(
                   "h-12 rounded-xl border-[#dce3ee] bg-background px-4 text-sm font-semibold text-[#17233a] shadow-[0_1px_2px_rgb(31_55_94_/_4%)]",
                   focusRing,
                 )}
-                aria-label="Filter services by department"
+                aria-label="Filter services by category"
               >
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">
-                  All services ({services.length})
-                </SelectItem>
-                {departments.map((department) => (
-                  <SelectItem key={department.id} value={department.id}>
-                    {department.name}
+                <SelectItem value="all">All Categories</SelectItem>
+                {serviceIconOptions.map((option) => (
+                  <SelectItem key={option.value} value={option.value}>
+                    {option.label}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -682,68 +711,14 @@ export function ClientServicesPage() {
               )}
 
               {!loading && filteredServices.length > 0 && (
-                <footer className="mt-5 flex min-h-[62px] items-center justify-between gap-4 rounded-xl border border-[#dce3ee] px-4 py-2 text-xs text-[#60789e] max-[560px]:flex-col max-[560px]:justify-center">
-                  <span>
-                    Showing {firstVisible}&ndash;{lastVisible} of{" "}
-                    {filteredServices.length} services
-                  </span>
-                  <nav
-                    className="flex items-center gap-1.5"
-                    aria-label="Service pages"
-                  >
-                    <button
-                      type="button"
-                      className={cn(
-                        "grid size-9 cursor-pointer place-items-center rounded-lg border border-[#dce3ee] bg-background text-[#294c96] hover:bg-[#eef3ff] disabled:cursor-not-allowed disabled:opacity-35",
-                        focusRing,
-                      )}
-                      disabled={currentPage === 1}
-                      onClick={() =>
-                        setPage((current) => Math.max(1, current - 1))
-                      }
-                      aria-label="Previous page"
-                    >
-                      <ChevronLeft size={17} aria-hidden="true" />
-                    </button>
-                    {Array.from(
-                      { length: pageCount },
-                      (_, index) => index + 1,
-                    ).map((pageNumber) => (
-                      <button
-                        key={pageNumber}
-                        type="button"
-                        className={cn(
-                          "size-9 cursor-pointer rounded-lg border-0 text-xs font-bold",
-                          pageNumber === currentPage
-                            ? "bg-[#294c96] text-white"
-                            : "bg-transparent text-[#294c96] hover:bg-[#eef3ff]",
-                          focusRing,
-                        )}
-                        onClick={() => setPage(pageNumber)}
-                        aria-label={`Page ${pageNumber}`}
-                        aria-current={
-                          pageNumber === currentPage ? "page" : undefined
-                        }
-                      >
-                        {pageNumber}
-                      </button>
-                    ))}
-                    <button
-                      type="button"
-                      className={cn(
-                        "grid size-9 cursor-pointer place-items-center rounded-lg border border-[#dce3ee] bg-background text-[#294c96] hover:bg-[#eef3ff] disabled:cursor-not-allowed disabled:opacity-35",
-                        focusRing,
-                      )}
-                      disabled={currentPage === pageCount}
-                      onClick={() =>
-                        setPage((current) => Math.min(pageCount, current + 1))
-                      }
-                      aria-label="Next page"
-                    >
-                      <ChevronRight size={17} aria-hidden="true" />
-                    </button>
-                  </nav>
-                </footer>
+                <ServicePagination
+                  from={firstVisible}
+                  to={lastVisible}
+                  total={filteredServices.length}
+                  page={currentPage}
+                  pageCount={pageCount}
+                  onPageChange={setPage}
+                />
               )}
             </>
           )}
