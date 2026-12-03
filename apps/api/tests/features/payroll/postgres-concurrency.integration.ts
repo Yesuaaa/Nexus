@@ -1931,6 +1931,40 @@ test(
       "[PAY-CONC-003] PostgreSQL approval and revision races preserve one valid decision",
       { timeout: 30_000 },
       async (approvalTest) => {
+        if (process.env.PG039_RETAINED_INPUTS === "1") {
+          // The two mapped children normally inherit these amounts from PAY-CONC-002.
+          // A focused selection recreates those inputs without running unrelated payout cases.
+          assert.equal(process.env.PG033_NATIVE_OWNED, "1")
+          assert.equal(await prisma.employee.count(), 0)
+          for (const [employeeId, fullName, baseRate] of [
+            ["PAYROLL-SNAPSHOT-TEST", "Payroll Snapshot Test", "25000.00"],
+            [
+              "PAYROLL-DOCUMENT-OWNER-B",
+              "Payroll Document Owner B",
+              "18000.00",
+            ],
+          ] as const) {
+            await prisma.employee.create({
+              data: {
+                employeeId,
+                fullName,
+                employmentType: "FULL_TIME",
+                status: "ACTIVE",
+                startDate: new Date("2098-01-01"),
+                compensations: {
+                  create: {
+                    payType: "MONTHLY",
+                    baseRate,
+                    currency: "PHP",
+                    effectiveFrom: new Date("2099-01-01"),
+                    createdById: user.id,
+                    changeReason: "PG-039 focused retained calculation inputs",
+                  },
+                },
+              },
+            })
+          }
+        }
         const reviewer = await prisma.user.create({
           data: {
             email: "reviewer-first@payroll.test",
@@ -1974,6 +2008,20 @@ test(
           return { run, calculationId: result.latestCalculation!.id }
         }
         const approvalRun = await calculatedRun(1)
+        // PG-039-F006-A030-T030 independently reads the revision and audit boundaries.
+        const immutableRevision = async (id: string) =>
+          prisma.payrollRunCalculation.findUniqueOrThrow({
+            where: { id },
+            include: {
+              items: {
+                orderBy: { id: "asc" },
+                include: { components: { orderBy: { id: "asc" } } },
+              },
+            },
+          })
+        const submittedInput = await immutableRevision(
+          approvalRun.calculationId,
+        )
         await payrollRunsService.transitionApproval(
           auth,
           approvalRun.run.id,
@@ -2037,6 +2085,19 @@ test(
               .actorId,
           ),
         )
+        const winningReviewer =
+          simultaneousApprovals[0].status === "fulfilled"
+            ? reviewer.id
+            : secondReviewer.id
+        assert.equal(
+          approvalEvents.find(({ action }) => action === "PAYROLL_APPROVED")
+            ?.actorId,
+          winningReviewer,
+        )
+        assert.deepEqual(
+          await immutableRevision(approvalRun.calculationId),
+          submittedInput,
+        )
         await assert.rejects(
           payrollRunsService.transitionApproval(
             reviewAuth,
@@ -2098,6 +2159,12 @@ test(
           },
         })
         assert.equal(terminalEvents.length, 1)
+        assert.deepEqual(
+          terminalEvents.map(({ action, actorId }) => ({ action, actorId })),
+          simultaneousDecisions[0].status === "fulfilled"
+            ? [{ action: "PAYROLL_APPROVED", actorId: reviewer.id }]
+            : [{ action: "PAYROLL_REJECTED", actorId: secondReviewer.id }],
+        )
         const decidedRun = await prisma.payrollRun.findUniqueOrThrow({
           where: { id: decisionRun.run.id },
         })
@@ -2174,6 +2241,7 @@ test(
         )
 
         const raceRun = await calculatedRun(4)
+        const racePrior = await immutableRevision(raceRun.calculationId)
         const [raceLock] = await prisma.$queryRaw<
           { key: number }[]
         >`SELECT hashtext(${raceRun.run.id}) AS key`
@@ -2215,6 +2283,10 @@ test(
             (finalRaceRun.status === "PENDING_APPROVAL" &&
               finalRaceRun.calculationCount === 1 &&
               finalRaceRun.calculations[0]?.approvalEvents.length === 1),
+        )
+        assert.deepEqual(
+          await immutableRevision(raceRun.calculationId),
+          racePrior,
         )
         if (finalRaceRun.status === "CALCULATED") {
           const latestId = finalRaceRun.calculations[1]!.id
@@ -2310,6 +2382,7 @@ test(
             },
           },
         )
+        const failurePrior = await immutableRevision(failureRun.calculationId)
         await prisma.$executeRaw`
           CREATE FUNCTION payroll_verification_fail_approval()
           RETURNS trigger LANGUAGE plpgsql AS $$
@@ -2382,6 +2455,82 @@ test(
         )
         approvalTest.diagnostic(
           "Concurrent decisions and calculation/submission races left one supported terminal state; persistence failure rolled back and retry succeeded.",
+        )
+        const retryEvents = await prisma.payrollApprovalEvent.findMany({
+          where: {
+            calculationId: failureRun.calculationId,
+            action: "PAYROLL_APPROVED",
+          },
+        })
+        assert.deepEqual(
+          retryEvents.map(({ actorId }) => actorId),
+          [reviewer.id],
+        )
+        assert.deepEqual(
+          await immutableRevision(failureRun.calculationId),
+          failurePrior,
+        )
+        for (const [runId, chosenRevision, action, expectedActor] of [
+          [
+            approvalRun.run.id,
+            approvalRun.calculationId,
+            "PAYROLL_APPROVED",
+            winningReviewer,
+          ],
+          [
+            decisionRun.run.id,
+            decisionRun.calculationId,
+            terminalEvents[0]!.action,
+            terminalEvents[0]!.actorId,
+          ],
+          [
+            failureRun.run.id,
+            failureRun.calculationId,
+            "PAYROLL_APPROVED",
+            reviewer.id,
+          ],
+        ] as const) {
+          if (action !== "PAYROLL_APPROVED" && action !== "PAYROLL_REJECTED")
+            assert.fail("Expected one retained terminal decision")
+          const audit = await prisma.workforceManagementChange.findMany({
+            where: { subjectType: "PAYROLL_RUN", subjectId: runId, action },
+          })
+          assert.equal(audit.length, 1)
+          assert.equal(audit[0]?.actorAccountId, expectedActor)
+          assert.equal(audit[0]?.actorRoleAtTime, "ADMIN")
+          assert.match(audit[0]?.operationId ?? "", /^[a-f0-9-]{36}$/i)
+          assert.equal(
+            (audit[0]?.changes as { calculationId: string }).calculationId,
+            chosenRevision,
+          )
+        }
+        const competingAudits = await prisma.workforceManagementChange.findMany(
+          {
+            where: {
+              subjectId: competingCalculationsRun.id,
+              action: { in: ["PAYROLL_CALCULATED", "PAYROLL_RECALCULATED"] },
+            },
+            orderBy: { action: "asc" },
+          },
+        )
+        assert.deepEqual(
+          competingAudits.map(({ action, actorAccountId, changes }) => ({
+            action,
+            actorAccountId,
+            revision: (changes as { revision: number }).revision,
+          })),
+          [
+            {
+              action: "PAYROLL_CALCULATED",
+              actorAccountId: user.id,
+              revision: 1,
+            },
+            {
+              action: "PAYROLL_RECALCULATED",
+              actorAccountId: user.id,
+              revision: 2,
+            },
+          ],
         )
       },
     )
