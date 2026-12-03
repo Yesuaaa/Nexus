@@ -9,6 +9,7 @@ import { test } from "node:test"
 import { Role } from "../../../src/generated/prisma/client.js"
 import { issueSession } from "../../../src/features/auth/auth.service.js"
 import { startPgliteApp } from "../../support/pglite-app.js"
+import { verifyPg037Retained } from "../../support/pg037-retained.js"
 import { verifyRetainedDisbursements } from "../../support/pg035-retained.js"
 import { verifyPg036DocumentAssertions } from "../../support/pg036-retained.js"
 import {
@@ -1469,5 +1470,6 @@ test(
     )
     await verifyRetainedDisbursements(prisma, base)
     await verifyPg036DocumentAssertions(t, prisma, base)
+    await verifyPg037Retained(t, prisma, base)
   },
 )
