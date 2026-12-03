@@ -4,7 +4,7 @@ import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { ArrowUpRight, Menu, X } from "lucide-react"
 import { useEffect, useRef, useState, type ReactNode } from "react"
-import { animate, useInView, useReducedMotion } from "motion/react"
+import { animate, motion, useInView, useReducedMotion } from "motion/react"
 import type { AnimationPlaybackControls } from "motion/react"
 import { publicHorizontalPadding } from "./landing-layout"
 import { publicPrimaryHoverClass } from "./public-button-styles"
@@ -20,7 +20,7 @@ const navbarClass = [
 
 const desktopNavClass = [
   "flex items-center gap-2",
-  "[&_a]:rounded-full [&_button]:rounded-full",
+  "[&_a]:rounded-[4px] [&_button]:rounded-[4px]",
   "[&_a]:px-3.5 [&_a]:py-2.5 [&_a]:text-[14px] [&_a]:leading-[1.5] [&_a]:text-(color:--landing-muted) [&_a]:transition-colors [&_a]:duration-200",
   "[&_button]:px-3.5 [&_button]:py-2.5 [&_button]:text-[14px] [&_button]:leading-[1.5] [&_button]:text-(color:--landing-muted) [&_button]:transition-colors [&_button]:duration-200 [&_button]:[border:0] [&_button]:bg-transparent",
   "[&_a:hover]:bg-black/8 [&_a:hover]:text-(color:--landing-ink)",
@@ -254,10 +254,7 @@ export function LandingHeader() {
             className="block h-[74px] w-[148px] object-contain"
           />
         </Link>
-        <nav
-          className={`${desktopNavClass} ${isServicesCatalog ? "h-[49px] rounded-full bg-(--landing-paper) px-2 py-1" : ""}`}
-          aria-label="Main navigation"
-        >
+        <nav className={desktopNavClass} aria-label="Main navigation">
           {navigation.map((item) =>
             item.href ? (
               <Link key={item.label} href={item.href}>
@@ -495,6 +492,7 @@ export function ServiceMarquee({
   label?: string
   headingId?: string
 }) {
+  const reduceMotion = useReducedMotion()
   return (
     <section
       className="[padding:48px_0_54px] [border-block:1px_solid_var(--landing-line)] max-[761px]:[padding-block:36px_38px]"
@@ -510,7 +508,16 @@ export function ServiceMarquee({
         role="group"
         aria-label={label}
       >
-        <div className="flex w-[max-content] animate-[landing-service-marquee_50s_linear_infinite]">
+        {/* Two copies scroll left by half their width, so the loop is seamless. */}
+        <motion.div
+          className="flex w-[max-content]"
+          animate={
+            reduceMotion
+              ? undefined
+              : { transform: ["translateX(0%)", "translateX(-50%)"] }
+          }
+          transition={{ duration: 50, ease: "linear", repeat: Infinity }}
+        >
           {[0, 1].map((copy) => (
             <div
               className={
@@ -526,7 +533,7 @@ export function ServiceMarquee({
               ))}
             </div>
           ))}
-        </div>
+        </motion.div>
       </div>
     </section>
   )

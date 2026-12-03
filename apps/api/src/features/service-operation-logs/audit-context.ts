@@ -22,6 +22,8 @@ export const serviceLogTargetTypes: Record<ServiceLogEvent, string> = {
   REQUEST_SUBMITTED: "Service request",
   REQUEST_ACCEPTED: "Service request",
   REQUEST_CANCELLED: "Service request",
+  REQUEST_DECLINED: "Service request",
+  REQUEST_DELETED: "Service request",
   REQUEST_CONCLUDED: "Service request",
   WORKFLOW_ACTION_COMPLETED: "Service request",
   FILE_UPLOADED: "Service request",
@@ -101,6 +103,8 @@ const changeFields: Record<ServiceLogEvent, ReadonlySet<string>> = {
   REQUEST_SUBMITTED: new Set(["Status", "Package", "Preferred specialist"]),
   REQUEST_ACCEPTED: new Set(["Status", "Department"]),
   REQUEST_CANCELLED: new Set(["Status"]),
+  REQUEST_DECLINED: new Set(["Status"]),
+  REQUEST_DELETED: new Set(["Record"]),
   REQUEST_CONCLUDED: new Set(["Status"]),
   WORKFLOW_ACTION_COMPLETED: new Set([
     "Workflow action",

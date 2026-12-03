@@ -37,6 +37,7 @@ import {
   duration,
   elapsedWork,
   isSuspendedSession,
+  minutesAsHours,
 } from "../model/attendance"
 
 export function MyAttendancePage() {
@@ -285,7 +286,7 @@ export function MyAttendancePage() {
               <p className="mt-0 text-2xl font-semibold tabular-nums">
                 {(worked / 3600000).toFixed(2)}{" "}
                 <span className="text-sm font-normal text-[#738096]">
-                  / {day.requiredMinutes / 60} hours
+                  / {minutesAsHours(day.requiredMinutes)} hours
                 </span>
               </p>
               <ProgressMeter

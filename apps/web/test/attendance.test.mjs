@@ -12,6 +12,7 @@ import {
   deviceDateTime,
   deviceDateTimeOccurrences,
   defaultRange,
+  minutesAsHours,
 } from "../src/features/attendance/model/attendance.ts"
 import {
   canAccessPersonalAttendance,
@@ -27,6 +28,15 @@ test("[PG-007-F001-A002-T003] default overview range uses UTC date serialization
   })
 
   assert.deepEqual(defaultRange(), { from: "2026-10-24", to: "2026-11-24" })
+})
+
+test("required hours render as at most two decimals", () => {
+  assert.equal(minutesAsHours(480), "8")
+  assert.equal(minutesAsHours(450), "7.5")
+  assert.equal(minutesAsHours(460), "7.67")
+  assert.equal(minutesAsHours(1), "0.02")
+  assert.equal(minutesAsHours(0), "0")
+  assert.equal(minutesAsHours(5 * 460), "38.33")
 })
 
 test("correction times resolve device-zone gaps, folds, and ordinary intervals", (t) => {

@@ -49,6 +49,7 @@ import {
   type AttendancePolicy,
   type AttendancePolicyAssignment,
 } from "../api/attendance-api"
+import { minutesAsHours } from "../model/attendance"
 
 const policyGrid =
   "grid grid-cols-[minmax(180px,1.4fr)_minmax(140px,1fr)_minmax(110px,.8fr)_minmax(120px,.8fr)_56px] items-center gap-3.5 @max-[820px]:grid-cols-[minmax(0,1fr)_auto]"
@@ -306,10 +307,12 @@ export function AttendanceSettingsPage() {
                   <span className="mr-1.5 hidden text-[#738096] @max-[820px]:inline">
                     Required hours
                   </span>
-                  {policy.days.reduce(
-                    (sum, day) => sum + day.requiredMinutes,
-                    0,
-                  ) / 60}{" "}
+                  {minutesAsHours(
+                    policy.days.reduce(
+                      (sum, day) => sum + day.requiredMinutes,
+                      0,
+                    ),
+                  )}{" "}
                   hrs/week
                 </div>
                 <div
