@@ -22,13 +22,43 @@ import {
 } from "@/components/ui/select"
 import { saveClient, type Client } from "../api/clients-api"
 import {
-  CONTACT_PHONE_PATTERN,
   PASSWORD_MIN_LENGTH,
-  isValidEmail,
   passwordIssue,
   passwordPolicyHint,
 } from "@/lib/validation"
 import { errorMessage } from "@/lib/error-message"
+
+const clientNamePattern = /^(?=.*\p{L})[\p{L}\p{M} ]+$/u
+const clientEmailPattern =
+  /^[A-Za-z0-9_+-]+(?:\.[A-Za-z0-9_+-]+)*@(?:[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\.)+(?:com|ph|org|test)$/i
+
+function isValidClientEmail(value: string) {
+  const localPart = value.split("@")[0]
+  return (
+    value.length <= 254 &&
+    localPart.length <= 64 &&
+    // Client addresses must include a letter or number before the @ symbol.
+    /[A-Za-z0-9]/.test(localPart) &&
+    clientEmailPattern.test(value)
+  )
+}
+
+const clientContactPattern = /^0[89][0-9]{9}$/
+
+function clientNameIssue(value: string) {
+  if (!clientNamePattern.test(value.trim()))
+    return "Use letters and spaces only. Include at least one letter."
+  if (value.trim().length < 2) return "Enter a name with at least 2 characters."
+  return ""
+}
+
+function clientContactIssue(value: string) {
+  if (!/^[0-9]+$/.test(value))
+    return "Use digits only. Letters, spaces, and special characters are not allowed."
+  if (!clientContactPattern.test(value))
+    return "Enter exactly 11 digits starting with 09 or 08."
+  return ""
+}
 
 const fieldClass = `${formFieldClass} content-start pb-4`
 function RequiredLabel({ children }: { children: React.ReactNode }) {
@@ -63,17 +93,14 @@ export function ClientFormDialog({
   async function submit(event: React.FormEvent) {
     event.preventDefault()
     if (pending) return
-    if (
-      fullName.trim().length < 2 ||
-      !CONTACT_PHONE_PATTERN.test(contactNumber.trim())
-    ) {
-      setError(
-        "Enter a name with at least 2 characters and a valid contact number (7–20 characters).",
-      )
+    const nameError = clientNameIssue(fullName)
+    const contactError = clientContactIssue(contactNumber)
+    if (nameError || contactError) {
+      setError(nameError || contactError)
       return
     }
-    if (!isValidEmail(email.trim())) {
-      setError("Enter a valid email address.")
+    if (!isValidClientEmail(email)) {
+      setError("invalid email address")
       return
     }
     const passwordError = client ? null : passwordIssue(password)
@@ -130,7 +157,13 @@ export function ClientFormDialog({
               autoFocus
               id="client-name"
               value={fullName}
-              onChange={(e) => setFullName(e.target.value)}
+              onChange={(event) => {
+                event.currentTarget.setCustomValidity(
+                  event.target.value ? clientNameIssue(event.target.value) : "",
+                )
+                setFullName(event.target.value)
+                if (event.target.value) event.currentTarget.checkValidity()
+              }}
               required
               minLength={2}
               maxLength={100}
@@ -143,7 +176,15 @@ export function ClientFormDialog({
               id="client-email"
               type="email"
               value={email}
-              onChange={(e) => setEmail(e.target.value)}
+              onChange={(event) => {
+                event.currentTarget.setCustomValidity(
+                  isValidClientEmail(event.target.value)
+                    ? ""
+                    : "invalid email address",
+                )
+                setEmail(event.target.value)
+                if (event.target.value) event.currentTarget.checkValidity()
+              }}
               required
               maxLength={254}
               autoComplete="email"
@@ -154,10 +195,22 @@ export function ClientFormDialog({
             <FormInput
               id="client-contact"
               type="tel"
+              inputMode="numeric"
+              pattern="0[89][0-9]{9}"
+              title="Enter exactly 11 digits starting with 09 or 08"
               value={contactNumber}
-              onChange={(e) => setContactNumber(e.target.value)}
+              onChange={(event) => {
+                event.currentTarget.setCustomValidity(
+                  event.target.value
+                    ? clientContactIssue(event.target.value)
+                    : "",
+                )
+                setContactNumber(event.target.value)
+                if (event.target.value) event.currentTarget.checkValidity()
+              }}
               required
-              maxLength={20}
+              minLength={11}
+              maxLength={11}
               autoComplete="tel"
             />
           </label>

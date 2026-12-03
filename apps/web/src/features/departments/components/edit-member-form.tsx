@@ -109,10 +109,12 @@ export function EditMemberForm({
   member,
   teams,
   position,
+  positionError,
   teamId,
   error,
   submitting,
   onPositionChange,
+  onPositionBlur,
   onTeamChange,
   onCancel,
   onSubmit,
@@ -120,16 +122,22 @@ export function EditMemberForm({
   member: DepartmentMember
   teams: DepartmentTeam[]
   position: string
+  positionError?: string
   teamId: string
   error: string
   submitting: boolean
   onPositionChange: (value: string) => void
+  onPositionBlur?: () => void
   onTeamChange: (value: string) => void
   onCancel: () => void
   onSubmit: (event: FormEvent<HTMLFormElement>) => void
 }) {
   return (
-    <Form onSubmit={onSubmit} className="flex min-h-0 flex-1 flex-col">
+    <Form
+      noValidate
+      onSubmit={onSubmit}
+      className="flex min-h-0 flex-1 flex-col"
+    >
       <div className="grid min-h-0 flex-1 content-start gap-4 overflow-y-auto overscroll-contain px-6 py-5 max-[560px]:px-5">
         <MemberProfileCard member={member} />
         {error && <Alert>{error}</Alert>}
@@ -140,8 +148,20 @@ export function EditMemberForm({
             placeholder="e.g. Specialist, Analyst, Coordinator"
             value={position}
             onChange={(event) => onPositionChange(event.target.value)}
+            onBlur={onPositionBlur}
+            aria-invalid={Boolean(positionError)}
+            aria-describedby={positionError ? "mem-pos-error" : undefined}
             disabled={submitting}
           />
+          {positionError && (
+            <p
+              id="mem-pos-error"
+              className="m-0 text-[11px] leading-4 font-normal text-[#bc3649]"
+              aria-live="polite"
+            >
+              {positionError}
+            </p>
+          )}
         </label>
         <div className={panelField}>
           <span>Assigned team</span>

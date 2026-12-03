@@ -116,11 +116,10 @@ export function ClientProjectsTable({
       items={projects}
       viewKey={viewKey}
       quickKey={quickKey}
-      getKey={(project) => project.id}
       caption="My projects"
       ariaLabel="My projects"
       columns={[
-        { className: "w-[76px]", label: "Project icon" },
+        { className: "w-[112px]", label: "Project icon" },
         { className: "w-[24%]", label: "Project" },
         { className: "w-[24%]", label: "Service and deliverables" },
         { className: "w-[18%]", label: "Progress" },
@@ -198,63 +197,6 @@ export function ClientProjectsTable({
               <ProjectAction project={project} />
             </td>
           </>
-        )
-      }}
-      renderMobileRow={(project) => {
-        const serviceName = project.request?.service.name || "Project"
-        const visual = projectRowVisual(project.request?.service.name)
-        const percent = projectProgress(project)
-        return (
-          <article className="min-w-0 rounded-lg border border-[#e8ebef] bg-background p-4">
-            <div className="flex items-start justify-between gap-3">
-              <div className="flex min-w-0 items-center gap-3">
-                <FloatingIcon
-                  variant="request"
-                  className={`grid size-10 shrink-0 place-items-center rounded-xl border-2 border-current ${visual.iconClassName}`}
-                >
-                  <ServiceIcon iconKey={visual.iconKey} size={20} />
-                </FloatingIcon>
-                <div className="min-w-0">
-                  <h2 className="m-0 min-w-0 break-words text-sm font-semibold">
-                    {project.name}
-                  </h2>
-                  <p className="mt-1 mb-0 break-all text-[10px] text-[#738096]">
-                    {project.request?.referenceNumber || project.id}
-                  </p>
-                </div>
-              </div>
-              <Pill tone={statusTone(project.status)}>
-                {statusLabel(project.status)}
-              </Pill>
-            </div>
-            <dl className="mt-4 grid grid-cols-2 gap-3 text-xs">
-              <div>
-                <dt className="text-[#738096]">Service</dt>
-                <dd className="mt-1 ml-0 break-words font-medium">
-                  {serviceName}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-[#738096]">Progress</dt>
-                <dd className="mt-1 ml-0 font-medium">{percent}%</dd>
-              </div>
-              <div>
-                <dt className="text-[#738096]">Deliverables</dt>
-                <dd className="mt-1 ml-0 font-medium">
-                  {project.deliverableCount}
-                </dd>
-              </div>
-            </dl>
-            <div className="mt-4 space-y-3 border-t border-[#eceef1] pt-3">
-              <time
-                className="block text-[11px] whitespace-nowrap text-[#52627a]"
-                dateTime={project.updatedAt}
-              >
-                Last updated {formatDate(project.updatedAt)}
-              </time>
-              <ProjectAction project={project} />
-            </div>
-          </article>
         )
       }}
     />

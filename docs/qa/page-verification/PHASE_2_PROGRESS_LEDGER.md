@@ -2,7 +2,7 @@
 
 **Updated:** 2026-12-02
 **Repository:** Converyn Nexus  
-**Current branch/HEAD:** 293-test-full-system-audit-for-verifying-recent-changes / f7f612fc168ab1442f0528a84ec15032fd1ca90b (PG-032 Phase 2.2 entry; empty index; inherited scoped ledger and eight design reports; parent 05b2cee914facf15a096ab6c400c955d1ec616ca).
+**Current branch/HEAD:** 293-test-full-system-audit-for-verifying-recent-changes / 4641b216d08db33d806b9379256e0eea8fe0e38c (PG-036 Phase 2.2 final observed state; entry 22214656edd9df07c2341e4278047db35578503d, empty index and inherited PG-036 discovery documents; intervening commit only updates .gitleaksignore).
 **Historical PG-023 task-entry baseline:** 293-test-full-system-audit-for-verifying-recent-changes / 59167cbc03ed10cd52de2a8404e62f4366b13dfb (preserved from the prior ledger header).
 **Prior ledger header retained as historical evidence:** 293-test-full-system-audit-for-verifying-recent-changes / 9b674995888330740d2abeafd67f69f4aa63f45e was the PG-022 Phase 2.1/2.2 baseline after merge #315; its parent 0d2cdae6fc4805f44fbdc72fcc9934f8e764e567 was the PG-021 development checkpoint. This historical value is not the PG-023 task-entry HEAD.
 **Historical branch/HEAD:** 293-test-full-system-audit-for-verifying-recent-changes / 098dec928ed89271f7af40764854c1d0b1bc72e1 (PG-013 Phase 2.2 task-entry baseline). This is one commit after the PG-013 Phase 2.1 HEAD 03340d6136ec7d6680b9bbc68fa5738370d29398; commit 098dec9 fix(security): suppress verified historical billing test fixtures changed .gitleaksignore and docs/qa/security/GITLEAKS_CI_INVESTIGATION.md only. At task entry the ledger was already modified and seven untracked PG-013 Phase 2.1 reports were present; no staged files or source changes existed. No Git branch or commit operation was performed.
@@ -729,10 +729,10 @@ Permanent standard from PG-019: every rendered page's Phase2.1 package contains 
 | PG-030  | /module                                                 | Phase 2.2 accounted: 21 PASS, zero deferred contracts                                                               | VERIFICATION ACCOUNTED               | [Final verification](phase-2/PG-030/PG-030_FINAL_VERIFICATION.md)                                                                                                                                                                                               | Await PG-031 review                                            |
 | PG-031  | /module/[moduleId]                                      | Phase 2.2 accounted with retained failures and partial evidence                                                     | VERIFICATION ACCOUNTED               | 6 PASS, 5 FAIL, 3 PARTIAL and 1 deferred contract. [Final verification](phase-2/PG-031/PG-031_FINAL_VERIFICATION.md).                                                                                                                                           | Await PG-032 review                                            |
 | PG-032  | /module/attendance-monitoring/logs                      | Phase 2.2 accounted for 18 implementable cases and one deferred contract                                            | VERIFICATION ACCOUNTED               | [Final verification](phase-2/PG-032/PG-032_FINAL_VERIFICATION.md)                                                                                                                                                                                               | Await PG-033 review                                            |
-| PG-033  | /module/payroll/approvals                               | Not assessed in this task; do not infer runtime completion                                                          | ASSESSMENT REQUIRED DURING PHASE 2.1 | Source/test discovery belongs to that page authorization; no security finding invented.                                                                                                                                                                         | Yes, during its own Phase 2.1                                  |
-| PG-034  | /module/payroll/compensation                            | Not assessed in this task; do not infer runtime completion                                                          | ASSESSMENT REQUIRED DURING PHASE 2.1 | Source/test discovery belongs to that page authorization; no security finding invented.                                                                                                                                                                         | Yes, during its own Phase 2.1                                  |
-| PG-035  | /module/payroll/disbursements                           | Not assessed in this task; do not infer runtime completion                                                          | ASSESSMENT REQUIRED DURING PHASE 2.1 | Source/test discovery belongs to that page authorization; no security finding invented.                                                                                                                                                                         | Yes, during its own Phase 2.1                                  |
-| PG-036  | /module/payroll/payslips                                | Not assessed in this task; do not infer runtime completion                                                          | ASSESSMENT REQUIRED DURING PHASE 2.1 | Source/test discovery belongs to that page authorization; no security finding invented.                                                                                                                                                                         | Yes, during its own Phase 2.1                                  |
+| PG-033  | /module/payroll/approvals                               | 22 implementable cases accounted; 19 PASS, two FAIL, one PARTIAL; two contracts deferred                            | VERIFICATION ACCOUNTED               | [Final verification](phase-2/PG-033/PG-033_FINAL_VERIFICATION.md) and [adversarial addendum](phase-2/PG-033/PG-033_ADVERSARIAL_AND_ABUSE_CASE_ASSESSMENT.md#phase-22-assertion-level-execution-reconciliation)                                                  | Await PG-034 review                                            |
+| PG-034  | /module/payroll/compensation                            | 26 PASS; four contracts deferred                                                                                    | VERIFICATION ACCOUNTED               | [Final verification](phase-2/PG-034/PG-034_FINAL_VERIFICATION.md) and [adversarial addendum](phase-2/PG-034/PG-034_ADVERSARIAL_AND_ABUSE_CASE_ASSESSMENT.md#phase-22-assertion-level-execution-reconciliation)                                                  | Await PG-035 review                                            |
+| PG-035  | /module/payroll/disbursements                           | 30 PASS, two FAIL; six contracts deferred                                                                           | VERIFICATION ACCOUNTED               | [Final verification](phase-2/PG-035/PG-035_FINAL_VERIFICATION.md) and [adversarial addendum](phase-2/PG-035/PG-035_ADVERSARIAL_AND_ABUSE_CASE_ASSESSMENT.md#phase-22-assertion-level-execution-reconciliation)                                                  | Await PG-036 review                                            |
+| PG-036  | /module/payroll/payslips                                | Phase 2.2 accounted, 34 PASS and six contract deferrals                                                             | VERIFICATION ACCOUNTED               | [Final verification](phase-2/PG-036/PG-036_FINAL_VERIFICATION.md) and [assessment addendum](phase-2/PG-036/PG-036_ADVERSARIAL_AND_ABUSE_CASE_ASSESSMENT.md#phase-22-assertion-level-execution-reconciliation).                                                  | Six product contract decisions retained                        |
 | PG-037  | /module/payroll/reconciliation                          | Not assessed in this task; do not infer runtime completion                                                          | ASSESSMENT REQUIRED DURING PHASE 2.1 | Source/test discovery belongs to that page authorization; no security finding invented.                                                                                                                                                                         | Yes, during its own Phase 2.1                                  |
 | PG-038  | /module/payroll/reports                                 | Not assessed in this task; do not infer runtime completion                                                          | ASSESSMENT REQUIRED DURING PHASE 2.1 | Source/test discovery belongs to that page authorization; no security finding invented.                                                                                                                                                                         | Yes, during its own Phase 2.1                                  |
 | PG-039  | /module/payroll/runs                                    | Not assessed in this task; do not infer runtime completion                                                          | ASSESSMENT REQUIRED DURING PHASE 2.1 | Source/test discovery belongs to that page authorization; no security finding invented.                                                                                                                                                                         | Yes, during its own Phase 2.1                                  |
@@ -1069,3 +1069,150 @@ PG-028 historical evidence remains 25 PASS, two FAIL, three deferred contracts a
 - All 77 matrix rows and Q1 through Q6 reconciled. 17 verified controls, one partial and one blocked contract across 19 hypotheses. Obsolete Browser request aborted, fixture released, current UI and token retained. No obsolete response event or delivered stale response proved.
 - Default format hit the store lock before Prettier. First reviewed sequence format/lint/typecheck/format-check/diff exited 0/1/0/1/0. Removed an unread test initializer and formatted the execution report. Full rerun all exit 0. Restored entry Next declaration and verified both validators and preserved design hashes. Branch, full HEAD and empty index match entry. All owned runtime resources cleared.
 - [Implementation](phase-2/PG-032/PG-032_TEST_IMPLEMENTATION_REPORT.md), [execution](phase-2/PG-032/PG-032_TEST_EXECUTION_RESULTS.md), [preservation](phase-2/PG-032/PG-032_REGRESSION_PRESERVATION.md), [final verification](phase-2/PG-032/PG-032_FINAL_VERIFICATION.md), [adversarial execution](phase-2/PG-032/PG-032_ADVERSARIAL_AND_ABUSE_CASE_ASSESSMENT.md#phase-22-execution-addendum).
+
+## PG-033 Phase 2.1 — Payroll Approvals
+
+The exact portal route is `/module/payroll/approvals`, rendered by `PayrollRunsPage approvals`. Active ADMIN and SUPERADMIN have Payroll read. Only ADMIN has manage; maker-checker excludes the preparer and calculation author from approving. Entry was clean at `2a1add0fa01ce94b434ad6736d9e0b934788f6b4`; the PG-032 checkpoint is committed.
+
+Design reconciles 24 atomic behaviors and 24 cases (12 NEW, six ADDITIONAL ASSERTION, four EXISTING-SUFFICIENT, two CONTRACT). Primary layers for 22 implementable cases are Browser 9, API/PGlite 9, Unit 1, real Next-to-Express Integration 1 and native PostgreSQL 2. Planned 29 new registrations, six additive groups across four templates, seven retained templates mapping to 12 slots, and zero restorations. The 93-row matrix covers all ten categories. Q1–Q6 map to 24 hypotheses (eight bounded historical PARTIAL, fourteen NOT VERIFIED, two BLOCKED — CONTRACT). C001 malformed successful response and C002 acknowledgement loss after committed decision remain deferred.
+
+Actual Next rewrite and guarded disposable PGlite receipts are planned separately from native two-backend lock/rollback and append-only assertions. Provider preflight is fail-closed for all future connection-capable commands. PG-028 external-datasource incident remains OPEN. PG-032 preserves 18/18, C001, actual abort and PG-032-ABUSE-014's independently unverified delivered response, as well as pinned 27/fresh 29 and native rollback. Prior entries and reports remain authoritative. No tests, probes or connections during PG-033 discovery.
+
+- [Functional discovery](phase-2/PG-033/PG-033_FUNCTIONAL_DISCOVERY.md)
+- [Atomic feature inventory](phase-2/PG-033/PG-033_ATOMIC_FEATURE_INVENTORY.md)
+- [Existing test baseline](phase-2/PG-033/PG-033_EXISTING_TEST_BASELINE.md)
+- [Test case specification and comprehensive coverage matrix](phase-2/PG-033/PG-033_TEST_CASE_SPECIFICATION.md)
+- [Edge case matrix](phase-2/PG-033/PG-033_EDGE_CASE_MATRIX.md)
+- [Unit, API and E2E plan](phase-2/PG-033/PG-033_UNIT_API_E2E_PLAN.md)
+- [Gaps and dependencies](phase-2/PG-033/PG-033_GAPS_AND_DEPENDENCIES.md)
+- [Adversarial assessment and Q1–Q6](phase-2/PG-033/PG-033_ADVERSARIAL_AND_ABUSE_CASE_ASSESSMENT.md)
+
+PG-033 gates and worktree evidence are recorded in the existing test baseline. Initial format was blocked before Prettier by the pnpm store lock; approved format, lint, typecheck and diff check passed. The first format check found two newly edited PG-033 documents and required a scoped formatting correction. Concurrent ignore/config work and the package manager's associated lockfile refresh are outside the PG-033 documentation diff and retained.
+
+Scoped formatting, root `pnpm format:check` rerun and final scoped Markdown/diff checks passed. During verification an external commit advanced HEAD to `ca1bc5b758396c2dd1109577478c1a4083acff82` on the same branch and preserved the concurrent CI edits. The PG-033 entry baseline above remains the actual clean entry. Generated Next files matched entry at the closing audit.
+
+## PG-033 Phase 2.2 — Payroll Approvals
+
+Entry `ca1bc5b758396c2dd1109577478c1a4083acff82` on the continuing program branch with the discovery reports and scoped ledger inherited, index empty. The external CI commit from `2a1add0fa01ce94b434ad6736d9e0b934788f6b4` changed ignore, package resolution and workspace overrides only. The implemented test package has 29 added instances, six additive groups across four original templates, seven retained templates mapping to twelve runner slots, zero restorations. The 24-case inventory has 22 implementable records: 19 PASS, two FAIL (T003 bracketed query 200 vs 400, T010 missing approved stale-revision diagnostic), one PARTIAL (T021 route batch interleave), zero blocked/intermittent/unexecuted. C001 malformed 200 and C002 post-commit acknowledgement remain deferred.
+
+All 93 category rows and Q1–Q6 reconcile to 24 hypotheses: 19 VERIFIED CONTROL, two PARTIAL, one CONFIRMED DEFECT, and two BLOCKED — CONTRACT. T020 verified the actual Next → Express → disposable PGlite queue/detail/items/decision and independent state. T021 verified independent native lock waiters with 200/409 twice, injected 500 rollback and 200 retry, and provider-level pinned/fresh snapshot; no queue-route batch interleave claim. T022 passed fresh and upgrade append-only and snapshot checks. PG-028 external datasource incident stays OPEN; PG-032’s actual abort versus unverified delivered response remains recorded independently. Original history and prior-page data are unchanged.
+
+- [Test implementation and manifest](phase-2/PG-033/PG-033_TEST_IMPLEMENTATION_REPORT.md)
+- [Execution results, attempts, gates and isolation](phase-2/PG-033/PG-033_TEST_EXECUTION_RESULTS.md)
+- [Regression preservation](phase-2/PG-033/PG-033_REGRESSION_PRESERVATION.md)
+- [Final verification and coverage matrix](phase-2/PG-033/PG-033_FINAL_VERIFICATION.md)
+
+Closing full format, lint, typecheck, format check and diff check all exited 0. Scoped report formatting and worktree/index checks followed. PG-033 owned resources were cleared and the branch, empty index, inherited design reports and generated Next hashes were preserved.
+
+## PG-034 Phase 2.1 — Employee Compensation
+
+The exact portal route is `/module/payroll/compensation`, rendered by `PayrollCompensationPage`. Active nondeleted ADMIN and SUPERADMIN with Payroll read can view scoped employee compensation. Only ADMIN with Payroll manage can create a new version for an active employee. Express independently enforces actor and latest-date ordering. The earlier PG-033 CI delta is preserved, and the accepted PG-033 package is now committed at the clean PG-034 entry `314e440b304684486d14ead6e6181c053464308b`.
+
+30 atomic behaviors and 30 unique cases reconcile as 15 NEW, six ADDITIONAL ASSERTION, five EXISTING-SUFFICIENT and four CONTRACT. The 26 implementable cases are Browser 13, API/PGlite 9, Unit 1, real Next/Express Integration 1 and native PostgreSQL 2. Plan 33 added registrations, six groups across five extended templates, ten retained templates mapped to 12 slots, and zero restorations. The 116-row matrix covers all ten categories. Q1–Q6 map to 30 hypotheses (one historical VERIFIED CONTROL, thirteen bounded historical PARTIAL, twelve NOT VERIFIED and four BLOCKED — CONTRACT). The deferred decisions cover past-date UI/API policy, malformed success, acknowledgement loss after a committed version, and mixed future pay-type filter semantics.
+
+Plan real rewrite receipts and independent persistence, native same-employee write contention/audit rollback and exact production list rows/count observation around an intervening commit. Guard all future connections against unowned targets. PG-028 external-datasource incident remains OPEN. PG-033 19 PASS, two FAIL, one PARTIAL and its two contracts remain intact, including unreached T003 bodies, PG-033-D-001/T010 and the unverified T021 actual batch interleave. No fresh test execution or provisioning for PG-034.
+
+- [Functional discovery](phase-2/PG-034/PG-034_FUNCTIONAL_DISCOVERY.md)
+- [Atomic feature inventory](phase-2/PG-034/PG-034_ATOMIC_FEATURE_INVENTORY.md)
+- [Existing test baseline and gates](phase-2/PG-034/PG-034_EXISTING_TEST_BASELINE.md)
+- [Test specification and comprehensive coverage matrix](phase-2/PG-034/PG-034_TEST_CASE_SPECIFICATION.md)
+- [Edge case matrix](phase-2/PG-034/PG-034_EDGE_CASE_MATRIX.md)
+- [Unit, API and E2E plan](phase-2/PG-034/PG-034_UNIT_API_E2E_PLAN.md)
+- [Gaps and dependencies](phase-2/PG-034/PG-034_GAPS_AND_DEPENDENCIES.md)
+- [Adversarial assessment and Q1–Q6](phase-2/PG-034/PG-034_ADVERSARIAL_AND_ABUSE_CASE_ASSESSMENT.md)
+
+PG-034 repository gate attempts are recorded in the existing test baseline. The initial format command hit the pnpm store-lock denial before Prettier. Reviewed format, lint, typecheck and diff check exited 0. The first full format check detected two edited PG-034 documents that needed scoped formatting.
+
+Scoped formatting and the full `pnpm format:check` rerun exited 0, as did the final scoped Markdown, tracked and cached diff checks. PG-034 entry HEAD, empty index, generated Next hashes, and earlier reports and tests were preserved.
+
+## PG-034 Phase 2.2 — Employee Compensation verification
+
+The 30 unique cases comprise 15 NEW, six ADDITIVE, five EXISTING-SUFFICIENT and four deferred contracts. All 26 implementable cases passed (Browser 13, API/PGlite nine, Unit one, actual Integration one and native PostgreSQL two). Implemented 33/33 new registrations with six additive groups across five existing templates, ten retained templates/twelve runner slots and zero restorations. Browser evidence spans 33 distinct mocked runner slots and one separate actual-rewrite slot. Initial fixture/locator and cold compilation failures were retained with the corrected focused reruns.
+
+The actual same-origin Next rewrite reached Express/PGlite for ADMIN reads and the ADMIN and SUPERADMIN POSTs. Independent state confirmed the ADMIN revision and showed no state change after the denied SUPERADMIN write. In native PostgreSQL, independent lock waiters produced 201/409, 201/201 and 201/409. An injected audit failure rolled back both compensation writes and a subsequent retry created one correct version. A separate production Repeatable Read rows/count batch observed an intervening commit before actual count dispatch. The held result was 10 rows/11 total; the fresh result was 10/10 and page two 0/10.
+
+All 116 approved coverage rows across ten categories and Q1–Q6 were reconciled against reached assertions. Of 30 hypotheses, 26 narrower mapped controls were verified and four remain contract-blocked. PG-034-C001 (past-date policy), PG-034-C002 (malformed successful response), PG-034-C003 (lost acknowledgement after commit) and PG-034-C004 (multiple future pay-type selection) remain deferred. The external PG-028 datasource incident remains OPEN. No broader incident, cross-request isolation, post-commit replay or release conclusion follows from this evidence.
+
+- [Implementation manifest](phase-2/PG-034/PG-034_TEST_IMPLEMENTATION_REPORT.md)
+- [Commands and execution evidence](phase-2/PG-034/PG-034_TEST_EXECUTION_RESULTS.md)
+- [Regression preservation and worktree scope](phase-2/PG-034/PG-034_REGRESSION_PRESERVATION.md)
+- [Final outcomes and coverage matrix](phase-2/PG-034/PG-034_FINAL_VERIFICATION.md)
+- [Adversarial addendum](phase-2/PG-034/PG-034_ADVERSARIAL_AND_ABUSE_CASE_ASSESSMENT.md#phase-22-assertion-level-execution-reconciliation)
+
+The reviewed final full `pnpm format`, `pnpm lint`, `pnpm typecheck`, `pnpm format:check` and `git diff --check` exited 0. The execution report retains the initial store-lock denial, lint correction and prior format-check diagnostic. Entry `next-env.d.ts` and both generated validators matched after verification. The scoped Markdown and final diff checks verify the closing edits. The index is empty and all owned PG-034 runtime resources were removed.
+
+## PG-035 Phase 2.1 — Payroll Disbursements
+
+Verified /module/payroll/disbursements and default export DisbursementsPage. Portal active ADMIN and SUPERADMIN require Payroll read. ADMIN with Payroll manage alone has mutations. Express independently checks the current approved calculation, item and parent pointers, and exact simulator conditions. Sandbox destination and attempt are keyed persistently and audited in transaction. Real provider is disabled. The duplicate nested detail projection is a priority source-level minimization question for authorized readers (C001).
+
+38 atomic behaviors / 38 cases: 20 NEW, eight ADDITIONAL ASSERTION, four EXISTING-SUFFICIENT, six CONTRACT. The 32 implementable primary cases are 14 Browser, 12 API/PGlite, one Unit, one actual Next rewrite and four native PostgreSQL. Plan is 37 new registrations, eight additional groups across four originals and zero restorations. Ten original declarations/templates comprise eleven retained runner slots. The specification contains 194 rows across all ten testing categories. The assessment reconciles Q1–Q6 and all 38 hypotheses (28 NOT VERIFIED, three historical PARTIAL, one bounded historical VERIFIED CONTROL, six BLOCKED — CONTRACT). No fresh execution or incident clearance.
+
+PG-035-C001 through PG-035-C006 defer detail DTO minimization, whole-detail snapshot consistency, lost successful simulation acknowledgement, non-scalar query handling, malformed success recovery and the Blocked employees summary semantics. The exact production list and detail-payout rows/count interleave, native cancel versus writes, audit rollback, and actual rewrite are planned separately. The PG-028 datasource incident remains OPEN. PG-034’s committed result, four deferrals and explicit Q1–Q6 trace remain preserved; its compensation interleave does not resolve PG-033 T021 or PG-035.
+
+- [Functional discovery](phase-2/PG-035/PG-035_FUNCTIONAL_DISCOVERY.md)
+- [Atomic inventory](phase-2/PG-035/PG-035_ATOMIC_FEATURE_INVENTORY.md)
+- [Existing tests, assertion audit and gates](phase-2/PG-035/PG-035_EXISTING_TEST_BASELINE.md)
+- [Test specification and coverage matrix](phase-2/PG-035/PG-035_TEST_CASE_SPECIFICATION.md)
+- [Edge case matrix](phase-2/PG-035/PG-035_EDGE_CASE_MATRIX.md)
+- [Unit, API and E2E plan](phase-2/PG-035/PG-035_UNIT_API_E2E_PLAN.md)
+- [Dependencies and six contracts](phase-2/PG-035/PG-035_GAPS_AND_DEPENDENCIES.md)
+- [Adversarial assessment and Q1–Q6](phase-2/PG-035/PG-035_ADVERSARIAL_AND_ABUSE_CASE_ASSESSMENT.md)
+
+PG-035 reviewed `pnpm format`, `pnpm lint`, `pnpm typecheck`, `pnpm format:check` and `git diff --check` each exited 0. Final scoped Markdown and tracked/cached diff checks exited 0. Generated Next imports were restored to entry bytes and both validators matched; the empty index and nine authorized path scope were verified. The [existing test baseline](phase-2/PG-035/PG-035_EXISTING_TEST_BASELINE.md#gate-preflight-and-results) records gate inputs and final audit.
+
+## PG-035 Phase 2.2 — Payroll Disbursements verification
+
+The 38 unique cases retain 20 NEW, eight ADDITIVE, four EXISTING-SUFFICIENT and six deferred contracts. All 32 implementable records are accounted for, 30 PASS and two FAIL, with zero partial, blocked, intermittent or wholly unexecuted case records. Added all 37 new registrations, all eight groups across four originals, and ran ten retained templates across eleven mapped runner slots. Initial test, fixture and environment attempts remain recorded. Across all focused runs 28 of 32 distinct mocked slots passed. T014 reached all six widths. At payout 459/460/461 CSS px, grid and focus passed but the menu was open with computed visibility:hidden. T020 retained the zero-pay disabled action and No payment status; the separately approved visible No payout required label was absent. Earlier pages and incidents remain in their original statuses.
+
+Actual same-origin Next rewrite verified ADMIN list/detail, prepare/destination/SUCCEEDED mutation and reconciliation with exact Express receipts and independent protected state. SUPERADMIN direct prepare through Next was 403 with unchanged state. Reconciliation realPaid remained 0.00. Native PostgreSQL 16.16 separately verified the retained prepare/simulation case, four deterministic cancel/write orders, five SQLSTATE P0001 audit rollbacks and retries, and actual rows/count interleaves. Held/fresh directory was 10/12 to 10/11. Held/fresh filtered payout read was 10/10 to 10/11, both checked page two and empty page three. No whole-detail snapshot inference.
+
+All 194 approved rows, ten categories, Q1–Q6 and 38 hypotheses reconciled. The hypothesis accounting is 30 VERIFIED CONTROL, two PARTIAL for T014 menu visibility and T020 zero-pay wording, and six BLOCKED — CONTRACT. PG-035-C001 remains a minimization question after authorized redacted field-name observations only. PG-035-C002 whole-detail consistency, C003 lost simulation acknowledgement, C004 non-scalar filters, C005 malformed success recovery and C006 meaning of Blocked employees stay deferred. PG-028 external datasource incident remains OPEN. No live payment or provider invocation was part of PG-035.
+
+- [Implementation and variants](phase-2/PG-035/PG-035_TEST_IMPLEMENTATION_REPORT.md)
+- [Execution and attempts](phase-2/PG-035/PG-035_TEST_EXECUTION_RESULTS.md)
+- [Regression preservation](phase-2/PG-035/PG-035_REGRESSION_PRESERVATION.md)
+- [Final outcomes and coverage](phase-2/PG-035/PG-035_FINAL_VERIFICATION.md)
+- [Adversarial addendum](phase-2/PG-035/PG-035_ADVERSARIAL_AND_ABUSE_CASE_ASSESSMENT.md#phase-22-assertion-level-execution-reconciliation)
+
+Closing reviewed pnpm format, pnpm lint, pnpm typecheck, pnpm format:check and git diff --check all exited 0. The execution report preserves the intermediate failed format check on the two late browser assertion files. Final scoped Markdown and tracked/cached diff checks exited 0. The exact scope, inherited hash, case/matrix and empty index audit passed. No task-owned runtime resources remained.
+
+## PG-036 Phase 2.1 — Payslips & Payroll History
+
+The Phase 1 registry and current route match `/module/payroll/payslips`. `PayrollPayslipsRoute` renders administrative `PayrollDocumentsPage` with Payslips, Approved runs and Payroll requests. Active ADMIN and SUPERADMIN require Payroll read. Express independently requires ADMIN with Payroll manage for document and request writes. Own published Staff documents provide a separate publication and ownership boundary.
+
+40 atomic behaviors and 40 unique cases comprise 20 NEW, ten ADDITIONAL ASSERTION, four EXISTING-SUFFICIENT and six CONTRACT. The 34 implementable primary cases are 13 Browser, 12 API/PGlite, one Unit, one actual Next rewrite and seven PostgreSQL. Plan 30 new expanded runner slots (16 Browser, six API/PGlite, two Unit, one actual rewrite, five native), ten additive groups across four original templates, zero restorations or adapters, and five retained source templates across seven planned mapped runner slots. Different behavioral cases may share original declarations without becoming additional runner registrations. The specification maps all ten testing categories in 208 rows and the assessment links all six misuse questions. Of 40 hypotheses, 30 are NOT VERIFIED, three are historically PARTIAL, one is a narrowly bounded historical VERIFIED CONTROL, and six are BLOCKED — CONTRACT. No fresh verification under this assignment.
+
+PG-036-C001 through C006 defer malformed successful JSON, non-scalar/unknown filters, whole-response consistency of composite run/activity reads, regenerate or request acknowledgement after commit, request-list message scope, and international PDF fidelity. **Priority review for C005:** source projects the full scoped conversation in authorized request-list rows. The administrative list UI summarizes rows and supplies the selected list row while detail loads. No live payload or broader access boundary was exercised. The exact authorized minimization policy needs a decision.
+
+Future coverage includes the actual Next rewrite to Express with disposable PGlite, native independent connections and transactional rollback, and actual production list rows/count boundaries through an intervening commit. Future environments require task-owned, verified explicit runtime and tooling destinations and downstream isolation before startup. PG-028 external-datasource incident remains OPEN. PG-035’s accepted checkpoint, six contracts and authorized redacted field-name observations remain preserved in its original reports and ledger entries.
+
+- [Functional discovery](phase-2/PG-036/PG-036_FUNCTIONAL_DISCOVERY.md)
+- [Atomic feature inventory](phase-2/PG-036/PG-036_ATOMIC_FEATURE_INVENTORY.md)
+- [Existing test baseline and gates](phase-2/PG-036/PG-036_EXISTING_TEST_BASELINE.md)
+- [Test specification and comprehensive coverage matrix](phase-2/PG-036/PG-036_TEST_CASE_SPECIFICATION.md)
+- [Edge case matrix](phase-2/PG-036/PG-036_EDGE_CASE_MATRIX.md)
+- [Unit, API and E2E plan](phase-2/PG-036/PG-036_UNIT_API_E2E_PLAN.md)
+- [Gaps and dependencies](phase-2/PG-036/PG-036_GAPS_AND_DEPENDENCIES.md)
+- [Adversarial assessment and Q1–Q6](phase-2/PG-036/PG-036_ADVERSARIAL_AND_ABUSE_CASE_ASSESSMENT.md)
+
+The reviewed repository format, lint and typecheck gates exited 0. Typecheck kept the valid generated validators and restored captured next-env bytes. The initial tracked/cached diff checks exited 0. See actual attempts and final custody in the existing test baseline.
+
+The full `pnpm format:check`, scoped Markdown write and check, and closing tracked/cached diff checks also exited 0. The final audit matched all 31 untouched hashes, both validators and restored next-env. Only this ledger and the eight PG-036 reports changed. The entry branch, full HEAD and empty index are preserved. No task-owned runtime resources were created.
+
+## PG-036 Phase 2.2 — Payslips & Payroll History verification
+
+All 34 implementable cases passed across Browser 13, Express/PGlite 12, Unit one, actual rewrite one and native PostgreSQL seven. The 40 unique records comprise 20 NEW, ten ADDITIVE, four EXISTING-SUFFICIENT and six CONTRACT-BLOCKED. Implemented 20 templates/30 new slots, ten additive groups/four original templates, five retained templates/seven mapped slots, and zero restorations/adapters. Reconciled all 208 coverage rows, 37 edge-case rows, ten categories and Q1–Q6. Hypotheses are 34 bounded VERIFIED CONTROL and six BLOCKED — CONTRACT.
+
+Actual Chromium → Next → Express → disposable PGlite recorded ADMIN read/generate/regenerate/publish and PDF delivery receipts, immutable protected state, and SUPERADMIN 403 with unchanged state. PostgreSQL 16.16 verified the seven mapped cases across the approved fresh/upgrade scope. Exact native 200/409 and 200/200 lock orderings, audit-fault rollback/retry, generation-only acknowledged-loss retry and distinct actual rows/count held 10/11 → fresh 10/10 remain scoped to their tested boundaries. Production behavior and prior-page evidence remain preserved.
+
+PG-036-C001 malformed successful responses, PG-036-C002 non-scalar/unknown filters, PG-036-C003 whole-response snapshot, PG-036-C004 regenerate/request-response lost acknowledgement, PG-036-C005 authorized request-list projection, and PG-036-C006 international PDF fidelity remain deferred. C005 priority is authorized message field minimization. T028 runtime evidence covers the approved list scope and selected detail only. PG-028 external-datasource incident remains OPEN.
+
+Early environment, selector, fixture, and lint failures and exact reruns are retained. Reviewed `pnpm lint` and `pnpm typecheck` exited 0 on the closing test code, with Next entry contents restored. The only concurrent commit, `4641b216d08db33d806b9379256e0eea8fe0e38c`, updated `.gitleaksignore` alone. All task-owned runtime resources were removed.
+
+- [Implementation manifest and variants](phase-2/PG-036/PG-036_TEST_IMPLEMENTATION_REPORT.md)
+- [Execution attempts, gates and custody](phase-2/PG-036/PG-036_TEST_EXECUTION_RESULTS.md)
+- [Regression preservation](phase-2/PG-036/PG-036_REGRESSION_PRESERVATION.md)
+- [Final results and coverage matrix](phase-2/PG-036/PG-036_FINAL_VERIFICATION.md)
+- [Adversarial execution addendum](phase-2/PG-036/PG-036_ADVERSARIAL_AND_ABUSE_CASE_ASSESSMENT.md#phase-22-assertion-level-execution-reconciliation)
+
+The closing reviewed `pnpm format`, `pnpm lint`, `pnpm typecheck`, `pnpm format:check` and `git diff --check` exited 0. Closing scoped Markdown and cached diff checks are accounted for in the execution report. The final custody audit verified exact test/report scope, unchanged historical ledger and discovery evidence, preserved generated Next files, empty index and complete owned-resource teardown.

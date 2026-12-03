@@ -118,6 +118,14 @@ const contextualRouteLabels: Record<string, Record<string, string>> = {
   },
 }
 
+const managementOverviewRoutes: Record<
+  string,
+  { href: string; title: string }
+> = {
+  services: { href: "/services/overview", title: "Service Management" },
+  employees: { href: "/employees/overview", title: "Employee Management" },
+}
+
 function labelFor(segment: string, parentSegment?: string) {
   const decoded = decodeURIComponent(segment)
   return (
@@ -138,10 +146,16 @@ export function Breadcrumbs() {
   const { labels } = useContext(BreadcrumbLabelContext)
   const segments = pathname.split("/").filter(Boolean)
   const decodedSegments = segments.map(decodeURIComponent)
-  const isServiceManagementPage =
-    decodedSegments.length === 1 &&
-    decodedSegments[0] === "services" &&
+  const managementRoute =
     account.role !== "USER"
+      ? managementOverviewRoutes[decodedSegments[0]]
+      : undefined
+  const isManagementPage =
+    decodedSegments.length === 1 && Boolean(managementRoute)
+  const isManagementOverviewPage =
+    decodedSegments.length === 2 &&
+    decodedSegments[1] === "overview" &&
+    Boolean(managementRoute)
   const isServiceRequestOverviewPage =
     decodedSegments.length === 2 &&
     decodedSegments[0] === "module" &&
@@ -186,6 +200,7 @@ export function Breadcrumbs() {
           </Link>
         </li>
         {segments.map((segment, index) => {
+          if (isManagementOverviewPage && index === 0) return null
           const decodedSegment = decodedSegments[index]
           const projectManagementLabel =
             isProjectManagementDepartmentProjects && index === 1
@@ -194,6 +209,7 @@ export function Breadcrumbs() {
                 ? "Project Workspaces"
                 : undefined
           const label =
+            (isManagementPage ? "Overview" : undefined) ??
             (index === 0 ? payrollWorkspace?.title : undefined) ??
             (isServiceRequestOverviewPage
               ? index === 0
@@ -206,23 +222,24 @@ export function Breadcrumbs() {
             (index === 1 && (isWorkspaceDetail || segments[0] === "projects")
               ? "Project"
               : labelFor(segment, segments[index - 1]))
-          const isCurrent =
-            index === segments.length - 1 && !isServiceManagementPage
+          const isCurrent = index === segments.length - 1 && !isManagementPage
           const isDepartmentContext =
             isProjectManagementDepartmentProjects && index === 2
           const baseHref = `/${segments.slice(0, index + 1).join("/")}`
           const href =
-            isServiceRequestOverviewPage && index === 0
-              ? "/services"
-              : index === 0 && payrollWorkspace?.href
-                ? payrollWorkspace.href
-                : isProjectManagementDepartmentProjects
-                  ? index === 0
-                    ? "/project-management/overview"
-                    : "/project-management"
-                  : index === 0 && directoryQuery
-                    ? `${baseHref}?${directoryQuery}`
-                    : baseHref
+            isManagementPage && managementRoute
+              ? managementRoute.href
+              : isServiceRequestOverviewPage && index === 0
+                ? "/services"
+                : index === 0 && payrollWorkspace?.href
+                  ? payrollWorkspace.href
+                  : isProjectManagementDepartmentProjects
+                    ? index === 0
+                      ? "/project-management/overview"
+                      : "/project-management"
+                    : index === 0 && directoryQuery
+                      ? `${baseHref}?${directoryQuery}`
+                      : baseHref
           return (
             <li
               key={`${index}-${segment}`}
@@ -256,7 +273,7 @@ export function Breadcrumbs() {
             </li>
           )
         })}
-        {isServiceManagementPage && (
+        {isManagementPage && (
           <li className="flex min-w-0 items-center gap-[7px] text-[#8a9ab3]">
             <ChevronRightIcon
               className="size-[18px] flex-none"
@@ -266,7 +283,7 @@ export function Breadcrumbs() {
               aria-current="page"
               className="min-w-0 truncate font-semibold text-[#253f8c]"
             >
-              Management
+              {managementRoute?.title}
             </span>
           </li>
         )}

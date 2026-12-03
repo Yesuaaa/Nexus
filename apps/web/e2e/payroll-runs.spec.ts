@@ -826,30 +826,85 @@ for (const scenario of [
       latestCalculation: submitted,
       calculationHistory: [submitted],
     }
+    // PG-033-F003-A001-T007 and PG-033-F006-A001-T016 extend the role template.
+    const marker =
+      "Synthetic <pg033-marker id='pg033-marker'>Payroll</pg033-marker>"
+    const newer = {
+      ...submitted,
+      id: "revision-2",
+      revision: 2,
+      grossTotal: "94000.00",
+      netTotal: "92750.00",
+      approvalEvents: [],
+    }
+    if (scenario === "reviewer") {
+      await page.addInitScript(() => {
+        window.addEventListener("pg033-rendered", () => {
+          document.documentElement.dataset.pg033MarkerEvent = "fired"
+        })
+        customElements.define(
+          "pg033-marker",
+          class extends HTMLElement {
+            connectedCallback() {
+              window.dispatchEvent(new Event("pg033-rendered"))
+            }
+          },
+        )
+      })
+    }
+    const itemQueries: URLSearchParams[] = []
+    const decisions: { path: string; method: string; body: unknown }[] = []
+    let releaseDecision!: () => void
+    const decisionGate = new Promise<void>((resolve) => {
+      releaseDecision = resolve
+    })
+    const observeDecision = async () => {
+      try {
+        await expect.poll(() => decisions.length).toBe(1)
+        await expect(
+          page
+            .getByRole("dialog")
+            .last()
+            .getByRole("button", { name: "Saving…", exact: true }),
+        ).toBeDisabled()
+        await page.keyboard.press("Enter")
+        expect(decisions).toHaveLength(1)
+      } finally {
+        releaseDecision()
+      }
+    }
     await page.route("**/api/payroll/**", async (route) => {
-      const path = new URL(route.request().url()).pathname
+      const { pathname: path, searchParams } = new URL(route.request().url())
+      if (path.endsWith("/items")) itemQueries.push(searchParams)
       if (path.endsWith("/approvals") || path.endsWith("/runs"))
         return route.fulfill({
           json: { rows: [run], total: 1, page: 1, pageSize: 10 },
         })
-      if (path.endsWith("/items"))
+      if (path.endsWith("/items")) {
+        const revision =
+          searchParams.get("calculationId") === newer.id ? newer : submitted
         return route.fulfill({
           json: {
             rows: [
               {
-                ...itemFor(baseRun, 1),
+                ...itemFor(baseRun, revision.revision),
+                employeeName:
+                  searchParams.get("search") === "Synthetic marker"
+                    ? marker
+                    : "Morgan Payroll",
                 status: "CALCULATED",
-                grossAmount: "42000.00",
+                grossAmount: revision.grossTotal,
                 deductionsAmount: "1250.00",
-                netAmount: "40750.00",
+                netAmount: revision.netTotal,
               },
             ],
             total: 1,
             page: 1,
             pageSize: 10,
-            calculationId: submitted.id,
+            calculationId: revision.id,
           },
         })
+      }
       if (path.endsWith("/approve") || path.endsWith("/reject")) {
         const action = path.endsWith("/approve")
           ? "PAYROLL_APPROVED"
@@ -860,6 +915,13 @@ for (const scenario of [
           calculationId: submitted.id,
           ...(reason ? { reason } : {}),
         })
+        decisions.push({
+          path,
+          method: route.request().method(),
+          body: route.request().postDataJSON(),
+        })
+        if (scenario === "reviewer" || scenario === "rejecter")
+          await decisionGate
         run.status = action === "PAYROLL_APPROVED" ? "APPROVED" : "REJECTED"
         approvalEvents.push({
           id: "decision-1",
@@ -947,10 +1009,63 @@ for (const scenario of [
       expect(
         await page.evaluate(() => document.documentElement.scrollWidth),
       ).toBeLessThanOrEqual(390)
+      expect(itemQueries.length).toBeGreaterThan(0)
+      for (const query of itemQueries) {
+        expect(query.get("calculationId")).toBe(submitted.id)
+        expect(query.get("page")).toBe("1")
+        expect(query.get("search")).toBeNull()
+      }
+      await details.scrollIntoViewIfNeeded()
+      const scrollBefore = await employeeTable.evaluate(
+        (table) => table.scrollLeft,
+      )
       await details.click()
+      await expect(
+        page.getByRole("group", {
+          name: "Morgan Payroll calculation breakdown",
+        }),
+      ).toContainText("₱40,750.00")
       await page.getByRole("button", { name: "Back to employees" }).click()
+      await expect
+        .poll(() => employeeTable.evaluate((table) => table.scrollLeft))
+        .toBe(scrollBefore)
       await page.setViewportSize(viewport)
       await expect(details).toBeFocused()
+      expect(
+        itemQueries.every(
+          (query) => query.get("calculationId") === submitted.id,
+        ),
+      ).toBe(true)
+      const employeeSearch = page.getByRole("searchbox", {
+        name: "Search employees in this run",
+      })
+      const earlierCount = itemQueries.length
+      await employeeSearch.fill("Synthetic marker")
+      const markerButton = employeeTable.getByRole("button", {
+        name: `View employee calculation details for ${marker}`,
+      })
+      await expect(markerButton).toBeVisible()
+      expect(
+        itemQueries
+          .slice(earlierCount)
+          .map((query) => [
+            query.get("calculationId"),
+            query.get("page"),
+            query.get("search"),
+          ]),
+      ).toContainEqual([submitted.id, "1", "Synthetic marker"])
+      await markerButton.click()
+      await expect(
+        page.getByRole("group", { name: `${marker} calculation breakdown` }),
+      ).toContainText(marker)
+      await expect(page.locator("#pg033-marker")).toHaveCount(0)
+      await expect(page.locator("html")).not.toHaveAttribute(
+        "data-pg033-marker-event",
+        "fired",
+      )
+      await page.getByRole("button", { name: "Back to employees" }).click()
+      await employeeSearch.fill("")
+      await expect(row).toBeVisible()
     }
     await expect(
       page.getByRole("columnheader", { name: "Deductions" }),
@@ -988,28 +1103,80 @@ for (const scenario of [
         page.getByRole("textbox", { name: "Rejection reason" }),
       ).toHaveAttribute("required")
       await page.getByRole("button", { name: "Cancel", exact: true }).click()
+      if (scenario === "reviewer") {
+        await expect(reject).toBeFocused()
+        expect(decisions).toEqual([])
+        await approve.click()
+        await page.keyboard.press("Escape")
+        await expect(approve).toBeFocused()
+        expect(decisions).toEqual([])
+      }
       await approve.click()
-      await page
+      const confirmApprove = page
         .getByRole("dialog")
         .last()
         .getByRole("button", { name: "Approve", exact: true })
-        .click()
+      await confirmApprove.click()
+      if (scenario === "reviewer") await observeDecision()
       await expect(page.getByText("Payroll approved")).toBeVisible()
+      if (scenario === "reviewer") {
+        expect(decisions).toEqual([
+          {
+            path: `/api/payroll/runs/${run.id}/approve`,
+            method: "POST",
+            body: { calculationId: submitted.id, reason: "" },
+          },
+        ])
+      }
       await expect(
         page.getByText("Revision 1 Approved", { exact: true }),
       ).toBeVisible()
       await expect(page.getByText("Payroll Reviewer")).toBeVisible()
+      if (scenario === "reviewer") {
+        run.calculationCount = 2
+        run.latestCalculation = newer
+        run.calculationHistory = [newer, submitted]
+        const earlier = itemQueries.length
+        await page.reload()
+        await page
+          .getByRole("button", { name: "View payroll approval for 2026-11" })
+          .click()
+        await page.getByRole("tab", { name: "Employees", exact: true }).click()
+        await expect(
+          employeeTable.getByText("₱40,750.00", { exact: true }),
+        ).toBeVisible()
+        await expect(
+          employeeTable.getByText("₱92,750.00", { exact: true }),
+        ).toHaveCount(0)
+        expect(
+          itemQueries.slice(earlier).map((query) => query.get("calculationId")),
+        ).toContain(submitted.id)
+        expect(
+          itemQueries.slice(earlier).map((query) => query.get("calculationId")),
+        ).not.toContain(newer.id)
+      }
     } else if (scenario === "rejecter") {
       await reject.click()
       await page
         .getByRole("textbox", { name: "Rejection reason" })
-        .fill("Payroll totals need review.")
-      await page
+        .fill("  Payroll totals need review.  ")
+      const confirmReject = page
         .getByRole("dialog")
         .last()
         .getByRole("button", { name: "Reject", exact: true })
-        .click()
+      await confirmReject.click()
+      await observeDecision()
       await expect(page.getByText("Payroll rejected")).toBeVisible()
+      expect(decisions).toEqual([
+        {
+          path: `/api/payroll/runs/${run.id}/reject`,
+          method: "POST",
+          body: {
+            calculationId: submitted.id,
+            reason: "Payroll totals need review.",
+          },
+        },
+      ])
       const submissionLabel = page.getByText("Revision 1 Submitted", {
         exact: true,
       })

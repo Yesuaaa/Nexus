@@ -197,8 +197,6 @@ export function RequestStatus({
   return <Pill tone={value.tone}>{value.label}</Pill>
 }
 
-const requestKey = (request: ServiceRequestSummary) => request.id
-
 export function ClientRequestsTable({
   requests,
   onView,
@@ -228,11 +226,10 @@ export function ClientRequestsTable({
       items={requests}
       viewKey={viewKey}
       quickKey={quickKey}
-      getKey={requestKey}
       caption="Your service requests"
       ariaLabel="Your service requests"
       columns={[
-        { className: "w-[76px]", label: "Service icon" },
+        { className: "w-[112px]", label: "Service icon" },
         { className: "w-[31%]", label: "Request" },
         { className: "w-[28%]", label: "Service and package" },
         { className: "w-[14%]", label: "Status" },
@@ -296,48 +293,6 @@ export function ClientRequestsTable({
           </>
         )
       }}
-      renderMobileRow={(request) => (
-        <article className="min-w-0 rounded-lg border border-[#e8ebef] bg-background p-4">
-          <div className="flex items-start justify-between gap-3">
-            <h2 className="m-0 min-w-0 break-words text-sm font-semibold">
-              {request.service.name}
-            </h2>
-            <RequestStatus status={request.status} />
-          </div>
-          <p className="mt-1 mb-3 break-all text-[10px] text-[#738096]">
-            {request.referenceNumber || request.id}
-          </p>
-          <dl className="grid grid-cols-2 gap-3 text-xs">
-            <div>
-              <dt className="text-[#738096]">Service</dt>
-              <dd className="mt-1 ml-0 break-words font-medium">
-                {request.service.name}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-[#738096]">Package</dt>
-              <dd className="mt-1 ml-0 break-words font-medium">
-                {request.packageName ||
-                  request.package?.name ||
-                  "Standard service"}
-              </dd>
-            </div>
-          </dl>
-          <div className="mt-4 space-y-3 border-t border-[#eceef1] pt-3">
-            <time
-              className="block text-[11px] whitespace-nowrap text-[#52627a]"
-              dateTime={request.createdAt}
-            >
-              {formatDate(request.createdAt)}
-            </time>
-            <RequestActions
-              request={request}
-              onView={onView}
-              onCancelled={onCancelled}
-            />
-          </div>
-        </article>
-      )}
     />
   )
 }

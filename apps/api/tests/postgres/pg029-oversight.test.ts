@@ -9,12 +9,17 @@ import { oversightGet, seedOversight } from "../support/pg029-fixture.js"
 
 test(
   "PG-029-F022-A001-T022 linked rows and count share a PostgreSQL read snapshot",
-  { timeout: 120_000 },
+  { timeout: 120_000, skip: !process.env.PG029_POSTGRES_URL },
   async (t) => {
     const target = process.env.PG029_POSTGRES_URL
+    if (!target) {
+      t.skip(
+        "PG029_POSTGRES_URL is unset; disposable PostgreSQL is unavailable",
+      )
+      return
+    }
     assert.ok(
-      target &&
-        target === process.env.DATABASE_URL &&
+      target === process.env.DATABASE_URL &&
         target === process.env.DIRECT_URL &&
         process.env.PG029_OWNED_PORT,
     )
