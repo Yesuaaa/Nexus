@@ -11,10 +11,12 @@ import {
   WalletCards,
   type LucideIcon,
 } from "lucide-react"
-import { useRadialHoverFill } from "@/components/ui/use-radial-hover-fill"
 import { useHoverLabel } from "@/components/ui/use-hover-label"
 import type { WorkspaceModule } from "../../dashboard/model/workspace-modules"
-import { moduleRegistry } from "../model/module-registry"
+import {
+  moduleRegistry,
+  type WorkspaceModuleId,
+} from "../model/module-registry"
 
 const moduleIcons: Record<string, LucideIcon> = {
   services: BriefcaseBusiness,
@@ -26,9 +28,28 @@ const moduleIcons: Record<string, LucideIcon> = {
   payroll: Banknote,
 }
 
-export function ModuleCard({ module }: { module: WorkspaceModule }) {
-  const { cardRef, fillRef, contentRef, showFill, hideFill } =
-    useRadialHoverFill<HTMLSpanElement>()
+const modulePalette: Partial<
+  Record<WorkspaceModuleId, { background: string; accent: string }>
+> = {
+  "service-operations": { background: "#E1EDFF", accent: "#315C9B" },
+  "project-management": { background: "#EEE5FF", accent: "#6945A0" },
+  "people-hr": { background: "#DDF2E7", accent: "#347451" },
+  "attendance-monitoring": { background: "#FBE4EA", accent: "#A34D69" },
+  administration: { background: "#E3EAF0", accent: "#49647F" },
+  "billing-finance": { background: "#FFF0D8", accent: "#91621D" },
+}
+
+export function ModuleCard({
+  module,
+  active = false,
+}: {
+  module: WorkspaceModule
+  active?: boolean
+}) {
+  const { background, accent } = modulePalette[module.id] ?? {
+    background: "#E3EAF0",
+    accent: "#49647F",
+  }
   const {
     labelRef,
     show: showHoverLabel,
@@ -37,36 +58,28 @@ export function ModuleCard({ module }: { module: WorkspaceModule }) {
   const appearance = moduleRegistry[module.id]
   const Icon = moduleIcons[appearance.icon] ?? FolderKanban
   const cardClassName =
-    "group flex w-full max-w-[280px] flex-none flex-col text-center no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#294a9b]"
+    "group flex w-full max-w-[280px] flex-none flex-col rounded-2xl text-center no-underline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#2f5bff]"
 
   const cardContent = (
     <>
       <span
-        ref={cardRef}
-        className="relative flex aspect-square w-full flex-col overflow-hidden rounded-2xl border-0 p-8 text-white max-[560px]:p-6"
-        style={{ backgroundColor: appearance.color }}
+        className="relative flex aspect-square w-full flex-col overflow-hidden rounded-2xl p-8 transition-shadow group-hover:shadow-md group-focus-visible:shadow-md motion-reduce:transition-none max-[560px]:p-6"
+        style={{ backgroundColor: background, color: accent }}
       >
         <span
-          className="pointer-events-none absolute inset-0 bg-[linear-gradient(145deg,transparent_40%,rgb(20_54_129_/_42%))]"
+          className="pointer-events-none absolute inset-0 bg-current/22 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 motion-reduce:transition-none"
           aria-hidden="true"
         />
-        <span
-          ref={fillRef}
-          className="pointer-events-none absolute z-10 rounded-full bg-white"
-          aria-hidden="true"
-        />
-        <span
-          ref={contentRef}
-          className="relative z-20 flex h-full min-w-0 items-center justify-center text-white"
-        >
+        <span className="relative flex h-full min-w-0 items-center justify-center">
           <Icon
-            className="size-20 sm:size-24"
+            className="size-20 shrink-0 overflow-visible sm:size-24"
+            color={accent}
             strokeWidth={1.35}
             aria-hidden="true"
           />
         </span>
       </span>
-      <h2 className="mt-4 min-h-[65px] min-w-0 text-[clamp(20px,1.7vw,26px)] leading-[1.25] font-bold tracking-[-0.03em] text-[#294c96]">
+      <h2 className="mt-4 min-h-[65px] min-w-0 text-[clamp(20px,1.7vw,26px)] leading-[1.25] font-bold tracking-[-0.03em] text-[#172B4D]">
         <span ref={labelRef}>{module.title}</span>
       </h2>
     </>
@@ -77,24 +90,13 @@ export function ModuleCard({ module }: { module: WorkspaceModule }) {
       <div
         aria-label={`${module.title} module coming soon`}
         aria-disabled="true"
+        aria-current={active || undefined}
         tabIndex={0}
         className={`${cardClassName} cursor-default`}
-        onMouseEnter={(event) => {
-          showFill(event.clientX, event.clientY)
-          showHoverLabel()
-        }}
-        onMouseLeave={() => {
-          hideFill()
-          restoreHoverLabel()
-        }}
-        onFocus={() => {
-          showFill()
-          showHoverLabel()
-        }}
-        onBlur={() => {
-          hideFill()
-          restoreHoverLabel()
-        }}
+        onMouseEnter={showHoverLabel}
+        onMouseLeave={restoreHoverLabel}
+        onFocus={showHoverLabel}
+        onBlur={restoreHoverLabel}
       >
         {cardContent}
       </div>
@@ -105,17 +107,8 @@ export function ModuleCard({ module }: { module: WorkspaceModule }) {
     <Link
       href={module.href ?? "/module"}
       aria-label={`Open ${module.title} workspace`}
+      aria-current={active || undefined}
       className={cardClassName}
-      onMouseEnter={(event) => showFill(event.clientX, event.clientY)}
-      onMouseLeave={() => {
-        hideFill()
-        restoreHoverLabel()
-      }}
-      onFocus={() => showFill()}
-      onBlur={() => {
-        hideFill()
-        restoreHoverLabel()
-      }}
     >
       {cardContent}
     </Link>
