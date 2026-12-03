@@ -91,7 +91,9 @@ test(
 
     assert.deepEqual(
       summaries.map(({ id }) => id).sort(),
-      ownerProjectIds.filter((id) => id !== "p22-planned").sort(),
+      ownerProjectIds
+        .filter((id) => id !== "p22-planned" && id !== "p22-cancelled")
+        .sort(),
     )
     assert.ok(!summaries.some(({ name }) => name.includes("confidential")))
     assert.ok(

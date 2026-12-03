@@ -15,6 +15,8 @@ const historicalStatusLabels = [
   "UNDER_REVIEW",
   "AWAITING_CLIENT_INFO",
   "READY_FOR_QUOTATION",
+  "ACTIVATED",
+  "CONCLUDED",
   "CLOSED",
   "CANCELLED",
 ]
