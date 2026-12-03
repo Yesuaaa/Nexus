@@ -26,7 +26,10 @@ import {
 } from "../../generated/prisma/client.js"
 import { fail, mapPrismaErrors } from "../../shared/http-error.js"
 import { parsePage } from "../../shared/query/pagination.js"
-import { parseQueryString } from "../../shared/query-helpers.js"
+import {
+  hasStructuredFilters,
+  parseQueryString,
+} from "../../shared/query-helpers.js"
 import { isRecordId, recordIdParam } from "../../shared/validation.js"
 import { requireAuth, requirePermission } from "../auth/auth.middleware.js"
 import { Permission } from "../auth/auth.permissions.js"
@@ -163,6 +166,12 @@ payrollRouter.get(
     const status = parseQueryString(request.query.status)
     const frequency = parseQueryString(request.query.frequency)
     if (
+      hasStructuredFilters(request.query, [
+        "page",
+        "search",
+        "status",
+        "frequency",
+      ]) ||
       page === null ||
       search === null ||
       status === null ||

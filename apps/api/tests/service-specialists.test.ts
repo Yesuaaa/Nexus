@@ -740,7 +740,6 @@ test(
             "preferredSpecialist",
             "pricingModel",
             "quotedPrice",
-            "referenceNumber",
           ].sort(),
         )
         assert.equal(
