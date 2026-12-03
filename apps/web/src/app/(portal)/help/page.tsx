@@ -10,6 +10,7 @@ import { SearchEmptyState } from "@/components/ui/search-empty-state"
 import { SearchField } from "@/components/ui/search-field"
 import { RequestStatus } from "@/features/services/components/client-requests-table"
 import { serviceRequestStatuses } from "@/features/services/model/service-request-status"
+import { supportEmail } from "@/lib/support-contact"
 
 type Faq = {
   title: string
@@ -196,10 +197,10 @@ export default function HelpCenterPage() {
           <p className="mt-2 text-[13px] text-[#475569]">
             Or email us at{" "}
             <a
-              href="mailto:support@exp.test"
+              href={`mailto:${supportEmail}`}
               className={`break-words rounded-sm text-[#203f8c] hover:underline ${focusRing}`}
             >
-              support@exp.test
+              {supportEmail}
             </a>
           </p>
         </aside>

@@ -1,4 +1,5 @@
 import { HoverTooltip } from "@/components/ui/hover-tooltip"
+import { FloatingIcon } from "@/components/ui/floating-icon"
 import { ClientRowTable } from "@/components/ui/client-row-table"
 import { Pill } from "@/components/ui/pill"
 import { rowActionButton } from "@/components/ui/row-action-styles"
@@ -138,11 +139,12 @@ export function ClientProjectsTable({
         return (
           <>
             <td className="rounded-l-xl border-y border-l border-[#e1e7ef] bg-[#f4f7fb] px-3 py-2 align-middle">
-              <span
-                className={`request-icon-float mx-auto grid size-11 place-items-center rounded-2xl border-2 border-current ${visual.iconClassName}`}
+              <FloatingIcon
+                variant="request"
+                className={`mx-auto grid size-11 place-items-center rounded-2xl border-2 border-current ${visual.iconClassName}`}
               >
                 <ServiceIcon iconKey={visual.iconKey} size={22} />
-              </span>
+              </FloatingIcon>
             </td>
             <td className="border-y border-[#e1e7ef] bg-[#f4f7fb] px-4 py-2 align-middle">
               <Link

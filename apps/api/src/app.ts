@@ -51,6 +51,7 @@ import { administrativeProjectsRouter } from "./features/projects/administrative
 import { administrativeRequestsRouter } from "./features/request-inbox/administrative-requests.js"
 import { administrativeWorkloadRouter } from "./features/workload/administrative-workload.controller.js"
 import { administrativeConversationsRouter } from "./features/request-conversations/administrative-conversations.controller.js"
+import { assistantRouter } from "./features/assistant/assistant.controller.js"
 
 export function createApp(
   options: {
@@ -98,6 +99,8 @@ export function createApp(
     serviceRequestsRouter,
   )
   app.use("/api/client", express.json({ limit: "64kb" }), clientServicesRouter)
+  // Chat history exceeds the default 16kb body limit.
+  app.use("/api/assistant", express.json({ limit: "128kb" }), assistantRouter)
   app.use("/api/request-workflows", requestWorkflowRouter)
   app.use(
     "/api/auth/profile/images",

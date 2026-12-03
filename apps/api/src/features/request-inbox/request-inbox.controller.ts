@@ -4,6 +4,8 @@ import { requireAuth } from "../auth/auth.middleware.js"
 import { parseInboxFilters } from "./request-inbox.schema.js"
 import {
   acceptInboxRequest,
+  declineInboxRequest,
+  deleteInboxRequest,
   getInboxOverview,
   getInboxRequest,
   listInbox,
@@ -40,4 +42,16 @@ requestInboxRouter.post("/:id/accept", async (request, response) => {
       String(request.params.id),
     ),
   })
+})
+requestInboxRouter.post("/:id/decline", async (request, response) => {
+  response.json({
+    serviceRequest: await declineInboxRequest(
+      request.auth!.user.id,
+      String(request.params.id),
+    ),
+  })
+})
+requestInboxRouter.delete("/:id", async (request, response) => {
+  await deleteInboxRequest(request.auth!.user.id, String(request.params.id))
+  response.status(204).end()
 })

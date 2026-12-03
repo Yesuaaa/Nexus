@@ -1,23 +1,32 @@
 import Link from "next/link"
+import Image from "next/image"
 import localFont from "next/font/local"
 import { ArrowUpRight } from "lucide-react"
+import { SimpleAccordion } from "@/components/ui/simple-accordion"
+import { buttonPrimaryClass } from "./public-button-styles"
 import {
-  LandingFaq,
   LandingHeader,
   LandingMotion,
   PinnedHero,
   ServiceMarquee,
 } from "./landing-interactions"
+import { publicHorizontalPadding } from "./landing-layout"
 import { LandingFooter } from "./landing-footer"
 import { ApproachCarousel } from "./approach-carousel"
-import { HeroHalftone } from "./hero-halftone"
-import { HeroStats } from "./hero-stats"
 import { LandingServices } from "./landing-services"
 import { LandingSmoothScroll } from "./landing-smooth-scroll"
 import { LandingLoader } from "./landing-loader"
+import { ServicesHeroCopy } from "./services-hero-copy"
+import { ServicesHeroLink } from "./services-hero-link"
+import { HeroStats } from "./hero-stats"
 import { ProjectsRevealMotion } from "@/features/projects/components/projects-hero-motion"
+import { ProjectShowcaseCard } from "@/features/projects/components/project-showcase-card"
+import { ProjectsHeroLink } from "@/features/projects/components/projects-hero-link"
 import { ProjectScrollImage } from "@/features/projects/components/project-scroll-image"
-import type { ShowcaseCard } from "@/features/projects/model/showcase-projects"
+import {
+  showcaseStats,
+  type ShowcaseCard,
+} from "@/features/projects/model/showcase-projects"
 
 const sora = localFont({
   src: "../../../../public/font/Sora/Sora-VariableFont_wght.ttf",
@@ -26,45 +35,18 @@ const sora = localFont({
 })
 
 const heroClass = [
-  "relative max-w-[1360px] min-h-[calc(100svh_-_var(--landing-header-height))] mx-auto [padding:76px_48px_84px] grid grid-cols-[minmax(0,1fr)_40%] items-center gap-x-8 gap-y-4 min-[761px]:grid-rows-[1fr_auto]",
-  "[&_h1]:text-[clamp(36px,4.3vw,66px)] [&_h1]:leading-[1.09] [&_h1]:tracking-[-3px] [&_h1]:font-medium",
-  "[&_h1_>_span]:text-(color:--landing-blue)",
-  "min-[1500px]:py-23.75",
-  "max-[1101px]:[padding:64px_32px_70px]",
-  "max-[1101px]:[&_h1]:text-[clamp(42px,4.6vw,48px)] max-[1101px]:[&_h1]:tracking-[-2.5px]",
-  "max-[851px]:gap-x-6.25",
-  "max-[851px]:[&_h1]:text-[36px] max-[851px]:[&_h1]:tracking-[-2px]",
-  "max-[761px]:grid-cols-1 max-[761px]:[padding:58px_24px_48px] max-[761px]:gap-9.5",
-  "max-[761px]:[&_h1]:text-[clamp(20px,6.5vw,48px)] max-[761px]:[&_h1]:tracking-[-1px]",
+  "grid grid-cols-1 gap-3 pt-3 pb-5 min-[762px]:min-h-[max(35rem,calc(100svh-var(--landing-header-height)))] min-[762px]:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]",
+  publicHorizontalPadding,
 ].join(" ")
 
 const heroCopyClass = [
-  "relative z-10 py-6.5",
-  "[&>_p]:max-w-[560px] [&>_p]:mt-7.5 [&>_p]:text-(color:--landing-muted) [&>_p]:text-[16px] [&>_p]:leading-[1.9]",
-  "max-[1101px]:[&>_p]:text-[15px]",
-  "max-[851px]:[&>_p]:text-[14px] max-[851px]:[&>_p]:mt-6",
-  "max-[761px]:p-0",
-  "max-[761px]:[&>_p]:max-w-[460px] max-[761px]:[&>_p]:text-[15px] max-[761px]:[&>_p]:leading-[1.9]",
+  "relative z-10 p-[clamp(24px,4vw,64px)]",
+  "[&_h1]:text-[clamp(30px,4.3vw,72px)] [&_h1]:leading-[1.08] [&_h1]:tracking-[-0.055em] [&_h1]:font-medium [&_h1]:text-balance",
+  "[&>_p]:mt-5 [&>_p]:max-w-[460px] [&>_p]:text-(color:--landing-muted) [&>_p]:text-[clamp(14px,1.2vw,16px)] [&>_p]:leading-[1.65]",
 ].join(" ")
 
-const heroActionsClass = [
-  "flex flex-wrap gap-3.5 mt-9.5",
-  "max-[1101px]:gap-3 max-[1101px]:mt-7.5",
-  "max-[851px]:flex-col max-[851px]:items-start",
-  "max-[851px]:[&>_:is(a,button)]:min-w-[205px] max-[851px]:[&>_:is(a,button)]:justify-between",
-  "max-[761px]:flex-row max-[761px]:items-center max-[761px]:gap-3 max-[761px]:mt-7.5",
-  "max-[761px]:[&>_:is(a,button)]:min-w-0 max-[761px]:[&>_:is(a,button)]:text-[12px] max-[761px]:[&>_:is(a,button)]:gap-4",
-  "max-[381px]:[align-items:stretch] max-[381px]:flex-col",
-  "max-[381px]:[&>_:is(a,button)]:justify-between",
-].join(" ")
-
-const buttonPrimaryClass = [
-  "relative isolate min-h-13 inline-flex items-center justify-center gap-6 [padding:14px_22px] border border-[#203f8c] rounded-[4px] text-[13px] font-medium [transition:background_500ms_ease-in-out,color_500ms_ease-in-out] text-white bg-[#203f8c] hover:bg-transparent hover:text-[#203f8c] hover:border-[#203f8c] focus-visible:bg-transparent focus-visible:text-[#203f8c] focus-visible:border-[#203f8c]",
-  "[&_svg]:shrink-0 [&_svg]:[transition:transform_500ms_ease-in-out]",
-  "[&:hover_svg]:[transform:translateX(5px)]",
-  "[&:focus-visible_svg]:[transform:translateX(5px)]",
-  "max-[1101px]:gap-4 max-[1101px]:text-[12px] max-[1101px]:px-4.5",
-].join(" ")
+const heroPanelLinkClass =
+  "group relative isolate flex items-end justify-between gap-4 overflow-hidden rounded-3xl p-6 text-white focus-visible:outline-2 focus-visible:outline-offset-[-5px] focus-visible:outline-white sm:p-8"
 
 export const buttonSecondaryClass = [
   "relative isolate min-h-13 inline-flex items-center justify-center gap-6 [padding:14px_22px] [border:1px_solid_var(--landing-ink)] rounded-[4px] text-[13px] font-medium [transition:background_500ms_ease-in-out,color_500ms_ease-in-out] bg-transparent text-(color:--landing-ink)",
@@ -85,29 +67,41 @@ const faqClass = [
   "max-[761px]:[&_h2]:max-w-[none]",
 ].join(" ")
 
-const questions = [
+const faqItems = [
   {
-    question: "What does Converyn offer?",
-    answer:
+    id: "services",
+    title: "What does Converyn offer?",
+    description:
       "Converyn brings together creative content, digital marketing, and web experiences. The aim is to find the right support for your business, from a focused creative project to a broader digital direction.",
   },
   {
-    question: "Can I discuss an idea before committing?",
-    answer:
+    id: "discuss",
+    title: "Can I discuss an idea before committing?",
+    description:
       "Yes. You can start with your goals, questions, or an early idea. A conversation helps clarify what you need before you decide on a service or agree to any work.",
   },
   {
-    question: "Does an inquiry confirm a booking?",
-    answer:
+    id: "booking",
+    title: "Does an inquiry confirm a booking?",
+    description:
       "No. An inquiry expresses your interest and starts a conversation. The scope, timeline, and any service agreement are discussed and confirmed separately.",
   },
 ]
 
-export function LandingPage({ projects }: { projects: ShowcaseCard[] }) {
+export function LandingPage({
+  projects,
+  showcase,
+}: {
+  projects: ShowcaseCard[]
+  showcase: ShowcaseCard[] | null
+}) {
+  const featuredProject = projects[0]
+  const projectStats = showcase && showcaseStats(showcase)
+
   return (
     <LandingLoader>
       <LandingMotion
-        className={`${sora.variable} [&_h1]:[font-family:var(--font-landing-heading),sans-serif] [&_h2]:[font-family:var(--font-landing-heading),sans-serif] [&_h3]:[font-family:var(--font-landing-heading),sans-serif]`}
+        className={`${sora.variable} before:[clip-path:inset(max(100svh,calc(var(--landing-header-height)_+_35rem))_0_0_0)] [&_h1]:[font-family:var(--font-landing-heading),sans-serif] [&_h2]:[font-family:var(--font-landing-heading),sans-serif] [&_h3]:[font-family:var(--font-landing-heading),sans-serif]`}
       >
         <LandingSmoothScroll />
         <a
@@ -121,41 +115,72 @@ export function LandingPage({ projects }: { projects: ShowcaseCard[] }) {
         <main id="main-content">
           <PinnedHero>
             <section className={heroClass} aria-labelledby="hero-heading">
-              <ProjectsRevealMotion duration={0.15}>
+              <div
+                data-services-hero-origin
+                className="relative isolate flex min-w-0 flex-col overflow-hidden rounded-3xl"
+              >
                 <div
-                  className={`${heroCopyClass} motion-safe:[[data-public-reveal=pending]_&]:opacity-0`}
-                  data-projects-reveal
-                >
-                  <h1 id="hero-heading">
-                    Creative Ideas.
-                    <br />
-                    <span className="whitespace-nowrap !text-inherit">
-                      Connected Growth.
-                    </span>
-                  </h1>
-                  <p>
-                    Bring your brand to life through creative content, digital
-                    marketing, and web experiences designed around your goals.
-                  </p>
-                  <div className={heroActionsClass}>
-                    <Link
-                      href="/explore/services"
-                      className={buttonPrimaryClass}
-                    >
+                  data-services-hero-surface
+                  aria-hidden="true"
+                  className="absolute inset-0 -z-10 rounded-3xl border border-[#121214]/20 bg-white"
+                />
+                <ProjectsRevealMotion duration={0.15}>
+                  <div className={heroCopyClass} data-projects-reveal>
+                    <ServicesHeroCopy
+                      headingId="hero-heading"
+                      description="We turn ideas into meaningful digital experiences through thoughtful design, innovative development, and technology built around your business."
+                    />
+                    <ServicesHeroLink className={`${buttonPrimaryClass} mt-6`}>
                       Explore Services
-                    </Link>
-                    <Link href="/login" className={buttonSecondaryClass}>
-                      Sign in
-                    </Link>
+                      <ArrowUpRight size={18} aria-hidden="true" />
+                    </ServicesHeroLink>
+                  </div>
+                </ProjectsRevealMotion>
+                <div
+                  data-services-hero-return-reveal
+                  className="relative min-h-56 flex-1"
+                >
+                  <div className="absolute right-0 bottom-0 h-[110%] w-[110%]">
+                    <Image
+                      src="/landing/hero-image.svg"
+                      alt=""
+                      fill
+                      sizes="(max-width: 761px) 110vw, 73vw"
+                      className="object-contain object-right-bottom"
+                      priority
+                    />
                   </div>
                 </div>
-              </ProjectsRevealMotion>
-              <HeroHalftone />
-              <HeroStats />
+              </div>
+              {featuredProject ? (
+                <ProjectShowcaseCard
+                  project={featuredProject}
+                  placement="hero"
+                  stats={projectStats}
+                />
+              ) : (
+                <div
+                  data-projects-hero-origin
+                  className="relative min-h-56 rounded-3xl bg-[#203f8c]"
+                >
+                  <ProjectsHeroLink
+                    className={`${heroPanelLinkClass} h-full min-h-56 bg-[#203f8c]`}
+                  >
+                    {projectStats && <HeroStats stats={projectStats} />}
+                    <h2
+                      data-projects-hero-return-copy
+                      className="!text-[clamp(22px,2.5vw,34px)] !leading-tight !tracking-tight"
+                    >
+                      Explore projects
+                    </h2>
+                    <ArrowUpRight className="shrink-0" aria-hidden="true" />
+                  </ProjectsHeroLink>
+                </div>
+              )}
             </section>
           </PinnedHero>
 
-          <div className="relative z-10 bg-(--landing-paper)">
+          <div className="relative z-10 border-t border-[#121214]/10 bg-(--landing-paper) shadow-[0_-4px_16px_rgb(7_15_31_/_6%)] [&>section:first-child]:border-t-0">
             <ServiceMarquee />
 
             <section
@@ -188,9 +213,10 @@ export function LandingPage({ projects }: { projects: ShowcaseCard[] }) {
                   <div className="text-center">
                     <h2
                       id="home-projects-heading"
+                      data-reveal
                       className="!text-[clamp(36px,5vw,68px)] !leading-[1.1] !tracking-[-0.05em] !text-[#203f8c]"
                     >
-                      <span className="relative">Selected projects</span>
+                      Selected projects
                     </h2>
                     {projects.every((project) => project.fictional) && (
                       <p className="relative mt-3 text-sm text-(color:--landing-muted)">
@@ -234,7 +260,7 @@ export function LandingPage({ projects }: { projects: ShowcaseCard[] }) {
                   <div className="mt-16 text-center max-[761px]:mt-10">
                     <Link
                       href="/explore/projects"
-                      className={buttonSecondaryClass}
+                      className={buttonPrimaryClass}
                     >
                       View all projects{" "}
                       <ArrowUpRight size={20} aria-hidden="true" />
@@ -260,7 +286,9 @@ export function LandingPage({ projects }: { projects: ShowcaseCard[] }) {
                       and our services.
                     </p>
                   </div>
-                  <LandingFaq items={questions} />
+                  <div data-reveal>
+                    <SimpleAccordion items={faqItems} />
+                  </div>
                 </section>
               </div>
             </div>

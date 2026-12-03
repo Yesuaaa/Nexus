@@ -114,7 +114,7 @@ export function PasswordField({
   minLength,
   error,
   helperText,
-  recoveryLink = false,
+  recoveryHref,
   copy,
 }: {
   id: string
@@ -127,7 +127,7 @@ export function PasswordField({
   minLength?: number
   error?: string
   helperText?: string
-  recoveryLink?: boolean
+  recoveryHref?: string
   copy: AuthCopy
 }) {
   const fieldRef = useRef<HTMLDivElement>(null)
@@ -142,10 +142,10 @@ export function PasswordField({
         <Label className={labelClass} htmlFor={id}>
           {label}
         </Label>
-        {recoveryLink && (
+        {recoveryHref && (
           <Link
             className="text-[13px] font-semibold text-[#1452ad] no-underline hover:underline"
-            href="/forgot-password"
+            href={recoveryHref}
           >
             {copy.forgotPassword}
           </Link>

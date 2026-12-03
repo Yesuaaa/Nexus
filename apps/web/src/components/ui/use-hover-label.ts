@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef } from "react"
 import { animate } from "motion"
 import type { AnimationPlaybackControls } from "motion/react"
 
-export function useHoverLabel(defaultText: string, targetText = "EXPlore") {
+export function useHoverLabel(defaultText: string, targetText = "CONtinue") {
   const labelRef = useRef<HTMLSpanElement>(null)
   const animationRef = useRef<AnimationPlaybackControls | null>(null)
 

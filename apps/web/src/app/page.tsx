@@ -9,5 +9,9 @@ export const metadata: Metadata = {
 }
 
 export default async function HomePage() {
-  return <LandingPage projects={(await listPublicProjects(true)) ?? []} />
+  const [featured, showcase] = await Promise.all([
+    listPublicProjects(true),
+    listPublicProjects(),
+  ])
+  return <LandingPage projects={featured ?? []} showcase={showcase} />
 }
