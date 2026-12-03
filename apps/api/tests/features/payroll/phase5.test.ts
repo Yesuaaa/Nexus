@@ -10,6 +10,7 @@ import { Role } from "../../../src/generated/prisma/client.js"
 import { issueSession } from "../../../src/features/auth/auth.service.js"
 import { startPgliteApp } from "../../support/pglite-app.js"
 import { verifyPg037Retained } from "../../support/pg037-retained.js"
+import { verifyPg038Retained } from "../../support/pg038-retained.js"
 import { verifyRetainedDisbursements } from "../../support/pg035-retained.js"
 import { verifyPg036DocumentAssertions } from "../../support/pg036-retained.js"
 import {
@@ -23,7 +24,7 @@ test(
   async (t) => {
     const pg036Run = process.env.PG036_EMBEDDED === "1"
     if (pg036Run) requirePg036Embedded()
-    const { prisma, base } = await startPgliteApp(t)
+    const { prisma, base, db } = await startPgliteApp(t)
     if (pg036Run) await verifyPg036Embedded(prisma)
     async function account(
       id: string,
@@ -1471,5 +1472,6 @@ test(
     await verifyRetainedDisbursements(prisma, base)
     await verifyPg036DocumentAssertions(t, prisma, base)
     await verifyPg037Retained(t, prisma, base)
+    await verifyPg038Retained(t, prisma, base, db)
   },
 )
