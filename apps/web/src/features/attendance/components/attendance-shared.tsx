@@ -58,7 +58,7 @@ export function AttendanceTableEmpty({
       <div
         role="cell"
         aria-colspan={colSpan}
-        className="grid min-h-[150px] place-content-center p-6 text-center text-xs text-[#7183a2]"
+        className="grid min-h-[150px] place-content-center p-6 text-center text-xs text-[color:var(--portal-muted-foreground,#7183a2)]"
       >
         {message}
       </div>
@@ -97,7 +97,7 @@ export function RangeFields({
 }) {
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-[10px] max-[560px]:w-full">
-      <label className="flex min-w-0 items-center gap-2 text-[11px] text-[#738096] max-[560px]:flex-1">
+      <label className="flex min-w-0 items-center gap-2 text-[11px] text-[color:var(--portal-muted-foreground,#738096)] max-[560px]:flex-1">
         From
         <DateInput
           aria-label="Attendance from date"
@@ -107,7 +107,7 @@ export function RangeFields({
           className="h-[34px] w-[140px] text-xs max-[560px]:w-full"
         />
       </label>
-      <label className="flex min-w-0 items-center gap-2 text-[11px] text-[#738096] max-[560px]:flex-1">
+      <label className="flex min-w-0 items-center gap-2 text-[11px] text-[color:var(--portal-muted-foreground,#738096)] max-[560px]:flex-1">
         Through
         <DateInput
           aria-label="Attendance through date"

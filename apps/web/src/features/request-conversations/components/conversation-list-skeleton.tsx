@@ -66,7 +66,7 @@ export function ConversationListSkeleton({
             </div>
             <div
               className={cn(
-                "border-t border-[#efefee] px-2 pt-2",
+                "border-t border-[color:var(--portal-border,#efefee)] px-2 pt-2",
                 railCollapsed && "px-0 max-[767px]:px-2",
               )}
             >

@@ -1,5 +1,7 @@
 import { expect, test, type Page } from "@playwright/test"
 import type { ServiceRequestSummary } from "../../src/features/services/api/client-services-api"
+import { defaultPreferences } from "../../src/features/settings/api/settings-api"
+import { regressionAppearance } from "../regression-support"
 
 const timestamp = "2026-10-30T04:00:00.000Z"
 function request(index: number): ServiceRequestSummary {
@@ -54,6 +56,16 @@ async function session(page: Page, role = "USER") {
   })
   await page.addInitScript(() =>
     sessionStorage.setItem("nexus.auth.token", "test-client"),
+  )
+  await page.route("**/api/auth/settings", (route) =>
+    route.fulfill({
+      json: {
+        preferences: {
+          ...defaultPreferences,
+          appearance: regressionAppearance,
+        },
+      },
+    }),
   )
   await page.route("**/api/auth/me", (route) =>
     route.fulfill({
@@ -113,6 +125,10 @@ for (const width of [1440, 390]) {
       })
     })
     await page.goto("/service-requests")
+    await expect(page.locator("body")).toHaveAttribute(
+      "data-portal-appearance",
+      regressionAppearance,
+    )
     await expect(
       page.getByRole("heading", { name: "Booked Requests", exact: true }),
     ).toBeVisible()

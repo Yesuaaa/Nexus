@@ -67,7 +67,7 @@ export function ConfirmationDialog({
               {subject}
             </p>
           )}
-          <DialogDescription className="mt-2 mb-0 text-xs leading-relaxed text-[#738096]">
+          <DialogDescription className="mt-2 mb-0 text-xs leading-relaxed text-[color:var(--portal-muted-foreground,#738096)]">
             {description}
           </DialogDescription>
           {children}
@@ -77,7 +77,7 @@ export function ConfirmationDialog({
             </Alert>
           )}
         </div>
-        <footer className="flex justify-end gap-2 border-t border-[#eceef1] px-5 py-4">
+        <footer className="flex justify-end gap-2 border-t border-[color:var(--portal-border,#eceef1)] px-5 py-4">
           <button
             type="button"
             className={cn(buttonClass, buttonTones.brandOutline)}

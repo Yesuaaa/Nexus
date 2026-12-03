@@ -30,7 +30,7 @@ function requestRowVisual(serviceName: string): RequestRowVisual {
     normalizedName.includes("social")
   ) {
     return {
-      iconClassName: "text-[#19864a]",
+      iconClassName: "text-[color:var(--portal-success,#19864a)]",
       iconKey: "social",
     }
   }
@@ -41,14 +41,14 @@ function requestRowVisual(serviceName: string): RequestRowVisual {
     normalizedName.includes("campaign")
   ) {
     return {
-      iconClassName: "text-[#6547d7]",
+      iconClassName: "text-[color:var(--portal-chart-purple,#6547d7)]",
       iconKey: "advertising",
     }
   }
 
   if (normalizedName.includes("search") || normalizedName.includes("seo")) {
     return {
-      iconClassName: "text-[#245bc4]",
+      iconClassName: "text-[color:var(--portal-selected-text,#245bc4)]",
       iconKey: "search",
     }
   }
@@ -59,13 +59,13 @@ function requestRowVisual(serviceName: string): RequestRowVisual {
     normalizedName.includes("code")
   ) {
     return {
-      iconClassName: "text-[#245bc4]",
+      iconClassName: "text-[color:var(--portal-selected-text,#245bc4)]",
       iconKey: "code",
     }
   }
 
   return {
-    iconClassName: "text-[#6547d7]",
+    iconClassName: "text-[color:var(--portal-chart-purple,#6547d7)]",
     iconKey: "business",
   }
 }
@@ -135,7 +135,7 @@ function RequestActions({
       ) : (
         <span
           tabIndex={0}
-          className="min-w-0 rounded-md focus-visible:outline-2 focus-visible:outline-[#294a9b]"
+          className="min-w-0 rounded-md focus-visible:outline-2 focus-visible:outline-[color:var(--portal-ring,#294a9b)]"
         >
           <Button
             disabled
@@ -160,7 +160,7 @@ function RequestActions({
               action: "cancel" as const,
               label: "Cancel request",
               className:
-                "text-[#c33945] focus:bg-[#fff0f1] focus:text-[#c33945]",
+                "text-[color:var(--portal-danger,#c33945)] focus:bg-[var(--portal-danger-hover,#fff0f1)] focus:text-[color:var(--portal-danger,#c33945)]",
             },
           ]}
           onAction={(action) => {
@@ -245,7 +245,7 @@ export function ClientRequestsTable({
         const visual = requestRowVisual(request.service.name)
         return (
           <>
-            <td className="rounded-l-xl border-y border-l border-[#e1e7ef] bg-[#f4f7fb] px-3 py-2 align-middle">
+            <td className="rounded-l-xl border-y border-l border-[color:var(--portal-border,#e1e7ef)] bg-[var(--portal-elevated,#f4f7fb)] px-3 py-2 align-middle">
               <FloatingIcon
                 variant="request"
                 className={`mx-auto grid size-11 place-items-center rounded-2xl border-2 border-current ${visual.iconClassName}`}
@@ -253,36 +253,36 @@ export function ClientRequestsTable({
                 <ServiceIcon iconKey={visual.iconKey} size={22} />
               </FloatingIcon>
             </td>
-            <td className="border-y border-[#e1e7ef] bg-[#f4f7fb] px-4 py-2 align-middle">
+            <td className="border-y border-[color:var(--portal-border,#e1e7ef)] bg-[var(--portal-elevated,#f4f7fb)] px-4 py-2 align-middle">
               <button
                 onClick={() => onView(request)}
-                className="cursor-pointer rounded text-left font-semibold text-[#17243b] hover:underline focus-visible:outline-2 focus-visible:outline-[#294c96]"
+                className="cursor-pointer rounded text-left font-semibold text-[color:var(--portal-foreground,#17243b)] hover:underline focus-visible:outline-2 focus-visible:outline-[color:var(--portal-ring,#294c96)]"
               >
                 {request.title || request.service.name}
               </button>
-              <p className="mt-1 mb-0 break-all text-[10px] text-[#738096]">
+              <p className="mt-1 mb-0 break-all text-[10px] text-[color:var(--portal-muted-foreground,#738096)]">
                 {request.referenceNumber || request.id}
               </p>
             </td>
-            <td className="border-y border-l border-[#e7ebf1] bg-[#f4f7fb] px-4 py-2 align-middle">
+            <td className="border-y border-l border-[color:var(--portal-border,#e7ebf1)] bg-[var(--portal-elevated,#f4f7fb)] px-4 py-2 align-middle">
               <span className="block break-words font-medium">
                 {request.service.name}
               </span>
-              <span className="mt-1 block text-[11px] text-[#738096]">
+              <span className="mt-1 block text-[11px] text-[color:var(--portal-muted-foreground,#738096)]">
                 {request.packageName ||
                   request.package?.name ||
                   "Standard service"}
               </span>
             </td>
-            <td className="border-y border-[#e1e7ef] bg-[#f4f7fb] px-4 py-2 align-middle">
+            <td className="border-y border-[color:var(--portal-border,#e1e7ef)] bg-[var(--portal-elevated,#f4f7fb)] px-4 py-2 align-middle">
               <RequestStatus status={request.status} />
             </td>
-            <td className="border-y border-[#e1e7ef] bg-[#f4f7fb] px-4 py-2 align-middle text-[#52627a]">
+            <td className="border-y border-[color:var(--portal-border,#e1e7ef)] bg-[var(--portal-elevated,#f4f7fb)] px-4 py-2 align-middle text-[color:var(--portal-secondary-text,#52627a)]">
               <time dateTime={request.createdAt}>
                 {formatDate(request.createdAt)}
               </time>
             </td>
-            <td className="rounded-r-xl border-y border-r border-[#e1e7ef] bg-[#f4f7fb] px-3 py-2 align-middle">
+            <td className="rounded-r-xl border-y border-r border-[color:var(--portal-border,#e1e7ef)] bg-[var(--portal-elevated,#f4f7fb)] px-3 py-2 align-middle">
               <RequestActions
                 request={request}
                 onView={onView}

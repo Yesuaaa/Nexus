@@ -49,7 +49,7 @@ export function RunSummaryTab({
               </Pill>
             }
           >
-            <Alert className="m-0 border-[#e3e8ef] bg-[#f8fafc] text-[#52627a]">
+            <Alert className="m-0 border-[color:var(--portal-border,#e3e8ef)] bg-[var(--portal-elevated,#f8fafc)] text-[color:var(--portal-secondary-text,#52627a)]">
               Totals include only employees with complete calculations. Review
               and blocked results are excluded.
             </Alert>

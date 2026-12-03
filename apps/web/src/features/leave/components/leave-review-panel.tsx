@@ -90,7 +90,7 @@ export function LeaveReviewPanel({
         <SidePanelBody>
           {error && <Alert>{error}</Alert>}
           {request.capabilities.requiresReverification && (
-            <p className="m-0 text-xs leading-5 text-[#65718a]">
+            <p className="m-0 text-xs leading-5 text-[color:var(--portal-muted-foreground,#65718a)]">
               {request.capabilities.fallback
                 ? "There is no eligible Department Head to verify this request. The employee needs to cancel and resubmit it for HR review."
                 : "The employee changed departments. The receiving Department Head must verify this request before HR can approve it."}
@@ -121,10 +121,10 @@ export function LeaveReviewPanel({
               {request.days.map((item) => (
                 <div
                   key={item.id}
-                  className="flex justify-between gap-4 border-b border-[#eceef1] pb-2 last:border-0"
+                  className="flex justify-between gap-4 border-b border-[color:var(--portal-border,#eceef1)] pb-2 last:border-0"
                 >
                   <span>{day(item.workDate)}</span>
-                  <span className="text-[#65718a]">
+                  <span className="text-[color:var(--portal-muted-foreground,#65718a)]">
                     {item.leaveMinutes / 60}h · {item.policyName}
                   </span>
                 </div>
@@ -141,7 +141,7 @@ export function LeaveReviewPanel({
                       {decision.actor.fullName ?? "Workforce account"}
                     </p>
                     {decision.note && (
-                      <p className="mt-1 mb-0 whitespace-pre-wrap text-[#65718a]">
+                      <p className="mt-1 mb-0 whitespace-pre-wrap text-[color:var(--portal-muted-foreground,#65718a)]">
                         {decision.note}
                       </p>
                     )}

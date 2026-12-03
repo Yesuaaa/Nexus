@@ -217,8 +217,8 @@ export function ClientProjectPage({
       />
       <Tabs value={tab}>
         <TabsContent value="overview" className="mt-5 grid gap-4">
-          <section className="overflow-hidden rounded-xl border border-[#dce3eb] bg-white p-5 md:p-6">
-            <dl className="m-0 grid gap-5 border-b border-[#e5e9ee] pb-5 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.6fr)]">
+          <section className="overflow-hidden rounded-xl border border-[color:var(--portal-border,#dce3eb)] bg-[var(--portal-elevated,white)] p-5 md:p-6">
+            <dl className="m-0 grid gap-5 border-b border-[color:var(--portal-border,#e5e9ee)] pb-5 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.6fr)]">
               {[
                 ["Service", project.request?.service.name || "—"],
                 [
@@ -230,29 +230,31 @@ export function ClientProjectPage({
                 ["Reference No.", project.request?.referenceNumber || "—"],
               ].map(([label, value]) => (
                 <div key={label} className="flex min-w-0 flex-col gap-1">
-                  <dt className="text-xs text-[#52627a]">{label}</dt>
+                  <dt className="text-xs text-[color:var(--portal-secondary-text,#52627a)]">
+                    {label}
+                  </dt>
                   <dd className="m-0 min-w-0 text-xs font-medium [overflow-wrap:anywhere]">
                     {value}
                   </dd>
                 </div>
               ))}
             </dl>
-            <div className="mt-5 flex flex-wrap items-center gap-4 rounded-lg bg-[#eaeff1] p-4 md:p-5">
-              <span className="grid size-10 shrink-0 place-items-center rounded-xl border border-[#ccd5e2] bg-white text-[#203f8c]">
+            <div className="mt-5 flex flex-wrap items-center gap-4 rounded-lg bg-[var(--portal-elevated,#eaeff1)] p-4 md:p-5">
+              <span className="grid size-10 shrink-0 place-items-center rounded-xl border border-[color:var(--portal-border,#ccd5e2)] bg-[var(--portal-elevated,white)] text-[color:var(--portal-selected-text,#203f8c)]">
                 <Clock3 size={18} aria-hidden="true" />
               </span>
               <div className="min-w-[145px]">
-                <p className="m-0 text-xs text-[#52627a]">
+                <p className="m-0 text-xs text-[color:var(--portal-secondary-text,#52627a)]">
                   {progress.total
                     ? `${progress.completed} of ${progress.total} tasks complete`
                     : "No tasks scheduled yet"}
                 </p>
-                <p className="mt-1 mb-0 text-2xl leading-none font-semibold tabular-nums text-[#203f8c]">
+                <p className="mt-1 mb-0 text-2xl leading-none font-semibold tabular-nums text-[color:var(--portal-selected-text,#203f8c)]">
                   {progressPercent}%
                 </p>
               </div>
               <div
-                className="min-w-[220px] flex-1 overflow-hidden rounded-full bg-[#dfe6ef]"
+                className="min-w-[220px] flex-1 overflow-hidden rounded-full bg-[var(--portal-elevated,#dfe6ef)]"
                 role="progressbar"
                 aria-valuenow={progressPercent}
                 aria-valuemin={0}
@@ -260,15 +262,15 @@ export function ClientProjectPage({
                 aria-label="Task progress"
               >
                 <div
-                  className="h-2 rounded-full bg-[#294c96] transition-[width] motion-reduce:transition-none"
+                  className="h-2 rounded-full bg-[var(--portal-brand,#294c96)] transition-[width] motion-reduce:transition-none"
                   style={{ width: `${progressPercent}%` }}
                 />
               </div>
             </div>
           </section>
 
-          <section className="rounded-xl border border-[#dce3eb] bg-white p-5 md:p-6">
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#e5e9ee] pb-3">
+          <section className="rounded-xl border border-[color:var(--portal-border,#dce3eb)] bg-[var(--portal-elevated,white)] p-5 md:p-6">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[color:var(--portal-border,#e5e9ee)] pb-3">
               <h2 className="m-0 text-base font-semibold">Project brief</h2>
               {editable && !pendingCancellation && (
                 <Button
@@ -280,13 +282,13 @@ export function ClientProjectPage({
                 </Button>
               )}
             </div>
-            <p className="mt-3 mb-0 whitespace-pre-wrap text-xs leading-6 text-[#5f718b] [overflow-wrap:anywhere]">
+            <p className="mt-3 mb-0 whitespace-pre-wrap text-xs leading-6 text-[color:var(--portal-muted-foreground,#5f718b)] [overflow-wrap:anywhere]">
               {project.description || "No project brief has been added yet."}
             </p>
           </section>
 
-          <section className="rounded-xl border border-[#dce3eb] bg-white p-5 md:p-6">
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#e5e9ee] pb-3">
+          <section className="rounded-xl border border-[color:var(--portal-border,#dce3eb)] bg-[var(--portal-elevated,white)] p-5 md:p-6">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[color:var(--portal-border,#e5e9ee)] pb-3">
               <h2 className="m-0 text-base font-semibold">Project requests</h2>
               {editable && (
                 <Button
@@ -303,7 +305,7 @@ export function ClientProjectPage({
               )}
             </div>
             {changeRequests.length ? (
-              <ul className="mt-4 list-none divide-y divide-[#e9edf2] p-0">
+              <ul className="mt-4 list-none divide-y divide-[color:var(--portal-border,#e9edf2)] p-0">
                 {changeRequests.map((request) => (
                   <li key={request.id} className="py-4 first:pt-0 last:pb-0">
                     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -312,21 +314,21 @@ export function ClientProjectPage({
                       >
                         {changeStatusLabel(request)}
                       </span>
-                      <span className="text-[11px] text-[#71839d]">
+                      <span className="text-[11px] text-[color:var(--portal-muted-foreground,#71839d)]">
                         Sent {formatDate(request.createdAt)}
                       </span>
                     </div>
-                    <p className="mt-3 mb-0 text-[11px] font-medium text-[#60718c]">
+                    <p className="mt-3 mb-0 text-[11px] font-medium text-[color:var(--portal-muted-foreground,#60718c)]">
                       {request.kind === "CANCELLATION"
                         ? "Cancellation request"
                         : "Change request"}
                     </p>
-                    <p className="mt-3 mb-0 whitespace-pre-wrap text-xs leading-5 text-[#26364e] [overflow-wrap:anywhere]">
+                    <p className="mt-3 mb-0 whitespace-pre-wrap text-xs leading-5 text-[color:var(--portal-foreground,#26364e)] [overflow-wrap:anywhere]">
                       {request.details}
                     </p>
                     {request.responseNote && (
-                      <p className="mt-2 mb-0 rounded-lg bg-[#f5f7fa] px-3 py-2 text-xs leading-5 text-[#60718c]">
-                        <span className="font-medium text-[#26364e]">
+                      <p className="mt-2 mb-0 rounded-lg bg-[var(--portal-elevated,#f5f7fa)] px-3 py-2 text-xs leading-5 text-[color:var(--portal-muted-foreground,#60718c)]">
+                        <span className="font-medium text-[color:var(--portal-foreground,#26364e)]">
                           Department response:{" "}
                         </span>
                         {request.responseNote}
@@ -336,17 +338,17 @@ export function ClientProjectPage({
                 ))}
               </ul>
             ) : (
-              <div className="mt-4 flex items-start gap-3 rounded-lg bg-[#f7f9fc] p-4">
+              <div className="mt-4 flex items-start gap-3 rounded-lg bg-[var(--portal-elevated,#f7f9fc)] p-4">
                 <Info
                   size={17}
-                  className="mt-0.5 shrink-0 text-[#58729e]"
+                  className="mt-0.5 shrink-0 text-[color:var(--portal-muted-foreground,#58729e)]"
                   aria-hidden="true"
                 />
                 <div>
                   <p className="m-0 text-xs font-semibold">
                     No project requests yet
                   </p>
-                  <p className="mt-1 mb-0 text-xs text-[#52627a]">
+                  <p className="mt-1 mb-0 text-xs text-[color:var(--portal-secondary-text,#52627a)]">
                     {project.request
                       ? "Scope changes and cancellation requests will appear here."
                       : "Scope change requests will appear here."}
@@ -357,30 +359,30 @@ export function ClientProjectPage({
           </section>
 
           <div className="grid gap-4 md:grid-cols-2">
-            <section className="rounded-xl border border-[#dce3eb] bg-white p-5 md:p-6">
-              <h2 className="m-0 border-b border-[#e5e9ee] pb-3 text-base font-semibold">
+            <section className="rounded-xl border border-[color:var(--portal-border,#dce3eb)] bg-[var(--portal-elevated,white)] p-5 md:p-6">
+              <h2 className="m-0 border-b border-[color:var(--portal-border,#e5e9ee)] pb-3 text-base font-semibold">
                 Latest notes
               </h2>
-              <div className="mt-4 flex items-start gap-3 rounded-lg bg-[#eaeff1] p-4">
+              <div className="mt-4 flex items-start gap-3 rounded-lg bg-[var(--portal-elevated,#eaeff1)] p-4">
                 <FileText
                   size={17}
-                  className="mt-0.5 shrink-0 text-[#58729e]"
+                  className="mt-0.5 shrink-0 text-[color:var(--portal-muted-foreground,#58729e)]"
                   aria-hidden="true"
                 />
-                <p className="m-0 text-xs text-[#52627a]">
+                <p className="m-0 text-xs text-[color:var(--portal-secondary-text,#52627a)]">
                   {clientNotes.length
                     ? `${clientNotes.length} approved note${clientNotes.length === 1 ? "" : "s"} shared with you.`
                     : "No notes have been shared with you yet."}
                 </p>
               </div>
             </section>
-            <section className="rounded-xl border border-[#dce3eb] bg-white p-5 md:p-6">
-              <h2 className="m-0 border-b border-[#e5e9ee] pb-3 text-base font-semibold">
+            <section className="rounded-xl border border-[color:var(--portal-border,#dce3eb)] bg-[var(--portal-elevated,white)] p-5 md:p-6">
+              <h2 className="m-0 border-b border-[color:var(--portal-border,#e5e9ee)] pb-3 text-base font-semibold">
                 Project team
               </h2>
-              <div className="mt-4 rounded-lg bg-[#eaeff1] p-4">
+              <div className="mt-4 rounded-lg bg-[var(--portal-elevated,#eaeff1)] p-4">
                 <p className="m-0 text-xs font-semibold">Team lead</p>
-                <p className="mt-1 mb-0 text-xs text-[#52627a]">
+                <p className="mt-1 mb-0 text-xs text-[color:var(--portal-secondary-text,#52627a)]">
                   No team lead assigned.
                 </p>
               </div>
@@ -392,7 +394,7 @@ export function ClientProjectPage({
             <div className="mb-4 flex items-end justify-between gap-3">
               <div>
                 <h2 className="m-0 text-base font-semibold">Project notes</h2>
-                <p className="mt-1 mb-0 text-xs text-[#738096]">
+                <p className="mt-1 mb-0 text-xs text-[color:var(--portal-muted-foreground,#738096)]">
                   Approved notes the project team has shared with you.
                 </p>
               </div>
@@ -402,12 +404,12 @@ export function ClientProjectPage({
                 {clientNotes.map((note) => (
                   <article
                     key={note.id}
-                    className="rounded-xl border border-[#dce3eb] bg-white p-5"
+                    className="rounded-xl border border-[color:var(--portal-border,#dce3eb)] bg-[var(--portal-elevated,white)] p-5"
                   >
-                    <p className="m-0 whitespace-pre-wrap text-sm leading-6 text-[#263247] [overflow-wrap:anywhere]">
+                    <p className="m-0 whitespace-pre-wrap text-sm leading-6 text-[color:var(--portal-foreground,#263247)] [overflow-wrap:anywhere]">
                       {note.content}
                     </p>
-                    <p className="mt-3 mb-0 text-[11px] text-[#738096]">
+                    <p className="mt-3 mb-0 text-[11px] text-[color:var(--portal-muted-foreground,#738096)]">
                       {note.author.fullName || "Project team"} · Shared{" "}
                       {formatDate(note.submittedAt)}
                     </p>
@@ -428,15 +430,15 @@ export function ClientProjectPage({
           <section aria-label="Project team">
             <div className="mb-4">
               <h2 className="m-0 text-base font-semibold">Project team</h2>
-              <p className="mt-1 mb-0 text-xs text-[#738096]">
+              <p className="mt-1 mb-0 text-xs text-[color:var(--portal-muted-foreground,#738096)]">
                 People assigned to this project.
               </p>
             </div>
             <div className="mx-auto w-full max-w-4xl">
               <div className="flex justify-center">
-                <article className="w-full max-w-[360px] rounded-2xl border border-[#dce3eb] bg-white p-5 shadow-[0_4px_14px_rgb(31_55_94_/_5%)]">
+                <article className="w-full max-w-[360px] rounded-2xl border border-[color:var(--portal-border,#dce3eb)] bg-[var(--portal-elevated,white)] p-5 shadow-[0_4px_14px_rgb(31_55_94_/_5%)]">
                   <div className="flex items-center gap-3">
-                    <span className="grid size-12 shrink-0 place-items-center rounded-2xl border-2 border-[#245bc4] bg-[#f7f9fc] text-[#245bc4]">
+                    <span className="grid size-12 shrink-0 place-items-center rounded-2xl border-2 border-[color:var(--portal-ring,#245bc4)] bg-[var(--portal-elevated,#f7f9fc)] text-[color:var(--portal-selected-text,#245bc4)]">
                       <UsersRound
                         size={22}
                         strokeWidth={1.7}
@@ -444,10 +446,10 @@ export function ClientProjectPage({
                       />
                     </span>
                     <div className="min-w-0">
-                      <h3 className="m-0 text-sm font-semibold text-[#17243b]">
+                      <h3 className="m-0 text-sm font-semibold text-[color:var(--portal-foreground,#17243b)]">
                         Team lead
                       </h3>
-                      <div className="mt-2 flex items-center gap-2 text-[11px] text-[#738096]">
+                      <div className="mt-2 flex items-center gap-2 text-[11px] text-[color:var(--portal-muted-foreground,#738096)]">
                         <Info size={14} aria-hidden="true" />
                         <span>No team lead assigned.</span>
                       </div>
@@ -459,10 +461,10 @@ export function ClientProjectPage({
                 {[0, 1].map((memberIndex) => (
                   <article
                     key={memberIndex}
-                    className="min-w-0 rounded-2xl border border-dashed border-[#ccd7e8] bg-[#f7f9fc] p-5"
+                    className="min-w-0 rounded-2xl border border-dashed border-[color:var(--portal-border,#ccd7e8)] bg-[var(--portal-elevated,#f7f9fc)] p-5"
                   >
                     <div className="flex items-center gap-3">
-                      <span className="grid size-12 shrink-0 place-items-center rounded-2xl border-2 border-[#6547d7] bg-white text-[#6547d7]">
+                      <span className="grid size-12 shrink-0 place-items-center rounded-2xl border-2 border-[color:var(--portal-ring,#6547d7)] bg-[var(--portal-elevated,white)] text-[color:var(--portal-chart-purple,#6547d7)]">
                         <UsersRound
                           size={22}
                           strokeWidth={1.7}
@@ -470,10 +472,10 @@ export function ClientProjectPage({
                         />
                       </span>
                       <div className="min-w-0">
-                        <h3 className="m-0 text-sm font-semibold text-[#17243b]">
+                        <h3 className="m-0 text-sm font-semibold text-[color:var(--portal-foreground,#17243b)]">
                           Team member
                         </h3>
-                        <div className="mt-2 flex items-center gap-2 text-[11px] text-[#738096]">
+                        <div className="mt-2 flex items-center gap-2 text-[11px] text-[color:var(--portal-muted-foreground,#738096)]">
                           <Info size={14} aria-hidden="true" />
                           <span>No team member assigned yet.</span>
                         </div>
@@ -487,18 +489,18 @@ export function ClientProjectPage({
         </TabsContent>
         <TabsContent
           value="deliverables"
-          className="mt-5 space-y-4 rounded-xl border border-[#dce3eb] bg-white p-5"
+          className="mt-5 space-y-4 rounded-xl border border-[color:var(--portal-border,#dce3eb)] bg-[var(--portal-elevated,white)] p-5"
         >
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div>
               <h2 className="m-0 text-base font-semibold">
                 Shared deliverables
               </h2>
-              <p className="mt-1 mb-0 text-xs text-[#71839d]">
+              <p className="mt-1 mb-0 text-xs text-[color:var(--portal-muted-foreground,#71839d)]">
                 Files the project team has reviewed and shared with you.
               </p>
             </div>
-            <span className="text-xs text-[#71839d]">
+            <span className="text-xs text-[color:var(--portal-muted-foreground,#71839d)]">
               {deliverables.length}{" "}
               {deliverables.length === 1 ? "file" : "files"}
             </span>
@@ -517,17 +519,17 @@ export function ClientProjectPage({
                 return (
                   <li
                     key={deliverable.id}
-                    className="grid min-h-[66px] grid-cols-[minmax(0,1fr)_minmax(0,150px)_minmax(0,120px)_32px] items-center gap-x-4 gap-y-2 rounded-xl border border-[#e1e7ef] bg-[#f4f7fb] px-4 py-2 max-[1024px]:grid-cols-[minmax(0,1fr)_minmax(0,130px)_32px] max-[767px]:grid-cols-[minmax(0,1fr)_32px]"
+                    className="grid min-h-[66px] grid-cols-[minmax(0,1fr)_minmax(0,150px)_minmax(0,120px)_32px] items-center gap-x-4 gap-y-2 rounded-xl border border-[color:var(--portal-border,#e1e7ef)] bg-[var(--portal-elevated,#f4f7fb)] px-4 py-2 max-[1024px]:grid-cols-[minmax(0,1fr)_minmax(0,130px)_32px] max-[767px]:grid-cols-[minmax(0,1fr)_32px]"
                   >
-                    <div className="flex min-w-0 items-center gap-3 lg:border-r lg:border-[#e1e7ef] lg:pr-3">
-                      <span className="grid size-11 shrink-0 place-items-center rounded-2xl border-2 border-current text-[#6b46e5]">
+                    <div className="flex min-w-0 items-center gap-3 lg:border-r lg:border-[color:var(--portal-border,#e1e7ef)] lg:pr-3">
+                      <span className="grid size-11 shrink-0 place-items-center rounded-2xl border-2 border-current text-[color:var(--portal-chart-purple,#6b46e5)]">
                         <FileText size={17} aria-hidden="true" />
                       </span>
                       <div className="min-w-0">
-                        <p className="m-0 break-words text-xs font-medium text-[#18263b]">
+                        <p className="m-0 break-words text-xs font-medium text-[color:var(--portal-foreground,#18263b)]">
                           {deliverable.title}
                         </p>
-                        <p className="mt-1 mb-0 truncate text-[11px] text-[#71839d]">
+                        <p className="mt-1 mb-0 truncate text-[11px] text-[color:var(--portal-muted-foreground,#71839d)]">
                           {deliverable.workflowFile.name} ·{" "}
                           {formatBytes(deliverable.workflowFile.size)}
                         </p>
@@ -545,7 +547,7 @@ export function ClientProjectPage({
                     >
                       {reviewLabel}
                     </Pill>
-                    <span className="text-xs text-[#60718c] max-[1024px]:col-start-1 max-[1024px]:row-start-2 max-[767px]:row-start-3">
+                    <span className="text-xs text-[color:var(--portal-muted-foreground,#60718c)] max-[1024px]:col-start-1 max-[1024px]:row-start-2 max-[767px]:row-start-3">
                       {deliverable.sentToClientAt
                         ? formatDate(deliverable.sentToClientAt)
                         : formatDate(deliverable.workflowFile.createdAt)}
@@ -578,7 +580,7 @@ export function ClientProjectPage({
       <Link
         href={`/messages?project=${encodeURIComponent(project.id)}`}
         aria-label="Open project chat"
-        className="fixed right-6 bottom-6 z-20 grid size-14 place-items-center rounded-full bg-[#203f8c] text-white shadow-[0_10px_26px_rgb(20_30_50_/_18%)] transition-colors hover:bg-[#172f70] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#294a9b] max-[767px]:right-4 max-[767px]:bottom-4"
+        className="fixed right-6 bottom-6 z-20 grid size-14 place-items-center rounded-full bg-[var(--portal-brand,#203f8c)] text-white shadow-[0_10px_26px_rgb(20_30_50_/_18%)] transition-colors hover:bg-[var(--portal-brand-hover,#172f70)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--portal-ring,#294a9b)] max-[767px]:right-4 max-[767px]:bottom-4"
       >
         <MessageSquare size={24} strokeWidth={1.8} aria-hidden="true" />
       </Link>

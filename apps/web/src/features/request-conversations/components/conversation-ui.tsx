@@ -16,7 +16,7 @@ export function ConversationSurface({
   children: ReactNode
 }) {
   return (
-    <div className="m-3 flex min-h-0 flex-1 overflow-hidden rounded-[13px] border border-[#dedede] bg-background shadow-[0_2px_8px_rgb(20_30_50_/_11%)] max-[767px]:m-2">
+    <div className="m-3 flex min-h-0 flex-1 overflow-hidden rounded-[13px] border border-[color:var(--portal-border,#dedede)] bg-background shadow-[0_2px_8px_rgb(20_30_50_/_11%)] max-[767px]:m-2">
       <section
         aria-label={label}
         className="flex min-h-0 flex-1 flex-col overflow-hidden bg-background"
@@ -45,12 +45,12 @@ export function ConversationHeader({
   archived?: boolean
 }) {
   return (
-    <header className="flex min-h-[68px] shrink-0 items-center gap-3 border-b border-[#efefee] bg-background px-6 py-3 max-[767px]:gap-2 max-[767px]:px-4">
+    <header className="flex min-h-[68px] shrink-0 items-center gap-3 border-b border-[color:var(--portal-border,#efefee)] bg-background px-6 py-3 max-[767px]:gap-2 max-[767px]:px-4">
       <Link
         href={listHref}
         aria-label={backLabel}
         className={cn(
-          "hidden size-8 shrink-0 items-center justify-center rounded-full text-[#52627a] hover:bg-[#f1f1ee] max-[767px]:flex",
+          "hidden size-8 shrink-0 items-center justify-center rounded-full text-[color:var(--portal-secondary-text,#52627a)] hover:bg-[var(--portal-hover,#f1f1ee)] max-[767px]:flex",
           focusRing,
         )}
       >
@@ -58,14 +58,14 @@ export function ConversationHeader({
       </Link>
       <Avatar name={name} imageUrl={imageUrl} className="size-8" />
       <div className="min-w-0 flex-1">
-        <h2 className="m-0 truncate text-sm font-semibold text-[#182235]">
+        <h2 className="m-0 truncate text-sm font-semibold text-[color:var(--portal-foreground,#182235)]">
           {name}
         </h2>
-        <p className="mt-0.5 mb-0 truncate text-xs text-[#8791a2]">
+        <p className="mt-0.5 mb-0 truncate text-xs text-[color:var(--portal-muted-foreground,#8791a2)]">
           {subtitle}
         </p>
         {archived && (
-          <span className="mt-1 inline-flex rounded-full bg-[#edf1f6] px-2 py-0.5 text-[10px] font-medium text-[#52627a]">
+          <span className="mt-1 inline-flex rounded-full bg-[var(--portal-elevated,#edf1f6)] px-2 py-0.5 text-[10px] font-medium text-[color:var(--portal-secondary-text,#52627a)]">
             Archived · Read-only
           </span>
         )}
@@ -114,7 +114,7 @@ export function ConversationMessage({
         <p
           className={
             showSender && !own
-              ? "mt-0 mb-1 text-[10px] font-medium text-[#52627a]"
+              ? "mt-0 mb-1 text-[10px] font-medium text-[color:var(--portal-secondary-text,#52627a)]"
               : "sr-only"
           }
         >
@@ -141,10 +141,10 @@ export function ConversationBubble({
         className={cn(
           "m-0 rounded-2xl px-3.5 py-2.5 text-[13px] leading-5 whitespace-pre-wrap [overflow-wrap:anywhere]",
           deleted
-            ? "border border-dashed border-[#d8e1ef] bg-[#f6f8fc] text-[#52627a]"
+            ? "border border-dashed border-[color:var(--portal-border,#d8e1ef)] bg-[var(--portal-elevated,#f6f8fc)] text-[color:var(--portal-secondary-text,#52627a)]"
             : own
-              ? "rounded-br-md bg-[#203f8c] text-white"
-              : "rounded-bl-md bg-[#dfe4eb] text-[#182235]",
+              ? "rounded-br-md bg-[var(--portal-brand,#203f8c)] text-white"
+              : "rounded-bl-md bg-[var(--portal-elevated,#dfe4eb)] text-[color:var(--portal-foreground,#182235)]",
           deleted && "w-fit max-w-full py-1.5 italic",
           deleted && own && "ml-auto",
         )}
@@ -191,7 +191,7 @@ export function ConversationComposer({
       </label>
       <div className="flex items-center gap-2">
         {tools}
-        <div className="flex min-w-0 flex-1 items-end gap-2 rounded-2xl border border-[#e8e9eb] bg-[#fafaf9] p-2">
+        <div className="flex min-w-0 flex-1 items-end gap-2 rounded-2xl border border-[color:var(--portal-border,#e8e9eb)] bg-[var(--portal-elevated,#fafaf9)] p-2">
           <textarea
             ref={inputRef}
             id={inputId}
@@ -229,11 +229,14 @@ export function ConversationComposer({
         </div>
       </div>
       {sendError && (
-        <p role="status" className="mt-2 text-xs text-[#52627a]">
+        <p
+          role="status"
+          className="mt-2 text-xs text-[color:var(--portal-secondary-text,#52627a)]"
+        >
           Your text is saved here so you can retry.
         </p>
       )}
-      <div className="mt-1.5 px-1 text-[9px] text-[#8791a2]">
+      <div className="mt-1.5 px-1 text-[9px] text-[color:var(--portal-muted-foreground,#8791a2)]">
         {draft.length}/4000{hint ? ` · ${hint}` : ""}
       </div>
     </>

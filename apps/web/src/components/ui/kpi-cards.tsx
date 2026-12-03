@@ -81,6 +81,7 @@ export function KpiCards({
   pending,
   unavailable,
   showCharts = true,
+  wrapLabels = false,
   variant = "default",
   className,
 }: {
@@ -89,6 +90,7 @@ export function KpiCards({
   pending: boolean
   unavailable: boolean
   showCharts?: boolean
+  wrapLabels?: boolean
   variant?: KpiCardVariant
   className?: string
 }) {
@@ -112,10 +114,10 @@ export function KpiCards({
           <article
             key={metric.label}
             className={cn(
-              "relative min-w-0 rounded-xl border border-[#dfe6eb] bg-[#f8fafb] p-4 shadow-[0_2px_8px_rgb(30_55_80_/_5%)]",
+              "relative min-w-0 rounded-xl border border-[color:var(--portal-border,#dfe6eb)] bg-[var(--portal-elevated,#f8fafb)] p-4 shadow-[0_2px_8px_rgb(30_55_80_/_5%)]",
               isCompact && "bg-background p-3.5",
               isBlue &&
-                "overflow-hidden rounded-2xl border-0 bg-[#294c96] p-5 text-white shadow-[0_8px_24px_rgb(26_58_128_/_10%)] transition-shadow duration-300 hover:shadow-[0_14px_34px_rgb(26_58_128_/_22%)] motion-reduce:transition-none",
+                "overflow-hidden rounded-2xl border-0 bg-[var(--portal-brand,#294c96)] p-5 text-white shadow-[0_8px_24px_rgb(26_58_128_/_10%)] transition-shadow duration-300 hover:shadow-[0_14px_34px_rgb(26_58_128_/_22%)] motion-reduce:transition-none",
             )}
           >
             {isBlue && (
@@ -131,7 +133,7 @@ export function KpiCards({
                     "grid shrink-0 place-items-center",
                     isBlue
                       ? "size-10 rounded-xl border-2 border-current bg-[rgb(22_48_105_/_10%)]"
-                      : "size-8 rounded-lg bg-[#edf3fc]",
+                      : "size-8 rounded-lg bg-[var(--portal-selected,#edf3fc)]",
                   )}
                 >
                   <Icon
@@ -152,8 +154,10 @@ export function KpiCards({
               <h2
                 className={cn(
                   "m-0 min-w-0 text-xs font-medium",
-                  !isCompact && "truncate",
-                  isBlue ? "text-white/85" : "text-[#65718a]",
+                  !isCompact && !wrapLabels && "truncate",
+                  isBlue
+                    ? "text-white/85"
+                    : "text-[color:var(--portal-muted-foreground,#65718a)]",
                 )}
               >
                 {metric.label}
@@ -164,7 +168,9 @@ export function KpiCards({
                 <div
                   className={cn(
                     "mt-3 h-7 w-16 animate-pulse rounded-md motion-reduce:animate-none",
-                    isBlue ? "bg-[rgb(255_255_255_/_18%)]" : "bg-[#dfe6eb]",
+                    isBlue
+                      ? "bg-[rgb(255_255_255_/_18%)]"
+                      : "bg-[var(--portal-skeleton,#dfe6eb)]",
                   )}
                 >
                   <span className="sr-only">Loading {metric.label}</span>
@@ -173,7 +179,9 @@ export function KpiCards({
                   <div
                     className={cn(
                       "animate-pulse rounded-md motion-reduce:animate-none",
-                      isBlue ? "bg-[rgb(255_255_255_/_12%)]" : "bg-[#edf1f4]",
+                      isBlue
+                        ? "bg-[rgb(255_255_255_/_12%)]"
+                        : "bg-[var(--portal-skeleton,#edf1f4)]",
                       hasChart
                         ? "absolute top-[41px] right-4 h-8 w-[72px]"
                         : "mt-3 h-10",
@@ -201,7 +209,9 @@ export function KpiCards({
                   className={cn(
                     "mt-1.5 mb-0",
                     isCompact ? "text-xs" : "truncate text-[11px]",
-                    isBlue ? "text-white/70" : "text-[#738096]",
+                    isBlue
+                      ? "text-white/70"
+                      : "text-[color:var(--portal-muted-foreground,#738096)]",
                   )}
                 >
                   {unavailable ? "Data unavailable" : metric.description}
@@ -209,7 +219,7 @@ export function KpiCards({
                 {showCharts && metric.chart && (
                   <div className="absolute top-[41px] right-4 h-8 w-[72px]">
                     {unavailable ? (
-                      <p className="m-0 text-[10px] text-[#738096]">
+                      <p className="m-0 text-[10px] text-[color:var(--portal-muted-foreground,#738096)]">
                         Unavailable
                       </p>
                     ) : (

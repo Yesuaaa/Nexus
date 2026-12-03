@@ -13,7 +13,7 @@ export function Switch(
       />
       <span
         aria-hidden="true"
-        className="inline-flex h-6 w-10 items-center rounded-full bg-[#cbd5e3] p-1 transition-colors peer-checked:bg-[#203f8c] peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-[#294a9b] peer-disabled:opacity-60 peer-checked:[&>span]:translate-x-4"
+        className="inline-flex h-6 w-10 items-center rounded-full bg-[var(--portal-control-track,#cbd5e3)] p-1 transition-colors peer-checked:bg-[var(--portal-brand,#203f8c)] peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-[color:var(--portal-ring,#294a9b)] peer-disabled:opacity-60 peer-checked:[&>span]:translate-x-4"
       >
         <span className="size-4 rounded-full bg-white transition-transform motion-reduce:transition-none" />
       </span>

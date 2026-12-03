@@ -61,7 +61,7 @@ function policyRowClass(
 ) {
   return cn(
     policyGrid,
-    "h-[58px] border-b border-[#eceef1] bg-background px-4 py-[7px] text-xs text-foreground hover:bg-[#e8eef2] @max-[820px]:h-auto @max-[820px]:min-h-[132px] @max-[820px]:gap-x-4 @max-[820px]:gap-y-2 @max-[820px]:py-[14px] @max-[820px]:hover:bg-[#e8eef2]",
+    "h-[58px] border-b border-[color:var(--portal-border,#eceef1)] bg-background px-4 py-[7px] text-xs text-foreground hover:bg-[var(--portal-hover,#e8eef2)] @max-[820px]:h-auto @max-[820px]:min-h-[132px] @max-[820px]:gap-x-4 @max-[820px]:gap-y-2 @max-[820px]:py-[14px] @max-[820px]:hover:bg-[var(--portal-hover,#e8eef2)]",
     isLast && "rounded-b-[7px] border-b-0",
   )
 }
@@ -201,7 +201,7 @@ export function AttendanceSettingsPage() {
           onChange={switchView}
         />
       </div>
-      <p className="mb-4 text-[11px] text-[#738096]">
+      <p className="mb-4 text-[11px] text-[color:var(--portal-muted-foreground,#738096)]">
         Recorded workdays keep their original rules. Archive a policy before
         permanently deleting it; policies with assignments are retained for
         attendance history.
@@ -243,7 +243,7 @@ export function AttendanceSettingsPage() {
               rowClassName={policyRowClass(null, 0, false)}
               cellClassNames={[
                 "min-w-0 truncate font-medium @max-[820px]:col-span-2 @max-[820px]:col-start-1 @max-[820px]:row-start-1",
-                "min-w-0 break-words text-[#738096] @max-[820px]:col-span-2 @max-[820px]:col-start-1 @max-[820px]:row-start-2",
+                "min-w-0 break-words text-[color:var(--portal-muted-foreground,#738096)] @max-[820px]:col-span-2 @max-[820px]:col-start-1 @max-[820px]:row-start-2",
                 "@max-[820px]:col-start-1 @max-[820px]:row-start-3",
                 "@max-[820px]:col-start-2 @max-[820px]:row-start-3 @max-[820px]:justify-self-end",
                 "flex justify-start @max-[820px]:col-start-2 @max-[820px]:row-start-1 @max-[820px]:justify-self-end",
@@ -285,7 +285,7 @@ export function AttendanceSettingsPage() {
                   className="min-w-0 truncate font-medium @max-[820px]:col-span-2 @max-[820px]:col-start-1 @max-[820px]:row-start-1"
                 >
                   {policy.name}
-                  <div className="text-xs font-normal text-[#738096]">
+                  <div className="text-xs font-normal text-[color:var(--portal-muted-foreground,#738096)]">
                     {policy.scheduleMode === "FIXED"
                       ? "Fixed schedule"
                       : "Flexible"}
@@ -293,9 +293,9 @@ export function AttendanceSettingsPage() {
                 </div>
                 <div
                   role="cell"
-                  className="min-w-0 break-words text-[#738096] @max-[820px]:col-span-2 @max-[820px]:col-start-1 @max-[820px]:row-start-2"
+                  className="min-w-0 break-words text-[color:var(--portal-muted-foreground,#738096)] @max-[820px]:col-span-2 @max-[820px]:col-start-1 @max-[820px]:row-start-2"
                 >
-                  <span className="mr-1.5 hidden text-[#738096] @max-[820px]:inline">
+                  <span className="mr-1.5 hidden text-[color:var(--portal-muted-foreground,#738096)] @max-[820px]:inline">
                     Timezone
                   </span>
                   {policy.timeZone}
@@ -304,7 +304,7 @@ export function AttendanceSettingsPage() {
                   role="cell"
                   className="@max-[820px]:col-start-1 @max-[820px]:row-start-3"
                 >
-                  <span className="mr-1.5 hidden text-[#738096] @max-[820px]:inline">
+                  <span className="mr-1.5 hidden text-[color:var(--portal-muted-foreground,#738096)] @max-[820px]:inline">
                     Required hours
                   </span>
                   {minutesAsHours(
@@ -319,7 +319,7 @@ export function AttendanceSettingsPage() {
                   role="cell"
                   className="@max-[820px]:col-start-2 @max-[820px]:row-start-3 @max-[820px]:justify-self-end"
                 >
-                  <span className="mr-1.5 hidden text-[#738096] @max-[820px]:inline">
+                  <span className="mr-1.5 hidden text-[color:var(--portal-muted-foreground,#738096)] @max-[820px]:inline">
                     Assignments
                   </span>
                   <Pill tone="neutral">

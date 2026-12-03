@@ -23,7 +23,7 @@ import { AttendanceTableEmpty } from "./attendance-shared"
 const grid =
   "grid grid-cols-[minmax(150px,1.2fr)_minmax(80px,.6fr)_minmax(130px,1fr)_minmax(130px,1fr)_minmax(160px,1.3fr)_minmax(90px,.7fr)_56px] items-center gap-3.5 @max-[1000px]:grid-cols-[minmax(0,1fr)_auto]"
 
-const rowClass = `${grid} min-h-[58px] border-b border-[#eceef1] bg-background px-4 py-[7px] text-xs text-foreground hover:bg-[#e8eef2] last:border-b-0 @max-[1000px]:gap-x-4 @max-[1000px]:gap-y-[10px] @max-[1000px]:py-[14px]`
+const rowClass = `${grid} min-h-[58px] border-b border-[color:var(--portal-border,#eceef1)] bg-background px-4 py-[7px] text-xs text-foreground hover:bg-[var(--portal-hover,#e8eef2)] last:border-b-0 @max-[1000px]:gap-x-4 @max-[1000px]:gap-y-[10px] @max-[1000px]:py-[14px]`
 
 type ReviewAction = "approve" | "reject"
 type TableAction = ReviewAction | "view"
@@ -193,28 +193,28 @@ export function AttendanceAdjustmentTable({
                   {item.type === "OVERTIME" ? "Overtime" : "Correction"}
                 </Pill>
               </ResponsiveDataTableCell>
-              <ResponsiveDataTableCell className="min-w-0 text-[#65718a] @max-[1000px]:col-start-1 @max-[1000px]:row-start-2">
-                <span className="mr-1.5 hidden text-[#738096] @max-[1000px]:inline">
+              <ResponsiveDataTableCell className="min-w-0 text-[color:var(--portal-muted-foreground,#65718a)] @max-[1000px]:col-start-1 @max-[1000px]:row-start-2">
+                <span className="mr-1.5 hidden text-[color:var(--portal-muted-foreground,#738096)] @max-[1000px]:inline">
                   Start
                 </span>
                 {attendanceDate(item.proposedStartedAt, zone)}
               </ResponsiveDataTableCell>
-              <ResponsiveDataTableCell className="min-w-0 text-[#65718a] @max-[1000px]:col-start-2 @max-[1000px]:row-start-2">
-                <span className="mr-1.5 hidden text-[#738096] @max-[1000px]:inline">
+              <ResponsiveDataTableCell className="min-w-0 text-[color:var(--portal-muted-foreground,#65718a)] @max-[1000px]:col-start-2 @max-[1000px]:row-start-2">
+                <span className="mr-1.5 hidden text-[color:var(--portal-muted-foreground,#738096)] @max-[1000px]:inline">
                   End
                 </span>
                 {attendanceDate(item.proposedEndedAt, zone)}
               </ResponsiveDataTableCell>
               <ResponsiveDataTableCell className="min-w-0 leading-5 break-words @max-[1000px]:col-span-2 @max-[1000px]:col-start-1 @max-[1000px]:row-start-3">
-                <span className="mr-1.5 hidden text-[#738096] @max-[1000px]:inline">
+                <span className="mr-1.5 hidden text-[color:var(--portal-muted-foreground,#738096)] @max-[1000px]:inline">
                   Reason
                 </span>
-                <p className="m-0 whitespace-pre-wrap text-[#65718a]">
+                <p className="m-0 whitespace-pre-wrap text-[color:var(--portal-muted-foreground,#65718a)]">
                   {item.reason}
                 </p>
               </ResponsiveDataTableCell>
               <ResponsiveDataTableCell className="@max-[1000px]:col-start-1 @max-[1000px]:row-start-4">
-                <span className="mr-1.5 hidden text-[#738096] @max-[1000px]:inline">
+                <span className="mr-1.5 hidden text-[color:var(--portal-muted-foreground,#738096)] @max-[1000px]:inline">
                   Status
                 </span>
                 <Pill
@@ -250,12 +250,12 @@ export function AttendanceAdjustmentTable({
                 )}
                 {item.requestedById === actorId &&
                   item.status === "PENDING" && (
-                    <span className="text-[11px] text-[#738096]">
+                    <span className="text-[11px] text-[color:var(--portal-muted-foreground,#738096)]">
                       Awaiting another authorized reviewer.
                     </span>
                   )}
                 {item.status === "VERIFIED" && !isHR && (
-                  <span className="text-[11px] text-[#738096]">
+                  <span className="text-[11px] text-[color:var(--portal-muted-foreground,#738096)]">
                     Awaiting HR approval
                   </span>
                 )}

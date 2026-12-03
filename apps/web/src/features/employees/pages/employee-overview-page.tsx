@@ -81,7 +81,9 @@ function ShareCell({
         label={`${label}: ${pct}%`}
         className="min-w-12 flex-1"
       />
-      <span className="w-8 text-right text-[#8a94a6] tabular-nums">{pct}%</span>
+      <span className="w-8 text-right text-[color:var(--portal-muted-foreground,#8a94a6)] tabular-nums">
+        {pct}%
+      </span>
     </span>
   )
 }
@@ -157,19 +159,19 @@ export function EmployeeOverviewPage() {
                 id: "active",
                 label: "Active",
                 value: data?.active ?? 0,
-                color: "#29906b",
+                color: "var(--portal-chart-success, #29906b)",
               },
               {
                 id: "leave",
                 label: "On leave",
                 value: data?.onLeave ?? 0,
-                color: "#d69a24",
+                color: "var(--portal-chart-warning, #d69a24)",
               },
               {
                 id: "inactive",
                 label: "Inactive",
                 value: data?.inactive ?? 0,
-                color: "#c94a6a",
+                color: "var(--portal-chart-danger, #c94a6a)",
               },
             ]}
           />
@@ -192,13 +194,18 @@ export function EmployeeOverviewPage() {
               <tbody>
                 {employmentTypeOptions.map(({ value, label }) => (
                   <tr key={value}>
-                    <td className={cn(cellClass, "font-medium text-[#182235]")}>
+                    <td
+                      className={cn(
+                        cellClass,
+                        "font-medium text-[color:var(--portal-foreground,#182235)]",
+                      )}
+                    >
                       {label}
                     </td>
                     <td
                       className={cn(
                         cellClass,
-                        "text-right text-[#182235] tabular-nums",
+                        "text-right text-[color:var(--portal-foreground,#182235)] tabular-nums",
                       )}
                     >
                       {data?.types[value] ?? 0}
@@ -243,8 +250,8 @@ export function EmployeeOverviewPage() {
                       <span
                         className={
                           department.memberCount
-                            ? "font-medium text-[#182235]"
-                            : "text-[#8a94a6]"
+                            ? "font-medium text-[color:var(--portal-foreground,#182235)]"
+                            : "text-[color:var(--portal-muted-foreground,#8a94a6)]"
                         }
                       >
                         {department.name}
@@ -255,8 +262,8 @@ export function EmployeeOverviewPage() {
                         cellClass,
                         "text-right tabular-nums",
                         department.memberCount
-                          ? "text-[#182235]"
-                          : "text-[#a45b12]",
+                          ? "text-[color:var(--portal-foreground,#182235)]"
+                          : "text-[color:var(--portal-warning,#a45b12)]",
                       )}
                     >
                       {department.memberCount || "None"}
@@ -275,7 +282,7 @@ export function EmployeeOverviewPage() {
               </tbody>
             </table>
           ) : (
-            <p className="m-0 py-6 text-xs text-[#8a94a6]">
+            <p className="m-0 py-6 text-xs text-[color:var(--portal-muted-foreground,#8a94a6)]">
               {departmentList.error || "No departments yet."}
             </p>
           )}

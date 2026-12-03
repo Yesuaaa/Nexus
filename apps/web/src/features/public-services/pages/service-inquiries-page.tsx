@@ -112,7 +112,7 @@ function ReviewForm({
       <form onSubmit={save} className="flex min-h-0 flex-1 flex-col">
         <div className="min-h-0 flex-1 overflow-y-auto p-5 sm:p-6">
           <div className="flex items-center justify-between gap-3">
-            <span className="text-xs font-semibold text-[#65718a]">
+            <span className="text-xs font-semibold text-[color:var(--portal-muted-foreground,#65718a)]">
               Inquiry details
             </span>
             <Pill tone={tones[inquiry.status]}>{labels[inquiry.status]}</Pill>
@@ -120,10 +120,10 @@ function ReviewForm({
           <h2 className="mt-3 break-words text-lg font-semibold text-foreground">
             {inquiry.subject}
           </h2>
-          <p className="mt-1 text-xs text-[#65718a]">
+          <p className="mt-1 text-xs text-[color:var(--portal-muted-foreground,#65718a)]">
             {inquiry.service.name} · {date(inquiry.createdAt)}
           </p>
-          <section className="mt-5 border-t border-[#eceef1] pt-5">
+          <section className="mt-5 border-t border-[color:var(--portal-border,#eceef1)] pt-5">
             <h3 className="text-sm font-semibold">Contact Information</h3>
             <dl className="mt-3 grid gap-2.5 text-xs sm:grid-cols-2">
               {[
@@ -134,19 +134,21 @@ function ReviewForm({
                 ["Reference", inquiry.id],
               ].map(([label, value]) => (
                 <div key={label} className="min-w-0">
-                  <dt className="text-[#65718a]">{label}</dt>
+                  <dt className="text-[color:var(--portal-muted-foreground,#65718a)]">
+                    {label}
+                  </dt>
                   <dd className="mt-1 break-all text-foreground">{value}</dd>
                 </div>
               ))}
             </dl>
           </section>
-          <section className="mt-5 border-t border-[#eceef1] pt-5">
+          <section className="mt-5 border-t border-[color:var(--portal-border,#eceef1)] pt-5">
             <h3 className="text-sm font-semibold">Requirements</h3>
-            <p className="mt-3 rounded-lg bg-[#f5f7fa] p-3 whitespace-pre-wrap break-words text-sm leading-6 text-[#34415a]">
+            <p className="mt-3 rounded-lg bg-[var(--portal-elevated,#f5f7fa)] p-3 whitespace-pre-wrap break-words text-sm leading-6 text-[color:var(--portal-secondary-text,#34415a)]">
               {inquiry.message}
             </p>
           </section>
-          <div className="mt-5 grid gap-3 border-t border-[#eceef1] pt-5">
+          <div className="mt-5 grid gap-3 border-t border-[color:var(--portal-border,#eceef1)] pt-5">
             <h3 className="text-sm font-semibold">Follow-up</h3>
             <label htmlFor="review-status" className="text-xs font-medium">
               Status
@@ -183,23 +185,29 @@ function ReviewForm({
               }
             />
             {draft.version !== inquiry.version && (
-              <p role="alert" className="text-xs text-[#b4234d]">
+              <p
+                role="alert"
+                className="text-xs text-[color:var(--portal-danger,#b4234d)]"
+              >
                 This inquiry changed since you started editing. Copy your note,
                 then discard your draft before editing the updated inquiry.
               </p>
             )}
             {error && (
-              <p role="alert" className="text-xs text-[#b4234d]">
+              <p
+                role="alert"
+                className="text-xs text-[color:var(--portal-danger,#b4234d)]"
+              >
                 {error}
               </p>
             )}
           </div>
-          <p className="mt-4 text-xs text-[#65718a]">
+          <p className="mt-4 text-xs text-[color:var(--portal-muted-foreground,#65718a)]">
             Reviewing an inquiry does not create a booking, project, or invoice.
           </p>
         </div>
         {canManage && (
-          <footer className="flex flex-none justify-end gap-2 border-t border-[#eceef1] px-5 py-3">
+          <footer className="flex flex-none justify-end gap-2 border-t border-[color:var(--portal-border,#eceef1)] px-5 py-3">
             {(dirty || draft.version !== inquiry.version) && (
               <Button
                 type="button"
@@ -295,7 +303,7 @@ export function ServiceInquiriesPage() {
       />
       <section
         aria-label="Inquiry inbox"
-        className="mt-4 min-w-0 overflow-hidden rounded-xl border border-[#dfe6eb] bg-background"
+        className="mt-4 min-w-0 overflow-hidden rounded-xl border border-[color:var(--portal-border,#dfe6eb)] bg-background"
       >
         <Tabs
           value={filter}
@@ -322,19 +330,25 @@ export function ServiceInquiriesPage() {
           </TabsList>
           <TabsContent value={filter} variant="inbox">
             {notice && (
-              <p role="status" className="px-4 pt-3 text-xs text-[#19703a]">
+              <p
+                role="status"
+                className="px-4 pt-3 text-xs text-[color:var(--portal-success,#19703a)]"
+              >
                 {notice}
               </p>
             )}
             {dirtyCount > 0 && (
-              <p role="status" className="px-4 pt-3 text-xs text-[#805316]">
+              <p
+                role="status"
+                className="px-4 pt-3 text-xs text-[color:var(--portal-warning,#805316)]"
+              >
                 Unsaved edits are kept while you browse this inbox. Return to
                 the inquiry to save them.
               </p>
             )}
             <div className="grid min-w-0 md:h-[max(480px,calc(100dvh-250px))] md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-              <div className="flex min-h-0 min-w-0 flex-col border-b border-[#eceef1] md:border-r md:border-b-0">
-                <div className="flex items-center gap-2 border-b border-[#eceef1] p-3">
+              <div className="flex min-h-0 min-w-0 flex-col border-b border-[color:var(--portal-border,#eceef1)] md:border-r md:border-b-0">
+                <div className="flex items-center gap-2 border-b border-[color:var(--portal-border,#eceef1)] p-3">
                   <div className="min-w-0 flex-1">
                     <SearchField
                       label="Search inquiries"
@@ -403,7 +417,7 @@ export function ServiceInquiriesPage() {
                   ) : (
                     <div
                       aria-label="Inquiries"
-                      className="divide-y divide-[#e3e8ef]"
+                      className="divide-y divide-[color:var(--portal-border,#e3e8ef)]"
                     >
                       {data.inquiries.map((inquiry) => (
                         <div key={inquiry.id} className="px-2 py-0.5">
@@ -432,7 +446,7 @@ export function ServiceInquiriesPage() {
                                     "shrink-0 text-[10px]",
                                     selectedId === inquiry.id
                                       ? "text-white/70"
-                                      : "text-[#65718a]",
+                                      : "text-[color:var(--portal-muted-foreground,#65718a)]",
                                   )}
                                 >
                                   {date(inquiry.createdAt)}
@@ -443,7 +457,7 @@ export function ServiceInquiriesPage() {
                                   "truncate",
                                   selectedId === inquiry.id
                                     ? "text-white/70"
-                                    : "text-[#52627a]",
+                                    : "text-[color:var(--portal-secondary-text,#52627a)]",
                                 )}
                               >
                                 {inquiry.service.name}
@@ -454,7 +468,7 @@ export function ServiceInquiriesPage() {
                                     "truncate",
                                     selectedId === inquiry.id
                                       ? "text-white/70"
-                                      : "text-[#65718a]",
+                                      : "text-[color:var(--portal-muted-foreground,#65718a)]",
                                   )}
                                 >
                                   {inquiry.subject}
@@ -473,7 +487,7 @@ export function ServiceInquiriesPage() {
                   )}
                 </div>
                 {!busy && !resource.error && data && (
-                  <div className="flex-none border-t border-[#eceef1] px-4 pb-4">
+                  <div className="flex-none border-t border-[color:var(--portal-border,#eceef1)] px-4 pb-4">
                     <TablePaginationFooter
                       {...pageRange(page, data.pageSize, data.total)}
                       total={data.total}

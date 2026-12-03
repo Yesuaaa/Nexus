@@ -41,11 +41,11 @@ export function ServiceShowcaseDialog({
       <DetailDialogContent
         open={open}
         overlayClassName="z-[110] bg-[rgb(13_28_57_/_58%)]"
-        className="z-[110] grid aspect-[896/492] max-h-[calc(100dvh-28px)] w-[min(896px,calc(100vw-28px),calc(182.1138dvh-51px))] max-w-[896px] grid-cols-[40%_60%] gap-0 overflow-hidden rounded-2xl border-0 bg-white p-0 text-[#111827] shadow-[0_24px_80px_rgb(7_20_48_/_28%)] max-[700px]:aspect-auto max-[700px]:w-[calc(100vw-28px)] max-[700px]:grid-cols-1"
+        className="z-[110] grid aspect-[896/492] max-h-[calc(100dvh-28px)] w-[min(896px,calc(100vw-28px),calc(182.1138dvh-51px))] max-w-[896px] grid-cols-[40%_60%] gap-0 overflow-hidden rounded-2xl border-0 bg-[var(--portal-elevated,white)] p-0 text-[color:var(--portal-foreground,#111827)] shadow-[0_24px_80px_rgb(7_20_48_/_28%)] max-[700px]:aspect-auto max-[700px]:w-[calc(100vw-28px)] max-[700px]:grid-cols-1"
         onCloseAutoFocus={restoreFocus.onCloseAutoFocus}
       >
         <div
-          className="relative h-full min-h-0 overflow-hidden bg-[#294c96] max-[700px]:h-auto max-[700px]:aspect-[16/8]"
+          className="relative h-full min-h-0 overflow-hidden bg-[var(--portal-brand,#294c96)] max-[700px]:h-auto max-[700px]:aspect-[16/8]"
           onMouseEnter={showExplore}
           onMouseLeave={restoreServiceName}
         >
@@ -98,7 +98,7 @@ export function ServiceShowcaseDialog({
           <button
             type="button"
             className={cn(
-              "absolute top-3 right-3 z-10 grid size-9 cursor-pointer place-items-center rounded-full border border-[#dfe4ec] bg-white text-[#64748b] shadow-sm transition-colors hover:bg-[#f4f6f9] hover:text-[#1f2937] motion-reduce:transition-none",
+              "absolute top-3 right-3 z-10 grid size-9 cursor-pointer place-items-center rounded-full border border-[color:var(--portal-border,#dfe4ec)] bg-[var(--portal-elevated,white)] text-[color:var(--portal-muted-foreground,#64748b)] shadow-sm transition-colors hover:bg-[var(--portal-hover,#f4f6f9)] hover:text-[color:var(--portal-foreground,#1f2937)] motion-reduce:transition-none",
               focusRing,
             )}
             onClick={() => closeAfterTransition()}
@@ -108,13 +108,13 @@ export function ServiceShowcaseDialog({
           </button>
 
           <div className="pr-8">
-            <p className="m-0 text-[11px] font-bold tracking-[0.2em] text-[#203f8c] uppercase">
+            <p className="m-0 text-[11px] font-bold tracking-[0.2em] text-[color:var(--portal-selected-text,#203f8c)] uppercase">
               {departmentLabel}
             </p>
-            <DialogTitle className="mt-2 mb-0 text-[clamp(24px,3vw,32px)] leading-[1.12] font-bold tracking-[-0.04em] text-black">
+            <DialogTitle className="mt-2 mb-0 text-[clamp(24px,3vw,32px)] leading-[1.12] font-bold tracking-[-0.04em] text-[color:var(--portal-foreground,black)]">
               {service.name}
             </DialogTitle>
-            <DialogDescription className="mt-5 mb-0 text-base leading-6 text-[#40516b]">
+            <DialogDescription className="mt-5 mb-0 text-base leading-6 text-[color:var(--portal-secondary-text,#40516b)]">
               {service.description}
             </DialogDescription>
           </div>
@@ -123,16 +123,16 @@ export function ServiceShowcaseDialog({
             <section className="mt-7" aria-labelledby="service-benefits-title">
               <h3
                 id="service-benefits-title"
-                className="m-0 text-xs font-bold tracking-[0.16em] text-[#111827] uppercase"
+                className="m-0 text-xs font-bold tracking-[0.16em] text-[color:var(--portal-foreground,#111827)] uppercase"
               >
                 Benefits
               </h3>
-              <div className="mt-3 divide-y divide-[#e6eaf0]">
+              <div className="mt-3 divide-y divide-[color:var(--portal-border,#e6eaf0)]">
                 {service.keyBenefits.map((benefit) => (
                   <details key={benefit.id} className="group py-1">
                     <summary
                       className={cn(
-                        "flex min-h-11 cursor-pointer list-none items-center justify-between gap-4 text-sm font-semibold text-[#34445e] marker:hidden [&::-webkit-details-marker]:hidden",
+                        "flex min-h-11 cursor-pointer list-none items-center justify-between gap-4 text-sm font-semibold text-[color:var(--portal-secondary-text,#34445e)] marker:hidden [&::-webkit-details-marker]:hidden",
                         focusRing,
                       )}
                     >
@@ -143,7 +143,7 @@ export function ServiceShowcaseDialog({
                         aria-hidden="true"
                       />
                     </summary>
-                    <p className="mt-0 mb-3 pr-8 text-sm leading-5 text-[#66758d]">
+                    <p className="mt-0 mb-3 pr-8 text-sm leading-5 text-[color:var(--portal-muted-foreground,#66758d)]">
                       {benefit.description}
                     </p>
                   </details>
@@ -155,7 +155,7 @@ export function ServiceShowcaseDialog({
           <button
             type="button"
             className={cn(
-              "mt-auto flex min-h-12 w-full cursor-pointer items-center justify-center gap-3 rounded-xl border-0 bg-black px-5 text-sm font-bold text-white transition-colors hover:bg-[#1d1d1d] motion-reduce:transition-none",
+              "mt-auto flex min-h-12 w-full cursor-pointer items-center justify-center gap-3 rounded-xl border-0 bg-[var(--portal-brand,black)] px-5 text-sm font-bold text-white transition-colors hover:bg-[var(--portal-brand-hover,#1d1d1d)] motion-reduce:transition-none",
               focusRing,
             )}
             onClick={() => closeAfterTransition(() => onExplore(service))}

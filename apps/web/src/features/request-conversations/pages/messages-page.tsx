@@ -599,7 +599,7 @@ function ConversationInbox({
       <nav
         aria-label="Conversations"
         className={cn(
-          "flex min-h-0 flex-col border-r border-[#efefee] max-[767px]:border-r-0",
+          "flex min-h-0 flex-col border-r border-[color:var(--portal-border,#efefee)] max-[767px]:border-r-0",
           hasSelection && "max-[767px]:hidden",
         )}
       >
@@ -633,7 +633,7 @@ function ConversationInbox({
               aria-atomic="true"
               aria-label={`${unreadCount} unread messages`}
               className={cn(
-                "grid max-w-10 min-w-5 place-items-center overflow-hidden rounded-full bg-[#294a9b] px-1.5 py-0.5 text-[10px] font-semibold whitespace-nowrap text-white transition-[max-width,min-width,opacity,transform,padding] duration-[160ms] ease-out motion-reduce:transition-none",
+                "grid max-w-10 min-w-5 place-items-center overflow-hidden rounded-full bg-[var(--portal-brand,#294a9b)] px-1.5 py-0.5 text-[10px] font-semibold whitespace-nowrap text-white transition-[max-width,min-width,opacity,transform,padding] duration-[160ms] ease-out motion-reduce:transition-none",
                 railCollapsed && "hidden max-[767px]:grid",
               )}
             >
@@ -660,7 +660,7 @@ function ConversationInbox({
         {canInspectBusinessConversations(account) && (
           <Link
             href="/messages/oversight"
-            className={`mx-5 mb-3 rounded-lg border border-[#e1e4ea] px-3 py-2 text-xs font-medium text-[#294a9b] ${focusRing}`}
+            className={`mx-5 mb-3 rounded-lg border border-[color:var(--portal-border,#e1e4ea)] px-3 py-2 text-xs font-medium text-[color:var(--portal-selected-text,#294a9b)] ${focusRing}`}
           >
             Business conversation oversight
           </Link>
@@ -669,7 +669,7 @@ function ConversationInbox({
           href="/module"
           aria-label="Back to workspace"
           className={cn(
-            "mx-5 mb-2 flex h-9 items-center gap-2 rounded-lg border border-[#e1e4ea] px-3 text-xs font-medium text-[#294a9b] transition-colors hover:bg-[#f4f7fc]",
+            "mx-5 mb-2 flex h-9 items-center gap-2 rounded-lg border border-[color:var(--portal-border,#e1e4ea)] px-3 text-xs font-medium text-[color:var(--portal-selected-text,#294a9b)] transition-colors hover:bg-[var(--portal-hover,#f4f7fc)]",
             focusRing,
             railCollapsed &&
               "mx-auto w-10 justify-center px-0 max-[767px]:mx-5 max-[767px]:w-auto max-[767px]:justify-start max-[767px]:px-3",
@@ -757,7 +757,7 @@ function ConversationInbox({
             !sharedConversations.length && (
               <div
                 className={cn(
-                  "py-10 text-center text-[#52627a]",
+                  "py-10 text-center text-[color:var(--portal-secondary-text,#52627a)]",
                   railCollapsed ? "px-1" : "px-5",
                   "max-[767px]:px-5",
                 )}
@@ -803,6 +803,7 @@ function ConversationInbox({
                   requestId={projectId ? null : requestId}
                   railCollapsed={railCollapsed}
                   listHref={listHref}
+                  view={view}
                 />
               ) : (
                 <ProjectConversationListItem
@@ -873,7 +874,7 @@ function ConversationInbox({
               >
                 <p
                   className={cn(
-                    "px-3 pt-2 pb-1 text-[11px] font-semibold tracking-[0.08em] text-[#8791a2] uppercase",
+                    "px-3 pt-2 pb-1 text-[11px] font-semibold tracking-[0.08em] text-[color:var(--portal-muted-foreground,#8791a2)] uppercase",
                     railCollapsed && "hidden max-[767px]:block",
                   )}
                 >
@@ -909,7 +910,7 @@ function ConversationInbox({
                       {railCollapsed && Boolean(conversation.unreadCount) && (
                         <span
                           aria-hidden="true"
-                          className="absolute top-1 right-1 grid size-4 place-items-center rounded-full bg-[#203f8c] text-[10px] leading-none text-white max-[767px]:hidden"
+                          className="absolute top-1 right-1 grid size-4 place-items-center rounded-full bg-[var(--portal-brand,#203f8c)] text-[10px] leading-none text-white max-[767px]:hidden"
                         >
                           {conversation.unreadCount > 99
                             ? "99+"
@@ -931,8 +932,8 @@ function ConversationInbox({
                               className={cn(
                                 "grid h-4 min-w-4 shrink-0 place-items-center rounded-full px-1 text-[10px] leading-none",
                                 selected
-                                  ? "bg-white text-[#203f8c]"
-                                  : "bg-[#203f8c] text-white",
+                                  ? "bg-[var(--portal-elevated,white)] text-[color:var(--portal-selected-text,#203f8c)]"
+                                  : "bg-[var(--portal-brand,#203f8c)] text-white",
                               )}
                             >
                               {conversation.unreadCount > 99
@@ -944,7 +945,9 @@ function ConversationInbox({
                         <span
                           className={cn(
                             "block truncate text-[11px]",
-                            selected ? "text-white/70" : "text-[#8791a2]",
+                            selected
+                              ? "text-white/70"
+                              : "text-[color:var(--portal-muted-foreground,#8791a2)]",
                           )}
                         >
                           {conversation.participant.position ||
@@ -958,13 +961,13 @@ function ConversationInbox({
               </div>
               <div
                 className={cn(
-                  "border-t border-[#efefee] px-2 pt-2",
+                  "border-t border-[color:var(--portal-border,#efefee)] px-2 pt-2",
                   railCollapsed && "px-0 max-[767px]:px-2",
                 )}
               >
                 <p
                   className={cn(
-                    "px-3 pt-2 pb-1 text-[11px] font-semibold tracking-[0.08em] text-[#8791a2] uppercase",
+                    "px-3 pt-2 pb-1 text-[11px] font-semibold tracking-[0.08em] text-[color:var(--portal-muted-foreground,#8791a2)] uppercase",
                     railCollapsed && "hidden max-[767px]:block",
                   )}
                 >
@@ -984,7 +987,7 @@ function ConversationInbox({
                       type="button"
                       aria-label={`${name} ${description}`}
                       className={cn(
-                        "flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left transition-colors hover:bg-[#e9eef5]",
+                        "flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left transition-colors hover:bg-[var(--portal-hover,#e9eef5)]",
                         focusRing,
                         railCollapsed &&
                           "mx-auto h-14 w-full max-w-14 justify-center gap-0 px-0 max-[767px]:h-auto max-[767px]:w-full max-[767px]:justify-start max-[767px]:gap-3 max-[767px]:px-3",
@@ -1003,10 +1006,10 @@ function ConversationInbox({
                           railCollapsed && "hidden max-[767px]:block",
                         )}
                       >
-                        <span className="block truncate text-xs font-semibold text-[#182235]">
+                        <span className="block truncate text-xs font-semibold text-[color:var(--portal-foreground,#182235)]">
                           {name}
                         </span>
-                        <span className="block truncate text-[11px] text-[#8791a2]">
+                        <span className="block truncate text-[11px] text-[color:var(--portal-muted-foreground,#8791a2)]">
                           {description}
                         </span>
                       </span>
@@ -1089,7 +1092,7 @@ function ConversationInbox({
             listHref="/messages?mode=internal"
           />
         ) : (
-          <div className="grid flex-1 place-content-center px-6 text-center text-[#52627a]">
+          <div className="grid flex-1 place-content-center px-6 text-center text-[color:var(--portal-secondary-text,#52627a)]">
             <MessageSquare
               size={36}
               aria-hidden="true"

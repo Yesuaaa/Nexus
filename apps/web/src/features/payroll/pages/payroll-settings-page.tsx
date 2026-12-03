@@ -196,7 +196,7 @@ export function PayrollSettingsPage() {
               key={name}
               value={name}
               variant="underline"
-              className="data-[state=active]:border-b-[#203f8c] data-[state=active]:text-[#203f8c]"
+              className="data-[state=active]:border-b-[color:var(--portal-ring,#203f8c)] data-[state=active]:text-[color:var(--portal-selected-text,#203f8c)]"
             >
               {name}
             </TabsTrigger>
@@ -278,19 +278,19 @@ export function PayrollSettingsPage() {
                           return (
                             <ResponsiveDataTableRow
                               key={configuration.id}
-                              className={`${configurationGrid} border-b border-[#edf0f3] px-4 py-3 last:border-b-0 @max-[820px]:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] @max-[820px]:gap-x-3 @max-[820px]:gap-y-2`}
+                              className={`${configurationGrid} border-b border-[color:var(--portal-border,#edf0f3)] px-4 py-3 last:border-b-0 @max-[820px]:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] @max-[820px]:gap-x-3 @max-[820px]:gap-y-2`}
                             >
                               <ResponsiveDataTableCell className="text-xs font-semibold @max-[820px]:col-start-1 @max-[820px]:row-start-1">
                                 {frequencyLabel(configuration.frequency)}
                               </ResponsiveDataTableCell>
                               <ResponsiveDataTableCell className="min-w-0 break-words text-xs @max-[820px]:col-start-1 @max-[820px]:row-start-2">
-                                <span className="mr-1.5 hidden text-[#65718a] @max-[820px]:inline">
+                                <span className="mr-1.5 hidden text-[color:var(--portal-muted-foreground,#65718a)] @max-[820px]:inline">
                                   Cutoffs
                                 </span>
                                 {cutoffLabel(configuration)}
                               </ResponsiveDataTableCell>
                               <ResponsiveDataTableCell className="text-xs @max-[820px]:col-start-2 @max-[820px]:row-start-1 @max-[820px]:text-right">
-                                <span className="mr-1.5 hidden text-[#65718a] @max-[820px]:inline">
+                                <span className="mr-1.5 hidden text-[color:var(--portal-muted-foreground,#65718a)] @max-[820px]:inline">
                                   Effective
                                 </span>
                                 {formatDate(configuration.effectiveFrom)} –{" "}
@@ -300,14 +300,14 @@ export function PayrollSettingsPage() {
                               </ResponsiveDataTableCell>
                               <ResponsiveDataTableCell className="min-w-0 text-xs @max-[820px]:col-span-2 @max-[820px]:col-start-1 @max-[820px]:row-start-3">
                                 <span className="line-clamp-2">
-                                  <span className="mr-1.5 hidden text-[#65718a] @max-[820px]:inline">
+                                  <span className="mr-1.5 hidden text-[color:var(--portal-muted-foreground,#65718a)] @max-[820px]:inline">
                                     Reason
                                   </span>
                                   {configuration.changeReason}
                                 </span>
                               </ResponsiveDataTableCell>
                               <ResponsiveDataTableCell className="@max-[820px]:col-start-2 @max-[820px]:row-start-2 @max-[820px]:justify-self-end">
-                                <span className="mr-1.5 hidden text-xs text-[#65718a] @max-[820px]:inline">
+                                <span className="mr-1.5 hidden text-xs text-[color:var(--portal-muted-foreground,#65718a)] @max-[820px]:inline">
                                   Status
                                 </span>
                                 <Pill tone={badge.tone}>{badge.label}</Pill>
@@ -623,7 +623,7 @@ function ScheduleCard({
           </DetailList>
         </>
       ) : (
-        <p className="m-0 text-xs text-[#738096]">
+        <p className="m-0 text-xs text-[color:var(--portal-muted-foreground,#738096)]">
           {scheduled
             ? "No future schedule is queued."
             : "A schedule has not been configured."}
@@ -714,7 +714,7 @@ function ScheduleEditor({
         />
         <Form className="flex min-h-0 flex-1 flex-col" onSubmit={submit}>
           <SidePanelBody>
-            <p className="m-0 text-xs leading-5 text-[#65718a]">
+            <p className="m-0 text-xs leading-5 text-[color:var(--portal-muted-foreground,#65718a)]">
               The current schedule remains in history and ends the day before
               this version takes effect.
             </p>

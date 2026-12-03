@@ -106,7 +106,7 @@ const SelectContent = React.forwardRef<
       <SelectPrimitive.Content
         ref={ref}
         className={cn(
-          "relative z-[130] flex min-w-0 max-w-[calc(100vw-16px)] flex-col overflow-hidden rounded-lg border border-[#e1e4ea] bg-background text-foreground shadow-md origin-[var(--radix-select-content-transform-origin)]",
+          "relative z-[130] flex min-w-0 max-w-[calc(100vw-16px)] flex-col overflow-hidden rounded-lg border border-[color:var(--portal-border,#e1e4ea)] bg-[var(--portal-elevated,var(--background))] text-foreground shadow-md origin-[var(--radix-select-content-transform-origin)]",
           selectContentHeightClass[maxHeight],
           position === "popper" &&
             "w-[var(--radix-select-trigger-width)] max-w-[min(calc(100vw-16px),var(--radix-select-content-available-width))]",

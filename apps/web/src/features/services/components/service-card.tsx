@@ -116,7 +116,7 @@ export function ServiceCard(props: ServiceCardProps) {
     </span>
   )
   const className = cn(
-    "group relative aspect-square w-full cursor-pointer overflow-hidden rounded-2xl border-0 bg-[#294c96] p-0 text-left text-white shadow-[0_8px_24px_rgb(26_58_128_/_10%)] transition-shadow duration-300 hover:shadow-[0_14px_34px_rgb(26_58_128_/_22%)] motion-reduce:transition-none",
+    "group relative aspect-square w-full cursor-pointer overflow-hidden rounded-2xl border-0 bg-[var(--portal-brand,#294c96)] p-0 text-left text-white shadow-[0_8px_24px_rgb(26_58_128_/_10%)] transition-shadow duration-300 hover:shadow-[0_14px_34px_rgb(26_58_128_/_22%)] motion-reduce:transition-none",
     focusRing,
   )
   const interaction = {

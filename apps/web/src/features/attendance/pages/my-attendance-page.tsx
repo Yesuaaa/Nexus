@@ -100,7 +100,7 @@ export function MyAttendancePage() {
           <div
             role="status"
             aria-label="Loading attendance policy"
-            className="rounded-lg border border-[#dfe6eb] p-3"
+            className="rounded-lg border border-[color:var(--portal-border,#dfe6eb)] p-3"
           >
             <span className="sr-only">Loading attendance policy…</span>
             <Skeleton className="my-0.5 h-3 w-full max-w-[900px]" />
@@ -122,7 +122,7 @@ export function MyAttendancePage() {
             </Alert>
           )}
         {continuation && (
-          <div className="mt-4 rounded-lg border border-[#dfe6eb] p-3">
+          <div className="mt-4 rounded-lg border border-[color:var(--portal-border,#dfe6eb)] p-3">
             <p className="mt-0 text-xs leading-5">
               Your previous overnight workday ended today. You can add a session
               to {continuation.workDate}.
@@ -153,11 +153,11 @@ export function MyAttendancePage() {
                 <div>
                   <span
                     aria-label="Elapsed work"
-                    className="block text-[clamp(36px,5vw,56px)] leading-tight font-semibold tracking-tight text-[#203f8c] tabular-nums"
+                    className="block text-[clamp(36px,5vw,56px)] leading-tight font-semibold tracking-tight text-[color:var(--portal-selected-text,#203f8c)] tabular-nums"
                   >
                     {duration(worked)}
                   </span>
-                  <p className="mt-1 text-xs text-[#738096]">
+                  <p className="mt-1 text-xs text-[color:var(--portal-muted-foreground,#738096)]">
                     Worked time excludes unpaid breaks
                   </p>
                 </div>
@@ -267,13 +267,13 @@ export function MyAttendancePage() {
                 </Button>
               </div>
               {paused && (
-                <p className="mt-3 text-xs text-[#805316]">
+                <p className="mt-3 text-xs text-[color:var(--portal-warning,#805316)]">
                   Worked time is paused. End break to resume, or Clock out to
                   finish your session and end the break together.
                 </p>
               )}
               {active && (
-                <p className="mt-3 text-xs leading-5 text-[#738096]">
+                <p className="mt-3 text-xs leading-5 text-[color:var(--portal-muted-foreground,#738096)]">
                   This session stays on {day.workDate}, including work after
                   midnight. It will remain open until you clock out.
                 </p>
@@ -285,7 +285,7 @@ export function MyAttendancePage() {
             >
               <p className="mt-0 text-2xl font-semibold tabular-nums">
                 {(worked / 3600000).toFixed(2)}{" "}
-                <span className="text-sm font-normal text-[#738096]">
+                <span className="text-sm font-normal text-[color:var(--portal-muted-foreground,#738096)]">
                   / {minutesAsHours(day.requiredMinutes)} hours
                 </span>
               </p>
@@ -297,7 +297,7 @@ export function MyAttendancePage() {
                     : 100
                 }
                 max={100}
-                colorClass="bg-[#294a9b]"
+                colorClass="bg-[var(--portal-brand,#294a9b)]"
               />
               <p className="mt-3 text-sm font-medium">
                 {target === 0
@@ -307,7 +307,7 @@ export function MyAttendancePage() {
                     : `${duration(target - worked)} remaining`}
               </p>
               {worked > target && (
-                <p className="text-xs leading-5 text-[#805316]">
+                <p className="text-xs leading-5 text-[color:var(--portal-warning,#805316)]">
                   {duration(worked - target)} above the daily requirement.
                   Recorded for review; overtime has not been approved.
                 </p>
@@ -328,7 +328,7 @@ export function MyAttendancePage() {
                 </Alert>
               )}
               {day.overnightRequiresReview && (
-                <p className="text-xs text-[#805316]">
+                <p className="text-xs text-[color:var(--portal-warning,#805316)]">
                   Overnight work requires review.
                 </p>
               )}
@@ -353,7 +353,7 @@ export function MyAttendancePage() {
               >
                 Personal attendance history
               </h2>
-              <p className="mt-1 mb-0 text-[11px] text-[#738096]">
+              <p className="mt-1 mb-0 text-[11px] text-[color:var(--portal-muted-foreground,#738096)]">
                 Actual clock-in and clock-out dates, grouped by assigned
                 attendance workday.
               </p>
@@ -404,7 +404,7 @@ export function MyAttendancePage() {
             </>
           )}
           {history.data?.asOf && (
-            <p className="mt-3 text-[11px] text-[#738096]">
+            <p className="mt-3 text-[11px] text-[color:var(--portal-muted-foreground,#738096)]">
               History refreshed{" "}
               {attendanceDate(history.data.asOf, day?.timeZone ?? "UTC")}
             </p>

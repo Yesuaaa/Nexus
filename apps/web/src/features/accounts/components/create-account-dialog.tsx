@@ -70,7 +70,11 @@ function validate(values: Values): Partial<Record<FieldName, string>> {
 
 function FieldError({ message }: { message?: string }) {
   if (!message) return null
-  return <p className="m-0 text-[11px] font-normal text-[#bc3649]">{message}</p>
+  return (
+    <p className="m-0 text-[11px] font-normal text-[color:var(--portal-danger,#bc3649)]">
+      {message}
+    </p>
+  )
 }
 
 export function CreateAccountDialog({
@@ -225,7 +229,7 @@ export function CreateAccountDialog({
             </span>
             <FilterSelect
               className="w-full"
-              triggerClassName="h-10 border-[#d6dfec] text-sm text-foreground max-[560px]:h-10"
+              triggerClassName="h-10 border-[color:var(--portal-control-border,#d6dfec)] text-sm text-foreground max-[560px]:h-10"
               label="Role"
               announceValue
               value={role}

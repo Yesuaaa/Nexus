@@ -21,9 +21,9 @@ type LoginAction =
 type EmployeeAction = "view" | "edit" | LoginAction
 
 const dangerItem =
-  "text-[#c33945] hover:bg-[#fff0f1] focus:bg-[#fff0f1] focus:text-[#c33945] focus-visible:bg-[#fff0f1] data-[disabled]:text-[#9aa8bb] data-[disabled]:opacity-60"
+  "text-[color:var(--portal-danger,#c33945)] hover:bg-[var(--portal-danger-hover,#fff0f1)] focus:bg-[var(--portal-danger-hover,#fff0f1)] focus:text-[color:var(--portal-danger,#c33945)] focus-visible:bg-[var(--portal-danger-hover,#fff0f1)] data-[disabled]:text-[color:var(--portal-muted-foreground,#9aa8bb)] data-[disabled]:opacity-60"
 const positiveItem =
-  "text-[#247044] hover:bg-[#edf8f1] focus:bg-[#edf8f1] focus:text-[#247044] focus-visible:bg-[#edf8f1]"
+  "text-[color:var(--portal-success,#247044)] hover:bg-[var(--portal-success-surface,#edf8f1)] focus:bg-[var(--portal-success-surface,#edf8f1)] focus:text-[color:var(--portal-success,#247044)] focus-visible:bg-[var(--portal-success-surface,#edf8f1)]"
 
 export function EmployeeRowActions({
   employee,

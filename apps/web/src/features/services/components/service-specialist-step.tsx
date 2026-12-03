@@ -67,7 +67,7 @@ export function ServiceSpecialistStep({
     value === null ||
     (!loading && !error && specialists.some((item) => item.id === value.id))
   const optionClass =
-    "flex cursor-pointer items-start gap-3 rounded-xl border p-5 transition-colors has-[:checked]:border-[#294c96] has-[:checked]:bg-[#eef3ff] motion-reduce:transition-none"
+    "flex cursor-pointer items-start gap-3 rounded-xl border p-5 transition-colors has-[:checked]:border-[color:var(--portal-ring,#294c96)] has-[:checked]:bg-[var(--portal-selected,#eef3ff)] motion-reduce:transition-none"
 
   return (
     <section className="mt-5" aria-labelledby="preferred-specialist-heading">
@@ -76,7 +76,7 @@ export function ServiceSpecialistStep({
         disabled={submitting}
         onClick={onBack}
         className={cn(
-          "mb-5 inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-lg border-0 bg-transparent px-2 text-sm font-semibold text-[#294c96] hover:bg-[#eef3ff]",
+          "mb-5 inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-lg border-0 bg-transparent px-2 text-sm font-semibold text-[color:var(--portal-selected-text,#294c96)] hover:bg-[var(--portal-selected,#eef3ff)]",
           focusRing,
         )}
       >
@@ -90,16 +90,16 @@ export function ServiceSpecialistStep({
         }}
       >
         <div className="flex min-w-0 flex-col">
-          <div className="min-w-0 rounded-2xl border border-[#dce3ee] bg-white p-6 max-[560px]:p-5">
+          <div className="min-w-0 rounded-2xl border border-[color:var(--portal-border,#dce3ee)] bg-[var(--portal-elevated,white)] p-6 max-[560px]:p-5">
             <h2
               ref={headingRef}
               id="preferred-specialist-heading"
               tabIndex={-1}
-              className="m-0 rounded text-lg font-bold tracking-[-0.025em] text-[#101d35] outline-none"
+              className="m-0 rounded text-lg font-bold tracking-[-0.025em] text-[color:var(--portal-foreground,#101d35)] outline-none"
             >
               Who would you like to work with?
             </h2>
-            <p className="mt-2 mb-6 text-sm leading-6 text-[#587095]">
+            <p className="mt-2 mb-6 text-sm leading-6 text-[color:var(--portal-muted-foreground,#587095)]">
               Choose a preferred specialist from this service’s departments, or
               let us find the right person for your project.
             </p>
@@ -108,10 +108,15 @@ export function ServiceSpecialistStep({
               className="m-0 min-w-0 border-0 p-0"
               aria-describedby="specialist-review-note"
             >
-              <legend className="mb-3 text-sm font-semibold text-[#243c69]">
+              <legend className="mb-3 text-sm font-semibold text-[color:var(--portal-selected-text,#243c69)]">
                 Specialist preference (optional)
               </legend>
-              <label className={cn(optionClass, "border-[#dce3ee]")}>
+              <label
+                className={cn(
+                  optionClass,
+                  "border-[color:var(--portal-border,#dce3ee)]",
+                )}
+              >
                 <input
                   type="radio"
                   name="specialist"
@@ -119,31 +124,34 @@ export function ServiceSpecialistStep({
                   checked={value === null}
                   onChange={() => onChange(null)}
                   className={cn(
-                    "mt-1 size-4 shrink-0 accent-[#294c96]",
+                    "mt-1 size-4 shrink-0 accent-[var(--portal-brand,#294c96)]",
                     focusRing,
                   )}
                 />
                 <UsersRound
                   size={24}
-                  className="shrink-0 text-[#294c96]"
+                  className="shrink-0 text-[color:var(--portal-selected-text,#294c96)]"
                   aria-hidden="true"
                 />
                 <span className="min-w-0">
-                  <span className="block text-sm font-bold text-[#243c69]">
+                  <span className="block text-sm font-bold text-[color:var(--portal-selected-text,#243c69)]">
                     Let the department assign a specialist
                   </span>
-                  <span className="mt-1 block text-sm leading-6 text-[#587095]">
+                  <span className="mt-1 block text-sm leading-6 text-[color:var(--portal-muted-foreground,#587095)]">
                     No preference. The department will choose a suitable staff
                     member during review.
                   </span>
                 </span>
               </label>
               {loading ? (
-                <p role="status" className="mt-5 text-sm text-[#587095]">
+                <p
+                  role="status"
+                  className="mt-5 text-sm text-[color:var(--portal-muted-foreground,#587095)]"
+                >
                   Loading specialists…
                 </p>
               ) : error ? (
-                <div className="mt-5 rounded-xl border border-[#efd1d9] p-4">
+                <div className="mt-5 rounded-xl border border-[color:var(--portal-danger-border,#efd1d9)] p-4">
                   <Alert variant="text" className="text-sm leading-6">
                     {error}
                   </Alert>
@@ -151,7 +159,7 @@ export function ServiceSpecialistStep({
                     type="button"
                     onClick={retry}
                     className={cn(
-                      "mt-2 min-h-10 cursor-pointer rounded-lg border border-[#dce3ee] bg-white px-4 text-sm font-semibold text-[#294c96]",
+                      "mt-2 min-h-10 cursor-pointer rounded-lg border border-[color:var(--portal-border,#dce3ee)] bg-[var(--portal-elevated,white)] px-4 text-sm font-semibold text-[color:var(--portal-selected-text,#294c96)]",
                       focusRing,
                     )}
                   >
@@ -159,7 +167,7 @@ export function ServiceSpecialistStep({
                   </button>
                 </div>
               ) : specialists.length === 0 ? (
-                <p className="mt-5 rounded-xl bg-[#f5f8fd] p-4 text-sm leading-6 text-[#587095]">
+                <p className="mt-5 rounded-xl bg-[var(--portal-elevated,#f5f8fd)] p-4 text-sm leading-6 text-[color:var(--portal-muted-foreground,#587095)]">
                   No specialists are currently listed for this service. The
                   Department Manager can assign a suitable staff member after
                   reviewing your requirements.
@@ -169,7 +177,7 @@ export function ServiceSpecialistStep({
                   {specialists.map((specialist) => (
                     <div
                       key={specialist.id}
-                      className="relative min-w-0 overflow-hidden rounded-xl border border-[#dce3ee] bg-white"
+                      className="relative min-w-0 overflow-hidden rounded-xl border border-[color:var(--portal-border,#dce3ee)] bg-[var(--portal-elevated,white)]"
                     >
                       <label
                         className={cn(
@@ -185,7 +193,7 @@ export function ServiceSpecialistStep({
                           checked={value?.id === specialist.id}
                           onChange={() => onChange(specialist)}
                           className={cn(
-                            "mt-1 size-4 shrink-0 accent-[#294c96]",
+                            "mt-1 size-4 shrink-0 accent-[var(--portal-brand,#294c96)]",
                             focusRing,
                           )}
                         />
@@ -195,14 +203,14 @@ export function ServiceSpecialistStep({
                           className="size-10 text-xs font-bold"
                         />
                         <span className="min-w-0 [overflow-wrap:anywhere]">
-                          <span className="block text-sm font-bold text-[#243c69]">
+                          <span className="block text-sm font-bold text-[color:var(--portal-selected-text,#243c69)]">
                             {specialist.fullName}
                           </span>
-                          <span className="mt-1 block text-sm leading-6 text-[#587095]">
+                          <span className="mt-1 block text-sm leading-6 text-[color:var(--portal-muted-foreground,#587095)]">
                             {specialist.position || "Specialist"}
                           </span>
                           {specialist.department && (
-                            <span className="mt-2 inline-block rounded-lg bg-[#eaf0fa] px-2.5 py-1 text-xs font-semibold text-[#294c96]">
+                            <span className="mt-2 inline-block rounded-lg bg-[var(--portal-selected,#eaf0fa)] px-2.5 py-1 text-xs font-semibold text-[color:var(--portal-selected-text,#294c96)]">
                               {specialist.department.name}
                             </span>
                           )}
@@ -214,7 +222,7 @@ export function ServiceSpecialistStep({
                         onClick={() => setViewedSpecialist(specialist)}
                         aria-label={`View profile for ${specialist.fullName}`}
                         className={cn(
-                          "absolute top-3 right-3 inline-flex min-h-11 cursor-pointer items-center rounded-lg px-3 text-sm font-semibold text-[#294c96] hover:bg-[#eef3ff] disabled:cursor-not-allowed disabled:opacity-50",
+                          "absolute top-3 right-3 inline-flex min-h-11 cursor-pointer items-center rounded-lg px-3 text-sm font-semibold text-[color:var(--portal-selected-text,#294c96)] hover:bg-[var(--portal-selected,#eef3ff)] disabled:cursor-not-allowed disabled:opacity-50",
                           focusRing,
                         )}
                       >
@@ -233,18 +241,18 @@ export function ServiceSpecialistStep({
             )}
             <div
               id="specialist-review-note"
-              className="mt-6 flex items-start gap-3 rounded-xl border border-[#dce3ee] bg-[#f5f8fd] p-4"
+              className="mt-6 flex items-start gap-3 rounded-xl border border-[color:var(--portal-border,#dce3ee)] bg-[var(--portal-elevated,#f5f8fd)] p-4"
             >
               <ShieldCheck
                 size={22}
-                className="mt-0.5 shrink-0 text-[#294c96]"
+                className="mt-0.5 shrink-0 text-[color:var(--portal-selected-text,#294c96)]"
                 aria-hidden="true"
               />
               <div>
-                <p className="m-0 text-sm font-semibold text-[#243c69]">
+                <p className="m-0 text-sm font-semibold text-[color:var(--portal-selected-text,#243c69)]">
                   Assignment is confirmed during review
                 </p>
-                <p className="mt-1 mb-0 text-sm leading-6 text-[#587095]">
+                <p className="mt-1 mb-0 text-sm leading-6 text-[color:var(--portal-muted-foreground,#587095)]">
                   Your preference helps guide assignment. Availability and
                   project fit are reviewed before a specialist is confirmed.
                 </p>
@@ -271,9 +279,9 @@ export function ServiceSpecialistStep({
         </div>
         <aside
           aria-label="Specialist selection summary"
-          className="overflow-hidden rounded-2xl border border-[#dce3ee] bg-white"
+          className="overflow-hidden rounded-2xl border border-[color:var(--portal-border,#dce3ee)] bg-[var(--portal-elevated,white)]"
         >
-          <h3 className="m-0 bg-[#294c96] px-5 py-4 text-sm font-bold text-white">
+          <h3 className="m-0 bg-[var(--portal-brand,#294c96)] px-5 py-4 text-sm font-bold text-white">
             Your project
           </h3>
           <dl className="m-0 grid gap-5 p-5">
@@ -290,17 +298,17 @@ export function ServiceSpecialistStep({
               ],
             ].map(([label, text]) => (
               <div key={label}>
-                <dt className="text-xs font-bold tracking-[0.08em] text-[#687e9e] uppercase">
+                <dt className="text-xs font-bold tracking-[0.08em] text-[color:var(--portal-muted-foreground,#687e9e)] uppercase">
                   {label}
                 </dt>
-                <dd className="mt-1 ml-0 text-sm leading-6 font-semibold text-[#243c69] [overflow-wrap:anywhere]">
+                <dd className="mt-1 ml-0 text-sm leading-6 font-semibold text-[color:var(--portal-selected-text,#243c69)] [overflow-wrap:anywhere]">
                   {text}
                 </dd>
               </div>
             ))}
             {value && (
               <div>
-                <dt className="text-xs font-bold tracking-[0.08em] text-[#687e9e] uppercase">
+                <dt className="text-xs font-bold tracking-[0.08em] text-[color:var(--portal-muted-foreground,#687e9e)] uppercase">
                   Specialist profile
                 </dt>
                 <dd className="mt-1 ml-0">
@@ -310,7 +318,7 @@ export function ServiceSpecialistStep({
                     onClick={() => setViewedSpecialist(value)}
                     aria-label="View selected specialist profile"
                     className={cn(
-                      "inline-flex min-h-10 cursor-pointer items-center rounded-lg px-2 text-sm font-semibold text-[#294c96] hover:bg-[#eef3ff] disabled:cursor-not-allowed disabled:opacity-50",
+                      "inline-flex min-h-10 cursor-pointer items-center rounded-lg px-2 text-sm font-semibold text-[color:var(--portal-selected-text,#294c96)] hover:bg-[var(--portal-selected,#eef3ff)] disabled:cursor-not-allowed disabled:opacity-50",
                       focusRing,
                     )}
                   >
@@ -320,17 +328,17 @@ export function ServiceSpecialistStep({
               </div>
             )}
             <div>
-              <dt className="text-xs font-bold tracking-[0.08em] text-[#687e9e] uppercase">
+              <dt className="text-xs font-bold tracking-[0.08em] text-[color:var(--portal-muted-foreground,#687e9e)] uppercase">
                 Expected timeline
               </dt>
-              <dd className="mt-1 ml-0 text-sm leading-6 font-semibold text-[#243c69] [overflow-wrap:anywhere]">
+              <dd className="mt-1 ml-0 text-sm leading-6 font-semibold text-[color:var(--portal-selected-text,#243c69)] [overflow-wrap:anywhere]">
                 {requirements?.expectedTimeline || timeline}
               </dd>
             </div>
           </dl>
           {requirements && (
-            <div className="border-t border-[#e8edf5] px-5 py-4">
-              <h4 className="m-0 text-sm font-bold text-[#243c69]">
+            <div className="border-t border-[color:var(--portal-border,#e8edf5)] px-5 py-4">
+              <h4 className="m-0 text-sm font-bold text-[color:var(--portal-selected-text,#243c69)]">
                 Project details
               </h4>
               <div className="mt-3 grid gap-2">
@@ -343,12 +351,12 @@ export function ServiceSpecialistStep({
                 ).map(([label, text]) => (
                   <details
                     key={label}
-                    className="group rounded-lg border border-[#e8edf5] px-3 py-2"
+                    className="group rounded-lg border border-[color:var(--portal-border,#e8edf5)] px-3 py-2"
                   >
-                    <summary className="cursor-pointer text-sm font-semibold text-[#294c96] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#294c96]">
+                    <summary className="cursor-pointer text-sm font-semibold text-[color:var(--portal-selected-text,#294c96)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--portal-ring,#294c96)]">
                       {label}
                     </summary>
-                    <p className="mt-2 mb-0 whitespace-pre-wrap text-sm leading-6 text-[#405b80] [overflow-wrap:anywhere]">
+                    <p className="mt-2 mb-0 whitespace-pre-wrap text-sm leading-6 text-[color:var(--portal-secondary-text,#405b80)] [overflow-wrap:anywhere]">
                       {text.trim() || "Not provided"}
                     </p>
                   </details>
@@ -360,7 +368,7 @@ export function ServiceSpecialistStep({
                   onClick={onBack}
                   disabled={submitting}
                   className={cn(
-                    "inline-flex min-h-10 cursor-pointer items-center justify-center rounded-lg border border-[#dce3ee] bg-white px-3 text-sm font-semibold text-[#294c96] hover:bg-[#f5f8fd] disabled:cursor-not-allowed disabled:opacity-50",
+                    "inline-flex min-h-10 cursor-pointer items-center justify-center rounded-lg border border-[color:var(--portal-border,#dce3ee)] bg-[var(--portal-elevated,white)] px-3 text-sm font-semibold text-[color:var(--portal-selected-text,#294c96)] hover:bg-[var(--portal-hover,#f5f8fd)] disabled:cursor-not-allowed disabled:opacity-50",
                     focusRing,
                   )}
                 >
@@ -372,7 +380,7 @@ export function ServiceSpecialistStep({
                     onClick={onEditPackage}
                     disabled={submitting}
                     className={cn(
-                      "inline-flex min-h-10 cursor-pointer items-center justify-center rounded-lg border border-[#dce3ee] bg-white px-3 text-sm font-semibold text-[#294c96] hover:bg-[#f5f8fd] disabled:cursor-not-allowed disabled:opacity-50",
+                      "inline-flex min-h-10 cursor-pointer items-center justify-center rounded-lg border border-[color:var(--portal-border,#dce3ee)] bg-[var(--portal-elevated,white)] px-3 text-sm font-semibold text-[color:var(--portal-selected-text,#294c96)] hover:bg-[var(--portal-hover,#f5f8fd)] disabled:cursor-not-allowed disabled:opacity-50",
                       focusRing,
                     )}
                   >
@@ -383,8 +391,8 @@ export function ServiceSpecialistStep({
             </div>
           )}
         </aside>
-        <footer className="col-span-full flex flex-wrap items-center justify-between gap-4 rounded-xl border border-[#c8d0da] bg-[#e9edf2] p-5">
-          <p className="m-0 text-sm leading-6 text-[#40516b]">
+        <footer className="col-span-full flex flex-wrap items-center justify-between gap-4 rounded-xl border border-[color:var(--portal-border,#c8d0da)] bg-[var(--portal-elevated,#e9edf2)] p-5">
+          <p className="m-0 text-sm leading-6 text-[color:var(--portal-secondary-text,#40516b)]">
             Review your project details before submitting your request.
           </p>
           {submissionError && (

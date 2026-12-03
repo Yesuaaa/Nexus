@@ -54,7 +54,7 @@ export function WorkspaceActivity({
   return (
     <section aria-label="Project activity">
       <h2 className="m-0 text-sm font-semibold">Project activity</h2>
-      <p className="mt-1 mb-4 text-xs text-[#65718a]">
+      <p className="mt-1 mb-4 text-xs text-[color:var(--portal-muted-foreground,#65718a)]">
         Changes to project details, work plans, tasks, and staffing.
       </p>
       <div className={`mb-4 ${filterBarClass}`}>
@@ -106,13 +106,13 @@ export function WorkspaceActivity({
         ))}
       </div>
       {visible.length ? (
-        <div className="overflow-hidden rounded-xl border border-[#dfe5ec]">
+        <div className="overflow-hidden rounded-xl border border-[color:var(--portal-border,#dfe5ec)]">
           {[...groups.entries()].map(([day, events]) => (
             <section key={day} aria-label={day}>
-              <h3 className="m-0 bg-[#edf1f5] px-5 py-3 text-xs font-semibold">
+              <h3 className="m-0 bg-[var(--portal-elevated,#edf1f5)] px-5 py-3 text-xs font-semibold">
                 {day}
               </h3>
-              <ol className="m-0 list-none divide-y divide-[#edf0f4] p-0">
+              <ol className="m-0 list-none divide-y divide-[color:var(--portal-border,#edf0f4)] p-0">
                 {events.map((event) => {
                   const Icon =
                     category(event.type) === "staffing"
@@ -125,25 +125,25 @@ export function WorkspaceActivity({
                       key={event.id}
                       className="flex items-start gap-3 px-5 py-4"
                     >
-                      <span className="grid size-8 shrink-0 place-items-center rounded-full bg-[#e9effc] text-[#294c96]">
+                      <span className="grid size-8 shrink-0 place-items-center rounded-full bg-[var(--portal-selected,#e9effc)] text-[color:var(--portal-selected-text,#294c96)]">
                         <Icon size={16} />
                       </span>
                       <div className="min-w-0 flex-1">
                         <p className="m-0 text-xs font-semibold">
                           {event.actor?.fullName || "System"}
                         </p>
-                        <p className="mt-1 mb-0 whitespace-pre-wrap break-words text-xs leading-5 text-[#60718c]">
+                        <p className="mt-1 mb-0 whitespace-pre-wrap break-words text-xs leading-5 text-[color:var(--portal-muted-foreground,#60718c)]">
                           {event.summary}
                         </p>
                         {workspace.workstreams.length > 1 && (
-                          <p className="mt-1 mb-0 text-[10px] text-[#65718a]">
+                          <p className="mt-1 mb-0 text-[10px] text-[color:var(--portal-muted-foreground,#65718a)]">
                             {event.projectName}
                           </p>
                         )}
                       </div>
                       <time
                         dateTime={event.createdAt}
-                        className="shrink-0 text-[11px] text-[#65718a]"
+                        className="shrink-0 text-[11px] text-[color:var(--portal-muted-foreground,#65718a)]"
                       >
                         {new Date(event.createdAt).toLocaleTimeString(
                           undefined,
@@ -156,7 +156,7 @@ export function WorkspaceActivity({
               </ol>
             </section>
           ))}
-          <p className="m-0 border-t border-[#edf0f4] px-5 py-3 text-[11px] text-[#65718a]">
+          <p className="m-0 border-t border-[color:var(--portal-border,#edf0f4)] px-5 py-3 text-[11px] text-[color:var(--portal-muted-foreground,#65718a)]">
             Showing {visible.length} activities
           </p>
         </div>

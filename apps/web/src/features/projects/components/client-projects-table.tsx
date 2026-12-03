@@ -28,7 +28,7 @@ function projectRowVisual(serviceName?: string): ProjectRowVisual {
     normalizedName.includes("social")
   ) {
     return {
-      iconClassName: "text-[#19864a]",
+      iconClassName: "text-[color:var(--portal-success,#19864a)]",
       iconKey: "social",
     }
   }
@@ -39,7 +39,7 @@ function projectRowVisual(serviceName?: string): ProjectRowVisual {
     normalizedName.includes("campaign")
   ) {
     return {
-      iconClassName: "text-[#6547d7]",
+      iconClassName: "text-[color:var(--portal-chart-purple,#6547d7)]",
       iconKey: "advertising",
     }
   }
@@ -49,14 +49,14 @@ function projectRowVisual(serviceName?: string): ProjectRowVisual {
     normalizedName.includes("creative")
   ) {
     return {
-      iconClassName: "text-[#19864a]",
+      iconClassName: "text-[color:var(--portal-success,#19864a)]",
       iconKey: "design",
     }
   }
 
   if (normalizedName.includes("search") || normalizedName.includes("seo")) {
     return {
-      iconClassName: "text-[#245bc4]",
+      iconClassName: "text-[color:var(--portal-selected-text,#245bc4)]",
       iconKey: "search",
     }
   }
@@ -67,13 +67,13 @@ function projectRowVisual(serviceName?: string): ProjectRowVisual {
     normalizedName.includes("code")
   ) {
     return {
-      iconClassName: "text-[#245bc4]",
+      iconClassName: "text-[color:var(--portal-selected-text,#245bc4)]",
       iconKey: "code",
     }
   }
 
   return {
-    iconClassName: "text-[#6547d7]",
+    iconClassName: "text-[color:var(--portal-chart-purple,#6547d7)]",
     iconKey: "business",
   }
 }
@@ -138,7 +138,7 @@ export function ClientProjectsTable({
         const percent = projectProgress(project)
         return (
           <>
-            <td className="rounded-l-xl border-y border-l border-[#e1e7ef] bg-[#f4f7fb] px-3 py-2 align-middle">
+            <td className="rounded-l-xl border-y border-l border-[color:var(--portal-border,#e1e7ef)] bg-[var(--portal-elevated,#f4f7fb)] px-3 py-2 align-middle">
               <FloatingIcon
                 variant="request"
                 className={`mx-auto grid size-11 place-items-center rounded-2xl border-2 border-current ${visual.iconClassName}`}
@@ -146,54 +146,54 @@ export function ClientProjectsTable({
                 <ServiceIcon iconKey={visual.iconKey} size={22} />
               </FloatingIcon>
             </td>
-            <td className="border-y border-[#e1e7ef] bg-[#f4f7fb] px-4 py-2 align-middle">
+            <td className="border-y border-[color:var(--portal-border,#e1e7ef)] bg-[var(--portal-elevated,#f4f7fb)] px-4 py-2 align-middle">
               <Link
                 href={`/projects/${encodeURIComponent(project.id)}`}
-                className="cursor-pointer rounded text-left font-semibold text-[#17243b] hover:underline focus-visible:outline-2 focus-visible:outline-[#294c96]"
+                className="cursor-pointer rounded text-left font-semibold text-[color:var(--portal-foreground,#17243b)] hover:underline focus-visible:outline-2 focus-visible:outline-[color:var(--portal-ring,#294c96)]"
               >
                 {project.name}
               </Link>
-              <p className="mt-1 mb-0 break-all text-[10px] text-[#738096]">
+              <p className="mt-1 mb-0 break-all text-[10px] text-[color:var(--portal-muted-foreground,#738096)]">
                 {project.request?.referenceNumber || project.id}
               </p>
             </td>
-            <td className="border-y border-l border-[#e7ebf1] bg-[#f4f7fb] px-4 py-2 align-middle">
+            <td className="border-y border-l border-[color:var(--portal-border,#e7ebf1)] bg-[var(--portal-elevated,#f4f7fb)] px-4 py-2 align-middle">
               <span className="block break-words font-medium">
                 {serviceName}
               </span>
-              <span className="mt-1 block text-[11px] text-[#738096]">
+              <span className="mt-1 block text-[11px] text-[color:var(--portal-muted-foreground,#738096)]">
                 {project.deliverableCount}{" "}
                 {project.deliverableCount === 1
                   ? "deliverable"
                   : "deliverables"}
               </span>
             </td>
-            <td className="border-y border-l border-[#e7ebf1] bg-[#f4f7fb] px-4 py-2 align-middle">
+            <td className="border-y border-l border-[color:var(--portal-border,#e7ebf1)] bg-[var(--portal-elevated,#f4f7fb)] px-4 py-2 align-middle">
               <div className="flex max-w-[220px] items-center gap-2">
                 <div className="min-w-0 flex-1">
                   <ProgressMeter
                     value={percent}
                     max={100}
                     label={`${project.name} progress`}
-                    colorClass="bg-[#294c96]"
+                    colorClass="bg-[var(--portal-brand,#294c96)]"
                   />
                 </div>
-                <span className="w-9 shrink-0 text-right text-[11px] text-[#738096]">
+                <span className="w-9 shrink-0 text-right text-[11px] text-[color:var(--portal-muted-foreground,#738096)]">
                   {percent}%
                 </span>
               </div>
             </td>
-            <td className="border-y border-[#e1e7ef] bg-[#f4f7fb] px-4 py-2 align-middle">
+            <td className="border-y border-[color:var(--portal-border,#e1e7ef)] bg-[var(--portal-elevated,#f4f7fb)] px-4 py-2 align-middle">
               <Pill tone={statusTone(project.status)}>
                 {statusLabel(project.status)}
               </Pill>
             </td>
-            <td className="border-y border-[#e1e7ef] bg-[#f4f7fb] px-4 py-2 align-middle text-[#52627a]">
+            <td className="border-y border-[color:var(--portal-border,#e1e7ef)] bg-[var(--portal-elevated,#f4f7fb)] px-4 py-2 align-middle text-[color:var(--portal-secondary-text,#52627a)]">
               <time dateTime={project.updatedAt}>
                 {formatDate(project.updatedAt)}
               </time>
             </td>
-            <td className="rounded-r-xl border-y border-r border-[#e1e7ef] bg-[#f4f7fb] px-3 py-2 align-middle">
+            <td className="rounded-r-xl border-y border-r border-[color:var(--portal-border,#e1e7ef)] bg-[var(--portal-elevated,#f4f7fb)] px-3 py-2 align-middle">
               <ProjectAction project={project} />
             </td>
           </>

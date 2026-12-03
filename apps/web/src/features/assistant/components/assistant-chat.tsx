@@ -244,14 +244,14 @@ export function AssistantChat({
           onClose()
         }
       }}
-      className="fixed right-5 bottom-24 z-40 h-[min(600px,calc(100dvh-7.5rem))] w-[380px] rounded-2xl border border-[#dce4ee] bg-background shadow-[0_24px_60px_rgba(24,48,78,0.24)] outline-none max-[480px]:right-4 max-[480px]:left-4 max-[480px]:w-auto"
+      className="fixed right-5 bottom-24 z-40 h-[min(600px,calc(100dvh-7.5rem))] w-[380px] rounded-2xl border border-[color:var(--portal-border,#dce4ee)] bg-background shadow-[0_24px_60px_rgba(24,48,78,0.24)] outline-none max-[480px]:right-4 max-[480px]:left-4 max-[480px]:w-auto"
     >
       <span
         aria-hidden="true"
-        className="absolute right-[21px] -bottom-[7px] size-3.5 rotate-45 border-r border-b border-[#dce4ee] bg-background"
+        className="absolute right-[21px] -bottom-[7px] size-3.5 rotate-45 border-r border-b border-[color:var(--portal-border,#dce4ee)] bg-background"
       />
       <div className="relative flex h-full flex-col overflow-hidden rounded-[15px]">
-        <header className="flex flex-none items-center gap-3 bg-[#203f8c] px-4 py-3 text-white">
+        <header className="flex flex-none items-center gap-3 bg-[var(--portal-brand,#203f8c)] px-4 py-3 text-white">
           <div className="min-w-0 flex-1">
             <h2
               id={`${assistantChatId}-title`}
@@ -279,12 +279,12 @@ export function AssistantChat({
         <div
           ref={bodyRef}
           aria-live="polite"
-          className="grid min-h-0 flex-1 content-start gap-3 overflow-y-auto overscroll-contain bg-[#f6f8fb] px-4 py-4"
+          className="grid min-h-0 flex-1 content-start gap-3 overflow-y-auto overscroll-contain bg-[var(--portal-canvas,#f6f8fb)] px-4 py-4"
         >
           {status && !status.configured && (
             <p
               role="alert"
-              className="m-0 rounded-lg bg-[#fff3df] px-3 py-2 text-xs leading-5 text-[#805316]"
+              className="m-0 rounded-lg bg-[var(--portal-warning-surface,#fff3df)] px-3 py-2 text-xs leading-5 text-[color:var(--portal-warning,#805316)]"
             >
               The assistant isn&apos;t set up yet. Add OPENAI_API_KEY to
               apps/api/.env.local and restart the API.
@@ -292,7 +292,7 @@ export function AssistantChat({
           )}
           {entries.length === 0 && ready && (
             <div className="grid gap-2">
-              <p className="m-0 max-w-[88%] rounded-2xl rounded-bl-md border border-[#e3e8f0] bg-background px-3.5 py-2.5 text-sm leading-6 text-[#182235]">
+              <p className="m-0 max-w-[88%] rounded-2xl rounded-bl-md border border-[color:var(--portal-border,#e3e8f0)] bg-background px-3.5 py-2.5 text-sm leading-6 text-[color:var(--portal-foreground,#182235)]">
                 Hi, I&apos;m Monrick AI. I can look things up or prepare changes
                 for you. Try one of these:
               </p>
@@ -304,7 +304,7 @@ export function AssistantChat({
                     setDraft(suggestion)
                     inputRef.current?.focus()
                   }}
-                  className="justify-self-start rounded-full border border-[#cdd8ea] bg-background px-3 py-1.5 text-left text-xs text-[#203f8c] hover:bg-[#e8eef9] focus-visible:ring-2 focus-visible:ring-[#203f8c] focus-visible:outline-none"
+                  className="justify-self-start rounded-full border border-[color:var(--portal-border,#cdd8ea)] bg-background px-3 py-1.5 text-left text-xs text-[color:var(--portal-selected-text,#203f8c)] hover:bg-[var(--portal-selected,#e8eef9)] focus-visible:ring-2 focus-visible:ring-[color:var(--portal-ring,#203f8c)] focus-visible:outline-none"
                 >
                   {suggestion}
                 </button>
@@ -318,8 +318,8 @@ export function AssistantChat({
                 className={cn(
                   "m-0 max-w-[85%] rounded-2xl px-3.5 py-2.5 text-sm leading-6 break-words whitespace-pre-wrap",
                   entry.role === "user"
-                    ? "justify-self-end rounded-br-md bg-[#203f8c] text-white"
-                    : "justify-self-start rounded-bl-md border border-[#e3e8f0] bg-background text-[#182235]",
+                    ? "justify-self-end rounded-br-md bg-[var(--portal-brand,#203f8c)] text-white"
+                    : "justify-self-start rounded-bl-md border border-[color:var(--portal-border,#e3e8f0)] bg-background text-[color:var(--portal-foreground,#182235)]",
                 )}
               >
                 <span className="sr-only">
@@ -349,13 +349,16 @@ export function AssistantChat({
           {sending && (
             <p
               role="status"
-              className="m-0 justify-self-start rounded-2xl rounded-bl-md border border-[#e3e8f0] bg-background px-3.5 py-2.5 text-sm text-[#738096]"
+              className="m-0 justify-self-start rounded-2xl rounded-bl-md border border-[color:var(--portal-border,#e3e8f0)] bg-background px-3.5 py-2.5 text-sm text-[color:var(--portal-muted-foreground,#738096)]"
             >
               Thinking…
             </p>
           )}
           {error && (
-            <p role="alert" className="m-0 text-xs text-[#b4234d]">
+            <p
+              role="alert"
+              className="m-0 text-xs text-[color:var(--portal-danger,#b4234d)]"
+            >
               {error}
             </p>
           )}
@@ -363,7 +366,7 @@ export function AssistantChat({
 
         <form
           onSubmit={submit}
-          className="flex-none border-t border-[#eceef1] bg-background px-3 pt-3 pb-2"
+          className="flex-none border-t border-[color:var(--portal-border,#eceef1)] bg-background px-3 pt-3 pb-2"
         >
           <div className="flex items-end gap-2">
             <label htmlFor={`${assistantChatId}-message`} className="sr-only">
@@ -388,18 +391,18 @@ export function AssistantChat({
                   submit()
                 }
               }}
-              className="max-h-32 min-h-10 flex-1 resize-none rounded-2xl border border-[#dce4ee] bg-[#f6f8fb] px-3.5 py-2 text-sm text-[#182235] [field-sizing:content] placeholder:text-[#8a94a6] focus-visible:ring-2 focus-visible:ring-[#203f8c] focus-visible:outline-none disabled:opacity-60"
+              className="max-h-32 min-h-10 flex-1 resize-none rounded-2xl border border-[color:var(--portal-border,#dce4ee)] bg-[var(--portal-canvas,#f6f8fb)] px-3.5 py-2 text-sm text-[color:var(--portal-foreground,#182235)] [field-sizing:content] placeholder:text-[color:var(--portal-muted-foreground,#8a94a6)] focus-visible:ring-2 focus-visible:ring-[color:var(--portal-ring,#203f8c)] focus-visible:outline-none disabled:opacity-60"
             />
             <button
               type="submit"
               aria-label="Send"
               disabled={!draft.trim() || sending || actionBusy || !ready}
-              className="grid size-10 flex-none place-items-center rounded-full border-0 bg-[#203f8c] text-white hover:bg-[#1a3276] focus-visible:ring-2 focus-visible:ring-[#203f8c] focus-visible:ring-offset-2 focus-visible:outline-none disabled:pointer-events-none disabled:opacity-40"
+              className="grid size-10 flex-none place-items-center rounded-full border-0 bg-[var(--portal-brand,#203f8c)] text-white hover:bg-[var(--portal-brand-hover,#1a3276)] focus-visible:ring-2 focus-visible:ring-[color:var(--portal-ring,#203f8c)] focus-visible:ring-offset-2 focus-visible:outline-none disabled:pointer-events-none disabled:opacity-40"
             >
               <SendHorizontal size={17} aria-hidden="true" />
             </button>
           </div>
-          <p className="m-0 mt-1.5 px-1 text-[10px] text-[#8a94a6]">
+          <p className="m-0 mt-1.5 px-1 text-[10px] text-[color:var(--portal-muted-foreground,#8a94a6)]">
             {status?.model ? `${status.model} · ` : ""}Enter to send,
             Shift+Enter for a new line
           </p>
@@ -410,9 +413,21 @@ export function AssistantChat({
 }
 
 const verbStyles = {
-  Create: { icon: Plus, badge: "bg-[#dcf5e5] text-[#19703a]" },
-  Update: { icon: Pencil, badge: "bg-[#e8eef9] text-[#244993]" },
-  Delete: { icon: Trash2, badge: "bg-[#fde4ea] text-[#b4234d]" },
+  Create: {
+    icon: Plus,
+    badge:
+      "bg-[var(--muted,#dcf5e5)] text-[color:var(--portal-secondary-text,#19703a)]",
+  },
+  Update: {
+    icon: Pencil,
+    badge:
+      "bg-[var(--portal-selected,#e8eef9)] text-[color:var(--portal-selected-text,#244993)]",
+  },
+  Delete: {
+    icon: Trash2,
+    badge:
+      "bg-[var(--portal-danger-hover,#fde4ea)] text-[color:var(--portal-danger,#b4234d)]",
+  },
 } as const
 
 const outcomeStyles: Record<
@@ -422,14 +437,22 @@ const outcomeStyles: Record<
   running: {
     icon: LoaderCircle,
     className:
-      "text-[#244993] [&_svg]:animate-spin motion-reduce:[&_svg]:animate-none",
+      "text-[color:var(--portal-selected-text,#244993)] [&_svg]:animate-spin motion-reduce:[&_svg]:animate-none",
     text: "Applying…",
   },
-  done: { icon: CircleCheck, className: "text-[#19703a]", text: "Done" },
-  failed: { icon: CircleAlert, className: "text-[#b4234d]", text: "Failed" },
+  done: {
+    icon: CircleCheck,
+    className: "text-[color:var(--portal-secondary-text,#19703a)]",
+    text: "Done",
+  },
+  failed: {
+    icon: CircleAlert,
+    className: "text-[color:var(--portal-danger,#b4234d)]",
+    text: "Failed",
+  },
   cancelled: {
     icon: CircleX,
-    className: "text-[#738096]",
+    className: "text-[color:var(--portal-muted-foreground,#738096)]",
     text: "Cancelled. Nothing was changed.",
   },
 }
@@ -454,7 +477,9 @@ function ActionCard({
       aria-label={`${verb}: ${action.title}`}
       className={cn(
         "rounded-2xl border bg-background shadow-[0_1px_3px_rgba(24,48,78,0.08)]",
-        destructive ? "border-[#f3c4cf]" : "border-[#dce4ee]",
+        destructive
+          ? "border-[var(--portal-danger-border,#f3c4cf)]"
+          : "border-[color:var(--portal-border,#dce4ee)]",
         state === "cancelled" && "opacity-75",
       )}
     >
@@ -469,11 +494,11 @@ function ActionCard({
           <VerbIcon size={17} />
         </span>
         <div className="min-w-0 pt-0.5">
-          <p className="m-0 text-sm leading-5 font-semibold break-words text-[#182235]">
+          <p className="m-0 text-sm leading-5 font-semibold break-words text-[color:var(--portal-foreground,#182235)]">
             {action.title}
           </p>
           {state === "pending" && (
-            <p className="m-0 mt-0.5 text-xs text-[#738096]">
+            <p className="m-0 mt-0.5 text-xs text-[color:var(--portal-muted-foreground,#738096)]">
               {destructive
                 ? "This can't be undone."
                 : "Review the details before saving."}
@@ -482,14 +507,16 @@ function ActionCard({
         </div>
       </div>
       {fields.length > 0 && (
-        <dl className="mx-3.5 mb-3.5 grid divide-y divide-[#e7ecf3] rounded-xl bg-[#f6f8fb] px-3 text-xs">
+        <dl className="mx-3.5 mb-3.5 grid divide-y divide-[var(--portal-border,#e7ecf3)] rounded-xl bg-[var(--portal-canvas,#f6f8fb)] px-3 text-xs">
           {fields.map(([field, value]) => (
             <div
               key={field}
               className="flex items-baseline justify-between gap-4 py-2"
             >
-              <dt className="flex-none text-[#738096]">{field}</dt>
-              <dd className="m-0 min-w-0 text-right font-medium break-words text-[#182235]">
+              <dt className="flex-none text-[color:var(--portal-muted-foreground,#738096)]">
+                {field}
+              </dt>
+              <dd className="m-0 min-w-0 text-right font-medium break-words text-[color:var(--portal-foreground,#182235)]">
                 {value}
               </dd>
             </div>
@@ -497,7 +524,7 @@ function ActionCard({
         </dl>
       )}
       {state === "pending" ? (
-        <div className="grid grid-cols-2 gap-2 rounded-b-2xl border-t border-[#eceef1] bg-[#fbfcfe] p-3">
+        <div className="grid grid-cols-2 gap-2 rounded-b-2xl border-t border-[color:var(--portal-border,#eceef1)] bg-[var(--portal-elevated,#fbfcfe)] p-3">
           <Button type="button" variant="outline" size="sm" onClick={onCancel}>
             Cancel
           </Button>
@@ -514,7 +541,7 @@ function ActionCard({
         outcome && (
           <p
             className={cn(
-              "m-0 flex items-start gap-2 rounded-b-2xl border-t border-[#eceef1] bg-[#fbfcfe] px-3.5 py-2.5 text-xs font-medium",
+              "m-0 flex items-start gap-2 rounded-b-2xl border-t border-[color:var(--portal-border,#eceef1)] bg-[var(--portal-elevated,#fbfcfe)] px-3.5 py-2.5 text-xs font-medium",
               outcome.className,
             )}
           >

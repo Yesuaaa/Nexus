@@ -119,11 +119,11 @@ export function AttendanceOverviewPage() {
         {result.loading ? (
           <RowsSkeleton rows={3} />
         ) : result.error ? (
-          <p className="m-0 text-xs leading-5 text-[#65718a]">
+          <p className="m-0 text-xs leading-5 text-[color:var(--portal-muted-foreground,#65718a)]">
             Check-in summaries unavailable.
           </p>
         ) : totalSessions === 0 ? (
-          <p className="m-0 text-xs text-[#8a94a6]">
+          <p className="m-0 text-xs text-[color:var(--portal-muted-foreground,#8a94a6)]">
             No check-ins in this period.
           </p>
         ) : (
@@ -131,10 +131,10 @@ export function AttendanceOverviewPage() {
             <thead>
               <tr>
                 <th className={headCellClass}>Status</th>
-                <th className="border-b border-[#e3e7ed] pb-2 text-right text-[11px] font-medium text-[#738096]">
+                <th className="border-b border-[color:var(--portal-border,#e3e7ed)] pb-2 text-right text-[11px] font-medium text-[color:var(--portal-muted-foreground,#738096)]">
                   Sessions
                 </th>
-                <th className="w-[45%] border-b border-[#e3e7ed] pb-2 pl-5 text-left text-[11px] font-medium text-[#738096]">
+                <th className="w-[45%] border-b border-[color:var(--portal-border,#e3e7ed)] pb-2 pl-5 text-left text-[11px] font-medium text-[color:var(--portal-muted-foreground,#738096)]">
                   Share
                 </th>
               </tr>
@@ -142,7 +142,9 @@ export function AttendanceOverviewPage() {
             <tbody>
               {statuses.map((status) => (
                 <tr key={status.id}>
-                  <td className={`${cellClass} font-medium text-[#182235]`}>
+                  <td
+                    className={`${cellClass} font-medium text-[color:var(--portal-foreground,#182235)]`}
+                  >
                     {status.label}
                   </td>
                   <td className={`${cellClass} text-right tabular-nums`}>
@@ -156,7 +158,7 @@ export function AttendanceOverviewPage() {
                         label={`${status.label}: ${status.value} sessions`}
                         className="min-w-12 flex-1"
                       />
-                      <span className="w-8 text-right text-[#8a94a6] tabular-nums">
+                      <span className="w-8 text-right text-[color:var(--portal-muted-foreground,#8a94a6)] tabular-nums">
                         {Math.round((status.value / totalSessions) * 100)}%
                       </span>
                     </span>
@@ -175,39 +177,43 @@ export function AttendanceOverviewPage() {
           ) : (
             <dl className="m-0 grid gap-2 text-xs">
               <div className="flex gap-4 max-[560px]:flex-col max-[560px]:gap-0.5">
-                <dt className="w-32 shrink-0 text-[#738096]">
+                <dt className="w-32 shrink-0 text-[color:var(--portal-muted-foreground,#738096)]">
                   Reporting scope
                 </dt>
-                <dd className="m-0 text-[#182235]">Personal</dd>
+                <dd className="m-0 text-[color:var(--portal-foreground,#182235)]">
+                  Personal
+                </dd>
               </div>
               <div className="flex gap-4 max-[560px]:flex-col max-[560px]:gap-0.5">
-                <dt className="w-32 shrink-0 text-[#738096]">
+                <dt className="w-32 shrink-0 text-[color:var(--portal-muted-foreground,#738096)]">
                   Attendance workdays
                 </dt>
-                <dd className="m-0 text-[#182235]">
+                <dd className="m-0 text-[color:var(--portal-foreground,#182235)]">
                   {range.from} – {range.to}
                 </dd>
               </div>
               <div className="flex gap-4 max-[560px]:flex-col max-[560px]:gap-0.5">
-                <dt className="w-32 shrink-0 text-[#738096]">
+                <dt className="w-32 shrink-0 text-[color:var(--portal-muted-foreground,#738096)]">
                   Sessions per day
                 </dt>
-                <dd className="m-0 text-[#182235]">{sessionsPerDay}</dd>
+                <dd className="m-0 text-[color:var(--portal-foreground,#182235)]">
+                  {sessionsPerDay}
+                </dd>
               </div>
               <div className="flex gap-4 max-[560px]:flex-col max-[560px]:gap-0.5">
-                <dt className="w-32 shrink-0 text-[#738096]">
+                <dt className="w-32 shrink-0 text-[color:var(--portal-muted-foreground,#738096)]">
                   Approved leave days
                 </dt>
-                <dd className="m-0 text-[#182235]">
+                <dd className="m-0 text-[color:var(--portal-foreground,#182235)]">
                   {figuresUnavailable ? "—" : (data?.approvedLeaveDays ?? 0)}
                 </dd>
               </div>
               {data && (
                 <div className="flex gap-4 max-[560px]:flex-col max-[560px]:gap-0.5">
-                  <dt className="w-32 shrink-0 text-[#738096]">
+                  <dt className="w-32 shrink-0 text-[color:var(--portal-muted-foreground,#738096)]">
                     Last refreshed (UTC)
                   </dt>
-                  <dd className="m-0 text-[#182235]">
+                  <dd className="m-0 text-[color:var(--portal-foreground,#182235)]">
                     {formatDateTime(data.asOf, "UTC")}
                   </dd>
                 </div>
@@ -220,11 +226,11 @@ export function AttendanceOverviewPage() {
           {result.loading ? (
             <RowsSkeleton rows={4} />
           ) : result.error ? (
-            <p className="m-0 text-xs leading-5 text-[#65718a]">
+            <p className="m-0 text-xs leading-5 text-[color:var(--portal-muted-foreground,#65718a)]">
               Recent activity unavailable.
             </p>
           ) : (summary?.recentActivity.length ?? 0) === 0 ? (
-            <p className="m-0 text-xs text-[#8a94a6]">
+            <p className="m-0 text-xs text-[color:var(--portal-muted-foreground,#8a94a6)]">
               No check-in activity in this period.
             </p>
           ) : (
@@ -232,7 +238,7 @@ export function AttendanceOverviewPage() {
               <thead>
                 <tr>
                   <th className={headCellClass}>Action</th>
-                  <th className="border-b border-[#e3e7ed] pb-2 text-right text-[11px] font-medium text-[#738096]">
+                  <th className="border-b border-[color:var(--portal-border,#e3e7ed)] pb-2 text-right text-[11px] font-medium text-[color:var(--portal-muted-foreground,#738096)]">
                     Timestamp (UTC)
                   </th>
                 </tr>
@@ -240,11 +246,13 @@ export function AttendanceOverviewPage() {
               <tbody>
                 {(summary?.recentActivity ?? []).map((event) => (
                   <tr key={event.id}>
-                    <td className={`${cellClass} pr-3 text-[#182235]`}>
+                    <td
+                      className={`${cellClass} pr-3 text-[color:var(--portal-foreground,#182235)]`}
+                    >
                       {activityLabels[event.action]} – {event.employeeName}
                     </td>
                     <td
-                      className={`${cellClass} text-right whitespace-nowrap text-[#8a94a6]`}
+                      className={`${cellClass} text-right whitespace-nowrap text-[color:var(--portal-muted-foreground,#8a94a6)]`}
                     >
                       {formatDateTime(event.at, "UTC")}
                     </td>

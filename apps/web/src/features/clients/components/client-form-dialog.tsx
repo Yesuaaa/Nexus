@@ -70,7 +70,7 @@ function RequiredLabel({ children }: { children: React.ReactNode }) {
   )
 }
 
-const inputClass = `h-10 w-full min-w-0 rounded-lg border-[#d6dfec] bg-background px-[11px] text-sm text-foreground placeholder:text-[#9aa8bb] ${focusRing}`
+const inputClass = `h-10 w-full min-w-0 rounded-lg border-[color:var(--portal-control-border,#d6dfec)] bg-background px-[11px] text-sm text-foreground placeholder:text-[color:var(--portal-muted-foreground,#9aa8bb)] ${focusRing}`
 
 export function ClientFormDialog({
   client,
@@ -231,7 +231,7 @@ export function ClientFormDialog({
                 <SelectItem value="inactive">Inactive</SelectItem>
               </SelectContent>
             </Select>
-            <p className="m-0 text-[11px] text-[#738096]">
+            <p className="m-0 text-[11px] text-[color:var(--portal-muted-foreground,#738096)]">
               Inactive clients cannot sign in.
             </p>
           </div>
@@ -255,7 +255,7 @@ export function ClientFormDialog({
               />
               <p
                 id="client-password-hint"
-                className="m-0 text-[11px] text-[#738096]"
+                className="m-0 text-[11px] text-[color:var(--portal-muted-foreground,#738096)]"
               >
                 {passwordPolicyHint} Share this password securely with the
                 client.

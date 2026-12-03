@@ -223,8 +223,8 @@ function InternalConversationPanel({
                   className={cn(
                     "grid size-11 shrink-0 cursor-pointer place-items-center rounded-md border-0 bg-transparent p-0 transition-colors duration-150",
                     contextPanelOpen
-                      ? "text-[#294a9b] hover:text-[#203f8c]"
-                      : "text-[#7c8ba5] hover:text-[#294a9b]",
+                      ? "text-[color:var(--portal-selected-text,#294a9b)] hover:text-[color:var(--portal-selected-text,#203f8c)]"
+                      : "text-[color:var(--portal-muted-foreground,#7c8ba5)] hover:text-[color:var(--portal-selected-text,#294a9b)]",
                     focusRing,
                   )}
                   onClick={() => setContextPanel(!contextPanelOpen)}
@@ -235,7 +235,7 @@ function InternalConversationPanel({
             }
           />
           {!history ? (
-            <p className="p-4 text-xs text-[#52627a]">
+            <p className="p-4 text-xs text-[color:var(--portal-secondary-text,#52627a)]">
               {error
                 ? "Refresh to try loading this conversation again."
                 : "Loading messages…"}
@@ -263,7 +263,7 @@ function InternalConversationPanel({
                 className="min-h-0 flex-1 overflow-y-auto px-7 py-5 focus-visible:outline-none max-[767px]:px-4"
               >
                 {!timeline.length && (
-                  <p className="my-3 text-center text-xs text-[#52627a]">
+                  <p className="my-3 text-center text-xs text-[color:var(--portal-secondary-text,#52627a)]">
                     No messages yet. Start the conversation below.
                   </p>
                 )}
@@ -287,7 +287,7 @@ function InternalConversationPanel({
                   return (
                     <div key={message.id}>
                       {newDay && (
-                        <p className="mt-0 mb-5 text-center text-[11px] text-[#8791a2]">
+                        <p className="mt-0 mb-5 text-center text-[11px] text-[color:var(--portal-muted-foreground,#8791a2)]">
                           {formatDate(date)}
                         </p>
                       )}
@@ -320,7 +320,7 @@ function InternalConversationPanel({
               {history.canSend ? (
                 <Form
                   aria-label="Send a message"
-                  className="shrink-0 border-t border-[#efefee] px-5 py-3 max-[767px]:px-3"
+                  className="shrink-0 border-t border-[color:var(--portal-border,#efefee)] px-5 py-3 max-[767px]:px-3"
                   onSubmit={(event) => void submit(event)}
                 >
                   <ConversationComposer
@@ -342,7 +342,7 @@ function InternalConversationPanel({
                   />
                 </Form>
               ) : (
-                <p className="m-0 shrink-0 border-t border-[#efefee] px-5 py-4 text-xs text-[#52627a]">
+                <p className="m-0 shrink-0 border-t border-[color:var(--portal-border,#efefee)] px-5 py-4 text-xs text-[color:var(--portal-secondary-text,#52627a)]">
                   {history.archived
                     ? "This project is complete or cancelled. The chat is archived and read-only."
                     : "Messaging is unavailable for this account."}

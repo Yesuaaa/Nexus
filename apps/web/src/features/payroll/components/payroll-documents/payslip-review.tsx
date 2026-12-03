@@ -164,7 +164,7 @@ export function PayslipReview({
           <iframe
             title={`Payslip preview for ${item.employeeName}`}
             src={previewUrl}
-            className="h-[min(58dvh,560px)] min-h-[320px] w-full rounded-lg border-0 bg-[#f4f6f9]"
+            className="h-[min(58dvh,560px)] min-h-[320px] w-full rounded-lg border-0 bg-[var(--portal-elevated,#f4f6f9)]"
           />
         ) : (
           <EmptyState

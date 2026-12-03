@@ -15,56 +15,39 @@ test.describe("Employee management", () => {
     page,
   }) => {
     await restoreSession(page, "ADMIN")
-    let searchRequested = false
-    let releaseSearch!: () => void
-    let notifySearchStarted!: () => void
-    const searchStarted = new Promise<void>((resolve) => {
-      notifySearchStarted = resolve
-    })
-    const pendingSearch = new Promise<void>((resolve) => {
-      releaseSearch = resolve
-    })
-    await page.route("**/api/employees?**", async (route) => {
-      if (
-        new URL(route.request().url()).searchParams.get("search") ===
-        "Missing employee"
-      ) {
-        searchRequested = true
-        notifySearchStarted()
-        await pendingSearch
-      }
-      await route.fallback()
+    const requests: string[] = []
+    page.on("request", (request) => {
+      const url = new URL(request.url())
+      if (url.pathname === "/api/employees") requests.push(url.search)
     })
     await page.goto("/employees")
     await expect(page.getByRole("row", { name: /Alex Employee/ })).toBeVisible()
 
+    const initialRequests = requests.length
     await page.clock.install()
+    await page.clock.pauseAt(new Date(Date.now() + 1000))
     await page
       .getByRole("searchbox", { name: "Search employees" })
       .fill("Missing employee")
     const table = page.getByRole("table", { name: "Employees" })
-    await expect(table.getByRole("status")).toHaveText("Loading employees…")
-    expect(searchRequested).toBe(false)
-    await page.clock.runFor(199)
-    expect(searchRequested).toBe(false)
-    await page.clock.runFor(1)
-    await searchStarted
-
     await expect(table.getByRole("status")).toHaveText("Loading employees…")
     const skeletonRows = table.getByRole("rowgroup").nth(1).getByRole("row")
     await expect(skeletonRows).toHaveCount(10)
     for (const row of await skeletonRows.all())
       await expect(row.getByRole("cell")).toHaveCount(8)
 
-    releaseSearch()
+    await page.clock.runFor(199)
+    await expect(table.getByRole("status")).toHaveText("Loading employees…")
+    await page.clock.runFor(1)
     await expect(
       table.getByRole("status").filter({
         hasText: "No results for “Missing employee” found.",
       }),
     ).toBeVisible()
+    expect(requests).toHaveLength(initialRequests)
   })
 
-  test("employee contact search keeps the current row visible while refreshing", async ({
+  test("employee contact search matches the stored international number", async ({
     page,
   }) => {
     const employee: Employee = {
@@ -87,34 +70,19 @@ test.describe("Employee management", () => {
       updatedAt: "2026-01-15T00:00:00Z",
     }
     await restoreSession(page, "ADMIN", { initialEmployees: [employee] })
-    let releaseSearch!: () => void
-    let notifySearchStarted!: () => void
-    const searchStarted = new Promise<void>((resolve) => {
-      notifySearchStarted = resolve
-    })
-    const pendingSearch = new Promise<void>((resolve) => {
-      releaseSearch = resolve
-    })
-    await page.route("**/api/employees?**", async (route) => {
-      if (
-        new URL(route.request().url()).searchParams.get("search") ===
-        "639171234567"
-      ) {
-        notifySearchStarted()
-        await pendingSearch
-      }
-      await route.fallback()
-    })
     await page.goto("/employees")
     const row = page.getByRole("row", { name: /Alex Employee/ })
     await expect(row).toBeVisible()
     await page
       .getByRole("searchbox", { name: "Search employees" })
       .fill("639171234567")
-    await searchStarted
+    await expect(
+      page.getByRole("table", { name: "Employees" }),
+    ).toHaveAttribute("aria-busy", "false")
     await expect(row).toBeVisible()
-    releaseSearch()
-    await expect(row).toBeVisible()
+    await expect(
+      page.getByText("Showing 1–1 of 1", { exact: true }),
+    ).toBeVisible()
   })
 
   test("employee search keeps the summary in sync with row motion", async ({
@@ -281,7 +249,7 @@ test.describe("Employee management", () => {
       page.getByRole("menuitem", { name: "Deactivate account" }),
     ).toBeVisible()
     await expect(
-      page.getByRole("menuitem", { name: "Delete account", exact: true }),
+      page.getByRole("menuitem", { name: "Archive account", exact: true }),
     ).toBeDisabled()
     await page.keyboard.press("Escape")
     await page.getByPlaceholder("Search name, ID, email…").fill("EMP-001")

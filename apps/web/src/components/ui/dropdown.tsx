@@ -195,7 +195,7 @@ export function Dropdown<T extends string>({
         ref={triggerRef}
         type="button"
         className={cn(
-          "flex h-[38px] w-full min-w-0 items-center justify-between gap-3 rounded-lg border border-[#dce3ed] bg-background pr-3 pl-[11px] text-left text-foreground cursor-pointer disabled:cursor-not-allowed disabled:opacity-55",
+          "flex h-[38px] w-full min-w-0 items-center justify-between gap-3 rounded-lg border border-[color:var(--portal-border,#dce3ed)] bg-background pr-3 pl-[11px] text-left text-foreground cursor-pointer disabled:cursor-not-allowed disabled:opacity-55",
           focusRing,
           triggerClassName,
         )}
@@ -215,7 +215,7 @@ export function Dropdown<T extends string>({
           {options[selectedIndex]?.label}
         </span>
         <svg
-          className="flex-none fill-none stroke-[#526686] stroke-[1.5] [stroke-linecap:round] [stroke-linejoin:round]"
+          className="flex-none fill-none stroke-[color:var(--portal-muted-foreground,#526686)] stroke-[1.5] [stroke-linecap:round] [stroke-linejoin:round]"
           viewBox="0 0 12 12"
           width="12"
           height="12"

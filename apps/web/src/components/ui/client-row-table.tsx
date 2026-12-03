@@ -47,8 +47,8 @@ export function ClientRowTable<T extends { id: string }>({
         tabIndex={0}
         className={
           empty
-            ? "overflow-x-auto rounded-lg border border-[#e8ebef] bg-background focus-visible:outline-2 focus-visible:outline-ring"
-            : "overflow-x-auto rounded-xl bg-[#e7edf3] p-1.5 focus-visible:outline-2 focus-visible:outline-ring"
+            ? "overflow-x-auto rounded-lg border border-[color:var(--portal-border,#e8ebef)] bg-background focus-visible:outline-2 focus-visible:outline-ring"
+            : "overflow-x-auto rounded-xl bg-[var(--portal-skeleton,#e7edf3)] p-1.5 focus-visible:outline-2 focus-visible:outline-ring"
         }
       >
         <table
@@ -65,7 +65,7 @@ export function ClientRowTable<T extends { id: string }>({
               <col key={column.label} className={column.className} />
             ))}
           </colgroup>
-          <thead className="h-10 border-b border-[#dfe6eb] bg-[#e8eef2] [&_th]:px-4 [&_th]:py-2.5 [&_th]:font-semibold [&_th]:whitespace-nowrap">
+          <thead className="h-10 border-b border-[color:var(--portal-border,#dfe6eb)] bg-[var(--portal-skeleton,#e8eef2)] [&_th]:px-4 [&_th]:py-2.5 [&_th]:font-semibold [&_th]:whitespace-nowrap">
             <tr>
               {columns.map((column) => (
                 <th key={column.label} scope="col">

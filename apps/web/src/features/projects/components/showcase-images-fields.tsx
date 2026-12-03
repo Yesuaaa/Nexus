@@ -95,14 +95,17 @@ export function ShowcaseImagesFields({
         className="grid-cols-1 gap-y-3 sm:grid-cols-1 [&>legend]:sm:col-span-1"
       >
         {[1, 2, 3, 4, 5].map((count) => (
-          <div key={count} className="border-b border-[#eceef1]">
+          <div
+            key={count}
+            className="border-b border-[color:var(--portal-border,#eceef1)]"
+          >
             <button
               type="button"
               disabled={disabled}
               aria-expanded={openCount === count}
               aria-controls={`${panelId}-${count}`}
               onClick={() => setOpenCount(openCount === count ? null : count)}
-              className="flex min-h-12 w-full cursor-pointer items-center justify-between gap-3 text-left text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#203f8c] disabled:opacity-50"
+              className="flex min-h-12 w-full cursor-pointer items-center justify-between gap-3 text-left text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--portal-ring,#203f8c)] disabled:opacity-50"
             >
               {count === 1 ? "1 image" : `${count} images`}
               <ChevronDown
@@ -178,7 +181,7 @@ export function ShowcaseImagesFields({
                 selectedSlot.current = index
                 inputRef.current?.click()
               }}
-              className="absolute inset-0 flex cursor-pointer items-center justify-center gap-1 bg-black/30 p-1 text-xs text-white hover:bg-black/50 focus-visible:outline-2 focus-visible:outline-offset-[-3px] focus-visible:outline-[#203f8c] disabled:cursor-not-allowed"
+              className="absolute inset-0 flex cursor-pointer items-center justify-center gap-1 bg-black/30 p-1 text-xs text-white hover:bg-black/50 focus-visible:outline-2 focus-visible:outline-offset-[-3px] focus-visible:outline-[color:var(--portal-ring,#203f8c)] disabled:cursor-not-allowed"
             >
               <Upload size={16} aria-hidden="true" />{" "}
               <span>{src ? "Replace" : "Upload"}</span>

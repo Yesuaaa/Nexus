@@ -119,8 +119,8 @@ export function FileSubmissionCard({
     <div
       className={cn(
         isMedia
-          ? "w-fit max-w-[min(100%,22rem)] overflow-hidden rounded-xl border border-[#dce4ef] bg-[#f8fafd]"
-          : "w-[min(100%,22rem)] rounded-xl border border-[#dce4ef] bg-[#f1f3f7] p-2",
+          ? "w-fit max-w-[min(100%,22rem)] overflow-hidden rounded-xl border border-[color:var(--portal-border,#dce4ef)] bg-[var(--portal-elevated,#f8fafd)]"
+          : "w-[min(100%,22rem)] rounded-xl border border-[color:var(--portal-border,#dce4ef)] bg-[var(--portal-elevated,#f1f3f7)] p-2",
         className,
       )}
     >
@@ -152,14 +152,14 @@ export function FileSubmissionCard({
             : "flex min-w-0 items-center gap-3"
         }
       >
-        <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-[#dfe7f5] text-[#203f8c]">
+        <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-[var(--portal-selected,#dfe7f5)] text-[color:var(--portal-selected-text,#203f8c)]">
           <FileText size={20} aria-hidden="true" />
         </span>
         <div className="min-w-0 flex-1">
-          <p className="m-0 truncate text-xs font-semibold text-[#182235]">
+          <p className="m-0 truncate text-xs font-semibold text-[color:var(--portal-foreground,#182235)]">
             {file.name}
           </p>
-          <p className="mt-0.5 mb-0 text-[11px] text-[#6d7b91]">
+          <p className="mt-0.5 mb-0 text-[11px] text-[color:var(--portal-muted-foreground,#6d7b91)]">
             {isVideo ? "Video · " : isImage ? "Image · " : "File · "}
             {Math.max(1, Math.ceil(file.size / 1024))} KB
           </p>
@@ -167,7 +167,7 @@ export function FileSubmissionCard({
         <Button
           aria-label={`Download ${file.name}`}
           variant="outline"
-          className="size-9 shrink-0 rounded-full border-0 bg-transparent p-0 text-[#52627a] hover:bg-[#dfe7f5] hover:text-[#203f8c]"
+          className="size-9 shrink-0 rounded-full border-0 bg-transparent p-0 text-[color:var(--portal-secondary-text,#52627a)] hover:bg-[var(--portal-selected,#dfe7f5)] hover:text-[color:var(--portal-selected-text,#203f8c)]"
           disabled={downloading}
           onClick={async () => {
             setDownloading(true)
@@ -277,17 +277,17 @@ export function WorkflowFileSelect({
           }}
         />
         {uploaded ? (
-          <span className="flex min-w-0 items-center gap-3 rounded-lg border border-[#d8e1ef] bg-[#f6f8fc] px-3 py-2">
+          <span className="flex min-w-0 items-center gap-3 rounded-lg border border-[color:var(--portal-border,#d8e1ef)] bg-[var(--portal-elevated,#f6f8fc)] px-3 py-2">
             <FileText
               size={20}
-              className="shrink-0 text-[#203f8c]"
+              className="shrink-0 text-[color:var(--portal-selected-text,#203f8c)]"
               aria-hidden="true"
             />
             <span className="min-w-0 flex-1">
-              <span className="block truncate text-xs font-medium text-[#182235]">
+              <span className="block truncate text-xs font-medium text-[color:var(--portal-foreground,#182235)]">
                 {uploaded.name}
               </span>
-              <span className="block text-[11px] text-[#52627a]">
+              <span className="block text-[11px] text-[color:var(--portal-secondary-text,#52627a)]">
                 {Math.max(1, Math.ceil(uploaded.size / 1024))} KB · Ready to
                 submit
               </span>
@@ -312,14 +312,17 @@ export function WorkflowFileSelect({
             type="button"
             variant="outline"
             disabled={controls.busy}
-            className="h-11 w-fit gap-2 border-[#d8e1ef] px-4 text-xs text-[#203f8c]"
+            className="h-11 w-fit gap-2 border-[color:var(--portal-border,#d8e1ef)] px-4 text-xs text-[color:var(--portal-selected-text,#203f8c)]"
             onClick={() => uploadInput.current?.click()}
           >
             <Upload size={16} aria-hidden="true" />
             {controls.busy ? "Uploading…" : "Upload document"}
           </Button>
         )}
-        <span role="status" className="text-[11px] font-normal text-[#52627a]">
+        <span
+          role="status"
+          className="text-[11px] font-normal text-[color:var(--portal-secondary-text,#52627a)]"
+        >
           {controls.busy
             ? "Uploading or saving…"
             : "PDF, Word, PNG, JPEG or text. Up to 5 MB."}
@@ -369,7 +372,7 @@ export function RequirementRequestCard({
         )}
       </p>
       {requirement.submission && (
-        <p className="m-0 whitespace-pre-wrap rounded-lg bg-[#f5f7fa] p-3">
+        <p className="m-0 whitespace-pre-wrap rounded-lg bg-[var(--portal-elevated,#f5f7fa)] p-3">
           {requirement.submission}
         </p>
       )}
@@ -439,7 +442,7 @@ export function RequirementRequestCard({
       {workflow.permissions.isClient && requirement.status === "SUBMITTED" && (
         <p
           role="status"
-          className="m-0 rounded-lg bg-[#edf2fb] p-3 text-xs text-[#294a9b]"
+          className="m-0 rounded-lg bg-[var(--portal-selected,#edf2fb)] p-3 text-xs text-[color:var(--portal-selected-text,#294a9b)]"
         >
           Your response is awaiting department review. You can submit changes if
           it is returned.
@@ -489,7 +492,7 @@ export function ConsultationSchedulingCard({
       status={consultation.status}
       icon={CalendarDays}
     >
-      <p className="m-0 font-medium text-[#182235]">
+      <p className="m-0 font-medium text-[color:var(--portal-foreground,#182235)]">
         {formatDateTime(consultation.startsAt)}
       </p>
       <p className="m-0">
@@ -500,8 +503,8 @@ export function ConsultationSchedulingCard({
         <p className="m-0 whitespace-pre-wrap">{consultation.notes}</p>
       )}
       {pendingReschedule && consultation.status === "SCHEDULED" && (
-        <div className="flex flex-col gap-5 rounded-xl border border-[#d8e1ef] bg-[#edf2fb] p-5">
-          <p className="m-0 text-xs font-semibold text-[#294a9b]">
+        <div className="flex flex-col gap-5 rounded-xl border border-[color:var(--portal-border,#d8e1ef)] bg-[var(--portal-selected,#edf2fb)] p-5">
+          <p className="m-0 text-xs font-semibold text-[color:var(--portal-selected-text,#294a9b)]">
             Reschedule requested · Awaiting department response
           </p>
           <div className="space-y-2 text-xs leading-6">
@@ -521,7 +524,7 @@ export function ConsultationSchedulingCard({
                   "",
                 )}
             </p>
-            <p className="m-0 text-[#738096]">
+            <p className="m-0 text-[color:var(--portal-muted-foreground,#738096)]">
               The current schedule stays in place until a replacement is
               confirmed.
             </p>
@@ -535,7 +538,7 @@ export function ConsultationSchedulingCard({
             ].includes(workflow.state) && (
               <Form
                 key={pendingReschedule.id}
-                className="grid gap-5 border-t border-[#d8e1ef] pt-5"
+                className="grid gap-5 border-t border-[color:var(--portal-border,#d8e1ef)] pt-5"
                 onSubmit={async (event) => {
                   event.preventDefault()
                   const data = new FormData(event.currentTarget)
@@ -610,7 +613,7 @@ export function ConsultationSchedulingCard({
                     formNoValidate
                     variant="outline"
                     disabled={controls.busy}
-                    className={`${workflowButton} text-[#bc3649]`}
+                    className={`${workflowButton} text-[color:var(--portal-danger,#bc3649)]`}
                   >
                     Decline
                   </Button>
@@ -675,7 +678,7 @@ export function ConsultationSchedulingCard({
                 variant="outline"
                 disabled={controls.busy}
                 onClick={() => setRescheduling(false)}
-                className={`${workflowButton} text-[#294a9b]`}
+                className={`${workflowButton} text-[color:var(--portal-selected-text,#294a9b)]`}
               >
                 Keep schedule
               </Button>
@@ -699,7 +702,7 @@ export function ConsultationSchedulingCard({
           "CLIENT_APPROVAL",
           "REVISION_REQUESTED",
         ].includes(workflow.state) && (
-          <div className="flex flex-wrap gap-2 border-t border-[#e1e6ee] pt-4">
+          <div className="flex flex-wrap gap-2 border-t border-[color:var(--portal-border,#e1e6ee)] pt-4">
             <Button
               variant="brand"
               className={workflowButton}
@@ -717,7 +720,7 @@ export function ConsultationSchedulingCard({
             </Button>
             <Button
               variant="outline"
-              className={`${workflowButton} text-[#bc3649] hover:text-[#a42f40]`}
+              className={`${workflowButton} text-[color:var(--portal-danger,#bc3649)] hover:text-[color:var(--portal-danger,#a42f40)]`}
               disabled={controls.busy}
               onClick={() =>
                 void controls.act({
@@ -755,16 +758,16 @@ export function QuotationProposalCard({
     >
       <dl
         aria-label="Quotation reference"
-        className="m-0 border-b border-[#e1e6ee] pb-3"
+        className="m-0 border-b border-[color:var(--portal-border,#e1e6ee)] pb-3"
       >
-        <dt className="text-[10px] font-medium text-[#738096]">
+        <dt className="text-[10px] font-medium text-[color:var(--portal-muted-foreground,#738096)]">
           Reference number
         </dt>
-        <dd className="m-0 break-all text-xs font-semibold text-[#203f8c]">
+        <dd className="m-0 break-all text-xs font-semibold text-[color:var(--portal-selected-text,#203f8c)]">
           {workflow.request.referenceNumber || workflow.request.id}
         </dd>
       </dl>
-      <p className="m-0 whitespace-pre-wrap text-[#182235]">
+      <p className="m-0 whitespace-pre-wrap text-[color:var(--portal-foreground,#182235)]">
         {quotation.scope}
       </p>
       <ul className="my-0 pl-4">
@@ -776,7 +779,7 @@ export function QuotationProposalCard({
         <table className="w-full min-w-[230px] border-collapse text-[11px]">
           <caption className="sr-only">Pricing breakdown</caption>
           <thead>
-            <tr className="border-b border-[#e1e6ee] text-left">
+            <tr className="border-b border-[color:var(--portal-border,#e1e6ee)] text-left">
               <th className="pb-2 font-medium">Item</th>
               <th className="px-2 pb-2 text-right font-medium">Qty</th>
               <th className="pb-2 text-right font-medium">Unit price</th>
@@ -795,7 +798,7 @@ export function QuotationProposalCard({
           </tbody>
         </table>
       </div>
-      <p className="m-0 flex justify-between gap-3 border-t border-[#e1e6ee] pt-3 font-semibold text-[#182235]">
+      <p className="m-0 flex justify-between gap-3 border-t border-[color:var(--portal-border,#e1e6ee)] pt-3 font-semibold text-[color:var(--portal-foreground,#182235)]">
         <span>Total</span>
         <span>{workflowMoney(quotation.total, quotation.currency)}</span>
       </p>
@@ -821,13 +824,13 @@ export function QuotationProposalCard({
         </div>
       </dl>
       {quotation.decisionNote && (
-        <p className="m-0 rounded-lg bg-[#f5f7fa] p-3 whitespace-pre-wrap">
+        <p className="m-0 rounded-lg bg-[var(--portal-elevated,#f5f7fa)] p-3 whitespace-pre-wrap">
           {quotation.decisionNote}
         </p>
       )}
       {latest && quotation.status === "REVISION_REQUESTED" && (
-        <div className="flex flex-col gap-3 rounded-lg border border-[#d8e1ef] bg-[#edf2fb] p-4">
-          <p className="m-0 font-medium text-[#294a9b]">
+        <div className="flex flex-col gap-3 rounded-lg border border-[color:var(--portal-border,#d8e1ef)] bg-[var(--portal-selected,#edf2fb)] p-4">
+          <p className="m-0 font-medium text-[color:var(--portal-selected-text,#294a9b)]">
             {workflow.permissions.manage
               ? "The client requested changes. Prepare a revised quotation for review."
               : "Your revision request is awaiting a revised quotation from the department."}
@@ -847,7 +850,7 @@ export function QuotationProposalCard({
       )}
       {respond && (
         <Form
-          className="space-y-3 border-t border-[#e1e6ee] pt-3"
+          className="space-y-3 border-t border-[color:var(--portal-border,#e1e6ee)] pt-3"
           onSubmit={async (event) => {
             event.preventDefault()
             const data = new FormData(event.currentTarget)
@@ -875,7 +878,7 @@ export function QuotationProposalCard({
               type="checkbox"
               name="confirmation"
               required
-              className="mt-1 accent-[#203f8c]"
+              className="mt-1 accent-[var(--portal-brand,#203f8c)]"
             />
             <span>
               I have reviewed this quotation and confirm my selected decision.
@@ -895,7 +898,7 @@ export function QuotationProposalCard({
               value="REVISE"
               className={cn(
                 workflowButton,
-                "!border-transparent !bg-[#f2b632] !text-[#3d2c08] hover:!bg-[#e0a622]",
+                "!border-transparent !bg-[var(--portal-chart-warning,#f2b632)] !text-[color:var(--portal-warning,#3d2c08)] hover:!bg-[var(--portal-chart-warning,#e0a622)]",
               )}
               disabled={controls.busy}
             >
@@ -905,7 +908,7 @@ export function QuotationProposalCard({
               value="DECLINE"
               className={cn(
                 workflowButton,
-                "!border-transparent !bg-[#d12f2f] !text-white hover:!bg-[#b82525]",
+                "!border-transparent !bg-[var(--portal-danger-action,#d12f2f)] !text-white hover:!bg-[var(--portal-danger-action,#b82525)]",
               )}
               disabled={controls.busy}
             >
@@ -982,7 +985,7 @@ export function ApprovalConfirmationCard({ workflow }: { workflow: Workflow }) {
         <ShieldCheck
           size={22}
           aria-hidden="true"
-          className="shrink-0 text-[#203f8c]"
+          className="shrink-0 text-[color:var(--portal-selected-text,#203f8c)]"
         />
         <div>
           <p className="m-0">
@@ -1058,7 +1061,7 @@ export function AgreementCard({ workflow, controls }: CardProps) {
       {workflow.permissions.isClient && agreement.status === "SUBMITTED" && (
         <p
           role="status"
-          className="m-0 rounded-lg bg-[#edf2fb] p-3 text-xs text-[#294a9b]"
+          className="m-0 rounded-lg bg-[var(--portal-selected,#edf2fb)] p-3 text-xs text-[color:var(--portal-selected-text,#294a9b)]"
         >
           Your signed agreement is awaiting department review.
         </p>
@@ -1201,22 +1204,22 @@ function SandboxCardPaymentForm({
   }
 
   return (
-    <div className="rounded-xl border border-[#d8e1ef] bg-white p-4">
+    <div className="rounded-xl border border-[color:var(--portal-border,#d8e1ef)] bg-[var(--portal-elevated,white)] p-4">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <p className="m-0 flex items-center gap-2 font-semibold text-[#182235]">
+          <p className="m-0 flex items-center gap-2 font-semibold text-[color:var(--portal-foreground,#182235)]">
             <CreditCard size={16} aria-hidden="true" />
             Pay securely
           </p>
-          <p className="mt-1 mb-0 text-[11px] text-[#738096]">
+          <p className="mt-1 mb-0 text-[11px] text-[color:var(--portal-muted-foreground,#738096)]">
             Xendit sandbox prototype · no real charge will be made
           </p>
         </div>
-        <span className="rounded-full bg-[#eaf0fb] px-2.5 py-1 text-[10px] font-medium text-[#203f8c]">
+        <span className="rounded-full bg-[var(--portal-selected,#eaf0fb)] px-2.5 py-1 text-[10px] font-medium text-[color:var(--portal-selected-text,#203f8c)]">
           Test mode
         </span>
       </div>
-      <p className="mt-4 mb-0 text-sm font-semibold text-[#182235]">
+      <p className="mt-4 mb-0 text-sm font-semibold text-[color:var(--portal-foreground,#182235)]">
         {workflowMoney(payment.amount, payment.currency)}
       </p>
       <Form
@@ -1279,12 +1282,12 @@ function SandboxCardPaymentForm({
             : `Pay ${workflowMoney(payment.amount, payment.currency)}`}
         </Button>
       </Form>
-      <p className="mt-3 mb-0 text-[10px] leading-4 text-[#738096]">
+      <p className="mt-3 mb-0 text-[10px] leading-4 text-[color:var(--portal-muted-foreground,#738096)]">
         Prototype card: 4000 0000 0000 0002 · any future MM/YY · CVC 123
       </p>
       <button
         type="button"
-        className="mt-3 min-h-8 cursor-pointer text-left text-[11px] font-medium text-[#294a9b] underline-offset-2 hover:underline"
+        className="mt-3 min-h-8 cursor-pointer text-left text-[11px] font-medium text-[color:var(--portal-selected-text,#294a9b)] underline-offset-2 hover:underline"
         onClick={onManualProof}
       >
         Submit payment proof instead
@@ -1324,7 +1327,7 @@ export function PaymentVerificationCard({ workflow, controls }: CardProps) {
       status={payment.status}
       icon={CreditCard}
     >
-      <p className="m-0 font-semibold text-[#182235]">
+      <p className="m-0 font-semibold text-[color:var(--portal-foreground,#182235)]">
         {workflowMoney(payment.amount, payment.currency)}
       </p>
       <p className="m-0">
@@ -1339,7 +1342,7 @@ export function PaymentVerificationCard({ workflow, controls }: CardProps) {
       {sandboxPayment && payment.status === "VERIFIED" && (
         <p
           role="status"
-          className="m-0 rounded-lg bg-[#ecfdf3] p-3 text-xs text-[#067647]"
+          className="m-0 rounded-lg bg-[var(--portal-success-surface,#ecfdf3)] p-3 text-xs text-[color:var(--portal-success,#067647)]"
         >
           Payment successful. Your sandbox card payment was automatically
           verified.
@@ -1348,7 +1351,7 @@ export function PaymentVerificationCard({ workflow, controls }: CardProps) {
       {workflow.permissions.isClient && payment.status === "SUBMITTED" && (
         <p
           role="status"
-          className="m-0 rounded-lg bg-[#edf2fb] p-3 text-xs text-[#294a9b]"
+          className="m-0 rounded-lg bg-[var(--portal-selected,#edf2fb)] p-3 text-xs text-[color:var(--portal-selected-text,#294a9b)]"
         >
           Your payment proof has been submitted and is awaiting verification.{" "}
           You can submit another if the verifier returns it.
@@ -1370,7 +1373,7 @@ export function PaymentVerificationCard({ workflow, controls }: CardProps) {
               <>
                 <button
                   type="button"
-                  className="min-h-8 cursor-pointer text-left text-[11px] font-medium text-[#294a9b] underline-offset-2 hover:underline"
+                  className="min-h-8 cursor-pointer text-left text-[11px] font-medium text-[color:var(--portal-selected-text,#294a9b)] underline-offset-2 hover:underline"
                   onClick={() => setManualProofOpen(false)}
                 >
                   Use sandbox card checkout instead
@@ -1417,7 +1420,7 @@ export function PaymentVerificationCard({ workflow, controls }: CardProps) {
                         onRemove={() => setProofDraft(null)}
                       />
                     ) : (
-                      <div className="space-y-2 rounded-lg border border-dashed border-[#d8e1ef] bg-[#f6f8fc] p-4">
+                      <div className="space-y-2 rounded-lg border border-dashed border-[color:var(--portal-border,#d8e1ef)] bg-[var(--portal-elevated,#f6f8fc)] p-4">
                         <Button
                           type="button"
                           variant="outline"
@@ -1428,7 +1431,7 @@ export function PaymentVerificationCard({ workflow, controls }: CardProps) {
                           <FileText size={15} aria-hidden="true" />
                           Attach payment proof
                         </Button>
-                        <p className="m-0 text-[11px] text-[#738096]">
+                        <p className="m-0 text-[11px] text-[color:var(--portal-muted-foreground,#738096)]">
                           Choose a receipt or transfer screenshot. PDF, Word,
                           PNG, JPEG, or text · Up to 5 MB.
                         </p>
@@ -1438,7 +1441,7 @@ export function PaymentVerificationCard({ workflow, controls }: CardProps) {
                       <button
                         type="button"
                         disabled={controls.busy}
-                        className="min-h-11 cursor-pointer text-left text-xs font-medium text-[#294a9b] underline-offset-2 hover:underline disabled:opacity-50"
+                        className="min-h-11 cursor-pointer text-left text-xs font-medium text-[color:var(--portal-selected-text,#294a9b)] underline-offset-2 hover:underline disabled:opacity-50"
                         onClick={() =>
                           setProofSource(
                             proofSource === "upload" ? "existing" : "upload",
@@ -1554,7 +1557,7 @@ export function ProjectActivationCard({ workflow }: { workflow: Workflow }) {
 
 export function SystemStatusUpdate({ event }: { event: WorkflowEvent }) {
   return (
-    <div className="mx-auto my-3 w-fit max-w-full rounded-xl bg-[#edf2fb] px-3 py-1.5 text-center text-[11px] leading-5 text-[#294a9b]">
+    <div className="mx-auto my-3 w-fit max-w-full rounded-xl bg-[var(--portal-selected,#edf2fb)] px-3 py-1.5 text-center text-[11px] leading-5 text-[color:var(--portal-selected-text,#294a9b)]">
       <div className="relative min-w-0">
         <p className="my-0 whitespace-pre-wrap [overflow-wrap:anywhere]">
           {event.summary}

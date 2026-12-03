@@ -7,6 +7,7 @@ import type {
   ConversationMeeting,
 } from "../../src/features/request-conversations/api/request-conversations-api"
 import type { Workflow } from "../../src/features/request-workflow/model/workflow"
+import { regressionAppearance } from "../regression-support"
 import { defaultPreferences } from "../../src/features/settings/api/settings-api"
 
 let server: Server
@@ -122,7 +123,13 @@ async function mock(
       })
     if (url.pathname === "/api/auth/settings")
       return route.fulfill({
-        json: { preferences: defaultPreferences, sessions: [] },
+        json: {
+          preferences: {
+            ...defaultPreferences,
+            appearance: regressionAppearance,
+          },
+          sessions: [],
+        },
       })
     if (url.pathname === "/api/request-conversations") {
       state.listReads++
@@ -131,7 +138,8 @@ async function mock(
           status: 503,
           json: { error: "Couldn't load conversations." },
         })
-      const isVisible = () => true
+      const isVisible = (conversation: ConversationSummary) =>
+        !state.deletedConversations.has(conversation.id)
       const more = state.moreConversations.filter(isVisible)
       return route.fulfill({
         json: {
@@ -400,7 +408,7 @@ async function mock(
         url.pathname.startsWith(`/api/request-conversations/${row.id}/`),
     )
     if (thread) {
-      const archived = false
+      const archived = thread.status === "ARCHIVED"
       if (
         request.method() === "DELETE" &&
         url.pathname === `/api/request-conversations/${thread.id}`
@@ -446,7 +454,7 @@ async function mock(
       if (url.pathname === `/api/request-conversations/${thread.id}`)
         return route.fulfill({
           json: {
-            archived: false,
+            archived,
             selectedBookingId: thread.bookings?.[0]?.id ?? null,
             conversation: {
               id: thread.id,
@@ -461,7 +469,7 @@ async function mock(
               bookings: thread.bookings,
               bookingCount: thread.bookings?.length ?? 1,
             },
-            canSend: true,
+            canSend: !archived,
             messages: state.threadMessages.get(thread.id) ?? [],
             meetings: state.meetings.get(thread.id) ?? [],
             nextCursor: null,
@@ -476,12 +484,22 @@ async function openBooking(page: Page, role: "USER" | "STAFF") {
   await page.goto(
     role === "USER" ? "/booked-services?booking=booking-1" : "/request-inbox",
   )
-  if (role === "STAFF")
+  if (role === "STAFF") {
     await page
-      .getByRole("button", { name: "Review request booking-1", exact: true })
+      .getByRole("button", {
+        name: "More actions for request booking-1",
+        exact: true,
+      })
       .click()
+    await page
+      .getByRole("menuitem", { name: "Review request", exact: true })
+      .click()
+  }
   await expect(
-    page.getByRole("dialog", { name: "Booking details" }),
+    page.getByRole("dialog", {
+      name: role === "STAFF" ? "Website Development" : "Booking details",
+      exact: true,
+    }),
   ).toBeVisible()
   await expect(
     page.getByRole("region", { name: "Request conversation" }),
@@ -557,25 +575,41 @@ for (const width of [1440, 390]) {
     const link = rail
       .locator('[data-conversation-id="shared-design"]')
       .getByRole("link")
-    await expect(link).toHaveAttribute(
-      "href",
-      "/messages?scope=service&request=shared-design",
-    )
+    const threadHref = "/messages?scope=service&request=shared-design"
+    await expect(link).toHaveAttribute("href", threadHref)
     await link.click()
+    await page.waitForURL(threadHref)
     await expect(
       page.getByRole("region", { name: "Request conversation" }),
     ).toBeVisible()
     await expect(
       page.getByRole("complementary", { name: "Request context" }),
     ).toContainText("SR-101")
-    await page.goto("/messages?scope=service&request=shared-design")
+    await page.goto(threadHref)
     await expect(
       page.getByRole("region", { name: "Request conversation" }),
     ).toBeVisible()
     await expect(page.locator("#app-sidebar")).toHaveCount(0)
-    await expect(
-      page.getByRole("link", { name: "Back to workspace", exact: true }),
-    ).toHaveAttribute("href", "/module")
+    const workspaceBack = page.getByRole("link", {
+      name: "Back to workspace",
+      exact: true,
+    })
+    if (width === 390) {
+      await expect(rail).toBeHidden()
+      const conversationsBack = page.getByRole("link", {
+        name: "All conversations",
+        exact: true,
+      })
+      await expect(conversationsBack).toHaveAttribute(
+        "href",
+        "/messages?scope=service",
+      )
+      await conversationsBack.click()
+      await expect(page).toHaveURL("/messages?scope=service")
+      await expect(rail).toBeVisible()
+    }
+    await expect(workspaceBack).toBeVisible()
+    await expect(workspaceBack).toHaveAttribute("href", "/module")
     await expect(
       page.getByRole("button", { name: "Open navigation menu" }),
     ).toHaveCount(0)
@@ -1582,8 +1616,9 @@ for (const role of ["USER", "STAFF"] as const) {
         name: "Conversations",
         exact: true,
       })
-      await expect(nav.getByRole("link")).toHaveCount(1)
-      await nav.getByRole("link").click()
+      const entries = nav.locator("[data-conversation-id]")
+      await expect(entries).toHaveCount(1)
+      await entries.getByRole("link").click()
       const chat = page.getByRole("region", { name: "Request conversation" })
       const log = chat.getByRole("log", { name: "Conversation messages" })
       await expect(log.getByRole("article")).toHaveCount(4)
@@ -2104,11 +2139,11 @@ test("pagination and head handoff retain direct conversation entries", async ({
     name: "Conversations",
     exact: true,
   })
-  await expect(nav.getByRole("link")).toHaveCount(1)
+  await expect(nav.locator("[data-conversation-id]")).toHaveCount(1)
   await nav
     .getByRole("button", { name: "Load more conversations", exact: true })
     .click()
-  await expect(nav.getByRole("link")).toHaveCount(2)
+  await expect(nav.locator("[data-conversation-id]")).toHaveCount(2)
   original.acceptedDepartment!.head = {
     id: "replacement",
     fullName: "Rae Head",
@@ -2117,7 +2152,7 @@ test("pagination and head handoff retain direct conversation entries", async ({
   await expect(
     nav.getByRole("link", { name: /^Rae Head, Design: 3 bookings/ }),
   ).toHaveAttribute("href", "/messages?request=shared-design")
-  await expect(nav.getByRole("link")).toHaveCount(2)
+  await expect(nav.locator("[data-conversation-id]")).toHaveCount(2)
 })
 
 test("collapsed rail opens department conversations directly", async ({
@@ -2142,7 +2177,7 @@ test("collapsed rail opens department conversations directly", async ({
   await nav
     .getByRole("button", { name: "Collapse conversations", exact: true })
     .click()
-  await expect(nav.getByRole("link")).toHaveCount(2)
+  await expect(nav.locator("[data-conversation-id]")).toHaveCount(2)
   await nav.getByRole("link", { name: /^Dani Head, Design:/ }).click()
   await expect(page).toHaveURL(/request=shared-design$/)
   await expect(page.getByLabel("Message", { exact: true })).toBeEnabled()
@@ -2181,15 +2216,15 @@ for (const role of ["USER", "STAFF"] as const) {
     }) => {
       await page.setViewportSize({ width, height: 920 })
       const state = groupedFixture()
-      state.conversations![1]!.status = "CLOSED"
-      state.conversations![2]!.status = "CANCELLED"
+      state.conversations![1]!.status = "ARCHIVED"
+      state.conversations![2]!.status = "ARCHIVED"
       await mock(page, state, role)
       await page.goto("/messages")
       const nav = page.getByRole("navigation", {
         name: "Conversations",
         exact: true,
       })
-      await expect(nav.getByRole("link")).toHaveCount(1)
+      await expect(nav.locator("[data-conversation-id]")).toHaveCount(1)
       await expect(
         nav.getByRole("button", { name: /Delete .* for me/ }),
       ).toHaveCount(0)
@@ -2197,9 +2232,9 @@ for (const role of ["USER", "STAFF"] as const) {
         .getByRole("button", { name: "Archived conversations", exact: true })
         .click()
       await expect(page).toHaveURL(/\/messages\?view=archived$/)
-      await expect(nav.getByRole("link")).toHaveCount(2)
-      await expect(nav.getByText("Closed", { exact: true })).toBeVisible()
-      await expect(nav.getByText("Cancelled", { exact: true })).toBeVisible()
+      await expect(nav.locator("[data-conversation-id]")).toHaveCount(2)
+      await expect(nav.locator('[data-conversation-id="seo"]')).toBeVisible()
+      await expect(nav.locator('[data-conversation-id="repeat"]')).toBeVisible()
       await nav.locator('a[href*="request=seo"]').click()
       await expect(page).toHaveURL(/request=seo&view=archived$/)
       const chat = page.getByRole("region", { name: "Request conversation" })
@@ -2247,7 +2282,7 @@ for (const role of ["USER", "STAFF"] as const) {
       await expect(dialog).toHaveCount(0)
       await expect(page).toHaveURL(/\/messages\?view=archived$/)
       await page.reload()
-      await expect(nav.getByRole("link")).toHaveCount(1)
+      await expect(nav.locator("[data-conversation-id]")).toHaveCount(1)
       await expect(nav.locator('a[href*="request=seo"]')).toHaveCount(0)
       await nav
         .getByRole("button", {
@@ -2272,7 +2307,7 @@ for (const role of ["USER", "STAFF"] as const) {
       await nav
         .getByRole("button", { name: "Active conversations", exact: true })
         .click()
-      await expect(nav.getByRole("link")).toHaveCount(1)
+      await expect(nav.locator("[data-conversation-id]")).toHaveCount(1)
       expect(
         await page.evaluate(
           () => document.documentElement.scrollWidth <= innerWidth,
@@ -2321,19 +2356,19 @@ test("refresh removes newly archived threads from all loaded inbox pages", async
   await nav
     .getByRole("button", { name: "Load more conversations", exact: true })
     .click()
-  await expect(nav.getByRole("link")).toHaveCount(3)
+  await expect(nav.locator("[data-conversation-id]")).toHaveCount(3)
   state.conversations![1]!.status = "CLOSED"
   state.moreConversations[0]!.status = "CANCELLED"
   await page.clock.fastForward(30_000)
-  await expect(nav.getByRole("link")).toHaveCount(1)
+  await expect(nav.locator("[data-conversation-id]")).toHaveCount(1)
   await nav
     .getByRole("button", { name: "Archived conversations", exact: true })
     .click()
-  await expect(nav.getByRole("link")).toHaveCount(1)
+  await expect(nav.locator("[data-conversation-id]")).toHaveCount(1)
   await nav
     .getByRole("button", { name: "Load more conversations", exact: true })
     .click()
-  await expect(nav.getByRole("link")).toHaveCount(2)
+  await expect(nav.locator("[data-conversation-id]")).toHaveCount(2)
   await nav
     .getByRole("button", {
       name: "Delete Website request, SR-103 for me",
@@ -2345,7 +2380,7 @@ test("refresh removes newly archived threads from all loaded inbox pages", async
     .getByRole("button", { name: "Delete for me", exact: true })
     .click()
   await page.clock.fastForward(30_000)
-  await expect(nav.getByRole("link")).toHaveCount(1)
+  await expect(nav.locator("[data-conversation-id]")).toHaveCount(1)
   await expect(nav.locator('a[href*="request=repeat"]')).toHaveCount(0)
 })
 */

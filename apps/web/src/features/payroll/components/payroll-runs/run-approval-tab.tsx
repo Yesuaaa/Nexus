@@ -57,7 +57,7 @@ export function RunApprovalTab({
           <SidePanelSection title="Financial summary">
             <div className="grid gap-2">
               <div>
-                <p className="m-0 text-[10px] font-semibold tracking-[0.08em] text-[#738096] uppercase">
+                <p className="m-0 text-[10px] font-semibold tracking-[0.08em] text-[color:var(--portal-muted-foreground,#738096)] uppercase">
                   Net pay for approval
                 </p>
                 <p className="m-0 mt-1 text-2xl leading-tight font-semibold tabular-nums">
@@ -157,7 +157,7 @@ export function RunApprovalTab({
                       : formatPayrollDate(event.createdAt)}
                   </span>
                   {event.reason && (
-                    <p className="m-0 mt-1 text-left text-[11px] font-normal text-[#52627a]">
+                    <p className="m-0 mt-1 text-left text-[11px] font-normal text-[color:var(--portal-secondary-text,#52627a)]">
                       Reason: {event.reason}
                     </p>
                   )}

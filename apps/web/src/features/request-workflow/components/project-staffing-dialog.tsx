@@ -145,7 +145,7 @@ export function ProjectStaffingDialog({
             />
             <p
               id="project-activation-name-help"
-              className="m-0 text-[11px] leading-5 text-[#738096]"
+              className="m-0 text-[11px] leading-5 text-[color:var(--portal-muted-foreground,#738096)]"
             >
               This name appears in the client project portal and workspace.
             </p>
@@ -153,15 +153,15 @@ export function ProjectStaffingDialog({
         )}
         <div className="mb-4 flex items-start justify-between gap-3">
           <div>
-            <h3 className="m-0 text-sm font-semibold text-[#182235]">
+            <h3 className="m-0 text-sm font-semibold text-[color:var(--portal-foreground,#182235)]">
               Select your project team
             </h3>
-            <p className="mt-1 mb-0 text-xs leading-5 text-[#738096]">
+            <p className="mt-1 mb-0 text-xs leading-5 text-[color:var(--portal-muted-foreground,#738096)]">
               Review job titles. Choose at least one active employee.
             </p>
           </div>
           <span
-            className="shrink-0 rounded-full bg-[#eaf0fb] px-2.5 py-1 text-[10px] font-semibold text-[#203f8c]"
+            className="shrink-0 rounded-full bg-[var(--portal-selected,#eaf0fb)] px-2.5 py-1 text-[10px] font-semibold text-[color:var(--portal-selected-text,#203f8c)]"
             role="status"
           >
             {selected.length} selected
@@ -192,12 +192,12 @@ export function ProjectStaffingDialog({
                 <li
                   key={person.id}
                   className={cn(
-                    "flex min-w-0 items-center gap-3 rounded-lg border border-[#e1e6ee] p-2.5 transition-colors",
+                    "flex min-w-0 items-center gap-3 rounded-lg border border-[color:var(--portal-border,#e1e6ee)] p-2.5 transition-colors",
                     !active
-                      ? "bg-[#f5f7fa] opacity-65"
+                      ? "bg-[var(--portal-elevated,#f5f7fa)] opacity-65"
                       : checked
-                        ? "border-[#9bb0db] bg-[#edf2fb]"
-                        : "bg-[#f8fafd] hover:border-[#a7b9df]",
+                        ? "border-[color:var(--portal-border,#9bb0db)] bg-[var(--portal-selected,#edf2fb)]"
+                        : "bg-[var(--portal-elevated,#f8fafd)] hover:border-[color:var(--portal-border,#a7b9df)]",
                   )}
                 >
                   <input
@@ -215,7 +215,7 @@ export function ProjectStaffingDialog({
                       )
                       setActionError("")
                     }}
-                    className="size-4 shrink-0 accent-[#203f8c] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#294a9b]"
+                    className="size-4 shrink-0 accent-[var(--portal-brand,#203f8c)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--portal-ring,#294a9b)]"
                   />
                   <div className="min-w-0 flex-1">
                     <MemberIdentity
@@ -259,8 +259,8 @@ export function ProjectStaffingDialog({
           className={cn(
             "mt-4 mb-0 rounded-lg px-3 py-2.5 text-xs leading-5",
             approved
-              ? "bg-[#ecfdf3] text-[#19703a]"
-              : "bg-[#edf2fb] text-[#52627a]",
+              ? "bg-[var(--portal-success-surface,#ecfdf3)] text-[color:var(--portal-success,#19703a)]"
+              : "bg-[var(--portal-selected,#edf2fb)] text-[color:var(--portal-secondary-text,#52627a)]",
           )}
           role="status"
         >

@@ -91,23 +91,26 @@ function AdministrativeProjectTeam({
     <section aria-label="Project team" className="space-y-5">
       <header>
         <h3 className="m-0 text-sm font-semibold">Project team</h3>
-        <p className="mt-1 mb-0 text-xs text-[#65718a]">
+        <p className="mt-1 mb-0 text-xs text-[color:var(--portal-muted-foreground,#65718a)]">
           Assigned personnel and department information.
         </p>
       </header>
-      <section className="rounded-xl border border-[#dfe4ec] p-4 sm:p-5">
+      <section className="rounded-xl border border-[color:var(--portal-border,#dfe4ec)] p-4 sm:p-5">
         <h4 className="m-0 text-xs font-semibold">Department</h4>
-        <p className="mt-2 mb-0 text-xs text-[#52627a]">
+        <p className="mt-2 mb-0 text-xs text-[color:var(--portal-secondary-text,#52627a)]">
           {project.department?.name ?? "No responsible department"}
         </p>
-        <div className="mt-4 border-t border-[#eceef1] pt-4">
+        <div className="mt-4 border-t border-[color:var(--portal-border,#eceef1)] pt-4">
           <h4 className="m-0 text-xs font-semibold">Department head</h4>
           {detailsLoading ? (
-            <p role="status" className="mt-2 mb-0 text-xs text-[#65718a]">
+            <p
+              role="status"
+              className="mt-2 mb-0 text-xs text-[color:var(--portal-muted-foreground,#65718a)]"
+            >
               Loading department details…
             </p>
           ) : detailsError ? (
-            <p className="mt-2 mb-0 text-xs text-[#65718a]">
+            <p className="mt-2 mb-0 text-xs text-[color:var(--portal-muted-foreground,#65718a)]">
               Department head details could not be loaded.
             </p>
           ) : head ? (
@@ -119,7 +122,7 @@ function AdministrativeProjectTeam({
               />
             </div>
           ) : (
-            <p className="mt-2 mb-0 text-xs text-[#65718a]">
+            <p className="mt-2 mb-0 text-xs text-[color:var(--portal-muted-foreground,#65718a)]">
               {project.department
                 ? "No department head is assigned."
                 : "Department head details are unavailable without a responsible department."}
@@ -128,7 +131,7 @@ function AdministrativeProjectTeam({
         </div>
       </section>
       {members.length ? (
-        <ul className="m-0 list-none divide-y divide-[#eceef1] rounded-xl border border-[#dfe4ec] p-0">
+        <ul className="m-0 list-none divide-y divide-[color:var(--portal-border,#eceef1)] rounded-xl border border-[color:var(--portal-border,#dfe4ec)] p-0">
           {members.map((member) => (
             <li
               key={`${member.id}-${member.approvedAt}`}
@@ -141,7 +144,7 @@ function AdministrativeProjectTeam({
                   member.isTeamLead ? <Pill>Team Lead</Pill> : undefined
                 }
               />
-              <span className="text-right text-[11px] text-[#65718a]">
+              <span className="text-right text-[11px] text-[color:var(--portal-muted-foreground,#65718a)]">
                 {member.status} · Assigned{" "}
                 <time dateTime={member.approvedAt}>
                   {formatDate(member.approvedAt)}
@@ -456,7 +459,7 @@ function AdministrativeProjectDetails({ id }: { id: string }) {
             </div>
           ) : section === "deliverables" ? (
             <div className="mt-5">
-              <p className="mb-4 text-xs text-[#65718a]">
+              <p className="mb-4 text-xs text-[color:var(--portal-muted-foreground,#65718a)]">
                 Organization-wide project inspection includes milestone details
                 and delivery status. Attachment files, submitted versions, and
                 approval history are not exposed by the current read-only API.
@@ -493,11 +496,17 @@ function AdministrativeProjectDetails({ id }: { id: string }) {
           ) : (
             <div className="mt-5">
               {details.loading ? (
-                <p role="status" className="text-xs text-[#65718a]">
+                <p
+                  role="status"
+                  className="text-xs text-[color:var(--portal-muted-foreground,#65718a)]"
+                >
                   Loading project activity…
                 </p>
               ) : details.error ? (
-                <p role="alert" className="text-xs text-[#65718a]">
+                <p
+                  role="alert"
+                  className="text-xs text-[color:var(--portal-muted-foreground,#65718a)]"
+                >
                   {details.error}{" "}
                   <Button variant="outline" size="sm" onClick={details.retry}>
                     Retry

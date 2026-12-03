@@ -109,23 +109,23 @@ export function TeamMemberPanel({
         <SidePanelSection
           title="Assigned tasks"
           action={
-            <span className="text-[11px] text-[#65718a]">
+            <span className="text-[11px] text-[color:var(--portal-muted-foreground,#65718a)]">
               {assignedTasks.length} assigned
             </span>
           }
         >
           {assignedTasks.length ? (
-            <ul className="m-0 list-none rounded-lg border border-[#e8ebef] p-0">
+            <ul className="m-0 list-none rounded-lg border border-[color:var(--portal-border,#e8ebef)] p-0">
               {assignedTasks.map(({ task, phase }) => (
                 <li
                   key={task.id}
-                  className="flex items-center justify-between gap-3 border-b border-[#eceef1] px-4 py-3 last:border-0"
+                  className="flex items-center justify-between gap-3 border-b border-[color:var(--portal-border,#eceef1)] px-4 py-3 last:border-0"
                 >
                   <div className="min-w-0">
                     <p className="m-0 text-xs font-medium break-words">
                       {task.title}
                     </p>
-                    <p className="mt-1 mb-0 text-[11px] text-[#65718a]">
+                    <p className="mt-1 mb-0 text-[11px] text-[color:var(--portal-muted-foreground,#65718a)]">
                       {phase} · {taskStatusLabels[task.status]}
                     </p>
                   </div>
@@ -143,7 +143,7 @@ export function TeamMemberPanel({
               ))}
             </ul>
           ) : (
-            <p className="m-0 rounded-lg border border-[#e8ebef] px-4 py-3 text-xs text-[#65718a]">
+            <p className="m-0 rounded-lg border border-[color:var(--portal-border,#e8ebef)] px-4 py-3 text-xs text-[color:var(--portal-muted-foreground,#65718a)]">
               No tasks assigned for this service yet.
             </p>
           )}
@@ -152,7 +152,7 @@ export function TeamMemberPanel({
       {canAssignLead && (
         <SidePanelFooter className="flex-wrap">
           {teamLead && (
-            <p className="m-0 mr-auto text-xs text-[#60718c]">
+            <p className="m-0 mr-auto text-xs text-[color:var(--portal-muted-foreground,#60718c)]">
               This will replace {teamLead.person.fullName} as team lead.
             </p>
           )}

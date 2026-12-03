@@ -18,7 +18,7 @@ const ResponsiveDataTable = React.forwardRef<
     role="table"
     aria-label={label}
     className={cn(
-      "@container min-w-0 overflow-x-clip rounded-lg border border-[#e8ebef] bg-background",
+      "@container min-w-0 overflow-x-clip rounded-lg border border-[color:var(--portal-border,#e8ebef)] bg-background",
       className,
     )}
     {...props}
@@ -35,7 +35,7 @@ type ResponsiveDataTableHeaderProps = Omit<
 }
 
 const headerRowClass =
-  "min-h-[39px] rounded-t-[7px] border-b border-[#dfe6eb] bg-[#e8eef2] px-4 text-xs font-semibold text-foreground"
+  "min-h-[39px] rounded-t-[7px] border-b border-[color:var(--portal-border,#dfe6eb)] bg-[var(--portal-skeleton,#e8eef2)] px-4 text-xs font-semibold text-foreground"
 
 const ResponsiveDataTableHeader = React.forwardRef<
   HTMLDivElement,
@@ -68,7 +68,7 @@ const ResponsiveDataTableRow = React.forwardRef<
     role="row"
     className={cn(
       variant === "directory" &&
-        "border-b border-[#edf0f3] px-4 py-3 last:border-b-0",
+        "border-b border-[color:var(--portal-border,#edf0f3)] px-4 py-3 last:border-b-0",
       className,
     )}
     {...props}
@@ -104,7 +104,7 @@ function DataTableEmptyRow({
     <ResponsiveDataTableRow>
       <ResponsiveDataTableCell
         aria-colspan={colSpan}
-        className="grid min-h-[170px] place-content-center p-6 text-center text-xs text-[#7183a2]"
+        className="grid min-h-[170px] place-content-center p-6 text-center text-xs text-[color:var(--portal-muted-foreground,#7183a2)]"
       >
         <span role="status">{children}</span>
       </ResponsiveDataTableCell>
@@ -130,7 +130,7 @@ function DataTableErrorRow({
       <ResponsiveDataTableCell
         aria-colspan={colSpan}
         className={cn(
-          "grid min-h-[150px] place-content-center gap-3 p-6 text-center text-xs text-[#65718a]",
+          "grid min-h-[150px] place-content-center gap-3 p-6 text-center text-xs text-[color:var(--portal-muted-foreground,#65718a)]",
           className,
         )}
       >
@@ -139,7 +139,7 @@ function DataTableErrorRow({
           <button
             type="button"
             className={cn(
-              "cursor-pointer rounded border-0 bg-transparent p-0 font-bold text-[#244993]",
+              "cursor-pointer rounded border-0 bg-transparent p-0 font-bold text-[color:var(--portal-selected-text,#244993)]",
               focusRing,
             )}
             onClick={onRetry}

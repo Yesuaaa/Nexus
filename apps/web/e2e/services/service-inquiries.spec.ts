@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test"
+import { defaultPreferences } from "../../src/features/settings/api/settings-api"
 import { Permissions } from "../../src/features/auth/model/permissions"
 import {
   accountFor,
@@ -20,6 +21,17 @@ test("inbox filters, paginates, retains drafts and saves reviews", async ({
       ],
     },
   })
+  await page.route("**/api/auth/settings", (route) =>
+    route.fulfill({
+      json:
+        route.request().method() === "PATCH"
+          ? { appearance: "dark" }
+          : {
+              preferences: { ...defaultPreferences, appearance: "light" },
+              sessions: [],
+            },
+    }),
+  )
   const rows = Array.from({ length: 12 }, (_, i) => ({
     id: `inquiry-${i}`,
     fullName: `Guest ${i}`,
@@ -160,4 +172,29 @@ test("inbox filters, paginates, retains drafts and saves reviews", async ({
     path: testInfo.outputPath("inquiries-mobile.png"),
     fullPage: true,
   })
+  await page.getByRole("button", { name: "Account menu" }).click()
+  await page.getByRole("menuitemradio", { name: "Dark Mode" }).click()
+  await expect(page.locator("body")).toHaveAttribute(
+    "data-portal-appearance",
+    "dark",
+  )
+  const requirement = page.getByText("A detailed requirement.", {
+    exact: false,
+  })
+  await expect(requirement).toHaveCSS("background-color", "rgb(32, 42, 59)")
+  await expect(requirement).toHaveCSS("color", "rgb(192, 204, 224)")
+  const status = page.getByLabel("Status", { exact: true })
+  await status.click()
+  const options = page.getByRole("listbox")
+  await expect(options).toHaveCSS("background-color", "rgb(32, 42, 59)")
+  await expect(page.getByRole("option", { name: "Contacted" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  )
+  await page.screenshot({
+    path: testInfo.outputPath("inquiries-dark-select.png"),
+  })
+  await page.keyboard.press("Escape")
+  await expect(options).toBeHidden()
+  await expect(status).toBeFocused()
 })

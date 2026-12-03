@@ -139,7 +139,11 @@ function MessageDeletionCountdown({ purgeAt }: { purgeAt: string | null }) {
         ? "Permanent deletion is due"
         : `Permanently deleted in ${daysRemaining} ${daysRemaining === 1 ? "day" : "days"}`
 
-  return <span className="text-[11px] text-[#8791a2]">{label}</span>
+  return (
+    <span className="text-[11px] text-[color:var(--portal-muted-foreground,#8791a2)]">
+      {label}
+    </span>
+  )
 }
 
 type RequestConversationProps = {
@@ -756,7 +760,7 @@ function ConversationPanel({
                             : "Specialist profile unavailable"
                       }
                       className={cn(
-                        "grid size-11 shrink-0 cursor-pointer place-items-center rounded-md border-0 bg-transparent p-0 text-[#294a9b] transition-colors duration-150 hover:bg-[#f1f1ee] disabled:cursor-not-allowed disabled:opacity-40",
+                        "grid size-11 shrink-0 cursor-pointer place-items-center rounded-md border-0 bg-transparent p-0 text-[color:var(--portal-selected-text,#294a9b)] transition-colors duration-150 hover:bg-[var(--portal-hover,#f1f1ee)] disabled:cursor-not-allowed disabled:opacity-40",
                         focusRing,
                       )}
                       disabled={
@@ -775,7 +779,7 @@ function ConversationPanel({
                       type="button"
                       aria-label={`View ${clientProfile.fullName || "client"}'s profile`}
                       className={cn(
-                        "grid size-11 shrink-0 cursor-pointer place-items-center rounded-md border-0 bg-transparent p-0 text-[#294a9b] transition-colors duration-150 hover:bg-[#f1f1ee]",
+                        "grid size-11 shrink-0 cursor-pointer place-items-center rounded-md border-0 bg-transparent p-0 text-[color:var(--portal-selected-text,#294a9b)] transition-colors duration-150 hover:bg-[var(--portal-hover,#f1f1ee)]",
                         focusRing,
                       )}
                       onClick={() => setClientProfileOpenFor(clientProfileKey)}
@@ -795,8 +799,8 @@ function ConversationPanel({
                     className={cn(
                       "grid size-11 shrink-0 cursor-pointer place-items-center rounded-md border-0 bg-transparent p-0 transition-colors duration-150",
                       contextPanelOpen
-                        ? "text-[#294a9b] hover:text-[#203f8c]"
-                        : "text-[#7c8ba5] hover:text-[#294a9b]",
+                        ? "text-[color:var(--portal-selected-text,#294a9b)] hover:text-[color:var(--portal-selected-text,#203f8c)]"
+                        : "text-[color:var(--portal-muted-foreground,#7c8ba5)] hover:text-[color:var(--portal-selected-text,#294a9b)]",
                       "focus-visible:outline-none focus-visible:drop-shadow-[0_0_2px_currentColor] focus-visible:[&>svg]:scale-110",
                     )}
                     onClick={() => setContextPanel(!contextPanelOpen)}
@@ -808,13 +812,13 @@ function ConversationPanel({
             }
           />
           {!history ? (
-            <p className="p-4 text-xs text-[#52627a]">
+            <p className="p-4 text-xs text-[color:var(--portal-secondary-text,#52627a)]">
               {error
                 ? "Refresh to try loading this conversation again."
                 : "Loading messages…"}
             </p>
           ) : !history.conversation ? (
-            <p className="p-4 text-xs leading-5 text-[#52627a]">
+            <p className="p-4 text-xs leading-5 text-[color:var(--portal-secondary-text,#52627a)]">
               Messaging opens when a department head accepts your request. You
               can return to this page to read and send messages.
             </p>
@@ -841,7 +845,7 @@ function ConversationPanel({
                 className="min-h-0 flex-1 overflow-y-auto px-7 py-5 focus-visible:outline-none max-[767px]:px-4"
               >
                 {!timeline.length && (
-                  <p className="my-3 text-center text-xs text-[#52627a]">
+                  <p className="my-3 text-center text-xs text-[color:var(--portal-secondary-text,#52627a)]">
                     No messages yet. Start the conversation below.
                   </p>
                 )}
@@ -852,7 +856,7 @@ function ConversationPanel({
                     !previousEntry ||
                     formatDate(date) !== formatDate(previousEntry.createdAt)
                   const daySeparator = newDay ? (
-                    <p className="mt-3 mb-5 text-center text-[11px] text-[#8791a2]">
+                    <p className="mt-3 mb-5 text-center text-[11px] text-[color:var(--portal-muted-foreground,#8791a2)]">
                       {formatDate(date)}
                     </p>
                   ) : null
@@ -902,7 +906,7 @@ function ConversationPanel({
                         {(!sameBooking || newDay) && (
                           <p
                             title={`${eventWorkflow.request.serviceName} · ${eventWorkflow.request.referenceNumber || eventWorkflow.request.id}`}
-                            className="mx-1 mt-4 mb-1 max-w-full truncate text-[10px] font-medium text-[#52627a]"
+                            className="mx-1 mt-4 mb-1 max-w-full truncate text-[10px] font-medium text-[color:var(--portal-secondary-text,#52627a)]"
                           >
                             {eventWorkflow.request.serviceName} ·{" "}
                             {eventWorkflow.request.referenceNumber ||
@@ -962,7 +966,7 @@ function ConversationPanel({
                       >
                         {editing ? (
                           <Form
-                            className="w-[min(70vw,420px)] max-w-full space-y-2 rounded-xl border border-[#d8e1ef] bg-white p-3 shadow-sm"
+                            className="w-[min(70vw,420px)] max-w-full space-y-2 rounded-xl border border-[color:var(--portal-border,#d8e1ef)] bg-[var(--portal-elevated,white)] p-3 shadow-sm"
                             onSubmit={(event) => {
                               event.preventDefault()
                               void saveEditedMessage(message.id)
@@ -1034,7 +1038,7 @@ function ConversationPanel({
                         {deleted ? (
                           <div
                             className={cn(
-                              "mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 px-1 text-[11px] text-[#8791a2]",
+                              "mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 px-1 text-[11px] text-[color:var(--portal-muted-foreground,#8791a2)]",
                               own && "justify-end",
                             )}
                           >
@@ -1043,14 +1047,14 @@ function ConversationPanel({
                             />
                           </div>
                         ) : canManageMessage ? (
-                          <div className="mt-1 flex items-center gap-1 px-1 text-[11px] text-[#8791a2]">
+                          <div className="mt-1 flex items-center gap-1 px-1 text-[11px] text-[color:var(--portal-muted-foreground,#8791a2)]">
                             <DropdownMenu>
                               <DropdownMenuTrigger asChild>
                                 <Button
                                   type="button"
                                   variant="outline"
                                   aria-label={`Actions for your message at ${formatTime(date)}`}
-                                  className="absolute top-0 left-0 size-11 shrink-0 border-0 bg-transparent p-0 text-[#52627a] hover:bg-[#f1f4fa]"
+                                  className="absolute top-0 left-0 size-11 shrink-0 border-0 bg-transparent p-0 text-[color:var(--portal-secondary-text,#52627a)] hover:bg-[var(--portal-hover,#f1f4fa)]"
                                 >
                                   <MoreHorizontal
                                     size={16}
@@ -1061,10 +1065,10 @@ function ConversationPanel({
                               <DropdownMenuContent
                                 side="top"
                                 align="end"
-                                className="min-w-36 rounded-xl border-[#dce3ee] bg-white p-1.5 text-[#203047] shadow-[0_12px_30px_rgb(18_36_73_/_16%)]"
+                                className="min-w-36 rounded-xl border-[color:var(--portal-border,#dce3ee)] bg-[var(--portal-elevated,white)] p-1.5 text-[color:var(--portal-foreground,#203047)] shadow-[0_12px_30px_rgb(18_36_73_/_16%)]"
                               >
                                 <DropdownMenuItem
-                                  className="min-h-10 cursor-pointer gap-2 rounded-md px-2.5 text-xs font-medium focus:bg-[#f1f4fa] focus:text-[#203f8c]"
+                                  className="min-h-10 cursor-pointer gap-2 rounded-md px-2.5 text-xs font-medium focus:bg-[var(--portal-elevated,#f1f4fa)] focus:text-[color:var(--portal-selected-text,#203f8c)]"
                                   onSelect={() => {
                                     setEditingMessageId(message.id)
                                     setEditingMessageBody(message.body || "")
@@ -1123,7 +1127,7 @@ function ConversationPanel({
                 )}
                 {!history.canSend && (
                   <div className="mx-4 my-3 flex flex-wrap items-center justify-between gap-2">
-                    <p className="m-0 min-w-0 flex-1 basis-48 text-xs leading-5 text-[#52627a]">
+                    <p className="m-0 min-w-0 flex-1 basis-48 text-xs leading-5 text-[color:var(--portal-secondary-text,#52627a)]">
                       Messaging is paused while this conversation has no active
                       department head. Your message history is still available.
                     </p>
@@ -1133,7 +1137,7 @@ function ConversationPanel({
                   <Form
                     aria-label="Send a message"
                     onSubmit={(event) => void submit(event)}
-                    className="border-t border-[#efefee] px-5 py-3 max-[767px]:px-3"
+                    className="border-t border-[color:var(--portal-border,#efefee)] px-5 py-3 max-[767px]:px-3"
                   >
                     {attachmentDraft && (
                       <div className="mb-3 space-y-2">
@@ -1252,8 +1256,8 @@ function ConversationPanel({
             conversationOverview={
               history?.conversation ? (
                 <>
-                  <section className="border-b border-[#e8ebef] py-3">
-                    <h3 className="m-0 text-xs font-semibold text-[#182235]">
+                  <section className="border-b border-[color:var(--portal-border,#e8ebef)] py-3">
+                    <h3 className="m-0 text-xs font-semibold text-[color:var(--portal-foreground,#182235)]">
                       Conversation details
                     </h3>
                     <div className="mt-3 flex items-center gap-3">
@@ -1267,10 +1271,10 @@ function ConversationPanel({
                         className="size-10"
                       />
                       <div className="min-w-0">
-                        <p className="m-0 truncate text-xs font-semibold text-[#182235]">
+                        <p className="m-0 truncate text-xs font-semibold text-[color:var(--portal-foreground,#182235)]">
                           {participantName}
                         </p>
-                        <p className="mt-0.5 mb-0 text-[10px] text-[#8791a2]">
+                        <p className="mt-0.5 mb-0 text-[10px] text-[color:var(--portal-muted-foreground,#8791a2)]">
                           {isClient ? "Department head" : "Client"}
                         </p>
                       </div>
@@ -1301,19 +1305,21 @@ function ConversationPanel({
                           key={label}
                           className="flex items-start justify-between gap-3"
                         >
-                          <dt className="text-[#8791a2]">{label}</dt>
-                          <dd className="m-0 text-right font-medium text-[#182235]">
+                          <dt className="text-[color:var(--portal-muted-foreground,#8791a2)]">
+                            {label}
+                          </dt>
+                          <dd className="m-0 text-right font-medium text-[color:var(--portal-foreground,#182235)]">
                             {value}
                           </dd>
                         </div>
                       ))}
                     </dl>
                   </section>
-                  <section className="border-b border-[#e8ebef] py-3">
-                    <h3 className="m-0 text-xs font-semibold text-[#182235]">
+                  <section className="border-b border-[color:var(--portal-border,#e8ebef)] py-3">
+                    <h3 className="m-0 text-xs font-semibold text-[color:var(--portal-foreground,#182235)]">
                       Booked services
                     </h3>
-                    <p className="mt-1 mb-0 text-[10px] leading-4 text-[#52627a]">
+                    <p className="mt-1 mb-0 text-[10px] leading-4 text-[color:var(--portal-secondary-text,#52627a)]">
                       {conversationBookings.length
                         ? "Use + to choose a tool, then choose the service it applies to."
                         : "No current booked services."}
@@ -1333,23 +1339,23 @@ function ConversationPanel({
                             className={cn(
                               "w-full rounded-xl border p-3 text-left transition-colors",
                               selected
-                                ? "border-[#294a9b] bg-[#edf1f8]"
-                                : "border-[#e1e6ee] bg-white hover:bg-[#f7f9fc]",
+                                ? "border-[color:var(--portal-ring,#294a9b)] bg-[var(--portal-selected,#edf1f8)]"
+                                : "border-[color:var(--portal-border,#e1e6ee)] bg-[var(--portal-elevated,white)] hover:bg-[var(--portal-hover,#f7f9fc)]",
                             )}
                           >
-                            <span className="block truncate text-[11px] font-semibold text-[#182235]">
+                            <span className="block truncate text-[11px] font-semibold text-[color:var(--portal-foreground,#182235)]">
                               {booking.serviceName}
                             </span>
-                            <span className="mt-0.5 block truncate text-[9px] text-[#52627a]">
+                            <span className="mt-0.5 block truncate text-[9px] text-[color:var(--portal-secondary-text,#52627a)]">
                               {booking.referenceNumber || booking.id}
                             </span>
-                            <span className="mt-2 flex items-center justify-between gap-2 text-[9px] text-[#52627a]">
+                            <span className="mt-2 flex items-center justify-between gap-2 text-[9px] text-[color:var(--portal-secondary-text,#52627a)]">
                               <span>{humanizeEnum(booking.workflowState)}</span>
                               <span>{humanizeEnum(booking.status)}</span>
                             </span>
-                            <span className="mt-2 block h-1 overflow-hidden rounded-full bg-[#dce3ef]">
+                            <span className="mt-2 block h-1 overflow-hidden rounded-full bg-[var(--portal-elevated,#dce3ef)]">
                               <span
-                                className="block h-full rounded-full bg-[#294a9b]"
+                                className="block h-full rounded-full bg-[var(--portal-brand,#294a9b)]"
                                 style={{
                                   width: `${bookingProgress(
                                     booking.workflowState,

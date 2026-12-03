@@ -138,7 +138,7 @@ export function LeaveRequestDialog({
           {rangeReady && (
             <div
               role="status"
-              className="rounded-lg border border-[#e3e7ed] bg-[#f8fafc] p-3 text-xs leading-5 text-[#65718a]"
+              className="rounded-lg border border-[color:var(--portal-border,#e3e7ed)] bg-[var(--portal-elevated,#f8fafc)] p-3 text-xs leading-5 text-[color:var(--portal-muted-foreground,#65718a)]"
             >
               {preview.loading
                 ? "Calculating working days…"

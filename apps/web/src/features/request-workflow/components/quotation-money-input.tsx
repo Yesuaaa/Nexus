@@ -28,7 +28,7 @@ export function QuotationMoneyInput({
     <span className="relative flex min-w-0 items-center">
       <span
         aria-hidden="true"
-        className="pointer-events-none absolute left-3 hidden text-[11px] font-semibold text-[#738096] @[260px]:block"
+        className="pointer-events-none absolute left-3 hidden text-[11px] font-semibold text-[color:var(--portal-muted-foreground,#738096)] @[260px]:block"
       >
         {currency}
       </span>

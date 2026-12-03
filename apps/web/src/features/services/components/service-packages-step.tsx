@@ -45,14 +45,14 @@ export function ServicePackagesStep({
         type="button"
         onClick={onBack}
         className={cn(
-          "mb-5 inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-lg border-0 bg-transparent px-2 text-sm font-semibold text-[#294c96] hover:bg-[#eef3ff]",
+          "mb-5 inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-lg border-0 bg-transparent px-2 text-sm font-semibold text-[color:var(--portal-selected-text,#294c96)] hover:bg-[var(--portal-selected,#eef3ff)]",
           focusRing,
         )}
       >
         <ArrowLeft size={17} aria-hidden="true" /> Back to services
       </button>
 
-      <div className="flex items-center gap-4 rounded-2xl bg-[#294c96] p-6 text-white max-[560px]:flex-wrap max-[560px]:p-5">
+      <div className="flex items-center gap-4 rounded-2xl bg-[var(--portal-brand,#294c96)] p-6 text-white max-[560px]:flex-wrap max-[560px]:p-5">
         <span
           className="grid size-14 shrink-0 place-items-center rounded-2xl border border-white/50"
           aria-hidden="true"
@@ -90,10 +90,10 @@ export function ServicePackagesStep({
       </div>
 
       <fieldset className="mt-7 min-w-0 border-0 p-0">
-        <legend className="text-lg font-bold tracking-[-0.025em] text-[#101d35]">
+        <legend className="text-lg font-bold tracking-[-0.025em] text-[color:var(--portal-foreground,#101d35)]">
           Packages & pricing
         </legend>
-        <p className="mt-1 mb-5 text-sm text-[#587095]">
+        <p className="mt-1 mb-5 text-sm text-[color:var(--portal-muted-foreground,#587095)]">
           Compare what’s included and select the option that fits your needs.
         </p>
         <div
@@ -113,12 +113,12 @@ export function ServicePackagesStep({
                   className={cn(
                     "flex min-h-[420px] min-w-0 max-w-[330px] basis-full flex-col rounded-2xl border-2 p-5 transition-[border-color,background-color] duration-150 motion-reduce:transition-none @[540px]:basis-[calc((100%_-_20px)/2)] @[820px]:basis-[calc((100%_-_40px)/3)]",
                     isSelected
-                      ? "border-[#203f80] bg-[#294c96] text-white"
-                      : "border-[#e1e7f0] bg-[#fafbfd]",
+                      ? "border-[color:var(--portal-ring,#203f80)] bg-[var(--portal-brand,#294c96)] text-white"
+                      : "border-[color:var(--portal-border,#e1e7f0)] bg-[var(--portal-elevated,#fafbfd)]",
                     recommended &&
                       (isSelected
                         ? "bg-linear-to-br from-[#365fb2] via-[#294c96] to-[#172f68] shadow-[0_8px_24px_rgb(32_63_128_/_16%)]"
-                        : "border-[#b9cdf2] bg-linear-to-br from-[#e4edff] via-[#f0f5ff] to-[#fafbfd] shadow-[0_6px_20px_rgb(32_63_128_/_9%)]"),
+                        : "border-[color:var(--portal-border,#b9cdf2)] bg-linear-to-br from-[#e4edff] via-[#f0f5ff] to-[#fafbfd] shadow-[0_6px_20px_rgb(32_63_128_/_9%)]"),
                   )}
                   aria-labelledby={`package-${option.id}-name`}
                 >
@@ -128,7 +128,7 @@ export function ServicePackagesStep({
                         "grid size-10 shrink-0 place-items-center rounded-xl",
                         isSelected
                           ? "bg-white/15 text-white"
-                          : "bg-[#edf2fc] text-[#294c96]",
+                          : "bg-[var(--portal-selected,#edf2fc)] text-[color:var(--portal-selected-text,#294c96)]",
                       )}
                       aria-hidden="true"
                     >
@@ -139,8 +139,8 @@ export function ServicePackagesStep({
                         className={cn(
                           "rounded-md px-2.5 py-1.5 text-xs font-semibold",
                           isSelected
-                            ? "bg-white text-[#234488]"
-                            : "bg-[#234488] text-white",
+                            ? "bg-[var(--portal-elevated,white)] text-[color:var(--portal-selected-text,#234488)]"
+                            : "bg-[var(--portal-brand,#234488)] text-white",
                         )}
                       >
                         Recommended
@@ -152,7 +152,9 @@ export function ServicePackagesStep({
                       id={`package-${option.id}-name`}
                       className={cn(
                         "m-0 text-xl leading-7 font-bold tracking-[-0.025em] [overflow-wrap:anywhere]",
-                        isSelected ? "text-white" : "text-[#101d35]",
+                        isSelected
+                          ? "text-white"
+                          : "text-[color:var(--portal-foreground,#101d35)]",
                       )}
                     >
                       {option.name}
@@ -160,7 +162,9 @@ export function ServicePackagesStep({
                     <p
                       className={cn(
                         "mt-1.5 mb-0 line-clamp-2 text-sm leading-6",
-                        isSelected ? "text-white/85" : "text-[#526584]",
+                        isSelected
+                          ? "text-white/85"
+                          : "text-[color:var(--portal-muted-foreground,#526584)]",
                       )}
                     >
                       {option.description || service.description}
@@ -170,7 +174,9 @@ export function ServicePackagesStep({
                     id={`package-${option.id}-price`}
                     className={cn(
                       "mt-4 flex min-h-[96px] flex-col justify-center",
-                      isSelected ? "text-white" : "text-[#101d35]",
+                      isSelected
+                        ? "text-white"
+                        : "text-[color:var(--portal-foreground,#101d35)]",
                     )}
                   >
                     {option.price.label === "Starting at" && (
@@ -185,7 +191,9 @@ export function ServicePackagesStep({
                       <p
                         className={cn(
                           "mt-1.5 mb-0 text-sm",
-                          isSelected ? "text-white/85" : "text-[#526584]",
+                          isSelected
+                            ? "text-white/85"
+                            : "text-[color:var(--portal-muted-foreground,#526584)]",
                         )}
                       >
                         {option.price.suffix}
@@ -195,7 +203,9 @@ export function ServicePackagesStep({
                       <p
                         className={cn(
                           "mt-1.5 mb-0 text-sm",
-                          isSelected ? "text-white/85" : "text-[#526584]",
+                          isSelected
+                            ? "text-white/85"
+                            : "text-[color:var(--portal-muted-foreground,#526584)]",
                         )}
                       >
                         Custom quotation
@@ -211,8 +221,8 @@ export function ServicePackagesStep({
                     className={cn(
                       "mt-4 flex min-h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-lg border px-3 py-2 text-sm leading-5 font-semibold transition-colors motion-reduce:transition-none",
                       isSelected
-                        ? "border-white bg-white text-[#294c96] hover:bg-[#eaf0ff]"
-                        : "border-[#294c96] bg-white text-[#294c96] hover:bg-[#eef3ff]",
+                        ? "border-white bg-[var(--portal-elevated,white)] text-[color:var(--portal-selected-text,#294c96)] hover:bg-[var(--portal-selected,#eaf0ff)]"
+                        : "border-[color:var(--portal-ring,#294c96)] bg-[var(--portal-elevated,white)] text-[color:var(--portal-selected-text,#294c96)] hover:bg-[var(--portal-selected,#eef3ff)]",
                       focusRing,
                     )}
                   >
@@ -226,13 +236,17 @@ export function ServicePackagesStep({
                   <div
                     className={cn(
                       "mt-5 border-t pt-4",
-                      isSelected ? "border-white/25" : "border-[#dce3ee]",
+                      isSelected
+                        ? "border-white/25"
+                        : "border-[color:var(--portal-border,#dce3ee)]",
                     )}
                   >
                     <p
                       className={cn(
                         "m-0 text-sm font-semibold",
-                        isSelected ? "text-white" : "text-[#243c69]",
+                        isSelected
+                          ? "text-white"
+                          : "text-[color:var(--portal-selected-text,#243c69)]",
                       )}
                     >
                       {option.includedFeatures.length > 0
@@ -246,7 +260,9 @@ export function ServicePackagesStep({
                             key={`${feature}-${index}`}
                             className={cn(
                               "flex items-start gap-2.5 text-sm leading-[22px]",
-                              isSelected ? "text-white/90" : "text-[#405b80]",
+                              isSelected
+                                ? "text-white/90"
+                                : "text-[color:var(--portal-secondary-text,#405b80)]",
                             )}
                           >
                             <Check
@@ -254,7 +270,9 @@ export function ServicePackagesStep({
                               strokeWidth={2.2}
                               className={cn(
                                 "mt-0.5 shrink-0",
-                                isSelected ? "text-white" : "text-[#294c96]",
+                                isSelected
+                                  ? "text-white"
+                                  : "text-[color:var(--portal-selected-text,#294c96)]",
                               )}
                               aria-hidden="true"
                             />
@@ -268,7 +286,9 @@ export function ServicePackagesStep({
                       <p
                         className={cn(
                           "mt-3 mb-0 text-sm leading-6",
-                          isSelected ? "text-white/90" : "text-[#405b80]",
+                          isSelected
+                            ? "text-white/90"
+                            : "text-[color:var(--portal-secondary-text,#405b80)]",
                         )}
                       >
                         {option.price.label === "Custom quotation"
@@ -285,17 +305,17 @@ export function ServicePackagesStep({
       </fieldset>
 
       {service.requiresConsultation && (
-        <aside className="mt-5 flex items-start gap-3 rounded-xl border border-[#dce3ee] bg-[#f5f8fd] p-4">
+        <aside className="mt-5 flex items-start gap-3 rounded-xl border border-[color:var(--portal-border,#dce3ee)] bg-[var(--portal-elevated,#f5f8fd)] p-4">
           <MessagesSquare
             size={20}
-            className="mt-0.5 shrink-0 text-[#294c96]"
+            className="mt-0.5 shrink-0 text-[color:var(--portal-selected-text,#294c96)]"
             aria-hidden="true"
           />
           <div>
-            <p className="m-0 text-sm font-semibold text-[#243c69]">
+            <p className="m-0 text-sm font-semibold text-[color:var(--portal-selected-text,#243c69)]">
               Consultation required
             </p>
-            <p className="mt-1 mb-0 text-sm leading-5 text-[#587095]">
+            <p className="mt-1 mb-0 text-sm leading-5 text-[color:var(--portal-muted-foreground,#587095)]">
               {service.consultationNotes ||
                 "This service requires a consultation to confirm your needs and scope."}
             </p>
@@ -306,28 +326,28 @@ export function ServicePackagesStep({
       <div
         role="status"
         aria-atomic="true"
-        className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#dce3ee] bg-white px-5 py-4"
+        className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[color:var(--portal-border,#dce3ee)] bg-[var(--portal-elevated,white)] px-5 py-4"
       >
         {selected ? (
           <>
             <div>
-              <p className="m-0 text-[10px] font-bold tracking-[0.12em] text-[#687e9e] uppercase">
+              <p className="m-0 text-[10px] font-bold tracking-[0.12em] text-[color:var(--portal-muted-foreground,#687e9e)] uppercase">
                 Selected package
               </p>
-              <p className="mt-1 mb-0 text-sm font-bold text-[#243c69]">
+              <p className="mt-1 mb-0 text-sm font-bold text-[color:var(--portal-selected-text,#243c69)]">
                 {selected.name}
               </p>
             </div>
-            <p className="m-0 text-base font-bold text-[#173d8d]">
+            <p className="m-0 text-base font-bold text-[color:var(--portal-selected-text,#173d8d)]">
               {selected.price.label === "Starting at" && "Starting at "}
               {selected.price.amount}{" "}
-              <span className="text-xs font-medium text-[#587095]">
+              <span className="text-xs font-medium text-[color:var(--portal-muted-foreground,#587095)]">
                 {selected.price.suffix}
               </span>
             </p>
           </>
         ) : (
-          <p className="m-0 text-sm text-[#587095]">
+          <p className="m-0 text-sm text-[color:var(--portal-muted-foreground,#587095)]">
             Select a package to see your pricing summary.
           </p>
         )}

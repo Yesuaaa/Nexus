@@ -96,19 +96,19 @@ export function AttendancePolicyDetailsPanel({
         <div className="flex-none">
           <TabsList
             aria-label="Policy detail sections"
-            className="flex h-auto w-full flex-none justify-start gap-5 rounded-none border-b border-[#eceef1] bg-transparent px-6 py-0 max-[560px]:px-5"
+            className="flex h-auto w-full flex-none justify-start gap-5 rounded-none border-b border-[color:var(--portal-border,#eceef1)] bg-transparent px-6 py-0 max-[560px]:px-5"
           >
             <TabsTrigger
               value="overview"
               disabled={pending}
-              className={`flex min-h-[46px] cursor-pointer items-center gap-2 rounded-none border-0 border-b-2 border-transparent bg-transparent px-0 text-xs font-medium text-[#738096] shadow-none hover:text-foreground data-[state=active]:border-b-[#0b0b0c] data-[state=active]:bg-transparent data-[state=active]:shadow-none ${focusRing}`}
+              className={`flex min-h-[46px] cursor-pointer items-center gap-2 rounded-none border-0 border-b-2 border-transparent bg-transparent px-0 text-xs font-medium text-[color:var(--portal-muted-foreground,#738096)] shadow-none hover:text-foreground data-[state=active]:border-b-[color:var(--portal-ring,#0b0b0c)] data-[state=active]:bg-transparent data-[state=active]:shadow-none ${focusRing}`}
             >
               Overview
             </TabsTrigger>
             <TabsTrigger
               value="people"
               disabled={pending}
-              className={`flex min-h-[46px] cursor-pointer items-center gap-2 rounded-none border-0 border-b-2 border-transparent bg-transparent px-0 text-xs font-medium text-[#738096] shadow-none hover:text-foreground data-[state=active]:border-b-[#0b0b0c] data-[state=active]:bg-transparent data-[state=active]:shadow-none ${focusRing}`}
+              className={`flex min-h-[46px] cursor-pointer items-center gap-2 rounded-none border-0 border-b-2 border-transparent bg-transparent px-0 text-xs font-medium text-[color:var(--portal-muted-foreground,#738096)] shadow-none hover:text-foreground data-[state=active]:border-b-[color:var(--portal-ring,#0b0b0c)] data-[state=active]:bg-transparent data-[state=active]:shadow-none ${focusRing}`}
             >
               Assigned people
             </TabsTrigger>
@@ -244,7 +244,7 @@ function AttendancePolicyAssignments({
   }
   return (
     <SidePanelSection title="Assigned people" className="min-w-0 grid-cols-1">
-      <p className="m-0 text-xs text-[#738096]">
+      <p className="m-0 text-xs text-[color:var(--portal-muted-foreground,#738096)]">
         Current, scheduled, and previous assignments to this policy. End dates
         are exclusive.
       </p>
@@ -255,9 +255,9 @@ function AttendancePolicyAssignments({
       />
       {!assignments.loading && !assignments.error && assignments.data && (
         <>
-          <div className="rounded-lg border border-[#e8ebef]">
+          <div className="rounded-lg border border-[color:var(--portal-border,#e8ebef)]">
             {assignments.data.assignments.length ? (
-              <ul className="m-0 min-w-0 list-none divide-y divide-[#eceef1] p-0">
+              <ul className="m-0 min-w-0 list-none divide-y divide-[color:var(--portal-border,#eceef1)] p-0">
                 {assignments.data.assignments.map((assignment) => {
                   const { status } = assignment
                   return (
@@ -280,7 +280,7 @@ function AttendancePolicyAssignments({
                           />
                         }
                       >
-                        <div className="flex min-w-0 flex-wrap items-center justify-between gap-3 px-4 py-3 hover:bg-[#fafbfc]">
+                        <div className="flex min-w-0 flex-wrap items-center justify-between gap-3 px-4 py-3 hover:bg-[var(--portal-hover,#fafbfc)]">
                           <div className="min-w-0 flex-1 basis-[180px]">
                             <MemberIdentity
                               member={assignment.employee}
@@ -291,7 +291,7 @@ function AttendancePolicyAssignments({
                                 .filter(Boolean)
                                 .join(" · ")}
                             />
-                            <p className="mt-1 mb-0 text-[11px] text-[#738096]">
+                            <p className="mt-1 mb-0 text-[11px] text-[color:var(--portal-muted-foreground,#738096)]">
                               {assignment.status === "CANCELLED"
                                 ? `Was scheduled for ${assignment.effectiveFrom.slice(0, 10)}`
                                 : `${assignment.effectiveFrom.slice(0, 10)} — ${assignment.effectiveUntil?.slice(0, 10) ?? "Ongoing"}`}

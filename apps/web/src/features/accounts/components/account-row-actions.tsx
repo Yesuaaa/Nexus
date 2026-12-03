@@ -63,8 +63,8 @@ export function AccountRowActions({
       ),
       separatorBefore: true,
       className: account.isActive
-        ? "text-[#c33945] hover:bg-[#fff0f1] focus:bg-[#fff0f1] focus:text-[#c33945] focus-visible:bg-[#fff0f1]"
-        : "text-[#247044] hover:bg-[#edf8f1] focus:bg-[#edf8f1] focus:text-[#247044] focus-visible:bg-[#edf8f1]",
+        ? "text-[color:var(--portal-danger,#c33945)] hover:bg-[var(--portal-danger-hover,#fff0f1)] focus:bg-[var(--portal-danger-hover,#fff0f1)] focus:text-[color:var(--portal-danger,#c33945)] focus-visible:bg-[var(--portal-danger-hover,#fff0f1)]"
+        : "text-[color:var(--portal-success,#247044)] hover:bg-[var(--portal-success-surface,#edf8f1)] focus:bg-[var(--portal-success-surface,#edf8f1)] focus:text-[color:var(--portal-success,#247044)] focus-visible:bg-[var(--portal-success-surface,#edf8f1)]",
     })
   if (canChangeStatus && (trashView || !account.isActive))
     items.push({
@@ -75,7 +75,7 @@ export function AccountRowActions({
         </RowActionLabel>
       ),
       className:
-        "text-[#c33945] hover:bg-[#fff0f1] focus:bg-[#fff0f1] focus:text-[#c33945] focus-visible:bg-[#fff0f1]",
+        "text-[color:var(--portal-danger,#c33945)] hover:bg-[var(--portal-danger-hover,#fff0f1)] focus:bg-[var(--portal-danger-hover,#fff0f1)] focus:text-[color:var(--portal-danger,#c33945)] focus-visible:bg-[var(--portal-danger-hover,#fff0f1)]",
     })
 
   return (

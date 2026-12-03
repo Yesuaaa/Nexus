@@ -432,6 +432,7 @@ test("Go Back restores the service search and page", async ({ page }) => {
 test("a selected service leads to guest intake and shows the API receipt", async ({
   page,
 }) => {
+  await page.emulateMedia({ colorScheme: "dark" })
   const pageErrors: Error[] = []
   page.on("pageerror", (error) => pageErrors.push(error))
   const keys: string[] = []
@@ -559,6 +560,7 @@ test("a selected service leads to guest intake and shows the API receipt", async
     page.getByText("Keep this reference for future follow-ups with our team."),
   ).toBeVisible()
   await expect(page.getByText("Received", { exact: true })).toBeVisible()
+  await expect(page.locator("body")).toHaveCSS("color-scheme", "light")
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"])
   const copy = page.getByRole("button", { name: "Copy inquiry reference" })
   await copy.focus()
@@ -595,4 +597,25 @@ test("a selected service leads to guest intake and shows the API receipt", async
   expect(pageErrors).toEqual([])
   await returnLink.click()
   await expect(page).toHaveURL("/explore/services")
+})
+
+test("public entry points retain light styling under dark system preference", async ({
+  page,
+}) => {
+  test.setTimeout(60_000)
+  await page.emulateMedia({ colorScheme: "dark" })
+  for (const path of [
+    "/",
+    "/explore/services",
+    "/explore/services/test-service",
+    "/explore/services/test-service/inquire",
+    "/login",
+    "/register",
+  ]) {
+    expect((await page.goto(path))?.ok()).toBe(true)
+    await expect(page.locator("body")).not.toHaveAttribute(
+      "data-portal-appearance",
+    )
+    await expect(page.locator("body")).toHaveCSS("color-scheme", "light")
+  }
 })

@@ -72,7 +72,7 @@ export function EmployeeLoginPanel({
         <SidePanelHeader
           leading={
             <span
-              className="grid size-11 flex-none place-items-center rounded-full bg-[#e8eef8] text-[#284f9e]"
+              className="grid size-11 flex-none place-items-center rounded-full bg-[var(--portal-elevated,#e8eef8)] text-[color:var(--portal-selected-text,#284f9e)]"
               aria-hidden="true"
             >
               <KeyRound size={18} />

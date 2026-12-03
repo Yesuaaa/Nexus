@@ -91,7 +91,7 @@ export function AppLayout({
       {drawerOpen && !hideSidebar && (
         <button
           type="button"
-          className="fixed inset-0 z-20 hidden w-full cursor-pointer border-0 bg-[rgb(15_28_53_/_48%)] max-[767px]:block"
+          className="fixed inset-0 z-20 hidden w-full cursor-pointer border-0 bg-[var(--portal-backdrop,rgb(15_28_53_/_48%))] max-[767px]:block"
           aria-label="Close navigation menu"
           onClick={() => setDrawerOpen(false)}
         />

@@ -140,16 +140,16 @@ export function AttendanceAdjustmentReviewPanel({
                 </span>
               </DetailItem>
               <DetailItem label="Reason">
-                <span className="whitespace-pre-wrap text-[#65718a]">
+                <span className="whitespace-pre-wrap text-[color:var(--portal-muted-foreground,#65718a)]">
                   {request.reason}
                 </span>
               </DetailItem>
               {request.reviewNote && (
                 <DetailItem label="Review">
-                  <span className="whitespace-pre-wrap text-[#65718a]">
+                  <span className="whitespace-pre-wrap text-[color:var(--portal-muted-foreground,#65718a)]">
                     {request.reviewNote}
                   </span>
-                  <span className="mt-1 block text-xs text-[#738096]">
+                  <span className="mt-1 block text-xs text-[color:var(--portal-muted-foreground,#738096)]">
                     Reviewed by{" "}
                     {request.reviewedBy?.fullName ?? "Authorized reviewer"}
                   </span>
@@ -161,14 +161,14 @@ export function AttendanceAdjustmentReviewPanel({
                 </DetailItem>
               )}
             </DetailList>
-            <p className="m-0 text-xs leading-relaxed break-words text-[#52627a]">
+            <p className="m-0 text-xs leading-relaxed break-words text-[color:var(--portal-secondary-text,#52627a)]">
               {workflowNote}
             </p>
           </SidePanelSection>
           {!readOnlyView && (
             <SidePanelSection
               title="Review note"
-              className="border-t border-[#eceef1] pt-5"
+              className="border-t border-[color:var(--portal-border,#eceef1)] pt-5"
             >
               <label className="grid gap-2 text-xs">
                 Review note

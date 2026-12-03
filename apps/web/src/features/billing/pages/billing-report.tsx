@@ -144,7 +144,7 @@ export function BillingReport({ title }: { title: string }) {
           <>
             <div>
               <label
-                className="block text-xs text-[#65718a]"
+                className="block text-xs text-[color:var(--portal-muted-foreground,#65718a)]"
                 htmlFor="report-from"
               >
                 From
@@ -160,7 +160,7 @@ export function BillingReport({ title }: { title: string }) {
             </div>
             <div>
               <label
-                className="block text-xs text-[#65718a]"
+                className="block text-xs text-[color:var(--portal-muted-foreground,#65718a)]"
                 htmlFor="report-to"
               >
                 To
@@ -176,7 +176,7 @@ export function BillingReport({ title }: { title: string }) {
             </div>
           </>
         )}
-        <p className="m-0 text-xs text-[#65718a]">
+        <p className="m-0 text-xs text-[color:var(--portal-muted-foreground,#65718a)]">
           {title === "Receivables"
             ? "Filter by invoice due date; balances are current."
             : title === "Revenue"
@@ -213,7 +213,7 @@ export function BillingReport({ title }: { title: string }) {
                 : metric.value,
               description: metric.description,
               icon: icons[index % icons.length],
-              iconClassName: "text-[#274b9d]",
+              iconClassName: "text-[color:var(--portal-selected-text,#274b9d)]",
             }))}
             pending={false}
             unavailable={false}

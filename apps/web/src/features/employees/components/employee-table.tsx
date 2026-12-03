@@ -94,7 +94,7 @@ export function EmployeeTable(
           props.employees.map((employee) => (
             <ResponsiveDataTableRow
               key={employee.id}
-              className={`${grid} min-h-[58px] border-b border-[#eceef1] px-4 py-3 text-xs last:border-b-0 hover:bg-[#e8eef2]`}
+              className={`${grid} min-h-[58px] border-b border-[color:var(--portal-border,#eceef1)] px-4 py-3 text-xs last:border-b-0 hover:bg-[var(--portal-hover,#e8eef2)]`}
             >
               <ResponsiveDataTableCell className="min-w-0 break-all max-[560px]:col-start-1">
                 {employee.employeeId}
@@ -171,7 +171,7 @@ function employeeRowClass(
 ) {
   return cn(
     employeeGrid,
-    "h-[58px] border-b border-[#eceef1] bg-background px-4 py-[7px] text-xs text-foreground hover:bg-[#e8eef2] @max-[1000px]:h-[188px] @max-[1000px]:gap-x-4 @max-[1000px]:gap-y-2 @max-[1000px]:py-[14px] @max-[1000px]:hover:bg-[#e8eef2]",
+    "h-[58px] border-b border-[color:var(--portal-border,#eceef1)] bg-background px-4 py-[7px] text-xs text-foreground hover:bg-[var(--portal-hover,#e8eef2)] @max-[1000px]:h-[188px] @max-[1000px]:gap-x-4 @max-[1000px]:gap-y-2 @max-[1000px]:py-[14px] @max-[1000px]:hover:bg-[var(--portal-hover,#e8eef2)]",
     isLast && "rounded-b-[7px] border-b-0",
   )
 }
@@ -350,9 +350,9 @@ function EmployeeManagementTable({
             <>
               <div
                 role="cell"
-                className="min-w-0 truncate font-medium text-[#34445e] @max-[1000px]:col-start-1 @max-[1000px]:row-start-1"
+                className="min-w-0 truncate font-medium text-[color:var(--portal-secondary-text,#34445e)] @max-[1000px]:col-start-1 @max-[1000px]:row-start-1"
               >
-                <span className="hidden text-[#738096] @max-[1000px]:inline">
+                <span className="hidden text-[color:var(--portal-muted-foreground,#738096)] @max-[1000px]:inline">
                   ID{" "}
                 </span>
                 {employee.employeeId || "Not set"}
@@ -370,7 +370,7 @@ function EmployeeManagementTable({
                   <p className="m-0 truncate font-semibold">
                     {employee.fullName}
                   </p>
-                  <p className="mt-0.5 mb-0 truncate text-[11px] text-[#738096]">
+                  <p className="mt-0.5 mb-0 truncate text-[11px] text-[color:var(--portal-muted-foreground,#738096)]">
                     {employee.email || "No email"}
                   </p>
                 </div>
@@ -379,7 +379,7 @@ function EmployeeManagementTable({
                 role="cell"
                 className="min-w-0 @max-[1000px]:col-span-2 @max-[1000px]:row-start-3"
               >
-                <span className="mr-1.5 hidden text-[#738096] @max-[1000px]:inline">
+                <span className="mr-1.5 hidden text-[color:var(--portal-muted-foreground,#738096)] @max-[1000px]:inline">
                   Department
                 </span>
                 {employee.department && onManageDepartment ? (
@@ -397,14 +397,16 @@ function EmployeeManagementTable({
                 ) : employee.department ? (
                   <DepartmentPill department={employee.department} />
                 ) : (
-                  <span className="text-[#94a3b8]">Unassigned</span>
+                  <span className="text-[color:var(--portal-muted-foreground,#94a3b8)]">
+                    Unassigned
+                  </span>
                 )}
               </div>
               <div
                 role="cell"
-                className="min-w-0 text-[#52627a] @max-[1000px]:col-span-2 @max-[1000px]:row-start-4"
+                className="min-w-0 text-[color:var(--portal-secondary-text,#52627a)] @max-[1000px]:col-span-2 @max-[1000px]:row-start-4"
               >
-                <span className="hidden text-[#738096] @max-[1000px]:inline">
+                <span className="hidden text-[color:var(--portal-muted-foreground,#738096)] @max-[1000px]:inline">
                   Position / team{" "}
                 </span>
                 {employee.position || employee.team ? (
@@ -413,20 +415,22 @@ function EmployeeManagementTable({
                       <p className="m-0 truncate">{employee.position}</p>
                     )}
                     {employee.team && (
-                      <p className="mt-0.5 mb-0 truncate text-[11px] text-[#738096]">
+                      <p className="mt-0.5 mb-0 truncate text-[11px] text-[color:var(--portal-muted-foreground,#738096)]">
                         {employee.team.name}
                       </p>
                     )}
                   </>
                 ) : (
-                  <span className="text-[#94a3b8]">—</span>
+                  <span className="text-[color:var(--portal-muted-foreground,#94a3b8)]">
+                    —
+                  </span>
                 )}
               </div>
               <div
                 role="cell"
-                className="text-[#52627a] @max-[1000px]:col-start-1 @max-[1000px]:row-start-5"
+                className="text-[color:var(--portal-secondary-text,#52627a)] @max-[1000px]:col-start-1 @max-[1000px]:row-start-5"
               >
-                <span className="hidden text-[#738096] @max-[1000px]:inline">
+                <span className="hidden text-[color:var(--portal-muted-foreground,#738096)] @max-[1000px]:inline">
                   Type{" "}
                 </span>
                 {employee.employmentType
@@ -435,7 +439,7 @@ function EmployeeManagementTable({
               </div>
               <div
                 role="cell"
-                className="text-[11px] text-[#738096] @max-[1000px]:col-start-2 @max-[1000px]:row-start-5 @max-[1000px]:justify-self-end"
+                className="text-[11px] text-[color:var(--portal-muted-foreground,#738096)] @max-[1000px]:col-start-2 @max-[1000px]:row-start-5 @max-[1000px]:justify-self-end"
               >
                 <span className="hidden @max-[1000px]:inline">
                   {archiveView ? "Archived " : "Start date "}
@@ -455,7 +459,9 @@ function EmployeeManagementTable({
                 ) : employee.status ? (
                   <StatusPill status={employee.status} />
                 ) : (
-                  <span className="text-[#738096]">Not Set</span>
+                  <span className="text-[color:var(--portal-muted-foreground,#738096)]">
+                    Not Set
+                  </span>
                 )}
               </div>
               <div

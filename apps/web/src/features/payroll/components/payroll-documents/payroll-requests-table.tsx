@@ -156,7 +156,7 @@ export function PayrollRequestsTable({
               {!staff && <RecordCell>{row.employee.fullName}</RecordCell>}
               <RecordCell>
                 {staff && (
-                  <span className="mr-1.5 hidden text-[#738096] @max-[900px]:inline">
+                  <span className="mr-1.5 hidden text-[color:var(--portal-muted-foreground,#738096)] @max-[900px]:inline">
                     Concern type
                   </span>
                 )}
@@ -164,7 +164,7 @@ export function PayrollRequestsTable({
               </RecordCell>
               <RecordCell>
                 {staff && (
-                  <span className="mr-1.5 hidden text-[#738096] @max-[900px]:inline">
+                  <span className="mr-1.5 hidden text-[color:var(--portal-muted-foreground,#738096)] @max-[900px]:inline">
                     Status
                   </span>
                 )}
@@ -172,7 +172,7 @@ export function PayrollRequestsTable({
               </RecordCell>
               <RecordCell>
                 {staff && (
-                  <span className="mr-1.5 hidden text-[#738096] @max-[900px]:inline">
+                  <span className="mr-1.5 hidden text-[color:var(--portal-muted-foreground,#738096)] @max-[900px]:inline">
                     Date created
                   </span>
                 )}
@@ -185,7 +185,7 @@ export function PayrollRequestsTable({
               >
                 {staff ? (
                   <>
-                    <span className="mr-1.5 hidden text-[#738096] @max-[900px]:inline">
+                    <span className="mr-1.5 hidden text-[color:var(--portal-muted-foreground,#738096)] @max-[900px]:inline">
                       Actions
                     </span>
                     <RowActionsMenu

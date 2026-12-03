@@ -1,5 +1,10 @@
 import { expect, test } from "@playwright/test"
-import { accountFor, configureRegressionTest } from "./regression-support"
+import {
+  accountFor,
+  configureRegressionTest,
+  regressionAppearance,
+} from "./regression-support"
+import { defaultPreferences } from "../src/features/settings/api/settings-api"
 import type { CalendarEvent } from "../src/features/calendar/model/calendar"
 
 configureRegressionTest()
@@ -26,7 +31,7 @@ for (const role of ["STAFF", "ADMIN", "SUPERADMIN", "USER"] as const) {
   for (const width of [1440, 390]) {
     test(`${role} calendar supports its role-specific view at ${width}px`, async ({
       page,
-    }) => {
+    }, testInfo) => {
       await page.setViewportSize({ width, height: 900 })
       await page.clock.install({ time: new Date("2030-02-03T02:00:00Z") })
       await page.addInitScript(() =>
@@ -46,6 +51,16 @@ for (const role of ["STAFF", "ADMIN", "SUPERADMIN", "USER"] as const) {
         const url = new URL(route.request().url())
         if (url.pathname === "/api/auth/me")
           return route.fulfill({ json: { user: accountFor(role) } })
+        if (url.pathname === "/api/auth/settings")
+          return route.fulfill({
+            json: {
+              preferences: {
+                ...defaultPreferences,
+                appearance: regressionAppearance,
+              },
+              sessions: [],
+            },
+          })
         if (url.pathname === "/api/projects/calendar") {
           calendarReads.push(url.search)
           if (role === "USER")
@@ -98,6 +113,20 @@ for (const role of ["STAFF", "ADMIN", "SUPERADMIN", "USER"] as const) {
         main.getByRole("heading", { name: "Calendar", exact: true }),
       ).toBeVisible()
       await expect(main.getByRole("grid")).toBeVisible()
+      await expect(page.locator("body")).toHaveAttribute(
+        "data-portal-appearance",
+        regressionAppearance,
+      )
+      await expect(
+        main.getByRole("heading", { name: "Calendar", exact: true }),
+      ).toHaveCSS(
+        "color",
+        regressionAppearance === "dark"
+          ? "rgb(237, 243, 255)"
+          : "rgb(16, 29, 53)",
+      )
+      if (process.env.NEXUS_E2E_APPEARANCE)
+        await page.screenshot({ path: testInfo.outputPath("calendar.png") })
       const day = main.getByRole("region", { name: "Sunday, February 3" })
       await expect(
         day.getByText(

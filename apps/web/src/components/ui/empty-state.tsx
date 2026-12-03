@@ -47,7 +47,7 @@ export function EmptyState({
     <Element
       role={role}
       className={cn(
-        "grid place-content-center justify-items-center rounded-xl border border-dashed border-[#d8e0eb] text-center",
+        "grid place-content-center justify-items-center rounded-xl border border-dashed border-[color:var(--portal-border,#d8e0eb)] text-center",
         sizes[size],
         className,
       )}
@@ -55,7 +55,10 @@ export function EmptyState({
       {Icon && (
         <Icon
           size={size === "sm" || size === "xs" ? 20 : 26}
-          className={cn("text-[#8293ad]", size === "xs" ? "mb-1" : "mb-3")}
+          className={cn(
+            "text-[color:var(--portal-muted-foreground,#8293ad)]",
+            size === "xs" ? "mb-1" : "mb-3",
+          )}
           aria-hidden="true"
         />
       )}
@@ -72,7 +75,7 @@ export function EmptyState({
       {description && (
         <p
           className={cn(
-            "mb-0 max-w-md text-xs leading-5 text-[#65718a]",
+            "mb-0 max-w-md text-xs leading-5 text-[color:var(--portal-muted-foreground,#65718a)]",
             title ? "mt-1" : "mt-0",
           )}
         >

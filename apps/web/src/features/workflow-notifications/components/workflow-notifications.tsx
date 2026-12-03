@@ -64,7 +64,7 @@ export function WorkflowNotifications() {
           {Boolean(result?.unreadCount) && (
             <span
               aria-hidden="true"
-              className="absolute top-0.5 right-0 grid min-w-4 place-items-center rounded-full bg-[#203f8c] px-1 text-[9px] text-white"
+              className="absolute top-0.5 right-0 grid min-w-4 place-items-center rounded-full bg-[var(--portal-brand,#203f8c)] px-1 text-[9px] text-white"
             >
               {result!.unreadCount > 99 ? "99+" : result!.unreadCount}
             </span>
@@ -85,7 +85,7 @@ export function WorkflowNotifications() {
               event.preventDefault()
               void readAll()
             }}
-            className="cursor-pointer gap-1.5 rounded-md px-2 py-2 text-[11px] font-medium text-[#203f8c] focus:bg-[#e9eef5] focus:text-[#203f8c]"
+            className="cursor-pointer gap-1.5 rounded-md px-2 py-2 text-[11px] font-medium text-[color:var(--portal-selected-text,#203f8c)] focus:bg-[var(--portal-elevated,#e9eef5)] focus:text-[color:var(--portal-selected-text,#203f8c)]"
           >
             <CheckCheck aria-hidden="true" />
             {markingRead ? "Marking as read…" : "Mark all as read"}
@@ -113,7 +113,7 @@ export function WorkflowNotifications() {
                 onClick={() => {
                   if (!item.readAt) void read(item.id)
                 }}
-                className="grid cursor-pointer gap-1 rounded-lg px-3 py-3 no-underline focus:bg-[#e9eef5]"
+                className="grid cursor-pointer gap-1 rounded-lg px-3 py-3 no-underline focus:bg-[var(--portal-elevated,#e9eef5)]"
               >
                 <span
                   className={`text-xs leading-5 whitespace-normal ${item.readAt ? "text-muted-foreground" : "font-medium text-foreground"}`}

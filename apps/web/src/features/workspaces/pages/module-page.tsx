@@ -15,7 +15,7 @@ export function ModulePage() {
 
   return (
     <main
-      className="mt-2 flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto rounded-[13px] border border-[#dedede] bg-background px-[clamp(16px,2.1vw,32px)] py-6 max-[767px]:mt-1.5"
+      className="mt-2 flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto rounded-[13px] border border-[color:var(--portal-border,#dedede)] bg-background px-[clamp(16px,2.1vw,32px)] py-6 max-[767px]:mt-1.5"
       aria-label="Workspace selector"
     >
       <PageHeader

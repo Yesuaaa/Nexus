@@ -44,9 +44,9 @@ import { TaskRowActions } from "./task-row-actions"
 
 const statuses: ProjectTaskStatus[] = ["NOT_STARTED", "IN_PROGRESS", "DONE"]
 const statusDots: Record<ProjectTaskStatus, string> = {
-  NOT_STARTED: "bg-[#94a3b8]",
-  IN_PROGRESS: "bg-[#3153a5]",
-  DONE: "bg-[#29906b]",
+  NOT_STARTED: "bg-[var(--portal-chart-neutral,#94a3b8)]",
+  IN_PROGRESS: "bg-[var(--portal-brand,#3153a5)]",
+  DONE: "bg-[var(--portal-chart-success,#29906b)]",
 }
 
 export function WorkspaceBoard({
@@ -311,7 +311,7 @@ export function WorkspaceBoard({
                     <SelectItem value="END">Before Complete</SelectItem>
                   </SelectContent>
                 </Select>
-                <p className="m-0 text-xs leading-5 text-[#738096]">
+                <p className="m-0 text-xs leading-5 text-[color:var(--portal-muted-foreground,#738096)]">
                   Tasks placed in custom columns remain In Progress for project
                   progress calculations.
                 </p>
@@ -494,7 +494,10 @@ export function WorkspaceBoard({
       </SidePanel>
       {!adding && !columnEdit && !deleting && error && <Alert>{error}</Alert>}
       {filtering && filteredRows.length === 0 && (
-        <p role="status" className="mb-3 text-xs text-[#65718a]">
+        <p
+          role="status"
+          className="mb-3 text-xs text-[color:var(--portal-muted-foreground,#65718a)]"
+        >
           No tasks match these filters.
         </p>
       )}
@@ -503,7 +506,7 @@ export function WorkspaceBoard({
         aria-label="Task board"
         role="region"
         tabIndex={0}
-        className="@container max-w-full overflow-x-auto focus-visible:outline-2 focus-visible:outline-[#294a9b]"
+        className="@container max-w-full overflow-x-auto focus-visible:outline-2 focus-visible:outline-[color:var(--portal-ring,#294a9b)]"
       >
         <div className="flex w-full items-stretch gap-3 pb-3">
           {columns.map((column) => {
@@ -523,7 +526,7 @@ export function WorkspaceBoard({
               <section
                 key={column.id}
                 aria-label={column.name}
-                className={`min-h-[220px] min-w-0 flex-[1_0_16rem] rounded-xl border p-3 transition-colors ${hovered === column.id ? "border-[#3153a5] bg-[#edf3ff] ring-2 ring-[#3153a5]/20" : "border-[#e1e6ed] bg-[#f5f7fa]"}`}
+                className={`min-h-[220px] min-w-0 flex-[1_0_16rem] rounded-xl border p-3 transition-colors ${hovered === column.id ? "border-[color:var(--portal-ring,#3153a5)] bg-[var(--portal-selected,#edf3ff)] ring-2 ring-[color:var(--portal-ring,#3153a5)]/20" : "border-[color:var(--portal-border,#e1e6ed)] bg-[var(--portal-canvas,#f5f7fa)]"}`}
                 onDragOver={(event) => {
                   if (dragged && !busy && dragged.columnId !== column.id) {
                     event.preventDefault()
@@ -552,10 +555,10 @@ export function WorkspaceBoard({
                   setDragged(null)
                 }}
               >
-                <h2 className="m-0 mb-2 flex min-h-10 items-center gap-2 px-1 text-xs font-semibold text-[#182235]">
+                <h2 className="m-0 mb-2 flex min-h-10 items-center gap-2 px-1 text-xs font-semibold text-[color:var(--portal-foreground,#182235)]">
                   <span
                     aria-hidden="true"
-                    className={`size-2 rounded-full ${custom ? "bg-[#a67b3b]" : statusDots[status]}`}
+                    className={`size-2 rounded-full ${custom ? "bg-[var(--portal-chart-warning,#a67b3b)]" : statusDots[status]}`}
                   />
                   {column.name} <Pill tone="neutral">{items.length}</Pill>
                   {custom && workspace.canManage && (
@@ -591,7 +594,7 @@ export function WorkspaceBoard({
                   )}
                 </h2>
                 {items.length === 0 && (
-                  <p className="rounded-lg border border-dashed border-[#d7dfea] px-3 py-4 text-center text-xs text-[#65718a]">
+                  <p className="rounded-lg border border-dashed border-[color:var(--portal-border,#d7dfea)] px-3 py-4 text-center text-xs text-[color:var(--portal-muted-foreground,#65718a)]">
                     {filtering ? "No matching tasks" : "No tasks"}
                   </p>
                 )}
@@ -624,7 +627,7 @@ export function WorkspaceBoard({
                           setDragged(null)
                           setHovered(null)
                         }}
-                        className={`relative overflow-hidden rounded-lg border border-[#dfe5ec] bg-white shadow-[0_1px_3px_rgb(30_55_80_/_5%)] transition-shadow hover:shadow-[0_3px_9px_rgb(30_55_80_/_10%)] ${dragged?.projectId === stream.id && dragged.taskId === task.id ? "opacity-60 shadow-md" : ""}`}
+                        className={`relative overflow-hidden rounded-lg border border-[color:var(--portal-border,#dfe5ec)] bg-[var(--portal-elevated,white)] shadow-[0_1px_3px_rgb(30_55_80_/_5%)] transition-shadow hover:shadow-[0_3px_9px_rgb(30_55_80_/_10%)] ${dragged?.projectId === stream.id && dragged.taskId === task.id ? "opacity-60 shadow-md" : ""}`}
                       >
                         <TaskRowActions
                           card
@@ -643,17 +646,17 @@ export function WorkspaceBoard({
                               </Pill>
                               {workspace.workstreams.length > 1 && (
                                 <span
-                                  className="block truncate text-[10px] font-normal text-[#65718a]"
+                                  className="block truncate text-[10px] font-normal text-[color:var(--portal-muted-foreground,#65718a)]"
                                   title={stream.serviceName}
                                 >
                                   {stream.serviceName}
                                 </span>
                               )}
-                              <span className="mt-1 line-clamp-3 w-full break-words font-semibold text-[#142037]">
+                              <span className="mt-1 line-clamp-3 w-full break-words font-semibold text-[color:var(--portal-foreground,#142037)]">
                                 {task.title}
                               </span>
                               {(task.employeeId || task.dueDate) && (
-                                <span className="mt-2 flex w-full items-center justify-between gap-2 border-t border-[#edf0f4] pt-2 font-normal text-[#65718a]">
+                                <span className="mt-2 flex w-full items-center justify-between gap-2 border-t border-[color:var(--portal-border,#edf0f4)] pt-2 font-normal text-[color:var(--portal-muted-foreground,#65718a)]">
                                   {task.dueDate && (
                                     <span className="flex min-w-0 items-center gap-1.5">
                                       <CalendarDays

@@ -55,7 +55,7 @@ export function StatStrip({
       aria-label={label}
       aria-busy={pending}
       className={cn(
-        "grid min-w-0 gap-px overflow-hidden rounded-xl border border-[#dfe6eb] bg-[#eceef1] shadow-[0_1px_2px_rgb(30_55_80_/_4%)]",
+        "grid min-w-0 gap-px overflow-hidden rounded-xl border border-[color:var(--portal-border,#dfe6eb)] bg-[var(--portal-skeleton,#eceef1)] shadow-[0_1px_2px_rgb(30_55_80_/_4%)]",
         columns === 2
           ? "grid-cols-2 max-[1050px]:grid-cols-2 max-[560px]:grid-cols-1"
           : "grid-cols-4 max-[1050px]:grid-cols-2 max-[560px]:grid-cols-1",
@@ -80,9 +80,11 @@ export function StatStrip({
               </span>
               <h2
                 className={cn(
-                  "m-0 text-xs font-medium text-[#65718a]",
+                  "m-0 text-xs font-medium text-[color:var(--portal-muted-foreground,#65718a)]",
                   wrapLabels ? "break-words" : "truncate",
-                  href && hoverEffects && "group-hover:text-[#203f8c]",
+                  href &&
+                    hoverEffects &&
+                    "group-hover:text-[color:var(--portal-selected-text,#203f8c)]",
                 )}
               >
                 {item.label}
@@ -112,8 +114,9 @@ export function StatStrip({
                       ? "whitespace-normal leading-4"
                       : "truncate",
                     itemUnavailable
-                      ? "text-[#65718a]"
-                      : (item.captionTone ?? "text-[#65718a]"),
+                      ? "text-[color:var(--portal-muted-foreground,#65718a)]"
+                      : (item.captionTone ??
+                          "text-[color:var(--portal-muted-foreground,#65718a)]"),
                   )}
                 >
                   {itemUnavailable ? "Data unavailable" : item.caption}
@@ -137,8 +140,8 @@ export function StatStrip({
                 }
                 className={cn(
                   surfaceClass,
-                  "group no-underline focus-visible:outline-2 focus-visible:outline-offset-[-3px] focus-visible:outline-[#203f8c]",
-                  hoverEffects && "hover:bg-[#f8fafb]",
+                  "group no-underline focus-visible:outline-2 focus-visible:outline-offset-[-3px] focus-visible:outline-[color:var(--portal-ring,#203f8c)]",
+                  hoverEffects && "hover:bg-[var(--portal-elevated,#f8fafb)]",
                 )}
               >
                 {content}
@@ -168,7 +171,7 @@ export function ProgressMeter({
   const percent = max <= 0 ? 0 : Math.round((value / max) * 100)
   return (
     <div
-      className="mt-1 h-1.5 overflow-hidden rounded-full bg-[#eef1f4]"
+      className="mt-1 h-1.5 overflow-hidden rounded-full bg-[var(--portal-control-disabled,#eef1f4)]"
       role="progressbar"
       aria-label={label}
       aria-valuemin={0}
@@ -197,7 +200,7 @@ export function SegmentMeter({
   const total = segments.reduce((sum, segment) => sum + segment.value, 0)
   return (
     <div
-      className="mt-1 flex h-1.5 gap-0.5 overflow-hidden rounded-full bg-[#eef1f4]"
+      className="mt-1 flex h-1.5 gap-0.5 overflow-hidden rounded-full bg-[var(--portal-control-disabled,#eef1f4)]"
       role="img"
       aria-label={`${label}: ${segments.map((segment) => `${segment.label} ${segment.value}`).join(", ")}`}
     >

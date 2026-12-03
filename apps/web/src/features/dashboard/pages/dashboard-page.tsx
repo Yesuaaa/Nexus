@@ -104,12 +104,13 @@ function inboxMessagePreview(message: RequestMessage | null) {
 }
 
 const textLink = cn(
-  "inline-flex min-h-9 items-center gap-1.5 rounded-sm text-xs font-semibold text-[#203f8c] hover:underline focus-visible:underline",
+  "inline-flex min-h-9 items-center gap-1.5 rounded-sm text-xs font-semibold text-[color:var(--portal-selected-text,#203f8c)] hover:underline focus-visible:underline",
   focusRing,
 )
 const sectionHeading =
   "flex items-center gap-3 text-sm leading-snug font-semibold"
-const dashboardCard = "min-w-0 rounded-xl border border-[#e7e5e4] bg-white p-5"
+const dashboardCard =
+  "min-w-0 rounded-xl border border-[color:var(--portal-border,#e7e5e4)] bg-[var(--portal-elevated,white)] p-5"
 const dashboardCardHeader =
   "-mx-5 -mt-5 mb-3 flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-border px-5 py-2.5 [&_a]:order-last [&_a]:ml-auto"
 const itemTitle =
@@ -706,7 +707,7 @@ export function DashboardPage({
               <div className="contents @2xl:grid @2xl:min-w-0 @2xl:gap-4">
                 <section
                   aria-labelledby="next-up"
-                  className="order-2 relative isolate grid min-w-0 content-start gap-4 overflow-hidden rounded-xl bg-[#182f69] bg-linear-to-r from-[#0e172c] via-[#182f69] to-[#1246bd] py-5 pr-5 pl-12 text-white @xl:grid-cols-[minmax(0,1fr)_auto] @xl:items-center"
+                  className="order-2 relative isolate grid min-w-0 content-start gap-4 overflow-hidden rounded-xl bg-[var(--portal-brand-hover,#182f69)] bg-linear-to-r from-[#0e172c] via-[#182f69] to-[#1246bd] py-5 pr-5 pl-12 text-white @xl:grid-cols-[minmax(0,1fr)_auto] @xl:items-center"
                 >
                   <div
                     aria-hidden="true"
@@ -788,7 +789,7 @@ export function DashboardPage({
                       asChild
                       variant="brandOutline"
                       size="header"
-                      className="border-white/60 bg-white text-[#203f8c] shadow-sm hover:bg-white/90"
+                      className="border-white/60 bg-[var(--portal-elevated,white)] text-[color:var(--portal-selected-text,#203f8c)] shadow-sm hover:bg-white/90"
                     >
                       <Link href="/calendar">
                         View Calendar{" "}
@@ -899,7 +900,7 @@ export function DashboardPage({
                                       value={percent}
                                       max={100}
                                       label={`${project.name} progress`}
-                                      colorClass="bg-[#203f8c]"
+                                      colorClass="bg-[var(--portal-brand,#203f8c)]"
                                     />
                                   </div>
                                   <p className="flex shrink-0 items-center gap-2 text-xs tabular-nums">
@@ -959,13 +960,13 @@ export function DashboardPage({
                   className={
                     actionState === "empty"
                       ? "sr-only"
-                      : "order-1 min-w-0 rounded-xl border border-[#d7e0ee] bg-[#f3f7fd]"
+                      : "order-1 min-w-0 rounded-xl border border-[color:var(--portal-border,#d7e0ee)] bg-[var(--portal-elevated,#f3f7fd)]"
                   }
                 >
                   <div className="flex flex-wrap items-center gap-3 px-4 py-3">
                     <span
                       aria-hidden="true"
-                      className="grid size-7 shrink-0 place-items-center text-[#203f8c]"
+                      className="grid size-7 shrink-0 place-items-center text-[color:var(--portal-selected-text,#203f8c)]"
                     >
                       <ClipboardList size={18} strokeWidth={1.7} />
                     </span>
@@ -1021,7 +1022,7 @@ export function DashboardPage({
                           return (
                             <li
                               key={action.id}
-                              className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-lg bg-[#f5f4f1] px-3 py-2 transition-colors hover:bg-[#efeeea] focus-within:bg-[#efeeea]"
+                              className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-lg bg-[var(--portal-elevated,#f5f4f1)] px-3 py-2 transition-colors hover:bg-[var(--portal-hover,#efeeea)] focus-within:bg-[var(--portal-hover,#efeeea)]"
                             >
                               <div className="min-w-0">
                                 <h3
@@ -1337,7 +1338,7 @@ export function DashboardPage({
                     >
                       <MessageSquare
                         size={16}
-                        className="text-[#203f8c]"
+                        className="text-[color:var(--portal-selected-text,#203f8c)]"
                         aria-hidden="true"
                       />
                       From Your Team

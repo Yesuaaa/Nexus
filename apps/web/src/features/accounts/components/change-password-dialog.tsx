@@ -190,7 +190,7 @@ export function ChangePasswordDialog({
                 {name === "newPassword" && (
                   <p
                     id="change-password-hint"
-                    className="m-0 text-xs text-[#738096]"
+                    className="m-0 text-xs text-[color:var(--portal-muted-foreground,#738096)]"
                   >
                     Use at least 12 characters with uppercase, lowercase, a
                     number and a special character, up to 1,024 bytes.
@@ -199,7 +199,7 @@ export function ChangePasswordDialog({
                 {errors[name] && (
                   <p
                     id={`change-${name}-error`}
-                    className="m-0 text-xs text-[#bc3649]"
+                    className="m-0 text-xs text-[color:var(--portal-danger,#bc3649)]"
                   >
                     {errors[name]}
                   </p>

@@ -76,7 +76,9 @@ function ChangeValues({
 }) {
   return (
     <>
-      <span className="text-[#667085]">{valueLabel(before)}</span>{" "}
+      <span className="text-[color:var(--portal-muted-foreground,#667085)]">
+        {valueLabel(before)}
+      </span>{" "}
       <span aria-hidden="true">→</span>{" "}
       <span className="font-medium text-foreground">{valueLabel(after)}</span>
     </>
@@ -177,19 +179,19 @@ function LogDetails({
           className={cn(
             "rounded-lg border p-4",
             log.outcome === "FAILURE"
-              ? "border-[#f4c9d3] bg-[#fff7f9]"
-              : "border-[#e8ebef] bg-[#f8fafd]",
+              ? "border-[color:var(--portal-danger-border,#f4c9d3)] bg-[var(--portal-danger-hover,#fff7f9)]"
+              : "border-[color:var(--portal-border,#e8ebef)] bg-[var(--portal-elevated,#f8fafd)]",
           )}
         >
           <p className="m-0 text-sm leading-6 font-medium text-foreground">
             {log.message}
           </p>
           {log.outcome === "FAILURE" && (
-            <div className="mt-3 border-t border-[#f0d8de] pt-3">
-              <p className="m-0 text-[11px] font-semibold text-[#8d2742]">
+            <div className="mt-3 border-t border-[color:var(--portal-danger-border,#f0d8de)] pt-3">
+              <p className="m-0 text-[11px] font-semibold text-[color:var(--portal-danger,#8d2742)]">
                 Why it failed
               </p>
-              <p className="mt-1 mb-0 text-xs leading-5 text-[#5f2736]">
+              <p className="mt-1 mb-0 text-xs leading-5 text-[color:var(--portal-danger,#5f2736)]">
                 {log.failureReason ??
                   "A safe cause was not captured for this incident."}
               </p>
@@ -204,7 +206,7 @@ function LogDetails({
               <DetailItem label="Account ID">{log.actor.id}</DetailItem>
             )}
           </DetailList>
-          <p className="m-0 text-[11px] leading-5 text-[#738096]">
+          <p className="m-0 text-[11px] leading-5 text-[color:var(--portal-muted-foreground,#738096)]">
             {attributionNote}
           </p>
         </SidePanelSection>
@@ -244,7 +246,7 @@ function LogDetails({
                 ))}
               </DetailList>
             ) : (
-              <p className="m-0 text-xs leading-5 text-[#738096]">
+              <p className="m-0 text-xs leading-5 text-[color:var(--portal-muted-foreground,#738096)]">
                 {log.outcome === "SUCCESS"
                   ? "This earlier log did not capture field-level changes."
                   : "No field-level attempted change was available for this operation."}
@@ -297,7 +299,7 @@ function LogDetails({
             )}
           </DetailList>
           {log.outcome === "FAILURE" && (
-            <p className="m-0 text-[11px] leading-5 text-[#738096]">
+            <p className="m-0 text-[11px] leading-5 text-[color:var(--portal-muted-foreground,#738096)]">
               Search this correlation ID in the API server logs to find the raw
               developer error and stack trace for this request.
             </p>

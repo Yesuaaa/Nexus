@@ -181,17 +181,17 @@ export function ScheduleConversationMeeting({
           </WorkflowField>
           <ScheduleFields />
           <fieldset className="m-0 min-w-0 space-y-2 border-0 p-0">
-            <legend className="mb-2 text-[11px] font-medium text-[#52627a]">
+            <legend className="mb-2 text-[11px] font-medium text-[color:var(--portal-secondary-text,#52627a)]">
               Related services (optional)
             </legend>
-            <p className="m-0 mb-3 text-xs text-[#52627a]">
+            <p className="m-0 mb-3 text-xs text-[color:var(--portal-secondary-text,#52627a)]">
               Leave all services unchecked for a general meeting. Select several
               to discuss them together.
             </p>
             {bookings.map((booking) => (
               <label
                 key={booking.id}
-                className="flex cursor-pointer items-start gap-3 rounded-xl border border-[#dce3ee] p-3 has-checked:border-[#294a9b] has-checked:bg-[#edf1f8]"
+                className="flex cursor-pointer items-start gap-3 rounded-xl border border-[color:var(--portal-border,#dce3ee)] p-3 has-checked:border-[color:var(--portal-ring,#294a9b)] has-checked:bg-[var(--portal-selected,#edf1f8)]"
               >
                 <input
                   type="checkbox"
@@ -203,20 +203,20 @@ export function ScheduleConversationMeeting({
                         : previous.filter((id) => id !== booking.id),
                     )
                   }
-                  className="mt-1 accent-[#203f8c]"
+                  className="mt-1 accent-[var(--portal-brand,#203f8c)]"
                 />
                 <span className="min-w-0 text-xs">
                   <span className="block font-semibold">
                     {booking.serviceName}
                   </span>
-                  <span className="mt-1 block text-[10px] break-all text-[#52627a]">
+                  <span className="mt-1 block text-[10px] break-all text-[color:var(--portal-secondary-text,#52627a)]">
                     {booking.referenceNumber || booking.id}
                   </span>
                 </span>
               </label>
             ))}
           </fieldset>
-          <p className="m-0 text-xs font-medium text-[#203f8c]">
+          <p className="m-0 text-xs font-medium text-[color:var(--portal-selected-text,#203f8c)]">
             {selectedIds.length
               ? `${selectedIds.length} related ${selectedIds.length === 1 ? "service" : "services"}`
               : "General meeting · No specific service"}
@@ -308,7 +308,7 @@ export function ConversationMeetingCard({
       status={meeting.status}
       icon={CalendarDays}
     >
-      <p className="m-0 whitespace-pre-wrap font-medium text-[#182235]">
+      <p className="m-0 whitespace-pre-wrap font-medium text-[color:var(--portal-foreground,#182235)]">
         {meeting.notes || "General meeting"}
       </p>
       <p className="m-0">
@@ -328,7 +328,7 @@ export function ConversationMeetingCard({
           {meeting.bookings.map(({ booking }) => (
             <span
               key={booking.id}
-              className="rounded-lg bg-[#eaf0fb] px-2 py-1 text-[10px] text-[#203f8c]"
+              className="rounded-lg bg-[var(--portal-selected,#eaf0fb)] px-2 py-1 text-[10px] text-[color:var(--portal-selected-text,#203f8c)]"
             >
               {booking.service.name} · {booking.referenceNumber || booking.id}
             </span>
@@ -338,7 +338,7 @@ export function ConversationMeetingCard({
         <p className="m-0 text-[11px]">General meeting · No specific service</p>
       )}
       {scheduled && meeting.proposedStartsAt && (
-        <div className="space-y-2 rounded-lg bg-[#f1f4fa] p-3">
+        <div className="space-y-2 rounded-lg bg-[var(--portal-elevated,#f1f4fa)] p-3">
           <p className="m-0 font-medium">
             Reschedule requested: {formatDateTime(meeting.proposedStartsAt)}
           </p>
@@ -404,7 +404,7 @@ export function ConversationMeetingCard({
           </div>
           {form && (
             <Form
-              className="@container space-y-3 rounded-xl border border-[#dce3ee] p-3"
+              className="@container space-y-3 rounded-xl border border-[color:var(--portal-border,#dce3ee)] p-3"
               onSubmit={(event) => {
                 event.preventDefault()
                 const data = new FormData(event.currentTarget)

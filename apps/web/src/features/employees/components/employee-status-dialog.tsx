@@ -106,7 +106,7 @@ export function EmployeeStatusDialog({
           >
             <SelectTrigger
               id="employee-status-select"
-              className="h-10 rounded-lg border-[#d6dfec] bg-background px-[11px] text-sm"
+              className="h-10 rounded-lg border-[color:var(--portal-control-border,#d6dfec)] bg-background px-[11px] text-sm"
             >
               <SelectValue />
             </SelectTrigger>
@@ -120,7 +120,10 @@ export function EmployeeStatusDialog({
           </Select>
         </label>
         {optionsLoading && (
-          <p className="m-0 text-xs text-[#738096]" role="status">
+          <p
+            className="m-0 text-xs text-[color:var(--portal-muted-foreground,#738096)]"
+            role="status"
+          >
             Checking department head assignment…
           </p>
         )}
@@ -130,7 +133,7 @@ export function EmployeeStatusDialog({
             <Button
               type="button"
               variant="outline"
-              className="h-auto min-h-0 w-fit border-0 bg-transparent p-0 font-semibold text-[#244993] shadow-none hover:bg-transparent"
+              className="h-auto min-h-0 w-fit border-0 bg-transparent p-0 font-semibold text-[color:var(--portal-selected-text,#244993)] shadow-none hover:bg-transparent"
               disabled={optionsLoading || pending}
               onClick={options.retry}
             >
@@ -156,7 +159,7 @@ export function EmployeeStatusDialog({
                 >
                   <SelectTrigger
                     id="temporary-department-head"
-                    className="h-10 rounded-lg border-[#d6dfec] bg-background px-[11px] text-sm"
+                    className="h-10 rounded-lg border-[color:var(--portal-control-border,#d6dfec)] bg-background px-[11px] text-sm"
                   >
                     <SelectValue placeholder="Choose a department member" />
                   </SelectTrigger>
@@ -180,7 +183,7 @@ export function EmployeeStatusDialog({
               )}
             </label>
             {statusOptions.replacementCandidates.length > 0 && (
-              <p className="m-0 text-[11px] font-normal text-[#738096]">
+              <p className="m-0 text-[11px] font-normal text-[color:var(--portal-muted-foreground,#738096)]">
                 The longest-serving active member is selected by default. You
                 can choose someone else before confirming.
               </p>
@@ -190,7 +193,7 @@ export function EmployeeStatusDialog({
         {status === "ACTIVE" &&
           status !== employee.status &&
           statusOptions?.willRestoreOriginalHead && (
-            <p className="m-0 rounded-lg bg-[#eef4ff] p-3 text-xs text-[#24437e]">
+            <p className="m-0 rounded-lg bg-[var(--portal-selected,#eef4ff)] p-3 text-xs text-[color:var(--portal-selected-text,#24437e)]">
               Returning to Active will restore {employee.fullName} as the
               department head and remove the temporary assignment.
             </p>

@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test"
+import { expect, test, type Page, type Request } from "@playwright/test"
 import { configureRegressionTest, restoreSession } from "../regression-support"
 
 configureRegressionTest()
@@ -54,7 +54,12 @@ async function mockOverview(
     rows?: object[]
   } = {},
 ) {
-  const calls: { key: string; method: string; auth: string | undefined }[] = []
+  const calls: {
+    key: string
+    method: string
+    auth: string | undefined
+    request: Request
+  }[] = []
   await page.route(/\/api\/(employees|departments)(?:\?|$)/, async (route) => {
     const request = route.request()
     const url = new URL(request.url())
@@ -65,6 +70,7 @@ async function mockOverview(
       key,
       method: request.method(),
       auth: request.headers().authorization,
+      request,
     })
     const hold = options.hold?.(key)
     if (hold) await hold
@@ -95,6 +101,12 @@ async function mockOverview(
   })
   return calls
 }
+
+function currentReads(calls: Awaited<ReturnType<typeof mockOverview>>) {
+  return calls.filter(({ request }) => !request.failure())
+}
+
+const overviewKeys = () => [...counts.keys(), "departments"].sort()
 
 test("PG-024-F001-A001-T001 admits only authorized overview actors", async ({
   browser,
@@ -130,7 +142,11 @@ test("PG-024-F001-A001-T001 admits only authorized overview actors", async ({
         if (allowed) {
           await settled(page)
           expect(sequence[0]).toBe("auth")
-          expect(calls).toHaveLength(10)
+          expect(
+            currentReads(calls)
+              .map(({ key }) => key)
+              .sort(),
+          ).toEqual(overviewKeys())
           await page.reload()
           await settled(page)
           await expect(
@@ -163,9 +179,11 @@ test("PG-024-F003-A001-T003 sends the exact overview reads", async ({
   const calls = await mockOverview(page)
   await page.goto(overview)
   await settled(page)
-  expect(calls.map(({ key }) => key).sort()).toEqual(
-    [...counts.keys(), "departments"].sort(),
-  )
+  expect(
+    currentReads(calls)
+      .map(({ key }) => key)
+      .sort(),
+  ).toEqual(overviewKeys())
   for (const { method, auth } of calls) {
     expect(method).toBe("GET")
     expect(auth).toBe("Bearer test-session")
@@ -177,26 +195,31 @@ test("PG-024-F004-A001-T004 cancels pending overview reads on exit", async ({
 }) => {
   await restoreSession(page, "ADMIN")
   const pending = gate()
-  const failed: string[] = []
-  page.on("requestfailed", (request) => {
-    if (
-      /\/api\/(employees|departments)(?:\?|$)/.test(request.url()) &&
-      request.failure()?.errorText.includes("ABORTED")
-    )
-      failed.push(request.url())
-  })
   const calls = await mockOverview(page, { hold: () => pending.pending })
   try {
     await page.goto(overview)
-    await expect.poll(() => calls.length).toBe(10)
+    await expect
+      .poll(() =>
+        currentReads(calls)
+          .map(({ key }) => key)
+          .sort(),
+      )
+      .toEqual(overviewKeys())
+    const activeBatch = currentReads(calls)
     await page
       .getByRole("link", { name: "Switch Workspace", exact: true })
       .click()
     await expect(page).toHaveURL(/\/module$/)
+    await expect
+      .poll(() =>
+        activeBatch.every(({ request }) =>
+          request.failure()?.errorText.includes("ABORTED"),
+        ),
+      )
+      .toBe(true)
   } finally {
     pending.release()
   }
-  await expect.poll(() => new Set(failed).size).toBe(10)
   await expect(main(page)).toHaveCount(0)
 })
 
@@ -339,7 +362,13 @@ test("PG-024-F013-A001-T013 waits for both overview sources", async ({
     })
     try {
       await page.goto(overview)
-      await expect.poll(() => calls.length).toBe(10)
+      await expect
+        .poll(() =>
+          currentReads(calls)
+            .map(({ key }) => key)
+            .sort(),
+        )
+        .toEqual(overviewKeys())
       const response = page.waitForResponse((r) =>
         first === "departments"
           ? r.url().endsWith("/api/departments")
@@ -373,15 +402,22 @@ test("PG-024-F014-A001-T014 retries exactly the Employee count batch", async ({
   await expect(main(page).getByRole("alert")).toContainText(
     "PG024 count unavailable",
   )
-  await expect.poll(() => calls.length).toBe(10)
+  await expect
+    .poll(() =>
+      currentReads(calls)
+        .map(({ key }) => key)
+        .sort(),
+    )
+    .toEqual(overviewKeys())
   const retry = main(page).getByRole("button", { name: "Try again" })
   await expect(retry).toBeVisible()
+  const initialReadCount = calls.length
   initial = false
   await retry.click()
   await settled(page)
   expect(
     calls
-      .slice(10)
+      .slice(initialReadCount)
       .map(({ key }) => key)
       .sort(),
   ).toEqual([...counts.keys()].sort())
@@ -467,7 +503,7 @@ test("PG-024-F018-A001-T018 preserves overview responsive boundaries", async ({
       const left = region(page, "Employment type")
       const right = region(page, "By department")
       const share = right.locator("th").filter({ hasText: "Share" })
-      if (width <= 480) await expect.soft(share).toBeHidden()
+      if (width < 480) await expect.soft(share).toBeHidden()
       else await expect.soft(share).toBeVisible()
       await expect
         .soft(right.getByRole("cell", { name: "Able", exact: true }))

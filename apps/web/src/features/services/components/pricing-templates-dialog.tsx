@@ -38,7 +38,7 @@ import { errorMessage } from "@/lib/error-message"
 import { LETTERS_ONLY_NAME_PATTERN } from "@/lib/validation"
 import { isValidCurrency } from "../model/pricing-validation"
 
-const inputClass = `h-10 w-full min-w-0 rounded-lg border border-[#d6dfec] bg-background px-3 text-sm ${focusRing}`
+const inputClass = `h-10 w-full min-w-0 rounded-lg border border-[color:var(--portal-control-border,#d6dfec)] bg-background px-3 text-sm ${focusRing}`
 const fieldClass = formFieldClass
 const labelClass = "text-xs font-semibold"
 const selectionId = "managed-template-selection"
@@ -225,7 +225,7 @@ function TemplateEditor({
                 <p
                   id="managed-template-name-error"
                   role="status"
-                  className="m-0 text-[11px] leading-5 font-normal text-[#bc3649]"
+                  className="m-0 text-[11px] leading-5 font-normal text-[color:var(--portal-danger,#bc3649)]"
                 >
                   {nameIssue}
                 </p>
@@ -260,7 +260,7 @@ function TemplateEditor({
                 <p
                   id="managed-template-currency-error"
                   role="status"
-                  className="m-0 text-[11px] leading-5 font-normal text-[#bc3649] [overflow-wrap:anywhere]"
+                  className="m-0 text-[11px] leading-5 font-normal text-[color:var(--portal-danger,#bc3649)] [overflow-wrap:anywhere]"
                 >
                   {currencyIssue}
                 </p>
@@ -288,7 +288,7 @@ function TemplateEditor({
             />
             Display pricing publicly
           </label>
-          <div className="rounded-lg border border-[#dce3ed] bg-[#f1f5fc] p-3 text-xs leading-5 text-[#526686]">
+          <div className="rounded-lg border border-[color:var(--portal-border,#dce3ed)] bg-[var(--portal-elevated,#f1f5fc)] p-3 text-xs leading-5 text-[color:var(--portal-muted-foreground,#526686)]">
             {linkedServices.length > 0 ? (
               <>
                 <p className="m-0">
@@ -333,7 +333,7 @@ function TemplateEditor({
             <SidePanelButton
               id={deleteButtonId}
               variant="secondary"
-              className="border-[#f1cbd1] text-[#bc3649] hover:bg-[#fff6f7] hover:text-[#bc3649]"
+              className="border-[color:var(--portal-danger-border,#f1cbd1)] text-[color:var(--portal-danger,#bc3649)] hover:bg-[var(--portal-danger-hover,#fff6f7)] hover:text-[color:var(--portal-danger,#bc3649)]"
               disabled={pending || linkedServices.length > 0}
               onClick={startDelete}
             >
@@ -456,7 +456,7 @@ export function PricingTemplatesDialog({
       ) : (
         <>
           <SidePanelBody>
-            <p className="m-0 py-4 text-center text-sm text-[#738096]">
+            <p className="m-0 py-4 text-center text-sm text-[color:var(--portal-muted-foreground,#738096)]">
               No pricing templates yet. Create a reusable template when
               configuring a service&apos;s pricing.
             </p>

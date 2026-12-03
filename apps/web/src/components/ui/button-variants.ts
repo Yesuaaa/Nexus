@@ -10,17 +10,17 @@ import { pillTones } from "./pill"
 export const buttonTones = {
   /** EXP navy primary action. */
   brand:
-    "bg-[#203f8c] text-white hover:bg-[#172f70] disabled:hover:bg-[#203f8c]",
+    "bg-[var(--portal-brand,#203f8c)] text-white hover:bg-[var(--portal-brand-hover,#172f70)] disabled:hover:bg-[var(--portal-brand,#203f8c)]",
   /** Bordered secondary action in navy text. */
   brandOutline:
-    "border border-[#d7e0ee] bg-background text-[#24437e] hover:bg-[#f1f5fc] disabled:hover:bg-background",
+    "border border-[color:var(--portal-border,#d7e0ee)] bg-background text-[color:var(--portal-selected-text,#24437e)] hover:bg-[var(--portal-hover,#f1f5fc)] disabled:hover:bg-background",
   /** Destructive action. */
   danger:
-    "bg-[#bc3649] text-white hover:bg-[#a42f40] disabled:hover:bg-[#bc3649]",
+    "bg-[var(--portal-danger-action,#bc3649)] text-white hover:bg-[var(--portal-danger-action-hover,#a42f40)] disabled:hover:bg-[var(--portal-danger-action,#bc3649)]",
 } as const
 export const conversationRowTones = {
-  selected: "bg-[#203f8c] text-white",
-  idle: "text-[#182235] hover:bg-[#e9eef5] hover:text-[#203a78]",
+  selected: "bg-[var(--portal-brand,#203f8c)] text-white",
+  idle: "text-[color:var(--portal-foreground,#182235)] hover:bg-[var(--portal-hover,#e9eef5)] hover:text-[color:var(--portal-selected-text,#203a78)]",
 } as const
 // Hover uses plain `hover:` (not `hover:enabled:`) so it also works on links;
 // the `disabled:hover:` reset keeps disabled raw <button>s from darkening.

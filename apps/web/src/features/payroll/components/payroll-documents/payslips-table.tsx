@@ -132,7 +132,7 @@ export function PayslipsTable({
             >
               <RecordCell>
                 {staff && (
-                  <span className="mr-1.5 hidden text-[#738096] @max-[900px]:inline">
+                  <span className="mr-1.5 hidden text-[color:var(--portal-muted-foreground,#738096)] @max-[900px]:inline">
                     Payroll period
                   </span>
                 )}
@@ -161,7 +161,7 @@ export function PayslipsTable({
               )}
               <RecordCell className={staff ? "break-all" : undefined}>
                 {staff && (
-                  <span className="mr-1.5 hidden text-[#738096] @max-[900px]:inline">
+                  <span className="mr-1.5 hidden text-[color:var(--portal-muted-foreground,#738096)] @max-[900px]:inline">
                     Reference
                   </span>
                 )}
@@ -177,7 +177,7 @@ export function PayslipsTable({
                 className={staff ? undefined : "text-right tabular-nums"}
               >
                 {staff && (
-                  <span className="mr-1.5 hidden text-[#738096] @max-[900px]:inline">
+                  <span className="mr-1.5 hidden text-[color:var(--portal-muted-foreground,#738096)] @max-[900px]:inline">
                     Net pay
                   </span>
                 )}
@@ -185,7 +185,7 @@ export function PayslipsTable({
               </RecordCell>
               <RecordCell>
                 {staff && (
-                  <span className="mr-1.5 hidden text-[#738096] @max-[900px]:inline">
+                  <span className="mr-1.5 hidden text-[color:var(--portal-muted-foreground,#738096)] @max-[900px]:inline">
                     Publication
                   </span>
                 )}
@@ -212,7 +212,7 @@ export function PayslipsTable({
                 }
               >
                 {staff && (
-                  <span className="mr-1.5 hidden text-[#738096] @max-[900px]:inline">
+                  <span className="mr-1.5 hidden text-[color:var(--portal-muted-foreground,#738096)] @max-[900px]:inline">
                     Actions
                   </span>
                 )}

@@ -30,6 +30,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { cn } from "@/lib/utils"
+import { usePreferences } from "@/features/settings/providers/preferences-provider"
 import type { Account } from "@/features/auth/model/types"
 import {
   canAccessRequestInbox,
@@ -332,7 +333,7 @@ function GroupDisclosure({
               rowClass,
               focusRing,
               "min-w-0 flex-1",
-              groupActive && "text-[#203f8c]",
+              groupActive && "text-[color:var(--portal-selected-text,#203f8c)]",
             )}
           >
             <RowIcon icon={group.icon} active={groupActive} />
@@ -350,7 +351,10 @@ function GroupDisclosure({
             )}
           >
             <ChevronDown
-              className={cn("size-3.5 text-[#9aa4b5]", open && "rotate-180")}
+              className={cn(
+                "size-3.5 text-[color:var(--portal-muted-foreground,#9aa4b5)]",
+                open && "rotate-180",
+              )}
               aria-hidden="true"
             />
           </button>
@@ -364,14 +368,15 @@ function GroupDisclosure({
           className={cn(
             rowClass,
             focusRing,
-            groupActive && "text-[#203f8c] hover:text-[#203f8c]",
+            groupActive &&
+              "text-[color:var(--portal-selected-text,#203f8c)] hover:text-[color:var(--portal-selected-text,#203f8c)]",
           )}
         >
           <RowIcon icon={group.icon} active={groupActive} />
           <span className="min-w-0 flex-1 truncate">{group.label}</span>
           <ChevronDown
             className={cn(
-              "size-3.5 flex-none text-[#9aa4b5] transition-transform duration-200 motion-reduce:transition-none",
+              "size-3.5 flex-none text-[color:var(--portal-muted-foreground,#9aa4b5)] transition-transform duration-200 motion-reduce:transition-none",
               open && "rotate-180",
             )}
             aria-hidden="true"
@@ -387,7 +392,7 @@ function GroupDisclosure({
         )}
       >
         <div className="min-h-0 overflow-hidden">
-          <div className="mt-0.5 mb-1 ml-[19px] grid gap-0.5 border-l border-[#e6e9ee] pl-2">
+          <div className="mt-0.5 mb-1 ml-[19px] grid gap-0.5 border-l border-[color:var(--portal-border,#e6e9ee)] pl-2">
             {group.links.map((link) => {
               const active = isGroupLinkActive(link, pathname)
               const className = cn(
@@ -401,7 +406,7 @@ function GroupDisclosure({
                     key={link.href}
                     className={cn(
                       className,
-                      "cursor-default text-[#8a94a6] hover:bg-transparent hover:text-[#8a94a6]",
+                      "cursor-default text-[color:var(--portal-muted-foreground,#8a94a6)] hover:bg-transparent hover:text-[color:var(--portal-muted-foreground,#8a94a6)]",
                     )}
                   >
                     <span className="min-w-0 flex-1 truncate">
@@ -482,9 +487,9 @@ function GroupFlyout({
         side="right"
         align="start"
         sideOffset={12}
-        className="min-w-[184px] rounded-lg border-[#e3e7ed] p-1"
+        className="min-w-[184px] rounded-lg border-[color:var(--portal-border,#e3e7ed)] p-1"
       >
-        <DropdownMenuLabel className="px-2 pt-1.5 pb-1 text-[11px] font-semibold text-[#8a94a6]">
+        <DropdownMenuLabel className="px-2 pt-1.5 pb-1 text-[11px] font-semibold text-[color:var(--portal-muted-foreground,#8a94a6)]">
           {group.label}
         </DropdownMenuLabel>
         {group.links.map((link) => {
@@ -494,7 +499,7 @@ function GroupFlyout({
               <DropdownMenuItem
                 key={link.href}
                 disabled
-                className="rounded-md px-2 py-1.5 text-[13px] text-[#6f7b8e]"
+                className="rounded-md px-2 py-1.5 text-[13px] text-[color:var(--portal-muted-foreground,#6f7b8e)]"
               >
                 <span className="flex min-w-0 flex-1 items-center justify-between gap-2">
                   <span className="truncate">{link.label}</span>
@@ -507,8 +512,9 @@ function GroupFlyout({
               key={link.href}
               asChild
               className={cn(
-                "cursor-pointer rounded-md px-2 py-1.5 text-[13px] text-[#3b4658]",
-                active && "bg-[#eef2f9] font-semibold text-[#203f8c]",
+                "cursor-pointer rounded-md px-2 py-1.5 text-[13px] text-[color:var(--portal-secondary-text,#3b4658)]",
+                active &&
+                  "bg-[var(--portal-selected,#eef2f9)] font-semibold text-[color:var(--portal-selected-text,#203f8c)]",
               )}
             >
               <Link
@@ -542,6 +548,7 @@ export function Sidebar({
   onCloseDrawer: () => void
 }) {
   const pathname = usePathname()
+  const { appearance } = usePreferences()
   const showRequestsUnderService =
     account.role === "SUPERADMIN" &&
     canAccessRoute(account, "/services") &&
@@ -820,7 +827,7 @@ export function Sidebar({
   const internalMessagesActive =
     pathname === "/messages" && searchParams.get("mode") === "internal"
   const sectionLabelClass = cn(
-    "px-2.5 pt-3 pb-1 text-[10px] leading-4 font-semibold tracking-[0.12em] text-[#8a94a6] uppercase",
+    "px-2.5 pt-3 pb-1 text-[10px] leading-4 font-semibold tracking-[0.12em] text-[color:var(--portal-muted-foreground,#8a94a6)] uppercase",
     collapsed &&
       "h-0 overflow-hidden p-0 opacity-0 max-[767px]:h-auto max-[767px]:overflow-visible max-[767px]:px-2.5 max-[767px]:pt-3 max-[767px]:pb-1 max-[767px]:opacity-100",
   )
@@ -829,7 +836,7 @@ export function Sidebar({
     <aside
       id="app-sidebar"
       className={cn(
-        "fixed top-2 bottom-2 left-2 z-30 h-[calc(100dvh-16px)] min-w-0 rounded-[14px] border border-[#dedede] bg-background transition-[width,transform] duration-[240ms] max-[767px]:invisible max-[767px]:top-0 max-[767px]:bottom-0 max-[767px]:left-0 max-[767px]:h-dvh max-[767px]:w-[min(260px,calc(100vw-48px))] max-[767px]:-translate-x-[105%] max-[767px]:rounded-l-none max-[767px]:rounded-r-[14px] motion-reduce:transition-none",
+        "fixed top-2 bottom-2 left-2 z-30 h-[calc(100dvh-16px)] min-w-0 rounded-[14px] border border-[color:var(--portal-border,#dedede)] bg-background transition-[width,transform] duration-[240ms] max-[767px]:invisible max-[767px]:top-0 max-[767px]:bottom-0 max-[767px]:left-0 max-[767px]:h-dvh max-[767px]:w-[min(260px,calc(100vw-48px))] max-[767px]:-translate-x-[105%] max-[767px]:rounded-l-none max-[767px]:rounded-r-[14px] motion-reduce:transition-none",
         collapsed ? "w-[64px]" : "w-[232px]",
 
         drawerOpen && "max-[767px]:visible max-[767px]:translate-x-0",
@@ -860,7 +867,11 @@ export function Sidebar({
                 "block h-[56px] w-[112px] flex-none object-contain",
                 collapsed && "hidden max-[767px]:block",
               )}
-              src="/auth/converyn-logo-w-text.svg"
+              src={
+                appearance === "dark"
+                  ? "/auth/converyn-logo-w-text-white.svg"
+                  : "/auth/converyn-logo-w-text.svg"
+              }
               alt="Converyn"
             />
             <button
@@ -1012,7 +1023,7 @@ export function Sidebar({
         </nav>
 
         {footerNavigation.length > 0 && (
-          <div className="mt-auto grid gap-0.5 border-t border-[#eef0f3] p-3">
+          <div className="mt-auto grid gap-0.5 border-t border-[color:var(--portal-border,#eef0f3)] p-3">
             {footerNavigation.map((policy) => (
               <SidebarNavigationLink
                 key={policy.id}

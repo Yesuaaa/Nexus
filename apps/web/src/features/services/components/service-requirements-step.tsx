@@ -126,7 +126,7 @@ export function ServiceRequirementsStep({
         type="button"
         onClick={onBack}
         className={cn(
-          "mb-5 inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-lg border-0 bg-transparent px-2 text-sm font-semibold text-[#294c96] hover:bg-[#eef3ff]",
+          "mb-5 inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-lg border-0 bg-transparent px-2 text-sm font-semibold text-[color:var(--portal-selected-text,#294c96)] hover:bg-[var(--portal-selected,#eef3ff)]",
           focusRing,
         )}
       >
@@ -137,17 +137,17 @@ export function ServiceRequirementsStep({
         <Form
           noValidate
           onSubmit={handleSubmit}
-          className="min-w-0 rounded-2xl border border-[#dce3ee] bg-white p-6 max-[560px]:p-5"
+          className="min-w-0 rounded-2xl border border-[color:var(--portal-border,#dce3ee)] bg-[var(--portal-elevated,white)] p-6 max-[560px]:p-5"
         >
           <h2
             ref={headingRef}
             id="project-requirements-heading"
             tabIndex={-1}
-            className="m-0 rounded text-lg font-bold tracking-[-0.025em] text-[#101d35] outline-none"
+            className="m-0 rounded text-lg font-bold tracking-[-0.025em] text-[color:var(--portal-foreground,#101d35)] outline-none"
           >
             Tell us about your project
           </h2>
-          <p className="mt-2 mb-6 text-sm leading-6 text-[#587095]">
+          <p className="mt-2 mb-6 text-sm leading-6 text-[color:var(--portal-muted-foreground,#587095)]">
             Help us understand what you need so we can shape the right solution.
             Fields marked with an asterisk are required.
           </p>
@@ -173,22 +173,25 @@ export function ServiceRequirementsStep({
                 <div key={field.name} className="min-w-0">
                   <label
                     htmlFor={id}
-                    className="text-sm font-semibold text-[#243c69]"
+                    className="text-sm font-semibold text-[color:var(--portal-selected-text,#243c69)]"
                   >
                     {field.label}{" "}
                     {field.required ? (
-                      <span aria-hidden="true" className="text-[#b4234d]">
+                      <span
+                        aria-hidden="true"
+                        className="text-[color:var(--portal-danger,#b4234d)]"
+                      >
                         *
                       </span>
                     ) : (
-                      <span className="text-xs font-normal text-[#738096]">
+                      <span className="text-xs font-normal text-[color:var(--portal-muted-foreground,#738096)]">
                         (optional)
                       </span>
                     )}
                   </label>
                   <p
                     id={`${id}-hint`}
-                    className="mt-1 mb-2 text-sm leading-6 text-[#687e9e]"
+                    className="mt-1 mb-2 text-sm leading-6 text-[color:var(--portal-muted-foreground,#687e9e)]"
                   >
                     {field.hint}
                   </p>
@@ -208,7 +211,7 @@ export function ServiceRequirementsStep({
                       </Alert>
                     )}
                     <span
-                      className="ml-auto shrink-0 text-xs leading-5 text-[#687e9e]"
+                      className="ml-auto shrink-0 text-xs leading-5 text-[color:var(--portal-muted-foreground,#687e9e)]"
                       aria-hidden="true"
                     >
                       {value[field.name].length.toLocaleString("en")} /{" "}
@@ -222,15 +225,15 @@ export function ServiceRequirementsStep({
             })}
           </div>
 
-          <footer className="mt-6 flex flex-wrap items-center justify-between gap-4 border-t border-[#e8edf5] pt-5">
-            <p className="m-0 max-w-[360px] text-sm leading-6 text-[#687e9e]">
+          <footer className="mt-6 flex flex-wrap items-center justify-between gap-4 border-t border-[color:var(--portal-border,#e8edf5)] pt-5">
+            <p className="m-0 max-w-[360px] text-sm leading-6 text-[color:var(--portal-muted-foreground,#687e9e)]">
               Your saved draft can be recovered in this browser tab.
             </p>
             <div className="flex flex-wrap gap-3 max-[560px]:w-full">
               <button
                 type="submit"
                 className={cn(
-                  "inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-xl border border-[#dce3ee] bg-white px-5 text-sm font-bold text-[#294c96] transition-colors hover:bg-[#eef3ff] motion-reduce:transition-none max-[560px]:w-full",
+                  "inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-xl border border-[color:var(--portal-border,#dce3ee)] bg-[var(--portal-elevated,white)] px-5 text-sm font-bold text-[color:var(--portal-selected-text,#294c96)] transition-colors hover:bg-[var(--portal-selected,#eef3ff)] motion-reduce:transition-none max-[560px]:w-full",
                   focusRing,
                 )}
               >
@@ -253,7 +256,7 @@ export function ServiceRequirementsStep({
           {saved && (
             <p
               role="status"
-              className="mt-4 mb-0 flex items-start gap-2 rounded-xl bg-[#edf7f1] p-3 text-sm leading-5 text-[#19703a]"
+              className="mt-4 mb-0 flex items-start gap-2 rounded-xl bg-[var(--portal-success-surface,#edf7f1)] p-3 text-sm leading-5 text-[color:var(--portal-success,#19703a)]"
             >
               <CheckCircle2
                 size={18}
@@ -266,37 +269,37 @@ export function ServiceRequirementsStep({
         </Form>
 
         <aside className="grid min-w-0 gap-4" aria-label="Project context">
-          <div className="overflow-hidden rounded-2xl border border-[#dce3ee] bg-white">
-            <h3 className="m-0 bg-[#294c96] px-5 py-4 text-sm font-bold text-white">
+          <div className="overflow-hidden rounded-2xl border border-[color:var(--portal-border,#dce3ee)] bg-[var(--portal-elevated,white)]">
+            <h3 className="m-0 bg-[var(--portal-brand,#294c96)] px-5 py-4 text-sm font-bold text-white">
               Your selection
             </h3>
             <dl className="m-0 grid gap-5 p-5">
               <div>
-                <dt className="text-xs font-bold tracking-[0.08em] text-[#687e9e] uppercase">
+                <dt className="text-xs font-bold tracking-[0.08em] text-[color:var(--portal-muted-foreground,#687e9e)] uppercase">
                   Service
                 </dt>
-                <dd className="mt-1 ml-0 text-sm font-semibold text-[#243c69]">
+                <dd className="mt-1 ml-0 text-sm font-semibold text-[color:var(--portal-selected-text,#243c69)]">
                   {service.name}
                 </dd>
               </div>
               <div>
-                <dt className="text-xs font-bold tracking-[0.08em] text-[#687e9e] uppercase">
+                <dt className="text-xs font-bold tracking-[0.08em] text-[color:var(--portal-muted-foreground,#687e9e)] uppercase">
                   Package
                 </dt>
-                <dd className="mt-1 ml-0 text-sm font-semibold text-[#243c69]">
+                <dd className="mt-1 ml-0 text-sm font-semibold text-[color:var(--portal-selected-text,#243c69)]">
                   {selectedPackage.name}
                 </dd>
               </div>
-              <div className="border-t border-[#e8edf5] pt-4">
-                <dt className="text-xs font-bold tracking-[0.08em] text-[#687e9e] uppercase">
+              <div className="border-t border-[color:var(--portal-border,#e8edf5)] pt-4">
+                <dt className="text-xs font-bold tracking-[0.08em] text-[color:var(--portal-muted-foreground,#687e9e)] uppercase">
                   Pricing
                 </dt>
-                <dd className="mt-1 ml-0 text-lg font-bold text-[#173d8d]">
+                <dd className="mt-1 ml-0 text-lg font-bold text-[color:var(--portal-selected-text,#173d8d)]">
                   {selectedPackage.price.label === "Starting at" &&
                     "Starting at "}
                   {selectedPackage.price.amount}
                   {selectedPackage.price.suffix && (
-                    <span className="mt-1 block text-xs font-medium text-[#587095]">
+                    <span className="mt-1 block text-xs font-medium text-[color:var(--portal-muted-foreground,#587095)]">
                       {selectedPackage.price.suffix}
                     </span>
                   )}
@@ -305,15 +308,15 @@ export function ServiceRequirementsStep({
             </dl>
           </div>
           {service.clientRequirements.length > 0 && (
-            <div className="rounded-2xl border border-[#dce3ee] bg-[#f5f8fd] p-5">
-              <h3 className="m-0 flex items-center gap-2 text-sm font-bold text-[#243c69]">
+            <div className="rounded-2xl border border-[color:var(--portal-border,#dce3ee)] bg-[var(--portal-elevated,#f5f8fd)] p-5">
+              <h3 className="m-0 flex items-center gap-2 text-sm font-bold text-[color:var(--portal-selected-text,#243c69)]">
                 <ClipboardList size={18} aria-hidden="true" /> What we’ll need
               </h3>
-              <p className="mt-2 mb-3 text-sm leading-6 text-[#587095]">
+              <p className="mt-2 mb-3 text-sm leading-6 text-[color:var(--portal-muted-foreground,#587095)]">
                 Keep these service requirements in mind when describing your
                 project.
               </p>
-              <ul className="m-0 list-disc space-y-2 pl-4 text-sm leading-6 text-[#405b80]">
+              <ul className="m-0 list-disc space-y-2 pl-4 text-sm leading-6 text-[color:var(--portal-secondary-text,#405b80)]">
                 {service.clientRequirements.map((requirement, index) => (
                   <li key={`${requirement}-${index}`}>{requirement}</li>
                 ))}

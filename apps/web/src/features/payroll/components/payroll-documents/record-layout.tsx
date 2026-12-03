@@ -202,8 +202,8 @@ export function RecordTable({
       )}
       aria-busy={loading}
     >
-      <TableHeader className="bg-[#e8eef2]">
-        <TableRow className="hover:bg-[#e8eef2]">
+      <TableHeader className="bg-[var(--portal-elevated,#e8eef2)]">
+        <TableRow className="hover:bg-[var(--portal-hover,#e8eef2)]">
           {headings.map((heading) => (
             <TableHead
               key={heading}
@@ -232,7 +232,7 @@ export function RecordTable({
           {empty ? (
             <TableRow>
               <TableCell colSpan={headings.length} className="p-0">
-                <div className="grid min-h-[170px] place-content-center p-6 text-center text-xs text-[#7183a2]">
+                <div className="grid min-h-[170px] place-content-center p-6 text-center text-xs text-[color:var(--portal-muted-foreground,#7183a2)]">
                   <span role="status">{emptyMessage}</span>
                 </div>
               </TableCell>

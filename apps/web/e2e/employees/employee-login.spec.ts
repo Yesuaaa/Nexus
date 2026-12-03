@@ -1,5 +1,7 @@
 import { expect, test } from "@playwright/test"
 import type { Employee } from "../../src/features/employees/api/employees-api"
+import { defaultPreferences } from "../../src/features/settings/api/settings-api"
+import { regressionAppearance } from "../regression-support"
 
 for (const width of [1440, 390]) {
   test(`employee profile and login controls at ${width}px`, async ({
@@ -38,6 +40,16 @@ for (const width of [1440, 390]) {
     await page.route("**/api/**", async (route) => {
       const request = route.request()
       const path = new URL(request.url()).pathname
+      if (path === "/api/auth/settings")
+        return route.fulfill({
+          json: {
+            preferences: {
+              ...defaultPreferences,
+              appearance: regressionAppearance,
+            },
+            sessions: [],
+          },
+        })
       if (path === "/api/auth/me")
         return route.fulfill({
           json: {
@@ -202,7 +214,7 @@ for (const width of [1440, 390]) {
       })
       .click()
     await expect(
-      page.getByRole("menuitem", { name: "Delete account", exact: true }),
+      page.getByRole("menuitem", { name: "Archive account", exact: true }),
     ).toBeDisabled()
     await page.keyboard.press("Escape")
     await menu("Deactivate account")
@@ -218,7 +230,7 @@ for (const width of [1440, 390]) {
       })
       .click()
     await expect(
-      page.getByRole("menuitem", { name: "Delete account", exact: true }),
+      page.getByRole("menuitem", { name: "Archive account", exact: true }),
     ).toBeEnabled()
     await page.keyboard.press("Escape")
     await menu("Reactivate account")
@@ -231,7 +243,7 @@ for (const width of [1440, 390]) {
       .getByRole("button", { name: "Deactivate account", exact: true })
       .click()
     await expect(dialog).toHaveCount(0)
-    await menu("Delete account")
+    await menu("Archive account")
     await expect(dialog).toContainText(
       "moves the deactivated account to Archive",
     )

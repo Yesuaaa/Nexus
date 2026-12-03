@@ -192,7 +192,7 @@ function AdministrativeRequestDetails({
       fallbackDescription="Organization-wide service request inspection. Read only."
       leading={
         <span
-          className="grid size-11 flex-none place-items-center rounded-xl bg-[#e5edff] text-[#2058d4]"
+          className="grid size-11 flex-none place-items-center rounded-xl bg-[var(--portal-selected,#e5edff)] text-[color:var(--portal-selected-text,#2058d4)]"
           aria-hidden="true"
         >
           <ServiceIcon iconKey="business" size={20} />

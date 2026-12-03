@@ -184,7 +184,7 @@ export function RowActionsMenu<Action extends string>({
         {items.map((item) => (
           <Fragment key={item.action}>
             {item.separatorBefore && (
-              <DropdownMenuSeparator className="mx-0 my-1 bg-[#eceef1]" />
+              <DropdownMenuSeparator className="mx-0 my-1 bg-[var(--portal-skeleton,#eceef1)]" />
             )}
             <DropdownMenuItem
               disabled={item.disabled}

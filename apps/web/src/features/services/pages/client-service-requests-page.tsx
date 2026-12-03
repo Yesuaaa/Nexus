@@ -111,28 +111,28 @@ export function ClientServiceRequestsPage({
       value: summary.total,
       description: "All your service requests",
       icon: ClipboardList,
-      iconClassName: "text-[#2058d4]",
+      iconClassName: "text-[color:var(--portal-selected-text,#2058d4)]",
     },
     {
       label: "Pending",
       value: summary.pending,
       description: "Waiting for Department Head acceptance",
       icon: Clock3,
-      iconClassName: "text-[#b78112]",
+      iconClassName: "text-[color:var(--portal-warning,#b78112)]",
     },
     {
       label: "In Progress",
       value: summary.inProgress,
       description: "Under review or activated",
       icon: LoaderCircle,
-      iconClassName: "text-[#2058d4]",
+      iconClassName: "text-[color:var(--portal-selected-text,#2058d4)]",
     },
     {
       label: "Concluded",
       value: summary.completed,
       description: "Accomplished service requests",
       icon: CheckCircle2,
-      iconClassName: "text-[#159447]",
+      iconClassName: "text-[color:var(--portal-success,#159447)]",
     },
   ]
   return (
@@ -250,7 +250,7 @@ export function ClientServiceRequestsPage({
             {...list.footer}
             label="Service request pages"
             onPageChange={setPage}
-            className="text-[#52627a]"
+            className="text-[color:var(--portal-secondary-text,#52627a)]"
           />
         )}
       </section>

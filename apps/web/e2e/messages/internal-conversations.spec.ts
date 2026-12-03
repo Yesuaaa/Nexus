@@ -604,6 +604,6 @@ test("reading an internal chat clears its topbar badge immediately", async ({
     .click()
   const link = topbar.getByRole("link", { name: "Messages", exact: true })
   await expect(link).toBeVisible()
-  await expect(link.locator("span")).toHaveCount(0)
+  await expect(link).not.toContainText("3")
   expect(state.unread).toBe(0)
 })

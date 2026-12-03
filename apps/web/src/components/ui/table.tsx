@@ -48,7 +48,7 @@ const TableRow = React.forwardRef<
   <tr
     ref={ref}
     className={cn(
-      "border-b border-[#eceef1] transition-colors hover:bg-[#f8fafd]",
+      "border-b border-[color:var(--portal-border,#eceef1)] transition-colors hover:bg-[var(--portal-hover,#f8fafd)]",
       className,
     )}
     {...props}
@@ -94,13 +94,13 @@ function TableErrorRow({
   return (
     <TableRow>
       <TableCell colSpan={colSpan} className={cn("p-0", className)}>
-        <div className="grid min-h-[150px] place-content-center gap-3 p-6 text-center text-xs text-[#65718a]">
+        <div className="grid min-h-[150px] place-content-center gap-3 p-6 text-center text-xs text-[color:var(--portal-muted-foreground,#65718a)]">
           <div role="alert" className="grid justify-items-center gap-3">
             <p className="m-0">{message}</p>
             <button
               type="button"
               className={cn(
-                "cursor-pointer rounded border-0 bg-transparent p-0 font-bold text-[#244993]",
+                "cursor-pointer rounded border-0 bg-transparent p-0 font-bold text-[color:var(--portal-selected-text,#244993)]",
                 focusRing,
               )}
               onClick={onRetry}

@@ -24,15 +24,15 @@ export function ServiceRequestConfirmation({
 
   return (
     <section className="mt-6" aria-label="Submitted request details">
-      <div className="rounded-2xl border border-[#dce3ee] p-6 max-[560px]:p-4">
-        <dl className="m-0 grid gap-4 sm:grid-cols-3 sm:divide-x sm:divide-[#dce3ee]">
+      <div className="rounded-2xl border border-[color:var(--portal-border,#dce3ee)] p-6 max-[560px]:p-4">
+        <dl className="m-0 grid gap-4 sm:grid-cols-3 sm:divide-x sm:divide-[color:var(--portal-border,#dce3ee)]">
           {[
             ["Service", serviceName],
             ["Package", packageName],
             ["Preferred specialist", specialistName || "Department to assign"],
           ].map(([label, value]) => (
             <div key={label} className="min-w-0 sm:pr-4">
-              <dt className="text-xs font-semibold tracking-wide text-[#52627a] uppercase">
+              <dt className="text-xs font-semibold tracking-wide text-[color:var(--portal-secondary-text,#52627a)] uppercase">
                 {label}
               </dt>
               <dd className="mt-1 ml-0 text-sm font-semibold [overflow-wrap:anywhere]">
@@ -41,8 +41,8 @@ export function ServiceRequestConfirmation({
             </div>
           ))}
         </dl>
-        <div className="mt-5 flex flex-wrap items-center gap-3 rounded-lg bg-[#e8eff5] px-4 py-3">
-          <dl className="m-0 flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-1 text-black">
+        <div className="mt-5 flex flex-wrap items-center gap-3 rounded-lg bg-[var(--portal-elevated,#e8eff5)] px-4 py-3">
+          <dl className="m-0 flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-1 text-[color:var(--portal-foreground,black)]">
             <dt className="text-xs font-semibold tracking-wide uppercase">
               Reference No.
             </dt>
@@ -53,7 +53,7 @@ export function ServiceRequestConfirmation({
           <Button
             type="button"
             variant="outline"
-            className="ml-auto border-[#203f8c] bg-white text-[#203f8c] hover:text-[#203f8c]"
+            className="ml-auto border-[color:var(--portal-ring,#203f8c)] bg-[var(--portal-elevated,white)] text-[color:var(--portal-selected-text,#203f8c)] hover:text-[color:var(--portal-selected-text,#203f8c)]"
             aria-label="Copy reference number"
             onClick={async () => {
               try {
@@ -73,7 +73,7 @@ export function ServiceRequestConfirmation({
           {copyStatus && <p className="mt-2 text-sm">{copyStatus}</p>}
         </div>
       </div>
-      <p className="mt-5 text-sm leading-6 text-black">
+      <p className="mt-5 text-sm leading-6 text-[color:var(--portal-foreground,black)]">
         Track updates in Booked Requests. Your preferred specialist is subject
         to availability and Department Manager approval.
       </p>
@@ -81,7 +81,7 @@ export function ServiceRequestConfirmation({
         <Button
           type="button"
           variant="outline"
-          className="border-black bg-white text-black"
+          className="border-black bg-[var(--portal-elevated,white)] text-[color:var(--portal-foreground,black)]"
           onClick={onBackToServices}
         >
           Back to services

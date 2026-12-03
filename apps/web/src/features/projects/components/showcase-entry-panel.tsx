@@ -237,14 +237,14 @@ export function ShowcaseEntryPanel({
                             : `${item.name} (inactive)`,
                         })),
                       ]}
-                      triggerClassName="h-10 w-full border-[#d6dfec] text-sm shadow-none max-[560px]:h-10"
+                      triggerClassName="h-10 w-full border-[color:var(--portal-control-border,#d6dfec)] text-sm shadow-none max-[560px]:h-10"
                       className="w-full"
                     />
                     {services.error && (
                       <button
                         type="button"
                         onClick={services.retry}
-                        className="text-left text-xs text-[#203f8c] underline"
+                        className="text-left text-xs text-[color:var(--portal-selected-text,#203f8c)] underline"
                       >
                         Retry loading services
                       </button>
