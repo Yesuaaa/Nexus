@@ -68,7 +68,7 @@ const DropdownMenuContent = React.forwardRef<
     variant?: "compact"
   }
 >(({ className, sideOffset = 4, variant, ...props }, ref) => (
-  <DropdownMenuPrimitive.Portal>
+  <DropdownMenuPrimitive.Portal forceMount={props.forceMount}>
     <DropdownMenuPrimitive.Content
       ref={ref}
       sideOffset={sideOffset}

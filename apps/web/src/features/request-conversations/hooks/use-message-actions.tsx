@@ -16,7 +16,6 @@ import {
   Trash2,
   X,
 } from "lucide-react"
-import { Avatar } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
 import { Form } from "@/components/ui/form"
 import { FormTextarea } from "@/components/ui/form-input"
@@ -199,36 +198,38 @@ export function useMessageActions({
       (messagesById.get(message.replyTo.id) ?? message.replyTo)
     return {
       createdAt: editing ? undefined : message.createdAt,
+      edited: !deleted && !editing && Boolean(message.editedAt),
       highlighted:
         replyTargetId === message.id || messageJump?.id === message.id,
       reply: !deleted && original && (
-        <button
-          type="button"
-          aria-label={`Jump to original message from ${original.sender.fullName || "participant"}`}
-          className={cn(
-            "relative mb-1 flex max-w-[calc(100%-16px)] cursor-pointer items-center gap-1.5 rounded-md bg-[#edf1f8] px-1 py-1 text-left text-[11px] text-[#52627a] hover:bg-[#e7edf8] hover:text-[#203f8c] disabled:cursor-default",
-            own
-              ? "ml-auto mr-4 flex-row-reverse before:absolute before:top-1/2 before:-right-4 before:h-3 before:w-3 before:rounded-tr-md before:border-t before:border-r before:border-[#9eafd5]"
-              : "ml-4 before:absolute before:top-1/2 before:-left-4 before:h-3 before:w-3 before:rounded-tl-md before:border-t before:border-l before:border-[#9eafd5]",
-            focusRing,
-          )}
-          disabled={
-            Boolean(original.deletedAt) ||
-            (olderLoading && !messagesById.has(original.id))
-          }
-          onClick={() => void jumpToMessage(original.id)}
-        >
-          <Avatar
-            name={original.sender.fullName || "Participant"}
-            className="size-4 shrink-0 text-[7px]"
-          />
-          <span className="truncate font-medium text-[#294a9b]">
+        <div className={cn("mb-3 max-w-full", own && "text-right")}>
+          <p className="mb-1 px-1 text-[10px] font-medium text-[#718096]">
+            {own ? "You replied to" : "Replied to"}{" "}
             {original.sender.fullName || "Participant"}
-          </span>
-          <span className="truncate">
-            {original.deletedAt ? "Message deleted" : original.body}
-          </span>
-        </button>
+          </p>
+          <button
+            type="button"
+            aria-label={`Jump to original message from ${original.sender.fullName || "participant"}`}
+            className={cn(
+              "relative inline-block max-w-[calc(100%-24px)] cursor-pointer rounded-2xl bg-[#e8ebf0] px-3 py-2 text-left text-xs leading-4 text-[#596579] transition-colors hover:bg-[#dce2ea] disabled:cursor-default before:pointer-events-none before:absolute before:top-1/2 before:-bottom-2 before:w-3 before:border-t-2 before:border-[#aab5c4]",
+              own
+                ? "mr-6 before:-right-4 before:rounded-tr-xl before:border-r-2"
+                : "ml-6 before:-left-4 before:rounded-tl-xl before:border-l-2",
+              focusRing,
+            )}
+            disabled={
+              Boolean(original.deletedAt) ||
+              (olderLoading && !messagesById.has(original.id))
+            }
+            onClick={() => void jumpToMessage(original.id)}
+          >
+            <span className="line-clamp-2 whitespace-pre-wrap [overflow-wrap:anywhere]">
+              {original.deletedAt
+                ? "Message deleted"
+                : original.body || "Attachment"}
+            </span>
+          </button>
+        </div>
       ),
       actions:
         canReply && !editing ? (
@@ -242,7 +243,7 @@ export function useMessageActions({
                     ? `Actions for your message at ${formatTime(date)}`
                     : `Actions for message from ${message.sender.fullName || participantName} at ${formatTime(date)}`
                 }
-                className="size-10 shrink-0 border-0 bg-transparent p-0 text-[#52627a] hover:bg-[#f1f4fa]"
+                className="size-10 shrink-0 border-0 bg-transparent p-0 text-[#52627a] hover:bg-[#f1f4fa] [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover/message:opacity-100 [@media(hover:hover)]:group-focus-within/message:opacity-100 [@media(hover:hover)]:data-[state=open]:opacity-100"
               >
                 <MoreHorizontal size={16} aria-hidden="true" />
               </Button>
@@ -257,7 +258,7 @@ export function useMessageActions({
                 focusReplyComposer.current = false
                 messageInputRef.current?.focus()
               }}
-              className="min-w-36 overflow-visible rounded-xl border-[#dce3ee] bg-white p-1.5 text-[#203047] shadow-[0_12px_30px_rgb(18_36_73_/_16%)]"
+              className="min-w-36 overflow-visible rounded-xl border-[#dce3ee] bg-white p-0 text-[#203047] shadow-[0_12px_30px_rgb(18_36_73_/_16%)]"
             >
               <DropdownMenuArrow
                 className="relative -top-0.5 fill-white"
@@ -310,45 +311,18 @@ export function useMessageActions({
         <>
           {editing ? (
             <Form
-              className="w-[min(70vw,420px)] max-w-full space-y-2"
+              className="w-[min(70vw,480px)] max-w-full"
               onSubmit={(event) => {
                 event.preventDefault()
                 if (canEdit && editingMessageBody.trim())
                   void change(message.id, editingMessageBody.trim())
               }}
             >
-              <label htmlFor={`edit-message-${message.id}`} className="sr-only">
-                Edit message
-              </label>
-              <FormTextarea
-                id={`edit-message-${message.id}`}
-                autoFocus
-                rows={3}
-                maxLength={4000}
-                value={editingMessageBody}
-                onChange={(event) => setEditingMessageBody(event.target.value)}
-                onKeyDown={(event) => {
-                  if (
-                    event.key !== "Enter" ||
-                    event.shiftKey ||
-                    event.nativeEvent.isComposing
-                  )
-                    return
-                  event.preventDefault()
-                  event.currentTarget.form?.requestSubmit()
-                }}
-              />
-              {!canEdit && (
-                <p role="status" className="text-xs text-[#52627a]">
-                  The 15-minute editing window has ended. Copy your changes
-                  before closing.
-                </p>
-              )}
-              <div className="flex justify-end gap-2">
+              <div className="flex items-center gap-2">
                 <Button
                   type="button"
                   variant="outline"
-                  className="size-9 p-0"
+                  className="size-10 shrink-0 rounded-full border-[#dce3ee] bg-[#f1f4fa] p-0 text-[#52627a]"
                   aria-label="Cancel editing"
                   disabled={messageActionBusy}
                   onClick={() => {
@@ -356,12 +330,39 @@ export function useMessageActions({
                     setEditingMessageBody("")
                   }}
                 >
-                  <X size={16} aria-hidden="true" />
+                  <X size={18} aria-hidden="true" />
                 </Button>
+                <label
+                  htmlFor={`edit-message-${message.id}`}
+                  className="sr-only"
+                >
+                  Edit message
+                </label>
+                <FormTextarea
+                  id={`edit-message-${message.id}`}
+                  autoFocus
+                  rows={1}
+                  maxLength={4000}
+                  value={editingMessageBody}
+                  className="min-h-10 max-h-32 min-w-0 flex-1 resize-none rounded-3xl border-[#dce3ee] bg-[#f1f4fa] px-4 py-2.5 text-sm leading-5"
+                  onChange={(event) =>
+                    setEditingMessageBody(event.target.value)
+                  }
+                  onKeyDown={(event) => {
+                    if (
+                      event.key !== "Enter" ||
+                      event.shiftKey ||
+                      event.nativeEvent.isComposing
+                    )
+                      return
+                    event.preventDefault()
+                    event.currentTarget.form?.requestSubmit()
+                  }}
+                />
                 <Button
                   type="submit"
                   variant="brand"
-                  className="size-9 p-0"
+                  className="size-10 shrink-0 rounded-full p-0"
                   aria-label={
                     messageActionBusy ? "Saving message" : "Save message"
                   }
@@ -376,10 +377,16 @@ export function useMessageActions({
                       aria-hidden="true"
                     />
                   ) : (
-                    <Check size={16} aria-hidden="true" />
+                    <Check size={18} aria-hidden="true" />
                   )}
                 </Button>
               </div>
+              {!canEdit && (
+                <p role="status" className="mt-2 text-xs text-[#52627a]">
+                  The 15-minute editing window has ended. Copy your changes
+                  before closing.
+                </p>
+              )}
             </Form>
           ) : (
             (children ?? (
@@ -389,16 +396,6 @@ export function useMessageActions({
                 body={message.body}
               />
             ))
-          )}
-          {!deleted && !editing && message.editedAt && (
-            <p
-              className={cn(
-                "mt-0.5 px-1 text-[11px] text-muted-foreground",
-                own && "text-right",
-              )}
-            >
-              Edited
-            </p>
           )}
           {deleted ? (
             <div

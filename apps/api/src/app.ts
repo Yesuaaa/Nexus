@@ -33,7 +33,10 @@ import { createRequestConversationsRouter } from "./features/request-conversatio
 import { internalConversationsRouter } from "./features/internal-conversations/internal-conversations.controller.js"
 import { createInquiryConversationsRouter } from "./features/inquiry-conversations/inquiry-conversations.controller.js"
 import type { ConversationRealtime } from "./features/request-conversations/request-conversations.realtime.js"
-import { requestWorkflowRouter } from "./features/request-workflow/workflow.controller.js"
+import {
+  requestWorkflowRouter,
+  xenditWebhookRouter,
+} from "./features/request-workflow/workflow.controller.js"
 import { projectsRouter } from "./features/projects/projects.controller.js"
 import {
   projectShowcaseRouter,
@@ -84,6 +87,7 @@ export function createApp(
     )
   }
   app.use(devErrorInterceptor)
+  app.use("/api/webhooks/xendit", xenditWebhookRouter)
   app.use("/api/public/projects", publicProjectShowcaseRouter)
   app.use("/api/project-showcase", projectShowcaseRouter)
   app.use("/api/public", publicServicesRouter)

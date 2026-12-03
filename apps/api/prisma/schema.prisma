@@ -440,6 +440,7 @@ model User {
   serviceRequests                   ServiceRequest[]
   acceptedServiceRequests           ServiceRequest[]                  @relation("RequestAcceptedBy")
   requestMessages                   ServiceRequestMessage[]
+  scheduledConversationMeetings     ConversationMeeting[]
   requestConversations              RequestConversation[]             @relation("RequestConversationClient")
   conversationDeletions             RequestConversationDeletion[]
   internalConversationsAsFirst      InternalConversation[]            @relation("InternalConversationFirstParticipant")
@@ -719,6 +720,8 @@ model ConversationMeeting {
   id               String                       @id @default(cuid())
   conversationId   String
   conversation     RequestConversation          @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  senderId         String?
+  sender           User?                        @relation(fields: [senderId], references: [id], onDelete: SetNull)
   clientActionId   String                       @db.VarChar(36)
   startsAt         DateTime
   endsAt           DateTime
@@ -1299,19 +1302,22 @@ model WorkflowAgreement {
 }
 
 model WorkflowPayment {
-  id           String                @id @default(cuid())
-  requestId    String                @unique
-  workflow     RequestWorkflow       @relation(fields: [requestId], references: [requestId], onDelete: Restrict)
-  mandatory    Boolean               @default(true)
-  amount       Decimal               @db.Decimal(12, 2)
-  currency     String                @db.VarChar(3)
-  status       WorkflowPaymentStatus @default(PENDING)
-  proofFileId  String?
-  proofFile    WorkflowFile?         @relation(fields: [proofFileId], references: [id], onDelete: Restrict)
-  reference    String?               @db.VarChar(300)
-  verifiedById String?
-  verifiedAt   DateTime?
-  invoice      Invoice?
+  id                 String                @id @default(cuid())
+  requestId          String                @unique
+  workflow           RequestWorkflow       @relation(fields: [requestId], references: [requestId], onDelete: Restrict)
+  mandatory          Boolean               @default(true)
+  amount             Decimal               @db.Decimal(12, 2)
+  currency           String                @db.VarChar(3)
+  status             WorkflowPaymentStatus @default(PENDING)
+  proofFileId        String?
+  proofFile          WorkflowFile?         @relation(fields: [proofFileId], references: [id], onDelete: Restrict)
+  reference          String?               @db.VarChar(300)
+  verifiedById       String?
+  verifiedAt         DateTime?
+  isTest             Boolean               @default(false)
+  paymongoCheckoutId String?               @unique
+  xenditCheckoutId   String?               @unique
+  invoice            Invoice?
 }
 
 model Invoice {

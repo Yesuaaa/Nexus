@@ -139,6 +139,7 @@ const path = (id: string) =>
 
 export type ConversationMeeting = {
   id: string
+  senderId?: string | null
   conversationId: string
   startsAt: string
   endsAt: string

@@ -7,7 +7,6 @@ import { Button } from "@/components/ui/button"
 import { focusRing } from "@/components/layout/styles"
 import { cn } from "@/lib/utils"
 import { Avatar } from "@/components/ui/avatar"
-import { HoverTooltip } from "@/components/ui/hover-tooltip"
 import { useDatePreferences } from "@/features/settings/providers/preferences-provider"
 
 export function ConversationSurface({
@@ -54,7 +53,7 @@ export function ConversationHeader({
   archived?: boolean
 }) {
   return (
-    <header className="flex min-h-[68px] shrink-0 items-center gap-3 border-b border-[#efefee] bg-background px-6 py-3 max-[767px]:gap-2 max-[767px]:px-4">
+    <header className="flex min-h-[68px] shrink-0 items-center gap-3 border-b border-[#cbd5e1] bg-background px-6 py-3 max-[767px]:gap-2 max-[767px]:px-4">
       <Link
         href={listHref}
         aria-label={backLabel}
@@ -89,6 +88,7 @@ export function ConversationMessage({
   own,
   name,
   createdAt,
+  edited = false,
   imageUrl,
   grouped,
   groupedWithNext,
@@ -102,6 +102,7 @@ export function ConversationMessage({
   own: boolean
   name: string
   createdAt?: string
+  edited?: boolean
   imageUrl?: string | null
   grouped: boolean
   groupedWithNext: boolean
@@ -116,7 +117,7 @@ export function ConversationMessage({
     <article
       data-conversation-message-id={messageId}
       className={cn(
-        "relative flex w-fit max-w-[85%] items-end gap-2 pb-1 max-[767px]:max-w-[92%]",
+        "group/message relative flex w-fit max-w-[85%] items-end gap-2 pb-1 max-[767px]:max-w-[92%]",
         grouped ? "mt-1" : "mt-4",
         own ? "ml-auto flex-row-reverse" : "mr-auto",
       )}
@@ -125,7 +126,11 @@ export function ConversationMessage({
         <Avatar
           name={name}
           imageUrl={imageUrl}
-          className={cn("size-7", groupedWithNext && "invisible")}
+          className={cn(
+            "size-7",
+            createdAt && "mb-5",
+            groupedWithNext && "invisible",
+          )}
         />
       )}
       <div className="min-w-0">
@@ -144,24 +149,30 @@ export function ConversationMessage({
         >
           {createdAt ? (
             <div
-              tabIndex={0}
               className={cn(
-                "group relative w-fit rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#294a9b]",
+                "relative w-fit rounded-lg",
                 highlighted &&
                   "ring-2 ring-[#9eafd5] ring-offset-2 ring-offset-background",
               )}
             >
               {children}
-              <span className="sr-only">Sent at {formatTime(createdAt)}</span>
-              <HoverTooltip side="bottom" interactive>
-                <time dateTime={createdAt}>{formatTime(createdAt)}</time>
-              </HoverTooltip>
             </div>
           ) : (
             children
           )}
           {actions}
         </div>
+        {createdAt && (
+          <div
+            className={cn(
+              "mt-1 flex items-center gap-1 text-[10px] leading-4 text-[#8791a2]",
+              own && "justify-end",
+            )}
+          >
+            {edited && <span>Edited ·</span>}
+            <time dateTime={createdAt}>{formatTime(createdAt)}</time>
+          </div>
+        )}
       </div>
     </article>
   )

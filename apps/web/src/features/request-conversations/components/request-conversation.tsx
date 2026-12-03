@@ -12,6 +12,7 @@ import {
   useState,
 } from "react"
 import { Info, UserRound } from "lucide-react"
+import { AnimatePresence } from "motion/react"
 import { Button } from "@/components/ui/button"
 import { ApiError } from "@/features/auth/api/auth-api"
 import { usePortalAccount } from "@/features/auth/providers/account-context"
@@ -21,7 +22,10 @@ import {
   useRequestWorkflow,
   type WorkflowControls,
 } from "@/features/request-workflow/hooks/use-request-workflow"
-import { WorkflowEventCard } from "@/features/request-workflow/components/workflow-cards"
+import {
+  hasConversationWorkflowCard,
+  WorkflowEventCard,
+} from "@/features/request-workflow/components/workflow-cards"
 import { WorkflowContextPanel } from "@/features/request-workflow/components/workflow-context-panel"
 import { ProjectStaffingDialog } from "@/features/request-workflow/components/project-staffing-dialog"
 import {
@@ -49,6 +53,7 @@ import {
   ConversationComposer,
 } from "./conversation-ui"
 import { ConversationTools } from "./conversation-tools"
+import { ConversationToolsSheet } from "./conversation-tools-motion"
 import { ConversationBookingWorkflow } from "./conversation-booking-workflow"
 import {
   ConversationMeetingCard,
@@ -71,7 +76,6 @@ import {
   mergeMessages,
   readConversationEvents,
 } from "../model/conversation-events"
-import { openConversationBookings } from "../model/conversation-bookings"
 import { useMessageActions } from "../hooks/use-message-actions"
 import { useConversationThread } from "../hooks/use-conversation-thread"
 import { errorMessage } from "@/lib/error-message"
@@ -180,6 +184,7 @@ function ConversationPanel({
     Record<string, WorkflowControls>
   >({})
   const [workflowRevision, setWorkflowRevision] = useState(0)
+  const sheetContainer = useRef<HTMLDivElement>(null)
   const fileInput = useRef<HTMLInputElement>(null)
   const [attachmentDraft, setAttachmentDraft] = useState<File | null>(null)
   const isClient = account.role === "USER"
@@ -622,14 +627,18 @@ function ConversationPanel({
     ...Object.values(currentBookingControls).flatMap((bookingControl) => {
       const bookingWorkflow = bookingControl.workflow
       return bookingWorkflow
-        ? bookingWorkflow.events.map((event) => ({
-            kind: "event" as const,
-            id: event.id,
-            createdAt: event.createdAt,
-            event,
-            workflow: bookingWorkflow,
-            controls: bookingControl,
-          }))
+        ? bookingWorkflow.events
+            .filter((event) =>
+              hasConversationWorkflowCard(event, bookingWorkflow),
+            )
+            .map((event) => ({
+              kind: "event" as const,
+              id: event.id,
+              createdAt: event.createdAt,
+              event,
+              workflow: bookingWorkflow,
+              controls: bookingControl,
+            }))
         : []
     }),
   ].sort(
@@ -655,6 +664,8 @@ function ConversationPanel({
 
   function openProjectSetup(mode: "activation" | "staffing") {
     if (!workflow) return
+    setSchedulingMeeting(false)
+    setActiveWorkflowDraft(null)
     setProjectSetup({ requestId: workflow.request.id, mode })
   }
 
@@ -852,25 +863,32 @@ function ConversationPanel({
                         id={`meeting-${entry.id}`}
                       >
                         {daySeparator}
-                        <ConversationMeetingCard
-                          meeting={entry.meeting}
-                          conversationId={history.conversation?.id ?? requestId}
-                          isManager={
-                            isStaff &&
-                            history.conversation?.head?.id === account.id
-                          }
-                          canAct={history.canSend}
-                          onSaved={applyMeetingUpdate}
-                          onRefresh={reload}
-                        />
+                        <div
+                          className={cn(
+                            "w-full max-w-[390px]",
+                            entry.meeting.senderId === account.id
+                              ? "ml-auto"
+                              : "mr-auto",
+                          )}
+                        >
+                          <ConversationMeetingCard
+                            meeting={entry.meeting}
+                            conversationId={
+                              history.conversation?.id ?? requestId
+                            }
+                            isManager={
+                              isStaff &&
+                              history.conversation?.head?.id === account.id
+                            }
+                            canAct={history.canSend}
+                            onSaved={applyMeetingUpdate}
+                            onRefresh={reload}
+                          />
+                        </div>
                       </div>
                     )
                   if (entry.kind === "event") {
                     const eventWorkflow = entry.workflow
-                    const sameBooking =
-                      previousEntry?.kind === "event" &&
-                      previousEntry.workflow.request.id ===
-                        eventWorkflow.request.id
                     return (
                       <div
                         id={
@@ -888,16 +906,6 @@ function ConversationPanel({
                         className="scroll-mt-4"
                       >
                         {daySeparator}
-                        {(!sameBooking || newDay) && (
-                          <p
-                            title={`${eventWorkflow.request.serviceName} · ${eventWorkflow.request.referenceNumber || eventWorkflow.request.id}`}
-                            className="mx-1 mt-4 mb-1 max-w-full truncate text-[10px] font-medium text-[#52627a]"
-                          >
-                            {eventWorkflow.request.serviceName} ·{" "}
-                            {eventWorkflow.request.referenceNumber ||
-                              eventWorkflow.request.id}
-                          </p>
-                        )}
                         <WorkflowEventCard
                           onPrepareQuotation={() => {
                             setSchedulingMeeting(false)
@@ -907,6 +915,7 @@ function ConversationPanel({
                           event={entry.event}
                           workflow={eventWorkflow}
                           controls={entry.controls}
+                          currentUserId={account.id}
                           fileClassName={
                             eventWorkflow.files.find(
                               (file) => file.id === entry.event.entityId,
@@ -953,34 +962,65 @@ function ConversationPanel({
                 })}
                 {typingIndicator.typing && <TypingBubble />}
               </div>
-              <div className="relative shrink-0">
-                {schedulingMeeting &&
-                  history.canSend &&
-                  history.conversation &&
-                  isStaff &&
-                  history.conversation.head?.id === account.id && (
-                    <div className="absolute right-0 bottom-full left-0 z-10">
-                      <ScheduleConversationMeeting
-                        conversationId={history.conversation.id}
-                        bookings={openConversationBookings(
-                          conversationBookings,
-                        )}
-                        onClose={() => setSchedulingMeeting(false)}
-                        onSaved={applyMeetingUpdate}
+              <div ref={sheetContainer} className="relative shrink-0">
+                <AnimatePresence>
+                  {workflow &&
+                    projectSetup?.mode === "activation" &&
+                    projectSetup.requestId === workflow.request.id &&
+                    workflow.permissions.manage &&
+                    workflow.internal &&
+                    workflow.approval && (
+                      <ConversationToolsSheet className="absolute right-5 bottom-full left-5 z-10 max-w-[560px] after:pointer-events-none after:absolute after:bottom-[3px] after:left-[14px] after:size-2.5 after:rotate-45 after:border-r after:border-b after:border-[#d8e1ef] after:bg-white max-[767px]:right-3 max-[767px]:left-3">
+                        <ProjectStaffingDialog
+                          key={projectSetup.requestId}
+                          workflow={workflow}
+                          controls={controls}
+                          mode="activation"
+                          sheet
+                          onClose={() => setProjectSetup(null)}
+                          onReturnFocus={() => messageInputRef.current?.focus()}
+                        />
+                      </ConversationToolsSheet>
+                    )}
+                </AnimatePresence>
+                <AnimatePresence>
+                  {schedulingMeeting &&
+                    history.canSend &&
+                    history.conversation &&
+                    isStaff &&
+                    history.conversation.head?.id === account.id && (
+                      <ConversationToolsSheet className="absolute right-5 bottom-full left-5 z-10 max-w-[560px] after:pointer-events-none after:absolute after:bottom-[3px] after:left-[14px] after:size-2.5 after:rotate-45 after:border-r after:border-b after:border-[#d8e1ef] after:bg-white max-[767px]:right-3 max-[767px]:left-3">
+                        <ScheduleConversationMeeting
+                          conversationId={history.conversation.id}
+                          onClose={() => setSchedulingMeeting(false)}
+                          onSaved={applyMeetingUpdate}
+                        />
+                      </ConversationToolsSheet>
+                    )}
+                </AnimatePresence>
+                <AnimatePresence>
+                  {workflow && activeWorkflowDraft && (
+                    <ConversationToolsSheet
+                      className={cn(
+                        "absolute right-0 bottom-full left-0 z-10",
+                        (activeWorkflowDraft === "request-information" ||
+                          activeWorkflowDraft === "quotation") &&
+                          "right-5 left-5 after:pointer-events-none after:absolute after:bottom-[3px] after:left-[14px] after:size-2.5 after:rotate-45 after:border-r after:border-b after:border-[#d8e1ef] after:bg-white max-[767px]:right-3 max-[767px]:left-3",
+                        activeWorkflowDraft === "request-information" &&
+                          "max-w-[400px]",
+                        activeWorkflowDraft === "quotation" && "max-w-[560px]",
+                      )}
+                    >
+                      <WorkflowActionDraft
+                        key={`${workflow.request.id}:${activeWorkflowDraft}`}
+                        action={activeWorkflowDraft}
+                        workflow={workflow}
+                        controls={controls}
+                        onClose={() => setActiveWorkflowDraft(null)}
                       />
-                    </div>
+                    </ConversationToolsSheet>
                   )}
-                {workflow && activeWorkflowDraft && (
-                  <div className="absolute right-0 bottom-full left-0 z-10">
-                    <WorkflowActionDraft
-                      key={`${workflow.request.id}:${activeWorkflowDraft}`}
-                      action={activeWorkflowDraft}
-                      workflow={workflow}
-                      controls={controls}
-                      onClose={() => setActiveWorkflowDraft(null)}
-                    />
-                  </div>
-                )}
+                </AnimatePresence>
                 {!history.canSend && (
                   <div className="mx-4 my-3 flex flex-wrap items-center justify-between gap-2">
                     <p className="m-0 min-w-0 flex-1 basis-48 text-xs leading-5 text-[#52627a]">
@@ -996,7 +1036,7 @@ function ConversationPanel({
                       if (replyUnavailable) event.preventDefault()
                       else void submit(event)
                     }}
-                    className="border-t border-[#efefee] px-5 py-3 max-[767px]:px-3"
+                    className="border-t border-[#cbd5e1] px-5 py-3 max-[767px]:px-3"
                   >
                     {attachmentDraft && (
                       <div className="mb-3 space-y-2">
@@ -1055,6 +1095,12 @@ function ConversationPanel({
                             }}
                           />
                           <ConversationTools
+                            sheetContainer={sheetContainer}
+                            onOpenSheet={() => {
+                              setSchedulingMeeting(false)
+                              setActiveWorkflowDraft(null)
+                              setProjectSetup(null)
+                            }}
                             workflow={workflow}
                             bookings={conversationBookings}
                             workflows={Object.values(bookingControls)
@@ -1088,6 +1134,7 @@ function ConversationPanel({
                             }}
                             onScheduleMeeting={() => {
                               setActiveWorkflowDraft(null)
+                              setProjectSetup(null)
                               setSchedulingMeeting(true)
                             }}
                             onActivate={() => openProjectSetup("activation")}
@@ -1259,6 +1306,7 @@ function ConversationPanel({
         )}
       </div>
       {workflow &&
+        projectSetup?.mode === "staffing" &&
         projectSetup?.requestId === workflow.request.id &&
         workflow.permissions.manage &&
         workflow.internal &&

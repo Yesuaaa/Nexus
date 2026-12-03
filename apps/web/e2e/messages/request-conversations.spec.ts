@@ -1449,8 +1449,50 @@ function sharedFixture() {
   return state
 }
 
+for (const role of ["STAFF", "USER"] as const) {
+  test(`meeting cards align with the sender for ${role}`, async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 920 })
+    const now = Date.now()
+    const state = sharedFixture()
+    state.meetings.set("shared-design", [
+      {
+        id: "aligned-meeting",
+        senderId: "head-1",
+        conversationId: "shared-design",
+        startsAt: new Date(now + 86_400_000).toISOString(),
+        endsAt: new Date(now + 88_200_000).toISOString(),
+        location: "Office",
+        notes: "Planning",
+        status: "SCHEDULED",
+        version: 0,
+        proposedStartsAt: null,
+        rescheduleNote: null,
+        createdAt: new Date(now).toISOString(),
+        updatedAt: new Date(now).toISOString(),
+        bookings: [],
+      },
+    ])
+    await mock(page, state, role)
+    await page.goto("/messages?request=shared-design")
+    const log = page.getByRole("log", { name: "Conversation messages" })
+    const card = log.locator("#meeting-aligned-meeting section")
+    await expect(card).toBeVisible()
+    const [logBox, cardBox] = await Promise.all([
+      log.boundingBox(),
+      card.boundingBox(),
+    ])
+    expect(logBox).not.toBeNull()
+    expect(cardBox).not.toBeNull()
+    if (role === "STAFF")
+      expect(
+        logBox!.x + logBox!.width - (cardBox!.x + cardBox!.width),
+      ).toBeLessThan(40)
+    else expect(cardBox!.x - logBox!.x).toBeLessThan(40)
+  })
+}
+
 for (const width of [1440, 390]) {
-  test(`head schedules general and multiple-service meetings independently of booking stage at ${width}px`, async ({
+  test(`head schedules consultation meetings independently of booking stage at ${width}px`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: 920 })
@@ -1478,6 +1520,7 @@ for (const width of [1440, 390]) {
           meeting = {
             ...input,
             id: input.clientActionId,
+            senderId: "head-1",
             conversationId: "shared-design",
             status: "SCHEDULED",
             version: 0,
@@ -1542,17 +1585,29 @@ for (const width of [1440, 390]) {
       const composerBox = await chat
         .getByRole("form", { name: "Send a message" })
         .boundingBox()
+      const actionBox = await chat
+        .getByRole("button", { name: "Open request actions", exact: true })
+        .boundingBox()
       expect(sheetBox).not.toBeNull()
       expect(composerBox).not.toBeNull()
-      expect(sheetBox!.height).toBeLessThanOrEqual(400)
+      expect(actionBox).not.toBeNull()
+      expect(sheetBox!.height).toBeLessThanOrEqual(600)
+      expect(sheetBox!.width).toBeLessThanOrEqual(560)
+      expect(
+        Math.abs(sheetBox!.x + 19 - (actionBox!.x + actionBox!.width / 2)),
+      ).toBeLessThanOrEqual(1)
       expect(composerBox!.y - sheetBox!.y - sheetBox!.height).toBeCloseTo(8, 0)
       await chat
         .getByRole("textbox", { name: "Message", exact: true })
         .fill("Keep this general message draft")
-      await expect(sheet).toContainText("Selecting services is optional.")
+      await expect(sheet).toContainText(
+        "Arrange a consultation or meeting with the client.",
+      )
       await expect(sheet.getByRole("radio")).toHaveCount(0)
       await expect(sheet.locator("input:checked")).toHaveCount(0)
-      await expect(sheet).toContainText("General meeting · No specific service")
+      await expect(
+        sheet.getByText("Booked services", { exact: false }),
+      ).toHaveCount(0)
       await sheet
         .getByLabel("Meeting topic", { exact: true })
         .fill(
@@ -1562,15 +1617,6 @@ for (const width of [1440, 390]) {
       await sheet
         .getByLabel("Meeting link or location", { exact: true })
         .fill("https://meet.example.com/shared")
-      if (scope === "multiple") {
-        await sheet
-          .getByRole("checkbox", { name: "Website SR-101", exact: true })
-          .check()
-        await sheet
-          .getByRole("checkbox", { name: "SEO SR-102", exact: true })
-          .check()
-        await expect(sheet).toContainText("2 related services")
-      }
       if (scope === "general") {
         await sheet
           .getByRole("button", { name: "Send invitation", exact: true })
@@ -1592,11 +1638,7 @@ for (const width of [1440, 390]) {
         chat.getByRole("textbox", { name: "Message", exact: true }),
       ).toHaveValue("Keep this general message draft")
     }
-    expect(posts.map((input) => input.bookingIds)).toEqual([
-      [],
-      [],
-      ["seo", "website"],
-    ])
+    expect(posts.map((input) => input.bookingIds)).toEqual([[], [], []])
     expect(posts[0]!.clientActionId).toBe(posts[1]!.clientActionId)
     expect(state.meetings.get("shared-design")).toHaveLength(2)
     await page.reload()
@@ -1613,18 +1655,113 @@ for (const width of [1440, 390]) {
     await expect(
       log.getByRole("link", { name: "Join meeting", exact: true }),
     ).toHaveCount(2)
-    await expect(log.getByLabel("Related services")).toContainText(
-      "Website · SR-101",
-    )
-    await expect(log.getByLabel("Related services")).toContainText(
-      "SEO · SR-102",
-    )
+    await expect(
+      log.getByRole("button", { name: "Copy", exact: true }),
+    ).toHaveCount(2)
+    await expect(
+      log.getByText("https://meet.example.com/shared", { exact: true }),
+    ).toHaveCount(2)
     await expect(page).toHaveURL(/request=shared-design$/)
     expect(
       await page.evaluate(
         () => document.documentElement.scrollWidth <= innerWidth,
       ),
     ).toBe(true)
+  })
+
+  test(`meeting completes automatically after its end at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 920 })
+    const now = Date.now()
+    await page.clock.install({ time: new Date(now) })
+    const state = sharedFixture()
+    state.meetings.set("shared-design", [
+      {
+        id: "elapsed-meeting",
+        conversationId: "shared-design",
+        startsAt: new Date(now - 60_000).toISOString(),
+        endsAt: new Date(now + 60_000).toISOString(),
+        location: "Office",
+        notes: "Consultation",
+        status: "SCHEDULED",
+        version: 0,
+        proposedStartsAt: null,
+        rescheduleNote: null,
+        createdAt: new Date(now).toISOString(),
+        updatedAt: new Date(now).toISOString(),
+        bookings: [],
+      },
+    ])
+    await mock(page, state, "STAFF")
+    await page.goto("/messages?request=shared-design")
+    const log = page.getByRole("log", { name: "Conversation messages" })
+    await expect(log.getByText("Scheduled", { exact: true })).toBeVisible()
+    await expect(
+      log.getByRole("button", { name: "Mark complete" }),
+    ).toHaveCount(0)
+    await page.clock.fastForward(60_100)
+    await expect(log.getByText("Completed", { exact: true })).toBeVisible()
+    await expect(
+      log.getByRole("button", { name: "Cancel meeting" }),
+    ).toHaveCount(0)
+  })
+
+  test(`head reschedules a meeting in a modal at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 920 })
+    const state = sharedFixture()
+    const now = Date.now()
+    const meeting: ConversationMeeting = {
+      id: "modal-meeting",
+      conversationId: "shared-design",
+      startsAt: new Date(now + 86_400_000).toISOString(),
+      endsAt: new Date(now + 88_200_000).toISOString(),
+      location: "Office",
+      notes: "Planning",
+      status: "SCHEDULED",
+      version: 0,
+      proposedStartsAt: null,
+      rescheduleNote: null,
+      createdAt: new Date(now).toISOString(),
+      updatedAt: new Date(now).toISOString(),
+      bookings: [],
+    }
+    state.meetings.set("shared-design", [meeting])
+    await mock(page, state, "STAFF")
+    await page.route(
+      "**/api/request-conversations/shared-design/meetings/modal-meeting",
+      async (route) => {
+        const action = route.request().postDataJSON() as {
+          type: string
+          location: string
+        }
+        expect(action.type).toBe("RESCHEDULE")
+        expect(action.location).toBe("New office")
+        meeting.location = action.location
+        meeting.version++
+        await route.fulfill({ json: { meeting } })
+      },
+    )
+    await page.goto("/messages?request=shared-design")
+    const chat = page.getByRole("region", { name: "Request conversation" })
+    await chat
+      .getByRole("button", { name: "Reschedule meeting", exact: true })
+      .click()
+    const modal = page.getByRole("dialog", {
+      name: "Reschedule meeting",
+      exact: true,
+    })
+    await expect(modal).toBeVisible()
+    await modal
+      .getByLabel("Meeting link or location", { exact: true })
+      .fill("New office")
+    await modal
+      .getByRole("button", { name: "Confirm new schedule", exact: true })
+      .click()
+    await expect(modal).toHaveCount(0)
+    await expect(chat.getByText("New office", { exact: true })).toBeVisible()
   })
 
   test(`client requests a reschedule for a general conversation meeting at ${width}px`, async ({
@@ -1672,20 +1809,26 @@ for (const width of [1440, 390]) {
     await log
       .getByRole("button", { name: "Request reschedule", exact: true })
       .click()
+    const modal = page.getByRole("dialog", {
+      name: "Request reschedule",
+      exact: true,
+    })
+    await expect(modal).toBeVisible()
     const later = new Date(Date.now() + 2 * 86_400_000)
-    await log
+    await modal
       .getByLabel("Requested date and time", { exact: true })
       .fill(
         new Date(later.getTime() - later.getTimezoneOffset() * 60_000)
           .toISOString()
           .slice(0, 16),
       )
-    await log
+    await modal
       .getByLabel("Reason for rescheduling", { exact: true })
       .fill("Please move our general catch-up")
-    await log
+    await modal
       .getByRole("button", { name: "Send reschedule request", exact: true })
       .click()
+    await expect(modal).toHaveCount(0)
     await expect(log).toContainText(
       "The existing schedule remains until the department head confirms a change.",
     )
@@ -1859,6 +2002,32 @@ for (const role of ["USER", "STAFF"] as const) {
 }
 
 for (const width of [1440, 390]) {
+  test(`request information opens a booking sheet at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 920 })
+    await mock(page, sharedFixture(), "STAFF")
+    await page.goto("/messages?request=shared-design")
+    const chat = page.getByRole("region", { name: "Request conversation" })
+    await chat.getByRole("button", { name: "Open request actions" }).click()
+    await page
+      .getByRole("menuitem", { name: "Request information", exact: true })
+      .click()
+    const sheet = chat.getByRole("region", {
+      name: "Request information: choose a booking",
+    })
+    await expect(sheet).toBeVisible()
+    await expect(page.getByRole("dialog")).toHaveCount(0)
+    await sheet
+      .getByRole("radio", { name: "Website SR-101", exact: true })
+      .check()
+    const proceed = sheet.getByRole("button", { name: "Continue", exact: true })
+    await expect(proceed).toBeEnabled()
+    await proceed.click()
+    await expect(
+      chat.getByRole("region", { name: "Request information", exact: true }),
+    ).toBeVisible()
+  })
   test(`department head chooses a tool before its booking at ${width}px`, async ({
     page,
   }) => {
@@ -1915,7 +2084,7 @@ for (const width of [1440, 390]) {
     await menu
       .getByRole("menuitem", { name: "Create quotation", exact: true })
       .click()
-    let context = page.getByRole("dialog", {
+    let context = page.getByRole("region", {
       name: "Create quotation: choose a booking",
     })
     const proceed = context.getByRole("button", {
@@ -1959,7 +2128,7 @@ for (const width of [1440, 390]) {
     await menu
       .getByRole("menuitem", { name: "Create quotation", exact: true })
       .click()
-    context = page.getByRole("dialog", {
+    context = page.getByRole("region", {
       name: "Create quotation: choose a booking",
     })
     await expect(context.locator("input:checked")).toHaveCount(0)
@@ -2003,7 +2172,7 @@ for (const width of [1440, 390]) {
     await page
       .getByRole("menuitem", { name: "Create quotation", exact: true })
       .click()
-    const context = page.getByRole("dialog", {
+    const context = page.getByRole("region", {
       name: "Create quotation: choose a booking",
     })
     await expect(context.getByRole("radio")).toHaveCount(3)
@@ -2186,13 +2355,13 @@ for (const width of [1440, 390]) {
       "Project activation",
     )
     await activation.click()
-    const picker = page.getByRole("dialog", {
+    const picker = page.getByRole("region", {
       name: "Project activation: choose a booking",
       exact: true,
     })
     await picker.getByRole("radio", { name: "SEO SR-102", exact: true }).check()
     await picker.getByRole("button", { name: "Continue", exact: true }).click()
-    const setup = page.getByRole("dialog", {
+    const setup = page.getByRole("region", {
       name: "Activate project",
       exact: true,
     })
@@ -2692,6 +2861,33 @@ for (const width of [1440, 390]) {
           await expect(
             menu.getByRole("menuitem", { name, exact: true }),
           ).toHaveCount(0)
+        await menu
+          .getByRole("menuitem", { name: "Attach file", exact: true })
+          .click()
+        const sheet = page.getByRole("region", {
+          name: "Attach file: choose a booking",
+          exact: true,
+        })
+        await expect(sheet).toBeVisible()
+        await expect(page.getByRole("dialog")).toHaveCount(0)
+        await sheet
+          .getByRole("radio", { name: "Website SR-101", exact: true })
+          .check()
+        const proceed = sheet.getByRole("button", {
+          name: "Continue",
+          exact: true,
+        })
+        await expect(proceed).toBeEnabled()
+        const chooser = page.waitForEvent("filechooser")
+        await proceed.click()
+        await (
+          await chooser
+        ).setFiles({
+          name: "brief.txt",
+          mimeType: "text/plain",
+          buffer: Buffer.from("brief"),
+        })
+        await expect(page.getByText("brief.txt", { exact: true })).toBeVisible()
       },
     )
   }

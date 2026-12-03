@@ -5,6 +5,7 @@ import { issueSession } from "../src/features/auth/auth.service.js"
 import type { Role } from "../src/generated/prisma/client.js"
 import { Prisma } from "../src/generated/prisma/client.js"
 import { authRepository } from "../src/features/auth/auth.repository.js"
+import { completeElapsedConversationMeetings } from "../src/features/request-conversations/request-conversations.service.js"
 import {
   migrationNames,
   readMigration,
@@ -583,8 +584,14 @@ test(
         const created = await invite(input)
         assert.equal(created.status, 201)
         const { meeting } = (await created.json()) as {
-          meeting: { id: string; bookings: unknown[]; version: number }
+          meeting: {
+            id: string
+            bookings: unknown[]
+            version: number
+            senderId: string | null
+          }
         }
+        assert.equal(meeting.senderId, head.id)
         assert.deepEqual(meeting.bookings, [])
         assert.equal((await invite(input)).status, 201)
         assert.equal(await prisma.conversationMeeting.count(), 1)
@@ -762,15 +769,53 @@ test(
             endsAt: new Date(Date.now() - 1_800_000),
           },
         })
-        const complete = await fetch(
+        const elapsedHistory = (await (
+          await history(designConversation.id, head)
+        ).json()) as { meetings: { id: string; status: string }[] }
+        assert.equal(
+          elapsedHistory.meetings.find((item) => item.id === meeting.id)
+            ?.status,
+          "COMPLETED",
+        )
+        const blockedAction = await fetch(
           `${base}/request-conversations/${designConversation.id}/meetings/${meeting.id}`,
           {
             method: "PATCH",
             headers: { ...head.headers, "content-type": "application/json" },
-            body: JSON.stringify({ type: "COMPLETE", expectedVersion: 0 }),
+            body: JSON.stringify({ type: "CANCEL", expectedVersion: 0 }),
           },
         )
-        assert.equal(complete.status, 200)
+        assert.equal(blockedAction.status, 409)
+        const immediateSnapshot = await fetch(
+          `${base}/request-workflows/${bookingA.id}`,
+          { headers: client.headers },
+        )
+        assert.equal(
+          (
+            (await immediateSnapshot.json()) as {
+              consultationComplete: boolean
+            }
+          ).consultationComplete,
+          true,
+        )
+        const cancelledBefore = await prisma.conversationMeeting.findMany({
+          where: { status: "CANCELLED" },
+          select: { id: true, version: true },
+        })
+        await completeElapsedConversationMeetings()
+        await completeElapsedConversationMeetings()
+        for (const prior of cancelledBefore) {
+          const cancelled = await prisma.conversationMeeting.findUniqueOrThrow({
+            where: { id: prior.id },
+          })
+          assert.equal(cancelled.status, "CANCELLED")
+          assert.equal(cancelled.version, prior.version)
+        }
+        const completed = await prisma.conversationMeeting.findUniqueOrThrow({
+          where: { id: meeting.id },
+        })
+        assert.equal(completed.status, "COMPLETED")
+        assert.equal(completed.version, 1)
         for (const originalWorkflow of before) {
           const workflow = await prisma.requestWorkflow.findUniqueOrThrow({
             where: { requestId: originalWorkflow.requestId },

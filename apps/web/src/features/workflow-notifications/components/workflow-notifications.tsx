@@ -8,11 +8,11 @@ import { sileo } from "@/lib/toast"
 import { apiRequest } from "@/features/auth/api/auth-api"
 import {
   DropdownMenu,
-  DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { dropdownMenuClass } from "@/components/ui/dropdown-styles"
+import { AnimatedDropdownContent } from "@/components/ui/animated-dropdown-content"
 import { iconButtonClass } from "@/components/layout/styles"
 import { useWorkflowInbox } from "./workflow-notification-provider"
 
@@ -20,6 +20,7 @@ export function WorkflowNotifications() {
   const { formatDateTime } = useDatePreferences()
   const { result, error, load } = useWorkflowInbox()
   const [markingRead, setMarkingRead] = useState(false)
+  const [open, setOpen] = useState(false)
   async function read(id: string) {
     try {
       await apiRequest(
@@ -50,7 +51,9 @@ export function WorkflowNotifications() {
   }
   return (
     <DropdownMenu
+      open={open}
       onOpenChange={(open) => {
+        setOpen(open)
         if (open) void load()
       }}
     >
@@ -64,14 +67,15 @@ export function WorkflowNotifications() {
           {Boolean(result?.unreadCount) && (
             <span
               aria-hidden="true"
-              className="absolute top-0.5 right-0 grid h-4 min-w-4 place-items-center rounded-full bg-[#161616] px-1 text-[9px] font-medium text-white"
+              className="absolute top-0.5 right-0 grid h-4 min-w-4 place-items-center rounded-full bg-[#203f8c] px-1 text-[9px] font-medium text-white"
             >
               {result!.unreadCount > 99 ? "99+" : result!.unreadCount}
             </span>
           )}
         </button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent
+      <AnimatedDropdownContent
+        open={open}
         align="end"
         sideOffset={8}
         collisionPadding={12}
@@ -138,7 +142,7 @@ export function WorkflowNotifications() {
                 : "Loading notifications…"}
           </p>
         )}
-      </DropdownMenuContent>
+      </AnimatedDropdownContent>
     </DropdownMenu>
   )
 }

@@ -406,7 +406,7 @@ function InternalConversationPanel({
               {history.canSend ? (
                 <Form
                   aria-label="Send a message"
-                  className="shrink-0 border-t border-[#efefee] px-5 py-3 max-[767px]:px-3"
+                  className="shrink-0 border-t border-[#cbd5e1] px-5 py-3 max-[767px]:px-3"
                   onSubmit={(event) => {
                     if (messageActions.replyUnavailable) event.preventDefault()
                     else void submit(event)
@@ -438,7 +438,7 @@ function InternalConversationPanel({
                   />
                 </Form>
               ) : (
-                <p className="m-0 shrink-0 border-t border-[#efefee] px-5 py-4 text-xs text-[#52627a]">
+                <p className="m-0 shrink-0 border-t border-[#cbd5e1] px-5 py-4 text-xs text-[#52627a]">
                   {history.archived
                     ? "This project is complete or cancelled. The chat is archived and read-only."
                     : "Messaging is unavailable for this account."}

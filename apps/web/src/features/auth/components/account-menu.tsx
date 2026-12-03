@@ -1,23 +1,24 @@
 "use client"
 
 import Link from "next/link"
-import { useId } from "react"
+import { useId, useState } from "react"
 import { ChevronDown, LogOut, Receipt, UserRound, Settings } from "lucide-react"
 import { focusRing } from "@/components/layout/styles"
 import { Avatar } from "@/components/ui/avatar"
 import {
   DropdownMenu,
-  DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { dropdownMenuClass } from "@/components/ui/dropdown-styles"
+import { AnimatedDropdownContent } from "@/components/ui/animated-dropdown-content"
 import { usePortalAccount } from "../providers/account-context"
 
 export function AccountMenu({ onSignOut }: { onSignOut: () => void }) {
   const account = usePortalAccount()
+  const [open, setOpen] = useState(false)
   const departmentId = useId()
   const department =
     account.role === "STAFF"
@@ -25,7 +26,7 @@ export function AccountMenu({ onSignOut }: { onSignOut: () => void }) {
       : null
 
   return (
-    <DropdownMenu>
+    <DropdownMenu open={open} onOpenChange={setOpen}>
       <DropdownMenuTrigger asChild>
         <button
           type="button"
@@ -58,7 +59,8 @@ export function AccountMenu({ onSignOut }: { onSignOut: () => void }) {
           />
         </button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent
+      <AnimatedDropdownContent
+        open={open}
         align="end"
         sideOffset={8}
         collisionPadding={12}
@@ -115,7 +117,7 @@ export function AccountMenu({ onSignOut }: { onSignOut: () => void }) {
           <LogOut aria-hidden="true" />
           Log out
         </DropdownMenuItem>
-      </DropdownMenuContent>
+      </AnimatedDropdownContent>
     </DropdownMenu>
   )
 }

@@ -330,7 +330,7 @@ export function InquiryThread({
           {history.canSend ? (
             <Form
               aria-label="Send an inquiry message"
-              className="shrink-0 border-t border-[#efefee] px-5 py-3 max-[767px]:px-3"
+              className="shrink-0 border-t border-[#cbd5e1] px-5 py-3 max-[767px]:px-3"
               onSubmit={(event) => {
                 if (messageActions.replyUnavailable && !thread.canRetryPending)
                   event.preventDefault()
@@ -357,7 +357,7 @@ export function InquiryThread({
               />
             </Form>
           ) : (
-            <p className="m-0 shrink-0 border-t border-[#efefee] px-5 py-4 text-xs text-muted-foreground">
+            <p className="m-0 shrink-0 border-t border-[#cbd5e1] px-5 py-4 text-xs text-muted-foreground">
               {history.service.isActive
                 ? "The client account is unavailable."
                 : "This service is inactive. Inquiry history is read-only."}

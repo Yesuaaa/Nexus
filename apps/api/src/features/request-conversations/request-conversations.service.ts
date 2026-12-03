@@ -572,7 +572,11 @@ export async function listConversationMessages(
     })
     return {
       messages,
-      meetings,
+      meetings: meetings.map((meeting) =>
+        meeting.status === "SCHEDULED" && meeting.endsAt <= new Date()
+          ? { ...meeting, status: "COMPLETED" as const }
+          : meeting,
+      ),
       nextCursor: rows.length > 50 ? messages[0]!.id : null,
     }
   })
@@ -630,6 +634,21 @@ const meetingInclude = {
     orderBy: { bookingId: "asc" },
   },
 } as const satisfies Prisma.ConversationMeetingInclude
+
+/** Persist elapsed meetings without changing cancelled or rescheduled records. */
+export async function completeElapsedConversationMeetings(now = new Date()) {
+  const prisma = getPrisma()
+  if (!prisma) return
+  await prisma.conversationMeeting.updateMany({
+    where: { status: "SCHEDULED", endsAt: { lte: now } },
+    data: {
+      status: "COMPLETED",
+      proposedStartsAt: null,
+      rescheduleNote: null,
+      version: { increment: 1 },
+    },
+  })
+}
 
 export async function scheduleConversationMeeting(
   userId: string,
@@ -698,6 +717,7 @@ export async function scheduleConversationMeeting(
       data: {
         ...data,
         conversationId,
+        senderId: userId,
         bookings: { create: bookingIds.map((bookingId) => ({ bookingId })) },
       },
       include: meetingInclude,
@@ -727,6 +747,7 @@ export async function updateConversationMeeting(
     if (!meeting) throw new ServiceRequestsError(404, "Meeting not found")
     if (
       meeting.status !== "SCHEDULED" ||
+      (meeting.endsAt <= new Date() && command.type !== "COMPLETE") ||
       meeting.version !== command.expectedVersion
     )
       throw new ServiceRequestsError(
@@ -773,10 +794,10 @@ export async function updateConversationMeeting(
         changes.rescheduleNote = null
         break
       case "COMPLETE":
-        if (meeting.startsAt > new Date())
+        if (meeting.endsAt > new Date())
           throw new ServiceRequestsError(
             409,
-            "A future meeting cannot be marked complete",
+            "A meeting cannot be completed before it ends",
           )
         changes.status = "COMPLETED"
         changes.proposedStartsAt = null
@@ -788,9 +809,22 @@ export async function updateConversationMeeting(
         changes.rescheduleNote = null
         break
     }
-    const updated = await tx.conversationMeeting.update({
-      where: { id: meeting.id },
+    const result = await tx.conversationMeeting.updateMany({
+      where: {
+        id: meeting.id,
+        version: command.expectedVersion,
+        status: "SCHEDULED",
+        ...(command.type === "COMPLETE" ? {} : { endsAt: { gt: new Date() } }),
+      },
       data: changes,
+    })
+    if (!result.count)
+      throw new ServiceRequestsError(
+        409,
+        "This meeting has changed. Refresh and try again.",
+      )
+    const updated = await tx.conversationMeeting.findUniqueOrThrow({
+      where: { id: meeting.id },
       include: meetingInclude,
     })
     await tx.requestConversation.update({
