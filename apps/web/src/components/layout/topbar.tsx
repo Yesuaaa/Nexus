@@ -28,7 +28,7 @@ export function Topbar({
         <img
           src="/auth/converyn-logo-w-text.svg"
           alt="Converyn"
-          className="h-12 w-28 object-contain"
+          className="h-[56px] w-[112px] flex-none object-contain"
         />
       ) : (
         <>

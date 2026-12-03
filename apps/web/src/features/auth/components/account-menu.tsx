@@ -1,6 +1,7 @@
 "use client"
 
 import Link from "next/link"
+import { useId } from "react"
 import { ChevronDown, LogOut, Receipt, UserRound, Settings } from "lucide-react"
 import { focusRing } from "@/components/layout/styles"
 import { Avatar } from "@/components/ui/avatar"
@@ -17,6 +18,12 @@ import { usePortalAccount } from "../providers/account-context"
 
 export function AccountMenu({ onSignOut }: { onSignOut: () => void }) {
   const account = usePortalAccount()
+  const departmentId = useId()
+  const department =
+    account.role === "STAFF"
+      ? account.department?.name.trim() || account.headOf?.name.trim()
+      : null
+
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -24,14 +31,25 @@ export function AccountMenu({ onSignOut }: { onSignOut: () => void }) {
           type="button"
           className={`flex h-10 max-w-[180px] cursor-pointer items-center gap-2 rounded-full border-0 bg-[#f5f5f5] py-1 pr-3 pl-1 text-xs font-medium text-[#1b1b1b] transition-colors hover:bg-[#ebedf1] data-[state=open]:bg-[#ebedf1] max-[767px]:max-w-[150px] ${focusRing}`}
           aria-label="Account menu"
+          aria-describedby={department ? departmentId : undefined}
         >
           <Avatar
             name={account.fullName}
             imageUrl={account.imageUrl}
             className="size-8 bg-[#294a9b] text-[10px] text-white"
           />
-          <span className="min-w-0 flex-1 truncate">
-            {account.fullName?.trim() || "My account"}
+          <span className="min-w-0 flex-1 text-left">
+            <span className="block truncate leading-4">
+              {account.fullName?.trim() || "My account"}
+            </span>
+            {department && (
+              <span
+                id={departmentId}
+                className="block truncate text-[10px] leading-3 font-normal text-muted-foreground"
+              >
+                {department}
+              </span>
+            )}
           </span>
           <ChevronDown
             size={14}
@@ -50,6 +68,11 @@ export function AccountMenu({ onSignOut }: { onSignOut: () => void }) {
           <p className="break-words text-xs leading-5 font-semibold text-foreground">
             {account.fullName?.trim() || "My account"}
           </p>
+          {department && (
+            <p className="break-words text-[11px] leading-4 text-muted-foreground">
+              {department}
+            </p>
+          )}
           <p className="mt-0.5 break-all text-[11px] leading-4 text-muted-foreground">
             {account.email}
           </p>

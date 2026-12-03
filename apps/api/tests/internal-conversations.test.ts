@@ -48,6 +48,7 @@ test(
     const created = await call(staff!, "", "POST", { recipientId: admin!.id })
     assert.equal(created.status, 201)
     const { id } = (await created.json()) as { id: string }
+    assert.equal((await call(staff!, `/${id}/typing`, "POST")).status, 204)
     const reverse = await call(admin!, "", "POST", { recipientId: staff!.id })
     assert.equal(((await reverse.json()) as { id: string }).id, id)
     assert.equal(await prisma.internalConversation.count(), 1)
@@ -74,6 +75,7 @@ test(
     }
     assert.equal(read.unreadCount, 0)
     for (const actor of [superadmin!, outsider!]) {
+      assert.equal((await call(actor, `/${id}/typing`, "POST")).status, 404)
       assert.equal((await call(actor, `/${id}`)).status, 404)
       assert.equal(
         (

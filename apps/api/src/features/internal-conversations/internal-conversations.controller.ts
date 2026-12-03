@@ -7,6 +7,9 @@ import {
   recordIdParam,
 } from "../../shared/validation.js"
 import { requireAuth } from "../auth/auth.middleware.js"
+import { authRateLimit } from "../auth/auth.limiter.js"
+import { conversationTyping } from "../request-conversations/conversation-typing.js"
+import { conversationEvents } from "../request-conversations/conversation-stream.js"
 import {
   createInternalConversation,
   getInternalConversation,
@@ -15,6 +18,7 @@ import {
   markInternalConversationRead,
   sendInternalMessage,
   isInternalRole,
+  getInternalConversationAccess,
 } from "./internal-conversations.service.js"
 
 export const internalConversationsRouter = Router()
@@ -64,6 +68,25 @@ internalConversationsRouter.post("/", async (request, response) => {
 internalConversationsRouter.param(
   "id",
   recordIdParam("Invalid internal conversation id"),
+)
+internalConversationsRouter.post(
+  "/:id/typing",
+  authRateLimit(60),
+  conversationTyping(async (userId, id) => {
+    const access = await getInternalConversationAccess(userId, id)
+    return { id, canSend: access.canSend }
+  }, "internal-conversation"),
+)
+internalConversationsRouter.get(
+  "/:id/events",
+  conversationEvents(
+    async (user, id) => {
+      await getInternalConversationAccess(user.id, id)
+      return { id }
+    },
+    undefined,
+    "internal-conversation",
+  ),
 )
 
 internalConversationsRouter.get("/:id", async (request, response) => {

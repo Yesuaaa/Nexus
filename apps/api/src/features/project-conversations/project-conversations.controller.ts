@@ -6,6 +6,9 @@ import {
   recordIdParam,
 } from "../../shared/validation.js"
 import { requireAuth } from "../auth/auth.middleware.js"
+import { authRateLimit } from "../auth/auth.limiter.js"
+import { conversationTyping } from "../request-conversations/conversation-typing.js"
+import { conversationEvents } from "../request-conversations/conversation-stream.js"
 import {
   getProjectConversation,
   listProjectConversations,
@@ -23,6 +26,25 @@ projectConversationsRouter.use((request, response, next) => {
   next()
 })
 projectConversationsRouter.param("id", recordIdParam("Invalid project ID"))
+projectConversationsRouter.post(
+  "/:id/typing",
+  authRateLimit(60),
+  conversationTyping(async (userId, id) => {
+    const access = await getProjectConversation(userId, id)
+    return { id, canSend: access.canSend }
+  }, "project-conversation"),
+)
+projectConversationsRouter.get(
+  "/:id/events",
+  conversationEvents(
+    async (user, id) => {
+      await getProjectConversation(user.id, id)
+      return { id }
+    },
+    undefined,
+    "project-conversation",
+  ),
+)
 projectConversationsRouter.use((request, response, next) => {
   if (!isOptionalRecordId(request.query.before))
     return response.status(400).json({ error: "Invalid conversation cursor" })

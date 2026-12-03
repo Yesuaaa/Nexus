@@ -28,6 +28,7 @@ import {
 } from "../api/internal-conversations-api"
 import type { RequestMessage } from "../api/request-conversations-api"
 import { useConversationThread } from "../hooks/use-conversation-thread"
+import { TypingBubble, useTypingIndicator } from "../hooks/use-typing-indicator"
 import { mergeMessages } from "../model/conversation-events"
 import { errorMessage } from "@/lib/error-message"
 import { watchVisibleRefresh } from "@/lib/visible-refresh"
@@ -99,6 +100,12 @@ function InternalConversationPanel({
     onConversationRead,
     onSent: (message) => onLatestMessage?.(conversationId, message),
   })
+  const typingIndicator = useTypingIndicator(
+    kind === "project" ? "project" : "internal",
+    conversationId,
+    Boolean(history?.canSend),
+    reload,
+  )
   const [contextPanelOpen, setContextPanelOpen] = useState(() => {
     if (typeof window === "undefined") return true
     try {
@@ -185,9 +192,26 @@ function InternalConversationPanel({
   const timeline = history?.messages ?? []
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-background">
-      <div className="flex min-h-0 flex-1 max-[1023px]:flex-col-reverse">
-        <ConversationSurface label={conversationLabel}>
+    <div
+      className={cn(
+        "flex min-h-0 flex-1 flex-col overflow-hidden",
+        kind !== "project" && "bg-background",
+      )}
+    >
+      <div
+        className={cn(
+          "flex min-h-0 flex-1 max-[1023px]:flex-col-reverse",
+          kind === "project" &&
+            contextPanelOpen &&
+            history?.project &&
+            history.participants &&
+            "gap-3",
+        )}
+      >
+        <ConversationSurface
+          label={conversationLabel}
+          className={kind === "project" ? "m-0 max-[767px]:m-0" : undefined}
+        >
           <ConversationHeader
             listHref={listHref}
             backLabel={
@@ -199,13 +223,15 @@ function InternalConversationPanel({
             imageUrl={history?.conversation.imageUrl}
             archived={history?.archived}
             subtitle={
-              history?.participants
-                ? history.participants
-                    .map((person) => person.fullName || "Participant")
-                    .join(", ")
-                : history?.conversation.position ||
-                  history?.conversation.department?.name ||
-                  (kind === "project" ? "Project chat" : "Internal chat")
+              kind === "project" && history?.participants
+                ? `${history.participants.length} ${history.participants.length === 1 ? "person" : "people"}`
+                : history?.participants
+                  ? history.participants
+                      .map((person) => person.fullName || "Participant")
+                      .join(", ")
+                  : history?.conversation.position ||
+                    history?.conversation.department?.name ||
+                    (kind === "project" ? "Project chat" : "Internal chat")
             }
             actions={
               kind === "project" &&
@@ -294,6 +320,7 @@ function InternalConversationPanel({
                       <ConversationMessage
                         own={own}
                         name={message.sender.fullName || "Participant"}
+                        createdAt={message.createdAt}
                         imageUrl={
                           history.participants
                             ? null
@@ -316,6 +343,7 @@ function InternalConversationPanel({
                     </div>
                   )
                 })}
+                {typingIndicator.typing && <TypingBubble />}
               </div>
               {history.canSend ? (
                 <Form
@@ -326,7 +354,10 @@ function InternalConversationPanel({
                   <ConversationComposer
                     label={`Message ${name}`}
                     draft={draft}
-                    onDraftChange={setDraft}
+                    onDraftChange={(value) => {
+                      setDraft(value)
+                      typingIndicator.updateTyping(value)
+                    }}
                     sending={sending}
                     canSend={history.canSend}
                     sendError={sendError}
@@ -359,7 +390,7 @@ function InternalConversationPanel({
             hasSelectedBooking={false}
             contextLabel="Project context"
             summaryLabel="Project details"
-            className="ml-0 max-[1023px]:mt-0"
+            className="m-0"
             conversationOverview={
               <ProjectConversationContext
                 project={history.project}

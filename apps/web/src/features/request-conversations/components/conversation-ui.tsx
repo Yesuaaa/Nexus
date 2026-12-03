@@ -7,16 +7,25 @@ import { Button } from "@/components/ui/button"
 import { focusRing } from "@/components/layout/styles"
 import { cn } from "@/lib/utils"
 import { Avatar } from "@/components/ui/avatar"
+import { HoverTooltip } from "@/components/ui/hover-tooltip"
+import { useDatePreferences } from "@/features/settings/providers/preferences-provider"
 
 export function ConversationSurface({
   label,
   children,
+  className,
 }: {
   label: string
   children: ReactNode
+  className?: string
 }) {
   return (
-    <div className="m-3 flex min-h-0 flex-1 overflow-hidden rounded-[13px] border border-[#dedede] bg-background shadow-[0_2px_8px_rgb(20_30_50_/_11%)] max-[767px]:m-2">
+    <div
+      className={cn(
+        "m-3 flex min-h-0 flex-1 overflow-hidden rounded-[13px] border border-[#dedede] bg-background shadow-[0_2px_8px_rgb(20_30_50_/_11%)] max-[767px]:m-2",
+        className,
+      )}
+    >
       <section
         aria-label={label}
         className="flex min-h-0 flex-1 flex-col overflow-hidden bg-background"
@@ -78,6 +87,7 @@ export function ConversationHeader({
 export function ConversationMessage({
   own,
   name,
+  createdAt,
   imageUrl,
   grouped,
   groupedWithNext,
@@ -87,6 +97,7 @@ export function ConversationMessage({
 }: {
   own: boolean
   name: string
+  createdAt?: string
   imageUrl?: string | null
   grouped: boolean
   groupedWithNext: boolean
@@ -94,6 +105,7 @@ export function ConversationMessage({
   hasActions?: boolean
   children: ReactNode
 }) {
+  const { formatTime } = useDatePreferences()
   return (
     <article
       className={cn(
@@ -120,7 +132,16 @@ export function ConversationMessage({
         >
           {own ? "You" : name}
         </p>
-        {children}
+        {createdAt ? (
+          <div tabIndex={0} className="group relative w-fit outline-none">
+            {children}
+            <HoverTooltip side="bottom">
+              <time dateTime={createdAt}>{formatTime(createdAt)}</time>
+            </HoverTooltip>
+          </div>
+        ) : (
+          children
+        )}
       </div>
     </article>
   )

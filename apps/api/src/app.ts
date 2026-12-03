@@ -31,6 +31,7 @@ import { serviceRequestsRouter } from "./features/service-requests/service-reque
 import { requestInboxRouter } from "./features/request-inbox/request-inbox.controller.js"
 import { createRequestConversationsRouter } from "./features/request-conversations/request-conversations.controller.js"
 import { internalConversationsRouter } from "./features/internal-conversations/internal-conversations.controller.js"
+import { createInquiryConversationsRouter } from "./features/inquiry-conversations/inquiry-conversations.controller.js"
 import type { ConversationRealtime } from "./features/request-conversations/request-conversations.realtime.js"
 import { requestWorkflowRouter } from "./features/request-workflow/workflow.controller.js"
 import { projectsRouter } from "./features/projects/projects.controller.js"
@@ -164,6 +165,10 @@ export function createApp(
     "/api/internal-conversations",
     express.json({ limit: "16kb" }),
     internalConversationsRouter,
+  )
+  app.use(
+    "/api/inquiry-conversations",
+    createInquiryConversationsRouter(options.conversationRealtime),
   )
   app.use(handleError)
   return app

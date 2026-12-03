@@ -86,6 +86,7 @@ import { openConversationBookings } from "../model/conversation-bookings"
 import { useConversationThread } from "../hooks/use-conversation-thread"
 import { errorMessage } from "@/lib/error-message"
 import { watchVisibleRefresh } from "@/lib/visible-refresh"
+import { TypingBubble, useTypingIndicator } from "../hooks/use-typing-indicator"
 
 const contextPanelStorageKey = "nexus.messages.context-panel-open"
 
@@ -252,6 +253,11 @@ function ConversationPanel({
       onLatestMessage?.(thread.conversation?.id ?? requestId, message),
     onAccessLost: (message) => revokeWorkflow(message),
   })
+  const typingIndicator = useTypingIndicator(
+    "request",
+    requestId,
+    Boolean(history?.canSend && history.conversation),
+  )
   const conversationBookings = visibleConversationBookings(
     history?.conversation?.bookings,
   )
@@ -954,6 +960,7 @@ function ConversationPanel({
                       {daySeparator}
                       <ConversationMessage
                         own={own}
+                        createdAt={message.createdAt}
                         name={message.sender.fullName || participantName}
                         imageUrl={conversationParticipantImageUrl}
                         grouped={grouped}
@@ -1092,6 +1099,7 @@ function ConversationPanel({
                     </div>
                   )
                 })}
+                {typingIndicator.typing && <TypingBubble />}
               </div>
               <div className="relative shrink-0">
                 {schedulingMeeting &&
@@ -1166,7 +1174,10 @@ function ConversationPanel({
                       id={inputId}
                       inputRef={messageInputRef}
                       draft={draft}
-                      onDraftChange={setDraft}
+                      onDraftChange={(value) => {
+                        setDraft(value)
+                        typingIndicator.updateTyping(value)
+                      }}
                       sending={sending}
                       canSend={history.canSend}
                       sendError={sendError}

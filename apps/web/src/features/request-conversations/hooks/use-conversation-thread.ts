@@ -58,7 +58,7 @@ export function useConversationThread<H extends ConversationThreadHistory>({
    * skip (e.g. the viewer isn't a participant). Must be pure.
    */
   readConversationId: (history: H) => string | null
-  markRead: (conversationId: string) => Promise<ReadResult>
+  markRead: (conversationId: string, messageId: string) => Promise<ReadResult>
   onConversationRead?: (
     conversationId: string,
     unreadCount: number,
@@ -89,8 +89,9 @@ export function useConversationThread<H extends ConversationThreadHistory>({
 
   const latestMessageId = history?.messages.at(-1)?.id
   const readId = history ? readConversationId(history) : null
-  const requestMarkRead = useEffectEvent((conversationId: string) =>
-    markRead(conversationId),
+  const requestMarkRead = useEffectEvent(
+    (conversationId: string, messageId: string) =>
+      markRead(conversationId, messageId),
   )
   const reportRead = useEffectEvent(
     (conversationId: string, result: ReadResult) =>
@@ -109,7 +110,7 @@ export function useConversationThread<H extends ConversationThreadHistory>({
       return
     lastMarkedReadMessage.current = latestMessageId
     let active = true
-    void requestMarkRead(readId)
+    void requestMarkRead(readId, latestMessageId)
       .then((result) => {
         if (active) reportRead(readId, result)
       })

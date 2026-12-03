@@ -136,6 +136,10 @@ test(
       nextCursor: string | null
     }
     const list = (await (await call(client, "")).json()) as ChatList
+    assert.equal(
+      (await call(staff, `/${project.id}/typing`, "POST")).status,
+      204,
+    )
     assert.deepEqual(
       list.conversations.map((chat) => chat.id),
       [project.id],
@@ -170,6 +174,10 @@ test(
     assert.equal((await call(client, `/${planned.id}`)).status, 404)
     assert.equal((await fetch(`${base}/project-conversations`)).status, 401)
     for (const who of [outsider, otherClient, head]) {
+      assert.equal(
+        (await call(who, `/${project.id}/typing`, "POST")).status,
+        404,
+      )
       assert.equal((await call(who, `/${project.id}`)).status, 404)
       assert.equal(
         (await call(who, `/${project.id}/read`, "PATCH")).status,

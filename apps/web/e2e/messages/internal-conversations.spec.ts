@@ -45,6 +45,13 @@ async function internalChat(
     const request = route.request()
     const path = new URL(request.url()).pathname
     expect(request.headers().authorization).toBe("Bearer test-session")
+    if (path === "/api/internal-conversations/chat-1/events")
+      return route.fulfill({
+        contentType: "text/event-stream",
+        body: "event: typing\ndata: {}\n\n",
+      })
+    if (path === "/api/internal-conversations/chat-1/typing")
+      return route.fulfill({ status: 204 })
     if (path === "/api/internal-conversations/contacts") {
       expect(request.method()).toBe("GET")
       return route.fulfill({ json: [participant] })

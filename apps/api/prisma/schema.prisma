@@ -446,6 +446,9 @@ model User {
   internalConversationsAsSecond     InternalConversation[]            @relation("InternalConversationSecondParticipant")
   internalConversationParticipants  InternalConversationParticipant[]
   internalMessages                  InternalMessage[]                 @relation("InternalMessageSender")
+  inquiryConversations              InquiryConversation[]
+  inquiryMessages                   InquiryMessage[]
+  inquiryConversationReads          InquiryConversationRead[]
   projectMessages                   ProjectMessage[]
   projectConversationReads          ProjectConversationRead[]
   projects                          Project[]
@@ -508,6 +511,7 @@ model Department {
 
 model Service {
   inquiries ServiceInquiry[]
+  inquiryConversations InquiryConversation[]
   id                        String           @id @default(cuid())
   name                      String           @unique
   slug                      String           @unique @default(dbgenerated())
@@ -533,6 +537,47 @@ model Service {
 
   @@index([isActive])
   @@index([pricingTemplateId])
+}
+
+model InquiryConversation {
+  id        String                    @id @default(cuid())
+  clientId  String
+  client    User                      @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  serviceId String
+  service   Service                   @relation(fields: [serviceId], references: [id], onDelete: Restrict)
+  messages  InquiryMessage[]
+  reads     InquiryConversationRead[]
+  updatedAt DateTime                  @updatedAt
+
+  @@unique([clientId, serviceId])
+  @@index([clientId, updatedAt, id])
+  @@index([serviceId, updatedAt, id])
+}
+
+model InquiryMessage {
+  id              String              @id @default(cuid())
+  conversationId  String
+  conversation    InquiryConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  senderId        String
+  sender          User                @relation(fields: [senderId], references: [id], onDelete: Restrict)
+  clientMessageId String              @db.VarChar(36)
+  body            String              @db.VarChar(4000)
+  createdAt       DateTime
+
+  @@unique([conversationId, senderId, clientMessageId])
+  @@index([conversationId, createdAt, id])
+  @@index([senderId])
+}
+
+model InquiryConversationRead {
+  conversationId String
+  conversation   InquiryConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  userId         String
+  user           User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  readAt         DateTime
+
+  @@id([conversationId, userId])
+  @@index([userId])
 }
 
 model ServiceBenefit {

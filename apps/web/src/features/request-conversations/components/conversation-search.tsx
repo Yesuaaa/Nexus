@@ -14,12 +14,14 @@ export function ConversationSearch({
   collapsed,
   onExpand,
   trailingAction,
+  label = "Search conversations",
 }: {
   value: string
   onChange: (value: string) => void
   collapsed: boolean
   onExpand: () => void
   trailingAction?: ReactNode
+  label?: string
 }) {
   const inputRef = useRef<HTMLInputElement>(null)
   return (
@@ -39,7 +41,7 @@ export function ConversationSearch({
         {collapsed && (
           <button
             type="button"
-            aria-label="Search conversations"
+            aria-label={label}
             className={cn(
               iconButtonClass,
               "mx-auto shrink-0 self-center text-foreground hover:text-foreground max-[767px]:hidden",
@@ -50,7 +52,7 @@ export function ConversationSearch({
             }}
           >
             <SearchIcon width="18" height="18" aria-hidden="true" />
-            <HoverTooltip side="right">Search conversations</HoverTooltip>
+            <HoverTooltip side="right">{label}</HoverTooltip>
           </button>
         )}
         <div
@@ -61,8 +63,8 @@ export function ConversationSearch({
         >
           <SearchField
             ref={inputRef}
-            label="Search conversations"
-            placeholder="Search conversations"
+            label={label}
+            placeholder={label}
             value={value}
             maxLength={200}
             onChange={(event) => onChange(event.target.value)}

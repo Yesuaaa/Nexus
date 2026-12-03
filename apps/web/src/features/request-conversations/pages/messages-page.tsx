@@ -55,8 +55,16 @@ import { watchVisibleRefresh } from "@/lib/visible-refresh"
 import { useWorkspaceModuleId } from "@/features/workspaces/providers/workspace-provider"
 import { getMessagesView } from "../model/messages-view"
 import { canInspectBusinessConversations } from "@/features/auth/model/permissions"
-
-const conversationRailStorageKey = "nexus.messages.conversation-rail-collapsed"
+import {
+  canUseInquiryChat,
+  type InquirySelection,
+} from "@/features/inquiry-conversations/api/inquiry-conversations-api"
+import { InquiryChatPage } from "@/features/inquiry-conversations/pages/inquiry-chat-page"
+import { InquiryChatLink } from "@/features/inquiry-conversations/components/inquiry-chat-link"
+import {
+  conversationRailClass,
+  useConversationRail,
+} from "../hooks/use-conversation-rail"
 
 const RequestConversation = dynamic(
   () =>
@@ -93,6 +101,7 @@ type MessagesPageProps = {
   mode: "requests" | "internal"
   serviceOnly?: boolean
   projectOnly?: boolean
+  inquirySelection?: InquirySelection | null
 }
 export function MessagesPage(props: MessagesPageProps) {
   const account = usePortalAccount()
@@ -105,6 +114,11 @@ export function MessagesPage(props: MessagesPageProps) {
   const mode = inboxView === "internal" ? "internal" : "requests"
   const serviceOnly = inboxView === "service"
   const projectOnly = inboxView === "project"
+  if (props.inquirySelection !== undefined && canUseInquiryChat(account)) {
+    return (
+      <InquiryChatPage key={account.id} selection={props.inquirySelection} />
+    )
+  }
   return (
     <ConversationInbox
       key={`${mode}:${serviceOnly}:${projectOnly}`}
@@ -154,18 +168,7 @@ function ConversationInbox({
   const [loading, setLoading] = useState(true)
   const loadedPages = useRef(1)
   const listVersion = useRef(0)
-  const [conversationRailCollapsed, setConversationRailCollapsed] = useState(
-    () => {
-      if (typeof window === "undefined") return false
-      try {
-        return (
-          window.sessionStorage.getItem(conversationRailStorageKey) === "true"
-        )
-      } catch {
-        return false
-      }
-    },
-  )
+  const [conversationRailCollapsed, setConversationRail] = useConversationRail()
   const isClient = account.role === "USER"
   const canUseInternalChat = !isClient
   const canUseProjectChat =
@@ -181,18 +184,6 @@ function ConversationInbox({
   )
   const canCollapseConversations = isClient || account.role === "STAFF"
   const railCollapsed = canCollapseConversations && conversationRailCollapsed
-
-  function setConversationRail(collapsed: boolean) {
-    setConversationRailCollapsed(collapsed)
-    try {
-      window.sessionStorage.setItem(
-        conversationRailStorageKey,
-        String(collapsed),
-      )
-    } catch {
-      // Keep the control functional when storage is unavailable.
-    }
-  }
 
   const updatePreview = useCallback((id: string, message: RequestMessage) => {
     setResult((previous) => {
@@ -593,7 +584,7 @@ function ConversationInbox({
         aria-label="Conversations"
         data-conversation-rail={railCollapsed ? "collapsed" : "expanded"}
         className={cn(
-          "fixed inset-y-2 left-2 z-30 flex min-h-0 w-(--chat-sidebar-width) flex-col overflow-hidden rounded-[14px] border border-[#dedede] bg-background transition-[width] duration-[240ms] max-[767px]:static max-[767px]:mt-1.5 max-[767px]:h-[calc(100dvh-76px)] max-[767px]:w-auto motion-reduce:transition-none",
+          conversationRailClass,
           hasSelection && "max-[767px]:hidden",
         )}
       >
@@ -658,6 +649,9 @@ function ConversationInbox({
             </button>
           )}
         </header>
+        {canUseInquiryChat(account) && (
+          <InquiryChatLink key={account.id} collapsed={railCollapsed} />
+        )}
         {canInspectBusinessConversations(account) && (
           <Link
             href="/messages/oversight"
@@ -1053,7 +1047,9 @@ function ConversationInbox({
       <main
         aria-label="Messages"
         className={cn(
-          contentClass,
+          mode === "requests" && projectId
+            ? "mt-2 max-[767px]:mt-1.5"
+            : contentClass,
           "flex h-[calc(100dvh-84px)] min-w-0 flex-col overflow-hidden max-[767px]:h-[calc(100dvh-76px)]",
           !hasSelection && "max-[767px]:hidden",
         )}

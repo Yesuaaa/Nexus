@@ -1,5 +1,7 @@
 # Request messaging
 
+Service, internal and project chats show a temporary typing bubble to other current participants. Typing signals use the private Realtime channel, are checked against current conversation access, expire after five seconds and do not affect message history or unread counts. Service typing starts after a conversation exists. Project chats use current project membership and archived projects cannot send typing signals.
+
 Developed: 2026-10-30
 
 Accepting a service request records its accepting department, original accepting account, and acceptance time in the same transaction as its move to **Under review**. Its client and the accepting department's current active `STAFF` head can then exchange plain-text messages on the dedicated **Messages** page (`/messages`), opened from the message icon in the top bar. **Active** lists their ongoing accepted requests with the latest message preview. **Archived** (`/messages?view=archived`) automatically contains closed and cancelled service conversations with read-only history. Selecting a request opens its conversation at `/messages?request=<requestId>`, adding `&view=archived` for archived threads. A closed or cancelled booking deep link automatically opens the archive. On mobile, **All conversations** returns to the current list.

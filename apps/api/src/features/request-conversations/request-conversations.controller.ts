@@ -1,6 +1,7 @@
+import { conversationEvents } from "./conversation-stream.js"
+import { conversationTyping } from "./conversation-typing.js"
+import { authRateLimit } from "../auth/auth.limiter.js"
 import { Router } from "express"
-import { getPrisma } from "../../lib/db.js"
-import { activeAccount } from "../../shared/query/accounts.js"
 import {
   isMessageBody,
   isOptionalRecordId,
@@ -9,7 +10,6 @@ import {
   recordIdParam,
 } from "../../shared/validation.js"
 import { requireAuth } from "../auth/auth.middleware.js"
-import { verifyAccessToken } from "../auth/auth.jwt.js"
 import { HttpError } from "../../shared/http-error.js"
 import {
   conversationRealtime,
@@ -35,6 +35,14 @@ export function createRequestConversationsRouter(
 ) {
   const router = Router()
   router.use(requireAuth)
+  router.post(
+    "/:id/typing",
+    authRateLimit(60),
+    conversationTyping(async (userId, id) => {
+      const access = await getConversationAccess(userId, id)
+      return { id: access.conversation.id, canSend: access.canSend }
+    }, "request-conversation"),
+  )
   router.get("/", async (request, response) => {
     const before = request.query.before
     const view = request.query.view ?? "active"
@@ -174,130 +182,12 @@ export function createRequestConversationsRouter(
     )
     response.json({ message })
   })
-  router.get("/:id/events", async (request, response) => {
-    const id = String(request.params.id)
-    const { user, sessionId } = request.auth!
-    const { id: conversationId } = await getConversationStreamAccess(
-      user.id,
-      id,
-    )
-    let closed = false
-    let headersReady = false
-    let release: (() => Promise<void>) | undefined
-    let heartbeat: ReturnType<typeof setInterval> | undefined
-    let keepAlive: ReturnType<typeof setInterval> | undefined
-    let expiry: ReturnType<typeof setTimeout> | undefined
-    function close() {
-      if (closed) return
-      closed = true
-      clearInterval(heartbeat)
-      clearInterval(keepAlive)
-      clearTimeout(expiry)
-      void release?.().catch(() => {})
-      response.end()
-    }
-    function event(name: string) {
-      if (closed || !headersReady) return
-      if (!response.write(`event: ${name}\ndata: {}\n\n`)) close()
-    }
-    let checking = false
-    let pendingChange = false
-    async function validateAndNotify(name: string) {
-      if (closed) return
-      if (checking) {
-        if (name === "messages-changed") pendingChange = true
-        return
-      }
-      checking = true
-      try {
-        await verifyAccessToken(request.header("authorization")!.slice(7))
-        const session = await getPrisma()!.session.findFirst({
-          where: {
-            id: sessionId,
-            userId: user.id,
-            expiresAt: { gt: new Date() },
-            user: activeAccount,
-          },
-          select: { id: true },
-        })
-        if (!session) {
-          event("access-revoked")
-          close()
-          return
-        }
-        await getConversationStreamAccess(user.id, id)
-        event(name)
-      } catch (error) {
-        if (error instanceof HttpError && [403, 404].includes(error.status))
-          event("access-revoked")
-        else {
-          event("reconnecting")
-          console.error(
-            "Conversation stream check failed:",
-            conversationId,
-            error,
-          )
-        }
-        close()
-      } finally {
-        checking = false
-        if (pendingChange && !closed) {
-          pendingChange = false
-          void validateAndNotify("messages-changed")
-        }
-      }
-    }
-    response.once("close", close)
-    try {
-      release = await realtime.subscribe(
-        conversationId,
-        () => {
-          void validateAndNotify("messages-changed")
-        },
-        (connected) => {
-          if (!connected && headersReady) {
-            event("reconnecting")
-            close()
-          }
-        },
-      )
-      if (closed) {
-        await release()
-        return
-      }
-      // Recheck access after waiting for Supabase before opening the stream.
-      await getConversationStreamAccess(user.id, id)
-      if (closed) {
-        await release()
-        return
-      }
-      response.status(200).set({
-        "Content-Type": "text/event-stream",
-        "Cache-Control": "no-store, no-transform",
-        Connection: "keep-alive",
-        "X-Accel-Buffering": "no",
-      })
-      response.flushHeaders()
-      headersReady = true
-      // Keep the proxy socket active even while a database access check is slow.
-      // Comments carry no private data and do not replace authorization checks.
-      keepAlive = setInterval(() => {
-        if (!closed && !response.write(": keep-alive\n\n")) close()
-      }, 10_000)
-      event("connected")
-      // Resync after subscribing to cover messages written during the handshake.
-      event("messages-changed")
-      heartbeat = setInterval(() => {
-        void validateAndNotify("heartbeat")
-      }, 15_000)
-      // Bound every stream; reconnect uses the shared automatic token refresh.
-      expiry = setTimeout(close, 55_000)
-    } catch (error) {
-      response.removeListener("close", close)
-      closed = true
-      await release?.()
-      throw error
-    }
-  })
+  router.get(
+    "/:id/events",
+    conversationEvents(
+      (user, id) => getConversationStreamAccess(user.id, id),
+      realtime,
+    ),
+  )
   return router
 }
