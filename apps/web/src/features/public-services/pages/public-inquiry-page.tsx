@@ -1,9 +1,11 @@
 "use client"
 
 import Link from "next/link"
-import { useRef, useState, type FormEvent } from "react"
+import { ArrowLeft, Copy } from "lucide-react"
+import { useEffect, useRef, useState, type FormEvent } from "react"
 import { Alert } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
+import { CheckIcon } from "@/components/ui/check-icon"
 import { FormInput, FormTextarea } from "@/components/ui/form-input"
 import { CONTACT_PHONE_PATTERN, isValidEmail } from "@/lib/validation"
 import { sendPublicInquiry } from "../api/public-services-api"
@@ -12,14 +14,28 @@ import { withInquiryService } from "../model/service-inquiry-link"
 import type { InquiryInput, PublicService } from "../model/types"
 
 type Field =
-  "fullName" | "email" | "contactNumber" | "subject" | "message" | "agreed"
+  | "firstName"
+  | "lastName"
+  | "email"
+  | "contactNumber"
+  | "subject"
+  | "message"
+  | "termsAccepted"
+  | "agreed"
 type Errors = Partial<Record<Field, string>>
 type Receipt = Awaited<ReturnType<typeof sendPublicInquiry>>["inquiry"]
 
-function validate(input: Omit<InquiryInput, "submissionKey">): Errors {
+function validate(
+  input: Omit<InquiryInput, "submissionKey">,
+  name: { firstName: string; lastName: string },
+  termsAccepted: boolean,
+): Errors {
   const errors: Errors = {}
-  if (input.fullName.length < 2 || input.fullName.length > 100)
-    errors.fullName = "Enter your full name (2–100 characters)."
+  if (!name.firstName) errors.firstName = "Enter your first name."
+  if (!name.lastName) errors.lastName = "Enter your last name."
+  if (input.fullName.length > 100 && name.firstName && name.lastName)
+    errors.firstName =
+      "Use 100 characters or fewer for your first name, last name, and suffix combined."
   if (!isValidEmail(input.email)) errors.email = "Enter a valid email address."
   if (!CONTACT_PHONE_PATTERN.test(input.contactNumber))
     errors.contactNumber = "Enter a valid contact number."
@@ -27,9 +43,10 @@ function validate(input: Omit<InquiryInput, "submissionKey">): Errors {
     errors.subject = "Enter a subject (3–160 characters)."
   if (input.message.length < 10 || input.message.length > 6000)
     errors.message = "Enter a message (10–6,000 characters)."
+  if (!termsAccepted)
+    errors.termsAccepted = "Agree to the terms before sending your inquiry."
   if (!input.agreed)
-    errors.agreed =
-      "Acknowledge that submitting an inquiry does not confirm a booking."
+    errors.agreed = "Acknowledge that an inquiry does not confirm a booking."
   return errors
 }
 
@@ -42,6 +59,24 @@ export function PublicInquiryPage({
   const [error, setError] = useState("")
   const [sending, setSending] = useState(false)
   const [receipt, setReceipt] = useState<Receipt | null>(null)
+  const reference = receipt ? "INQ-" + receipt.id : ""
+  const [copyFeedback, setCopyFeedback] = useState("")
+  const copyTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  useEffect(() => () => clearTimeout(copyTimer.current), [])
+
+  async function copyReference(reference: string) {
+    try {
+      await navigator.clipboard.writeText(reference)
+      setCopyFeedback("Copied")
+    } catch {
+      setCopyFeedback(
+        "Couldn’t copy. Select the reference to copy it manually.",
+      )
+    }
+    clearTimeout(copyTimer.current)
+    copyTimer.current = setTimeout(() => setCopyFeedback(""), 2500)
+  }
+
   const inFlight = useRef(false)
   const draft = useRef<{ signature: string; key: string } | null>(null)
 
@@ -74,8 +109,11 @@ export function PublicInquiryPage({
     if (inFlight.current || receipt) return
     const fields = new FormData(event.currentTarget)
     const value = (name: string) => String(fields.get(name) ?? "").trim()
+    const name = { firstName: value("firstName"), lastName: value("lastName") }
     const input = {
-      fullName: value("fullName"),
+      fullName: [name.firstName, name.lastName, value("suffix")]
+        .filter(Boolean)
+        .join(" "),
       email: value("email").toLowerCase(),
       contactNumber: value("contactNumber"),
       subject: value("subject"),
@@ -83,7 +121,7 @@ export function PublicInquiryPage({
       agreed: fields.get("agreed") === "on",
       website: String(fields.get("website") ?? ""),
     }
-    const issues = validate(input)
+    const issues = validate(input, name, fields.get("termsAccepted") === "on")
     setErrors(issues)
     setError("")
     const [first] = Object.keys(issues)
@@ -119,14 +157,18 @@ export function PublicInquiryPage({
 
   return (
     <>
-      <style>{inquiryPageStyles}</style>
-      <Link href={publicServicePath(service)} className="public-services-back">
-        Back to {service.name}
+      <Link
+        href={publicServicePath(service)}
+        className="public-services-back public-services-inquiry-back"
+      >
+        <ArrowLeft size={16} aria-hidden="true" className="shrink-0" />
+        Back to {service.name} service
       </Link>
       <div className="public-services-inquiry-layout">
         <div className="public-services-inquiry-intro">
           <h1
             key={receipt ? "receipt" : "form"}
+            className={receipt ? "flex items-center gap-3" : undefined}
             tabIndex={receipt ? -1 : undefined}
             ref={
               receipt
@@ -136,11 +178,16 @@ export function PublicInquiryPage({
                 : undefined
             }
           >
-            {receipt ? "Inquiry received" : "Inquire about a service"}
+            {receipt && <CheckIcon className="public-services-inquiry-check" />}
+            {receipt ? (
+              <span className="min-w-0 text-inherit!">Inquiry received</span>
+            ) : (
+              "Let's talk about your project."
+            )}
           </h1>
           <p>
             {receipt
-              ? "Our team can follow up using the contact details you provided."
+              ? "Thanks for reaching out. We’ll follow up using the contact details you provided."
               : "Share what you have in mind and how we can reach you."}
           </p>
         </div>
@@ -156,15 +203,40 @@ export function PublicInquiryPage({
               </div>
               <div>
                 <dt>Reference</dt>
-                <dd>{receipt.id}</dd>
+                <dd>
+                  <span className="inline-flex max-w-full items-center gap-2 align-middle">
+                    <span className="min-w-0">{reference}</span>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="shrink-0 text-(color:--landing-action)"
+                      aria-label="Copy inquiry reference"
+                      onClick={() => void copyReference(reference)}
+                    >
+                      <Copy size={14} aria-hidden="true" />
+                    </Button>
+                  </span>
+                  <Alert variant="info" as="span" className="ms-2">
+                    {copyFeedback}
+                  </Alert>
+                  <p className="public-services-small">
+                    Keep this reference for future follow-ups with our team.
+                  </p>
+                </dd>
               </div>
               <div>
                 <dt>Status</dt>
                 <dd>
-                  {receipt.status[0] + receipt.status.slice(1).toLowerCase()}
+                  {receipt.status === "PENDING"
+                    ? "Received"
+                    : receipt.status[0] + receipt.status.slice(1).toLowerCase()}
                 </dd>
               </div>
             </dl>
+            <Button asChild variant="ghost" className="public-services-primary">
+              <Link href="/explore/services">Browse services</Link>
+            </Button>
           </section>
         ) : (
           <form
@@ -178,14 +250,37 @@ export function PublicInquiryPage({
             </p>
             <fieldset disabled={sending}>
               <legend>Contact information</legend>
-              <div>
-                <label htmlFor="inquiry-fullName">Full name</label>
-                <FormInput
-                  {...fieldProps("fullName")}
-                  autoComplete="name"
-                  maxLength={100}
-                />
-                {fieldError("fullName")}
+              <div className="public-services-form-grid public-services-name-grid">
+                <div>
+                  <label htmlFor="inquiry-firstName">First name</label>
+                  <FormInput
+                    {...fieldProps("firstName")}
+                    autoComplete="given-name"
+                    placeholder="e.g. Alex"
+                    maxLength={100}
+                  />
+                  {fieldError("firstName")}
+                </div>
+                <div>
+                  <label htmlFor="inquiry-lastName">Last name</label>
+                  <FormInput
+                    {...fieldProps("lastName")}
+                    autoComplete="family-name"
+                    placeholder="e.g. Rivera"
+                    maxLength={100}
+                  />
+                  {fieldError("lastName")}
+                </div>
+                <div>
+                  <label htmlFor="inquiry-suffix">Suffix (optional)</label>
+                  <FormInput
+                    id="inquiry-suffix"
+                    name="suffix"
+                    autoComplete="honorific-suffix"
+                    placeholder="e.g. Jr."
+                    maxLength={100}
+                  />
+                </div>
               </div>
               <div className="public-services-form-grid">
                 <div>
@@ -194,6 +289,7 @@ export function PublicInquiryPage({
                     {...fieldProps("email")}
                     type="email"
                     autoComplete="email"
+                    placeholder="you@example.com"
                     maxLength={254}
                   />
                   {fieldError("email")}
@@ -204,6 +300,7 @@ export function PublicInquiryPage({
                     {...fieldProps("contactNumber")}
                     type="tel"
                     autoComplete="tel"
+                    placeholder="e.g. +63 912 345 6789"
                     maxLength={24}
                   />
                   {fieldError("contactNumber")}
@@ -213,11 +310,16 @@ export function PublicInquiryPage({
             <fieldset disabled={sending}>
               <legend>Inquiry details</legend>
               <label htmlFor="inquiry-subject">Subject</label>
-              <FormInput {...fieldProps("subject")} maxLength={160} />
+              <FormInput
+                {...fieldProps("subject")}
+                maxLength={160}
+                placeholder="e.g. Website redesign"
+              />
               {fieldError("subject")}
               <label htmlFor="inquiry-message">Message</label>
               <FormTextarea
                 {...fieldProps("message")}
+                placeholder="Tell us about your goals and any timing you have in mind."
                 rows={5}
                 maxLength={6000}
               />
@@ -233,10 +335,30 @@ export function PublicInquiryPage({
               </div>
               <label
                 className="public-services-consent"
+                htmlFor="inquiry-termsAccepted"
+              >
+                <input {...fieldProps("termsAccepted")} type="checkbox" />
+                <span>
+                  I agree to the{" "}
+                  <Link href="/terms-of-use" target="_blank" rel="noopener">
+                    Terms of Use
+                  </Link>
+                  , acknowledge the{" "}
+                  <Link href="/privacy-policy" target="_blank" rel="noopener">
+                    Privacy Policy
+                  </Link>
+                  .
+                </span>
+              </label>
+              {fieldError("termsAccepted")}
+              <label
+                className="public-services-consent public-services-consent-booking"
                 htmlFor="inquiry-agreed"
               >
-                <input {...fieldProps("agreed")} type="checkbox" />I understand
-                that submitting an inquiry does not confirm a booking.
+                <input {...fieldProps("agreed")} type="checkbox" />
+                <span>
+                  I understand that an inquiry does not confirm a booking.
+                </span>
               </label>
               {fieldError("agreed")}
               {error && (
@@ -250,194 +372,18 @@ export function PublicInquiryPage({
                 {sending ? "Sending inquiry…" : "Send inquiry"}
               </Button>
             </fieldset>
-            <p className="public-services-small">
+            <p className="public-services-small public-services-client-sign-in">
               Already a client?{" "}
-              <Link
-                href={withInquiryService("/login", service.id)}
-                className="underline"
-              >
+              <Link href={withInquiryService("/login", service.id)}>
                 Sign in to make a service request
               </Link>
             </p>
           </form>
         )}
       </div>
+      <Alert variant="info" className="sr-only">
+        {sending ? "Sending inquiry…" : null}
+      </Alert>
     </>
   )
 }
-
-const inquiryPageStyles = `
-.public-services-inquiry-layout {
-  display: grid;
-  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
-  gap: 80px;
-  margin-top: 30px;
-}
-.public-services-inquiry-intro h1 {
-  font-size: clamp(36px, 4vw, 52px);
-  margin-top: 0;
-  letter-spacing: -1.8px;
-}
-.public-services-inquiry-intro > p {
-  max-width: 360px;
-  font-size: 15px;
-  line-height: 1.9;
-  color: var(--catalog-muted);
-}
-.public-services-inquiry-form,
-.public-services-inquiry-receipt {
-  min-width: 0;
-  max-width: 640px;
-}
-.public-services-inquiry-form fieldset + fieldset {
-  margin-top: 32px;
-}
-.public-services-inquiry-form legend {
-  font-weight: 600;
-  margin-bottom: 12px;
-}
-.public-services-inquiry-service,
-.public-services-inquiry-receipt dl {
-  margin: 0 0 28px;
-}
-.public-services-inquiry-service strong,
-.public-services-inquiry-receipt dd {
-  display: block;
-  color: var(--catalog-ink);
-  overflow-wrap: anywhere;
-}
-.public-services-inquiry-service,
-.public-services-inquiry-receipt dt {
-  color: var(--catalog-muted);
-  font-size: 13px;
-  line-height: 1.9;
-}
-.public-services-inquiry-receipt dl > div {
-  border-bottom: 1px solid var(--catalog-line);
-  padding-block: 12px;
-}
-.public-services-inquiry-form fieldset {
-  border: 0;
-  margin: 0;
-  padding: 0;
-  min-width: 0;
-}
-.public-services-inquiry-form label {
-  display: block;
-  margin-block: 20px 9px;
-  color: var(--catalog-ink);
-  font-size: 12px;
-  font-weight: 500;
-}
-.public-services-inquiry-form fieldset > div:first-of-type > label:first-child,
-.public-services-inquiry-form legend + label {
-  margin-top: 0;
-}
-.public-services-inquiry-form input:not([type="checkbox"]),
-.public-services-inquiry-form textarea {
-  width: 100%;
-  min-width: 0;
-  padding: 12px 14px;
-  border: 1px solid var(--catalog-line);
-  border-radius: 4px;
-  background: transparent;
-  color: var(--catalog-ink);
-  font-size: 14px;
-  line-height: 1.5;
-}
-.public-services-inquiry-form input[readonly] {
-  background: rgb(18 18 20 / 4%);
-  color: var(--catalog-muted);
-}
-.public-services-inquiry-form input[aria-invalid="true"],
-.public-services-inquiry-form textarea[aria-invalid="true"] {
-  border-color: #b42318;
-}
-.public-services-inquiry-form textarea {
-  resize: vertical;
-  min-height: 100px;
-}
-.public-services-form-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 20px;
-}
-.public-services-form-grid > div > label:first-child {
-  margin-top: 20px;
-}
-.public-services-inquiry-form .public-services-consent {
-  display: flex;
-  align-items: flex-start;
-  gap: 11px;
-  margin-top: 24px;
-  font-size: 12px;
-  line-height: 1.8;
-  font-weight: 400;
-  color: var(--catalog-muted);
-}
-.public-services-consent input {
-  flex-shrink: 0;
-  margin-top: 4px;
-  width: 16px;
-  height: 16px;
-  accent-color: var(--catalog-blue);
-}
-.public-services-inquiry-form button[type="submit"] {
-  margin-top: 24px;
-}
-.public-services-field-error {
-  display: block;
-  margin-top: 7px;
-  font-size: 12px;
-  line-height: 1.6;
-  color: #a8261d;
-}
-.public-services-form-error {
-  padding: 14px;
-  margin-top: 20px;
-  color: #92251e;
-  font-size: 13px;
-  line-height: 1.8;
-  background: #fbe9e7;
-  border: 1px solid #edc5c0;
-  border-radius: 4px;
-}
-.public-services-honeypot {
-  position: absolute;
-  left: -10000px;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-}
-
-@media (max-width: 1000px) {
-  .public-services-inquiry-layout {
-    gap: 35px;
-  }
-  .public-services-form-grid {
-    grid-template-columns: 1fr;
-    gap: 0;
-  }
-}
-@media (max-width: 760px) {
-  .public-services-inquiry-layout {
-    grid-template-columns: 1fr;
-    gap: 35px;
-  }
-  .public-services-inquiry-intro > p {
-    max-width: none;
-  }
-}
-
-/* Match the client service cards with a cobalt base and circular hover reveal. */
-@media (max-width: 760px) {
-  .public-services-inquiry-intro h1 {
-    font-size: 43px;
-  }
-}
-@media (max-width: 540px) {
-  .public-services-inquiry-intro h1 {
-    font-size: 38px;
-  }
-}
-`

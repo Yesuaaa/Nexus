@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test"
+import { responseGate } from "./support/pg021-response-gate"
 
 test("public service pagination uses the shared footer styling", async ({
   page,
@@ -431,18 +432,22 @@ test("Go Back restores the service search and page", async ({ page }) => {
 test("a selected service leads to guest intake and shows the API receipt", async ({
   page,
 }) => {
+  const pageErrors: Error[] = []
+  page.on("pageerror", (error) => pageErrors.push(error))
   const keys: string[] = []
+  const retryResponse = responseGate()
   await page.route(
     "**/api/public/services/service-1/inquiries",
     async (route) => {
       const body = route.request().postDataJSON()
       keys.push(body.submissionKey)
       expect(body).toMatchObject({
-        fullName: "Alex Rivera",
+        fullName: "Alex Rivera III",
         email: "alex@example.com",
         agreed: true,
         website: "",
       })
+      if (keys.length === 2) await retryResponse.promise
       await route.fulfill(
         keys.length === 1
           ? { status: 503, json: { error: "Please try again." } }
@@ -457,6 +462,25 @@ test("a selected service leads to guest intake and shows the API receipt", async
   await page.goto("/explore/services/test-service")
   await page.getByRole("link", { name: "Start your Inquiry" }).click()
   await expect(page).toHaveURL("/explore/services/test-service/inquire")
+  await page.reload()
+  const back = page.getByRole("link", { name: "Back to Test Service service" })
+  await expect(back).toHaveAttribute("href", "/explore/services/test-service")
+  await expect(back).toHaveCSS("color", "rgb(32, 63, 140)")
+  await expect(back).toHaveCSS("border-top-width", "0px")
+  await back.click()
+  await expect(page).toHaveURL("/explore/services/test-service")
+  await page.getByRole("link", { name: "Start your Inquiry" }).click()
+  await expect(page.getByText("Selected service", { exact: false })).toHaveCSS(
+    "border-inline-start-color",
+    "rgb(47, 91, 255)",
+  )
+  await expect(
+    page.getByRole("heading", { name: "Let's talk about your project." }),
+  ).toBeVisible()
+  await expect(page.getByLabel("Email")).toHaveAttribute(
+    "placeholder",
+    "you@example.com",
+  )
   for (const width of [1440, 820, 390]) {
     await page.setViewportSize({ width, height: 844 })
     await expect(page.getByLabel("Message")).toBeVisible()
@@ -466,29 +490,109 @@ test("a selected service leads to guest intake and shows the API receipt", async
   }
   const submit = page.getByRole("button", { name: "Send inquiry" })
   await submit.click()
-  await expect(page.getByLabel("Full name")).toBeFocused()
-  await page.getByLabel("Full name").fill("Alex Rivera")
+  await expect(page.getByLabel("First name")).toBeFocused()
+  await expect(page.getByLabel("First name")).toHaveCSS("outline-style", "none")
+  await expect(page.getByLabel("First name")).toHaveCSS(
+    "border-color",
+    "rgb(180, 35, 24)",
+  )
+  await page.getByLabel("First name").fill("Alex")
+  await page.getByLabel("Last name").fill("Rivera")
+  await page.getByLabel("Suffix (optional)").fill("III")
   await page.getByLabel("Email").fill("alex@example.com")
   await page.getByLabel("Contact number").fill("09123456789")
   await page.getByLabel("Subject").fill("Design project")
   await page
     .getByLabel("Message")
     .fill("I would like to discuss a design project.")
+  await expect(submit).toHaveCSS("background-color", "rgb(32, 63, 140)")
+  await expect(
+    page.getByRole("link", { name: "Sign in to make a service request" }),
+  ).toHaveCSS("color", "rgb(32, 63, 140)")
+  const form = page.locator("form")
+  await expect(
+    form.getByRole("link", { name: "Terms of Use" }),
+  ).toHaveAttribute("href", "/terms-of-use")
+  await expect(
+    form.getByRole("link", { name: "Privacy Policy" }),
+  ).toHaveAttribute("href", "/privacy-policy")
+  await submit.click()
+  await expect(
+    page.getByRole("alert").filter({ hasText: "Agree to the terms" }),
+  ).toBeVisible()
+  expect(keys).toHaveLength(0)
   await page
-    .getByText(
-      "I understand that submitting an inquiry does not confirm a booking.",
-    )
-    .click()
+    .getByRole("checkbox", { name: /I agree to the Terms of Use/ })
+    .check()
+  await submit.click()
+  await expect(
+    page.getByRole("alert").filter({
+      hasText: "Acknowledge that an inquiry does not confirm a booking.",
+    }),
+  ).toBeVisible()
+  expect(keys).toHaveLength(0)
+  await page
+    .getByRole("checkbox", {
+      name: "I understand that an inquiry does not confirm a booking.",
+    })
+    .check()
   await submit.click()
   await expect(
     page.getByRole("alert").filter({ hasText: "Please try again." }),
   ).toBeVisible()
-  await submit.click()
+  try {
+    await submit.click()
+    await expect(
+      page.getByRole("button", { name: "Sending inquiry…" }),
+    ).toBeDisabled()
+    await expect(
+      page.getByRole("status").filter({ hasText: "Sending inquiry…" }),
+    ).toHaveCount(1)
+  } finally {
+    retryResponse.resolve()
+  }
   await expect(
     page.getByRole("heading", { name: "Inquiry received" }),
   ).toBeFocused()
-  await expect(page.getByText("inquiry-123")).toBeVisible()
-  await expect(page.getByText("Pending", { exact: true })).toBeVisible()
+  await expect(page.getByText("INQ-inquiry-123", { exact: true })).toBeVisible()
+  await expect(
+    page.getByText("Keep this reference for future follow-ups with our team."),
+  ).toBeVisible()
+  await expect(page.getByText("Received", { exact: true })).toBeVisible()
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"])
+  const copy = page.getByRole("button", { name: "Copy inquiry reference" })
+  await copy.focus()
+  await page.keyboard.press("Enter")
+  await expect(
+    page.getByRole("status").filter({ hasText: "Copied" }),
+  ).toBeVisible()
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+    "INQ-inquiry-123",
+  )
+  await expect(page.getByText("Copied", { exact: true })).toHaveCount(0)
   await expect(page.getByText("Test Service", { exact: true })).toBeVisible()
+  const returnLink = page.getByRole("link", { name: "Browse services" })
+  const confirmationHeading = page.getByRole("heading", {
+    name: "Inquiry received",
+  })
+  await expect(returnLink).toHaveCSS("background-color", "rgb(32, 63, 140)")
+  for (const width of [1440, 820, 390]) {
+    await page.setViewportSize({ width, height: 844 })
+    await expect(returnLink).toBeVisible()
+    const icon = await confirmationHeading.locator("svg").boundingBox()
+    const text = await confirmationHeading
+      .getByText("Inquiry received")
+      .boundingBox()
+    expect(icon!.x + icon!.width).toBeLessThan(text!.x)
+    expect(
+      Math.abs(icon!.y + icon!.height / 2 - text!.y - text!.height / 2),
+    ).toBeLessThan(2)
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(width)
+  }
   expect(keys).toEqual([keys[0], keys[0]])
+  expect(pageErrors).toEqual([])
+  await returnLink.click()
+  await expect(page).toHaveURL("/explore/services")
 })

@@ -139,13 +139,14 @@ const shellStyles = `
     color 250ms;
 }
 .public-services-main .public-services-primary {
-  background: var(--catalog-blue);
-  border-color: var(--catalog-blue);
-  color: #f2f1ee;
+  background: var(--landing-action);
+  border-color: var(--landing-action);
+  color: #fff;
 }
-.public-services-main .public-services-primary:hover:not(:disabled) {
-  background: #121214;
-  border-color: #121214;
+.public-services-main .public-services-primary:hover:not(:disabled),
+.public-services-main .public-services-primary:focus-visible {
+  background: transparent;
+  color: var(--landing-action);
 }
 .public-services-main .public-services-secondary {
   color: var(--catalog-ink);
