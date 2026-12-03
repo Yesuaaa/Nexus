@@ -54,6 +54,24 @@ export async function verifyPg036Embedded(prisma: PrismaClient) {
 }
 
 export async function pg036App(t: TestContext) {
+  const savedEnv = {
+    NODE_ENV: process.env.NODE_ENV,
+    PAYROLL_LOCAL_SIMULATOR: process.env.PAYROLL_LOCAL_SIMULATOR,
+    DATABASE_URL: process.env.DATABASE_URL,
+    DIRECT_URL: process.env.DIRECT_URL,
+  }
+  t.after(() => {
+    for (const [key, value] of Object.entries(savedEnv)) {
+      if (value === undefined) delete process.env[key]
+      else process.env[key] = value
+    }
+  })
+  if (process.env.NODE_ENV === undefined) process.env.NODE_ENV = "test"
+  if (process.env.PAYROLL_LOCAL_SIMULATOR === undefined)
+    process.env.PAYROLL_LOCAL_SIMULATOR = "false"
+  if (process.env.DATABASE_URL === undefined)
+    process.env.DATABASE_URL = embedded
+  if (process.env.DIRECT_URL === undefined) process.env.DIRECT_URL = embedded
   requirePg036Embedded()
   const app = await startPgliteApp(t)
   await verifyPg036Embedded(app.prisma)

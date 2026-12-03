@@ -22,6 +22,18 @@ export function requireEmbeddedGuard() {
 }
 
 export async function payrollFixture(t: TestContext) {
+  const savedDatabaseUrl = process.env.DATABASE_URL
+  const savedDirectUrl = process.env.DIRECT_URL
+  t.after(() => {
+    if (savedDatabaseUrl === undefined) delete process.env.DATABASE_URL
+    else process.env.DATABASE_URL = savedDatabaseUrl
+    if (savedDirectUrl === undefined) delete process.env.DIRECT_URL
+    else process.env.DIRECT_URL = savedDirectUrl
+  })
+  if (process.env.DATABASE_URL === undefined)
+    process.env.DATABASE_URL = embeddedGuard
+  if (process.env.DIRECT_URL === undefined)
+    process.env.DIRECT_URL = embeddedGuard
   requireEmbeddedGuard()
   const fixture = await startPgliteApp(t)
   await bindEmbedded(fixture.prisma)
