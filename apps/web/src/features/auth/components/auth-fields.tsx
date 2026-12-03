@@ -27,14 +27,24 @@ export function FieldError({
   )
 }
 
-export function Brand() {
+export function Brand({
+  className = "mx-auto",
+  white = false,
+}: {
+  className?: string
+  white?: boolean
+}) {
   return (
     <img
-      className="mx-auto -mb-1 block h-[69px] w-[134px] object-contain"
-      src="/auth/exp-logo.svg"
-      alt="EXP"
+      className={`${className} -mb-1 block h-[75px] w-[134px] object-contain`}
+      src={
+        white
+          ? "/auth/converyn-logo-w-text-white.svg"
+          : "/auth/converyn-logo-w-text.svg"
+      }
+      alt="Converyn"
       width={134}
-      height={69}
+      height={134}
       fetchPriority="high"
     />
   )
@@ -104,7 +114,7 @@ export function PasswordField({
   minLength,
   error,
   helperText,
-  recoveryLink = false,
+  recoveryHref,
   copy,
 }: {
   id: string
@@ -117,7 +127,7 @@ export function PasswordField({
   minLength?: number
   error?: string
   helperText?: string
-  recoveryLink?: boolean
+  recoveryHref?: string
   copy: AuthCopy
 }) {
   const fieldRef = useRef<HTMLDivElement>(null)
@@ -132,10 +142,10 @@ export function PasswordField({
         <Label className={labelClass} htmlFor={id}>
           {label}
         </Label>
-        {recoveryLink && (
+        {recoveryHref && (
           <Link
             className="text-[13px] font-semibold text-[#1452ad] no-underline hover:underline"
-            href="/forgot-password"
+            href={recoveryHref}
           >
             {copy.forgotPassword}
           </Link>

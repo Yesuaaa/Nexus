@@ -172,6 +172,15 @@ test(
         },
       },
     })
+    await database.projectWorkspaceGroup.create({
+      data: {
+        id: project.id,
+        name: "Colliding empty workspace",
+        structure: "SEPARATE",
+        clientId: client.id,
+        createdById: head.id,
+      },
+    })
     await database.project.create({
       data: {
         clientId: otherClient.id,
@@ -209,6 +218,10 @@ test(
         .find((event) => event.type === "task")
         ?.startsAt.toISOString(),
       "2030-02-02T16:00:00.000Z",
+    )
+    assert.equal(
+      mine.events.find((event) => event.type === "task")?.href,
+      `/project-workspace/ungrouped-project%3A${project.id}`,
     )
     assert.equal(
       mine.events.some(
@@ -280,6 +293,77 @@ test(
         3,
       )
     }
+    // PG-018-F001-A020-T002: HTTP/controller parity and delegated visibility.
+    const sessions = new Map<string, string>()
+    for (const person of [head, staff, teammate, admin, superadmin])
+      sessions.set(person.id, (await issueSession(person)).token)
+    for (const person of [head, staff, admin, superadmin]) {
+      const response = await fetch(
+        `${base}/api/projects/calendar?scope=team&month=2030-02`,
+        { headers: { Authorization: `Bearer ${sessions.get(person.id)}` } },
+      )
+      assert.equal(response.status, 200)
+      const body = (await response.json()) as {
+        events: { id: string; href: string | null; location: string | null }[]
+        canViewTeam: boolean
+        organization: boolean
+      }
+      assert.equal(Array.isArray(body.events), true)
+      assert.equal(body.organization, person.role !== "STAFF")
+      assert.equal(body.canViewTeam, person.role === "STAFF")
+      if (person.id === head.id)
+        assert.equal(
+          body.events.find((e) => e.id === `meeting-${meeting.id}`)?.location,
+          meeting.location,
+        )
+    }
+    assert.equal(
+      (
+        await fetch(`${base}/api/projects/calendar?scope=team`, {
+          headers: { Authorization: `Bearer ${sessions.get(teammate.id)}` },
+        })
+      ).status,
+      403,
+    )
+    await database.requestWorkflow.update({
+      where: { requestId: booking.id },
+      data: { quotationApproverId: admin.id, paymentVerifierId: superadmin.id },
+    })
+    try {
+      for (const person of [admin, superadmin]) {
+        const response = await fetch(
+          `${base}/api/projects/calendar?month=2030-02`,
+          { headers: { Authorization: `Bearer ${sessions.get(person.id)}` } },
+        )
+        assert.equal(response.status, 200)
+        const body = (await response.json()) as {
+          events: { id: string; href: string | null; location: string | null }[]
+        }
+        assert.equal(
+          body.events.find((e) => e.id === `consultation-${scheduled.id}`)
+            ?.href,
+          `/messages?request=${encodeURIComponent(booking.id)}`,
+        )
+        assert.equal(
+          body.events.find((e) => e.id === `consultation-${scheduled.id}`)
+            ?.location,
+          scheduled.location,
+        )
+        assert.equal(
+          body.events.find((e) => e.id === `meeting-${meeting.id}`)?.href,
+          null,
+        )
+        assert.equal(
+          body.events.find((e) => e.id === `meeting-${meeting.id}`)?.location,
+          null,
+        )
+      }
+    } finally {
+      await database.requestWorkflow.update({
+        where: { requestId: booking.id },
+        data: { quotationApproverId: null, paymentVerifierId: null },
+      })
+    }
     await assert.rejects(
       listInternalCalendar(client.id, "team"),
       /Internal calendar access/,
@@ -321,6 +405,15 @@ test(
     assert.equal(
       clientEvents.some((event) => event.id.startsWith("task-")),
       false,
+    )
+    await database.project.update({
+      where: { id: project.id },
+      data: { workspaceGroupId: project.id },
+    })
+    const groupedCalendar = await listInternalCalendar(staff.id, "mine")
+    assert.equal(
+      groupedCalendar.events.find((event) => event.type === "task")?.href,
+      `/project-workspace/group%3A${project.id}`,
     )
     await database.user.update({
       where: { id: staff.id },

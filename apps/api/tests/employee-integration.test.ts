@@ -20,6 +20,11 @@ type Payload = {
   }
 }
 
+const tinyImageDataUrls = {
+  jpeg: "data:image/jpeg;base64,/9j/2wBDAAYEBQYFBAYGBQYHBwYIChAKCgkJChQODwwQFxQYGBcUFhYaHSUfGhsjHBYWICwgIyYnKSopGR8tMC0oMCUoKSj/2wBDAQcHBwoIChMKChMoGhYaKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCj/wAARCAAEAAgDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAj/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFQEBAQAAAAAAAAAAAAAAAAAAAwT/xAAUEQEAAAAAAAAAAAAAAAAAAAAA/9oADAMBAAIRAxEAPwCbAFAH/9k=",
+  webp: "data:image/webp;base64,UklGRi4AAABXRUJQVlA4ICIAAABwAQCdASoCAAIAAUAmJZQCdAFAAAD+/DeBV/fU6D4r4AAA",
+}
+
 test(
   "employee records and department membership stay consistent",
   { timeout: 120_000 },
@@ -29,6 +34,11 @@ test(
     const { prisma, origin } = await startPgliteApp(t, {
       imageStorage: {
         async upload() {
+          throw new Error("Service images must use normalized WebP storage")
+        },
+        async uploadWebp(data) {
+          assert.equal(data.subarray(0, 4).toString(), "RIFF")
+          assert.equal(data.subarray(8, 12).toString(), "WEBP")
           uploadedImageSequence += 1
           const path = `services/test-${uploadedImageSequence}.webp`
           storedServiceImages.add(path)
@@ -127,7 +137,19 @@ test(
           ["DELETE", "/services/missing"],
         ] as const
         for (const [method, path] of protectedRoutes) {
-          for (const actor of ["superadmin", "staff", "user"]) {
+          const superadminResponse = await request(
+            path,
+            method,
+            undefined,
+            "superadmin",
+          )
+          assert.notEqual(
+            superadminResponse.status,
+            403,
+            `Superadmin: ${method} ${path}`,
+          )
+          assert.ok(superadminResponse.status < 500)
+          for (const actor of ["staff", "user"]) {
             assert.equal(
               (await request(path, method, undefined, actor)).status,
               403,
@@ -204,7 +226,7 @@ test(
           description: "Offline integration fixture",
           departmentIds: ["product", "operations"],
           isActive: true,
-          imageDataUrl: `data:image/webp;base64,${Buffer.from("service-image").toString("base64")}`,
+          imageDataUrl: tinyImageDataUrls.jpeg,
           imageAltText: "Security service illustration",
           removeImage: false,
           pricingTemplate: {
@@ -285,9 +307,10 @@ test(
         const createdPackage = service.packages[0]
         assert.ok(createdPackage)
         assert.equal((await request("/services", "POST", input)).status, 409)
+        assert.equal(storedServiceImages.has("services/test-2.webp"), false)
         const replacement = await request(`/services/${service.id}`, "PUT", {
           ...input,
-          imageDataUrl: `data:image/webp;base64,${Buffer.from("replacement-image").toString("base64")}`,
+          imageDataUrl: tinyImageDataUrls.webp,
           pricingTemplate: null,
           pricingTemplateId: service.pricingTemplate.id,
           packages: input.packages.map((servicePackage) => ({
@@ -608,9 +631,17 @@ test(
       },
     )
     await t.test(
-      "only Admin may use the employee API, including direct writes",
+      "Admin and Superadmin may use the employee API, including direct writes",
       async () => {
-        for (const actor of ["superadmin", "staff", "user"]) {
+        assert.equal(
+          (await request("/employees", "GET", undefined, "superadmin")).status,
+          200,
+        )
+        assert.equal(
+          (await request("/employees", "POST", {}, "superadmin")).status,
+          400,
+        )
+        for (const actor of ["staff", "user"]) {
           assert.equal(
             (await request("/employees", "GET", undefined, actor)).status,
             403,
@@ -630,6 +661,7 @@ test(
       },
     )
     await t.test("only Superadmin may use the account API", async () => {
+      const usersBefore = await prisma.user.count()
       for (const actor of ["admin", "staff", "user"]) {
         assert.equal(
           (await request("/users", "GET", undefined, actor)).status,
@@ -647,6 +679,13 @@ test(
           403,
         )
       }
+      assert.equal(await prisma.user.count(), usersBefore)
+      assert.equal(
+        await prisma.user.findUnique({
+          where: { email: "denied@example.com" },
+        }),
+        null,
+      )
       assert.equal(
         (await request("/users", "GET", undefined, "superadmin")).status,
         200,
@@ -1131,7 +1170,7 @@ test(
           ).userId,
           null,
         )
-        for (const actor of ["staff", "user", "superadmin"]) {
+        for (const actor of ["staff", "user"]) {
           assert.equal(
             (
               await request(
@@ -1366,7 +1405,7 @@ test(
           teamId: null,
           startDate: "2026-01-15",
         }
-        for (const actor of ["staff", "user", "superadmin"])
+        for (const actor of ["staff", "user"])
           assert.equal(
             (
               await request(
@@ -1608,6 +1647,57 @@ test(
         assert.equal(employee.status, "ACTIVE")
         assert.equal(employee.departmentId, "operations")
         assert.equal(employee.teamId, leadTeamId)
+      },
+    )
+    await t.test(
+      "[NEX-001] Superadmin creates basic and privileged accounts with safe responses and persistence",
+      async () => {
+        const usersBefore = await prisma.user.count()
+        const inputs = [
+          {
+            email: "nex001-user@example.com",
+            fullName: "Nexus Regression User",
+            contactNumber: "09123456789",
+            password: "ValidPassword1!",
+            role: "USER",
+          },
+          {
+            email: "nex001-admin@example.com",
+            fullName: "Nexus Regression Admin",
+            contactNumber: "09123456788",
+            password: "ValidPassword1!",
+            role: "ADMIN",
+          },
+        ] as const
+        for (const input of inputs) {
+          const response = await request("/users", "POST", input, "superadmin")
+          assert.equal(response.status, 201)
+          const result = (await response.json()) as {
+            user: Record<string, unknown>
+          }
+          assert.equal(result.user.email, input.email)
+          assert.equal(result.user.fullName, input.fullName)
+          assert.equal(result.user.contactNumber, input.contactNumber)
+          assert.equal(result.user.role, input.role)
+          for (const secret of [
+            "password",
+            "passwordHash",
+            "accessToken",
+            "refreshToken",
+            "sessionId",
+          ]) {
+            assert.equal(secret in result.user, false, `Exposed ${secret}`)
+          }
+
+          const persisted = await prisma.user.findUniqueOrThrow({
+            where: { email: input.email },
+          })
+          assert.equal(persisted.fullName, input.fullName)
+          assert.equal(persisted.contactNumber, input.contactNumber)
+          assert.equal(persisted.role, input.role)
+          assert.notEqual(persisted.passwordHash, input.password)
+        }
+        assert.equal(await prisma.user.count(), usersBefore + inputs.length)
       },
     )
   },

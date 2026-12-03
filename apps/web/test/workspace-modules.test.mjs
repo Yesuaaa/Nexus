@@ -11,8 +11,17 @@ const permissionsByRole = {
     Permissions.EMPLOYEES_READ,
     Permissions.SERVICES_READ,
     Permissions.CLIENTS_READ,
+    "payroll:read",
+    "payroll:manage",
   ],
-  SUPERADMIN: [Permissions.ACCOUNTS_READ],
+  SUPERADMIN: [
+    Permissions.MODULES_ACCESS_ALL,
+    Permissions.ACCOUNTS_READ,
+    Permissions.SERVICES_READ,
+    Permissions.EMPLOYEES_READ,
+    Permissions.DEPARTMENTS_READ,
+    "payroll:read",
+  ],
 }
 
 function account(
@@ -43,9 +52,10 @@ test("clients do not receive workspace selector entries", () => {
   assert.deepEqual(moduleEntries(account("USER")), [])
 })
 
-test("the selector returns only the Staff project workspace", () => {
+test("Staff receive project and Workforce Compliance workspaces", () => {
   assert.deepEqual(moduleEntries(account("STAFF")), [
     ["Project Management", "/project-workspace"],
+    ["Workforce Compliance", "/attendance/check-ins"],
   ])
 })
 
@@ -57,8 +67,9 @@ test("a current department head receives Service Operations without changing Sta
       }),
     ),
     [
-      ["Service Operations", "/request-inbox"],
+      ["Service Operations", "/request-inbox/overview"],
       ["Project Management", "/project-workspace"],
+      ["Workforce Compliance", "/attendance/overview"],
     ],
   )
 })
@@ -67,12 +78,19 @@ test("the selector returns only the Admin operational workspaces", () => {
   assert.deepEqual(moduleEntries(account("ADMIN")), [
     ["Service Operations", "/services"],
     ["People & HR", "/employees"],
+    ["Workforce Compliance", "/attendance/overview"],
+    ["Billing & Finance", "/billing-finance/overview"],
   ])
 })
 
-test("the selector returns only Administration for an authorized Superadmin", () => {
+test("Superadmin receives operational modules alongside Administration", () => {
   assert.deepEqual(moduleEntries(account("SUPERADMIN")), [
+    ["Service Operations", "/services"],
+    ["Project Management", "/project-management/overview"],
+    ["People & HR", "/employees"],
+    ["Workforce Compliance", "/attendance/time-logs/overview"],
     ["Administration", "/accounts"],
+    ["Billing & Finance", "/billing-finance/overview"],
   ])
 })
 
@@ -81,16 +99,23 @@ test("permission-limited accounts never receive a denied module entry route", ()
     moduleEntries(
       account("ADMIN", { permissions: [Permissions.CLIENTS_READ] }),
     ),
-    [["Service Operations", "/clients"]],
+    [
+      ["Service Operations", "/clients"],
+      ["Workforce Compliance", "/attendance/check-ins"],
+      ["Billing & Finance", "/billing-finance/overview"],
+    ],
   )
   assert.deepEqual(
     moduleEntries(
       account("ADMIN", { permissions: [Permissions.DEPARTMENTS_READ] }),
     ),
-    [["People & HR", "/departments"]],
+    [
+      ["People & HR", "/departments"],
+      ["Workforce Compliance", "/attendance/check-ins"],
+      ["Billing & Finance", "/billing-finance/overview"],
+    ],
   )
-  assert.deepEqual(
-    moduleEntries(account("SUPERADMIN", { permissions: [] })),
-    [],
-  )
+  assert.deepEqual(moduleEntries(account("SUPERADMIN", { permissions: [] })), [
+    ["Billing & Finance", "/billing-finance/overview"],
+  ])
 })

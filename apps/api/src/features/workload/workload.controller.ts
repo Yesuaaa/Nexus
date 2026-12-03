@@ -1,25 +1,17 @@
 import { Router } from "express"
+import { writeServiceLog } from "../service-operation-logs/log-writer.js"
+import { auditDate } from "../service-operation-logs/audit-context.js"
 import { requireAuth } from "../auth/auth.middleware.js"
 import { getPrisma } from "../../lib/db.js"
 import { activeStaff } from "../../shared/query/accounts.js"
 import type { Prisma } from "../../generated/prisma/client.js"
 import { fail } from "../../shared/http-error.js"
 import { requireDepartmentHead } from "../request-inbox/request-inbox.service.js"
+import { readDepartmentWorkload } from "./workload-read.service.js"
+import { weekValue } from "./workload.schema.js"
 
 export const workloadRouter = Router()
 workloadRouter.use(requireAuth)
-function weekValue(value: unknown): string {
-  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value))
-    return fail(400, "Choose a valid week")
-  const date = new Date(`${value}T00:00:00Z`)
-  if (
-    !Number.isFinite(date.getTime()) ||
-    date.toISOString().slice(0, 10) !== value ||
-    date.getUTCDay() !== 1
-  )
-    return fail(400, "Week must start on Monday")
-  return value
-}
 function hours(value: unknown, positive = false): number {
   if (
     typeof value !== "number" ||
@@ -45,41 +37,19 @@ function eligibleStaffWhere(departmentId: string): Prisma.EmployeeWhereInput {
 }
 workloadRouter.get("/", async (req, res) => {
   const week = weekValue(req.query.week)
-  const end = new Date(`${week}T00:00:00Z`)
-  end.setUTCDate(end.getUTCDate() + 6)
   const result = await getPrisma()!.$transaction(
     async (tx) => {
       const department = await scope(tx, req.auth!.user.id)
-      const staff = await tx.employee.findMany({
-        where: staffAccountWhere(department.id),
-        select: {
-          id: true,
-          fullName: true,
-          position: true,
-          status: true,
-          profileSpecialties: true,
-          team: { select: { id: true, name: true } },
-          projectAssignments: {
-            where: {
-              project: {
-                status: { in: ["PLANNED", "IN_PROGRESS", "ON_HOLD"] },
-              },
-            },
-            include: {
-              project: { select: { id: true, name: true, status: true } },
-            },
-          },
-        },
-        orderBy: { fullName: "asc" },
-      })
+      const staff = await readDepartmentWorkload(
+        tx,
+        { id: department.id, headId: req.auth!.user.id },
+        week,
+      )
       const eligibleEmployeeIds = new Set(
         staff
           .filter((employee) => employee.status === "ACTIVE")
           .map((employee) => employee.id),
       )
-      const capacities = await tx.workloadCapacity.findMany({
-        where: { week, employeeId: { in: staff.map((s) => s.id) } },
-      })
       const projects = await tx.project.findMany({
         where: {
           request: {
@@ -129,18 +99,7 @@ workloadRouter.get("/", async (req, res) => {
             eligible: eligibleEmployeeIds.has(allocation.employeeId),
           })),
         })),
-        staff: staff.map((employee) => ({
-          ...employee,
-          capacity:
-            capacities.find((c) => c.employeeId === employee.id) ?? null,
-          assignments: employee.projectAssignments.filter(
-            (a) =>
-              (!a.allocationStart || a.allocationStart <= end) &&
-              (!a.allocationEnd ||
-                a.allocationEnd >= new Date(`${week}T00:00:00Z`)),
-          ),
-          projectAssignments: undefined,
-        })),
+        staff,
       }
     },
     { isolationLevel: "RepeatableRead" },
@@ -159,6 +118,14 @@ workloadRouter.put("/capacity", async (req, res) => {
   const employeeId = input.employeeId
   await getPrisma()!.$transaction(async (tx) => {
     const department = await scope(tx, req.auth!.user.id)
+    const employee = await tx.employee.findFirst({
+      where: { id: employeeId, ...staffAccountWhere(department.id) },
+      select: { fullName: true },
+    })
+    const before = await tx.workloadCapacity.findUnique({
+      where: { employeeId_week: { employeeId, week } },
+      select: { scheduledHours: true, timeOffHours: true },
+    })
     const member = await tx.employee.updateMany({
       where: { id: employeeId, ...staffAccountWhere(department.id) },
       data: { updatedAt: new Date() },
@@ -176,6 +143,30 @@ workloadRouter.put("/capacity", async (req, res) => {
       },
       update: { scheduledHours, timeOffHours, updatedById: req.auth!.user.id },
     })
+    await writeServiceLog(
+      tx,
+      "CAPACITY_UPDATED",
+      employeeId,
+      undefined,
+      req.auth!.user.id,
+      undefined,
+      {
+        targetLabel: employee?.fullName,
+        changes: [
+          { field: "Week", before: before ? week : null, after: week },
+          {
+            field: "Scheduled hours",
+            before: before?.scheduledHours ?? null,
+            after: scheduledHours,
+          },
+          {
+            field: "Time off hours",
+            before: before?.timeOffHours ?? null,
+            after: timeOffHours,
+          },
+        ],
+      },
+    )
   })
   res.json({ saved: true })
 })
@@ -247,6 +238,14 @@ workloadRouter.put("/assignment", async (req, res) => {
       approvedById: req.auth!.user.id,
       approvedAt: new Date(),
     }
+    const before = await tx.projectStaff.findUnique({
+      where: { projectId_employeeId: { projectId, employeeId } },
+      select: {
+        weeklyHours: true,
+        allocationStart: true,
+        allocationEnd: true,
+      },
+    })
     await tx.projectStaff.upsert({
       where: { projectId_employeeId: { projectId, employeeId } },
       create: { projectId, employeeId, ...data },
@@ -256,7 +255,52 @@ workloadRouter.put("/assignment", async (req, res) => {
       where: { id: projectId },
       select: { requestId: true, name: true },
     })
+    const employee = await tx.employee.findUniqueOrThrow({
+      where: { id: employeeId },
+      select: { fullName: true },
+    })
+    const previousEmployee = previousEmployeeId
+      ? await tx.employee.findUnique({
+          where: { id: previousEmployeeId },
+          select: { fullName: true },
+        })
+      : null
     if (projectRecord.requestId) {
+      await writeServiceLog(
+        tx,
+        "STAFF_ALLOCATED",
+        projectId,
+        projectRecord.requestId,
+        req.auth!.user.id,
+        undefined,
+        {
+          targetLabel: projectRecord.name,
+          changes: [
+            {
+              field: "Staff member",
+              before:
+                previousEmployee?.fullName ??
+                (before ? employee.fullName : null),
+              after: employee.fullName,
+            },
+            {
+              field: "Weekly hours",
+              before: before?.weeklyHours ?? null,
+              after: weeklyHours,
+            },
+            {
+              field: "Allocation start",
+              before: auditDate(before?.allocationStart),
+              after: auditDate(allocationStart),
+            },
+            {
+              field: "Allocation end",
+              before: auditDate(before?.allocationEnd),
+              after: auditDate(allocationEnd),
+            },
+          ],
+        },
+      )
       const event = await tx.workflowEvent.create({
         data: {
           requestId: projectRecord.requestId,
@@ -308,6 +352,20 @@ workloadRouter.put("/assignment", async (req, res) => {
 workloadRouter.delete("/assignment/:id", async (req, res) => {
   await getPrisma()!.$transaction(async (tx) => {
     const department = await scope(tx, req.auth!.user.id)
+    const assignment = await tx.projectStaff.findFirst({
+      where: {
+        id: String(req.params.id),
+        project: { request: { acceptedDepartmentId: department.id } },
+      },
+      select: {
+        projectId: true,
+        weeklyHours: true,
+        allocationStart: true,
+        allocationEnd: true,
+        employee: { select: { fullName: true } },
+        project: { select: { requestId: true, name: true } },
+      },
+    })
     const removed = await tx.projectStaff.deleteMany({
       where: {
         id: String(req.params.id),
@@ -315,6 +373,39 @@ workloadRouter.delete("/assignment/:id", async (req, res) => {
       },
     })
     if (!removed.count) return fail(404, "Assignment not found")
+    await writeServiceLog(
+      tx,
+      "STAFF_REMOVED",
+      assignment!.projectId,
+      assignment!.project.requestId ?? undefined,
+      req.auth!.user.id,
+      undefined,
+      {
+        targetLabel: assignment!.project.name,
+        changes: [
+          {
+            field: "Staff member",
+            before: assignment!.employee.fullName,
+            after: null,
+          },
+          {
+            field: "Weekly hours",
+            before: assignment!.weeklyHours,
+            after: null,
+          },
+          {
+            field: "Allocation start",
+            before: auditDate(assignment!.allocationStart),
+            after: null,
+          },
+          {
+            field: "Allocation end",
+            before: auditDate(assignment!.allocationEnd),
+            after: null,
+          },
+        ],
+      },
+    )
   })
   res.json({ saved: true })
 })

@@ -6,10 +6,18 @@ import {
   activeStaff,
 } from "../../shared/query/accounts.js"
 import { appendEvent } from "../request-workflow/workflow.access.js"
+import {
+  auditLabel,
+  projectAuditStatus,
+} from "../project-management-logs/events.js"
+import { writeProjectLog } from "../project-management-logs/writer.js"
+import { finishLoggedRequest } from "../service-operation-logs/request-status-log.js"
 import { ServiceRequestsError } from "../service-requests/service-requests.service.js"
 import { lockRows } from "../../shared/db/locks.js"
 
-const clientProjectScope = (userId: string): Prisma.ProjectWhereInput => ({
+export const clientProjectScope = (
+  userId: string,
+): Prisma.ProjectWhereInput => ({
   clientId: userId,
   client: { ...activeAccount, role: "USER" },
   OR: [
@@ -183,6 +191,23 @@ export async function getProject(userId: string, id: string) {
               orderBy: { createdAt: "desc" },
             })
           : []
+      const notes = isClient
+        ? await tx.projectNoteRevision.findMany({
+            where: {
+              note: { projectId: id },
+              status: "APPROVED",
+              clientVisible: true,
+            },
+            select: {
+              id: true,
+              content: true,
+              submittedAt: true,
+              reviewedAt: true,
+              author: { select: { fullName: true } },
+            },
+            orderBy: [{ submittedAt: "desc" }, { id: "desc" }],
+          })
+        : []
       const isWorkspaceManaged = Boolean(
         project.templateKey || project.workspaceGroupId,
       )
@@ -207,6 +232,7 @@ export async function getProject(userId: string, id: string) {
         canReviewChanges,
         deliverables,
         changeRequests,
+        notes,
       }
     },
     { isolationLevel: "RepeatableRead" },
@@ -214,6 +240,9 @@ export async function getProject(userId: string, id: string) {
 }
 
 export async function listClientProjects(userId: string) {
+  const visibleAssignment = {
+    employee: { status: "ACTIVE", user: activeStaff },
+  } as const
   return getPrisma()!.$transaction(
     async (tx) => {
       const account = await tx.user.findFirst({
@@ -232,6 +261,12 @@ export async function listClientProjects(userId: string) {
           startDate: true,
           updatedAt: true,
           workPlan: true,
+          staff: {
+            where: visibleAssignment,
+            orderBy: [{ isTeamLead: "desc" }, { id: "asc" }],
+            take: 3,
+            select: { employee: { select: { fullName: true } } },
+          },
           request: {
             select: {
               id: true,
@@ -241,6 +276,7 @@ export async function listClientProjects(userId: string) {
           },
           _count: {
             select: {
+              staff: { where: visibleAssignment },
               milestones: {
                 where: {
                   deliveryStatus: "SENT_TO_CLIENT",
@@ -252,13 +288,23 @@ export async function listClientProjects(userId: string) {
         },
         orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
       })
-      return projects.map(({ workPlan, _count, ...project }) => {
+      return projects.map(({ workPlan, staff, _count, ...project }) => {
         const progress = projectTaskProgress(workPlan)
         return {
           ...project,
           completedTasks: progress.completed,
           taskCount: progress.total,
           deliverableCount: _count.milestones,
+          memberCount: _count.staff,
+          memberInitials: staff.map(({ employee }) =>
+            employee.fullName
+              .trim()
+              .split(/\s+/u)
+              .slice(0, 2)
+              .map((part) => Array.from(part)[0] ?? "")
+              .join("")
+              .toUpperCase(),
+          ),
         }
       })
     },
@@ -296,7 +342,7 @@ export async function updateClientProjectBrief(
     await lockRows(tx, "Project", projectId)
     const current = await tx.project.findFirst({
       where: { id: projectId, ...clientProjectScope(userId) },
-      select: { id: true, status: true },
+      select: { id: true, status: true, name: true, description: true },
     })
     if (!current)
       throw new ServiceRequestsError(404, "Active project not found")
@@ -319,6 +365,12 @@ export async function updateClientProjectBrief(
         "The brief can no longer be edited for this project",
       )
     await tx.project.update({ where: { id: projectId }, data: brief })
+    const descriptionEdited = current.description !== brief.description
+    if (current.name !== brief.name || descriptionEdited)
+      await writeProjectLog(tx, userId, projectId, "CLIENT_BRIEF_UPDATED", {
+        Name: [auditLabel(current.name), auditLabel(brief.name)],
+        "Brief edited": [false, descriptionEdited],
+      })
   })
   return getProject(userId, projectId)
 }
@@ -378,13 +430,24 @@ export async function createProjectChangeRequest(
         409,
         "You already have a change request under review",
       )
-    await tx.projectChangeRequest.create({
+    const request = await tx.projectChangeRequest.create({
       data: { projectId, requestedById: userId, kind: "CHANGE", details },
+      select: { id: true },
     })
     await tx.project.update({
       where: { id: projectId },
       data: { updatedAt: new Date() },
     })
+    await writeProjectLog(
+      tx,
+      userId,
+      projectId,
+      "CHANGE_REQUEST_SUBMITTED",
+      {
+        Status: [null, projectAuditStatus("PENDING")],
+      },
+      { id: request.id },
+    )
   })
   return getProject(userId, projectId)
 }
@@ -436,13 +499,14 @@ export async function createProjectCancellationRequest(
         409,
         "A cancellation request is already under review",
       )
-    await tx.projectChangeRequest.create({
+    const request = await tx.projectChangeRequest.create({
       data: {
         projectId,
         requestedById: userId,
         kind: "CANCELLATION",
         details,
       },
+      select: { id: true },
     })
     await tx.project.update({
       where: { id: projectId },
@@ -455,6 +519,16 @@ export async function createProjectCancellationRequest(
       "PROJECT_CANCELLATION_REQUESTED",
       `The client requested cancellation of “${project.name}”. Review the request in Project Workspace.`,
       project.id,
+    )
+    await writeProjectLog(
+      tx,
+      userId,
+      projectId,
+      "CANCELLATION_REQUEST_SUBMITTED",
+      {
+        Status: [null, projectAuditStatus("PENDING")],
+      },
+      { id: request.id },
     )
   })
   return getProject(userId, projectId)
@@ -528,6 +602,16 @@ export async function reviewProjectChangeRequest(
       where: { id: projectId },
       data: { updatedAt: new Date() },
     })
+    await writeProjectLog(
+      tx,
+      userId,
+      projectId,
+      "CHANGE_REQUEST_REVIEWED",
+      {
+        Status: [projectAuditStatus("PENDING"), projectAuditStatus(decision)],
+      },
+      { id: changeRequestId },
+    )
   })
   return getProject(userId, projectId)
 }
@@ -599,6 +683,7 @@ export async function reviewProjectCancellationRequest(
         409,
         "This cancellation request has already been reviewed",
       )
+    let declinedChanges = 0
     if (decision === "ACCEPTED") {
       await tx.project.update({
         where: { id: projectId },
@@ -612,12 +697,9 @@ export async function reviewProjectCancellationRequest(
           },
           data: { state: "CANCELLED" },
         })
-        await tx.serviceRequest.updateMany({
-          where: { id: project.requestId, status: { not: "CANCELLED" } },
-          data: { status: "CANCELLED" },
-        })
+        await finishLoggedRequest(tx, project.requestId, userId, "CANCELLED")
       }
-      await tx.projectChangeRequest.updateMany({
+      const declined = await tx.projectChangeRequest.updateMany({
         where: {
           projectId,
           kind: "CHANGE",
@@ -631,6 +713,7 @@ export async function reviewProjectCancellationRequest(
           reviewedAt: new Date(),
         },
       })
+      declinedChanges = declined.count
     } else {
       await tx.project.update({
         where: { id: projectId },
@@ -650,6 +733,23 @@ export async function reviewProjectCancellationRequest(
           : `The Department Head declined the cancellation request for “${project.name}”.`,
         project.id,
       )
+    await writeProjectLog(
+      tx,
+      userId,
+      projectId,
+      "CANCELLATION_REQUEST_REVIEWED",
+      {
+        Status: [projectAuditStatus("PENDING"), projectAuditStatus(decision)],
+        "Project status": [
+          projectAuditStatus(project.status),
+          projectAuditStatus(
+            decision === "ACCEPTED" ? "CANCELLED" : project.status,
+          ),
+        ],
+        "Pending changes declined": [0, declinedChanges],
+      },
+      { id: cancellationRequestId },
+    )
   })
   return getProject(userId, projectId)
 }
@@ -700,7 +800,7 @@ export async function reviewClientDeliverable(
         deliveryStatus: "SENT_TO_CLIENT",
         workflowFile: { clientVisible: true },
       },
-      select: { id: true, workflowFileId: true },
+      select: { id: true, workflowFileId: true, title: true },
     })
     if (!milestone?.workflowFileId)
       throw new ServiceRequestsError(404, "Shared deliverable not found")
@@ -723,6 +823,16 @@ export async function reviewClientDeliverable(
       where: { id: projectId },
       data: { updatedAt: new Date() },
     })
+    await writeProjectLog(
+      tx,
+      userId,
+      projectId,
+      "DELIVERABLE_CLIENT_REVIEWED",
+      {
+        "Client decision": [null, projectAuditStatus(decision)],
+      },
+      { id: milestoneId, label: milestone.title },
+    )
   })
   return getProject(userId, projectId)
 }
@@ -785,6 +895,16 @@ export async function setMilestoneCompletion(
       where: { id: milestoneId },
       data: { completedAt: completed ? new Date() : null },
     })
+    await writeProjectLog(
+      tx,
+      userId,
+      projectId,
+      "MILESTONE_COMPLETION_CHANGED",
+      {
+        Completed: [Boolean(milestone.completedAt), completed],
+      },
+      { id: milestoneId, label: milestone.title },
+    )
     const project = await tx.project.findUniqueOrThrow({
       where: { id: projectId },
       select: {

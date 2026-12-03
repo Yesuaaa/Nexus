@@ -11,6 +11,26 @@ import {
 configureRegressionTest()
 test.skip(live, "Workspace selector regressions use isolated API fixtures")
 
+test("breadcrumb Home returns to the appropriate portal landing page", async ({
+  page,
+}) => {
+  await restoreSession(page, "SUPERADMIN")
+  await page.goto("/services")
+  await page
+    .getByRole("navigation", { name: "Breadcrumb" })
+    .getByRole("link", { name: "Home" })
+    .click()
+  await expect(page).toHaveURL(/\/module$/)
+
+  await restoreSession(page, "USER")
+  await page.goto("/services")
+  await page
+    .getByRole("navigation", { name: "Breadcrumb" })
+    .getByRole("link", { name: "Home" })
+    .click()
+  await expect(page).toHaveURL(/\/dashboard$/)
+})
+
 async function expectLauncher(page: Page) {
   await expect(
     page.getByRole("main", { name: "Workspace selector" }),
@@ -35,15 +55,19 @@ const scenarios = [
   {
     label: "Staff",
     role: "STAFF",
-    expected: [["Project Management", "/project-workspace"]],
+    expected: [
+      ["Project Management", "/project-workspace"],
+      ["Workforce Compliance", "/attendance/check-ins"],
+    ],
   },
   {
     label: "department head",
     role: "STAFF",
     account: { headOf: { id: "design", name: "Design" } },
     expected: [
-      ["Service Operations", "/request-inbox"],
+      ["Service Operations", "/request-inbox/overview"],
       ["Project Management", "/project-workspace"],
+      ["Workforce Compliance", "/attendance/overview"],
     ],
   },
   {
@@ -52,14 +76,70 @@ const scenarios = [
     expected: [
       ["Service Operations", "/services"],
       ["People & HR", "/employees"],
+      ["Workforce Compliance", "/attendance/overview"],
+      ["Billing & Finance", "/billing-finance/overview"],
     ],
   },
   {
     label: "Superadmin",
     role: "SUPERADMIN",
-    expected: [["Administration", "/accounts"]],
+    expected: [
+      ["Service Operations", "/services"],
+      ["Project Management", "/project-management/overview"],
+      ["People & HR", "/employees"],
+      ["Workforce Compliance", "/attendance/time-logs/overview"],
+      ["Administration", "/accounts"],
+      ["Billing & Finance", "/billing-finance/overview"],
+    ],
   },
 ] as const
+
+for (const width of [390, 715, 1440]) {
+  test(`workspace carousel stays centered at both limits at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 844 })
+    await page.emulateMedia({ reducedMotion: "reduce" })
+    await restoreSession(page, "SUPERADMIN")
+    await page.goto("/module")
+    const carousel = page.locator('[aria-roledescription="carousel"]')
+    const first = carousel.getByRole("link", {
+      name: "Open Service Operations workspace",
+      exact: true,
+    })
+    const last = carousel.getByRole("link", {
+      name: "Open Billing & Finance workspace",
+    })
+
+    // Focus distant cards, as keyboard navigation does. Native scrolling of a
+    // clipped track must not compete with the carousel's own positioning.
+    for (const [card, key, button] of [
+      [last, "ArrowRight", "Next module"],
+      [first, "ArrowLeft", "Previous module"],
+    ] as const) {
+      await card.focus()
+      await expect(card).toBeFocused()
+      await page.keyboard.press(key)
+      await page.keyboard.press(key)
+      await expect(
+        carousel.getByRole("button", { name: button }),
+      ).toBeDisabled()
+      await expect
+        .poll(async () => {
+          const bounds = await carousel.boundingBox()
+          const cardBounds = await card.boundingBox()
+          if (!bounds || !cardBounds) return Infinity
+          return Math.abs(
+            cardBounds.x + cardBounds.width / 2 - (bounds.x + bounds.width / 2),
+          )
+        })
+        .toBeLessThan(1)
+      await expect(card).toBeInViewport({ ratio: 1 })
+    }
+    await first.click()
+    await expect(page).toHaveURL(/\/services$/)
+  })
+}
 
 for (const scenario of scenarios) {
   test(`${scenario.label} sees only authorized workspace cards`, async ({
@@ -75,8 +155,14 @@ for (const scenario of scenarios) {
       page.getByRole("heading", { name: "Module", exact: true }),
     ).toBeVisible()
 
-    const cards = page.getByRole("link", { name: /^Open .+ workspace$/ })
+    const cards = page.getByRole("link", {
+      name: /^Open .+ workspace$/,
+      includeHidden: true,
+    })
     await expect(cards).toHaveCount(scenario.expected.length)
+    await expect(page.locator('[aria-roledescription="carousel"]')).toHaveCount(
+      scenario.expected.length > 5 ? 1 : 0,
+    )
 
     for (const [title, href] of scenario.expected) {
       await expect(
@@ -88,13 +174,13 @@ for (const scenario of scenarios) {
     }
 
     await expect(
-      page.getByText("Finance & Billing", { exact: true }),
-    ).toHaveCount(0)
+      page.getByRole("heading", { name: "Billing & Finance", exact: true }),
+    ).toHaveCount(scenario.role === "STAFF" ? 0 : 1)
     await expect(page.getByText("Scheduling", { exact: true })).toHaveCount(0)
   })
 }
 
-test("an account without module permissions sees a safe empty state", async ({
+test("Superadmin retains billing access without generic module permissions", async ({
   page,
 }) => {
   await restoreSession(page, "SUPERADMIN", { account: { permissions: [] } })
@@ -102,14 +188,8 @@ test("an account without module permissions sees a safe empty state", async ({
   await expectLauncher(page)
 
   await expect(
-    page.getByRole("heading", {
-      name: "No workspaces available",
-      exact: true,
-    }),
+    page.getByRole("link", { name: "Open Billing & Finance workspace" }),
   ).toBeVisible()
-  await expect(
-    page.getByRole("link", { name: /^Open .+ workspace$/ }),
-  ).toHaveCount(0)
 })
 
 for (const width of [1440, 390]) {
@@ -118,7 +198,28 @@ for (const width of [1440, 390]) {
   }) => {
     await page.setViewportSize({ width, height: 844 })
     await restoreSession(page, "USER")
+    const publicServicesResponsePromise = page.waitForResponse((response) => {
+      const request = response.request()
+      const url = new URL(response.url())
+      return (
+        url.pathname === "/api/public/services" && request.method() === "GET"
+      )
+    })
     await page.goto("/")
+    const publicServicesResponse = await publicServicesResponsePromise
+    expect(new URL(publicServicesResponse.url()).search).toBe("?q=&page=1")
+    expect(publicServicesResponse.status()).toBe(200)
+    expect(
+      publicServicesResponse.request().headers().authorization,
+    ).toBeUndefined()
+    expect(new URL(page.url()).pathname).toBe("/")
+    await expect(
+      page.getByRole("link", { name: "Explore Services", exact: true }),
+    ).toBeVisible()
+    await expect(
+      page.getByText("No services are available right now.", { exact: true }),
+    ).toBeVisible()
+    await page.goto("/dashboard")
     await expect(page).toHaveURL(/\/dashboard$/)
     await page.goto("/module")
     await expect(page).toHaveURL(/\/dashboard$/)
@@ -209,10 +310,16 @@ for (const width of [390, 768, 1440]) {
         expect(applicationReads).toEqual([])
         await page.reload()
         await expectLauncher(page)
-        await page
+        const workspaceName = await page
           .getByRole("link", { name: /^Open .+ workspace$/ })
           .first()
-          .click()
+          .getAttribute("aria-label")
+        const workspace = page.getByRole("link", {
+          name: workspaceName!,
+          exact: true,
+        })
+        await workspace.focus()
+        await workspace.click()
         await expect(page.locator("[data-portal-topbar]")).toBeVisible()
         if (width < 768)
           await page
@@ -231,7 +338,7 @@ for (const width of [390, 768, 1440]) {
       ).toBe(true)
       expect(await storedTokens(page)).toEqual(["test-session", "test-refresh"])
       await page
-        .getByRole("button", { name: "Open account menu", exact: true })
+        .getByRole("button", { name: "Account menu", exact: true })
         .click()
       await page.getByRole("menuitem", { name: "Log out", exact: true }).click()
       await expect(page).toHaveURL(

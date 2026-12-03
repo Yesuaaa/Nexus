@@ -5,6 +5,7 @@
 **/.next/
 **/out/
 **/test-results/
+apps/api/.test-build/
 **/playwright-report/
 apps/web/next-env.d.ts
 apps/api/src/generated/
@@ -19,3 +20,4 @@ pnpm-lock.yaml
 .env.*
 !.env.example
 apps/mobile/
+docs/testing/migrations/phase4/baseline/artifacts/

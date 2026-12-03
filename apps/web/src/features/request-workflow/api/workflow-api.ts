@@ -1,4 +1,8 @@
-import { apiRequest, apiStreamRequest } from "@/features/auth/api/auth-api"
+import {
+  apiRequest,
+  apiStreamRequest,
+  downloadAuthenticatedFile,
+} from "@/features/auth/api/auth-api"
 import type { Workflow, WorkflowAction, WorkflowFile } from "../model/workflow"
 
 const path = (id: string) => `/api/request-workflows/${encodeURIComponent(id)}`
@@ -68,15 +72,10 @@ export async function downloadWorkflowFile(
   requestId: string,
   file: Pick<WorkflowFile, "id" | "name">,
 ) {
-  const response = await apiStreamRequest(
+  return downloadAuthenticatedFile(
     `${path(requestId)}/files/${encodeURIComponent(file.id)}`,
+    file.name,
   )
-  const url = URL.createObjectURL(await response.blob())
-  const anchor = document.createElement("a")
-  anchor.href = url
-  anchor.download = file.name
-  anchor.click()
-  setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
 export async function createWorkflowFilePreviewUrl(
@@ -87,4 +86,27 @@ export async function createWorkflowFilePreviewUrl(
     `${path(requestId)}/files/${encodeURIComponent(fileId)}`,
   )
   return URL.createObjectURL(await response.blob())
+}
+
+export type ClientOutstandingAction = {
+  id: string
+  requestId: string | null
+  destination?: string
+  reference: string | null
+  service: string
+  title: string
+  reason: string
+  deadline?: string
+}
+export function listClientOutstandingActions(
+  page: number,
+  signal?: AbortSignal,
+) {
+  const params = new URLSearchParams({ page: String(page) })
+  return apiRequest<{
+    actions: ClientOutstandingAction[]
+    total: number
+    page: number
+    pageSize: number
+  }>("/api/request-workflows/outstanding-actions?" + params, { signal })
 }

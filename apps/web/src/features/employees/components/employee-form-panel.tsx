@@ -35,7 +35,6 @@ import {
 } from "../api/employees-api"
 import {
   validateEmployeeDraft,
-  employeeFieldAfterInteraction,
   visibleEmployeeError,
   type EmployeeDraft,
   type EmployeeField,
@@ -44,7 +43,7 @@ import { employmentTypeOptions } from "../model/employment"
 import { errorMessage } from "@/lib/error-message"
 import { useAsyncResource } from "@/lib/use-async-resource"
 
-const fieldClass = `${formFieldClass} grid-rows-[16px_40px_16px]`
+const fieldClass = `${formFieldClass} content-start grid-rows-[16px_40px_minmax(16px,auto)]`
 const inputClass = `h-10 min-w-0 rounded-lg border-[#d6dfec] bg-background px-[11px] text-sm placeholder:text-[#9aa8bb] ${focusRing}`
 const selectClass = `h-10 min-w-0 rounded-lg border-[#d6dfec] bg-background px-[11px] text-sm ${focusRing}`
 /** Retry action on its own line inside a SidePanelAlert. */
@@ -63,7 +62,7 @@ function FieldError({ id, message }: { id: string; message?: string }) {
   return (
     <p
       id={id}
-      className="m-0 h-4 overflow-hidden text-ellipsis whitespace-nowrap text-[11px] leading-4 text-[#bc3649]"
+      className="m-0 min-h-4 text-[11px] leading-4 font-normal break-words text-[#bc3649]"
       aria-live="polite"
       aria-atomic="true"
     >
@@ -117,8 +116,10 @@ export function EmployeeFormPanel({
   const needsAccount = !isEditing
   const [draft, setDraft] = useState(() => toDraft(employee))
   const [error, setError] = useState("")
-  const [visibleErrorField, setVisibleErrorField] =
-    useState<EmployeeField | null>(null)
+  const [touchedFields, setTouchedFields] = useState<
+    Partial<Record<EmployeeField, boolean>>
+  >({})
+  const [submitted, setSubmitted] = useState(false)
   const [pending, setPending] = useState(false)
   const formRef = useRef<HTMLFormElement>(null)
   const panel = useSidePanel(onClose)
@@ -151,21 +152,20 @@ export function EmployeeFormPanel({
     value: EmployeeDraft[K],
   ) {
     setDraft((current) => ({ ...current, [key]: value }))
+    setTouchedFields((current) => ({ ...current, [key]: true }))
     setError("")
   }
 
   function blur(field: EmployeeField) {
-    setVisibleErrorField((current) =>
-      employeeFieldAfterInteraction(current, {
-        type: "blur",
-        field,
-        invalid: Boolean(errors[field]),
-      }),
-    )
+    setTouchedFields((current) => ({ ...current, [field]: true }))
   }
 
   function fieldError(field: EmployeeField) {
-    return visibleEmployeeError(field, visibleErrorField, errors)
+    return visibleEmployeeError(
+      field,
+      submitted || touchedFields[field] ? field : null,
+      errors,
+    )
   }
 
   function validatedInputClass(field: EmployeeField) {
@@ -193,11 +193,11 @@ export function EmployeeFormPanel({
       (draft.departmentId && (loadingTeams || teamError))
     )
       return
+    setSubmitted(true)
     const firstInvalid = (Object.keys(errors) as EmployeeField[]).find(
       (field) => errors[field],
     )
     if (firstInvalid) {
-      setVisibleErrorField(firstInvalid)
       formRef.current
         ?.querySelector<HTMLElement>(`#${fieldIds[firstInvalid]}`)
         ?.focus()
@@ -333,7 +333,9 @@ export function EmployeeFormPanel({
               <RequiredFieldLabel>Full Name</RequiredFieldLabel>
               <FormInput
                 id="employee-full-name"
+                className={validatedInputClass("fullName")}
                 value={draft.fullName}
+                minLength={2}
                 maxLength={100}
                 autoComplete="name"
                 placeholder="Employee Name"
@@ -358,6 +360,7 @@ export function EmployeeFormPanel({
               <FormInput
                 type="email"
                 id="employee-email"
+                className={validatedInputClass("email")}
                 value={draft.email}
                 maxLength={254}
                 autoComplete="email"
@@ -413,7 +416,9 @@ export function EmployeeFormPanel({
               <RequiredFieldLabel>Position</RequiredFieldLabel>
               <FormInput
                 id="employee-position"
+                className={validatedInputClass("position")}
                 value={draft.position}
+                minLength={2}
                 maxLength={100}
                 placeholder="Job Title"
                 disabled={pending}

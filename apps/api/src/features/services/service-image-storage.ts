@@ -1,4 +1,6 @@
 import { randomUUID } from "node:crypto"
+import { mkdir, unlink, writeFile } from "node:fs/promises"
+import path from "node:path"
 import { createClient, type SupabaseClient } from "@supabase/supabase-js"
 import { safeHttpsUrl } from "../../shared/validation.js"
 import { safeLog } from "../../shared/safe-logger.js"
@@ -9,9 +11,45 @@ const allowedMimeTypes = ["image/jpeg", "image/png", "image/webp"]
 const imagePattern =
   /^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/]+={0,2})$/
 const extensions = { jpeg: "jpg", png: "png", webp: "webp" } as const
+export const localServiceImageDirectory = path.resolve(
+  process.cwd(),
+  "uploads/service-images",
+)
+const localPrefix = "local-services/"
+const localName = /^local-services\/[a-f0-9-]{36}\.(jpg|png|webp)$/
+
+export async function uploadLocalServiceImage(
+  dataUrl: string,
+): Promise<string> {
+  const match = dataUrl.match(imagePattern)
+  if (!match)
+    throw new ServiceImageStorageError("Service image data is invalid")
+  const bytes = Buffer.from(match[2]!, "base64")
+  if (!bytes.length || bytes.length > maxImageBytes)
+    throw new ServiceImageStorageError("Service image exceeds the size limit")
+  const name = `${randomUUID()}.${extensions[match[1] as keyof typeof extensions]}`
+  await mkdir(localServiceImageDirectory, { recursive: true })
+  await writeFile(path.join(localServiceImageDirectory, name), bytes, {
+    flag: "wx",
+  })
+  return localPrefix + name
+}
+
+export async function removeLocalServiceImage(
+  imagePath: string,
+): Promise<void> {
+  if (!localName.test(imagePath))
+    throw new ServiceImageStorageError("Invalid local image path")
+  await unlink(
+    path.join(localServiceImageDirectory, imagePath.slice(localPrefix.length)),
+  ).catch((error: NodeJS.ErrnoException) => {
+    if (error.code !== "ENOENT") throw error
+  })
+}
 
 export type ServiceImageStorage = {
   upload(dataUrl: string, directory?: string): Promise<string>
+  uploadWebp(data: Buffer, directory?: string): Promise<string>
   remove(path: string): Promise<void>
   publicUrl(path: string): string
 }
@@ -65,6 +103,16 @@ function supabaseStorage({
   })
   let bucketReady: Promise<void> | undefined
 
+  function imagePath(directory: string, extension: string) {
+    if (
+      !/^[A-Za-z0-9_/-]{1,180}$/.test(directory) ||
+      directory.includes("..")
+    ) {
+      throw new ServiceImageStorageError("Invalid image directory")
+    }
+    return `${directory}/${randomUUID()}.${extension}`
+  }
+
   async function ensureBucket() {
     if (bucketReady) return bucketReady
     bucketReady = (async () => {
@@ -105,12 +153,7 @@ function supabaseStorage({
         throw new ServiceImageStorageError("Service image data is invalid")
       }
       const subtype = match[1] as keyof typeof extensions
-      if (
-        !/^[A-Za-z0-9_/-]{1,180}$/.test(directory) ||
-        directory.includes("..")
-      )
-        throw new ServiceImageStorageError("Invalid image directory")
-      const path = `${directory}/${randomUUID()}.${extensions[subtype]}`
+      const path = imagePath(directory, extensions[subtype])
       await ensureBucket()
       const { error } = await client.storage
         .from(bucket)
@@ -126,6 +169,31 @@ function supabaseStorage({
           { bucket, mimeType: `image/${subtype}` },
           error,
         )
+        throw new ServiceImageStorageError(
+          "The service image could not be uploaded. Please try again.",
+        )
+      }
+      return path
+    },
+
+    async uploadWebp(data, directory = "services") {
+      if (
+        !data.length ||
+        data.length > maxImageBytes ||
+        data.subarray(0, 4).toString() !== "RIFF" ||
+        data.subarray(8, 12).toString() !== "WEBP"
+      ) {
+        throw new ServiceImageStorageError("Service image data is invalid")
+      }
+      const path = imagePath(directory, "webp")
+      await ensureBucket()
+      const { error } = await client.storage.from(bucket).upload(path, data, {
+        cacheControl: "31536000",
+        contentType: "image/webp",
+        upsert: false,
+      })
+      if (error) {
+        console.error("Supabase service image upload failed", error)
         throw new ServiceImageStorageError(
           "The service image could not be uploaded. Please try again.",
         )
@@ -166,6 +234,8 @@ export function getServiceImageStorage() {
 
 export function serviceImagePublicUrl(path: string | null) {
   if (!path) return null
+  if (localName.test(path))
+    return `/api/service-images/${path.slice(localPrefix.length)}`
   try {
     return getServiceImageStorage().publicUrl(path)
   } catch (error) {

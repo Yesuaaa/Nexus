@@ -30,7 +30,7 @@ export function ServiceIcon({
   iconKey,
   size = 28,
 }: {
-  iconKey: ServiceIconKey
+  iconKey: string
   size?: number
 }) {
   const props = { size, strokeWidth: 1.8, "aria-hidden": true } as const

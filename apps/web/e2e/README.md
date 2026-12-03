@@ -66,15 +66,15 @@ The November 2, 2026 review covers changes after
 | Services                   | `services.spec.ts`, `pricing-templates.spec.ts`: package removal payload and reopening, pricing templates and current dialog controls                                            |
 | Profiles and notifications | `profile.spec.ts`: all-role profile editing/images, notification read-all persistence and failure recovery                                                                       |
 
-### Known backend gap
+### Inbox decline and delete
 
-At `636c020`, the inbox UI calls `POST /api/request-inbox/:id/decline` and
-`DELETE /api/request-inbox/:id`, but `request-inbox.controller.ts` only implements
-list, detail and accept routes. The booking status enum also has no `DECLINED`
-value (the separate workflow state does). The new inbox tests cover failed
-delete recovery, not successful decline/delete. Implement the server contract
-and its authorization/persistence tests before adding successful browser
-fixtures.
+`POST /api/request-inbox/:id/decline` closes a booking no department has
+accepted yet (status `CLOSED`, shown as Cancelled). `DELETE
+/api/request-inbox/:id` removes only declined or cancelled bookings that no
+department accepted and that have no workflow, project, invoice, meeting or
+message. Both are logged. Their authorization, persistence and race cases live in
+`apps/api/tests/request-inbox.test.ts`; the browser specs here cover failure
+recovery only.
 
 Browser mocks verify frontend behavior only. Use the offline API suite for real
 authorization and persistence; passing mocked tests does not close this gap.
