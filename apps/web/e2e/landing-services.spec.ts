@@ -304,7 +304,7 @@ test("a slow service opens without an expanding reveal", async ({ page }) => {
   await expect(page.locator("#module-reveal-mask")).toHaveCount(0)
   await expect(
     page.getByRole("link", { name: "Start your Inquiry" }),
-  ).toHaveAttribute("href", "/register?service=service-1")
+  ).toHaveAttribute("href", "/explore/services/test-service/inquire")
 })
 
 test("service detail displays its image without a shared transition", async ({
@@ -426,4 +426,69 @@ test("Go Back restores the service search and page", async ({ page }) => {
     "aria-current",
     "page",
   )
+})
+
+test("a selected service leads to guest intake and shows the API receipt", async ({
+  page,
+}) => {
+  const keys: string[] = []
+  await page.route(
+    "**/api/public/services/service-1/inquiries",
+    async (route) => {
+      const body = route.request().postDataJSON()
+      keys.push(body.submissionKey)
+      expect(body).toMatchObject({
+        fullName: "Alex Rivera",
+        email: "alex@example.com",
+        agreed: true,
+        website: "",
+      })
+      await route.fulfill(
+        keys.length === 1
+          ? { status: 503, json: { error: "Please try again." } }
+          : {
+              status: 201,
+              json: { inquiry: { id: "inquiry-123", status: "PENDING" } },
+            },
+      )
+    },
+  )
+
+  await page.goto("/explore/services/test-service")
+  await page.getByRole("link", { name: "Start your Inquiry" }).click()
+  await expect(page).toHaveURL("/explore/services/test-service/inquire")
+  for (const width of [1440, 820, 390]) {
+    await page.setViewportSize({ width, height: 844 })
+    await expect(page.getByLabel("Message")).toBeVisible()
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(width)
+  }
+  const submit = page.getByRole("button", { name: "Send inquiry" })
+  await submit.click()
+  await expect(page.getByLabel("Full name")).toBeFocused()
+  await page.getByLabel("Full name").fill("Alex Rivera")
+  await page.getByLabel("Email").fill("alex@example.com")
+  await page.getByLabel("Contact number").fill("09123456789")
+  await page.getByLabel("Subject").fill("Design project")
+  await page
+    .getByLabel("Message")
+    .fill("I would like to discuss a design project.")
+  await page
+    .getByText(
+      "I understand that submitting an inquiry does not confirm a booking.",
+    )
+    .click()
+  await submit.click()
+  await expect(
+    page.getByRole("alert").filter({ hasText: "Please try again." }),
+  ).toBeVisible()
+  await submit.click()
+  await expect(
+    page.getByRole("heading", { name: "Inquiry received" }),
+  ).toBeFocused()
+  await expect(page.getByText("inquiry-123")).toBeVisible()
+  await expect(page.getByText("Pending", { exact: true })).toBeVisible()
+  await expect(page.getByText("Test Service", { exact: true })).toBeVisible()
+  expect(keys).toEqual([keys[0], keys[0]])
 })

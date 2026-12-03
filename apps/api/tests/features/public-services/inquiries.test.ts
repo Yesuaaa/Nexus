@@ -58,3 +58,43 @@ test("inquiry search and pagination retain global status counts", async (t) => {
     1,
   )
 })
+
+test("guest submission is stored once and appears under the selected service in the inbox", async (t) => {
+  const { prisma } = await startPgliteDatabase(t)
+  const service = await prisma.service.create({
+    data: { name: "Website Design", description: "Design a website" },
+  })
+  const input = {
+    fullName: "Alex Rivera",
+    email: " Alex@example.com ",
+    contactNumber: "09123456789",
+    subject: "New website",
+    message: "I would like to discuss a new website.",
+    agreed: true,
+    website: "",
+    submissionKey: randomUUID(),
+  }
+
+  const created = await publicServicesService.submit(service.id, input)
+  assert.equal(created.replayed, false)
+  assert.equal(created.inquiry.status, "PENDING")
+  assert.deepEqual(Object.keys(created.inquiry).sort(), [
+    "createdAt",
+    "id",
+    "status",
+  ])
+
+  const retry = await publicServicesService.submit(service.id, input)
+  assert.equal(retry.replayed, true)
+  assert.equal(retry.inquiry.id, created.inquiry.id)
+
+  const inbox = await publicServicesService.listInquiries("1", "PENDING")
+  assert.equal(inbox.total, 1)
+  const [inquiry] = inbox.inquiries
+  assert.equal(inquiry?.id, created.inquiry.id)
+  assert.deepEqual(inquiry?.service, { id: service.id, name: service.name })
+  assert.equal(inquiry?.fullName, input.fullName)
+  assert.equal(inquiry?.email, "alex@example.com")
+  assert.equal(inquiry?.contactNumber, input.contactNumber)
+  assert.equal(inquiry?.message, input.message)
+})

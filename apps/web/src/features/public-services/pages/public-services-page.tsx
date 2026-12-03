@@ -40,7 +40,6 @@ import {
 import { useAsyncResource } from "@/lib/use-async-resource"
 import { listPublicServices } from "../api/public-services-api"
 import { publicServicePath } from "../model/public-service-link"
-import { withInquiryService } from "../model/service-inquiry-link"
 import { priceLabel, type PublicService } from "../model/types"
 
 const icons = {
@@ -351,7 +350,7 @@ export function PublicServiceDetails({
 }
 
 function ServiceDetailContent({ service }: { service: PublicService }) {
-  const inquiryHref = withInquiryService("/register", service.id)
+  const inquiryHref = publicServicePath(service) + "/inquire"
   return (
     <>
       <div className="public-services-detail-hero">
