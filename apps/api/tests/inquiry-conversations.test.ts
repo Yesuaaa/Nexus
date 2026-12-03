@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
+import { checkMessageActions } from "./support/message-actions.js"
 import { test } from "node:test"
 import { issueSession } from "../src/features/auth/auth.service.js"
 import type { Role } from "../src/generated/prisma/client.js"
@@ -17,7 +18,7 @@ test(
   "service inquiries share one client thread across current department heads",
   { timeout: 120_000 },
   async (t) => {
-    let notify: (() => void) | undefined
+    let notifyAccess: (() => void) | undefined
     let typing: ((senderId: string) => void) | undefined
     const { prisma, origin, db } = await startPgliteApp(t, {
       async migrate(database) {
@@ -32,13 +33,17 @@ test(
       },
       app: {
         conversationRealtime: {
-          async subscribe(_id, onChange, onStatus, topic, onTyping) {
+          async subscribeAccess(_userId, onChange) {
+            notifyAccess = onChange
+            return async () => {
+              notifyAccess = undefined
+            }
+          },
+          async subscribe(_id, _onChange, onStatus, topic, onTyping) {
             assert.equal(topic, "inquiry-conversation")
-            notify = onChange
             typing = onTyping
             onStatus(true)
             return async () => {
-              notify = undefined
               typing = undefined
             }
           },
@@ -133,6 +138,46 @@ test(
     assert.equal(await prisma.inquiryMessage.count(), 1)
     assert.equal(await prisma.serviceRequest.count(), 0)
     assert.equal((await history(client, servicePath)).id, id)
+    assert.deepEqual(await (await call(client, "/services")).json(), [
+      { id: unassigned.id, name: unassigned.name },
+    ])
+    for (let index = 0; index < 31; index++) {
+      const pagedService = await prisma.service.create({
+        data: { name: `Pagination ${index}`, description: "Pagination" },
+      })
+      await prisma.inquiryConversation.create({
+        data: {
+          clientId: client.id,
+          serviceId: pagedService.id,
+          updatedAt: new Date(Date.now() - index * 1000),
+        },
+      })
+    }
+    const pageOne = (await (await call(client, "?q=Pagination")).json()) as {
+      conversations: { id: string }[]
+      nextCursor: string
+    }
+    assert.equal(pageOne.conversations.length, 30)
+    await prisma.inquiryConversation.update({
+      where: { id: pageOne.conversations[29]!.id },
+      data: { updatedAt: new Date(Date.now() + 10000) },
+    })
+    const pageTwo = (await (
+      await call(
+        client,
+        `?q=Pagination&before=${encodeURIComponent(pageOne.nextCursor)}`,
+      )
+    ).json()) as { conversations: { id: string }[] }
+    assert.equal(pageTwo.conversations.length, 1)
+    assert.ok(
+      !pageOne.conversations.some(
+        (row) => row.id === pageTwo.conversations[0]!.id,
+      ),
+    )
+    const otherCatalog = (await (
+      await call(otherClient, "/services")
+    ).json()) as { id: string }[]
+    assert.ok(otherCatalog.some((entry) => entry.id === service.id))
     assert.equal(
       (
         await call(client, `${servicePath}/messages`, "POST", {
@@ -256,6 +301,168 @@ test(
     assert.deepEqual(typingBroadcast.rows, [
       { payload: { senderId: client.id }, private: true },
     ])
+    const inboxBroadcasts = await db.query(
+      "SELECT topic, payload, private FROM realtime.test_broadcasts WHERE topic LIKE 'inquiry-inbox:%'",
+    )
+    assert.deepEqual(
+      new Set(
+        inboxBroadcasts.rows.map((row) => (row as { topic: string }).topic),
+      ),
+      new Set(
+        [client.id, otherClient.id, designHead.id, deliveryHead.id].map(
+          (id) => `inquiry-inbox:${id}`,
+        ),
+      ),
+    )
+    assert.ok(
+      inboxBroadcasts.rows.every((row) => {
+        const event = row as { payload: unknown; private: boolean }
+        return event.private && JSON.stringify(event.payload) === "{}"
+      }),
+    )
+    assert.equal((await call(newHead, "/events")).status, 403)
+
+    const retryOriginalResponse = await call(
+      client,
+      `${thread}/messages`,
+      "POST",
+      {
+        body: "Retry original",
+        clientMessageId: randomUUID(),
+      },
+    )
+    const retryOriginal = (await retryOriginalResponse.json()) as {
+      message: { id: string }
+    }
+    const retryInput = {
+      body: "Reply safely",
+      clientMessageId: randomUUID(),
+      replyToId: retryOriginal.message.id,
+    }
+    const retryResponse = await call(
+      deliveryHead,
+      `${thread}/messages`,
+      "POST",
+      retryInput,
+    )
+    assert.equal(retryResponse.status, 201)
+    const savedReply = (await retryResponse.json()) as {
+      message: { id: string }
+    }
+    const savedReplyPath = `${thread}/messages/${savedReply.message.id}`
+    await prisma.inquiryMessage.delete({
+      where: { id: retryOriginal.message.id },
+    })
+    const retried = await call(
+      deliveryHead,
+      `${thread}/messages`,
+      "POST",
+      retryInput,
+    )
+    assert.equal(retried.status, 201)
+    assert.equal(
+      ((await retried.json()) as { message: { id: string } }).message.id,
+      savedReply.message.id,
+    )
+    assert.equal(
+      (
+        await call(deliveryHead, `${thread}/messages`, "POST", {
+          ...retryInput,
+          replyToId: undefined,
+        })
+      ).status,
+      409,
+    )
+    const editedBody = "Edited while the send was pending"
+    assert.equal(
+      (await call(deliveryHead, savedReplyPath, "PATCH", { body: editedBody }))
+        .status,
+      200,
+    )
+    const retryAfterEdit = await call(
+      deliveryHead,
+      `${thread}/messages`,
+      "POST",
+      retryInput,
+    )
+    assert.equal(retryAfterEdit.status, 201)
+    const { message: editedReply } = (await retryAfterEdit.json()) as {
+      message: { id: string; body: string }
+    }
+    assert.equal(editedReply.id, savedReply.message.id)
+    assert.equal(editedReply.body, editedBody)
+    assert.equal(
+      (
+        await call(deliveryHead, `${thread}/messages`, "POST", {
+          ...retryInput,
+          body: editedBody,
+        })
+      ).status,
+      409,
+    )
+    assert.equal(
+      (await call(deliveryHead, savedReplyPath, "DELETE")).status,
+      200,
+    )
+    const retryAfterUnsend = await call(
+      deliveryHead,
+      `${thread}/messages`,
+      "POST",
+      retryInput,
+    )
+    assert.equal(retryAfterUnsend.status, 201)
+    const { message: unsentReply } = (await retryAfterUnsend.json()) as {
+      message: { id: string; body: null; deletedAt: string }
+    }
+    assert.equal(unsentReply.id, savedReply.message.id)
+    assert.equal(unsentReply.body, null)
+    assert.ok(unsentReply.deletedAt)
+    await prisma.inquiryMessage.delete({ where: { id: savedReply.message.id } })
+
+    const addedHead = await account("AddedHead", "STAFF")
+    const addedDepartment = await prisma.department.create({
+      data: { name: "New assignment", headId: addedHead.id },
+    })
+    await prisma.service.update({
+      where: { id: service.id },
+      data: { departments: { connect: { id: addedDepartment.id } } },
+    })
+    assert.equal((await history(addedHead, thread)).messages.length, 3)
+    assert.deepEqual(
+      (
+        await db.query(
+          "SELECT payload, private FROM realtime.test_broadcasts WHERE topic = $1",
+          [`inquiry-inbox:${addedHead.id}`],
+        )
+      ).rows,
+      [{ payload: {}, private: true }],
+    )
+    await prisma.service.update({
+      where: { id: service.id },
+      data: { departments: { disconnect: { id: addedDepartment.id } } },
+    })
+
+    assert.equal(
+      (
+        await call(designHead, `${thread}/messages`, "POST", {
+          body: "Wrong inquiry",
+          clientMessageId: randomUUID(),
+          replyToId: second.message.id,
+        })
+      ).status,
+      400,
+    )
+    const actionIds = await checkMessageActions(
+      (path, method, body) => call(client, `${thread}${path}`, method, body),
+      (path, method, body) =>
+        call(deliveryHead, `${thread}${path}`, method, body),
+      (id, ageMs) =>
+        prisma.inquiryMessage.update({
+          where: { id },
+          data: { createdAt: new Date(Date.now() - ageMs) },
+        }),
+    )
+    await prisma.inquiryMessage.deleteMany({ where: { id: { in: actionIds } } })
 
     const controller = new AbortController()
     try {
@@ -263,7 +470,10 @@ test(
         `${origin}/api/inquiry-conversations${thread}/events`,
         {
           headers: { authorization: `Bearer ${designHead.token}` },
-          signal: controller.signal,
+          signal: AbortSignal.any([
+            controller.signal,
+            AbortSignal.timeout(5000),
+          ]),
         },
       )
       assert.equal(response.status, 200)
@@ -279,7 +489,17 @@ test(
         where: { id: design.id },
         data: { headId: newHead.id },
       })
-      notify?.()
+      assert.deepEqual(
+        (
+          await db.query(
+            "SELECT payload, private FROM realtime.test_broadcasts WHERE topic = $1",
+            [`conversation-access:${designHead.id}`],
+          )
+        ).rows,
+        [{ payload: {}, private: true }],
+      )
+      assert.ok(notifyAccess)
+      notifyAccess()
       while (!updates.includes("event: access-revoked")) {
         const chunk = await reader.read()
         if (chunk.done) break

@@ -7,6 +7,11 @@ import {
   recordIdParam,
 } from "../../shared/validation.js"
 import { requireAuth } from "../auth/auth.middleware.js"
+import {
+  parseReplyTarget,
+  registerMessageActions,
+} from "../../shared/query/message-actions.js"
+import { readMessageId } from "../../shared/query/conversation-read.js"
 import { authRateLimit } from "../auth/auth.limiter.js"
 import { conversationTyping } from "../request-conversations/conversation-typing.js"
 import { conversationEvents } from "../request-conversations/conversation-stream.js"
@@ -17,6 +22,8 @@ import {
   listInternalConversations,
   markInternalConversationRead,
   sendInternalMessage,
+  changeInternalMessage,
+  refreshInternalMessages,
   isInternalRole,
   getInternalConversationAccess,
 } from "./internal-conversations.service.js"
@@ -109,6 +116,7 @@ internalConversationsRouter.patch("/:id/read", async (request, response) => {
     await markInternalConversationRead(
       request.auth!.user.id,
       String(request.params.id),
+      readMessageId(request.body),
     ),
   )
 })
@@ -131,6 +139,13 @@ internalConversationsRouter.post("/:id/messages", async (request, response) => {
     String(request.params.id),
     input.body.trim(),
     input.clientMessageId,
+    parseReplyTarget(input),
   )
   response.status(201).json({ message })
+})
+
+registerMessageActions(internalConversationsRouter, {
+  refresh: (actor, id, ids) => refreshInternalMessages(actor.id, id, ids),
+  change: (actor, id, messageId, body) =>
+    changeInternalMessage(actor.id, id, messageId, body),
 })

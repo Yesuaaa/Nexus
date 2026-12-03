@@ -11,6 +11,7 @@ import {
 } from "../../shared/validation.js"
 import { requireAuth } from "../auth/auth.middleware.js"
 import { HttpError } from "../../shared/http-error.js"
+import { readMessageId } from "../../shared/query/conversation-read.js"
 import {
   conversationRealtime,
   type ConversationRealtime,
@@ -21,6 +22,7 @@ import {
   getConversationStreamAccess,
   listConversations,
   listConversationMessages,
+  getConversationMessages,
   markConversationRead,
   sendConversationMessage,
   editConversationMessage,
@@ -109,6 +111,7 @@ export function createRequestConversationsRouter(
         request.auth!.user.id,
         String(request.params.id),
         request.auth!.user.role === "USER" ? "USER" : "STAFF",
+        readMessageId(request.body),
       ),
     )
   })
@@ -117,6 +120,23 @@ export function createRequestConversationsRouter(
       await deleteArchivedConversation(
         request.auth!.user.id,
         String(request.params.id),
+      ),
+    )
+  })
+  router.get("/:id/messages", async (request, response) => {
+    const { ids } = request.query
+    const messageIds = typeof ids === "string" ? ids.split(",") : []
+    if (
+      !messageIds.length ||
+      messageIds.length > 50 ||
+      !messageIds.every(isRecordId)
+    )
+      return response.status(400).json({ error: "Invalid message IDs" })
+    response.json(
+      await getConversationMessages(
+        request.auth!.user.id,
+        String(request.params.id),
+        messageIds,
       ),
     )
   })
@@ -131,7 +151,10 @@ export function createRequestConversationsRouter(
       !isUuidV4(input.clientMessageId) ||
       ("bookingId" in input &&
         input.bookingId !== null &&
-        !isRecordId(input.bookingId))
+        !isRecordId(input.bookingId)) ||
+      ("replyToId" in input &&
+        input.replyToId !== null &&
+        !isRecordId(input.replyToId))
     )
       return response.status(400).json({
         error: "Enter a message of 1–4000 characters and a valid message ID",
@@ -144,13 +167,16 @@ export function createRequestConversationsRouter(
       "bookingId" in input && typeof input.bookingId === "string"
         ? input.bookingId
         : null,
+      "replyToId" in input && typeof input.replyToId === "string"
+        ? input.replyToId
+        : null,
     )
     response.status(201).json({ message })
   })
   router.patch("/:id/messages/:messageId", async (request, response) => {
-    if (request.auth!.user.role !== "STAFF")
+    if (!["USER", "STAFF"].includes(request.auth!.user.role))
       return response.status(403).json({
-        error: "Only staff can edit conversation messages",
+        error: "Only conversation participants can edit messages",
       })
     const input: unknown = request.body
     if (
@@ -171,9 +197,9 @@ export function createRequestConversationsRouter(
     response.json({ message })
   })
   router.delete("/:id/messages/:messageId", async (request, response) => {
-    if (request.auth!.user.role !== "STAFF")
+    if (!["USER", "STAFF"].includes(request.auth!.user.role))
       return response.status(403).json({
-        error: "Only staff can delete conversation messages",
+        error: "Only conversation participants can unsend messages",
       })
     const message = await deleteConversationMessage(
       request.auth!.user.id,

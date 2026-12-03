@@ -2,12 +2,19 @@
 
 import Link from "next/link"
 import { ArrowLeft, MessageSquare } from "lucide-react"
-import { useCallback, useDeferredValue, useEffect, useState } from "react"
+import {
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useRef,
+  useState,
+} from "react"
 import { PanelIcon } from "@/components/layout/icons"
 import { contentClass, iconButtonClass } from "@/components/layout/styles"
 import { Button } from "@/components/ui/button"
 import { HoverTooltip } from "@/components/ui/hover-tooltip"
 import { usePortalAccount } from "@/features/auth/providers/account-context"
+import { getWorkspaceModules } from "@/features/dashboard/model/workspace-modules"
 import { ConversationRow } from "@/features/request-conversations/components/conversation-list-item"
 import { ConversationListSkeleton } from "@/features/request-conversations/components/conversation-list-skeleton"
 import { ConversationSearch } from "@/features/request-conversations/components/conversation-search"
@@ -15,11 +22,6 @@ import {
   conversationRailClass,
   useConversationRail,
 } from "@/features/request-conversations/hooks/use-conversation-rail"
-import { useWorkspaceModuleId } from "@/features/workspaces/providers/workspace-provider"
-import {
-  getMessagesView,
-  messagesViewHref,
-} from "@/features/request-conversations/model/messages-view"
 import { matchesConversationSearch } from "@/features/request-conversations/model/conversation-search"
 import { watchVisibleRefresh } from "@/lib/visible-refresh"
 import { cn } from "@/lib/utils"
@@ -31,6 +33,7 @@ import {
   type InquirySummary,
 } from "../api/inquiry-conversations-api"
 import { InquiryThread } from "../components/inquiry-thread"
+import { inquiryInboxChanged } from "../hooks/use-inquiry-inbox"
 
 type Inbox = Awaited<ReturnType<typeof listInquiries>>
 type Services = Awaited<ReturnType<typeof listInquiryServices>>
@@ -41,7 +44,6 @@ export function InquiryChatPage({
   selection: InquirySelection | null
 }) {
   const account = usePortalAccount()
-  const moduleId = useWorkspaceModuleId()
   const isClient = account.role === "USER"
   const [collapsed, setCollapsed] = useConversationRail()
   const [search, setSearch] = useState("")
@@ -51,17 +53,30 @@ export function InquiryChatPage({
   )
   const [services, setServices] = useState<Services>([])
   const [error, setError] = useState("")
-  const [revision, setRevision] = useState(0)
+  const refreshRef = useRef<() => void>(() => {})
   const [depth, setDepth] = useState({ query: "", pages: 1 })
   const pages = depth.query === query ? depth.pages : 1
-  const refresh = useCallback(() => setRevision((value) => value + 1), [])
-  const back = messagesViewHref(getMessagesView(account, moduleId))
+  const refresh = useCallback(() => refreshRef.current(), [])
+  const back = isClient
+    ? "/dashboard"
+    : (getWorkspaceModules(account).find(
+        (module) => module.id === "service-operations",
+      )?.href ?? "/module")
+
+  useEffect(() => {
+    window.addEventListener(inquiryInboxChanged, refresh)
+    return () => window.removeEventListener(inquiryInboxChanged, refresh)
+  }, [refresh])
 
   useEffect(() => {
     const controller = new AbortController()
     let loading = false
+    let queued = false
     async function load() {
-      if (loading) return
+      if (loading) {
+        queued = true
+        return
+      }
       loading = true
       try {
         const [first, catalog] = await Promise.all([
@@ -92,15 +107,21 @@ export function InquiryChatPage({
         }
       } finally {
         loading = false
+        if (queued && !controller.signal.aborted) {
+          queued = false
+          void load()
+        }
       }
     }
+    refreshRef.current = () => void load()
     void load()
     const stop = watchVisibleRefresh(() => void load(), { intervalMs: 15_000 })
     return () => {
       controller.abort()
+      refreshRef.current = () => {}
       stop()
     }
-  }, [isClient, pages, query, revision])
+  }, [isClient, pages, query])
 
   const list = inbox?.query === query ? inbox.data : null
   const rows = list?.conversations ?? []
@@ -157,11 +178,11 @@ export function InquiryChatPage({
         >
           <Link
             href={back}
-            aria-label="Back to Messages"
+            aria-label="Back to dashboard"
             className={iconButtonClass}
           >
             <ArrowLeft size={18} strokeWidth={1.75} aria-hidden="true" />
-            <HoverTooltip side="right">Back to Messages</HoverTooltip>
+            <HoverTooltip side="right">Back to dashboard</HoverTooltip>
           </Link>
           <h1
             className={cn(

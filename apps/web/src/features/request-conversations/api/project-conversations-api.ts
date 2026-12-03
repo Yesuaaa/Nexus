@@ -2,6 +2,7 @@ import { apiRequest } from "@/features/auth/api/auth-api"
 import type { InternalConversationHistory } from "./internal-conversations-api"
 import type { RequestMessage } from "./request-conversations-api"
 import { withUnreadCount } from "../model/unread-messages"
+import { messageActionsApi } from "./message-actions-api"
 
 export type ProjectConversationSummary = {
   id: string
@@ -49,30 +50,35 @@ export function getProjectConversation(
     signal,
   })
 }
-export function markProjectConversationRead(id: string) {
+export function markProjectConversationRead(id: string, messageId: string) {
   return withUnreadCount("projects", () =>
     apiRequest<{
       ok: true
       unreadCount: number
       conversationUnreadCount: number
-    }>(`${path(id)}/read`, { method: "PATCH" }),
+    }>(`${path(id)}/read`, {
+      method: "PATCH",
+      body: JSON.stringify({ messageId }),
+    }),
   )
 }
 export async function sendProjectMessage(
   id: string,
   body: string,
   clientMessageId: string,
+  replyToId?: string,
 ) {
   const result = await apiRequest<{ message: RequestMessage }>(
     `${path(id)}/messages`,
     {
       method: "POST",
-      body: JSON.stringify({ body, clientMessageId }),
+      body: JSON.stringify({ body, clientMessageId, replyToId }),
     },
   )
   return result.message
 }
 export const projectConversationTransport = {
+  ...messageActionsApi(path),
   getHistory: getProjectConversation,
   markRead: markProjectConversationRead,
   sendMessage: sendProjectMessage,

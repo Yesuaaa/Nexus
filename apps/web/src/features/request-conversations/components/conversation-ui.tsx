@@ -85,6 +85,7 @@ export function ConversationHeader({
 }
 
 export function ConversationMessage({
+  messageId,
   own,
   name,
   createdAt,
@@ -92,9 +93,12 @@ export function ConversationMessage({
   grouped,
   groupedWithNext,
   showSender = false,
-  hasActions = false,
+  actions,
+  reply,
+  highlighted = false,
   children,
 }: {
+  messageId: string
   own: boolean
   name: string
   createdAt?: string
@@ -102,15 +106,17 @@ export function ConversationMessage({
   grouped: boolean
   groupedWithNext: boolean
   showSender?: boolean
-  hasActions?: boolean
+  actions?: ReactNode
+  reply?: ReactNode
+  highlighted?: boolean
   children: ReactNode
 }) {
   const { formatTime } = useDatePreferences()
   return (
     <article
+      data-conversation-message-id={messageId}
       className={cn(
         "relative flex w-fit max-w-[85%] items-end gap-2 pb-1 max-[767px]:max-w-[92%]",
-        hasActions && "pl-11",
         grouped ? "mt-1" : "mt-4",
         own ? "ml-auto flex-row-reverse" : "mr-auto",
       )}
@@ -132,16 +138,30 @@ export function ConversationMessage({
         >
           {own ? "You" : name}
         </p>
-        {createdAt ? (
-          <div tabIndex={0} className="group relative w-fit outline-none">
-            {children}
-            <HoverTooltip side="bottom">
-              <time dateTime={createdAt}>{formatTime(createdAt)}</time>
-            </HoverTooltip>
-          </div>
-        ) : (
-          children
-        )}
+        {reply}
+        <div
+          className={cn("flex items-center gap-2", own && "flex-row-reverse")}
+        >
+          {createdAt ? (
+            <div
+              tabIndex={0}
+              className={cn(
+                "group relative w-fit rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#294a9b]",
+                highlighted &&
+                  "ring-2 ring-[#9eafd5] ring-offset-2 ring-offset-background",
+              )}
+            >
+              {children}
+              <span className="sr-only">Sent at {formatTime(createdAt)}</span>
+              <HoverTooltip side="bottom" interactive>
+                <time dateTime={createdAt}>{formatTime(createdAt)}</time>
+              </HoverTooltip>
+            </div>
+          ) : (
+            children
+          )}
+          {actions}
+        </div>
       </div>
     </article>
   )
@@ -185,6 +205,7 @@ export function ConversationComposer({
   onDraftChange,
   sending,
   canSend,
+  sendDisabled = false,
   tools,
   children,
   sendError,
@@ -197,6 +218,7 @@ export function ConversationComposer({
   onDraftChange: (value: string) => void
   sending: boolean
   canSend: boolean
+  sendDisabled?: boolean
   tools?: ReactNode
   children?: ReactNode
   sendError?: string
@@ -239,7 +261,7 @@ export function ConversationComposer({
             aria-label={sending ? "Sending…" : "Send message"}
             variant="brand"
             className="size-9 shrink-0 rounded-full p-0"
-            disabled={!draft.trim() || !canSend || sending}
+            disabled={!draft.trim() || !canSend || sendDisabled || sending}
           >
             <Send
               size={15}

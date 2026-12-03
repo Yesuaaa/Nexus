@@ -6,9 +6,11 @@ Current active Staff department heads see client inquiries for the services assi
 
 Inquiry Chat has its own conversation, message, and read marker records. It starts before the booking workflow and sends no service request. The administrative guest inquiry inbox stays independent.
 
+An open inquiry marks through its newest message when the message is visible in the chat pane and the browser tab is visible. If a read update fails temporarily, the open inquiry retries it while the message remains visible.
+
 | Authenticated endpoint                                         | Purpose                                                         |
 | -------------------------------------------------------------- | --------------------------------------------------------------- |
-| `GET /api/inquiry-conversations/services`                      | List active service names for the client picker.                |
+| `GET /api/inquiry-conversations/services`                      | List active services the client has yet to inquire about.       |
 | `GET /api/inquiry-conversations?before=&q=`                    | List the current account's inquiry threads and unread counts.   |
 | `GET /api/inquiry-conversations/unread`                        | Get the current account's total unread count.                   |
 | `GET /api/inquiry-conversations/services/:serviceId`           | Get the client's conversation or a draft for an active service. |
@@ -18,7 +20,7 @@ Inquiry Chat has its own conversation, message, and read marker records. It star
 | `PATCH /api/inquiry-conversations/:id/read`                    | Mark through the supplied message ID for the current account.   |
 | `GET /api/inquiry-conversations/:id/events`                    | Open an authorized stream of message invalidations.             |
 
-The service derives the sender from the session and enforces current client ownership or department headship. The database enforces the client and service pair and message retry identifiers. Private Supabase broadcasts contain only empty invalidations. The API checks participation before relaying updates and on heartbeats. The web client also refreshes visible history when live delivery is unavailable.
+The service derives the sender from the session and enforces current client ownership or department headship. The database enforces the client and service pair and message retry identifiers. Private Supabase broadcasts contain only empty invalidations. The API checks participation before relaying updates and on five-second heartbeats. Open threads also refresh history every five seconds while visible, including during live delivery outages.
 
 While composing in an existing inquiry, a participant sends a throttled typing signal to `POST /api/inquiry-conversations/:id/typing`. The API checks current participation and broadcasts only the sender's account ID on the private inquiry channel. Other authorized viewers see a temporary typing bubble, which clears after five seconds. Typing signals are transient and do not create messages or update unread counts. Typing indicators depend on the configured Supabase Realtime connection.
 

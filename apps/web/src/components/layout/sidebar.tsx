@@ -532,12 +532,14 @@ function GroupFlyout({
 }
 
 export function Sidebar({
+  inquiryUnreadCount,
   account,
   collapsed,
   drawerOpen,
   onToggleCollapse,
   onCloseDrawer,
 }: {
+  inquiryUnreadCount: number
   account: Account
   collapsed: boolean
   drawerOpen: boolean
@@ -991,6 +993,7 @@ export function Sidebar({
                 />
                 <SidebarLink
                   href={inquiryChatHref}
+                  unreadCount={inquiryUnreadCount}
                   label="Inquiry Chat"
                   icon={MessageCircleMore}
                   active={inquiryMessagesActive}
@@ -1058,6 +1061,7 @@ export function Sidebar({
                   />
                   <SidebarLink
                     href={inquiryChatHref}
+                    unreadCount={inquiryUnreadCount}
                     label="Inquiry Chat"
                     icon={MessageCircleMore}
                     active={inquiryMessagesActive}

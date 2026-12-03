@@ -555,16 +555,26 @@ model InquiryConversation {
 }
 
 model InquiryMessage {
-  id              String              @id @default(cuid())
-  conversationId  String
-  conversation    InquiryConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
-  senderId        String
-  sender          User                @relation(fields: [senderId], references: [id], onDelete: Restrict)
-  clientMessageId String              @db.VarChar(36)
-  body            String              @db.VarChar(4000)
-  createdAt       DateTime
+  id                 String              @id @default(cuid())
+  conversationId     String
+  conversation       InquiryConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  senderId           String
+  sender             User                @relation(fields: [senderId], references: [id], onDelete: Restrict)
+  clientMessageId    String              @db.VarChar(36)
+  body               String?             @db.VarChar(4000)
+  originalBodyDigest String?
+  replyToId          String?
+  originalReplyId    String?
+  replyTo            InquiryMessage?     @relation("InquiryMessageReplies", fields: [replyToId], references: [id], onDelete: SetNull)
+  replies            InquiryMessage[]    @relation("InquiryMessageReplies")
+  editedAt           DateTime?
+  deletedAt          DateTime?
+  purgeAt            DateTime?
+  createdAt          DateTime
 
   @@unique([conversationId, senderId, clientMessageId])
+  @@index([replyToId])
+  @@index([purgeAt])
   @@index([conversationId, createdAt, id])
   @@index([senderId])
 }
@@ -684,19 +694,21 @@ model ServiceRequest {
 }
 
 model RequestConversation {
-  id            String                        @id @default(cuid())
-  clientId      String
-  client        User                          @relation("RequestConversationClient", fields: [clientId], references: [id], onDelete: Restrict)
-  departmentId  String
-  department    Department                    @relation(fields: [departmentId], references: [id], onDelete: Restrict)
-  clientReadAt  DateTime?
-  managerReadAt DateTime?
-  bookings      ServiceRequest[]
-  messages      ServiceRequestMessage[]
-  meetings      ConversationMeeting[]
-  deletions     RequestConversationDeletion[]
-  createdAt     DateTime                      @default(now())
-  updatedAt     DateTime                      @updatedAt
+  id                   String                        @id @default(cuid())
+  clientId             String
+  client               User                          @relation("RequestConversationClient", fields: [clientId], references: [id], onDelete: Restrict)
+  departmentId         String
+  department           Department                    @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  clientReadAt         DateTime?
+  managerReadAt        DateTime?
+  clientReadMessageId  String?
+  managerReadMessageId String?
+  bookings             ServiceRequest[]
+  messages             ServiceRequestMessage[]
+  meetings             ConversationMeeting[]
+  deletions            RequestConversationDeletion[]
+  createdAt            DateTime                      @default(now())
+  updatedAt            DateTime                      @updatedAt
 
   @@unique([clientId, departmentId])
   @@index([departmentId, updatedAt, id])
@@ -746,25 +758,29 @@ model RequestConversationDeletion {
 }
 
 model ServiceRequestMessage {
-  id              String              @id @default(cuid())
+  id              String                  @id @default(cuid())
   conversationId  String
-  conversation    RequestConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  conversation    RequestConversation     @relation(fields: [conversationId], references: [id], onDelete: Cascade)
   requestId       String?
-  request         ServiceRequest?     @relation(fields: [requestId], references: [id], onDelete: SetNull)
+  request         ServiceRequest?         @relation(fields: [requestId], references: [id], onDelete: SetNull)
   senderId        String
-  sender          User                @relation(fields: [senderId], references: [id], onDelete: Restrict)
-  clientMessageId String              @db.VarChar(36)
-  body            String?             @db.VarChar(4000)
-  createdAt       DateTime            @default(now())
+  sender          User                    @relation(fields: [senderId], references: [id], onDelete: Restrict)
+  clientMessageId String                  @db.VarChar(36)
+  body            String?                 @db.VarChar(4000)
+  createdAt       DateTime                @default(now())
   editedAt        DateTime?
   deletedAt       DateTime?
   purgeAt         DateTime?
+  replyToId       String?
+  replyTo         ServiceRequestMessage?  @relation("ServiceMessageReplies", fields: [replyToId], references: [id], onDelete: SetNull)
+  replies         ServiceRequestMessage[] @relation("ServiceMessageReplies")
 
   @@unique([conversationId, senderId, clientMessageId])
   @@index([conversationId, createdAt, id])
   @@index([conversationId, senderId, createdAt])
   @@index([requestId, createdAt, id])
   @@index([purgeAt])
+  @@index([replyToId])
 }
 
 model InternalConversation {
@@ -790,6 +806,7 @@ model InternalConversationParticipant {
   userId         String
   user           User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
   readAt         DateTime?
+  readMessageId  String?
 
   @@id([conversationId, userId])
   @@index([userId])
@@ -802,13 +819,17 @@ model InternalMessage {
   senderId        String
   sender          User                 @relation("InternalMessageSender", fields: [senderId], references: [id], onDelete: Restrict)
   clientMessageId String               @db.VarChar(36)
-  body            String               @db.VarChar(4000)
+  body            String?              @db.VarChar(4000)
+  replyToId       String?
+  replyTo         InternalMessage?     @relation("InternalMessageReplies", fields: [replyToId], references: [id], onDelete: SetNull)
+  replies         InternalMessage[]    @relation("InternalMessageReplies")
   createdAt       DateTime             @default(now())
   editedAt        DateTime?
   deletedAt       DateTime?
   purgeAt         DateTime?
 
   @@unique([conversationId, senderId, clientMessageId])
+  @@index([replyToId])
   @@index([conversationId, createdAt, id])
   @@index([conversationId, senderId, createdAt])
   @@index([purgeAt])
@@ -845,27 +866,36 @@ model Project {
 }
 
 model ProjectMessage {
-  id              String   @id @default(cuid())
+  id              String           @id @default(cuid())
   projectId       String
-  project         Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  project         Project          @relation(fields: [projectId], references: [id], onDelete: Cascade)
   senderId        String
-  sender          User     @relation(fields: [senderId], references: [id], onDelete: Restrict)
-  clientMessageId String   @db.VarChar(36)
-  body            String   @db.VarChar(4000)
-  clientVisible   Boolean  @default(true)
+  sender          User             @relation(fields: [senderId], references: [id], onDelete: Restrict)
+  clientMessageId String           @db.VarChar(36)
+  body            String?          @db.VarChar(4000)
+  replyToId       String?
+  replyTo         ProjectMessage?  @relation("ProjectMessageReplies", fields: [replyToId], references: [id], onDelete: SetNull)
+  replies         ProjectMessage[] @relation("ProjectMessageReplies")
+  editedAt        DateTime?
+  deletedAt       DateTime?
+  purgeAt         DateTime?
+  clientVisible   Boolean          @default(true)
   deliverable     Json?
-  createdAt       DateTime @default(now())
+  createdAt       DateTime         @default(now())
 
   @@unique([projectId, senderId, clientMessageId])
+  @@index([replyToId])
+  @@index([purgeAt])
   @@index([projectId, createdAt, id])
 }
 
 model ProjectConversationRead {
-  projectId String
-  project   Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  userId    String
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  readAt    DateTime
+  projectId     String
+  project       Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  userId        String
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  readAt        DateTime
+  readMessageId String?
 
   @@id([projectId, userId])
   @@index([userId])

@@ -1,7 +1,12 @@
+import { createHash } from "node:crypto"
 import { Prisma } from "../../generated/prisma/client.js"
 import { getPrisma } from "../../lib/db.js"
 import { isPrismaCode } from "../../lib/errors.js"
 import { fail } from "../../shared/http-error.js"
+import {
+  messageActionSelect,
+  messageChangeData,
+} from "../../shared/query/message-actions.js"
 import {
   activeAccount,
   activeDepartmentHead,
@@ -18,6 +23,7 @@ const messageSelect = {
   body: true,
   clientMessageId: true,
   createdAt: true,
+  ...messageActionSelect,
   sender: { select: { id: true, fullName: true } },
 } as const satisfies Prisma.InquiryMessageSelect
 
@@ -120,7 +126,10 @@ async function activeService(tx: Tx, actor: Actor, serviceId: string) {
 export function listInquiryServices(actor: Actor) {
   clientOnly(actor)
   return getPrisma()!.service.findMany({
-    where: { isActive: true },
+    where: {
+      isActive: true,
+      inquiryConversations: { none: { clientId: actor.id } },
+    },
     select: { id: true, name: true },
     orderBy: { name: "asc" },
   })
@@ -163,13 +172,19 @@ export async function getInquiryUnread(actor: Actor) {
 export function listInquiries(actor: Actor, before?: string, search?: string) {
   return readTransaction(async (tx) => {
     const where = scope(actor)
+    const [boundaryId, timestamp] = before?.split(".") ?? []
     const boundary = before
       ? await tx.inquiryConversation.findFirst({
-          where: { AND: [where, { id: before }] },
+          where: { AND: [where, { id: boundaryId }] },
           select: { id: true, updatedAt: true },
         })
       : null
     if (before && !boundary) fail(400, "Invalid inquiry cursor.")
+    if (boundary && timestamp) {
+      const date = new Date(Number(timestamp))
+      if (Number.isNaN(date.getTime())) fail(400, "Invalid inquiry cursor.")
+      boundary.updatedAt = date
+    }
     const nameMatch = { contains: search, mode: "insensitive" } as const
     const rows = await tx.inquiryConversation.findMany({
       where: {
@@ -218,7 +233,10 @@ export function listInquiries(actor: Actor, before?: string, search?: string) {
         lastMessage: row.messages[0] ?? null,
         unreadCount: counts.byId.get(row.id) ?? 0,
       })),
-      nextCursor: rows.length > 30 ? rows[29]!.id : null,
+      nextCursor:
+        rows.length > 30
+          ? `${rows[29]!.id}.${rows[29]!.updatedAt.getTime()}`
+          : null,
       unreadCount: counts.unreadCount,
     }
   })
@@ -274,11 +292,65 @@ export function getInquiryHistory(
   })
 }
 
+export function refreshInquiryMessages(
+  actor: Actor,
+  id: string,
+  ids: string[],
+) {
+  return readTransaction(async (tx) => {
+    const row = await findConversation(tx, actor, { id })
+    if (!row) fail(404, "Inquiry conversation not found.")
+    return tx.inquiryMessage.findMany({
+      where: { conversationId: row.id, id: { in: ids } },
+      select: messageSelect,
+    })
+  })
+}
+
+function inquiryBodyDigest(body: string) {
+  return createHash("sha256").update(body).digest("hex")
+}
+
+export function changeInquiryMessage(
+  actor: Actor,
+  id: string,
+  messageId: string,
+  body: string | null,
+) {
+  return writeTransaction(async (tx) => {
+    const row = await findConversation(tx, actor, { id })
+    if (!row) fail(404, "Inquiry conversation not found.")
+    if (!details(row).canSend) fail(409, "This inquiry is read-only.")
+    const saved = await tx.inquiryMessage.findFirst({
+      where: { id: messageId, conversationId: row.id, senderId: actor.id },
+      select: { ...messageSelect, originalBodyDigest: true },
+    })
+    if (!saved) fail(404, "Message not found.")
+    const { originalBodyDigest, ...message } = saved
+    const data = messageChangeData(message, body)
+    if (!data) return message
+    // Keep enough of the original send to validate retries after an edit or unsend.
+    const digest =
+      originalBodyDigest === null &&
+      message.editedAt === null &&
+      message.body !== null &&
+      message.body !== body
+        ? inquiryBodyDigest(message.body)
+        : undefined
+    return tx.inquiryMessage.update({
+      where: { id: message.id },
+      data: { ...data, originalBodyDigest: digest },
+      select: messageSelect,
+    })
+  })
+}
+
 export function sendInquiryMessage(
   actor: Actor,
   address: Address,
   body: string,
   clientMessageId: string,
+  replyToId?: string,
 ) {
   return writeTransaction(async (tx) => {
     const row = await findConversation(tx, actor, address)
@@ -291,14 +363,31 @@ export function sendInquiryMessage(
             clientMessageId,
           },
         },
-        select: messageSelect,
+        select: {
+          ...messageSelect,
+          originalReplyId: true,
+          originalBodyDigest: true,
+        },
       })
       if (saved) {
-        if (saved.body !== body)
+        const { originalReplyId, originalBodyDigest, ...message } = saved
+        const matchesBody =
+          originalBodyDigest === null
+            ? message.body === body
+            : originalBodyDigest === inquiryBodyDigest(body)
+        if (!matchesBody || (originalReplyId ?? undefined) !== replyToId)
           fail(409, "This message ID was already used with different text.")
-        return { id: row.id, message: saved }
+        return { id: row.id, message }
       }
     }
+    if (
+      replyToId &&
+      (!row ||
+        !(await tx.inquiryMessage.count({
+          where: { id: replyToId, conversationId: row.id, deletedAt: null },
+        })))
+    )
+      fail(400, "The message you're replying to is unavailable.")
 
     let id: string
     // Writes serialize on the conversation row. Give each message a distinct
@@ -334,6 +423,8 @@ export function sendInquiryMessage(
         clientMessageId,
         body,
         createdAt,
+        replyToId,
+        originalReplyId: replyToId,
       },
       select: messageSelect,
     })

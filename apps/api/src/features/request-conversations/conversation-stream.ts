@@ -13,17 +13,21 @@ export function conversationEvents(
   authorize: (
     user: { id: string; role: string },
     id: string,
-  ) => Promise<{ id: string }>,
+  ) => Promise<{ id: string; canSeeStaffMessages?: boolean }>,
   realtime: ConversationRealtime = conversationRealtime,
   topic?: ConversationTopic,
 ): RequestHandler {
   return async (request, response) => {
     const id = String(request.params.id)
     const { user, sessionId } = request.auth!
-    const { id: conversationId } = await authorize(user, id)
+    const { id: conversationId, canSeeStaffMessages } = await authorize(
+      user,
+      id,
+    )
     let closed = false
     let headersReady = false
     let release: (() => Promise<void>) | undefined
+    let releaseAccess: (() => Promise<void>) | undefined
     let heartbeat: ReturnType<typeof setInterval> | undefined
     let keepAlive: ReturnType<typeof setInterval> | undefined
     let expiry: ReturnType<typeof setTimeout> | undefined
@@ -34,6 +38,7 @@ export function conversationEvents(
       clearInterval(keepAlive)
       clearTimeout(expiry)
       void release?.().catch(() => {})
+      void releaseAccess?.().catch(() => {})
       response.end()
     }
     function event(name: string) {
@@ -41,13 +46,16 @@ export function conversationEvents(
       if (!response.write(`event: ${name}\ndata: {}\n\n`)) close()
     }
     let checking = false
-    let pendingChange = false
-    let pendingTyping = false
-    async function validateAndNotify(name: string) {
+    type Update =
+      | "messages-changed"
+      | "staff-messages-changed"
+      | "typing"
+      | "access-changed"
+    const pending = new Set<Update>()
+    async function validateAndNotify(name: Update | "heartbeat") {
       if (closed) return
       if (checking) {
-        if (name === "messages-changed") pendingChange = true
-        if (name === "typing") pendingTyping = true
+        if (name !== "heartbeat") pending.add(name)
         return
       }
       checking = true
@@ -67,8 +75,16 @@ export function conversationEvents(
           close()
           return
         }
-        await authorize(user, id)
-        event(name)
+        const access = await authorize(user, id)
+        if (
+          (name !== "access-changed" || topic === "inquiry-inbox") &&
+          (name !== "staff-messages-changed" || access.canSeeStaffMessages)
+        )
+          event(
+            name === "staff-messages-changed" || name === "access-changed"
+              ? "messages-changed"
+              : name,
+          )
       } catch (error) {
         if (error instanceof HttpError && [403, 404].includes(error.status))
           event("access-revoked")
@@ -83,12 +99,10 @@ export function conversationEvents(
         close()
       } finally {
         checking = false
-        if (pendingChange && !closed) {
-          pendingChange = false
-          void validateAndNotify("messages-changed")
-        } else if (pendingTyping && !closed) {
-          pendingTyping = false
-          void validateAndNotify("typing")
+        const next = pending.values().next().value
+        if (next && !closed) {
+          pending.delete(next)
+          void validateAndNotify(next)
         }
       }
     }
@@ -109,6 +123,9 @@ export function conversationEvents(
         (senderId) => {
           if (senderId !== user.id) void validateAndNotify("typing")
         },
+        canSeeStaffMessages
+          ? () => void validateAndNotify("staff-messages-changed")
+          : undefined,
       )
       if (closed) {
         await release()
@@ -138,9 +155,26 @@ export function conversationEvents(
       event("messages-changed")
       heartbeat = setInterval(() => {
         void validateAndNotify("heartbeat")
-      }, 15_000)
+      }, 5_000)
       // Bound every stream; reconnect uses the shared automatic token refresh.
       expiry = setTimeout(close, 55_000)
+      void realtime
+        .subscribeAccess?.(
+          user.id,
+          () => void validateAndNotify("access-changed"),
+        )
+        .then(async (unsubscribe) => {
+          if (closed) {
+            await unsubscribe()
+            return
+          }
+          releaseAccess = unsubscribe
+          // Cover a change committed before the access channel finished joining.
+          void validateAndNotify("access-changed")
+        })
+        .catch(() => {
+          // The heartbeat still checks access if this channel is unavailable.
+        })
     } catch (error) {
       response.removeListener("close", close)
       closed = true

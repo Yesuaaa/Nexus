@@ -8,8 +8,10 @@ import { ServiceRequestsError } from "../service-requests/service-requests.servi
 export type ConversationTopic =
   | "request-conversation"
   | "inquiry-conversation"
+  | "inquiry-inbox"
   | "internal-conversation"
   | "project-conversation"
+  | "conversation-access"
 
 export interface ConversationRealtime {
   subscribe(
@@ -18,6 +20,11 @@ export interface ConversationRealtime {
     onStatus: (connected: boolean) => void,
     topic?: ConversationTopic,
     onTyping?: (senderId: string) => void,
+    onStaffChange?: () => void,
+  ): Promise<() => Promise<void>>
+  subscribeAccess?(
+    userId: string,
+    onChange: () => void,
   ): Promise<() => Promise<void>>
   shutdown?(): Promise<void>
 }
@@ -26,6 +33,7 @@ type Listener = {
   onChange: () => void
   onStatus: (connected: boolean) => void
   onTyping?: (senderId: string) => void
+  onStaffChange?: () => void
 }
 type Room = {
   channel: RealtimeChannel
@@ -41,12 +49,21 @@ export function createConversationRealtime(): ConversationRealtime {
   let client: SupabaseClient | undefined
   const rooms = new Map<string, Room>()
   const manager: ConversationRealtime = {
+    subscribeAccess(userId, onChange) {
+      return manager.subscribe(
+        userId,
+        onChange,
+        () => {},
+        "conversation-access",
+      )
+    },
     async subscribe(
       conversationId,
       onChange,
       onStatus,
       topic = "request-conversation",
       onTyping,
+      onStaffChange,
     ) {
       const roomKey = `${topic}:${conversationId}`
       if (!client) {
@@ -76,6 +93,7 @@ export function createConversationRealtime(): ConversationRealtime {
           onStatus,
           topic,
           onTyping,
+          onStaffChange,
         )
       }
       if (!room) {
@@ -105,6 +123,9 @@ export function createConversationRealtime(): ConversationRealtime {
           .on("broadcast", { event: "messages-changed" }, () => {
             for (const listener of current.listeners) listener.onChange()
           })
+          .on("broadcast", { event: "staff-messages-changed" }, () => {
+            for (const listener of current.listeners) listener.onStaffChange?.()
+          })
           .on("broadcast", { event: "typing" }, ({ payload }) => {
             if (!payload || typeof payload.senderId !== "string") return
             for (const listener of current.listeners)
@@ -132,7 +153,7 @@ export function createConversationRealtime(): ConversationRealtime {
             }
           })
       }
-      const listener = { onChange, onStatus, onTyping }
+      const listener = { onChange, onStatus, onTyping, onStaffChange }
       room.listeners.add(listener)
       const current = room
       const release = async () => {

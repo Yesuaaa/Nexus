@@ -1,6 +1,14 @@
 # Request messaging
 
+Open internal and project chats clear their history when the live stream reports that access was revoked. Project messages for staff trigger live refreshes only for authorized staff. Clients receive live refreshes for messages they can see. Polling remains available when the live connection is interrupted.
+
 Service, internal and project chats show a temporary typing bubble to other current participants. Typing signals use the private Realtime channel, are checked against current conversation access, expire after five seconds and do not affect message history or unread counts. Service typing starts after a conversation exists. Project chats use current project membership and archived projects cannot send typing signals.
+
+An open chat marks through its newest message when the message is visible in the chat pane and the browser tab is visible. Temporary failures are retried while the message remains visible. Service, internal, and project chats send the displayed message ID so a reply that arrives during the read request stays unread. Existing read requests without a message ID still mark the conversation through its latest visible message on the server.
+
+Participants in service, internal, project, and inquiry chats can edit their own text messages for 15 minutes and unsend them for 2 minutes after sending. Editing keeps the original deadline. Unsending removes the text for everyone and leaves a deletion notice for 30 days. Live updates and polling also refresh older messages that a participant has loaded.
+
+In a writable chat, choose **Reply** from a message's ellipsis menu to quote it above the composer. Canceling a reply keeps the typed draft. The sent reply includes a preview that opens the original, loading earlier history when necessary. An unsent original appears as deleted and its quote is removed after permanent deletion. Shared project replies may quote client-visible messages only, and workflow-generated deliverable cards cannot be edited or unsent in chat.
 
 Developed: 2026-10-30
 
@@ -24,11 +32,13 @@ Previously accepted requests have no reliable accepting department recorded. The
 
 ## Realtime delivery and security
 
+Migration `20261203150000_live_conversation_access` publishes private per-account access checks when account, session, project staff, or department assignments change. The API rechecks the affected viewer's open streams once the change commits. Periodic checks cover interrupted Realtime delivery.
+
 PostgreSQL triggers publish a private Supabase Broadcast on `request-conversation:<requestId>` after message insertion or an acceptance/status change. Broadcasts contain only an empty invalidation payload. Message text remains in `ServiceRequestMessage` and is returned through authenticated Nexus API requests. Broadcast events participate in the message transaction; retrying an already saved message does not publish a duplicate event.
 
 The API subscribes with its existing server-only Supabase secret. One Supabase client per process shares one channel among all connected viewers of a conversation. Channels are removed when their last viewer disconnects. Browser clients use a same-origin streaming `fetch` with their existing sessionStorage Bearer token. No Supabase key, extra browser token, Supabase Auth session, cookie, or public channel is introduced.
 
-The API verifies current participation for history, writes and stream establishment. It also rechecks the session and participants before each live notification and on 15-second heartbeats. Streams rotate after 55 seconds so reconnection uses the existing access-token refresh mechanism. Both initial connection and reconnection reload persisted history to recover missed notifications. The frontend merges messages by ID, preserves drafts on send failure, and reuses a message UUID for retries. History uses stable `(createdAt, id)` cursors, 50 messages per page. Text is limited to 4000 characters and rendered as text, never HTML.
+The API verifies current participation for history, writes and stream establishment. It also rechecks the session and participants before each live notification and on five-second heartbeats. Open service, internal, and project threads refresh history every five seconds while visible, including during live delivery outages. Streams rotate after 55 seconds so reconnection uses the existing access-token refresh mechanism. Both initial connection and reconnection reload persisted history to recover missed notifications. The frontend merges messages by ID, preserves drafts on send failure, and reuses a message UUID for retries. History uses stable `(createdAt, id)` cursors, 50 messages per page. Text is limited to 4000 characters and rendered as text, never HTML.
 
 Direct `anon`/`authenticated` access to the message table is revoked and RLS is enabled without browser policies. The API's PostgreSQL connection must have its existing owner/service privileges. Supabase Broadcast uses the server's privileged connection; browser subscriptions to `realtime.messages` are unnecessary. Any project-wide public broadcast policies should not be used to expose conversation content.
 
@@ -55,8 +65,9 @@ Ordinary PostgreSQL and PGlite can apply the same migration without Supabase sch
 
 - `GET /api/request-conversations?view=active|archived&before=<requestId>` lists accepted conversations belonging to the current client or active department head, newest activity first. The default view is `active`; `archived` returns closed and cancelled requests excluding that account's deleted conversations. Results use 30-item cursor pagination, include request `status`, `nextCursor`, per-thread unread counts and the active inbox's global `unreadCount`. Requests awaiting acceptance are excluded; unrelated accounts receive an empty list.
 - `GET /api/request-conversations/:id?before=<messageId>` returns safe participant metadata, `archived`, `canSend`, chronological messages and `nextCursor`. The owning client can view the waiting state before acceptance. Unknown requests, deleted archived conversations and unauthorized participants return `404`.
+- `GET /api/request-conversations/:id/messages?ids=<comma-separated IDs>` refreshes up to 50 loaded messages in an authorized service conversation.
 - `DELETE /api/request-conversations/:id` deletes a closed or cancelled conversation for the current participant only. It is idempotent; active or unaccepted conversations return `409`, unauthorized requests return `404`. Booking activity timestamps remain unchanged.
-- `POST /api/request-conversations/:id/messages` accepts `{ body, clientMessageId }`. The server derives the sender and conversation. Repeating a UUID with identical text returns the saved message; reusing it with different text returns `409`.
+- `POST /api/request-conversations/:id/messages` accepts `{ body, clientMessageId, replyToId? }`. The server derives the sender and conversation and only accepts reply targets that are available in that conversation. Repeating a UUID with the same text and reply target returns the saved message. Reusing it with different content returns `409`.
 - `GET /api/request-conversations/:id/events` streams `connected`, `messages-changed`, `heartbeat`, `reconnecting` and `access-revoked` SSE events. No message text or credentials are included in events or URLs.
 - `GET /api/internal-conversations/contacts` lists active staff, Admin and Superadmin contacts for an authenticated internal account.
 - `GET /api/internal-conversations?before=<conversationId>` lists that account's direct internal threads with per-thread and total unread counts. `POST /api/internal-conversations` accepts `{ recipientId }` and reuses the existing pair thread when one already exists.

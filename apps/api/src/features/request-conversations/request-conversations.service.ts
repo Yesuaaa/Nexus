@@ -1,4 +1,4 @@
-import type { Prisma } from "../../generated/prisma/client.js"
+import { Prisma } from "../../generated/prisma/client.js"
 import { getPrisma } from "../../lib/db.js"
 import { readDatabase, readTransaction } from "../../lib/database-read.js"
 import {
@@ -13,6 +13,7 @@ import {
   parseMeetingAction,
 } from "./conversation-meetings.validation.js"
 import { lockRows } from "../../shared/db/locks.js"
+import { afterReadMarker } from "../../shared/query/conversation-read.js"
 
 const archivedStatuses = ["CLOSED", "CANCELLED", "CONCLUDED"] as const
 const MESSAGE_RETENTION_MS = 30 * 24 * 60 * 60 * 1000
@@ -83,6 +84,14 @@ const messageSelect = {
   deletedAt: true,
   purgeAt: true,
   sender: { select: { id: true, fullName: true } },
+  replyTo: {
+    select: {
+      id: true,
+      body: true,
+      deletedAt: true,
+      sender: { select: { id: true, fullName: true } },
+    },
+  },
   request: {
     select: {
       id: true,
@@ -163,8 +172,6 @@ async function resolveConversation(
       id: true,
       clientId: true,
       departmentId: true,
-      clientReadAt: true,
-      managerReadAt: true,
       department: { select: { headId: true } },
       bookings: { select: { id: true, status: true } },
     },
@@ -187,12 +194,14 @@ async function unreadCount(
   conversationId: string,
   userId: string,
   readAt: Date | null,
+  messageId: string | null,
+  db: ConversationDb = getPrisma()!,
 ) {
-  return getPrisma()!.serviceRequestMessage.count({
+  return db.serviceRequestMessage.count({
     where: {
       conversationId,
       senderId: { not: userId },
-      ...(readAt ? { createdAt: { gt: readAt } } : {}),
+      ...afterReadMarker(readAt, messageId),
     },
   })
 }
@@ -205,6 +214,8 @@ async function totalActiveUnread(userId: string) {
       clientId: true,
       clientReadAt: true,
       managerReadAt: true,
+      clientReadMessageId: true,
+      managerReadMessageId: true,
     },
   })
   const counts = await Promise.all(
@@ -213,6 +224,9 @@ async function totalActiveUnread(userId: string) {
         row.id,
         userId,
         row.clientId === userId ? row.clientReadAt : row.managerReadAt,
+        row.clientId === userId
+          ? row.clientReadMessageId
+          : row.managerReadMessageId,
       ),
     ),
   )
@@ -252,6 +266,8 @@ export async function listConversations(userId: string, before?: string) {
       clientId: true,
       clientReadAt: true,
       managerReadAt: true,
+      clientReadMessageId: true,
+      managerReadMessageId: true,
       updatedAt: true,
       client: { select: clientSelect },
       department: {
@@ -323,6 +339,9 @@ export async function listConversations(userId: string, before?: string) {
         row.id,
         userId,
         row.clientId === userId ? row.clientReadAt : row.managerReadAt,
+        row.clientId === userId
+          ? row.clientReadMessageId
+          : row.managerReadMessageId,
       ),
     })),
   )
@@ -337,18 +356,62 @@ export async function markConversationRead(
   userId: string,
   id: string,
   role: "USER" | "STAFF",
+  messageId?: string,
 ) {
-  const conversation = await resolveConversation(getPrisma()!, userId, id)
-  const now = new Date()
-  await getPrisma()!.requestConversation.update({
-    where: { id: conversation.id },
-    data: role === "USER" ? { clientReadAt: now } : { managerReadAt: now },
-  })
+  const { conversationId, conversationUnreadCount } =
+    await getPrisma()!.$transaction(async (tx) => {
+      const conversation = await resolveConversation(tx, userId, id)
+      const message = await tx.serviceRequestMessage.findFirst({
+        where: { conversationId: conversation.id, id: messageId },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        select: { id: true, createdAt: true },
+      })
+      if (!message && messageId)
+        throw new ServiceRequestsError(400, "Invalid read marker")
+      const timeColumn =
+        role === "USER"
+          ? Prisma.sql`"clientReadAt"`
+          : Prisma.sql`"managerReadAt"`
+      const idColumn =
+        role === "USER"
+          ? Prisma.sql`"clientReadMessageId"`
+          : Prisma.sql`"managerReadMessageId"`
+      if (message)
+        await tx.$executeRaw`
+        UPDATE "RequestConversation"
+        SET ${timeColumn} = ${message.createdAt}, ${idColumn} = ${message.id}
+        WHERE id = ${conversation.id} AND (
+          ${timeColumn} IS NULL OR
+          (${timeColumn}, ${idColumn}) < (${message.createdAt}, ${message.id})
+        )
+      `
+      const marker = await tx.requestConversation.findUniqueOrThrow({
+        where: { id: conversation.id },
+        select: {
+          clientReadAt: true,
+          managerReadAt: true,
+          clientReadMessageId: true,
+          managerReadMessageId: true,
+        },
+      })
+      return {
+        conversationId: conversation.id,
+        conversationUnreadCount: await unreadCount(
+          conversation.id,
+          userId,
+          role === "USER" ? marker.clientReadAt : marker.managerReadAt,
+          role === "USER"
+            ? marker.clientReadMessageId
+            : marker.managerReadMessageId,
+          tx,
+        ),
+      }
+    })
   return {
     ok: true,
     unreadCount: await totalActiveUnread(userId),
-    conversationUnreadCount: 0,
-    conversationId: conversation.id,
+    conversationUnreadCount,
+    conversationId,
   }
 }
 
@@ -512,6 +575,21 @@ export async function listConversationMessages(
       meetings,
       nextCursor: rows.length > 50 ? messages[0]!.id : null,
     }
+  })
+}
+
+export async function getConversationMessages(
+  userId: string,
+  id: string,
+  messageIds: string[],
+) {
+  return readTransaction(async (tx) => {
+    const conversation = await resolveConversation(tx, userId, id)
+    const messages = await tx.serviceRequestMessage.findMany({
+      where: { conversationId: conversation.id, id: { in: messageIds } },
+      select: messageSelect,
+    })
+    return { messages: messages.map(serializeMessage) }
   })
 }
 
@@ -751,6 +829,7 @@ export async function sendConversationMessage(
   body: string,
   clientMessageId: string,
   bookingId?: string | null,
+  replyToId?: string | null,
 ) {
   return getPrisma()!.$transaction(async (tx) => {
     const conversationId = await lockWritableConversation(tx, userId, id)
@@ -781,13 +860,25 @@ export async function sendConversationMessage(
     if (existing) {
       if (
         existing.body !== body ||
-        (existing.request?.id ?? null) !== (bookingId ?? null)
+        (existing.request?.id ?? null) !== (bookingId ?? null) ||
+        (existing.replyTo?.id ?? null) !== (replyToId ?? null)
       )
         throw new ServiceRequestsError(
           409,
           "This message was already sent with different content. Refresh the conversation.",
         )
       return serializeMessage(existing)
+    }
+    if (replyToId) {
+      const original = await tx.serviceRequestMessage.findFirst({
+        where: { id: replyToId, conversationId, deletedAt: null },
+        select: { id: true },
+      })
+      if (!original)
+        throw new ServiceRequestsError(
+          400,
+          "The message you're replying to is unavailable.",
+        )
     }
     const message = await tx.serviceRequestMessage.create({
       data: {
@@ -796,6 +887,7 @@ export async function sendConversationMessage(
         senderId: userId,
         body,
         clientMessageId,
+        replyToId: replyToId ?? null,
       },
       select: messageSelect,
     })
@@ -817,14 +909,15 @@ export async function editConversationMessage(
     const conversationId = await lockWritableConversation(tx, userId, id)
     const existing = await tx.serviceRequestMessage.findFirst({
       where: { id: messageId, conversationId, senderId: userId },
-      select: { id: true, body: true, deletedAt: true },
+      select: { id: true, body: true, createdAt: true, deletedAt: true },
     })
     if (!existing) throw new ServiceRequestsError(404, "Message not found")
     if (existing.deletedAt)
       throw new ServiceRequestsError(409, "Deleted messages cannot be edited")
+    const now = messageChangeTime(existing.createdAt, "edit")
     const message = await tx.serviceRequestMessage.update({
       where: { id: existing.id },
-      data: { body, editedAt: existing.body === body ? undefined : new Date() },
+      data: { body, editedAt: existing.body === body ? undefined : now },
       select: messageSelect,
     })
     return serializeMessage(message)
@@ -840,7 +933,7 @@ export async function deleteConversationMessage(
     const conversationId = await lockWritableConversation(tx, userId, id)
     const existing = await tx.serviceRequestMessage.findFirst({
       where: { id: messageId, conversationId, senderId: userId },
-      select: { id: true, deletedAt: true },
+      select: { id: true, createdAt: true, deletedAt: true },
     })
     if (!existing) throw new ServiceRequestsError(404, "Message not found")
     if (existing.deletedAt) {
@@ -850,7 +943,7 @@ export async function deleteConversationMessage(
       })
       return serializeMessage(message)
     }
-    const now = new Date()
+    const now = messageChangeTime(existing.createdAt, "unsend")
     const message = await tx.serviceRequestMessage.update({
       where: { id: existing.id },
       data: {
@@ -864,8 +957,26 @@ export async function deleteConversationMessage(
   })
 }
 
+function messageChangeTime(createdAt: Date, action: "edit" | "unsend") {
+  const now = new Date()
+  const windowMs = (action === "edit" ? 15 : 2) * 60_000
+  if (now.getTime() - createdAt.getTime() >= windowMs)
+    throw new ServiceRequestsError(
+      409,
+      action === "edit"
+        ? "Messages can be edited for 15 minutes."
+        : "Messages can be unsent for 2 minutes.",
+    )
+  return now
+}
+
 export async function purgeExpiredConversationMessages(now = new Date()) {
-  return getPrisma()!.serviceRequestMessage.deleteMany({
-    where: { purgeAt: { lte: now } },
-  })
+  const db = getPrisma()!
+  const where = { purgeAt: { lte: now } }
+  return Promise.all([
+    db.serviceRequestMessage.deleteMany({ where }),
+    db.internalMessage.deleteMany({ where }),
+    db.projectMessage.deleteMany({ where }),
+    db.inquiryMessage.deleteMany({ where }),
+  ])
 }

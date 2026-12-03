@@ -3,11 +3,9 @@
 import { useEffect, useRef, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Form } from "@/components/ui/form"
-import { HoverTooltip } from "@/components/ui/hover-tooltip"
 import { usePortalAccount } from "@/features/auth/providers/account-context"
 import { useDatePreferences } from "@/features/settings/providers/preferences-provider"
 import {
-  ConversationBubble,
   ConversationComposer,
   ConversationHeader,
   ConversationMessage,
@@ -17,14 +15,13 @@ import {
   isLostConversationAccess,
   useConversationThread,
 } from "@/features/request-conversations/hooks/use-conversation-thread"
-import {
-  mergeMessages,
-  readConversationEvents,
-} from "@/features/request-conversations/model/conversation-events"
+import { readConversationEvents } from "@/features/request-conversations/model/conversation-events"
+import { useMessageActions } from "@/features/request-conversations/hooks/use-message-actions"
 import { errorMessage } from "@/lib/error-message"
 import { watchVisibleRefresh } from "@/lib/visible-refresh"
 import {
   getInquiryHistory,
+  inquiryMessageActions,
   inquiryChatHref,
   markInquiryRead,
   openInquiryEvents,
@@ -42,19 +39,26 @@ export function InquiryThread({
   onChanged: () => void
 }) {
   const account = usePortalAccount()
-  const { formatDate, formatTime } = useDatePreferences()
+  const { formatDate } = useDatePreferences()
   const [accessLost, setAccessLost] = useState(false)
   const [someoneTyping, setSomeoneTyping] = useState(false)
   const lastTypingSent = useRef(0)
   const typingExpiry = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const refreshRef = useRef<() => void>(() => {})
+  const [replyTargetId, setReplyTargetId] = useState<string>()
   const thread = useConversationThread<InquiryHistory>({
-    loadOlderPage: (cursor) => getInquiryHistory(selection, cursor),
-    send: async (body, key) =>
-      (await sendInquiryMessage(selection, body, key)).message,
+    loadOlderPage: (cursor, signal) =>
+      getInquiryHistory(selection, cursor, signal),
+    replyToId: replyTargetId,
+    pendingStorageKey: `nexus.inquiry.pending:${account.id}:${"serviceId" in selection ? selection.serviceId : selection.id}`,
+    restoreReply: setReplyTargetId,
+    send: async (body, key, _thread, replyToId) =>
+      (await sendInquiryMessage(selection, body, key, replyToId)).message,
     readConversationId: (history) => history.id,
     markRead: markInquiryRead,
     onConversationRead: onChanged,
     onSent: () => {
+      setReplyTargetId(undefined)
       reload()
       onChanged()
     },
@@ -72,17 +76,35 @@ export function InquiryThread({
     reload,
     logRef,
     followLatestRef,
+    refreshLoadedHistory,
   } = thread
   const serviceId = "serviceId" in selection ? selection.serviceId : null
   const selectedId = "id" in selection ? selection.id : null
   const streamId = history?.id
+  const messageActions = useMessageActions({
+    ...thread,
+    accountId: account.id,
+    canSend: Boolean(streamId && history?.canSend),
+    replyTargetId,
+    setReplyTargetId,
+    changeMessage: (id, body) =>
+      inquiryMessageActions.changeMessage(streamId!, id, body),
+    onChanged: (message) => {
+      thread.updateMessage(message)
+      onChanged()
+    },
+  })
 
   useEffect(() => {
     if (accessLost) return
     const controller = new AbortController()
     let loading = false
+    let queued = false
     async function refresh() {
-      if (loading) return
+      if (loading) {
+        queued = true
+        return
+      }
       loading = true
       try {
         const result = await getInquiryHistory(
@@ -91,21 +113,12 @@ export function InquiryThread({
           controller.signal,
         )
         if (controller.signal.aborted) return
-        setHistory((previous) => {
-          const oldest = previous?.messages[0]
-          const overlaps =
-            previous?.id === result.id &&
-            previous.messages.some(
-              (message) => message.id === result.messages[0]?.id,
-            )
-          return oldest && overlaps && oldest.id !== result.messages[0]?.id
-            ? {
-                ...result,
-                messages: mergeMessages(previous.messages, result.messages),
-                nextCursor: previous.nextCursor,
-              }
-            : result
-        })
+        await refreshLoadedHistory(result, controller.signal, (ids, signal) =>
+          result.id
+            ? inquiryMessageActions.refreshMessages(result.id, ids, signal)
+            : Promise.resolve([]),
+        )
+        if (controller.signal.aborted) return
         setError("")
       } catch (reason) {
         if (controller.signal.aborted) return
@@ -117,14 +130,18 @@ export function InquiryThread({
         setError(errorMessage(reason, "Couldn't load this inquiry."))
       } finally {
         loading = false
+        if (queued && !controller.signal.aborted) {
+          queued = false
+          void refresh()
+        }
       }
     }
+    refreshRef.current = () => void refresh()
     void refresh()
-    const stop = watchVisibleRefresh(() => void refresh(), {
-      intervalMs: 15_000,
-    })
+    const stop = watchVisibleRefresh(() => void refresh())
     return () => {
       controller.abort()
+      refreshRef.current = () => {}
       stop()
     }
   }, [
@@ -133,6 +150,7 @@ export function InquiryThread({
     revision,
     selectedId,
     serviceId,
+    refreshLoadedHistory,
     setError,
     setHistory,
   ])
@@ -159,7 +177,7 @@ export function InquiryThread({
         await readConversationEvents(response.body, (event) => {
           if (controller.signal.aborted) return
           if (event === "connected") attempts = 0
-          if (event === "messages-changed") reload()
+          if (event === "messages-changed") refreshRef.current()
           if (event === "typing") {
             setSomeoneTyping(true)
             if (typingExpiry.current) clearTimeout(typingExpiry.current)
@@ -279,6 +297,7 @@ export function InquiryThread({
                     </p>
                   )}
                   <ConversationMessage
+                    messageId={message.id}
                     own={own}
                     name={message.sender.fullName || "Participant"}
                     grouped={
@@ -290,19 +309,11 @@ export function InquiryThread({
                       formatDate(next.createdAt) === day,
                     )}
                     showSender
-                  >
-                    <div
-                      tabIndex={0}
-                      className="group relative w-fit outline-none"
-                    >
-                      <ConversationBubble own={own} body={message.body} />
-                      <HoverTooltip side="bottom">
-                        <time dateTime={message.createdAt}>
-                          {formatTime(message.createdAt)}
-                        </time>
-                      </HoverTooltip>
-                    </div>
-                  </ConversationMessage>
+                    {...messageActions.forMessage(
+                      message,
+                      message.sender.fullName || "Participant",
+                    )}
+                  />
                 </div>
               )
             })}
@@ -320,14 +331,23 @@ export function InquiryThread({
             <Form
               aria-label="Send an inquiry message"
               className="shrink-0 border-t border-[#efefee] px-5 py-3 max-[767px]:px-3"
-              onSubmit={(event) => void thread.submit(event)}
+              onSubmit={(event) => {
+                if (messageActions.replyUnavailable && !thread.canRetryPending)
+                  event.preventDefault()
+                else void thread.submit(event)
+              }}
             >
+              {messageActions.composerPreview}
               <ConversationComposer
+                inputRef={messageActions.messageInputRef}
                 label={`Message ${name}`}
                 draft={thread.draft}
                 onDraftChange={updateDraft}
                 sending={thread.sending}
                 canSend={history.canSend}
+                sendDisabled={
+                  messageActions.replyUnavailable && !thread.canRetryPending
+                }
                 sendError={thread.sendError}
                 hint={
                   isClient && !history.hasResponders
@@ -345,6 +365,7 @@ export function InquiryThread({
           )}
         </>
       )}
+      {messageActions.confirmation}
     </ConversationSurface>
   )
 }

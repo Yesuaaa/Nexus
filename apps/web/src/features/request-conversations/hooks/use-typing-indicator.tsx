@@ -1,18 +1,26 @@
 "use client"
 
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useEffectEvent, useRef, useState } from "react"
 import { apiRequest, apiStreamRequest } from "@/features/auth/api/auth-api"
 import { readConversationEvents } from "../model/conversation-events"
+import { isLostConversationAccess } from "./use-conversation-thread"
 
 export function useTypingIndicator(
   kind: "request" | "internal" | "project",
   id: string,
-  enabled: boolean,
-  onMessagesChanged?: () => void,
+  canSend: boolean,
+  options?: {
+    watchHistory: boolean
+    onMessagesChanged: () => void
+    onAccessRevoked: () => void
+  },
 ) {
   const [typing, setTyping] = useState(false)
   const lastSent = useRef(0)
   const base = `/api/${kind}-conversations/${encodeURIComponent(id)}`
+  const enabled = canSend || Boolean(options?.watchHistory)
+  const onMessagesChanged = useEffectEvent(() => options?.onMessagesChanged())
+  const onAccessRevoked = useEffectEvent(() => options?.onAccessRevoked())
 
   useEffect(() => {
     if (!enabled) return
@@ -20,6 +28,12 @@ export function useTypingIndicator(
     let expiry: ReturnType<typeof setTimeout>
     let retry: ReturnType<typeof setTimeout>
     let attempts = 0
+    function revoke() {
+      controller.abort()
+      clearTimeout(expiry)
+      setTyping(false)
+      onAccessRevoked()
+    }
     async function connect() {
       try {
         const response = await apiStreamRequest(`${base}/events`, {
@@ -32,16 +46,19 @@ export function useTypingIndicator(
         )
           throw new Error("Stream unavailable")
         await readConversationEvents(response.body, (event) => {
+          if (controller.signal.aborted) return
           if (event === "connected") attempts = 0
-          if (event === "messages-changed") onMessagesChanged?.()
-          if (event === "access-revoked") controller.abort()
+          if (event === "messages-changed") onMessagesChanged()
+          if (event === "access-revoked") revoke()
           if (event === "typing") {
             setTyping(true)
             clearTimeout(expiry)
             expiry = setTimeout(() => setTyping(false), 5000)
           }
         })
-      } catch {
+      } catch (error) {
+        if (!controller.signal.aborted && isLostConversationAccess(error))
+          revoke()
         // Typing is optional when the live connection is unavailable.
       }
       if (!controller.signal.aborted)
@@ -56,16 +73,16 @@ export function useTypingIndicator(
       clearTimeout(expiry)
       clearTimeout(retry)
     }
-  }, [base, enabled, onMessagesChanged])
+  }, [base, enabled])
 
   function updateTyping(value: string) {
-    if (!enabled || !value.trim() || Date.now() - lastSent.current < 2000)
+    if (!canSend || !value.trim() || Date.now() - lastSent.current < 2000)
       return
     lastSent.current = Date.now()
     void apiRequest<void>(`${base}/typing`, { method: "POST" }).catch(() => {})
   }
 
-  return { typing: enabled && typing, updateTyping }
+  return { typing: canSend && typing, updateTyping }
 }
 
 export function TypingBubble() {

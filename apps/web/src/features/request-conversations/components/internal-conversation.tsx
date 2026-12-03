@@ -3,7 +3,7 @@
 import { Form } from "@/components/ui/form"
 import { useDatePreferences } from "@/features/settings/providers/preferences-provider"
 
-import { useEffect, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { Info } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { usePortalAccount } from "@/features/auth/providers/account-context"
@@ -14,7 +14,6 @@ import {
   ConversationSurface,
   ConversationHeader,
   ConversationMessage,
-  ConversationBubble,
   ConversationComposer,
 } from "./conversation-ui"
 import { ProjectConversationContext } from "./project-conversation-context"
@@ -24,12 +23,16 @@ import {
   getInternalConversation,
   markInternalConversationRead,
   sendInternalMessage,
+  internalMessageActions,
   type InternalConversationHistory,
 } from "../api/internal-conversations-api"
 import type { RequestMessage } from "../api/request-conversations-api"
-import { useConversationThread } from "../hooks/use-conversation-thread"
+import {
+  isLostConversationAccess,
+  useConversationThread,
+} from "../hooks/use-conversation-thread"
+import { useMessageActions } from "../hooks/use-message-actions"
 import { TypingBubble, useTypingIndicator } from "../hooks/use-typing-indicator"
-import { mergeMessages } from "../model/conversation-events"
 import { errorMessage } from "@/lib/error-message"
 import { watchVisibleRefresh } from "@/lib/visible-refresh"
 
@@ -42,6 +45,8 @@ type InternalConversationProps = {
     getHistory: typeof getInternalConversation
     markRead: typeof markInternalConversationRead
     sendMessage: typeof sendInternalMessage
+    changeMessage: typeof internalMessageActions.changeMessage
+    refreshMessages: typeof internalMessageActions.refreshMessages
   }
   onLatestMessage?: (id: string, message: RequestMessage) => void
   onConversationRead?: (
@@ -54,7 +59,12 @@ type InternalConversationProps = {
 const contextPanelStorageKey = "nexus.messages.context-panel-open"
 
 export function InternalConversation(props: InternalConversationProps) {
-  return <InternalConversationPanel key={props.conversationId} {...props} />
+  return (
+    <InternalConversationPanel
+      key={`${props.kind ?? "internal"}:${props.conversationId}`}
+      {...props}
+    />
+  )
 }
 
 function InternalConversationPanel({
@@ -69,11 +79,15 @@ function InternalConversationPanel({
   const getHistory = transport?.getHistory ?? getInternalConversation
   const markRead = transport?.markRead ?? markInternalConversationRead
   const sendMessage = transport?.sendMessage ?? sendInternalMessage
+  const { changeMessage, refreshMessages } = transport ?? internalMessageActions
+  const [replyTargetId, setReplyTargetId] = useState<string>()
   const conversationLabel =
     kind === "project" ? "Project conversation" : "Internal conversation"
   const { formatDate } = useDatePreferences()
 
   const account = usePortalAccount()
+  const [accessLost, setAccessLost] = useState(false)
+  const accessRevoked = useRef(false)
   const {
     history,
     setHistory,
@@ -91,20 +105,57 @@ function InternalConversationPanel({
     logRef,
     followLatestRef,
     onLogScroll,
+    refreshLoadedHistory,
+    updateMessage,
   } = useConversationThread<InternalConversationHistory>({
-    loadOlderPage: (cursor) => getHistory(conversationId, cursor),
-    send: (body, idempotencyKey) =>
-      sendMessage(conversationId, body, idempotencyKey),
+    loadOlderPage: (cursor, signal) =>
+      getHistory(conversationId, cursor, signal),
+    replyToId: replyTargetId,
+    send: (body, key, _thread, replyToId) =>
+      sendMessage(conversationId, body, key, replyToId),
     readConversationId: () => conversationId,
     markRead,
     onConversationRead,
-    onSent: (message) => onLatestMessage?.(conversationId, message),
+    onSent: (message) => {
+      setReplyTargetId(undefined)
+      onLatestMessage?.(conversationId, message)
+    },
+    onAccessLost: () => revokeAccess(),
   })
+  const messageActions = useMessageActions({
+    accountId: account.id,
+    canSend: Boolean(history?.canSend),
+    history,
+    replyTargetId,
+    setReplyTargetId,
+    sending,
+    olderLoading,
+    loadOlder,
+    logRef,
+    followLatestRef,
+    reload,
+    changeMessage: (id, body) => changeMessage(conversationId, id, body),
+    onChanged: (message) => {
+      updateMessage(message)
+      if (history?.messages.at(-1)?.id === message.id)
+        onLatestMessage?.(conversationId, message)
+    },
+  })
+  const revokeAccess = useCallback(() => {
+    accessRevoked.current = true
+    setHistory(null)
+    setDraft("")
+    setAccessLost(true)
+  }, [setDraft, setHistory])
   const typingIndicator = useTypingIndicator(
     kind === "project" ? "project" : "internal",
     conversationId,
     Boolean(history?.canSend),
-    reload,
+    {
+      watchHistory: Boolean(history),
+      onMessagesChanged: reload,
+      onAccessRevoked: revokeAccess,
+    },
   )
   const [contextPanelOpen, setContextPanelOpen] = useState(() => {
     if (typeof window === "undefined") return true
@@ -116,11 +167,12 @@ function InternalConversationPanel({
   })
 
   useEffect(() => {
+    if (accessLost) return
     const controller = new AbortController()
     let active = true
     let loading = false
     async function refresh() {
-      if (loading) return
+      if (loading || accessRevoked.current) return
       loading = true
       try {
         const result = await getHistory(
@@ -128,22 +180,21 @@ function InternalConversationPanel({
           undefined,
           controller.signal,
         )
-        if (active) {
-          setHistory((previous) =>
-            previous && previous.messages.length > result.messages.length
-              ? {
-                  ...result,
-                  messages: mergeMessages(previous.messages, result.messages),
-                  nextCursor: previous.nextCursor,
-                }
-              : result,
+        if (active && !accessRevoked.current) {
+          await refreshLoadedHistory(result, controller.signal, (ids, signal) =>
+            refreshMessages(conversationId, ids, signal),
           )
+          if (!active || accessRevoked.current) return
           setError("")
           const latest = result.messages.at(-1)
           if (latest) onLatestMessage?.(conversationId, latest)
         }
       } catch (reason) {
-        if (active && !controller.signal.aborted) {
+        if (active && !controller.signal.aborted && !accessRevoked.current) {
+          if (isLostConversationAccess(reason)) {
+            revokeAccess()
+            return
+          }
           setHistory(null)
           setError(
             errorMessage(reason, "Couldn't load this internal conversation."),
@@ -154,21 +205,23 @@ function InternalConversationPanel({
       }
     }
     void refresh()
-    const stopRefresh = watchVisibleRefresh(() => void refresh(), {
-      intervalMs: 15_000,
-    })
+    const stopRefresh = watchVisibleRefresh(() => void refresh())
     return () => {
       active = false
       controller.abort()
       stopRefresh()
     }
   }, [
+    accessLost,
     conversationId,
     revision,
     getHistory,
+    refreshMessages,
+    refreshLoadedHistory,
     onLatestMessage,
     setHistory,
     setError,
+    revokeAccess,
   ])
 
   useEffect(() => {
@@ -210,7 +263,7 @@ function InternalConversationPanel({
       >
         <ConversationSurface
           label={conversationLabel}
-          className={kind === "project" ? "m-0 max-[767px]:m-0" : undefined}
+          className="m-0 max-[767px]:m-0"
         >
           <ConversationHeader
             listHref={listHref}
@@ -260,7 +313,11 @@ function InternalConversationPanel({
               )
             }
           />
-          {!history ? (
+          {accessLost ? (
+            <p role="status" className="p-4 text-xs text-[#52627a]">
+              You no longer have access to this conversation.
+            </p>
+          ) : !history ? (
             <p className="p-4 text-xs text-[#52627a]">
               {error
                 ? "Refresh to try loading this conversation again."
@@ -318,9 +375,9 @@ function InternalConversationPanel({
                         </p>
                       )}
                       <ConversationMessage
+                        messageId={message.id}
                         own={own}
                         name={message.sender.fullName || "Participant"}
-                        createdAt={message.createdAt}
                         imageUrl={
                           history.participants
                             ? null
@@ -329,17 +386,18 @@ function InternalConversationPanel({
                         grouped={grouped}
                         groupedWithNext={groupedWithNext}
                         showSender={Boolean(history.participants)}
-                      >
-                        {message.deliverable && history.project ? (
-                          <ProjectDeliverableMessage
-                            message={message}
-                            project={history.project}
-                            isClient={account.role === "USER"}
-                          />
-                        ) : (
-                          <ConversationBubble own={own} body={message.body} />
+                        {...messageActions.forMessage(
+                          message,
+                          message.sender.fullName || "Participant",
+                          message.deliverable && history.project ? (
+                            <ProjectDeliverableMessage
+                              message={message}
+                              project={history.project}
+                              isClient={account.role === "USER"}
+                            />
+                          ) : undefined,
                         )}
-                      </ConversationMessage>
+                      />
                     </div>
                   )
                 })}
@@ -349,9 +407,14 @@ function InternalConversationPanel({
                 <Form
                   aria-label="Send a message"
                   className="shrink-0 border-t border-[#efefee] px-5 py-3 max-[767px]:px-3"
-                  onSubmit={(event) => void submit(event)}
+                  onSubmit={(event) => {
+                    if (messageActions.replyUnavailable) event.preventDefault()
+                    else void submit(event)
+                  }}
                 >
+                  {messageActions.composerPreview}
                   <ConversationComposer
+                    inputRef={messageActions.messageInputRef}
                     label={`Message ${name}`}
                     draft={draft}
                     onDraftChange={(value) => {
@@ -359,7 +422,9 @@ function InternalConversationPanel({
                       typingIndicator.updateTyping(value)
                     }}
                     sending={sending}
-                    canSend={history.canSend}
+                    canSend={
+                      history.canSend && !messageActions.replyUnavailable
+                    }
                     sendError={sendError}
                     tools={
                       kind === "project" ? (
@@ -382,6 +447,7 @@ function InternalConversationPanel({
             </>
           )}
         </ConversationSurface>
+        {messageActions.confirmation}
         {kind === "project" && history?.project && history.participants && (
           <WorkflowContextPanel
             id={`project-context-${conversationId}`}

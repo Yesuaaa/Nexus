@@ -1,6 +1,8 @@
 "use client"
 import { WorkflowNotificationProvider } from "@/features/workflow-notifications/components/workflow-notification-provider"
 import { DashboardConversationsProvider } from "@/features/request-conversations/hooks/use-dashboard-conversations"
+import { canUseInquiryChat } from "@/features/inquiry-conversations/api/inquiry-conversations-api"
+import { useInquiryInbox } from "@/features/inquiry-conversations/hooks/use-inquiry-inbox"
 
 import { useEffect, useState, type ReactNode } from "react"
 import { usePathname } from "next/navigation"
@@ -37,6 +39,10 @@ export function AppLayout({
   children: ReactNode
 }) {
   const pathname = usePathname()
+  const inquiryUnreadCount = useInquiryInbox(
+    canUseInquiryChat(account),
+    account.id,
+  )
   const showWorkspaceNavigation = pathname !== "/messages"
   const [collapsed, setCollapsed] = useState(
     () =>
@@ -98,6 +104,7 @@ export function AppLayout({
       )}
       {showWorkspaceNavigation && (
         <Sidebar
+          inquiryUnreadCount={inquiryUnreadCount}
           account={account}
           collapsed={collapsed}
           drawerOpen={drawerOpen}

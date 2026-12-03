@@ -1,15 +1,52 @@
 import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
+import { checkMessageActions } from "./support/message-actions.js"
 import { test } from "node:test"
 import { issueSession } from "../src/features/auth/auth.service.js"
 import type { Role } from "../src/generated/prisma/client.js"
-import { startPgliteApp } from "./support/pglite-app.js"
+import { applyMigrations, startPgliteApp } from "./support/pglite-app.js"
 
 test(
   "project chats enforce current membership, group delivery, unread state and completion archives",
   { timeout: 120_000 },
   async (t) => {
-    const { prisma, origin } = await startPgliteApp(t)
+    const staffNotifications: ((() => void) | undefined)[] = []
+    const accessNotifications = new Map<string, () => void>()
+    const { prisma, origin, db } = await startPgliteApp(t, {
+      async migrate(database) {
+        await applyMigrations(database)
+        await database.exec(`
+          CREATE SCHEMA realtime;
+          CREATE TABLE realtime.test_broadcasts (payload jsonb, event text, topic text, private boolean);
+          CREATE FUNCTION realtime.send(jsonb, text, text, boolean) RETURNS void LANGUAGE sql AS $$
+            INSERT INTO realtime.test_broadcasts VALUES ($1, $2, $3, $4);
+          $$;
+        `)
+      },
+      app: {
+        conversationRealtime: {
+          async subscribeAccess(userId, onChange) {
+            accessNotifications.set(userId, onChange)
+            return async () => {
+              accessNotifications.delete(userId)
+            }
+          },
+          async subscribe(
+            _id,
+            _onChange,
+            onStatus,
+            topic,
+            _onTyping,
+            onStaffChange,
+          ) {
+            assert.equal(topic, "project-conversation")
+            staffNotifications.push(onStaffChange)
+            onStatus(true)
+            return async () => {}
+          },
+        },
+      },
+    })
     const base = `${origin}/api`
     async function user(name: string, role: Role) {
       const record = await prisma!.user.create({
@@ -239,10 +276,33 @@ test(
     )
     const staffList = (await (await call(staff, "")).json()) as ChatList
     assert.equal(staffList.unreadCount, 1)
+    const displayed = await prisma.projectMessage.findUniqueOrThrow({
+      where: { id: firstBody.message.id },
+    })
+    const arriving = await prisma.projectMessage.create({
+      data: {
+        id: `${displayed.id}-next`,
+        projectId: project.id,
+        senderId: client.id,
+        createdAt: displayed.createdAt,
+        body: "Arrived after the browser loaded the thread",
+        clientMessageId: randomUUID(),
+      },
+    })
+    const bounded = await call(staff, `/${project.id}/read`, "PATCH", {
+      messageId: displayed.id,
+    })
+    assert.equal(bounded.status, 200)
+    assert.equal(
+      ((await bounded.json()) as { conversationUnreadCount: number })
+        .conversationUnreadCount,
+      1,
+    )
     const read = (await (
       await call(staff, `/${project.id}/read`, "PATCH")
     ).json()) as { unreadCount: number }
     assert.equal(read.unreadCount, 0)
+    await prisma.projectMessage.delete({ where: { id: arriving.id } })
     assert.equal(
       (
         await call(staff, `/${project.id}/messages`, "POST", {
@@ -282,6 +342,41 @@ test(
       history.messages.map((item) => item.body),
       ["Hello designer", "Hello client", "Team update"],
     )
+    const actionIds = await checkMessageActions(
+      (path, method, body) =>
+        call(client, `/${project.id}${path}`, method, body),
+      (path, method, body) =>
+        call(staff, `/${project.id}${path}`, method, body),
+      (id, ageMs) =>
+        prisma.projectMessage.update({
+          where: { id },
+          data: { createdAt: new Date(Date.now() - ageMs) },
+        }),
+    )
+    const privateMessage = await prisma.projectMessage.create({
+      data: {
+        projectId: project.id,
+        senderId: staff.id,
+        clientVisible: false,
+        body: "Private test message",
+        clientMessageId: randomUUID(),
+      },
+    })
+    for (const actor of [client, staff]) {
+      assert.equal(
+        (
+          await call(actor, `/${project.id}/messages`, "POST", {
+            body: "Wrong visibility",
+            clientMessageId: randomUUID(),
+            replyToId: privateMessage.id,
+          })
+        ).status,
+        400,
+      )
+    }
+    await prisma.projectMessage.deleteMany({
+      where: { id: { in: [...actionIds, privateMessage.id] } },
+    })
     await prisma.projectStaff.delete({
       where: {
         projectId_employeeId: {
@@ -493,6 +588,74 @@ test(
         assert.equal(staffHistory.messages[0].deliverable?.id, milestone.id)
         assert.equal(staffHistory.messages[0].deliverable?.kind, "submission")
         assert.equal((await historyFor(client)).messages.length, 0)
+        const broadcasts = () =>
+          db.query(
+            "SELECT event, payload, private FROM realtime.test_broadcasts WHERE topic = $1",
+            [`project-conversation:${work.id}`],
+          )
+        assert.deepEqual((await broadcasts()).rows, [
+          { event: "staff-messages-changed", payload: {}, private: true },
+        ])
+        const stream = new AbortController()
+        const streamSignal = AbortSignal.any([
+          stream.signal,
+          AbortSignal.timeout(5000),
+        ])
+        try {
+          const openEvents = (who: { token: string }) =>
+            fetch(`${base}/project-conversations/${work.id}/events`, {
+              headers: { authorization: `Bearer ${who.token}` },
+              signal: streamSignal,
+            })
+          assert.equal((await openEvents(client)).status, 200)
+          const staffStream = await openEvents(staff)
+          assert.equal(staffStream.status, 200)
+          assert.equal(staffNotifications.length, 2)
+          assert.equal(staffNotifications[0], undefined)
+          const notifyStaff = staffNotifications[1]
+          assert.ok(notifyStaff)
+          const reader = staffStream.body!.getReader()
+          const decoder = new TextDecoder()
+          let events = ""
+          const readNext = async () => {
+            const chunk = await reader.read()
+            assert.equal(chunk.done, false)
+            events += decoder.decode(chunk.value, { stream: true })
+          }
+          while (!events.includes("event: messages-changed\ndata: {}\n\n"))
+            await readNext()
+          events = ""
+          notifyStaff()
+          while (!events.includes("event: messages-changed\ndata: {}\n\n"))
+            await readNext()
+          const accessBroadcasts = () =>
+            db.query(
+              "SELECT event, payload, private FROM realtime.test_broadcasts WHERE topic = $1",
+              [`conversation-access:${staff.id}`],
+            )
+          const priorBroadcasts = (await accessBroadcasts()).rows.length
+          await prisma.user.update({
+            where: { id: staff.id },
+            data: { isActive: false },
+          })
+          try {
+            assert.deepEqual(
+              (await accessBroadcasts()).rows.slice(priorBroadcasts),
+              [{ event: "messages-changed", payload: {}, private: true }],
+            )
+            const notifyAccess = accessNotifications.get(staff.id)
+            assert.ok(notifyAccess)
+            notifyAccess()
+            while (!events.includes("event: access-revoked")) await readNext()
+          } finally {
+            await prisma.user.update({
+              where: { id: staff.id },
+              data: { isActive: true },
+            })
+          }
+        } finally {
+          stream.abort()
+        }
         assert.equal(
           (
             await call(
@@ -534,6 +697,15 @@ test(
         assert.equal(delivered.messages.length, 1)
         assert.equal(delivered.messages[0].deliverable?.kind, "delivery")
         assert.equal(delivered.messages[0].deliverable?.fileName, "guide.txt")
+        assert.ok(
+          (await broadcasts()).rows.some(
+            (row) =>
+              typeof row === "object" &&
+              row !== null &&
+              "event" in row &&
+              row.event === "messages-changed",
+          ),
+        )
         assert.equal((await download()).status, 200)
         assert.equal(await (await download()).text(), "Brand guide")
         await prisma.project.update({

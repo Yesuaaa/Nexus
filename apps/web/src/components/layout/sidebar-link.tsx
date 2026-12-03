@@ -48,6 +48,7 @@ export function SidebarLink({
   active = false,
   collapsed,
   onNavigate,
+  unreadCount = 0,
 }: {
   href: string
   transitionTypes?: string[]
@@ -56,12 +57,19 @@ export function SidebarLink({
   active?: boolean
   collapsed: boolean
   onNavigate: () => void
+  unreadCount?: number
 }) {
   return (
     <Link
       href={href}
       transitionTypes={transitionTypes}
       aria-current={active ? "page" : undefined}
+      aria-label={unreadCount > 0 ? label : undefined}
+      aria-description={
+        unreadCount > 0
+          ? `${unreadCount} unread ${unreadCount === 1 ? "message" : "messages"}`
+          : undefined
+      }
       className={cn(
         "group relative",
         sidebarRowClass,
@@ -80,6 +88,18 @@ export function SidebarLink({
       >
         {label}
       </span>
+      {unreadCount > 0 && (
+        <span
+          aria-hidden="true"
+          className={cn(
+            "ml-auto grid min-h-4 min-w-4 shrink-0 place-items-center rounded-full bg-[#203f8c] px-1 text-[10px] font-semibold text-white",
+            collapsed &&
+              "min-[768px]:absolute min-[768px]:top-0 min-[768px]:right-0",
+          )}
+        >
+          {unreadCount > 99 ? "99+" : unreadCount}
+        </span>
+      )}
       {collapsed && <SidebarTooltip>{label}</SidebarTooltip>}
     </Link>
   )

@@ -53,6 +53,7 @@ import { ConversationListSkeleton } from "../components/conversation-list-skelet
 import { errorMessage } from "@/lib/error-message"
 import { watchVisibleRefresh } from "@/lib/visible-refresh"
 import { useWorkspaceModuleId } from "@/features/workspaces/providers/workspace-provider"
+import { getWorkspaceModules } from "@/features/dashboard/model/workspace-modules"
 import { getMessagesView } from "../model/messages-view"
 import { canInspectBusinessConversations } from "@/features/auth/model/permissions"
 import {
@@ -60,7 +61,6 @@ import {
   type InquirySelection,
 } from "@/features/inquiry-conversations/api/inquiry-conversations-api"
 import { InquiryChatPage } from "@/features/inquiry-conversations/pages/inquiry-chat-page"
-import { InquiryChatLink } from "@/features/inquiry-conversations/components/inquiry-chat-link"
 import {
   conversationRailClass,
   useConversationRail,
@@ -141,6 +141,7 @@ function ConversationInbox({
 }: MessagesPageProps) {
   const router = useRouter()
   const account = usePortalAccount()
+  const moduleId = useWorkspaceModuleId()
   const [result, setResult] = useState<ConversationList | null>(null)
   const [internalResult, setInternalResult] =
     useState<InternalConversationList | null>(null)
@@ -577,7 +578,11 @@ function ConversationInbox({
       : result?.nextCursor || projectChats.result?.nextCursor
   const moreConversationsLoading = loadingMore || projectChats.loadingMore
   const nextView = view === "active" ? "archived" : "active"
-  const backLabel = isClient ? "Back to dashboard" : "Back to workspace"
+  const backLabel = "Back to dashboard"
+  const backHref = isClient
+    ? "/dashboard"
+    : (getWorkspaceModules(account).find((module) => module.id === moduleId)
+        ?.href ?? "/module")
   return (
     <>
       <nav
@@ -596,7 +601,7 @@ function ConversationInbox({
           )}
         >
           <Link
-            href={isClient ? "/dashboard" : "/module"}
+            href={backHref}
             aria-label={backLabel}
             className={iconButtonClass}
           >
@@ -649,9 +654,6 @@ function ConversationInbox({
             </button>
           )}
         </header>
-        {canUseInquiryChat(account) && (
-          <InquiryChatLink key={account.id} collapsed={railCollapsed} />
-        )}
         {canInspectBusinessConversations(account) && (
           <Link
             href="/messages/oversight"
@@ -1047,7 +1049,8 @@ function ConversationInbox({
       <main
         aria-label="Messages"
         className={cn(
-          mode === "requests" && projectId
+          (mode === "requests" && (projectId || requestId)) ||
+            (mode === "internal" && internalId)
             ? "mt-2 max-[767px]:mt-1.5"
             : contentClass,
           "flex h-[calc(100dvh-84px)] min-w-0 flex-col overflow-hidden max-[767px]:h-[calc(100dvh-76px)]",

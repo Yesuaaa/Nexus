@@ -233,15 +233,27 @@ async function mock(
       return route.continue({ url: `${streamOrigin}/events` })
     }
     if (url.pathname === "/api/request-conversations/booking-1/messages") {
+      if (request.method() === "GET") {
+        const ids = new Set(url.searchParams.get("ids")?.split(","))
+        return route.fulfill({
+          json: {
+            messages: state.messages.filter((message) => ids.has(message.id)),
+          },
+        })
+      }
       const input = request.postDataJSON() as {
         body: string
         clientMessageId: string
+        replyToId?: string
       }
       state.ids.push(input.clientMessageId)
       let message = state.messages.find(
         (message) => message.clientMessageId === input.clientMessageId,
       )
       if (!message) {
+        const original = state.messages.find(
+          (row) => row.id === input.replyToId,
+        )
         message = {
           id: `message-${state.messages.length}`,
           body: input.body,
@@ -254,6 +266,14 @@ async function mock(
             fullName: role === "USER" ? "Mara Client" : "Dani Head",
           },
           createdAt: new Date().toISOString(),
+          replyTo: original
+            ? {
+                id: original.id,
+                body: original.body,
+                deletedAt: original.deletedAt,
+                sender: original.sender,
+              }
+            : null,
         }
         state.messages.push(message)
         emit()
@@ -1069,7 +1089,7 @@ test("failed sends retain the draft and retry the same message without duplicati
 })
 
 for (const width of [1440, 390]) {
-  test(`staff edit and delete their message with client synchronization at ${width}px`, async ({
+  test(`staff edit and unsend their message with client synchronization at ${width}px`, async ({
     page,
     context,
   }) => {
@@ -1121,7 +1141,7 @@ for (const width of [1440, 390]) {
     await client.setViewportSize({ width, height: 920 })
     await mock(client, state, "USER")
     await openMessages(client, "USER")
-    await openMessages(page, "STAFF")
+    await page.goto("/messages?request=booking-1")
     const chat = page.getByRole("region", { name: "Request conversation" })
     const clientChat = client.getByRole("region", {
       name: "Request conversation",
@@ -1130,6 +1150,15 @@ for (const width of [1440, 390]) {
       clientChat.getByRole("button", { name: /Actions for your message/ }),
     ).toHaveCount(0)
     const menu = chat.getByRole("button", { name: /Actions for your message/ })
+    const bubble = chat.getByText("Original message", { exact: true })
+    await expect(bubble).toBeVisible()
+    await expect(menu).toBeVisible()
+    const bubbleBounds = (await bubble.boundingBox())!
+    const menuBounds = (await menu.boundingBox())!
+    const menuCenterY = menuBounds.y + menuBounds.height / 2
+    expect(menuBounds.x + menuBounds.width).toBeLessThan(bubbleBounds.x)
+    expect(menuCenterY).toBeGreaterThan(bubbleBounds.y)
+    expect(menuCenterY).toBeLessThan(bubbleBounds.y + bubbleBounds.height)
     await menu.click()
     await page
       .getByRole("menuitem", { name: "Edit message", exact: true })
@@ -1137,7 +1166,9 @@ for (const width of [1440, 390]) {
     await chat
       .getByLabel("Edit message", { exact: true })
       .fill("Corrected message")
-    await chat.getByRole("button", { name: "Save", exact: true }).click()
+    await chat
+      .getByRole("button", { name: "Save message", exact: true })
+      .click()
     await expect(
       page.getByText("Message update unavailable. Try again.", { exact: true }),
     ).toBeVisible()
@@ -1146,7 +1177,9 @@ for (const width of [1440, 390]) {
       "Corrected message",
     )
     fail = false
-    await chat.getByRole("button", { name: "Save", exact: true }).click()
+    await chat
+      .getByRole("button", { name: "Save message", exact: true })
+      .click()
     await expect(
       clientChat.getByText("Corrected message", { exact: true }),
     ).toBeVisible()
@@ -1155,7 +1188,7 @@ for (const width of [1440, 390]) {
     )
     await menu.click()
     await page
-      .getByRole("menuitem", { name: "Delete message", exact: true })
+      .getByRole("menuitem", { name: "Unsend message", exact: true })
       .click()
     const confirmation = page.getByRole("dialog")
     await confirmation
@@ -1164,10 +1197,10 @@ for (const width of [1440, 390]) {
     expect(mutations).toEqual(["PATCH", "PATCH"])
     await menu.click()
     await page
-      .getByRole("menuitem", { name: "Delete message", exact: true })
+      .getByRole("menuitem", { name: "Unsend message", exact: true })
       .click()
     await confirmation
-      .getByRole("button", { name: "Delete message", exact: true })
+      .getByRole("button", { name: "Unsend message", exact: true })
       .click()
     await expect(
       clientChat.getByText("This message was deleted", { exact: true }),
@@ -1181,6 +1214,63 @@ for (const width of [1440, 390]) {
     await client.close()
   })
 }
+
+test("service replies quote an earlier message and preserve the draft when canceled", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const state = stateFixture()
+  state.messages = Array.from({ length: 51 }, (_, index) => ({
+    id: `earlier-${index}`,
+    clientMessageId: `earlier-${index}`,
+    body: `Earlier message ${index}`,
+    editedAt: null,
+    deletedAt: null,
+    purgeAt: null,
+    createdAt: new Date(Date.UTC(2026, 9, 30, 8, index)).toISOString(),
+    sender: { id: "head-1", fullName: "Dani Head" },
+  }))
+  const original = state.messages[0]!
+  state.messages.at(-1)!.replyTo = original
+  await mock(page, state, "USER")
+  await openMessages(page, "USER")
+  const chat = page.getByRole("region", { name: "Request conversation" })
+  const originalRow = chat.locator('[data-conversation-message-id="earlier-0"]')
+  await expect(originalRow).toHaveCount(0)
+  await chat
+    .getByRole("button", { name: "Jump to original message from Dani Head" })
+    .click()
+  await expect(originalRow).toBeInViewport()
+  const messageField = chat.getByRole("textbox", {
+    name: "Message",
+    exact: true,
+  })
+  const reply = async () => {
+    await originalRow
+      .getByRole("button", { name: /Actions for message from Dani Head/ })
+      .click()
+    await page.getByRole("menuitem", { name: "Reply", exact: true }).click()
+    await expect(chat.getByText("Replying to Dani Head")).toBeVisible()
+    await expect(messageField).toBeFocused()
+  }
+  await reply()
+  await messageField.fill("We can start tomorrow.")
+  await chat.getByRole("button", { name: "Cancel reply" }).click()
+  await expect(chat.getByText("Replying to Dani Head")).toHaveCount(0)
+  await expect(messageField).toHaveValue("We can start tomorrow.")
+  await reply()
+  await messageField.press("Enter")
+  const sent = chat
+    .getByRole("article")
+    .filter({ hasText: "We can start tomorrow." })
+  await expect(
+    sent.getByRole("button", {
+      name: "Jump to original message from Dani Head",
+    }),
+  ).toBeVisible()
+  await expect(chat.getByText("Replying to Dani Head")).toHaveCount(0)
+  expect(state.messages.at(-1)?.replyTo?.id).toBe(original.id)
+})
 
 test("reconnection recovers history, loads earlier messages and clears revoked conversations", async ({
   page,
@@ -1197,11 +1287,33 @@ test("reconnection recovers history, loads earlier messages and clears revoked c
     sender: { id: "head-1", fullName: "Dani Head" },
   }))
   await mock(page, state, "USER")
+  const readMarkers: string[] = []
+  await page.route("**/api/request-conversations/booking-1/read", (route) => {
+    const { messageId } = route.request().postDataJSON() as {
+      messageId: string
+    }
+    readMarkers.push(messageId)
+    return route.fulfill({
+      json: { unreadCount: 0, conversationUnreadCount: 0 },
+    })
+  })
   await openMessages(page, "USER")
   const chat = page.getByRole("region", { name: "Request conversation" })
+  const log = chat.getByRole("log")
   await expect(chat.getByRole("article")).toHaveCount(50)
+  await expect.poll(() => readMarkers).toEqual(["old-51"])
   await chat.getByRole("button", { name: "Load earlier messages" }).click()
   await expect(chat.getByRole("article")).toHaveCount(52)
+  await log.evaluate((element) => {
+    element.scrollTop = 0
+    element.dispatchEvent(new Event("scroll"))
+  })
+  state.messages[0] = {
+    ...state.messages[0]!,
+    body: null,
+    deletedAt: new Date().toISOString(),
+    purgeAt: new Date(Date.now() + 86_400_000).toISOString(),
+  }
   state.offline = true
   for (const response of connections) response.end()
   state.messages.push({
@@ -1215,9 +1327,20 @@ test("reconnection recovers history, loads earlier messages and clears revoked c
     sender: { id: "head-1", fullName: "Dani Head" },
   })
   state.offline = false
+  const reply = chat.getByText("Reply sent while you were disconnected")
+  await expect(reply).toBeAttached()
+  await expect(reply).not.toBeInViewport()
   await expect(
-    chat.getByText("Reply sent while you were disconnected"),
+    chat.getByText("Earlier message 0", { exact: true }),
+  ).toHaveCount(0)
+  await expect(
+    chat.getByText("This message was deleted", { exact: true }),
   ).toBeAttached()
+  expect(readMarkers).toEqual(["old-51"])
+  await log.evaluate((element) => {
+    element.scrollTop = element.scrollHeight
+  })
+  await expect.poll(() => readMarkers).toEqual(["old-51", "missed"])
   await expect(chat.getByRole("article")).toHaveCount(53)
   emit("access-revoked")
   await expect(

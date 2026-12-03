@@ -41,7 +41,7 @@ import {
 } from "./features/project-showcase/project-showcase.controller.js"
 import { projectWorkspaceRouter } from "./features/project-workspace/project-workspace.controller.js"
 import { projectManagementRouter } from "./features/admin-project-management/project-management.controller.js"
-import { projectConversationsRouter } from "./features/project-conversations/project-conversations.controller.js"
+import { createProjectConversationsRouter } from "./features/project-conversations/project-conversations.controller.js"
 import { devErrorInterceptor, handleError } from "./shared/error-handler.js"
 
 import { workloadRouter } from "./features/workload/workload.controller.js"
@@ -153,7 +153,10 @@ export function createApp(
   app.use("/api/projects", projectsRouter)
   app.use("/api/project-workspace", projectWorkspaceRouter)
   app.use("/api/project-management", projectManagementRouter)
-  app.use("/api/project-conversations", projectConversationsRouter)
+  app.use(
+    "/api/project-conversations",
+    createProjectConversationsRouter(options.conversationRealtime),
+  )
   app.use("/api/workload", workloadRouter)
   app.use("/api/attendance", createAttendanceRouter(options.attendanceClock))
   app.use("/api/leave", createLeaveRouter(options.attendanceClock))

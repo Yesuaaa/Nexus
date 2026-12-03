@@ -1,5 +1,6 @@
 import { apiRequest, apiStreamRequest } from "@/features/auth/api/auth-api"
 import type { RequestMessage } from "@/features/request-conversations/api/request-conversations-api"
+import { messageActionsApi } from "@/features/request-conversations/api/message-actions-api"
 
 const base = "/api/inquiry-conversations"
 
@@ -32,7 +33,7 @@ type InquiryDetails = {
 export type InquirySummary = InquiryDetails & {
   id: string
   unreadCount: number
-  lastMessage: { body: string; createdAt: string } | null
+  lastMessage: { body: string | null; createdAt: string } | null
 }
 
 type InquiryList = {
@@ -40,8 +41,6 @@ type InquiryList = {
   nextCursor: string | null
   unreadCount: number
 }
-
-type InquiryMessage = Omit<RequestMessage, "editedAt" | "deletedAt" | "purgeAt">
 
 export type InquiryHistory = InquiryDetails & {
   id: string | null
@@ -55,9 +54,9 @@ function threadPath(selection: InquirySelection) {
     : `${base}/${encodeURIComponent(selection.id)}`
 }
 
-function messageFields(message: InquiryMessage): RequestMessage {
-  return { ...message, editedAt: null, deletedAt: null, purgeAt: null }
-}
+export const inquiryMessageActions = messageActionsApi((id) =>
+  threadPath({ id }),
+)
 
 export function listInquiryServices(signal: AbortSignal) {
   return apiRequest<InquiryService[]>(`${base}/services`, { signal })
@@ -83,25 +82,24 @@ export async function getInquiryHistory(
   signal?: AbortSignal,
 ): Promise<InquiryHistory> {
   const query = before ? `?before=${encodeURIComponent(before)}` : ""
-  const result = await apiRequest<
-    Omit<InquiryHistory, "messages"> & { messages: InquiryMessage[] }
-  >(`${threadPath(selection)}${query}`, { signal })
-  return { ...result, messages: result.messages.map(messageFields) }
+  return apiRequest<InquiryHistory>(`${threadPath(selection)}${query}`, {
+    signal,
+  })
 }
 
 export async function sendInquiryMessage(
   selection: InquirySelection,
   body: string,
   clientMessageId: string,
+  replyToId?: string,
 ) {
-  const result = await apiRequest<{ id: string; message: InquiryMessage }>(
+  return apiRequest<{ id: string; message: RequestMessage }>(
     `${threadPath(selection)}/messages`,
     {
       method: "POST",
-      body: JSON.stringify({ body, clientMessageId }),
+      body: JSON.stringify({ body, clientMessageId, replyToId }),
     },
   )
-  return { id: result.id, message: messageFields(result.message) }
 }
 
 export function markInquiryRead(id: string, messageId: string) {
