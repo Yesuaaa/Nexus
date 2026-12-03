@@ -95,9 +95,22 @@ billingRouter.get("/payments/reconciliation", async (request, response) => {
 
 billingRouter.get("/recurring", async (request, response) => {
   const page = parsePage(request.query.page)
-  if (page === null) fail(400, "Invalid recurring schedule page")
+  const search = parseQueryString(request.query.search)
+  const status = parseQueryString(request.query.status)
+  const sort = parseQueryString(request.query.sort)
+  if (
+    page === null ||
+    search === null ||
+    search.length > 200 ||
+    status === null ||
+    !["", "ACTIVE", "PAUSED", "ENDED"].includes(status) ||
+    sort === null ||
+    !["", "next", "name"].includes(sort)
+  ) {
+    fail(400, "Invalid recurring schedule filters")
+  }
   response.set("Cache-Control", "private, no-store")
-  response.json(await listRecurringSchedules(page))
+  response.json(await listRecurringSchedules(page, search, status, sort))
 })
 billingRouter.get("/recurring/:id/cycles", async (request, response) => {
   const id = String(request.params.id)

@@ -2,6 +2,20 @@
 
 import { Eye } from "lucide-react"
 import { HoverTooltip } from "@/components/ui/hover-tooltip"
+import {
+  PageHeader,
+  PageHeaderButton,
+  PageHeaderPlusIcon,
+} from "@/components/layout/page-header"
+import { SearchField } from "@/components/ui/search-field"
+import {
+  FilterSelect,
+  ClearFiltersButton,
+  filterBarClass,
+} from "@/components/ui/filter-select"
+import { useTableSearchQuery } from "@/components/ui/use-table-search-query"
+import { TableSkeletonBody } from "@/components/ui/data-table-skeleton"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Pill } from "@/components/ui/pill"
 import { useState } from "react"
 import { Button } from "@/components/ui/button"
@@ -39,7 +53,7 @@ import {
   InvoiceDraftPanel,
   type RecurringTemplate,
 } from "../components/invoice-draft-panel"
-import { money } from "../model/format"
+import { day, money } from "../model/format"
 
 type Schedule = RecurringTemplate & {
   status: "ACTIVE" | "PAUSED" | "ENDED"
@@ -53,14 +67,44 @@ type Cycle = {
   invoice: { invoiceNumber: string; status: string; total: string }
 }
 const path = "/api/billing/recurring"
-const dateLabel = (value: string | null) => value?.slice(0, 10) ?? "—"
+const dateLabel = (value: string | null) => (value ? day(value) : "—")
+
+function ScheduleStatus({ schedule }: { schedule: Schedule }) {
+  return (
+    <Pill
+      tone={
+        schedule.status === "PAUSED"
+          ? "warning"
+          : schedule.status === "ACTIVE" && schedule.nextDate
+            ? "success"
+            : "neutral"
+      }
+    >
+      {schedule.status === "ACTIVE"
+        ? schedule.nextDate
+          ? "Active"
+          : "No future cycles"
+        : schedule.status === "PAUSED"
+          ? "Paused"
+          : "Ended"}
+    </Pill>
+  )
+}
 
 function CycleHistory({
   schedule,
   onClose,
+  onEdit,
+  onTogglePause,
+  onEnd,
+  onRetry,
 }: {
   schedule: Schedule
   onClose: () => void
+  onEdit?: () => void
+  onTogglePause?: () => void
+  onEnd?: () => void
+  onRetry?: () => void
 }) {
   const panel = useSidePanel(onClose)
   const [page, setPage] = useState(1)
@@ -75,109 +119,197 @@ function CycleHistory({
   return (
     <SidePanel open={panel.open} onOpenChange={panel.onOpenChange}>
       <SidePanelHeader
-        title="Recurring schedule details"
+        title={schedule.description}
         eyebrow="Recurring Billing"
-        description={schedule.description}
+        description="Schedule details and generated invoices"
       />
       <SidePanelBody density="compact">
-        <SidePanelSection title="Schedule details">
-          <DetailList layout="stacked">
-            <DetailItem label="Client">
-              {schedule.client.fullName ?? schedule.client.email}
-            </DetailItem>
-            <DetailItem label="Request">
-              {schedule.request.referenceNumber || schedule.request.title}
-            </DetailItem>
-            <DetailItem label="Monthly billing day">
-              {schedule.billingDay}
-            </DetailItem>
-            <DetailItem label="Due in">{schedule.dueDays} days</DetailItem>
-            <DetailItem label="Starts">
-              {dateLabel(schedule.startDate)}
-            </DetailItem>
-            <DetailItem label="Ends">{dateLabel(schedule.endDate)}</DetailItem>
-            {schedule.paymentTerms && (
-              <DetailItem label="Payment terms">
-                {schedule.paymentTerms}
-              </DetailItem>
-            )}
-          </DetailList>
-        </SidePanelSection>
-        <SidePanelSection title="Template items">
-          <ul aria-label="Template items">
-            {schedule.template.items.map((item, index) => (
-              <li key={index}>
-                {item.quantity} × {item.description} · {money(item.unitPrice)}
-              </li>
-            ))}
-          </ul>
-          <p>
-            Discount {money(schedule.template.discount)} · Tax{" "}
-            {schedule.template.taxRate}%
-          </p>
-        </SidePanelSection>
-        {schedule.lastError && <Alert>{schedule.lastError}</Alert>}
-        <SidePanelSection title="Generated invoices">
-          {result.loading ? (
-            <p role="status">Loading invoice history…</p>
-          ) : result.error ? (
-            <div>
-              <Alert>{result.error}</Alert>
-              <Button size="panel" variant="outline" onClick={result.retry}>
-                Try again
-              </Button>
-            </div>
-          ) : result.data?.rows.length ? (
-            <>
-              <Table density="directory" aria-label="Generated invoices">
+        <Tabs defaultValue="details" className="min-w-0">
+          <TabsList
+            aria-label="Recurring schedule sections"
+            variant="underline"
+            className="-mx-6 -mt-5 w-auto max-[560px]:-mx-5"
+          >
+            <TabsTrigger value="details" variant="underline">
+              Details
+            </TabsTrigger>
+            <TabsTrigger value="history" variant="underline">
+              Generated invoices
+            </TabsTrigger>
+          </TabsList>
+          <TabsContent
+            value="details"
+            className="mt-4 gap-4 data-[state=active]:grid"
+          >
+            <SidePanelSection title="Schedule details">
+              <DetailList layout="stacked">
+                <DetailItem label="Client">
+                  {schedule.client.fullName ?? schedule.client.email}
+                </DetailItem>
+                <DetailItem label="Request">
+                  <span className="block break-words">
+                    {schedule.request.title || "Service request"}
+                  </span>
+                  {schedule.request.referenceNumber && (
+                    <span className="block [overflow-wrap:anywhere] text-xs text-muted-foreground">
+                      {schedule.request.referenceNumber}
+                    </span>
+                  )}
+                </DetailItem>
+                <DetailItem label="Status">
+                  <ScheduleStatus schedule={schedule} />
+                </DetailItem>
+                <DetailItem label="Next billing date">
+                  {dateLabel(schedule.nextDate)}
+                </DetailItem>
+                <DetailItem label="Monthly billing day">
+                  {schedule.billingDay}
+                </DetailItem>
+                <DetailItem label="Due in">{schedule.dueDays} days</DetailItem>
+                <DetailItem label="Starts">
+                  {dateLabel(schedule.startDate)}
+                </DetailItem>
+                <DetailItem label="Ends">
+                  {schedule.endDate
+                    ? dateLabel(schedule.endDate)
+                    : "No end date"}
+                </DetailItem>
+                {schedule.paymentTerms && (
+                  <DetailItem label="Payment terms">
+                    {schedule.paymentTerms}
+                  </DetailItem>
+                )}
+              </DetailList>
+            </SidePanelSection>
+            <SidePanelSection title="Template items">
+              <Table density="directory" aria-label="Template items">
                 <TableHeader tinted>
                   <TableRow>
-                    {["Billing date", "Invoice", "Status", "Total"].map(
-                      (label) => (
-                        <TableHead
-                          key={label}
-                          className={
-                            label === "Total" ? "text-right" : undefined
-                          }
-                        >
-                          {label}
-                        </TableHead>
-                      ),
-                    )}
+                    <TableHead>Item</TableHead>
+                    <TableHead className="text-center">Qty</TableHead>
+                    <TableHead className="text-right">Unit price</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {result.data.rows.map((row) => (
-                    <TableRow key={row.id}>
-                      <TableCell>{dateLabel(row.billingDate)}</TableCell>
-                      <TableCell>{row.invoice.invoiceNumber}</TableCell>
-                      <TableCell>
-                        <Pill>{row.invoice.status}</Pill>
+                  {schedule.template.items.map((item, index) => (
+                    <TableRow key={index}>
+                      <TableCell className="[overflow-wrap:anywhere]">
+                        {item.description}
+                      </TableCell>
+                      <TableCell className="text-center tabular-nums">
+                        {item.quantity}
                       </TableCell>
                       <TableCell className="text-right tabular-nums">
-                        {money(row.invoice.total)}
+                        {money(item.unitPrice)}
                       </TableCell>
                     </TableRow>
                   ))}
                 </TableBody>
               </Table>
-              {result.data.total > result.data.pageSize && (
-                <TablePaginationFooter
-                  {...pageRange(page, result.data.pageSize, result.data.total)}
-                  total={result.data.total}
-                  page={page}
-                  totalPages={Math.ceil(
-                    result.data.total / result.data.pageSize,
-                  )}
-                  onPageChange={setPage}
-                  label="Invoice history pages"
-                />
-              )}
-            </>
-          ) : (
-            <p>No drafts generated yet.</p>
-          )}
-        </SidePanelSection>
+              <DetailList layout="stacked">
+                <DetailItem label="Discount">
+                  {money(schedule.template.discount)}
+                </DetailItem>
+                <DetailItem label="Tax rate">
+                  {schedule.template.taxRate}%
+                </DetailItem>
+              </DetailList>
+            </SidePanelSection>
+            {schedule.lastError && <Alert>{schedule.lastError}</Alert>}
+            {onEdit && (
+              <div className="grid gap-3">
+                <Button size="panel" variant="brand" onClick={onEdit}>
+                  Edit schedule
+                </Button>
+                <Button size="panel" variant="outline" onClick={onTogglePause}>
+                  {schedule.status === "ACTIVE"
+                    ? "Pause schedule"
+                    : "Resume schedule"}
+                </Button>
+                {onRetry && (
+                  <Button size="panel" variant="outline" onClick={onRetry}>
+                    Retry cycle
+                  </Button>
+                )}
+                <Button size="panel" variant="outline" onClick={onEnd}>
+                  End schedule
+                </Button>
+              </div>
+            )}
+          </TabsContent>
+          <TabsContent
+            value="history"
+            className="mt-4 gap-3 data-[state=active]:grid"
+          >
+            {result.loading ? (
+              <p role="status">Loading invoice history…</p>
+            ) : result.error ? (
+              <div>
+                <Alert>{result.error}</Alert>
+                <Button size="panel" variant="outline" onClick={result.retry}>
+                  Try again
+                </Button>
+              </div>
+            ) : result.data?.rows.length ? (
+              <>
+                <Table density="directory" aria-label="Generated invoices">
+                  <TableHeader tinted>
+                    <TableRow>
+                      {["Billing date", "Invoice", "Status", "Total"].map(
+                        (label) => (
+                          <TableHead
+                            key={label}
+                            className={
+                              label === "Total" ? "text-right" : undefined
+                            }
+                          >
+                            {label}
+                          </TableHead>
+                        ),
+                      )}
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {result.data.rows.map((row) => (
+                      <TableRow key={row.id}>
+                        <TableCell>{dateLabel(row.billingDate)}</TableCell>
+                        <TableCell>{row.invoice.invoiceNumber}</TableCell>
+                        <TableCell>
+                          <Pill>{row.invoice.status}</Pill>
+                        </TableCell>
+                        <TableCell className="text-right tabular-nums">
+                          {money(row.invoice.total)}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+                {result.data.total > result.data.pageSize && (
+                  <TablePaginationFooter
+                    {...pageRange(
+                      page,
+                      result.data.pageSize,
+                      result.data.total,
+                    )}
+                    total={result.data.total}
+                    page={page}
+                    totalPages={Math.ceil(
+                      result.data.total / result.data.pageSize,
+                    )}
+                    onPageChange={setPage}
+                    label="Invoice history pages"
+                  />
+                )}
+              </>
+            ) : (
+              <EmptyState
+                size="sm"
+                title="No drafts generated yet"
+                description="Invoices created by this schedule will appear here."
+              />
+            )}
+          </TabsContent>
+        </Tabs>
       </SidePanelBody>
       <SidePanelFooter>
         <SidePanelButton variant="secondary" onClick={() => panel.close()}>
@@ -188,9 +320,21 @@ function CycleHistory({
   )
 }
 
-export function RecurringBillingPage() {
+export function RecurringBillingPage({ description }: { description: string }) {
   const account = usePortalAccount()
   const canManage = account.role === "ADMIN"
+  const [search, setSearch] = useState("")
+  const [status, setStatus] = useState("")
+  const [sort, setSort] = useState("")
+  const { query, pending: searchPending } = useTableSearchQuery(search)
+  const filtered = Boolean(search.trim() || status)
+  const columns = [
+    "Schedule",
+    "Client",
+    "Status",
+    "Next billing date",
+    "Actions",
+  ]
   const [page, setPage] = useState(1)
   const [draft, setDraft] = useState<Schedule | "new" | null>(null)
   const [history, setHistory] = useState<Schedule | null>(null)
@@ -200,10 +344,17 @@ export function RecurringBillingPage() {
   const result = useAsyncResource(
     (signal) =>
       apiRequest<Page<Schedule> & { schedulingEnabled: boolean }>(
-        path + "?page=" + page,
+        path +
+          "?" +
+          new URLSearchParams({
+            page: String(page),
+            search: query,
+            status,
+            sort,
+          }),
         { signal },
       ),
-    [page],
+    [page, query, status, sort],
   )
   async function change(row: Schedule, action: Schedule["status"] | "retry") {
     setPending(true)
@@ -226,164 +377,225 @@ export function RecurringBillingPage() {
     }
   }
   return (
-    <section aria-label="Recurring schedules" className="mt-4 grid gap-3">
-      {canManage && (
-        <div>
-          <Button variant="brand" onClick={() => setDraft("new")}>
-            Create schedule
-          </Button>
-        </div>
-      )}
-      {result.data && !result.data.schedulingEnabled && (
-        <Alert variant="info">Local draft generation is disabled.</Alert>
-      )}
-      {error && <Alert>{error}</Alert>}
-      {result.loading ? (
-        <p role="status">Loading recurring schedules…</p>
-      ) : result.error ? (
-        <div>
-          <Alert>{result.error}</Alert>
-          <Button size="panel" variant="outline" onClick={result.retry}>
-            Try again
-          </Button>
-        </div>
-      ) : result.data?.rows.length ? (
-        <>
-          <Table density="directory" aria-label="Recurring schedules">
-            <TableHeader tinted>
-              <TableRow>
-                {[
-                  "Schedule",
-                  "Client",
-                  "Status",
-                  "Next billing date",
-                  "Actions",
-                ].map((label) => (
-                  <TableHead key={label}>{label}</TableHead>
-                ))}
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {result.data.rows.map((row) => (
-                <TableRow key={row.id}>
-                  <TableCell>
-                    {row.description}
-                    {row.lastError && (
-                      <p className="text-sm text-muted-foreground">
-                        Cycle needs attention
-                      </p>
-                    )}
-                  </TableCell>
-                  <TableCell>
-                    {row.client.fullName ?? row.client.email}
-                  </TableCell>
-                  <TableCell>
-                    {row.status === "ACTIVE" && !row.nextDate
-                      ? "No future cycles"
-                      : row.status}
-                  </TableCell>
-                  <TableCell>{dateLabel(row.nextDate)}</TableCell>
-                  <TableCell>
-                    <div className="flex flex-wrap gap-2">
-                      <Button
-                        size={null}
-                        variant="rowAction"
-                        aria-label={`View details for ${row.description}`}
-                        onClick={() => setHistory(row)}
-                      >
-                        <Eye size={14} aria-hidden="true" />
-                        <HoverTooltip>View details</HoverTooltip>
-                      </Button>
-                      {canManage && row.status !== "ENDED" && (
-                        <>
-                          <Button
-                            size="panel"
-                            variant="outline"
-                            disabled={pending}
-                            onClick={() => setDraft(row)}
-                          >
-                            Edit
-                          </Button>
-                          <Button
-                            size="panel"
-                            variant="outline"
-                            disabled={pending}
-                            onClick={() =>
-                              change(
-                                row,
-                                row.status === "ACTIVE" ? "PAUSED" : "ACTIVE",
-                              )
-                            }
-                          >
-                            {row.status === "ACTIVE" ? "Pause" : "Resume"}
-                          </Button>
-                          <Button
-                            size="panel"
-                            variant="outline"
-                            disabled={pending}
-                            onClick={() => setEnding(row)}
-                          >
-                            End
-                          </Button>
-                          {row.lastError && result.data?.schedulingEnabled && (
-                            <Button
-                              size="panel"
-                              variant="outline"
-                              disabled={pending}
-                              onClick={() => change(row, "retry")}
-                            >
-                              Retry cycle
-                            </Button>
-                          )}
-                        </>
-                      )}
-                    </div>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-          {result.data.total > result.data.pageSize && (
-            <TablePaginationFooter
-              {...pageRange(page, result.data.pageSize, result.data.total)}
-              total={result.data.total}
-              page={page}
-              totalPages={Math.ceil(result.data.total / result.data.pageSize)}
-              onPageChange={setPage}
-              label="Schedule pages"
+    <>
+      <PageHeader
+        title="Recurring Billing"
+        description={description}
+        actions={
+          canManage ? (
+            <PageHeaderButton onClick={() => setDraft("new")}>
+              <PageHeaderPlusIcon /> Create schedule
+            </PageHeaderButton>
+          ) : undefined
+        }
+      />
+      <section aria-label="Recurring schedules" className="mt-5 grid gap-4">
+        <div className={filterBarClass}>
+          <SearchField
+            label="Search schedules"
+            placeholder="Search schedules or clients"
+            maxLength={200}
+            value={search}
+            onChange={(event) => {
+              setSearch(event.target.value)
+              setPage(1)
+            }}
+          />
+          <FilterSelect
+            adaptiveWidth
+            label="Schedule status"
+            value={status}
+            options={[
+              { value: "", label: "All statuses" },
+              { value: "ACTIVE", label: "Active" },
+              { value: "PAUSED", label: "Paused" },
+              { value: "ENDED", label: "Ended" },
+            ]}
+            onChange={(value) => {
+              setStatus(value)
+              setPage(1)
+            }}
+          />
+          <FilterSelect
+            adaptiveWidth
+            label="Sort schedules"
+            value={sort}
+            options={[
+              { value: "", label: "Newest schedules" },
+              { value: "next", label: "Next billing date" },
+              { value: "name", label: "Schedule name (A–Z)" },
+            ]}
+            onChange={(value) => {
+              setSort(value)
+              setPage(1)
+            }}
+          />
+          {filtered && (
+            <ClearFiltersButton
+              onClear={() => {
+                setSearch("")
+                setStatus("")
+                setPage(1)
+              }}
             />
           )}
-        </>
-      ) : (
-        <EmptyState
-          title="No recurring schedules"
-          description="Monthly invoice schedules will appear here."
-        />
-      )}
-      {draft && (
-        <InvoiceDraftPanel
-          recurring={{ schedule: draft === "new" ? undefined : draft }}
-          onClose={() => setDraft(null)}
-          onSaved={() => {
-            setPage(1)
-            result.retry()
-          }}
-        />
-      )}
-      {history && (
-        <CycleHistory schedule={history} onClose={() => setHistory(null)} />
-      )}
-      {ending && (
-        <ConfirmationDialog
-          pending={pending}
-          pendingLabel="Ending…"
-          onClose={() => setEnding(null)}
-          title="End recurring schedule?"
-          description="Future drafts stop. Generated invoices stay in Billing."
-          confirmLabel="End schedule"
-          onConfirm={() => change(ending, "ENDED")}
-        />
-      )}
-    </section>
+        </div>
+        {result.data && !result.data.schedulingEnabled && (
+          <Alert variant="info">Local draft generation is disabled.</Alert>
+        )}
+        {error && <Alert>{error}</Alert>}
+        {result.error && !searchPending && !result.loading ? (
+          <div>
+            <Alert>{result.error}</Alert>
+            <Button size="panel" variant="outline" onClick={result.retry}>
+              Try again
+            </Button>
+          </div>
+        ) : searchPending || result.loading || result.data?.rows.length ? (
+          <>
+            <Table
+              density="directory"
+              aria-label="Recurring schedules"
+              aria-busy={searchPending || result.loading}
+            >
+              <TableHeader tinted>
+                <TableRow>
+                  {columns.map((label, index) => (
+                    <TableHead
+                      key={label}
+                      className={index >= 2 ? "text-center" : undefined}
+                    >
+                      {label}
+                    </TableHead>
+                  ))}
+                </TableRow>
+              </TableHeader>
+              {searchPending || result.loading ? (
+                <TableSkeletonBody
+                  label="recurring schedules"
+                  columns={columns.length}
+                />
+              ) : (
+                <TableBody>
+                  {result.data?.rows.map((row) => (
+                    <TableRow key={row.id}>
+                      <TableCell className="font-medium">
+                        {row.description}
+                        {row.lastError && (
+                          <p className="text-xs text-muted-foreground">
+                            Cycle needs attention
+                          </p>
+                        )}
+                      </TableCell>
+                      <TableCell>
+                        {row.client.fullName ?? row.client.email}
+                      </TableCell>
+                      <TableCell className="text-center">
+                        <ScheduleStatus schedule={row} />
+                      </TableCell>
+                      <TableCell className="text-center tabular-nums">
+                        {row.nextDate ? day(row.nextDate) : "—"}
+                      </TableCell>
+                      <TableCell className="text-center">
+                        <div className="flex items-center justify-center gap-2">
+                          <Button
+                            size={null}
+                            variant="rowAction"
+                            aria-label={"View details for " + row.description}
+                            onClick={() => setHistory(row)}
+                          >
+                            <Eye size={14} aria-hidden="true" />
+                            <HoverTooltip>View details</HoverTooltip>
+                          </Button>
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              )}
+            </Table>
+            {!searchPending &&
+              !result.loading &&
+              result.data &&
+              result.data.total > result.data.pageSize && (
+                <TablePaginationFooter
+                  {...pageRange(page, result.data.pageSize, result.data.total)}
+                  total={result.data.total}
+                  page={page}
+                  totalPages={Math.ceil(
+                    result.data.total / result.data.pageSize,
+                  )}
+                  onPageChange={setPage}
+                  label="Schedule pages"
+                />
+              )}
+          </>
+        ) : (
+          <EmptyState
+            title={
+              filtered ? "No matching schedules" : "No recurring schedules"
+            }
+            description={
+              filtered
+                ? "Try adjusting your search or filters."
+                : "Monthly invoice schedules will appear here."
+            }
+          />
+        )}
+        {draft && (
+          <InvoiceDraftPanel
+            recurring={{ schedule: draft === "new" ? undefined : draft }}
+            onClose={() => setDraft(null)}
+            onSaved={() => {
+              setPage(1)
+              result.retry()
+            }}
+          />
+        )}
+        {history && (
+          <CycleHistory
+            schedule={history}
+            onClose={() => setHistory(null)}
+            {...(canManage && !pending && history.status !== "ENDED"
+              ? {
+                  onEdit: () => {
+                    setHistory(null)
+                    setDraft(history)
+                  },
+                  onTogglePause: () => {
+                    setHistory(null)
+                    void change(
+                      history,
+                      history.status === "ACTIVE" ? "PAUSED" : "ACTIVE",
+                    )
+                  },
+                  onEnd: () => {
+                    setHistory(null)
+                    setEnding(history)
+                  },
+                  onRetry:
+                    history.lastError && result.data?.schedulingEnabled
+                      ? () => {
+                          setHistory(null)
+                          void change(history, "retry")
+                        }
+                      : undefined,
+                }
+              : {})}
+          />
+        )}
+        {ending && (
+          <ConfirmationDialog
+            pending={pending}
+            pendingLabel="Ending…"
+            onClose={() => setEnding(null)}
+            title="End recurring schedule?"
+            description="Future drafts stop. Generated invoices stay in Billing."
+            confirmLabel="End schedule"
+            onConfirm={() => change(ending, "ENDED")}
+          />
+        )}
+      </section>
+    </>
   )
 }

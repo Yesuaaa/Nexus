@@ -112,6 +112,29 @@ test(
     assert.equal(created.status, 201, await created.clone().text())
     const schedule = (await created.json()) as { id: string; version: number }
     assert.equal((await fetch(path, { headers: readerHeaders })).status, 200)
+    const list = async (query: string) => {
+      const response = await fetch(path + "?" + query, {
+        headers: readerHeaders,
+      })
+      assert.equal(response.status, 200)
+      return (await response.json()) as {
+        total: number
+        rows: { id: string }[]
+      }
+    }
+    const matching = await list("search=MONTHLY&status=ACTIVE&sort=next")
+    assert.equal(matching.total, 1)
+    assert.deepEqual(
+      matching.rows.map(({ id }) => id),
+      [schedule.id],
+    )
+    assert.equal((await list("search=recurring-client&sort=name")).total, 1)
+    assert.equal((await list("status=PAUSED")).total, 0)
+    assert.equal((await list("search=no-matching-schedule")).total, 0)
+    assert.equal(
+      (await fetch(path + "?sort=invalid", { headers: readerHeaders })).status,
+      400,
+    )
 
     const priorToMidnight = new Date("2028-01-30T15:59:59Z")
     assert.equal(

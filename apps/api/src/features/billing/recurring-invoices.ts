@@ -49,15 +49,40 @@ const scheduleInclude = {
   client: { select: { fullName: true, email: true } },
 } satisfies Prisma.RecurringInvoiceScheduleInclude
 
-export async function listRecurringSchedules(page: number) {
+export async function listRecurringSchedules(
+  page: number,
+  search: string,
+  status: string,
+  sort: string,
+) {
+  const match = { contains: search, mode: "insensitive" } as const
+  const where: Prisma.RecurringInvoiceScheduleWhereInput = {
+    ...(status ? { status: status as "ACTIVE" | "PAUSED" | "ENDED" } : {}),
+    ...(search
+      ? {
+          OR: [
+            { description: match },
+            { client: { fullName: match } },
+            { client: { email: match } },
+          ],
+        }
+      : {}),
+  }
+  const orderBy: Prisma.RecurringInvoiceScheduleOrderByWithRelationInput =
+    sort === "next"
+      ? { nextDate: { sort: "asc", nulls: "last" } }
+      : sort === "name"
+        ? { description: "asc" }
+        : { createdAt: "desc" }
   const result = await paginate(page, {
     rows: (db, window) =>
       db.recurringInvoiceSchedule.findMany({
         ...window,
+        where,
         include: scheduleInclude,
-        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        orderBy: [orderBy, { id: "desc" }],
       }),
-    count: (db) => db.recurringInvoiceSchedule.count(),
+    count: (db) => db.recurringInvoiceSchedule.count({ where }),
   })
   return { ...result, schedulingEnabled: schedulingEnabled() }
 }

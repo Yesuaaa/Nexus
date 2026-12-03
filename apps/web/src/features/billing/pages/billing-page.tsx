@@ -406,7 +406,7 @@ export function BillingPage({
 }) {
   return (
     <main className={`${contentClass} p-[clamp(16px,2.1vw,32px)]`}>
-      {title !== "Expenses" && !invoices && (
+      {title !== "Expenses" && title !== "Recurring Billing" && !invoices && (
         <PageHeader title={title} description={description} />
       )}
       {invoices ? (
@@ -414,7 +414,7 @@ export function BillingPage({
       ) : title === "Overview" ? (
         <BillingOverview />
       ) : title === "Recurring Billing" ? (
-        <RecurringBillingPage />
+        <RecurringBillingPage description={description} />
       ) : title === "Payments" ? (
         <PaymentsPage />
       ) : title === "Expenses" ? (
