@@ -111,6 +111,8 @@ test(
     const row = await seed(1)
     const before = await payrollSnapshot(prisma)
     const paths = [
+      "/runs",
+      "/periods?year=2026",
       "/approvals",
       `/runs/${row.id}`,
       `/runs/${row.id}/approval-history`,
@@ -186,6 +188,62 @@ test(
       assert.equal(actual.status, expected)
       if (error) assert.deepEqual(actual.json, { error })
     }
+    const periodsPage = await payrollRequest(
+      base,
+      admin.headers,
+      "/periods?year=2026",
+    )
+    assert.equal(periodsPage.status, 200)
+    const periodPageBody = periodsPage.json as {
+      rows: Record<string, unknown>[]
+      total: number
+      page: number
+      pageSize: number
+    }
+    assert.deepEqual(Object.keys(periodPageBody).sort(), [
+      "page",
+      "pageSize",
+      "rows",
+      "total",
+    ])
+    assert.equal(periodPageBody.total, 1)
+    assert.deepEqual(Object.keys(periodPageBody.rows[0]!).sort(), [
+      "configuration",
+      "configurationId",
+      "createdAt",
+      "createdBy",
+      "currency",
+      "cutoffLabel",
+      "endDate",
+      "firstCutoffDay",
+      "frequency",
+      "id",
+      "run",
+      "startDate",
+      "status",
+    ])
+    const periodConfiguration =
+      await prisma.payrollConfiguration.findUniqueOrThrow({
+        where: {
+          id: periodPageBody.rows[0]!.configurationId as string,
+        },
+      })
+    const expectedConfiguration = {
+      id: periodConfiguration.id,
+      frequency: periodConfiguration.frequency,
+      firstCutoffDay: periodConfiguration.firstCutoffDay,
+      currency: "PHP",
+      effectiveFrom: periodConfiguration.effectiveFrom
+        .toISOString()
+        .slice(0, 10),
+      effectiveTo:
+        periodConfiguration.effectiveTo?.toISOString().slice(0, 10) ?? null,
+    }
+    assert.deepEqual(
+      periodPageBody.rows[0]!.configuration,
+      expectedConfiguration,
+    )
+    assert.deepEqual(await payrollSnapshot(prisma), before)
     t.mock.timers.enable({
       apis: ["Date"],
       now: new Date("2023-12-31T16:15:00Z"),
@@ -241,11 +299,33 @@ test(
             id: string
             status: string
             run: { id: string; status: string; latestCalculation: unknown }
+            configuration: unknown
           }
         }
         assert.equal(result.status, 200)
+        assert.deepEqual(Object.keys(current).sort(), [
+          "candidate",
+          "period",
+          "today",
+        ])
         assert.equal(current.today, "2026-12-01")
         assert.deepEqual(current.candidate, expectedCandidate)
+        assert.deepEqual(Object.keys(current.period).sort(), [
+          "configuration",
+          "configurationId",
+          "createdAt",
+          "createdBy",
+          "currency",
+          "cutoffLabel",
+          "endDate",
+          "firstCutoffDay",
+          "frequency",
+          "id",
+          "run",
+          "startDate",
+          "status",
+        ])
+        assert.deepEqual(current.period.configuration, expectedConfiguration)
         assert.equal(current.period.id, period.id)
         assert.equal(current.period.status, "OPEN")
         assert.deepEqual(current.period.run, {
@@ -254,6 +334,12 @@ test(
           latestCalculation: null,
           createdAt: draft.createdAt.toISOString(),
         })
+        assert.deepEqual(Object.keys(current.period.run).sort(), [
+          "createdAt",
+          "id",
+          "latestCalculation",
+          "status",
+        ])
       }
     } finally {
       t.mock.timers.reset()
@@ -356,12 +442,44 @@ test(
     )
     assert.equal(uncalculatedSubmission.status, 409)
 
+    const duplicateBefore = await payrollSnapshot(prisma)
     const duplicateRun = await fetch(`${base}/payroll/runs`, {
       method: "POST",
       headers: { ...admin.headers, "Content-Type": "application/json" },
       body: JSON.stringify({ periodId: november.id }),
     })
-    assert.equal(duplicateRun.status, 409)
+    assert.deepEqual(
+      {
+        status: duplicateRun.status,
+        json: await duplicateRun.json(),
+      },
+      {
+        status: 409,
+        json: { error: "A payroll run already exists for this period" },
+      },
+    )
+    assert.deepEqual(await payrollSnapshot(prisma), duplicateBefore)
+    const initialRunAudit = await prisma.workforceManagementChange.findMany({
+      where: { subjectType: "PAYROLL_RUN", subjectId: run.id },
+    })
+    assert.equal(initialRunAudit.length, 1)
+    assert.deepEqual(
+      {
+        action: initialRunAudit[0]?.action,
+        actorAccountId: initialRunAudit[0]?.actorAccountId,
+        actorRoleAtTime: initialRunAudit[0]?.actorRoleAtTime,
+        origin: initialRunAudit[0]?.origin,
+        changes: initialRunAudit[0]?.changes,
+      },
+      {
+        action: WorkforceManagementAction.PAYROLL_RUN_CREATED,
+        actorAccountId: admin.user.id,
+        actorRoleAtTime: "ADMIN",
+        origin: "PAYROLL_MANAGEMENT",
+        changes: { periodId: november.id },
+      },
+    )
+    assert.match(initialRunAudit[0]?.operationId ?? "", /^[0-9a-f-]{36}$/)
 
     // PG-039-F003-A016-T016: exercise strict recognized generation inputs.
     const periodCheckpoint = await prisma.payrollPeriod.findMany({
@@ -543,6 +661,60 @@ test(
         })
     }
 
+    const selectionPeriods = periodCheckpoint
+      .filter(({ startDate }) =>
+        ["2026-01-01", "2026-02-01"].includes(
+          startDate.toISOString().slice(0, 10),
+        ),
+      )
+      .sort((a, b) => a.startDate.getTime() - b.startDate.getTime())
+    const selectedRuns: string[] = []
+    for (const selectedPeriod of selectionPeriods) {
+      const response = await payrollRequest(base, admin.headers, "/runs", {
+        periodId: selectedPeriod.id,
+      })
+      assert.equal(response.status, 201)
+      selectedRuns.push((response.json as { id: string }).id)
+    }
+    assert.notEqual(selectedRuns[0], selectedRuns[1])
+    const persistedSelections = await prisma.payrollRun.findMany({
+      where: { id: { in: selectedRuns } },
+      orderBy: { period: { startDate: "asc" } },
+      include: { period: true },
+    })
+    assert.deepEqual(
+      persistedSelections.map(({ id, periodId, createdById, status }) => ({
+        id,
+        periodId,
+        createdById,
+        status,
+      })),
+      selectionPeriods.map((period) => ({
+        id: selectedRuns[selectionPeriods.indexOf(period)],
+        periodId: period.id,
+        createdById: admin.user.id,
+        status: "DRAFT",
+      })),
+    )
+    const selectionAudits = await prisma.workforceManagementChange.findMany({
+      where: {
+        subjectType: "PAYROLL_RUN",
+        subjectId: { in: selectedRuns },
+      },
+      orderBy: { subjectId: "asc" },
+    })
+    assert.equal(selectionAudits.length, 2)
+    for (const audit of selectionAudits) {
+      assert.equal(audit.action, WorkforceManagementAction.PAYROLL_RUN_CREATED)
+      assert.equal(audit.actorAccountId, admin.user.id)
+      assert.equal(audit.origin, "PAYROLL_MANAGEMENT")
+      assert.match(audit.operationId, /^[0-9a-f-]{36}$/)
+      assert.deepEqual(audit.changes, {
+        periodId: persistedSelections.find(({ id }) => id === audit.subjectId)
+          ?.periodId,
+      })
+    }
+
     const employee = await prisma.employee.create({
       data: {
         employeeId: "PHASE3-EMP-01",
@@ -573,6 +745,11 @@ test(
         },
       },
     })
+    const sourceCompensation =
+      await prisma.employeeCompensation.findFirstOrThrow({
+        where: { employeeId: employee.id },
+        include: { components: true },
+      })
 
     const calculatedResponse = await fetch(
       `${base}/payroll/runs/${run.id}/calculate`,
@@ -582,6 +759,7 @@ test(
     const calculated = (await calculatedResponse.json()) as {
       status: string
       latestCalculation: {
+        id: string
         revision: number
         status: string
         grossTotal: string
@@ -591,6 +769,133 @@ test(
     assert.equal(calculated.latestCalculation.revision, 1)
     assert.equal(calculated.latestCalculation.status, "COMPLETE")
     assert.equal(calculated.latestCalculation.grossTotal, "25500.00")
+    const persistedCalculation =
+      await prisma.payrollRunCalculation.findUniqueOrThrow({
+        where: { id: calculated.latestCalculation.id },
+        include: {
+          items: {
+            include: { components: true },
+          },
+        },
+      })
+    const sourcePeriod = await prisma.payrollPeriod.findUniqueOrThrow({
+      where: { id: november.id },
+      include: { configuration: true },
+    })
+    assert.deepEqual(
+      {
+        runId: persistedCalculation.runId,
+        revision: persistedCalculation.revision,
+        status: persistedCalculation.status,
+        createdById: persistedCalculation.createdById,
+        calculatedItemCount: persistedCalculation.calculatedItemCount,
+        reviewItemCount: persistedCalculation.reviewItemCount,
+        blockedItemCount: persistedCalculation.blockedItemCount,
+        grossTotal: persistedCalculation.grossTotal.toFixed(2),
+        inputSnapshot: persistedCalculation.inputSnapshot,
+      },
+      {
+        runId: run.id,
+        revision: 1,
+        status: "COMPLETE",
+        createdById: admin.user.id,
+        calculatedItemCount: 1,
+        reviewItemCount: 0,
+        blockedItemCount: 0,
+        grossTotal: "25500.00",
+        inputSnapshot: {
+          algorithmVersion: "conservative-1",
+          period: {
+            id: sourcePeriod.id,
+            startDate: "2026-11-01",
+            endDate: "2026-11-30",
+            configurationId: sourcePeriod.configurationId,
+            frequency: "MONTHLY",
+            firstCutoffDay: null,
+            currency: "PHP",
+          },
+          employeeCount: 1,
+          totalsIncludeOnly:
+            "CALCULATED items; review and blocked results are excluded",
+        },
+      },
+    )
+    assert.deepEqual(
+      persistedCalculation.items.map(({ employeeId, status }) => ({
+        employeeId,
+        status,
+      })),
+      [{ employeeId: employee.id, status: "CALCULATED" }],
+    )
+    assert.deepEqual(persistedCalculation.items[0]?.compensationSnapshot, [
+      {
+        id: sourceCompensation.id,
+        payType: "MONTHLY",
+        baseRate: "25000.00",
+        currency: "PHP",
+        effectiveFrom: "2026-01-01",
+        effectiveTo: null,
+        components: [
+          {
+            id: sourceCompensation.components[0]?.id,
+            type: "ALLOWANCE",
+            name: "Internet",
+            amount: "500.00",
+            calculationType: "FIXED",
+          },
+        ],
+      },
+    ])
+    assert.deepEqual(
+      persistedCalculation.items[0]?.components.map(
+        ({ componentType, status, sourceId, name, amount }) => ({
+          componentType,
+          status,
+          sourceId,
+          name,
+          amount: amount?.toFixed(2) ?? null,
+        }),
+      ),
+      [
+        {
+          componentType: "BASE_EARNING",
+          status: "CALCULATED",
+          sourceId: sourceCompensation.id,
+          name: "Monthly base pay",
+          amount: "25000.00",
+        },
+        {
+          componentType: "ALLOWANCE",
+          status: "CALCULATED",
+          sourceId: sourceCompensation.components[0]?.id,
+          name: "Internet",
+          amount: "500.00",
+        },
+      ],
+    )
+    assert.deepEqual(persistedCalculation.items[0]?.attendanceSnapshot, {
+      policyMissing: true,
+      expectedWorkdays: [],
+      workdays: [],
+      overtimeAdjustments: [],
+    })
+    const calculateAudit =
+      await prisma.workforceManagementChange.findFirstOrThrow({
+        where: {
+          subjectType: "PAYROLL_RUN",
+          subjectId: run.id,
+          action: WorkforceManagementAction.PAYROLL_CALCULATED,
+        },
+      })
+    assert.equal(calculateAudit.actorAccountId, admin.user.id)
+    assert.equal(calculateAudit.actorRoleAtTime, "ADMIN")
+    assert.equal(calculateAudit.origin, "PAYROLL_MANAGEMENT")
+    assert.match(calculateAudit.operationId, /^[0-9a-f-]{36}$/)
+    assert.deepEqual(calculateAudit.changes, {
+      calculationId: persistedCalculation.id,
+      previousCalculationId: null,
+      revision: 1,
+    })
 
     const itemsResponse = await fetch(`${base}/payroll/runs/${run.id}/items`, {
       headers: admin.headers,
@@ -603,12 +908,46 @@ test(
         employeeName: string
         grossAmount: string
         compensationSnapshot: { id: string; baseRate: string }[]
+        components: {
+          componentType: string
+          status: string
+          sourceId: string | null
+          name: string
+          amount: string | null
+        }[]
       }[]
     }
     assert.equal(items.total, 1)
     assert.equal(items.rows[0]?.employeeName, "Payroll Test Employee")
     assert.equal(items.rows[0]?.grossAmount, "25500.00")
     assert.equal(items.rows[0]?.compensationSnapshot[0]?.baseRate, "25000.00")
+    assert.deepEqual(
+      items.rows[0]?.components.map(
+        ({ componentType, status, sourceId, name, amount }) => ({
+          componentType,
+          status,
+          sourceId,
+          name,
+          amount,
+        }),
+      ),
+      [
+        {
+          componentType: "BASE_EARNING",
+          status: "CALCULATED",
+          sourceId: sourceCompensation.id,
+          name: "Monthly base pay",
+          amount: "25000.00",
+        },
+        {
+          componentType: "ALLOWANCE",
+          status: "CALCULATED",
+          sourceId: sourceCompensation.components[0]?.id,
+          name: "Internet",
+          amount: "500.00",
+        },
+      ],
+    )
 
     const itemResponse = await fetch(
       `${base}/payroll/runs/${run.id}/items/${items.rows[0]!.id}`,
@@ -934,7 +1273,16 @@ test(
       })
     // PG-039-F004-A019-T019 observes denial state independently of HTTP status.
     const blockedCalculationBefore = await payrollSnapshot(prisma)
-    assert.equal((await calculate()).status, 409)
+    assert.equal(
+      (await prisma.payrollRun.findUniqueOrThrow({ where: { id: run.id } }))
+        .status,
+      "PENDING_APPROVAL",
+    )
+    const pendingCalculation = await calculate()
+    assert.equal(pendingCalculation.status, 409)
+    assert.deepEqual(await pendingCalculation.json(), {
+      error: "Pending or approved payroll runs cannot be recalculated",
+    })
     const missingCalculation = await payrollRequest(
       base,
       admin.headers,
@@ -1098,6 +1446,33 @@ test(
         calculationId,
       )
     }
+    const returnedPriorRevision = approvedState.events.find(
+      ({ action, calculationId }) =>
+        action === "PAYROLL_RETURNED_FOR_REVISION" &&
+        calculationId === authoredId,
+    )
+    assert.deepEqual(
+      returnedPriorRevision && {
+        action: returnedPriorRevision.action,
+        calculationId: returnedPriorRevision.calculationId,
+        actorId: returnedPriorRevision.actorId,
+      },
+      {
+        action: "PAYROLL_RETURNED_FOR_REVISION",
+        calculationId: authoredId,
+        actorId: admin.user.id,
+      },
+    )
+    const returnedAudit = approvedState.audit.find(
+      ({ action }) => action === "PAYROLL_RETURNED_FOR_REVISION",
+    )
+    assert.equal(returnedAudit?.actorAccountId, admin.user.id)
+    assert.equal(returnedAudit?.actorRoleAtTime, "ADMIN")
+    assert.equal(returnedAudit?.origin, "PAYROLL_MANAGEMENT")
+    assert.match(returnedAudit?.operationId ?? "", /^[0-9a-f-]{36}$/)
+    assert.deepEqual(returnedAudit?.changes, {
+      calculationId: authoredId,
+    })
     assert.equal(approvedState.run.status, "APPROVED")
     assert.deepEqual(
       approvedState.revisions.find(({ id }) => id === authoredId),
@@ -1120,7 +1495,11 @@ test(
         .status,
       409,
     )
-    assert.equal((await calculate()).status, 409)
+    const approvedCalculation = await calculate()
+    assert.equal(approvedCalculation.status, 409)
+    assert.deepEqual(await approvedCalculation.json(), {
+      error: "Pending or approved payroll runs cannot be recalculated",
+    })
     assert.deepEqual(await readApprovalState(), approvedState)
     const queue = await fetch(`${base}/payroll/approvals`, {
       headers: superadmin.headers,
@@ -1322,7 +1701,295 @@ test(
       )
     }
 
-    // T016 reaches monthly leap-day replay, inclusive semi-monthly bounds and legal overlap.
+    // PG-039-F005-A025-T025 preserves the complete-count gate on submission.
+    const march = generated.rows.find(
+      ({ startDate }) => startDate === "2026-03-01",
+    )!
+    const incompleteEmployee = await prisma.employee.create({
+      data: {
+        employeeId: "PG039-T025-INCOMPLETE",
+        fullName: "Synthetic incomplete March employee",
+        employmentType: "FULL_TIME",
+        status: "ACTIVE",
+        startDate: new Date("2026-03-01T00:00:00.000Z"),
+      },
+    })
+    const incompleteRunResponse = await fetch(`${base}/payroll/runs`, {
+      method: "POST",
+      headers: { ...admin.headers, "Content-Type": "application/json" },
+      body: JSON.stringify({ periodId: march.id }),
+    })
+    assert.equal(incompleteRunResponse.status, 201)
+    const incompleteRun = (await incompleteRunResponse.json()) as {
+      id: string
+    }
+    const incompleteCalculation = await fetch(
+      `${base}/payroll/runs/${incompleteRun.id}/calculate`,
+      { method: "POST", headers: admin.headers },
+    )
+    assert.equal(incompleteCalculation.status, 200)
+    const incompleteBody = (await incompleteCalculation.json()) as {
+      status: string
+      latestCalculation: {
+        id: string
+        status: string
+        calculatedItemCount: number
+        reviewItemCount: number
+        blockedItemCount: number
+      }
+    }
+    assert.deepEqual(
+      [
+        incompleteBody.status,
+        incompleteBody.latestCalculation.status,
+        incompleteBody.latestCalculation.calculatedItemCount,
+        incompleteBody.latestCalculation.reviewItemCount,
+        incompleteBody.latestCalculation.blockedItemCount,
+      ],
+      ["CALCULATED", "REVIEW_REQUIRED", 1, 0, 1],
+    )
+    const incompleteBeforeSubmit = await payrollSnapshot(prisma)
+    const incompleteSubmit = await payrollRequest(
+      base,
+      admin.headers,
+      `/runs/${incompleteRun.id}/submit`,
+      { calculationId: incompleteBody.latestCalculation.id },
+    )
+    assert.deepEqual(incompleteSubmit, {
+      status: 409,
+      json: {
+        error: "Resolve all employee calculation issues before approval",
+      },
+    })
+    assert.deepEqual(await payrollSnapshot(prisma), incompleteBeforeSubmit)
+    await prisma.employee.update({
+      where: { id: incompleteEmployee.id },
+      data: { startDate: new Date("2027-01-01T00:00:00.000Z") },
+    })
+
+    // PG-039-F004-A019-T019 checks null start dates and the exact period cutoff.
+    const may = generated.rows.find(
+      ({ startDate }) => startDate === "2026-05-01",
+    )!
+    const nullStartEmployee = await prisma.employee.create({
+      data: {
+        employeeId: "PG039-T019-NULL-START",
+        fullName: "Synthetic null start employee",
+        employmentType: "FULL_TIME",
+        status: "ACTIVE",
+        startDate: null,
+      },
+    })
+    const afterCutoffEmployee = await prisma.employee.create({
+      data: {
+        employeeId: "PG039-T019-AFTER-CUTOFF",
+        fullName: "Synthetic after cutoff employee",
+        employmentType: "FULL_TIME",
+        status: "ACTIVE",
+        startDate: new Date("2026-06-01T00:00:00.000Z"),
+      },
+    })
+    for (const [employeeId, rate, reason] of [
+      [nullStartEmployee.id, "3000.00", "null start fixture"],
+      [afterCutoffEmployee.id, "4500.00", "after cutoff fixture"],
+    ] as const)
+      await prisma.employeeCompensation.create({
+        data: {
+          employeeId,
+          payType: "MONTHLY",
+          baseRate: rate,
+          currency: "PHP",
+          effectiveFrom: new Date("2026-01-01T00:00:00.000Z"),
+          createdById: admin.user.id,
+          changeReason: `PG-039 ${reason}`,
+        },
+      })
+    const cutoffRunResponse = await fetch(`${base}/payroll/runs`, {
+      method: "POST",
+      headers: { ...admin.headers, "Content-Type": "application/json" },
+      body: JSON.stringify({ periodId: may.id }),
+    })
+    assert.equal(cutoffRunResponse.status, 201)
+    const cutoffRun = (await cutoffRunResponse.json()) as { id: string }
+    const cutoffCalculation = await fetch(
+      `${base}/payroll/runs/${cutoffRun.id}/calculate`,
+      { method: "POST", headers: admin.headers },
+    )
+    assert.equal(cutoffCalculation.status, 200)
+    const cutoffBody = (await cutoffCalculation.json()) as {
+      latestCalculation: {
+        status: string
+        grossTotal: string
+        calculatedItemCount: number
+      }
+    }
+    assert.deepEqual(
+      [
+        cutoffBody.latestCalculation.status,
+        cutoffBody.latestCalculation.grossTotal,
+        cutoffBody.latestCalculation.calculatedItemCount,
+      ],
+      ["COMPLETE", "28500.00", 2],
+    )
+    const cutoffItemsResponse = await fetch(
+      `${base}/payroll/runs/${cutoffRun.id}/items`,
+      { headers: admin.headers },
+    )
+    assert.equal(cutoffItemsResponse.status, 200)
+    const cutoffItems = (await cutoffItemsResponse.json()) as {
+      total: number
+      rows: { employeeId: string; employeeName: string; grossAmount: string }[]
+    }
+    assert.deepEqual(
+      Object.fromEntries(
+        cutoffItems.rows.map(({ employeeId, employeeName, grossAmount }) => [
+          employeeName,
+          { employeeId, grossAmount },
+        ]),
+      ),
+      {
+        "Updated Payroll Test Employee": {
+          employeeId: employee.id,
+          grossAmount: "25500.00",
+        },
+        "Synthetic null start employee": {
+          employeeId: nullStartEmployee.id,
+          grossAmount: "3000.00",
+        },
+      },
+    )
+    assert.equal(cutoffItems.total, 2)
+    assert.equal(
+      cutoffItems.rows.some(({ employeeId }) =>
+        [afterCutoffEmployee.id, incompleteEmployee.id].includes(employeeId),
+      ),
+      false,
+    )
+
+    // PG-039-F002-A014-T014 verifies independent API page ordering with 11 persisted items.
+    const april = generated.rows.find(
+      ({ startDate }) => startDate === "2026-04-01",
+    )!
+    const pageEmployees = []
+    for (let index = 1; index <= 9; index += 1) {
+      const suffix = String(index).padStart(2, "0")
+      const pageEmployee = await prisma.employee.create({
+        data: {
+          employeeId: `PG039-T014-${suffix}`,
+          fullName: `A PG039 T014 ${suffix}`,
+          employmentType: "FULL_TIME",
+          status: "ACTIVE",
+          startDate: new Date("2025-01-01T00:00:00.000Z"),
+        },
+      })
+      await prisma.employeeCompensation.create({
+        data: {
+          employeeId: pageEmployee.id,
+          payType: "MONTHLY",
+          baseRate: "1000.00",
+          currency: "PHP",
+          effectiveFrom: new Date("2026-01-01T00:00:00.000Z"),
+          createdById: admin.user.id,
+          changeReason: "PG-039 independent item page fixture",
+        },
+      })
+      pageEmployees.push(pageEmployee)
+    }
+    const pageRunResponse = await fetch(`${base}/payroll/runs`, {
+      method: "POST",
+      headers: { ...admin.headers, "Content-Type": "application/json" },
+      body: JSON.stringify({ periodId: april.id }),
+    })
+    assert.equal(pageRunResponse.status, 201)
+    const pageRun = (await pageRunResponse.json()) as { id: string }
+    const pageCalculationResponse = await fetch(
+      `${base}/payroll/runs/${pageRun.id}/calculate`,
+      { method: "POST", headers: admin.headers },
+    )
+    assert.equal(pageCalculationResponse.status, 200)
+    const pageCalculation = (await pageCalculationResponse.json()) as {
+      latestCalculation: {
+        id: string
+        status: string
+        calculatedItemCount: number
+      }
+    }
+    assert.deepEqual(
+      [
+        pageCalculation.latestCalculation.status,
+        pageCalculation.latestCalculation.calculatedItemCount,
+      ],
+      ["COMPLETE", 11],
+    )
+    const pageSnapshot = await payrollSnapshot(prisma)
+    const fetchPagedItems = async (page: number, search = "") =>
+      payrollRequest(
+        base,
+        superadmin.headers,
+        `/runs/${pageRun.id}/items?calculationId=${pageCalculation.latestCalculation.id}&page=${page}${search ? `&search=${encodeURIComponent(search)}` : ""}`,
+      )
+    const pageOne = await fetchPagedItems(1)
+    const pageTwo = await fetchPagedItems(2)
+    const matchingItem = await fetchPagedItems(1, "a pg039 t014 09")
+    assert.deepEqual(await payrollSnapshot(prisma), pageSnapshot)
+    assert.deepEqual(
+      [pageOne.status, pageTwo.status, matchingItem.status],
+      [200, 200, 200],
+    )
+    const pageOneBody = pageOne.json as {
+      rows: { employeeId: string; employeeName: string }[]
+      total: number
+      page: number
+      pageSize: number
+      calculationId: string
+    }
+    const pageTwoBody = pageTwo.json as typeof pageOneBody
+    assert.deepEqual(
+      {
+        total: pageOneBody.total,
+        page: pageOneBody.page,
+        pageSize: pageOneBody.pageSize,
+        calculationId: pageOneBody.calculationId,
+        names: pageOneBody.rows.map(({ employeeName }) => employeeName),
+      },
+      {
+        total: 11,
+        page: 1,
+        pageSize: 10,
+        calculationId: pageCalculation.latestCalculation.id,
+        names: [
+          ...pageEmployees.map(({ fullName }) => fullName),
+          "Synthetic null start employee",
+        ],
+      },
+    )
+    assert.deepEqual(
+      {
+        total: pageTwoBody.total,
+        page: pageTwoBody.page,
+        pageSize: pageTwoBody.pageSize,
+        names: pageTwoBody.rows.map(({ employeeName }) => employeeName),
+      },
+      {
+        total: 11,
+        page: 2,
+        pageSize: 10,
+        names: ["Updated Payroll Test Employee"],
+      },
+    )
+    assert.deepEqual(
+      (
+        matchingItem.json as {
+          rows: { employeeId: string; employeeName: string }[]
+        }
+      ).rows.map(({ employeeId, employeeName }) => ({
+        employeeId,
+        employeeName,
+      })),
+      [{ employeeId: pageEmployees[8]!.id, employeeName: "A PG039 T014 09" }],
+    )
+
+    // PG-039-F003-A016-T016 reaches monthly leap-day replay, inclusive semi-monthly bounds and legal overlap.
     const periodsSnapshot = async () => ({
       periods: await prisma.payrollPeriod.findMany({ orderBy: { id: "asc" } }),
       audit: await prisma.workforceManagementChange.findMany({
@@ -2018,6 +2685,27 @@ test(
         },
       },
     })
+    const assignmentIds = new Map<string, string>()
+    const attendanceEmployeeIds = new Map<string, string>()
+    const sessionInputs = new Map<
+      string,
+      {
+        id: string
+        workdayId: string
+        startedAt: string
+        endedAt: string | null
+      }
+    >()
+    const overtimeInputs: {
+      id: string
+      status: string
+      overtimeMinutes: number
+    }[] = []
+    const overtimeVerifier = await actor(
+      prisma,
+      "attendance-payroll-verifier",
+      Role.ADMIN,
+    )
     for (const [name, payType, status] of [
       ["Daily complete", "DAILY", "ACTIVE"],
       ["Hourly unpaid break", "HOURLY", "ACTIVE"],
@@ -2036,6 +2724,7 @@ test(
           startDate: new Date("2025-01-01"),
         },
       })
+      attendanceEmployeeIds.set(name, employee.id)
       await prisma.employeeCompensation.create({
         data: {
           employeeId: employee.id,
@@ -2061,7 +2750,7 @@ test(
           data: { cancelledAt: new Date("2026-10-31T01:00:00Z") },
         })
       }
-      await prisma.attendancePolicyAssignment.create({
+      const assignment = await prisma.attendancePolicyAssignment.create({
         data: {
           employeeId: employee.id,
           policyId:
@@ -2071,6 +2760,7 @@ test(
           effectiveFrom: new Date("2026-01-01"),
         },
       })
+      assignmentIds.set(name, assignment.id)
       if (name === "Missing attendance" || name === "Leave treatment") continue
       const session = await prisma.attendanceWorkSession.create({
         data: {
@@ -2096,7 +2786,69 @@ test(
           },
         })
       }
+      sessionInputs.set(name, {
+        id: session.id,
+        workdayId: session.workdayId,
+        startedAt: session.startedAt.toISOString(),
+        endedAt: session.endedAt?.toISOString() ?? null,
+      })
+      if (name === "Daily complete") {
+        for (const [overtimeStatus, overtimeMinutes] of [
+          ["PENDING", 15],
+          ["VERIFIED", 30],
+          ["APPROVED", 45],
+          ["REJECTED", 60],
+        ] as const) {
+          const overtime = await prisma.attendanceAdjustment.create({
+            data: {
+              requestKey: `pg039-attendance-${overtimeStatus.toLowerCase()}`,
+              employeeId: employee.id,
+              sessionId: session.id,
+              requestedById: admin.user.id,
+              type: "OVERTIME",
+              overtimeMinutes,
+              proposedStartedAt: new Date("2026-11-02T08:00:00.000Z"),
+              proposedEndedAt: new Date("2026-11-02T09:00:00.000Z"),
+              reason: "Synthetic payroll overtime state",
+              status: overtimeStatus,
+              ...(overtimeStatus === "VERIFIED"
+                ? {
+                    verifiedById: overtimeVerifier.user.id,
+                    verifiedAt: new Date("2026-11-02T10:00:00.000Z"),
+                    verificationNote: "Synthetic verified overtime input",
+                  }
+                : {}),
+              ...(overtimeStatus === "APPROVED" || overtimeStatus === "REJECTED"
+                ? {
+                    reviewedById: overtimeVerifier.user.id,
+                    reviewedAt: new Date("2026-11-02T11:00:00.000Z"),
+                  }
+                : {}),
+            },
+          })
+          overtimeInputs.push({
+            id: overtime.id,
+            status: overtime.status,
+            overtimeMinutes: overtime.overtimeMinutes,
+          })
+        }
+      }
     }
+    const dailyEmployeeId = attendanceEmployeeIds.get("Daily complete")!
+    const outsideCutoffDates: string[] = []
+    for (const workDate of ["2026-11-01", "2026-11-03"]) {
+      const outsideCutoffSession = await prisma.attendanceWorkSession.create({
+        data: {
+          employeeId: dailyEmployeeId,
+          startedAt: new Date(`${workDate}T01:00:00.000Z`),
+          endedAt: new Date(`${workDate}T09:00:00.000Z`),
+        },
+      })
+      outsideCutoffDates.push(
+        outsideCutoffSession.startedAt.toISOString().slice(0, 10),
+      )
+    }
+    assert.deepEqual(outsideCutoffDates, ["2026-11-01", "2026-11-03"])
     const runResponse = await fetch(base + "/payroll/runs", {
       method: "POST",
       headers: { ...admin.headers, "Content-Type": "application/json" },
@@ -2114,6 +2866,15 @@ test(
           orderBy: { id: "asc" },
         }),
         assignments: await prisma.attendancePolicyAssignment.findMany({
+          orderBy: { id: "asc" },
+        }),
+        workdays: await prisma.attendanceWorkday.findMany({
+          orderBy: { id: "asc" },
+        }),
+        adjustments: await prisma.attendanceAdjustment.findMany({
+          orderBy: { id: "asc" },
+        }),
+        audits: await prisma.attendanceAudit.findMany({
           orderBy: { id: "asc" },
         }),
       }
@@ -2135,6 +2896,46 @@ test(
         status: string
         blocks: { code: string }[]
         warnings: { code: string }[]
+        attendanceSnapshot: {
+          policyMissing: boolean
+          expectedWorkdays: {
+            workDate: string
+            assignmentId: string
+            policyId: string
+            policyName: string
+            isWorkingDay: boolean
+            requiredMinutes: number
+          }[]
+          workdays: {
+            id: string
+            workDate: string
+            assignmentId: string
+            policyId: string
+            policyName: string
+            timeZone: string
+            isWorkingDay: boolean
+            requiredMinutes: number
+            unpaidBreaksEnabled: boolean
+            overnightRequiresReview: boolean
+            sessions: {
+              id: string
+              startedAt: string
+              endedAt: string | null
+              breaks: {
+                id: string
+                startedAt: string
+                endedAt: string | null
+                isPaid: boolean
+              }[]
+              pendingCorrections: string[]
+            }[]
+          }[]
+          overtimeAdjustments: {
+            id: string
+            status: string
+            overtimeMinutes: number
+          }[]
+        }
       }[]
     }
     const byName = new Map(rows.map((row) => [row.employeeName, row]))
@@ -2161,6 +2962,76 @@ test(
       byName
         .get("Leave treatment")
         ?.blocks.some(({ code }) => code === "LEAVE_POLICY_UNAVAILABLE"),
+    )
+    for (const row of rows) {
+      assert.deepEqual(
+        row.attendanceSnapshot.expectedWorkdays.map(({ workDate }) => workDate),
+        ["2026-11-02"],
+        `${row.employeeName} expected exactly the one day inside the payroll cutoff`,
+      )
+      assert.ok(
+        row.attendanceSnapshot.workdays.every(
+          ({ workDate }) => workDate === "2026-11-02",
+        ),
+      )
+    }
+    const daily = byName.get("Daily complete")!
+    assert.deepEqual(daily.attendanceSnapshot.expectedWorkdays, [
+      {
+        workDate: "2026-11-02",
+        assignmentId: assignmentIds.get("Daily complete"),
+        policyId: policy.id,
+        policyName: policy.name,
+        isWorkingDay: true,
+        requiredMinutes: 480,
+      },
+    ])
+    const dailySession = sessionInputs.get("Daily complete")!
+    assert.deepEqual(daily.attendanceSnapshot.workdays, [
+      {
+        id: dailySession.workdayId,
+        workDate: "2026-11-02",
+        assignmentId: assignmentIds.get("Daily complete"),
+        policyId: policy.id,
+        policyName: policy.name,
+        timeZone: "Asia/Manila",
+        isWorkingDay: true,
+        requiredMinutes: 480,
+        unpaidBreaksEnabled: true,
+        overnightRequiresReview: false,
+        sessions: [
+          {
+            id: dailySession.id,
+            startedAt: dailySession.startedAt,
+            endedAt: dailySession.endedAt,
+            breaks: [],
+            pendingCorrections: [],
+          },
+        ],
+      },
+    ])
+    assert.deepEqual(
+      daily.attendanceSnapshot.overtimeAdjustments
+        .map(({ id, status, overtimeMinutes }) => ({
+          id,
+          status,
+          overtimeMinutes,
+        }))
+        .sort((left, right) => left.status.localeCompare(right.status)),
+      [...overtimeInputs].sort((left, right) =>
+        left.status.localeCompare(right.status),
+      ),
+    )
+    assert.deepEqual(
+      daily.warnings
+        .filter(({ code }) => code.startsWith("OVERTIME_"))
+        .map(({ code }) => code)
+        .sort(),
+      [
+        "OVERTIME_NOT_PRICED",
+        "OVERTIME_REVIEW_PENDING",
+        "OVERTIME_REVIEW_PENDING",
+      ],
     )
     assert.deepEqual(await attendanceSource(), attendanceBefore)
   },
