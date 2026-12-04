@@ -100,6 +100,10 @@ All active portal roles may open `/calendar`. Clients receive only their own cal
 - Assigned staff can submit a file and optional note to an existing deliverable from project chat, using the workspace upload endpoint and the same file validation. The workspace submission and staff-only chat card commit atomically. Retry upload IDs do not create duplicate files or cards. Private submission cards are excluded from client history, previews, cursors, and unread counts.
 - Department Heads retain deliverable review and client-sharing permissions. Sharing an approved deliverable publishes a separate client-visible card linking to the existing deliverable. Clients cannot submit work through the staff tool. Archived projects reject new submissions; existing delivery cards remain readable.
 
+## Inquiry Chat access
+
+Signed-in [Inquiry Chat](features/inquiry-chat.md) gives each client a thread per service. The client and the current active Staff heads of departments assigned to that service can access the shared thread. Account roles and service routing are checked on each request and during live delivery.
+
 ## Guest service inquiry permissions
 
 ADMIN and SUPERADMIN receive service-inquiries:read and service-inquiries:manage. STAFF and USER receive neither. The API enforces these permissions on authenticated, current active accounts; portal visibility mirrors the grants. Read permission exposes visitor contact details and messages in the administrative inbox; manage permission allows status and internal-note review with optimistic version checks.

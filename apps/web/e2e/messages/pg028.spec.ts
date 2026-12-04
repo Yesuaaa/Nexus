@@ -411,23 +411,27 @@ test("PG-028-F023-A001-T023 keyboard and rail breakpoint", async ({
         const composer = compose(page)
         await expect(composer).toBeVisible()
         const shell = page.getByRole("main", { name: "Messages", exact: true })
-        const geometry = await shell.evaluate((element) => ({
-          tracks:
-            getComputedStyle(element).gridTemplateColumns.split(" ").length,
-          overflow: document.documentElement.scrollWidth > window.innerWidth,
-          visiblePanes: Array.from(element.children).filter(
-            (child) => child.getBoundingClientRect().width > 0,
-          ).length,
-        }))
+        const geometry = await shell.evaluate((element) => {
+          const sidebar = document.querySelector('[aria-label="Conversations"]')
+          const sidebarBounds = sidebar?.getBoundingClientRect()
+          return {
+            overflow: document.documentElement.scrollWidth > window.innerWidth,
+            sidebarVisible: Boolean(sidebarBounds?.width),
+            sidebarOverlapsThread:
+              sidebarBounds !== undefined &&
+              sidebarBounds.width > 0 &&
+              sidebarBounds.right > element.getBoundingClientRect().left,
+          }
+        })
         await test.info().attach(scope + "-" + width + "-geometry", {
           body: JSON.stringify(geometry),
           contentType: "application/json",
         })
         // The compiled max-[767px] utility uses "not all and (min-width:767px)".
         expect.soft(geometry).toEqual({
-          tracks: width < 767 ? 1 : 2,
           overflow: false,
-          visiblePanes: width < 767 ? 1 : 2,
+          sidebarVisible: width >= 767,
+          sidebarOverlapsThread: false,
         })
         await tabTo(page, composer)
         const dialogTrigger = page.getByRole("button", {

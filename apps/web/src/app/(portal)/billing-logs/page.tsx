@@ -75,12 +75,12 @@ function paymentStatus(payment: BillingPayment): {
   label: string
   tone: PillTone
 } {
-  if (payment.status === "PENDING")
+  if (payment.status !== "VERIFIED")
     return { label: "Payment due", tone: "warning" }
   if (payment.sandbox) return { label: "Test payment", tone: "neutral" }
   if (payment.status === "VERIFIED")
     return { label: "Verified payment", tone: "success" }
-  return { label: "Awaiting verification", tone: "warning" }
+  return { label: "Paid", tone: "success" }
 }
 
 function ProofAttachment({
@@ -153,9 +153,9 @@ export default function BillingLogsPage() {
   const [downloading, setDownloading] = useState(false)
 
   const due = (payments ?? [])
-    .filter(({ status }) => status === "PENDING")
+    .filter(({ status }) => status !== "VERIFIED")
     .sort((a, b) => (a.approvedAt ?? "").localeCompare(b.approvedAt ?? ""))
-  const history = payments?.filter(({ status }) => status !== "PENDING") ?? []
+  const history = payments?.filter(({ status }) => status === "VERIFIED") ?? []
 
   async function downloadSelected() {
     if (!selected?.proofFile || downloading) return
@@ -370,11 +370,6 @@ export default function BillingLogsPage() {
               >
                 {formatAmount(selected)}
               </p>
-              {selected.status === "SUBMITTED" && (
-                <p className="mt-2 text-xs leading-5 text-[#475569]">
-                  The team will verify your payment within 1 business day.
-                </p>
-              )}
               {selected.sandbox && (
                 <p className="mt-2 text-xs text-[#475569]">
                   Test payment only. No money was charged.

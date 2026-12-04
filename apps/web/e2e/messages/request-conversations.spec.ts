@@ -233,15 +233,27 @@ async function mock(
       return route.continue({ url: `${streamOrigin}/events` })
     }
     if (url.pathname === "/api/request-conversations/booking-1/messages") {
+      if (request.method() === "GET") {
+        const ids = new Set(url.searchParams.get("ids")?.split(","))
+        return route.fulfill({
+          json: {
+            messages: state.messages.filter((message) => ids.has(message.id)),
+          },
+        })
+      }
       const input = request.postDataJSON() as {
         body: string
         clientMessageId: string
+        replyToId?: string
       }
       state.ids.push(input.clientMessageId)
       let message = state.messages.find(
         (message) => message.clientMessageId === input.clientMessageId,
       )
       if (!message) {
+        const original = state.messages.find(
+          (row) => row.id === input.replyToId,
+        )
         message = {
           id: `message-${state.messages.length}`,
           body: input.body,
@@ -254,6 +266,14 @@ async function mock(
             fullName: role === "USER" ? "Mara Client" : "Dani Head",
           },
           createdAt: new Date().toISOString(),
+          replyTo: original
+            ? {
+                id: original.id,
+                body: original.body,
+                deletedAt: original.deletedAt,
+                sender: original.sender,
+              }
+            : null,
         }
         state.messages.push(message)
         emit()
@@ -561,6 +581,9 @@ for (const width of [1440, 390]) {
       "href",
       "/messages?scope=service&request=shared-design",
     )
+    await expect(
+      rail.getByRole("link", { name: "Back to workspace", exact: true }),
+    ).toHaveAttribute("href", "/module")
     await link.click()
     await expect(
       page.getByRole("region", { name: "Request conversation" }),
@@ -573,9 +596,6 @@ for (const width of [1440, 390]) {
       page.getByRole("region", { name: "Request conversation" }),
     ).toBeVisible()
     await expect(page.locator("#app-sidebar")).toHaveCount(0)
-    await expect(
-      page.getByRole("link", { name: "Back to workspace", exact: true }),
-    ).toHaveAttribute("href", "/module")
     await expect(
       page.getByRole("button", { name: "Open navigation menu" }),
     ).toHaveCount(0)
@@ -819,19 +839,31 @@ for (const width of [1440, 390]) {
 }
 
 for (const width of [1440, 390]) {
-  test(`top bar opens the conversation list on a separate page at ${width}px`, async ({
+  test(`sidebar opens the conversation list at ${width}px`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: 920 })
     const state = stateFixture()
     await mock(page, state, "USER")
     await page.goto("/dashboard")
-    await page.getByRole("link", { name: "Messages", exact: true }).click()
+    await expect(
+      page
+        .locator("[data-portal-topbar]")
+        .getByRole("link", { name: /^Messages/ }),
+    ).toHaveCount(0)
+    if (width < 768)
+      await page.getByRole("button", { name: "Open navigation menu" }).click()
+    await page.getByRole("link", { name: "Chats", exact: true }).click()
     await expect(page).toHaveURL(/\/messages$/)
     const conversations = page.getByRole("navigation", {
       name: "Conversations",
       exact: true,
     })
+    await expect(page.locator("#app-sidebar")).toHaveCount(0)
+    await expect(conversations).toHaveCSS(
+      "position",
+      width === 390 ? "static" : "fixed",
+    )
     await conversations
       .getByRole("link", { name: /Dani Head, Design:/ })
       .click()
@@ -844,6 +876,9 @@ for (const width of [1440, 390]) {
       await expect(conversations).toBeVisible()
       await expect(page).toHaveURL(/\/messages$/)
     }
+    await conversations.getByRole("link", { name: "Back to dashboard" }).click()
+    await expect(page).toHaveURL(/\/dashboard$/)
+    await expect(page.locator("#app-sidebar")).toHaveCount(1)
   })
 }
 
@@ -868,7 +903,9 @@ test("messages page handles an empty inbox and a failed conversation list", asyn
   state.accepted = true
   await page.reload()
   await expect(
-    page.getByRole("navigation", { name: "Conversations" }).getByRole("link"),
+    page.getByRole("navigation", { name: "Conversations" }).getByRole("link", {
+      name: /Dani Head, Design:/,
+    }),
   ).toHaveCount(1)
 })
 
@@ -1052,7 +1089,7 @@ test("failed sends retain the draft and retry the same message without duplicati
 })
 
 for (const width of [1440, 390]) {
-  test(`staff edit and delete their message with client synchronization at ${width}px`, async ({
+  test(`staff edit and unsend their message with client synchronization at ${width}px`, async ({
     page,
     context,
   }) => {
@@ -1104,7 +1141,7 @@ for (const width of [1440, 390]) {
     await client.setViewportSize({ width, height: 920 })
     await mock(client, state, "USER")
     await openMessages(client, "USER")
-    await openMessages(page, "STAFF")
+    await page.goto("/messages?request=booking-1")
     const chat = page.getByRole("region", { name: "Request conversation" })
     const clientChat = client.getByRole("region", {
       name: "Request conversation",
@@ -1113,6 +1150,15 @@ for (const width of [1440, 390]) {
       clientChat.getByRole("button", { name: /Actions for your message/ }),
     ).toHaveCount(0)
     const menu = chat.getByRole("button", { name: /Actions for your message/ })
+    const bubble = chat.getByText("Original message", { exact: true })
+    await expect(bubble).toBeVisible()
+    await expect(menu).toBeVisible()
+    const bubbleBounds = (await bubble.boundingBox())!
+    const menuBounds = (await menu.boundingBox())!
+    const menuCenterY = menuBounds.y + menuBounds.height / 2
+    expect(menuBounds.x + menuBounds.width).toBeLessThan(bubbleBounds.x)
+    expect(menuCenterY).toBeGreaterThan(bubbleBounds.y)
+    expect(menuCenterY).toBeLessThan(bubbleBounds.y + bubbleBounds.height)
     await menu.click()
     await page
       .getByRole("menuitem", { name: "Edit message", exact: true })
@@ -1120,7 +1166,9 @@ for (const width of [1440, 390]) {
     await chat
       .getByLabel("Edit message", { exact: true })
       .fill("Corrected message")
-    await chat.getByRole("button", { name: "Save", exact: true }).click()
+    await chat
+      .getByRole("button", { name: "Save message", exact: true })
+      .click()
     await expect(
       page.getByText("Message update unavailable. Try again.", { exact: true }),
     ).toBeVisible()
@@ -1129,7 +1177,9 @@ for (const width of [1440, 390]) {
       "Corrected message",
     )
     fail = false
-    await chat.getByRole("button", { name: "Save", exact: true }).click()
+    await chat
+      .getByRole("button", { name: "Save message", exact: true })
+      .click()
     await expect(
       clientChat.getByText("Corrected message", { exact: true }),
     ).toBeVisible()
@@ -1138,7 +1188,7 @@ for (const width of [1440, 390]) {
     )
     await menu.click()
     await page
-      .getByRole("menuitem", { name: "Delete message", exact: true })
+      .getByRole("menuitem", { name: "Unsend message", exact: true })
       .click()
     const confirmation = page.getByRole("dialog")
     await confirmation
@@ -1147,10 +1197,10 @@ for (const width of [1440, 390]) {
     expect(mutations).toEqual(["PATCH", "PATCH"])
     await menu.click()
     await page
-      .getByRole("menuitem", { name: "Delete message", exact: true })
+      .getByRole("menuitem", { name: "Unsend message", exact: true })
       .click()
     await confirmation
-      .getByRole("button", { name: "Delete message", exact: true })
+      .getByRole("button", { name: "Unsend message", exact: true })
       .click()
     await expect(
       clientChat.getByText("This message was deleted", { exact: true }),
@@ -1164,6 +1214,63 @@ for (const width of [1440, 390]) {
     await client.close()
   })
 }
+
+test("service replies quote an earlier message and preserve the draft when canceled", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const state = stateFixture()
+  state.messages = Array.from({ length: 51 }, (_, index) => ({
+    id: `earlier-${index}`,
+    clientMessageId: `earlier-${index}`,
+    body: `Earlier message ${index}`,
+    editedAt: null,
+    deletedAt: null,
+    purgeAt: null,
+    createdAt: new Date(Date.UTC(2026, 9, 30, 8, index)).toISOString(),
+    sender: { id: "head-1", fullName: "Dani Head" },
+  }))
+  const original = state.messages[0]!
+  state.messages.at(-1)!.replyTo = original
+  await mock(page, state, "USER")
+  await openMessages(page, "USER")
+  const chat = page.getByRole("region", { name: "Request conversation" })
+  const originalRow = chat.locator('[data-conversation-message-id="earlier-0"]')
+  await expect(originalRow).toHaveCount(0)
+  await chat
+    .getByRole("button", { name: "Jump to original message from Dani Head" })
+    .click()
+  await expect(originalRow).toBeInViewport()
+  const messageField = chat.getByRole("textbox", {
+    name: "Message",
+    exact: true,
+  })
+  const reply = async () => {
+    await originalRow
+      .getByRole("button", { name: /Actions for message from Dani Head/ })
+      .click()
+    await page.getByRole("menuitem", { name: "Reply", exact: true }).click()
+    await expect(chat.getByText("Replying to Dani Head")).toBeVisible()
+    await expect(messageField).toBeFocused()
+  }
+  await reply()
+  await messageField.fill("We can start tomorrow.")
+  await chat.getByRole("button", { name: "Cancel reply" }).click()
+  await expect(chat.getByText("Replying to Dani Head")).toHaveCount(0)
+  await expect(messageField).toHaveValue("We can start tomorrow.")
+  await reply()
+  await messageField.press("Enter")
+  const sent = chat
+    .getByRole("article")
+    .filter({ hasText: "We can start tomorrow." })
+  await expect(
+    sent.getByRole("button", {
+      name: "Jump to original message from Dani Head",
+    }),
+  ).toBeVisible()
+  await expect(chat.getByText("Replying to Dani Head")).toHaveCount(0)
+  expect(state.messages.at(-1)?.replyTo?.id).toBe(original.id)
+})
 
 test("reconnection recovers history, loads earlier messages and clears revoked conversations", async ({
   page,
@@ -1180,11 +1287,33 @@ test("reconnection recovers history, loads earlier messages and clears revoked c
     sender: { id: "head-1", fullName: "Dani Head" },
   }))
   await mock(page, state, "USER")
+  const readMarkers: string[] = []
+  await page.route("**/api/request-conversations/booking-1/read", (route) => {
+    const { messageId } = route.request().postDataJSON() as {
+      messageId: string
+    }
+    readMarkers.push(messageId)
+    return route.fulfill({
+      json: { unreadCount: 0, conversationUnreadCount: 0 },
+    })
+  })
   await openMessages(page, "USER")
   const chat = page.getByRole("region", { name: "Request conversation" })
+  const log = chat.getByRole("log")
   await expect(chat.getByRole("article")).toHaveCount(50)
+  await expect.poll(() => readMarkers).toEqual(["old-51"])
   await chat.getByRole("button", { name: "Load earlier messages" }).click()
   await expect(chat.getByRole("article")).toHaveCount(52)
+  await log.evaluate((element) => {
+    element.scrollTop = 0
+    element.dispatchEvent(new Event("scroll"))
+  })
+  state.messages[0] = {
+    ...state.messages[0]!,
+    body: null,
+    deletedAt: new Date().toISOString(),
+    purgeAt: new Date(Date.now() + 86_400_000).toISOString(),
+  }
   state.offline = true
   for (const response of connections) response.end()
   state.messages.push({
@@ -1198,9 +1327,20 @@ test("reconnection recovers history, loads earlier messages and clears revoked c
     sender: { id: "head-1", fullName: "Dani Head" },
   })
   state.offline = false
+  const reply = chat.getByText("Reply sent while you were disconnected")
+  await expect(reply).toBeAttached()
+  await expect(reply).not.toBeInViewport()
   await expect(
-    chat.getByText("Reply sent while you were disconnected"),
+    chat.getByText("Earlier message 0", { exact: true }),
+  ).toHaveCount(0)
+  await expect(
+    chat.getByText("This message was deleted", { exact: true }),
   ).toBeAttached()
+  expect(readMarkers).toEqual(["old-51"])
+  await log.evaluate((element) => {
+    element.scrollTop = element.scrollHeight
+  })
+  await expect.poll(() => readMarkers).toEqual(["old-51", "missed"])
   await expect(chat.getByRole("article")).toHaveCount(53)
   emit("access-revoked")
   await expect(
@@ -1309,8 +1449,50 @@ function sharedFixture() {
   return state
 }
 
+for (const role of ["STAFF", "USER"] as const) {
+  test(`meeting cards align with the sender for ${role}`, async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 920 })
+    const now = Date.now()
+    const state = sharedFixture()
+    state.meetings.set("shared-design", [
+      {
+        id: "aligned-meeting",
+        senderId: "head-1",
+        conversationId: "shared-design",
+        startsAt: new Date(now + 86_400_000).toISOString(),
+        endsAt: new Date(now + 88_200_000).toISOString(),
+        location: "Office",
+        notes: "Planning",
+        status: "SCHEDULED",
+        version: 0,
+        proposedStartsAt: null,
+        rescheduleNote: null,
+        createdAt: new Date(now).toISOString(),
+        updatedAt: new Date(now).toISOString(),
+        bookings: [],
+      },
+    ])
+    await mock(page, state, role)
+    await page.goto("/messages?request=shared-design")
+    const log = page.getByRole("log", { name: "Conversation messages" })
+    const card = log.locator("#meeting-aligned-meeting section")
+    await expect(card).toBeVisible()
+    const [logBox, cardBox] = await Promise.all([
+      log.boundingBox(),
+      card.boundingBox(),
+    ])
+    expect(logBox).not.toBeNull()
+    expect(cardBox).not.toBeNull()
+    if (role === "STAFF")
+      expect(
+        logBox!.x + logBox!.width - (cardBox!.x + cardBox!.width),
+      ).toBeLessThan(40)
+    else expect(cardBox!.x - logBox!.x).toBeLessThan(40)
+  })
+}
+
 for (const width of [1440, 390]) {
-  test(`head schedules general and multiple-service meetings independently of booking stage at ${width}px`, async ({
+  test(`head schedules consultation meetings independently of booking stage at ${width}px`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: 920 })
@@ -1338,6 +1520,7 @@ for (const width of [1440, 390]) {
           meeting = {
             ...input,
             id: input.clientActionId,
+            senderId: "head-1",
             conversationId: "shared-design",
             status: "SCHEDULED",
             version: 0,
@@ -1402,17 +1585,29 @@ for (const width of [1440, 390]) {
       const composerBox = await chat
         .getByRole("form", { name: "Send a message" })
         .boundingBox()
+      const actionBox = await chat
+        .getByRole("button", { name: "Open request actions", exact: true })
+        .boundingBox()
       expect(sheetBox).not.toBeNull()
       expect(composerBox).not.toBeNull()
-      expect(sheetBox!.height).toBeLessThanOrEqual(400)
+      expect(actionBox).not.toBeNull()
+      expect(sheetBox!.height).toBeLessThanOrEqual(600)
+      expect(sheetBox!.width).toBeLessThanOrEqual(560)
+      expect(
+        Math.abs(sheetBox!.x + 19 - (actionBox!.x + actionBox!.width / 2)),
+      ).toBeLessThanOrEqual(1)
       expect(composerBox!.y - sheetBox!.y - sheetBox!.height).toBeCloseTo(8, 0)
       await chat
         .getByRole("textbox", { name: "Message", exact: true })
         .fill("Keep this general message draft")
-      await expect(sheet).toContainText("Selecting services is optional.")
+      await expect(sheet).toContainText(
+        "Arrange a consultation or meeting with the client.",
+      )
       await expect(sheet.getByRole("radio")).toHaveCount(0)
       await expect(sheet.locator("input:checked")).toHaveCount(0)
-      await expect(sheet).toContainText("General meeting · No specific service")
+      await expect(
+        sheet.getByText("Booked services", { exact: false }),
+      ).toHaveCount(0)
       await sheet
         .getByLabel("Meeting topic", { exact: true })
         .fill(
@@ -1422,15 +1617,6 @@ for (const width of [1440, 390]) {
       await sheet
         .getByLabel("Meeting link or location", { exact: true })
         .fill("https://meet.example.com/shared")
-      if (scope === "multiple") {
-        await sheet
-          .getByRole("checkbox", { name: "Website SR-101", exact: true })
-          .check()
-        await sheet
-          .getByRole("checkbox", { name: "SEO SR-102", exact: true })
-          .check()
-        await expect(sheet).toContainText("2 related services")
-      }
       if (scope === "general") {
         await sheet
           .getByRole("button", { name: "Send invitation", exact: true })
@@ -1452,11 +1638,7 @@ for (const width of [1440, 390]) {
         chat.getByRole("textbox", { name: "Message", exact: true }),
       ).toHaveValue("Keep this general message draft")
     }
-    expect(posts.map((input) => input.bookingIds)).toEqual([
-      [],
-      [],
-      ["seo", "website"],
-    ])
+    expect(posts.map((input) => input.bookingIds)).toEqual([[], [], []])
     expect(posts[0]!.clientActionId).toBe(posts[1]!.clientActionId)
     expect(state.meetings.get("shared-design")).toHaveLength(2)
     await page.reload()
@@ -1473,18 +1655,113 @@ for (const width of [1440, 390]) {
     await expect(
       log.getByRole("link", { name: "Join meeting", exact: true }),
     ).toHaveCount(2)
-    await expect(log.getByLabel("Related services")).toContainText(
-      "Website · SR-101",
-    )
-    await expect(log.getByLabel("Related services")).toContainText(
-      "SEO · SR-102",
-    )
+    await expect(
+      log.getByRole("button", { name: "Copy", exact: true }),
+    ).toHaveCount(2)
+    await expect(
+      log.getByText("https://meet.example.com/shared", { exact: true }),
+    ).toHaveCount(2)
     await expect(page).toHaveURL(/request=shared-design$/)
     expect(
       await page.evaluate(
         () => document.documentElement.scrollWidth <= innerWidth,
       ),
     ).toBe(true)
+  })
+
+  test(`meeting completes automatically after its end at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 920 })
+    const now = Date.now()
+    await page.clock.install({ time: new Date(now) })
+    const state = sharedFixture()
+    state.meetings.set("shared-design", [
+      {
+        id: "elapsed-meeting",
+        conversationId: "shared-design",
+        startsAt: new Date(now - 60_000).toISOString(),
+        endsAt: new Date(now + 60_000).toISOString(),
+        location: "Office",
+        notes: "Consultation",
+        status: "SCHEDULED",
+        version: 0,
+        proposedStartsAt: null,
+        rescheduleNote: null,
+        createdAt: new Date(now).toISOString(),
+        updatedAt: new Date(now).toISOString(),
+        bookings: [],
+      },
+    ])
+    await mock(page, state, "STAFF")
+    await page.goto("/messages?request=shared-design")
+    const log = page.getByRole("log", { name: "Conversation messages" })
+    await expect(log.getByText("Scheduled", { exact: true })).toBeVisible()
+    await expect(
+      log.getByRole("button", { name: "Mark complete" }),
+    ).toHaveCount(0)
+    await page.clock.fastForward(60_100)
+    await expect(log.getByText("Completed", { exact: true })).toBeVisible()
+    await expect(
+      log.getByRole("button", { name: "Cancel meeting" }),
+    ).toHaveCount(0)
+  })
+
+  test(`head reschedules a meeting in a modal at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 920 })
+    const state = sharedFixture()
+    const now = Date.now()
+    const meeting: ConversationMeeting = {
+      id: "modal-meeting",
+      conversationId: "shared-design",
+      startsAt: new Date(now + 86_400_000).toISOString(),
+      endsAt: new Date(now + 88_200_000).toISOString(),
+      location: "Office",
+      notes: "Planning",
+      status: "SCHEDULED",
+      version: 0,
+      proposedStartsAt: null,
+      rescheduleNote: null,
+      createdAt: new Date(now).toISOString(),
+      updatedAt: new Date(now).toISOString(),
+      bookings: [],
+    }
+    state.meetings.set("shared-design", [meeting])
+    await mock(page, state, "STAFF")
+    await page.route(
+      "**/api/request-conversations/shared-design/meetings/modal-meeting",
+      async (route) => {
+        const action = route.request().postDataJSON() as {
+          type: string
+          location: string
+        }
+        expect(action.type).toBe("RESCHEDULE")
+        expect(action.location).toBe("New office")
+        meeting.location = action.location
+        meeting.version++
+        await route.fulfill({ json: { meeting } })
+      },
+    )
+    await page.goto("/messages?request=shared-design")
+    const chat = page.getByRole("region", { name: "Request conversation" })
+    await chat
+      .getByRole("button", { name: "Reschedule meeting", exact: true })
+      .click()
+    const modal = page.getByRole("dialog", {
+      name: "Reschedule meeting",
+      exact: true,
+    })
+    await expect(modal).toBeVisible()
+    await modal
+      .getByLabel("Meeting link or location", { exact: true })
+      .fill("New office")
+    await modal
+      .getByRole("button", { name: "Confirm new schedule", exact: true })
+      .click()
+    await expect(modal).toHaveCount(0)
+    await expect(chat.getByText("New office", { exact: true })).toBeVisible()
   })
 
   test(`client requests a reschedule for a general conversation meeting at ${width}px`, async ({
@@ -1532,20 +1809,26 @@ for (const width of [1440, 390]) {
     await log
       .getByRole("button", { name: "Request reschedule", exact: true })
       .click()
+    const modal = page.getByRole("dialog", {
+      name: "Request reschedule",
+      exact: true,
+    })
+    await expect(modal).toBeVisible()
     const later = new Date(Date.now() + 2 * 86_400_000)
-    await log
+    await modal
       .getByLabel("Requested date and time", { exact: true })
       .fill(
         new Date(later.getTime() - later.getTimezoneOffset() * 60_000)
           .toISOString()
           .slice(0, 16),
       )
-    await log
+    await modal
       .getByLabel("Reason for rescheduling", { exact: true })
       .fill("Please move our general catch-up")
-    await log
+    await modal
       .getByRole("button", { name: "Send reschedule request", exact: true })
       .click()
+    await expect(modal).toHaveCount(0)
     await expect(log).toContainText(
       "The existing schedule remains until the department head confirms a change.",
     )
@@ -1719,6 +2002,32 @@ for (const role of ["USER", "STAFF"] as const) {
 }
 
 for (const width of [1440, 390]) {
+  test(`request information opens a booking sheet at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 920 })
+    await mock(page, sharedFixture(), "STAFF")
+    await page.goto("/messages?request=shared-design")
+    const chat = page.getByRole("region", { name: "Request conversation" })
+    await chat.getByRole("button", { name: "Open request actions" }).click()
+    await page
+      .getByRole("menuitem", { name: "Request information", exact: true })
+      .click()
+    const sheet = chat.getByRole("region", {
+      name: "Request information: choose a booking",
+    })
+    await expect(sheet).toBeVisible()
+    await expect(page.getByRole("dialog")).toHaveCount(0)
+    await sheet
+      .getByRole("radio", { name: "Website SR-101", exact: true })
+      .check()
+    const proceed = sheet.getByRole("button", { name: "Continue", exact: true })
+    await expect(proceed).toBeEnabled()
+    await proceed.click()
+    await expect(
+      chat.getByRole("region", { name: "Request information", exact: true }),
+    ).toBeVisible()
+  })
   test(`department head chooses a tool before its booking at ${width}px`, async ({
     page,
   }) => {
@@ -1775,7 +2084,7 @@ for (const width of [1440, 390]) {
     await menu
       .getByRole("menuitem", { name: "Create quotation", exact: true })
       .click()
-    let context = page.getByRole("dialog", {
+    let context = page.getByRole("region", {
       name: "Create quotation: choose a booking",
     })
     const proceed = context.getByRole("button", {
@@ -1819,7 +2128,7 @@ for (const width of [1440, 390]) {
     await menu
       .getByRole("menuitem", { name: "Create quotation", exact: true })
       .click()
-    context = page.getByRole("dialog", {
+    context = page.getByRole("region", {
       name: "Create quotation: choose a booking",
     })
     await expect(context.locator("input:checked")).toHaveCount(0)
@@ -1863,7 +2172,7 @@ for (const width of [1440, 390]) {
     await page
       .getByRole("menuitem", { name: "Create quotation", exact: true })
       .click()
-    const context = page.getByRole("dialog", {
+    const context = page.getByRole("region", {
       name: "Create quotation: choose a booking",
     })
     await expect(context.getByRole("radio")).toHaveCount(3)
@@ -2046,13 +2355,13 @@ for (const width of [1440, 390]) {
       "Project activation",
     )
     await activation.click()
-    const picker = page.getByRole("dialog", {
+    const picker = page.getByRole("region", {
       name: "Project activation: choose a booking",
       exact: true,
     })
     await picker.getByRole("radio", { name: "SEO SR-102", exact: true }).check()
     await picker.getByRole("button", { name: "Continue", exact: true }).click()
-    const setup = page.getByRole("dialog", {
+    const setup = page.getByRole("region", {
       name: "Activate project",
       exact: true,
     })
@@ -2104,11 +2413,11 @@ test("pagination and head handoff retain direct conversation entries", async ({
     name: "Conversations",
     exact: true,
   })
-  await expect(nav.getByRole("link")).toHaveCount(1)
+  await expect(nav.locator("[data-conversation-id]")).toHaveCount(1)
   await nav
     .getByRole("button", { name: "Load more conversations", exact: true })
     .click()
-  await expect(nav.getByRole("link")).toHaveCount(2)
+  await expect(nav.locator("[data-conversation-id]")).toHaveCount(2)
   original.acceptedDepartment!.head = {
     id: "replacement",
     fullName: "Rae Head",
@@ -2117,7 +2426,7 @@ test("pagination and head handoff retain direct conversation entries", async ({
   await expect(
     nav.getByRole("link", { name: /^Rae Head, Design: 3 bookings/ }),
   ).toHaveAttribute("href", "/messages?request=shared-design")
-  await expect(nav.getByRole("link")).toHaveCount(2)
+  await expect(nav.locator("[data-conversation-id]")).toHaveCount(2)
 })
 
 test("collapsed rail opens department conversations directly", async ({
@@ -2142,7 +2451,8 @@ test("collapsed rail opens department conversations directly", async ({
   await nav
     .getByRole("button", { name: "Collapse conversations", exact: true })
     .click()
-  await expect(nav.getByRole("link")).toHaveCount(2)
+  await expect(nav).toHaveCSS("width", "76px")
+  await expect(nav.locator("[data-conversation-id]")).toHaveCount(2)
   await nav.getByRole("link", { name: /^Dani Head, Design:/ }).click()
   await expect(page).toHaveURL(/request=shared-design$/)
   await expect(page.getByLabel("Message", { exact: true })).toBeEnabled()
@@ -2551,6 +2861,33 @@ for (const width of [1440, 390]) {
           await expect(
             menu.getByRole("menuitem", { name, exact: true }),
           ).toHaveCount(0)
+        await menu
+          .getByRole("menuitem", { name: "Attach file", exact: true })
+          .click()
+        const sheet = page.getByRole("region", {
+          name: "Attach file: choose a booking",
+          exact: true,
+        })
+        await expect(sheet).toBeVisible()
+        await expect(page.getByRole("dialog")).toHaveCount(0)
+        await sheet
+          .getByRole("radio", { name: "Website SR-101", exact: true })
+          .check()
+        const proceed = sheet.getByRole("button", {
+          name: "Continue",
+          exact: true,
+        })
+        await expect(proceed).toBeEnabled()
+        const chooser = page.waitForEvent("filechooser")
+        await proceed.click()
+        await (
+          await chooser
+        ).setFiles({
+          name: "brief.txt",
+          mimeType: "text/plain",
+          buffer: Buffer.from("brief"),
+        })
+        await expect(page.getByText("brief.txt", { exact: true })).toBeVisible()
       },
     )
   }

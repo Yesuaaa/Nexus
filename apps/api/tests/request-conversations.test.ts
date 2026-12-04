@@ -5,6 +5,7 @@ import { issueSession } from "../src/features/auth/auth.service.js"
 import type { Role } from "../src/generated/prisma/client.js"
 import { Prisma } from "../src/generated/prisma/client.js"
 import { authRepository } from "../src/features/auth/auth.repository.js"
+import { completeElapsedConversationMeetings } from "../src/features/request-conversations/request-conversations.service.js"
 import {
   migrationNames,
   readMigration,
@@ -158,6 +159,7 @@ test(
       body: string,
       bookingId?: string,
       clientMessageId = randomUUID(),
+      replyToId?: string,
     ) =>
       fetch(`${base}/request-conversations/${id}/messages`, {
         method: "POST",
@@ -166,6 +168,7 @@ test(
           body,
           bookingId: bookingId ?? null,
           clientMessageId,
+          replyToId,
         }),
       })
 
@@ -284,7 +287,7 @@ test(
     )
 
     await t.test(
-      "streams stay alive during slow validation, queue changes, and still revoke access",
+      "streams stay alive during slow validation, queue changes, and revoke access on a heartbeat",
       { timeout: 25_000 },
       async (subtest) => {
         // Drive the keep-alive independently of the PostgreSQL pool's idle timer.
@@ -355,7 +358,7 @@ test(
           data: { headId: null },
         })
         try {
-          notify!()
+          subtest.mock.timers.tick(5_000)
           await readUntil(() => received.includes("event: access-revoked"))
           assert.equal((await reader.read()).done, true)
           assert.equal(released, 1)
@@ -581,8 +584,14 @@ test(
         const created = await invite(input)
         assert.equal(created.status, 201)
         const { meeting } = (await created.json()) as {
-          meeting: { id: string; bookings: unknown[]; version: number }
+          meeting: {
+            id: string
+            bookings: unknown[]
+            version: number
+            senderId: string | null
+          }
         }
+        assert.equal(meeting.senderId, head.id)
         assert.deepEqual(meeting.bookings, [])
         assert.equal((await invite(input)).status, 201)
         assert.equal(await prisma.conversationMeeting.count(), 1)
@@ -760,15 +769,53 @@ test(
             endsAt: new Date(Date.now() - 1_800_000),
           },
         })
-        const complete = await fetch(
+        const elapsedHistory = (await (
+          await history(designConversation.id, head)
+        ).json()) as { meetings: { id: string; status: string }[] }
+        assert.equal(
+          elapsedHistory.meetings.find((item) => item.id === meeting.id)
+            ?.status,
+          "COMPLETED",
+        )
+        const blockedAction = await fetch(
           `${base}/request-conversations/${designConversation.id}/meetings/${meeting.id}`,
           {
             method: "PATCH",
             headers: { ...head.headers, "content-type": "application/json" },
-            body: JSON.stringify({ type: "COMPLETE", expectedVersion: 0 }),
+            body: JSON.stringify({ type: "CANCEL", expectedVersion: 0 }),
           },
         )
-        assert.equal(complete.status, 200)
+        assert.equal(blockedAction.status, 409)
+        const immediateSnapshot = await fetch(
+          `${base}/request-workflows/${bookingA.id}`,
+          { headers: client.headers },
+        )
+        assert.equal(
+          (
+            (await immediateSnapshot.json()) as {
+              consultationComplete: boolean
+            }
+          ).consultationComplete,
+          true,
+        )
+        const cancelledBefore = await prisma.conversationMeeting.findMany({
+          where: { status: "CANCELLED" },
+          select: { id: true, version: true },
+        })
+        await completeElapsedConversationMeetings()
+        await completeElapsedConversationMeetings()
+        for (const prior of cancelledBefore) {
+          const cancelled = await prisma.conversationMeeting.findUniqueOrThrow({
+            where: { id: prior.id },
+          })
+          assert.equal(cancelled.status, "CANCELLED")
+          assert.equal(cancelled.version, prior.version)
+        }
+        const completed = await prisma.conversationMeeting.findUniqueOrThrow({
+          where: { id: meeting.id },
+        })
+        assert.equal(completed.status, "COMPLETED")
+        assert.equal(completed.version, 1)
         for (const originalWorkflow of before) {
           const workflow = await prisma.requestWorkflow.findUniqueOrThrow({
             where: { requestId: originalWorkflow.requestId },
@@ -850,6 +897,174 @@ test(
         assert.equal(sharedHistory.archived, false)
         assert.equal(sharedHistory.canSend, true)
         assert.equal(sharedHistory.messages.length, 2)
+      },
+    )
+
+    await t.test(
+      "service reads stop at the shown message and only senders can change recent messages",
+      async () => {
+        const id = designConversation.id
+        const add = async (
+          actor: typeof client | typeof head,
+          body: string,
+        ) => {
+          const response = await send(id, actor, body)
+          assert.equal(response.status, 201)
+          return ((await response.json()) as { message: { id: string } })
+            .message.id
+        }
+        const shown = await add(head, "Shown reply")
+        const pending = await add(head, "Reply still in flight")
+        const sentAt = new Date()
+        await prisma.serviceRequestMessage.updateMany({
+          where: { id: { in: [shown, pending] } },
+          data: { createdAt: sentAt },
+        })
+        const [first, second] = [shown, pending].sort()
+        const read = async (messageId: string) => {
+          const response = await fetch(
+            `${base}/request-conversations/${id}/read`,
+            {
+              method: "PATCH",
+              headers: {
+                ...client.headers,
+                "content-type": "application/json",
+              },
+              body: JSON.stringify({ messageId }),
+            },
+          )
+          assert.equal(response.status, 200)
+          return (
+            (await response.json()) as { conversationUnreadCount: number }
+          ).conversationUnreadCount
+        }
+        assert.equal(await read(first!), 1)
+        assert.equal(await read(second!), 0)
+        assert.equal(await read(first!), 0)
+        const own = await add(client, "Client message")
+        const change = (messageId: string, method: "PATCH" | "DELETE") =>
+          fetch(`${base}/request-conversations/${id}/messages/${messageId}`, {
+            method,
+            headers: { ...client.headers, "content-type": "application/json" },
+            body:
+              method === "PATCH"
+                ? JSON.stringify({ body: "Edited text" })
+                : undefined,
+          })
+        assert.equal((await change(first!, "DELETE")).status, 404)
+        assert.equal((await change(own, "PATCH")).status, 200)
+        await prisma.serviceRequestMessage.update({
+          where: { id: own },
+          data: { createdAt: new Date(Date.now() - 3 * 60_000) },
+        })
+        assert.equal((await change(own, "DELETE")).status, 409)
+        assert.equal((await change(own, "PATCH")).status, 200)
+        await prisma.serviceRequestMessage.update({
+          where: { id: own },
+          data: { createdAt: new Date(Date.now() - 16 * 60_000) },
+        })
+        assert.equal((await change(own, "PATCH")).status, 409)
+        assert.equal((await change(own, "DELETE")).status, 409)
+        await prisma.serviceRequestMessage.update({
+          where: { id: own },
+          data: { createdAt: sentAt },
+        })
+        assert.equal((await change(own, "DELETE")).status, 200)
+        const batch = await history(id, client, `/messages?ids=${own},${first}`)
+        assert.equal(batch.status, 200)
+        const { messages } = (await batch.json()) as {
+          messages: {
+            id: string
+            body: string | null
+            deletedAt: string | null
+          }[]
+        }
+        const deleted = messages.find((message) => message.id === own)
+        assert.equal(deleted?.body, null)
+        assert.ok(deleted?.deletedAt)
+      },
+    )
+
+    await t.test(
+      "replies persist and only reference available messages in the same conversation",
+      async () => {
+        type ReplyMessage = {
+          id: string
+          replyTo: {
+            id: string
+            body: string | null
+            deletedAt: string | null
+            sender: { id: string; fullName: string }
+          } | null
+        }
+        const id = designConversation.id
+        const originalResponse = await send(
+          id,
+          client,
+          "Can we discuss the design?",
+        )
+        assert.equal(originalResponse.status, 201)
+        const { message: original } = (await originalResponse.json()) as {
+          message: { id: string }
+        }
+        const nonce = randomUUID()
+        const reply = (target: string) =>
+          send(id, head, "Yes, let's discuss it.", undefined, nonce, target)
+        assert.equal((await reply("legacy-message")).status, 400)
+        const response = await reply(original.id)
+        assert.equal(response.status, 201)
+        const saved = (await response.json()) as { message: ReplyMessage }
+        assert.deepEqual(saved.message.replyTo, {
+          id: original.id,
+          body: "Can we discuss the design?",
+          deletedAt: null,
+          sender: { id: client.id, fullName: client.fullName },
+        })
+        assert.deepEqual(await (await reply(original.id)).json(), saved)
+        assert.equal((await reply("legacy-message")).status, 409)
+        const deletion = await fetch(
+          `${base}/request-conversations/${id}/messages/${original.id}`,
+          {
+            method: "DELETE",
+            headers: client.headers,
+          },
+        )
+        assert.equal(deletion.status, 200)
+        const batch = await history(
+          id,
+          client,
+          `/messages?ids=${saved.message.id}`,
+        )
+        assert.equal(batch.status, 200)
+        const { messages } = (await batch.json()) as {
+          messages: ReplyMessage[]
+        }
+        assert.equal(messages[0]?.replyTo?.body, null)
+        assert.ok(messages[0]?.replyTo?.deletedAt)
+        assert.equal(
+          (
+            await send(
+              id,
+              head,
+              "Too late",
+              undefined,
+              randomUUID(),
+              original.id,
+            )
+          ).status,
+          400,
+        )
+        await prisma.serviceRequestMessage.delete({
+          where: { id: original.id },
+        })
+        const afterPurge = await history(
+          id,
+          client,
+          `/messages?ids=${saved.message.id}`,
+        )
+        assert.equal(afterPurge.status, 200)
+        const purged = (await afterPurge.json()) as { messages: ReplyMessage[] }
+        assert.equal(purged.messages[0]?.replyTo, null)
       },
     )
 

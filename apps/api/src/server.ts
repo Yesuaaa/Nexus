@@ -4,7 +4,10 @@ import { purgeProjectLogs } from "./features/project-management-logs/retention.j
 import { createApp } from "./app.js"
 import { jwtKey } from "./features/auth/auth.jwt.js"
 import { conversationRealtime } from "./features/request-conversations/request-conversations.realtime.js"
-import { purgeExpiredConversationMessages } from "./features/request-conversations/request-conversations.service.js"
+import {
+  completeElapsedConversationMeetings,
+  purgeExpiredConversationMessages,
+} from "./features/request-conversations/request-conversations.service.js"
 import { getPrisma } from "./lib/db.js"
 import { createGracefulShutdown } from "./graceful-shutdown.js"
 import { checkSchemaReadiness } from "./features/health/schema-readiness.js"
@@ -106,6 +109,24 @@ export function startApi(): {
   logPurgeTimer.unref()
   const messagePurgeTimer = setInterval(purgeExpiredMessages, 60 * 60 * 1000)
   messagePurgeTimer.unref()
+  let completingMeetings = false
+  const completeMeetings = () => {
+    if (completingMeetings) return
+    completingMeetings = true
+    void canRunMaintenance()
+      .then(async (ready) => {
+        if (ready) await completeElapsedConversationMeetings()
+      })
+      .catch(() =>
+        console.error("Unable to complete elapsed conversation meetings"),
+      )
+      .finally(() => {
+        completingMeetings = false
+      })
+  }
+  completeMeetings()
+  const meetingCompletionTimer = setInterval(completeMeetings, 15_000)
+  meetingCompletionTimer.unref()
 
   const onSigterm = () => {
     void shutdown("SIGTERM")
@@ -120,6 +141,7 @@ export function startApi(): {
       isShuttingDown = true
       clearInterval(messagePurgeTimer)
       clearInterval(logPurgeTimer)
+      clearInterval(meetingCompletionTimer)
     },
     cleanupResources: async () => {
       const results = await Promise.allSettled([

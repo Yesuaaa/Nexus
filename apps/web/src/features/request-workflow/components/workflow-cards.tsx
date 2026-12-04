@@ -3,14 +3,17 @@
 import { FormInput, FormTextarea } from "@/components/ui/form-input"
 
 import { useWorkflowFilePreview } from "@/features/request-workflow/hooks/use-workflow-file-preview"
-import { Form, validateFields } from "@/components/ui/form"
+import { Form } from "@/components/ui/form"
 import { useDatePreferences } from "@/features/settings/providers/preferences-provider"
 
 import Link from "next/link"
 import Image from "next/image"
-import { type FormEvent, useRef, useState } from "react"
+import { Suspense, useRef, useState } from "react"
 import {
   CalendarDays,
+  ClipboardCheck,
+  Clock3,
+  Check,
   CreditCard,
   Download,
   FileText,
@@ -22,8 +25,10 @@ import {
   X,
 } from "lucide-react"
 import { sileo } from "@/lib/toast"
-import { AttachmentPreview, attachmentAccept } from "./attachment-preview"
+import { attachmentAccept } from "./attachment-preview"
 import { RequirementResponseForm } from "./requirement-response-form"
+import { XenditCheckout } from "./xendit-checkout"
+import { BookingReference } from "./booking-reference"
 import { DateInput } from "@/components/ui/date-input"
 
 export function getConsultationMeetingUrl(location: string) {
@@ -68,8 +73,9 @@ export function ConsultationLocation({
     </span>
   )
 }
-import { Alert } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
+import { Pill } from "@/components/ui/pill"
+import { humanizeEnum } from "@/lib/format"
 import { buttonTones } from "@/components/ui/button-variants"
 import { ConfirmationDialog } from "@/components/ui/confirmation-dialog"
 import { usePortalAccount } from "@/features/auth/providers/account-context"
@@ -104,10 +110,12 @@ export function FileSubmissionCard({
   file,
   requestId,
   className,
+  booking,
 }: {
   file: WorkflowFile
   requestId: string
   className?: string
+  booking?: Workflow["request"]
 }) {
   const [downloading, setDownloading] = useState(false)
   const isImage = file.mimeType.startsWith("image/")
@@ -124,6 +132,17 @@ export function FileSubmissionCard({
         className,
       )}
     >
+      {booking && (
+        <BookingReference
+          serviceName={booking.serviceName}
+          reference={booking.referenceNumber || booking.id}
+          className={
+            isMedia
+              ? "mx-0 mb-2 px-3 pt-3 pr-[72px]"
+              : "mx-0 mb-2 px-2 pr-[72px]"
+          }
+        />
+      )}
       {previewUrl ? (
         isImage ? (
           <Image
@@ -360,92 +379,139 @@ export function RequirementRequestCard({
     "ON_HOLD",
   ].includes(workflow.state)
   return (
-    <WorkflowCard title={requirement.title} status={requirement.status}>
-      <p className="m-0">
-        {requirement.details ||
-          "Submit the requested information or attach a document."}{" "}
-        {requirement.mandatory && (
-          <span className="font-medium">Required.</span>
-        )}
-      </p>
-      {requirement.submission && (
-        <p className="m-0 whitespace-pre-wrap rounded-lg bg-[#f5f7fa] p-3">
-          {requirement.submission}
-        </p>
-      )}
-      {(requirement.fileIds?.length
-        ? requirement.fileIds
-        : requirement.fileId
-          ? [requirement.fileId]
-          : []
-      ).map((fileId) => (
-        <AttachedFile key={fileId} fileId={fileId} workflow={workflow} />
-      ))}
-      {requirement.reviewNote && (
-        <p className="m-0 text-[11px]">Review: {requirement.reviewNote}</p>
-      )}
-      {workflow.permissions.isClient &&
-        requirement.status === "REQUESTED" &&
-        writable && (
-          <RequirementResponseForm
-            requirement={requirement}
-            controls={controls}
-          />
-        )}
-      {workflow.permissions.manage &&
-        requirement.status === "SUBMITTED" &&
-        writable && (
-          <Form
-            className="grid gap-4"
-            onSubmit={async (event) => {
-              event.preventDefault()
-              const data = new FormData(event.currentTarget)
-              const button = (event.nativeEvent as SubmitEvent).submitter
-              await controls.act({
-                type: "REVIEW_REQUIREMENT",
-                requirementId: requirement.id,
-                approve:
-                  button instanceof HTMLButtonElement &&
-                  button.value === "approve",
-                note: String(data.get("note") || ""),
-              })
-            }}
-          >
-            <WorkflowField label="Review note">
-              <FormInput name="note" maxLength={2000} />
-            </WorkflowField>
-            <div className="flex flex-wrap gap-2">
-              <Button
-                name="decision"
-                value="approve"
-                variant="brand"
-                className={workflowButton}
-                disabled={controls.busy}
-              >
-                Mark complete
-              </Button>
-              <Button
-                name="decision"
-                value="reject"
-                variant="outline"
-                className={workflowButton}
-                disabled={controls.busy}
-              >
-                Request changes
-              </Button>
-            </div>
-          </Form>
-        )}
-      {workflow.permissions.isClient && requirement.status === "SUBMITTED" && (
-        <p
-          role="status"
-          className="m-0 rounded-lg bg-[#edf2fb] p-3 text-xs text-[#294a9b]"
+    <section className="my-3 w-full max-w-[390px] overflow-hidden rounded-2xl border border-[#dce3ee] bg-white shadow-[0_3px_12px_rgb(18_36_73_/_8%)]">
+      <header className="flex items-center justify-between gap-3 bg-[#203f8c] px-4 py-3 text-white">
+        <h3 className="m-0 flex items-center gap-2 text-xs font-semibold">
+          <ClipboardCheck size={15} aria-hidden="true" />
+          Additional information
+        </h3>
+        <Pill
+          tone={
+            requirement.status === "COMPLETED"
+              ? "success"
+              : requirement.status === "REQUESTED"
+                ? "warning"
+                : "info"
+          }
         >
-          Your response is awaiting department review. You can submit changes if
-          it is returned.
-        </p>
-      )}
-    </WorkflowCard>
+          {humanizeEnum(requirement.status)}
+        </Pill>
+      </header>
+      <div className="space-y-3 p-4 text-xs leading-5 text-[#52627a]">
+        <BookingReference
+          serviceName={workflow.request.serviceName}
+          reference={workflow.request.referenceNumber || workflow.request.id}
+        />
+        <h4 className="m-0 text-sm font-semibold text-[#182235]">
+          {requirement.title}
+        </h4>
+        {requirement.status === "REQUESTED" && (
+          <Pill tone="neutral">
+            {workflow.permissions.isClient && writable
+              ? requirement.mandatory
+                ? "Action required"
+                : "Response requested"
+              : "Awaiting client response"}
+          </Pill>
+        )}
+        {requirement.details && (
+          <p className="m-0 whitespace-pre-wrap">{requirement.details}</p>
+        )}
+        {workflow.permissions.manage &&
+          requirement.status === "REQUESTED" &&
+          writable && (
+            <div className="flex items-start gap-2 rounded-lg border border-[#e0e6ef] bg-[#f5f6f9] p-3 text-[#203047]">
+              <Clock3
+                size={14}
+                className="mt-0.5 shrink-0 text-[#203f8c]"
+                aria-hidden="true"
+              />
+              <span>
+                Client can submit a written response and up to 5 supporting
+                files.
+              </span>
+            </div>
+          )}
+        {requirement.submission && (
+          <p className="m-0 whitespace-pre-wrap rounded-lg bg-[#f5f7fa] p-3">
+            {requirement.submission}
+          </p>
+        )}
+        {(requirement.fileIds?.length
+          ? requirement.fileIds
+          : requirement.fileId
+            ? [requirement.fileId]
+            : []
+        ).map((fileId) => (
+          <AttachedFile key={fileId} fileId={fileId} workflow={workflow} />
+        ))}
+        {requirement.reviewNote && (
+          <p className="m-0 text-[11px]">Review: {requirement.reviewNote}</p>
+        )}
+        {workflow.permissions.isClient &&
+          requirement.status === "REQUESTED" &&
+          writable && (
+            <RequirementResponseForm
+              requirement={requirement}
+              controls={controls}
+            />
+          )}
+        {workflow.permissions.manage &&
+          requirement.status === "SUBMITTED" &&
+          writable && (
+            <Form
+              className="grid gap-4"
+              onSubmit={async (event) => {
+                event.preventDefault()
+                const data = new FormData(event.currentTarget)
+                const button = (event.nativeEvent as SubmitEvent).submitter
+                await controls.act({
+                  type: "REVIEW_REQUIREMENT",
+                  requirementId: requirement.id,
+                  approve:
+                    button instanceof HTMLButtonElement &&
+                    button.value === "approve",
+                  note: String(data.get("note") || ""),
+                })
+              }}
+            >
+              <WorkflowField label="Review note">
+                <FormInput name="note" maxLength={2000} />
+              </WorkflowField>
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  name="decision"
+                  value="approve"
+                  variant="brand"
+                  className={workflowButton}
+                  disabled={controls.busy}
+                >
+                  Mark complete
+                </Button>
+                <Button
+                  name="decision"
+                  value="reject"
+                  variant="outline"
+                  className={workflowButton}
+                  disabled={controls.busy}
+                >
+                  Request changes
+                </Button>
+              </div>
+            </Form>
+          )}
+        {workflow.permissions.isClient &&
+          requirement.status === "SUBMITTED" && (
+            <p
+              role="status"
+              className="m-0 rounded-lg bg-[#edf2fb] p-3 text-xs text-[#294a9b]"
+            >
+              Your response is awaiting department review. You can submit
+              changes if it is returned.
+            </p>
+          )}
+      </div>
+    </section>
   )
 }
 
@@ -489,6 +555,11 @@ export function ConsultationSchedulingCard({
       status={consultation.status}
       icon={CalendarDays}
     >
+      <BookingReference
+        serviceName={workflow.request.serviceName}
+        reference={workflow.request.referenceNumber || workflow.request.id}
+        className="mx-0 px-0 pr-[72px]"
+      />
       <p className="m-0 font-medium text-[#182235]">
         {formatDateTime(consultation.startsAt)}
       </p>
@@ -744,223 +815,272 @@ export function QuotationProposalCard({
 
   const now = useCurrentTime()
   const [declineNote, setDeclineNote] = useState<string | null>(null)
+  const [confirmed, setConfirmed] = useState(false)
   const latest = quotation.id === workflow.quotations.at(-1)?.id
   const valid = new Date(quotation.validUntil).getTime() > now
   const respond = canRespondToQuotation(workflow, quotation, now)
   return (
-    <WorkflowCard
-      title={`Quotation · version ${quotation.version}`}
-      status={quotation.status}
-      icon={ReceiptText}
-    >
-      <dl
-        aria-label="Quotation reference"
-        className="m-0 border-b border-[#e1e6ee] pb-3"
-      >
-        <dt className="text-[10px] font-medium text-[#738096]">
-          Reference number
-        </dt>
-        <dd className="m-0 break-all text-xs font-semibold text-[#203f8c]">
-          {workflow.request.referenceNumber || workflow.request.id}
-        </dd>
-      </dl>
-      <p className="m-0 whitespace-pre-wrap text-[#182235]">
-        {quotation.scope}
-      </p>
-      <ul className="my-0 pl-4">
-        {quotation.deliverables.map((item, index) => (
-          <li key={index}>{item}</li>
-        ))}
-      </ul>
-      <div className="overflow-x-auto">
-        <table className="w-full min-w-[230px] border-collapse text-[11px]">
-          <caption className="sr-only">Pricing breakdown</caption>
-          <thead>
-            <tr className="border-b border-[#e1e6ee] text-left">
-              <th className="pb-2 font-medium">Item</th>
-              <th className="px-2 pb-2 text-right font-medium">Qty</th>
-              <th className="pb-2 text-right font-medium">Unit price</th>
-            </tr>
-          </thead>
-          <tbody>
-            {quotation.lineItems.map((item, index) => (
-              <tr key={index}>
-                <td className="py-1.5">{item.description}</td>
-                <td className="px-2 py-1.5 text-right">{item.quantity}</td>
-                <td className="py-1.5 text-right">
-                  {workflowMoney(item.unitPrice, quotation.currency)}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      <p className="m-0 flex justify-between gap-3 border-t border-[#e1e6ee] pt-3 font-semibold text-[#182235]">
-        <span>Total</span>
-        <span>{workflowMoney(quotation.total, quotation.currency)}</span>
-      </p>
-      <dl className="m-0 grid gap-2">
+    <section className="my-3 w-full max-w-[400px] overflow-hidden rounded-2xl border border-[#dce3ee] bg-white shadow-[0_3px_12px_rgb(18_36_73_/_8%)]">
+      <header className="flex items-center justify-between gap-3 bg-[#203f8c] px-4 py-3 text-white">
+        <h3
+          aria-label={`Quotation · version ${quotation.version}`}
+          className="m-0 flex items-center gap-2 text-xs font-semibold"
+        >
+          <ReceiptText size={15} aria-hidden="true" />
+          Quotation · v{quotation.version}
+        </h3>
+        <Pill
+          tone={
+            respond
+              ? "warning"
+              : quotation.status === "ACCEPTED"
+                ? "success"
+                : quotation.status === "DECLINED"
+                  ? "danger"
+                  : "info"
+          }
+        >
+          {respond ? "Action required" : humanizeEnum(quotation.status)}
+        </Pill>
+      </header>
+      <div className="space-y-3 p-4 text-xs leading-5 text-[#52627a]">
+        <BookingReference
+          label="Quotation reference"
+          serviceName={workflow.request.serviceName}
+          reference={workflow.request.referenceNumber || workflow.request.id}
+        />
         <div>
-          <dt className="font-medium">Estimated timeline</dt>
-          <dd className="m-0 whitespace-pre-wrap">{quotation.timeline}</dd>
-        </div>
-        <div>
-          <dt className="font-medium">Payment terms</dt>
-          <dd className="m-0 whitespace-pre-wrap">{quotation.paymentTerms}</dd>
-          <dd className="m-0">
-            Due before commencement:{" "}
-            {workflowMoney(quotation.paymentDue, quotation.currency)}
-          </dd>
-        </div>
-        <div>
-          <dt className="font-medium">Valid until</dt>
-          <dd className="m-0">
-            {formatDateTime(quotation.validUntil)}
-            {!valid && quotation.status === "SENT" ? " · Expired" : ""}
-          </dd>
-        </div>
-      </dl>
-      {quotation.decisionNote && (
-        <p className="m-0 rounded-lg bg-[#f5f7fa] p-3 whitespace-pre-wrap">
-          {quotation.decisionNote}
-        </p>
-      )}
-      {latest && quotation.status === "REVISION_REQUESTED" && (
-        <div className="flex flex-col gap-3 rounded-lg border border-[#d8e1ef] bg-[#edf2fb] p-4">
-          <p className="m-0 font-medium text-[#294a9b]">
-            {workflow.permissions.manage
-              ? "The client requested changes. Prepare a revised quotation for review."
-              : "Your revision request is awaiting a revised quotation from the department."}
+          <p className="m-0 text-[10px] font-semibold tracking-wide text-[#8791a2]">
+            SCOPE
           </p>
-          {workflow.permissions.manage && onPrepareQuotation && (
-            <Button
-              type="button"
-              variant="brand"
-              className={`${workflowButton} self-start`}
-              disabled={controls.busy}
-              onClick={onPrepareQuotation}
-            >
-              Prepare revised quotation
-            </Button>
-          )}
+          <p className="m-0 whitespace-pre-wrap text-[#182235]">
+            {quotation.scope}
+          </p>
         </div>
-      )}
-      {respond && (
-        <Form
-          className="space-y-3 border-t border-[#e1e6ee] pt-3"
-          onSubmit={async (event) => {
-            event.preventDefault()
-            const data = new FormData(event.currentTarget)
-            const button = (event.nativeEvent as SubmitEvent).submitter
-            const decision =
-              button instanceof HTMLButtonElement ? button.value : ""
-            if (decision === "DECLINE") {
-              setDeclineNote(String(data.get("note") || ""))
-              return
-            }
-            if (decision === "ACCEPT" || decision === "REVISE")
+        <div>
+          <p className="m-0 text-[10px] font-semibold tracking-wide text-[#8791a2]">
+            DELIVERABLES
+          </p>
+          <ul className="my-0 pl-4">
+            {quotation.deliverables.map((item, index) => (
+              <li key={index}>{item}</li>
+            ))}
+          </ul>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[230px] border-collapse text-[11px]">
+            <caption className="sr-only">Pricing breakdown</caption>
+            <thead>
+              <tr className="border-b border-[#e1e6ee] text-left">
+                <th className="pb-2 font-medium">Item</th>
+                <th className="px-2 pb-2 text-right font-medium">Qty</th>
+                <th className="pb-2 text-right font-medium">Unit price</th>
+              </tr>
+            </thead>
+            <tbody>
+              {quotation.lineItems.map((item, index) => (
+                <tr key={index}>
+                  <td className="py-1.5">{item.description}</td>
+                  <td className="px-2 py-1.5 text-right">{item.quantity}</td>
+                  <td className="py-1.5 text-right">
+                    {workflowMoney(item.unitPrice, quotation.currency)}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <div className="rounded-xl bg-[#edf2fb] p-3">
+          <p className="m-0 flex justify-between gap-3 font-semibold text-[#203f8c]">
+            <span>Total</span>
+            <span>{workflowMoney(quotation.total, quotation.currency)}</span>
+          </p>
+          <p className="m-0 mt-2 flex justify-between gap-3 border-t border-[#d6dfec] pt-2 text-[#203047]">
+            <span>Due before commencement</span>
+            <strong>
+              {workflowMoney(quotation.paymentDue, quotation.currency)}
+            </strong>
+          </p>
+        </div>
+        <dl className="m-0 grid grid-cols-2 gap-3 rounded-xl border border-[#e0e6ef] bg-[#f5f6f9] p-3">
+          <div>
+            <dt className="text-[10px]">Estimated timeline</dt>
+            <dd className="m-0 whitespace-pre-wrap text-[#182235]">
+              {quotation.timeline}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-[10px]">Valid until</dt>
+            <dd className="m-0 text-[#182235]">
+              {formatDateTime(quotation.validUntil)}
+              {!valid && quotation.status === "SENT" ? " · Expired" : ""}
+            </dd>
+          </div>
+          <div className="col-span-2 border-t border-[#dce3ee] pt-2">
+            <dt className="text-[10px]">Payment terms</dt>
+            <dd className="m-0 whitespace-pre-wrap text-[#182235]">
+              {quotation.paymentTerms}
+            </dd>
+          </div>
+        </dl>
+        {quotation.decisionNote && (
+          <p className="m-0 rounded-lg bg-[#f5f7fa] p-3 whitespace-pre-wrap">
+            {quotation.decisionNote}
+          </p>
+        )}
+        {latest && quotation.status === "REVISION_REQUESTED" && (
+          <div className="!mt-4 flex flex-col gap-3 rounded-lg border border-[#d8e1ef] bg-[#edf2fb] p-4">
+            <p className="m-0 font-medium text-[#294a9b]">
+              {workflow.permissions.manage
+                ? "The client requested changes. Prepare a revised quotation for review."
+                : "Your revision request is awaiting a revised quotation from the department."}
+            </p>
+            {workflow.permissions.manage && onPrepareQuotation && (
+              <Button
+                type="button"
+                variant="brand"
+                className={`${workflowButton} self-start`}
+                disabled={controls.busy}
+                onClick={onPrepareQuotation}
+              >
+                Prepare revised quotation
+              </Button>
+            )}
+          </div>
+        )}
+        {respond && (
+          <Form
+            className="-mx-4 !mt-5 space-y-3 border-t border-[#e1e6ee] px-4 pt-3"
+            onSubmit={async (event) => {
+              event.preventDefault()
+              const data = new FormData(event.currentTarget)
+              const button = (event.nativeEvent as SubmitEvent).submitter
+              const decision =
+                button instanceof HTMLButtonElement ? button.value : ""
+              if (decision === "DECLINE") {
+                setDeclineNote(String(data.get("note") || ""))
+                return
+              }
+              if (decision === "ACCEPT" || decision === "REVISE")
+                await controls.act({
+                  type: "RESPOND_QUOTATION",
+                  quotationId: quotation.id,
+                  decision,
+                  note: String(data.get("note") || ""),
+                })
+            }}
+          >
+            <WorkflowField label="Decision note or requested revisions">
+              <FormTextarea name="note" rows={2} maxLength={2000} />
+            </WorkflowField>
+            <label className="flex items-start gap-2 text-[11px]">
+              <input
+                type="checkbox"
+                name="confirmation"
+                required
+                checked={confirmed}
+                onChange={(event) => setConfirmed(event.target.checked)}
+                className="mt-1 accent-[#203f8c]"
+              />
+              <span>
+                I have reviewed this quotation and confirm my selected decision.
+                Only these buttons record formal approval.
+              </span>
+            </label>
+            <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
+              <Button
+                value="ACCEPT"
+                variant="brand"
+                className={`${workflowButton} col-span-2 w-full gap-2`}
+                disabled={controls.busy || !confirmed}
+              >
+                <Check size={14} aria-hidden="true" />
+                Accept quotation
+              </Button>
+              <Button
+                value="REVISE"
+                variant="outline"
+                className={workflowButton}
+                disabled={controls.busy || !confirmed}
+              >
+                Request revision
+              </Button>
+              <Button
+                value="DECLINE"
+                variant="ghost"
+                className={workflowButton}
+                disabled={controls.busy || !confirmed}
+              >
+                Decline quotation
+              </Button>
+            </div>
+          </Form>
+        )}
+        <ConfirmationDialog
+          open={declineNote !== null}
+          title="Decline quotation?"
+          description={`This will reject quotation version ${quotation.version} and end this request workflow. Review your decision before continuing.`}
+          confirmLabel="Confirm decline"
+          pendingLabel="Declining…"
+          pending={controls.busy}
+          onClose={() => setDeclineNote(null)}
+          onConfirm={async () => {
+            if (declineNote === null) return
+            if (
               await controls.act({
                 type: "RESPOND_QUOTATION",
                 quotationId: quotation.id,
-                decision,
-                note: String(data.get("note") || ""),
+                decision: "DECLINE",
+                note: declineNote,
               })
+            )
+              setDeclineNote(null)
           }}
-        >
-          <WorkflowField label="Decision note or requested revisions">
-            <FormTextarea name="note" rows={2} maxLength={2000} />
-          </WorkflowField>
-          <label className="flex items-start gap-2 text-[11px]">
-            <input
-              type="checkbox"
-              name="confirmation"
-              required
-              className="mt-1 accent-[#203f8c]"
-            />
-            <span>
-              I have reviewed this quotation and confirm my selected decision.
-              Only these buttons record formal approval.
-            </span>
-          </label>
-          <div className="flex flex-wrap gap-2">
+        />
+        {workflow.permissions.approveQuotation &&
+          quotation.status === "PENDING_INTERNAL" &&
+          latest &&
+          valid &&
+          workflow.state === "QUOTATION_PENDING" && (
             <Button
-              value="ACCEPT"
               variant="brand"
               className={workflowButton}
               disabled={controls.busy}
+              onClick={() =>
+                void controls.act({
+                  type: "APPROVE_QUOTATION",
+                  quotationId: quotation.id,
+                })
+              }
             >
-              Accept quotation
+              Approve and send quotation
             </Button>
-            <Button
-              value="REVISE"
-              className={cn(
-                workflowButton,
-                "!border-transparent !bg-[#f2b632] !text-[#3d2c08] hover:!bg-[#e0a622]",
-              )}
-              disabled={controls.busy}
-            >
-              Request revision
-            </Button>
-            <Button
-              value="DECLINE"
-              className={cn(
-                workflowButton,
-                "!border-transparent !bg-[#d12f2f] !text-white hover:!bg-[#b82525]",
-              )}
-              disabled={controls.busy}
-            >
-              Decline quotation
-            </Button>
-          </div>
-        </Form>
-      )}
-      <ConfirmationDialog
-        open={declineNote !== null}
-        title="Decline quotation?"
-        description={`This will reject quotation version ${quotation.version} and end this request workflow. Review your decision before continuing.`}
-        confirmLabel="Confirm decline"
-        pendingLabel="Declining…"
-        pending={controls.busy}
-        onClose={() => setDeclineNote(null)}
-        onConfirm={async () => {
-          if (declineNote === null) return
-          if (
-            await controls.act({
-              type: "RESPOND_QUOTATION",
-              quotationId: quotation.id,
-              decision: "DECLINE",
-              note: declineNote,
-            })
-          )
-            setDeclineNote(null)
-        }}
-      />
-      {workflow.permissions.approveQuotation &&
-        quotation.status === "PENDING_INTERNAL" &&
-        latest &&
-        valid &&
-        workflow.state === "QUOTATION_PENDING" && (
-          <Button
-            variant="brand"
-            className={workflowButton}
-            disabled={controls.busy}
-            onClick={() =>
-              void controls.act({
-                type: "APPROVE_QUOTATION",
-                quotationId: quotation.id,
-              })
-            }
-          >
-            Approve and send quotation
-          </Button>
-        )}
-      {quotation.status === "PENDING_INTERNAL" &&
-        !workflow.permissions.approveQuotation && (
-          <p className="m-0 text-[11px]">
-            Awaiting the assigned quotation approver.
-          </p>
-        )}
-    </WorkflowCard>
+          )}
+        {workflow.permissions.manage &&
+          latest &&
+          quotation.status === "SENT" &&
+          valid &&
+          onPrepareQuotation && (
+            <div className="-mx-4 !mt-5 border-t border-[#e1e6ee] px-4 pt-3">
+              <Button
+                type="button"
+                variant="outline"
+                className={workflowButton}
+                disabled={controls.busy}
+                onClick={onPrepareQuotation}
+              >
+                Create new version
+              </Button>
+            </div>
+          )}
+        {quotation.status === "PENDING_INTERNAL" &&
+          !workflow.permissions.approveQuotation && (
+            <p className="m-0 text-[11px]">
+              Awaiting the assigned quotation approver.
+            </p>
+          )}
+      </div>
+    </section>
   )
 }
 
@@ -978,6 +1098,11 @@ export function ApprovalConfirmationCard({ workflow }: { workflow: Workflow }) {
       status="APPROVED"
       icon={ShieldCheck}
     >
+      <BookingReference
+        serviceName={workflow.request.serviceName}
+        reference={workflow.request.referenceNumber || workflow.request.id}
+        className="mx-0 px-0 pr-[72px]"
+      />
       <div className="flex gap-3">
         <ShieldCheck
           size={22}
@@ -1014,6 +1139,11 @@ export function AgreementCard({ workflow, controls }: CardProps) {
       status={agreement.status}
       icon={FileSignature}
     >
+      <BookingReference
+        serviceName={workflow.request.serviceName}
+        reference={workflow.request.referenceNumber || workflow.request.id}
+        className="mx-0 px-0 pr-[72px]"
+      />
       <p className="m-0">
         {workflow.approval
           ? "The client's quotation acceptance confirms the service agreement. No separate signature is required."
@@ -1143,387 +1273,72 @@ export function AgreementCard({ workflow, controls }: CardProps) {
   )
 }
 
-const sandboxCardNumber = "4000000000000002"
-
-function formatSandboxCardNumber(value: string) {
-  return value
-    .replace(/\D/g, "")
-    .slice(0, 16)
-    .replace(/(\d{4})(?=\d)/g, "$1 ")
-}
-
-function formatSandboxExpiry(value: string) {
-  const digits = value.replace(/\D/g, "").slice(0, 4)
-  return digits.length > 2 ? `${digits.slice(0, 2)}/${digits.slice(2)}` : digits
-}
-
-function SandboxCardPaymentForm({
-  payment,
-  accountName,
-  controls,
-  onManualProof,
-}: {
-  payment: NonNullable<Workflow["payment"]>
-  accountName: string
-  controls: WorkflowControls
-  onManualProof: () => void
-}) {
-  const [cardholder, setCardholder] = useState(
-    accountName || "Nexus Test Customer",
-  )
-  const [cardNumber, setCardNumber] = useState("4000 0000 0000 0002")
-  const [expiry, setExpiry] = useState("12/30")
-  const [cvc, setCvc] = useState("123")
-  const [error, setError] = useState("")
-
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    setError("")
-    const digits = cardNumber.replace(/\D/g, "")
-    if (digits !== sandboxCardNumber) {
-      setError("Use the prefilled sandbox card number for this prototype.")
-      return
-    }
-    if (!/^(0[1-9]|1[0-2])\/\d{2}$/.test(expiry)) {
-      setError("Enter a valid expiry date in MM/YY format.")
-      return
-    }
-    if (!/^\d{3}$/.test(cvc)) {
-      setError("Enter the 3-digit sandbox security code.")
-      return
-    }
-    if (!cardholder.trim()) {
-      setError("Enter the cardholder name.")
-      return
-    }
-
-    await controls.act({ type: "COMPLETE_SANDBOX_PAYMENT" })
-  }
-
-  return (
-    <div className="rounded-xl border border-[#d8e1ef] bg-white p-4">
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <p className="m-0 flex items-center gap-2 font-semibold text-[#182235]">
-            <CreditCard size={16} aria-hidden="true" />
-            Pay securely
-          </p>
-          <p className="mt-1 mb-0 text-[11px] text-[#738096]">
-            Xendit sandbox prototype · no real charge will be made
-          </p>
-        </div>
-        <span className="rounded-full bg-[#eaf0fb] px-2.5 py-1 text-[10px] font-medium text-[#203f8c]">
-          Test mode
-        </span>
-      </div>
-      <p className="mt-4 mb-0 text-sm font-semibold text-[#182235]">
-        {workflowMoney(payment.amount, payment.currency)}
-      </p>
-      <Form
-        className="mt-4 grid gap-3"
-        onSubmit={(event) => void submit(event)}
-      >
-        <WorkflowField label="Cardholder name">
-          <FormInput
-            autoComplete="cc-name"
-            value={cardholder}
-            onChange={(event) => setCardholder(event.currentTarget.value)}
-          />
-        </WorkflowField>
-        <WorkflowField label="Card number">
-          <FormInput
-            inputMode="numeric"
-            autoComplete="cc-number"
-            value={cardNumber}
-            onChange={(event) =>
-              setCardNumber(formatSandboxCardNumber(event.currentTarget.value))
-            }
-          />
-        </WorkflowField>
-        <div className="grid grid-cols-2 gap-3">
-          <WorkflowField label="Expiry">
-            <FormInput
-              inputMode="numeric"
-              autoComplete="cc-exp"
-              value={expiry}
-              onChange={(event) =>
-                setExpiry(formatSandboxExpiry(event.currentTarget.value))
-              }
-            />
-          </WorkflowField>
-          <WorkflowField label="CVC">
-            <FormInput
-              inputMode="numeric"
-              autoComplete="cc-csc"
-              value={cvc}
-              maxLength={3}
-              onChange={(event) =>
-                setCvc(event.currentTarget.value.replace(/\D/g, "").slice(0, 3))
-              }
-            />
-          </WorkflowField>
-        </div>
-        {error && (
-          <Alert variant="text" className="text-[11px]">
-            {error}
-          </Alert>
-        )}
-        <Button
-          type="submit"
-          variant="brand"
-          className={workflowButton}
-          disabled={controls.busy}
-        >
-          {controls.busy
-            ? "Processing payment…"
-            : `Pay ${workflowMoney(payment.amount, payment.currency)}`}
-        </Button>
-      </Form>
-      <p className="mt-3 mb-0 text-[10px] leading-4 text-[#738096]">
-        Prototype card: 4000 0000 0000 0002 · any future MM/YY · CVC 123
-      </p>
-      <button
-        type="button"
-        className="mt-3 min-h-8 cursor-pointer text-left text-[11px] font-medium text-[#294a9b] underline-offset-2 hover:underline"
-        onClick={onManualProof}
-      >
-        Submit payment proof instead
-      </button>
-    </div>
-  )
-}
-
 export function PaymentVerificationCard({ workflow, controls }: CardProps) {
-  const [proofDraft, setProofDraft] = useState<File | null>(null)
-  const [manualProofOpen, setManualProofOpen] = useState(false)
-  const [proofSource, setProofSource] = useState<"upload" | "existing">(
-    "upload",
-  )
-  const proofInput = useRef<HTMLInputElement>(null)
-  const account = usePortalAccount()
-  const hasExistingFiles = workflow.files.some(
-    (file) => file.uploaderId === account.id,
-  )
   const payment = workflow.payment
   if (!payment) return null
-  const sandboxPayment =
-    Boolean(payment.reference?.startsWith("XENDIT-SANDBOX-")) &&
-    workflow.events.some(
-      (event) =>
-        event.type === "PAYMENT_VERIFIED" &&
-        event.entityId === payment.id &&
-        event.actor === null,
-    )
   const writable = [
     "AGREEMENT_PAYMENT_PENDING",
     "READY_FOR_ACTIVATION",
   ].includes(workflow.state)
+  const canCheckout =
+    workflow.checkoutMode === "xendit-test" && payment.currency === "PHP"
+  const pending = payment.status !== "VERIFIED"
   return (
-    <WorkflowCard
-      title="Payment requirement"
-      status={payment.status}
-      icon={CreditCard}
-    >
-      <p className="m-0 font-semibold text-[#182235]">
-        {workflowMoney(payment.amount, payment.currency)}
-      </p>
-      <p className="m-0">
-        {payment.mandatory
-          ? "Card checkout confirms payment automatically. Uploaded payment proof is reviewed by the department head or assigned verifier."
-          : "No mandatory commencement payment for this service."}
-      </p>
-      {payment.reference && (
-        <p className="m-0">Reference: {payment.reference}</p>
-      )}
-      <AttachedFile fileId={payment.proofFileId} workflow={workflow} />
-      {sandboxPayment && payment.status === "VERIFIED" && (
-        <p
-          role="status"
-          className="m-0 rounded-lg bg-[#ecfdf3] p-3 text-xs text-[#067647]"
-        >
-          Payment successful. Your sandbox card payment was automatically
-          verified.
-        </p>
-      )}
-      {workflow.permissions.isClient && payment.status === "SUBMITTED" && (
-        <p
-          role="status"
-          className="m-0 rounded-lg bg-[#edf2fb] p-3 text-xs text-[#294a9b]"
-        >
-          Your payment proof has been submitted and is awaiting verification.{" "}
-          You can submit another if the verifier returns it.
-        </p>
-      )}
-      {workflow.permissions.isClient &&
-        writable &&
-        payment.mandatory &&
-        payment.status === "PENDING" && (
-          <>
-            {!manualProofOpen ? (
-              <SandboxCardPaymentForm
-                payment={payment}
-                accountName={account.fullName || ""}
-                controls={controls}
-                onManualProof={() => setManualProofOpen(true)}
-              />
-            ) : (
-              <>
-                <button
-                  type="button"
-                  className="min-h-8 cursor-pointer text-left text-[11px] font-medium text-[#294a9b] underline-offset-2 hover:underline"
-                  onClick={() => setManualProofOpen(false)}
-                >
-                  Use sandbox card checkout instead
-                </button>
-                <Form
-                  className="grid gap-4"
-                  onSubmit={async (event) => {
-                    event.preventDefault()
-                    const data = new FormData(event.currentTarget)
-                    const uploaded = proofDraft
-                      ? await controls.attach(proofDraft, true)
-                      : null
-                    if (proofDraft && !uploaded) return
-                    const submitted = await controls.act({
-                      type: "SUBMIT_PAYMENT",
-                      fileId: uploaded?.id || String(data.get("fileId")),
-                      reference: String(data.get("reference")),
-                    })
-                    if (submitted) setProofDraft(null)
-                  }}
-                >
-                  <WorkflowField label="Payment reference">
-                    <FormInput name="reference" required maxLength={300} />
-                  </WorkflowField>
-                  <WorkflowField label="Proof of payment">
-                    <input
-                      ref={proofInput}
-                      type="file"
-                      accept={attachmentAccept}
-                      disabled={controls.busy}
-                      aria-label="Attach proof of payment"
-                      className="hidden"
-                      onChange={(event) => {
-                        setProofDraft(event.currentTarget.files?.[0] || null)
-                        event.currentTarget.value = ""
-                      }}
-                    />
-                    {proofSource === "existing" ? (
-                      <WorkflowFileSelect workflow={workflow} required />
-                    ) : proofDraft ? (
-                      <AttachmentPreview
-                        file={proofDraft}
-                        disabled={controls.busy}
-                        onRemove={() => setProofDraft(null)}
-                      />
-                    ) : (
-                      <div className="space-y-2 rounded-lg border border-dashed border-[#d8e1ef] bg-[#f6f8fc] p-4">
-                        <Button
-                          type="button"
-                          variant="outline"
-                          className="min-h-11 text-xs"
-                          disabled={controls.busy}
-                          onClick={() => proofInput.current?.click()}
-                        >
-                          <FileText size={15} aria-hidden="true" />
-                          Attach payment proof
-                        </Button>
-                        <p className="m-0 text-[11px] text-[#738096]">
-                          Choose a receipt or transfer screenshot. PDF, Word,
-                          PNG, JPEG, or text · Up to 5 MB.
-                        </p>
-                      </div>
-                    )}
-                    {hasExistingFiles && !proofDraft && (
-                      <button
-                        type="button"
-                        disabled={controls.busy}
-                        className="min-h-11 cursor-pointer text-left text-xs font-medium text-[#294a9b] underline-offset-2 hover:underline disabled:opacity-50"
-                        onClick={() =>
-                          setProofSource(
-                            proofSource === "upload" ? "existing" : "upload",
-                          )
-                        }
-                      >
-                        {proofSource === "upload"
-                          ? "Choose an existing attachment instead"
-                          : "Upload a new file instead"}
-                      </button>
-                    )}
-                  </WorkflowField>
-                  <Button
-                    variant="brand"
-                    className={workflowButton}
-                    disabled={
-                      controls.busy || (proofSource === "upload" && !proofDraft)
-                    }
-                  >
-                    Submit payment proof
-                  </Button>
-                </Form>
-              </>
-            )}
-          </>
+    <section className="my-3 w-full max-w-[400px] overflow-hidden rounded-2xl border border-[#dce3ee] bg-white shadow-[0_3px_12px_rgb(18_36_73_/_8%)]">
+      <header className="flex items-center justify-between gap-3 bg-[#203f8c] px-4 py-3 text-white">
+        <h3 className="m-0 flex items-center gap-2 text-xs font-semibold">
+          <CreditCard size={15} aria-hidden="true" />
+          Payment requirement
+        </h3>
+        <Pill tone={pending ? "warning" : "success"}>
+          {pending ? "Pending" : "Paid"}
+        </Pill>
+      </header>
+      <div className="space-y-3 p-4 text-xs leading-5 text-[#52627a]">
+        <BookingReference
+          serviceName={workflow.request.serviceName}
+          reference={workflow.request.referenceNumber || workflow.request.id}
+        />
+        <div className="rounded-xl bg-[#edf2fb] p-3">
+          <p className="m-0 flex items-center justify-between gap-3 font-semibold text-[#203f8c]">
+            <span>Amount</span>
+            <span>{workflowMoney(payment.amount, payment.currency)}</span>
+          </p>
+        </div>
+        {!payment.mandatory && (
+          <p className="m-0">
+            No mandatory commencement payment for this service.
+          </p>
         )}
-      {(workflow.permissions.verifyPayment || workflow.permissions.manage) &&
-        writable &&
-        payment.status === "SUBMITTED" && (
-          <Form
-            noValidate
-            className="grid gap-4"
-            onSubmit={async (event) => {
-              event.preventDefault()
-              const data = new FormData(event.currentTarget)
-              const button = (event.nativeEvent as SubmitEvent).submitter
-              const approve =
-                button instanceof HTMLButtonElement &&
-                button.value === "approve"
-              const note = String(data.get("note") || "").trim()
-              const noteInput = event.currentTarget.elements.namedItem(
-                "note",
-              ) as HTMLInputElement
-              noteInput.setCustomValidity(
-                !approve && !note
-                  ? "Enter a reason for rejecting this payment."
-                  : "",
-              )
-              if (!validateFields([noteInput])) return
-              await controls.act({
-                type: "VERIFY_PAYMENT",
-                approve,
-                note,
-              })
-            }}
+        {!pending && payment.reference && (
+          <p className="m-0">Reference: {payment.reference}</p>
+        )}
+        {!pending && payment.sandbox && (
+          <p
+            role="status"
+            className="m-0 rounded-lg bg-[#ecfdf3] p-3 text-xs text-[#067647]"
           >
-            <WorkflowField label="Verification note">
-              <FormInput
-                name="note"
-                placeholder="Required when rejecting payment"
-                onChange={(event) => event.currentTarget.setCustomValidity("")}
-                maxLength={2000}
-              />
-            </WorkflowField>
-            <div className="flex flex-wrap gap-2">
-              <Button
-                value="approve"
-                variant="brand"
-                className={workflowButton}
-                disabled={controls.busy}
-              >
-                Confirm payment
-              </Button>
-              <Button
-                value="reject"
-                variant="outline"
-                className={`${workflowButton} border-red-200 text-red-700 hover:bg-red-50`}
-                disabled={controls.busy}
-              >
-                Reject payment
-              </Button>
-            </div>
-          </Form>
+            Test payment completed.
+          </p>
         )}
-    </WorkflowCard>
+        {workflow.permissions.isClient &&
+          writable &&
+          payment.mandatory &&
+          pending &&
+          (canCheckout ? (
+            <Suspense>
+              <XenditCheckout
+                requestId={workflow.request.id}
+                controls={controls}
+              />
+            </Suspense>
+          ) : (
+            <p role="status" className="m-0">
+              Xendit test checkout is currently unavailable.
+            </p>
+          ))}
+      </div>
+    </section>
   )
 }
 
@@ -1540,6 +1355,11 @@ export function ProjectActivationCard({ workflow }: { workflow: Workflow }) {
       status="ACTIVE_PROJECT"
       icon={Rocket}
     >
+      <BookingReference
+        serviceName={workflow.request.serviceName}
+        reference={workflow.request.referenceNumber || workflow.request.id}
+        className="mx-0 px-0 pr-[72px]"
+      />
       <p className="m-0">{workflow.project.name}</p>
       <p className="m-0">
         Your consultation history and approved documents remain available in
@@ -1564,49 +1384,88 @@ export function SystemStatusUpdate({ event }: { event: WorkflowEvent }) {
   )
 }
 
+export function hasConversationWorkflowCard(
+  event: WorkflowEvent,
+  workflow: Workflow,
+) {
+  if (event.type === "APPROVAL_CONFIRMED") return false
+  if (
+    !event.entityId ||
+    workflow.events.filter((item) => item.entityId === event.entityId).at(-1)
+      ?.id !== event.id
+  )
+    return false
+  return (
+    workflow.requirements.some((item) => item.id === event.entityId) ||
+    workflow.files.some((item) => item.id === event.entityId) ||
+    workflow.consultations.some((item) => item.id === event.entityId) ||
+    workflow.quotations.some((item) => item.id === event.entityId) ||
+    (workflow.agreement?.id === event.entityId &&
+      (workflow.agreement.status !== "APPROVED" ||
+        !workflow.approval ||
+        Boolean(workflow.payment))) ||
+    (workflow.payment?.id === event.entityId &&
+      !workflow.events.some(
+        (item) => item.entityId === workflow.agreement?.id,
+      )) ||
+    (workflow.project?.id === event.entityId &&
+      workflow.state === "ACTIVE_PROJECT")
+  )
+}
+
 export function WorkflowEventCard({
   event,
   workflow,
   controls,
   fileClassName,
   onPrepareQuotation,
-}: CardProps & { event: WorkflowEvent; fileClassName?: string }) {
-  const statusUpdate = () => <SystemStatusUpdate event={event} />
-  if (event.type === "APPROVAL_CONFIRMED")
-    return (
-      <>
-        {statusUpdate()}
-        <ApprovalConfirmationCard workflow={workflow} />
-      </>
-    )
+  currentUserId,
+}: CardProps & {
+  event: WorkflowEvent
+  fileClassName?: string
+  currentUserId: string
+}) {
+  if (event.type === "APPROVAL_CONFIRMED") return null
   const latest =
     !event.entityId ||
     workflow.events.filter((item) => item.entityId === event.entityId).at(-1)
       ?.id === event.id
-  if (!latest) return statusUpdate()
+  if (!latest) return null
   const requirement = workflow.requirements.find(
     (item) => item.id === event.entityId,
   )
   if (requirement)
     return (
       <>
-        {statusUpdate()}
-        <RequirementRequestCard
-          requirement={requirement}
-          workflow={workflow}
-          controls={controls}
-        />
+        <div
+          className={cn(
+            "w-full max-w-[390px]",
+            workflow.events.find(
+              (item) =>
+                item.entityId === requirement.id &&
+                item.type === "REQUIREMENT_REQUESTED",
+            )?.actor?.id === currentUserId
+              ? "ml-auto"
+              : "mr-auto",
+          )}
+        >
+          <RequirementRequestCard
+            requirement={requirement}
+            workflow={workflow}
+            controls={controls}
+          />
+        </div>
       </>
     )
   const file = workflow.files.find((item) => item.id === event.entityId)
   if (file)
     return (
       <>
-        {statusUpdate()}
         <FileSubmissionCard
           file={file}
           requestId={workflow.request.id}
           className={fileClassName}
+          booking={workflow.request}
         />
       </>
     )
@@ -1616,12 +1475,24 @@ export function WorkflowEventCard({
   if (consultation)
     return (
       <>
-        {statusUpdate()}
-        <ConsultationSchedulingCard
-          consultation={consultation}
-          workflow={workflow}
-          controls={controls}
-        />
+        <div
+          className={cn(
+            "w-full max-w-[520px]",
+            workflow.events.find(
+              (item) =>
+                item.entityId === consultation.id &&
+                item.type === "CONSULTATION_SCHEDULED",
+            )?.actor?.id === currentUserId
+              ? "ml-auto"
+              : "mr-auto",
+          )}
+        >
+          <ConsultationSchedulingCard
+            consultation={consultation}
+            workflow={workflow}
+            controls={controls}
+          />
+        </div>
       </>
     )
   const quotation = workflow.quotations.find(
@@ -1630,20 +1501,27 @@ export function WorkflowEventCard({
   if (quotation)
     return (
       <>
-        {statusUpdate()}
-        <QuotationProposalCard
-          onPrepareQuotation={onPrepareQuotation}
-          quotation={quotation}
-          workflow={workflow}
-          controls={controls}
-        />
+        <div
+          className={cn(
+            "w-full max-w-[400px]",
+            quotation.createdById === currentUserId ? "ml-auto" : "mr-auto",
+          )}
+        >
+          <QuotationProposalCard
+            onPrepareQuotation={onPrepareQuotation}
+            quotation={quotation}
+            workflow={workflow}
+            controls={controls}
+          />
+        </div>
       </>
     )
   if (workflow.agreement?.id === event.entityId)
     return (
       <>
-        {statusUpdate()}
-        <AgreementCard workflow={workflow} controls={controls} />
+        {(workflow.agreement.status !== "APPROVED" || !workflow.approval) && (
+          <AgreementCard workflow={workflow} controls={controls} />
+        )}
         {workflow.payment && (
           <div data-workflow-payment={workflow.payment.id}>
             <PaymentVerificationCard workflow={workflow} controls={controls} />
@@ -1654,7 +1532,6 @@ export function WorkflowEventCard({
   if (workflow.payment?.id === event.entityId)
     return (
       <>
-        {statusUpdate()}
         {!workflow.events.some(
           (item) => item.entityId === workflow.agreement?.id,
         ) && (
@@ -1667,9 +1544,8 @@ export function WorkflowEventCard({
   if (workflow.project?.id === event.entityId)
     return (
       <>
-        {statusUpdate()}
         <ProjectActivationCard workflow={workflow} />
       </>
     )
-  return statusUpdate()
+  return null
 }

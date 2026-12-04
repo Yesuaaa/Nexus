@@ -202,35 +202,22 @@ export async function readAllWorkflowNotifications(userId: string) {
 export async function listWorkflowApprovals(userId: string) {
   const rows = await getPrisma()!.requestWorkflow.findMany({
     where: {
-      OR: [
-        {
-          quotationApproverId: userId,
-          quotationApprover: {
-            ...activeAccount,
-            role: { in: ["ADMIN", "SUPERADMIN"] },
-          },
-        },
-        {
-          paymentVerifierId: userId,
-          paymentVerifier: {
-            ...activeAccount,
-            role: { in: ["ADMIN", "SUPERADMIN"] },
-          },
-        },
-      ],
+      quotationApproverId: userId,
+      quotationApprover: {
+        ...activeAccount,
+        role: { in: ["ADMIN", "SUPERADMIN"] },
+      },
     },
     orderBy: { updatedAt: "desc" },
     take: 100,
     select: {
       state: true,
       quotationApproverId: true,
-      paymentVerifierId: true,
       quotations: {
         orderBy: { version: "desc" },
         take: 1,
         select: { status: true },
       },
-      payment: { select: { status: true } },
       request: {
         select: {
           id: true,
@@ -252,10 +239,7 @@ export async function listWorkflowApprovals(userId: string) {
         row.quotationApproverId === userId &&
         row.state === "QUOTATION_PENDING" &&
         row.quotations[0]?.status === "PENDING_INTERNAL",
-      awaitingPayment:
-        row.paymentVerifierId === userId &&
-        row.state === "AGREEMENT_PAYMENT_PENDING" &&
-        row.payment?.status === "SUBMITTED",
+      awaitingPayment: false,
     })),
   }
 }

@@ -14,6 +14,29 @@ import { actOnWorkflow } from "./workflow.service.js"
 import { getWorkflow } from "./workflow.snapshot.js"
 import { listClientBillingPayments } from "./workflow.billing.js"
 import { listClientInvoices } from "../billing/client-invoices.js"
+import {
+  checkXenditCheckout,
+  processXenditWebhook,
+  startXenditCheckout,
+  xenditMessagesReturn,
+} from "./workflow.xendit.js"
+
+export const xenditWebhookRouter = Router()
+xenditWebhookRouter.post(
+  "/",
+  json({ limit: "128kb", inflate: false }),
+  async (request, response) => {
+    await processXenditWebhook(request.body, request.get("x-callback-token"))
+    response.json({ received: true })
+  },
+)
+xenditWebhookRouter.param("id", recordIdParam("Invalid record ID"))
+xenditWebhookRouter.get("/return/:id/:result", (request, response) => {
+  response.redirect(
+    303,
+    xenditMessagesReturn(request.params.id, request.params.result),
+  )
+})
 
 export const requestWorkflowRouter = Router()
 requestWorkflowRouter.use(requireAuth)
@@ -73,6 +96,22 @@ for (const param of ["id", "fileId"])
 requestWorkflowRouter.get("/:id", async (request, response) => {
   response.json(
     await getWorkflow(request.auth!.user.id, String(request.params.id)),
+  )
+})
+requestWorkflowRouter.post(
+  "/:id/xendit/checkout",
+  async (request, response) => {
+    response.json(
+      await startXenditCheckout(
+        request.auth!.user.id,
+        String(request.params.id),
+      ),
+    )
+  },
+)
+requestWorkflowRouter.post("/:id/xendit/check", async (request, response) => {
+  response.json(
+    await checkXenditCheckout(request.auth!.user.id, String(request.params.id)),
   )
 })
 requestWorkflowRouter.post(
