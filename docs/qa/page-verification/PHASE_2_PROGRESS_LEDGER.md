@@ -1467,3 +1467,27 @@ Independent real rewrite and native fresh/held count characterization are planne
 T020 keyboard menus were visually hidden for both actions at nine measured variants, with both actions usable at five. Dependent activations remained unreached at the affected sizes. Independent T021 drawer focus and keyboard dismissal passed. Actual rewrite verified Design 4, Marketing 2 and Ops 0 with scoped detail, persistence and separate denials. Native held and fresh observations reflected the independent writer commit/rollback without a shared-snapshot guarantee. C001?C003, previous findings and gate limitations, and OPEN PG-028 retained. Completed cycles: 47/63 (74.60%). Awaiting review for PG-048.
 
 [Implementation](phase-2/PG-047/PG-047_TEST_IMPLEMENTATION_REPORT.md), [execution](phase-2/PG-047/PG-047_TEST_EXECUTION_RESULTS.md), [preservation](phase-2/PG-047/PG-047_REGRESSION_PRESERVATION.md), [final verification](phase-2/PG-047/PG-047_FINAL_VERIFICATION.md), and [adversarial execution](phase-2/PG-047/PG-047_ADVERSARIAL_AND_ABUSE_CASE_ASSESSMENT.md#phase-22-execution-addendum).
+
+## PG-048 Phase 2.1 - Department Project Workspaces
+
+Static trace at 5ca6c5af9639424dc9261a335ba058d5d0617d6f covers scoped list and detail, separate metadata, dynamic admission and independent department authorization.
+
+32 cases, 64 assertion entries, 29 implementable cases, 27 new slots, two retained slots and three deferred contracts. Planned layers 2 Unit, 13 API/PGlite, 11 mocked Chromium, one actual rewrite and two native. 87 coverage rows, 24 edge rows and 32 hypotheses. No runtime work. Completed cycles remain 47/63 (74.60%). PG-028 remains OPEN. Awaiting separate PG-048 Phase 2.2 authorization.
+
+[Discovery](phase-2/PG-048/PG-048_FUNCTIONAL_DISCOVERY.md), [inventory](phase-2/PG-048/PG-048_ATOMIC_FEATURE_INVENTORY.md), [baseline](phase-2/PG-048/PG-048_EXISTING_TEST_BASELINE.md), [specification](phase-2/PG-048/PG-048_TEST_CASE_SPECIFICATION.md), [edge cases](phase-2/PG-048/PG-048_EDGE_CASE_MATRIX.md), [runner plan](phase-2/PG-048/PG-048_UNIT_API_E2E_PLAN.md), [gaps and custody](phase-2/PG-048/PG-048_GAPS_AND_DEPENDENCIES.md), and [adversarial assessment](phase-2/PG-048/PG-048_ADVERSARIAL_AND_ABUSE_CASE_ASSESSMENT.md).
+
+## PG-048 Phase 2.1 - Atomic outcome reconciliation
+
+62 of the 64 original entries are compound. 337 distinct atomic assertions = 329 mandatory (325 primary and 4 supporting), 4 supplemental and 4 contract-deferred. 2 cross-reference rows reuse existing mandatory outcomes. There are 281 individually identified case-local variant rows. Variants can apply to several outcomes and never add declarations or unique cases.
+
+32 cases: 27 new, two existing-sufficient and three contract-blocked. 29 implementable selections (2 Unit, 13 API/PGlite, 11 mocked Chromium, 1 actual rewrite, 2 native). All 87 comprehensive rows, 24 edge rows, 32 hypotheses, ten categories and Q1-Q6 reconcile by child ID. Three deferred contracts retained. Completed page cycles remain 47/63 (74.60%). OPEN PG-028 and inherited findings and gate limits retained. Static design only; awaiting separate Phase 2.2 authorization.
+
+[Atomic outcome register](phase-2/PG-048/PG-048_ATOMIC_FEATURE_INVENTORY.md).
+
+## PG-048 Phase 2.2 - Department Project Workspaces complete with retained findings
+
+29 implementable cases (1 FAIL, 28 PASS); three contract-deferred product cases. Runner outcomes 1 FAIL, 28 PASS. 27 new primary declarations and slots, two retained declarations and slots, zero additive groups and zero nested primary declarations. 337 atomic outcomes (4 CONTRACT-DEFERRED, 1 FAILED, 1 PARTIAL, 5 UNREACHED, 326 VERIFIED), of which 329 mandatory (1 FAILED, 1 PARTIAL, 5 UNREACHED, 322 VERIFIED) and four supplemental (4 VERIFIED). 281 registered variants (4 CONTRACT-DEFERRED, 40 FAILED, 237 VERIFIED). All 87 coverage rows, 24 edge rows, ten testing categories, Q1–Q6 and 32 hypotheses reconciled.
+
+T025 reproduced a mounted but visually hidden keyboard menu across 40 measured interactions, with dependent activations unreached. Independent drawer, recovery, actual rewrite and separate native directory and detail snapshot lanes are reported with their own evidence. PG-048-C001 through C003, PG-045 inherited formatting and previous findings remain. PG-028 external-datasource incident remains OPEN. Completed page cycles 48/63 (76.19%). Awaiting review for PG-049. Phase 3 not started.
+
+[Implementation](phase-2/PG-048/PG-048_TEST_IMPLEMENTATION_REPORT.md), [execution](phase-2/PG-048/PG-048_TEST_EXECUTION_RESULTS.md), [regression and custody](phase-2/PG-048/PG-048_REGRESSION_PRESERVATION.md), [final verification](phase-2/PG-048/PG-048_FINAL_VERIFICATION.md), and [adversarial addendum](phase-2/PG-048/PG-048_ADVERSARIAL_AND_ABUSE_CASE_ASSESSMENT.md#phase-22-execution-addendum).
