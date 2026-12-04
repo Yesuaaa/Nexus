@@ -1077,6 +1077,17 @@ export async function mockApi(
       return
     }
 
+    if (method === "GET" && pathname === "/api/inquiry-conversations/unread") {
+      await route.fulfill({ json: { unreadCount: 0 } })
+      return
+    }
+    if (method === "GET" && pathname === "/api/inquiry-conversations/events") {
+      await route.fulfill({
+        status: 503,
+        json: { error: "Live updates unavailable" },
+      })
+      return
+    }
     pageErrors.get(page)?.push(`Unhandled API request: ${method} ${pathname}`)
     await route.fulfill({
       status: 404,

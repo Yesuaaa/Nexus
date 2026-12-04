@@ -31,8 +31,12 @@ import { serviceRequestsRouter } from "./features/service-requests/service-reque
 import { requestInboxRouter } from "./features/request-inbox/request-inbox.controller.js"
 import { createRequestConversationsRouter } from "./features/request-conversations/request-conversations.controller.js"
 import { internalConversationsRouter } from "./features/internal-conversations/internal-conversations.controller.js"
+import { createInquiryConversationsRouter } from "./features/inquiry-conversations/inquiry-conversations.controller.js"
 import type { ConversationRealtime } from "./features/request-conversations/request-conversations.realtime.js"
-import { requestWorkflowRouter } from "./features/request-workflow/workflow.controller.js"
+import {
+  requestWorkflowRouter,
+  xenditWebhookRouter,
+} from "./features/request-workflow/workflow.controller.js"
 import { projectsRouter } from "./features/projects/projects.controller.js"
 import {
   projectShowcaseRouter,
@@ -40,7 +44,7 @@ import {
 } from "./features/project-showcase/project-showcase.controller.js"
 import { projectWorkspaceRouter } from "./features/project-workspace/project-workspace.controller.js"
 import { projectManagementRouter } from "./features/admin-project-management/project-management.controller.js"
-import { projectConversationsRouter } from "./features/project-conversations/project-conversations.controller.js"
+import { createProjectConversationsRouter } from "./features/project-conversations/project-conversations.controller.js"
 import { devErrorInterceptor, handleError } from "./shared/error-handler.js"
 
 import { workloadRouter } from "./features/workload/workload.controller.js"
@@ -83,6 +87,7 @@ export function createApp(
     )
   }
   app.use(devErrorInterceptor)
+  app.use("/api/webhooks/xendit", xenditWebhookRouter)
   app.use("/api/public/projects", publicProjectShowcaseRouter)
   app.use("/api/project-showcase", projectShowcaseRouter)
   app.use("/api/public", publicServicesRouter)
@@ -164,7 +169,10 @@ export function createApp(
   app.use("/api/projects", projectsRouter)
   app.use("/api/project-workspace", projectWorkspaceRouter)
   app.use("/api/project-management", projectManagementRouter)
-  app.use("/api/project-conversations", projectConversationsRouter)
+  app.use(
+    "/api/project-conversations",
+    createProjectConversationsRouter(options.conversationRealtime),
+  )
   app.use("/api/workload", workloadRouter)
   app.use("/api/attendance", createAttendanceRouter(options.attendanceClock))
   app.use("/api/leave", createLeaveRouter(options.attendanceClock))
@@ -176,6 +184,10 @@ export function createApp(
     "/api/internal-conversations",
     express.json({ limit: "16kb" }),
     internalConversationsRouter,
+  )
+  app.use(
+    "/api/inquiry-conversations",
+    createInquiryConversationsRouter(options.conversationRealtime),
   )
   app.use(handleError)
   return app

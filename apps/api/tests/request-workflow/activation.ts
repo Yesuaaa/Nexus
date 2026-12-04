@@ -16,7 +16,6 @@ export async function activationAndStaffing(
     employee,
     client,
     state,
-    upload,
     admin,
     prisma,
     request,
@@ -51,110 +50,44 @@ export async function activationAndStaffing(
         )
       await act(head, { type: "STAFF_PROJECT", employeeIds: [employee.id] })
       assert.equal((await read(client)).agreement!.status, "APPROVED")
-      const submitted = await act(client, {
-        type: "SUBMIT_PAYMENT",
-        fileId: state.submittedFileId,
-        reference: "XENDIT-SANDBOX-TEST",
-      })
-      assert.equal(submitted.payment!.status, "SUBMITTED")
-      const proof = await upload(
-        client,
-        "receipt.txt",
-        "Manual bank payment proof",
-      )
-      const beforeVerification = await read(head)
-      assert.equal(
-        (
-          await send(
-            client,
-            { type: "COMPLETE_SANDBOX_PAYMENT" },
-            beforeVerification.version,
-          )
-        ).status,
-        422,
-      )
+      const beforePayment = await read(head)
       assert.equal(
         (
           await send(
             client,
             {
               type: "SUBMIT_PAYMENT",
-              fileId: proof.id,
-              reference: "REPLACEMENT",
+              fileId: state.submittedFileId,
+              reference: "BANK",
             },
-            beforeVerification.version,
+            beforePayment.version,
           )
         ).status,
-        409,
-      )
-      assert.equal(
-        (
-          await send(
-            admin,
-            {
-              type: "VERIFY_PAYMENT",
-              approve: true,
-              note: "No verifier grant",
-            },
-            beforeVerification.version,
-          )
-        ).status,
-        403,
+        410,
       )
       assert.equal(
         (
           await send(
             head,
-            {
-              type: "VERIFY_PAYMENT",
-              approve: false,
-              note: "",
-            },
-            beforeVerification.version,
-          )
-        ).status,
-        400,
-      )
-      assert.equal(
-        (
-          await send(
-            client,
             { type: "VERIFY_PAYMENT", approve: true, note: "" },
-            beforeVerification.version,
+            beforePayment.version,
           )
         ).status,
-        403,
+        410,
       )
       assert.equal(
-        (
-          await send(
-            head,
-            { type: "ACTIVATE_PROJECT" },
-            beforeVerification.version,
-          )
-        ).status,
+        (await send(head, { type: "ACTIVATE_PROJECT" }, beforePayment.version))
+          .status,
         409,
       )
-      const returned = await act(head, {
-        type: "VERIFY_PAYMENT",
-        approve: false,
-        note: "Receipt amount does not match",
-      })
-      assert.equal(returned.payment!.status, "PENDING")
-      assert.ok(
-        (await read(client)).events.some((event) =>
-          event.summary.includes("Receipt amount does not match"),
-        ),
-      )
-      await act(client, {
-        type: "SUBMIT_PAYMENT",
-        fileId: proof.id,
-        reference: "BANK-WF-001",
+      // The gateway is covered separately; seed its verified outcome to test activation.
+      await prisma.workflowPayment.update({
+        where: { requestId: request.id },
+        data: { status: "VERIFIED", isTest: true, reference: "test-payment" },
       })
       const ready = await act(head, {
-        type: "VERIFY_PAYMENT",
-        approve: true,
-        note: "Bank deposit confirmed",
+        type: "STAFF_PROJECT",
+        employeeIds: [employee.id],
       })
       assert.equal(ready.payment!.status, "VERIFIED")
       assert.equal(ready.state, "READY_FOR_ACTIVATION")

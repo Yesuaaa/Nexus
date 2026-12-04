@@ -35,6 +35,7 @@ export type WorkflowRequirement = {
 
 export type WorkflowQuotation = {
   id: string
+  createdById?: string
   version: number
   status:
     | "PENDING_INTERNAL"
@@ -87,6 +88,7 @@ export type Workflow = {
   consultationComplete?: boolean
   quotationApprovalRequired: boolean
   paymentRequired?: boolean
+  checkoutMode?: "xendit-test" | "local-simulator" | null
   permissions: {
     manage: boolean
     isClient: boolean
@@ -126,6 +128,7 @@ export type Workflow = {
     status: "PENDING" | "SUBMITTED" | "VERIFIED"
     proofFileId: string | null
     reference: string | null
+    sandbox?: boolean
   } | null
   project: {
     id: string
@@ -219,9 +222,7 @@ export type WorkflowAction =
   | { type: "ATTACH_AGREEMENT"; fileId: string }
   | { type: "SIGN_AGREEMENT"; fileId: string }
   | { type: "REVIEW_AGREEMENT"; approve: boolean; note: string }
-  | { type: "SUBMIT_PAYMENT"; fileId: string; reference: string }
   | { type: "COMPLETE_SANDBOX_PAYMENT" }
-  | { type: "VERIFY_PAYMENT"; approve: boolean; note: string }
   | {
       type: "ASSIGN_APPROVERS"
       quotationApproverId: string | null

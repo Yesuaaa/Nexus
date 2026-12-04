@@ -9,9 +9,11 @@ export const draftPrimaryButton = `${workflowButton} min-w-[130px]`
 export function WorkflowDraftFooter({
   children,
   sticky = false,
+  fullBleed = false,
 }: {
   children: ReactNode
   sticky?: boolean
+  fullBleed?: boolean
 }) {
   return (
     <div
@@ -21,6 +23,7 @@ export function WorkflowDraftFooter({
         // behind the sticky actions. Keep the divider and buttons inset.
         sticky &&
           "sticky bottom-0 z-10 bg-white before:pointer-events-none before:absolute before:-inset-x-4 before:-bottom-3 before:top-0 before:-z-10 before:bg-white",
+        fullBleed && "-mx-4 -mb-3 px-4 pb-3 before:hidden",
       )}
     >
       {children}

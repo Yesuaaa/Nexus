@@ -46,6 +46,7 @@ export type LockableTable =
   | "ProjectNoteRevision"
   | "ProjectWorkspaceGroup"
   | "RequestConversation"
+  | "InternalConversation"
   | "PricingTemplate"
   | "User"
   | "Employee"
@@ -78,6 +79,7 @@ const lockableTables: ReadonlySet<string> = new Set<LockableTable>([
   "ProjectNoteRevision",
   "ProjectWorkspaceGroup",
   "RequestConversation",
+  "InternalConversation",
   "PricingTemplate",
   "User",
   "Employee",

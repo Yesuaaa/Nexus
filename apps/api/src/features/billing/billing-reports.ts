@@ -88,6 +88,7 @@ export async function billingReport(kind: string, from: string, to: string) {
             status: true,
             reference: true,
             verifiedById: true,
+            isTest: true,
           },
         }),
       ],

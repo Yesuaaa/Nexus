@@ -37,12 +37,14 @@ function DraftForm({
   onClose,
   action,
   children,
+  fullBleed = false,
 }: {
   controls: WorkflowControls
   label: string
   onClose: () => void
   action: (data: FormData) => WorkflowAction
   children: ReactNode
+  fullBleed?: boolean
 }) {
   return (
     <Form
@@ -54,7 +56,7 @@ function DraftForm({
       }}
     >
       {children}
-      <WorkflowDraftFooter>
+      <WorkflowDraftFooter fullBleed={fullBleed}>
         <Button
           type="button"
           variant="outline"
@@ -89,11 +91,13 @@ export function WorkflowActionDraft({
         status="Draft · Not sent"
         description="What information do you need from the client?"
         onClose={onClose}
+        meetingLayout
       >
         <DraftForm
           controls={controls}
           label="Send request"
           onClose={onClose}
+          fullBleed
           action={(data) => ({
             type: "REQUEST_REQUIREMENT",
             title: String(data.get("title")),
@@ -162,6 +166,7 @@ export function WorkflowActionDraft({
           status="Draft · Not sent"
           description="Review the request requirements before moving to quotation."
           onClose={onClose}
+          meetingLayout
         >
           <div className="space-y-3">
             {!canPrepare && (
@@ -172,7 +177,7 @@ export function WorkflowActionDraft({
                   "Complete the required consultation before preparing a quotation."}
               </p>
             )}
-            <div className="flex flex-wrap justify-end gap-2 border-t border-[#e8ebef] pt-3">
+            <WorkflowDraftFooter fullBleed>
               <Button
                 type="button"
                 variant="outline"
@@ -192,7 +197,7 @@ export function WorkflowActionDraft({
               >
                 {controls.busy ? "Checking…" : "Continue to quotation"}
               </Button>
-            </div>
+            </WorkflowDraftFooter>
           </div>
         </WorkflowDraftFrame>
       )
@@ -205,12 +210,15 @@ export function WorkflowActionDraft({
         status="Draft · Not sent"
         description="Add scope and pricing details, then review before sending."
         onClose={onClose}
+        meetingLayout
+        expanded
       >
         <QuotationForm
           workflow={workflow}
           controls={controls}
           onComplete={onClose}
           onCancel={onClose}
+          compact
         />
       </WorkflowDraftFrame>
     )
@@ -235,8 +243,7 @@ export function WorkflowActionDraft({
             type: "ASSIGN_APPROVERS",
             quotationApproverId:
               String(data.get("quotationApproverId") || "") || null,
-            paymentVerifierId:
-              String(data.get("paymentVerifierId") || "") || null,
+            paymentVerifierId: internal.paymentVerifierId,
           })}
         >
           <div className="grid grid-cols-2 gap-3 max-[520px]:grid-cols-1">
@@ -247,20 +254,6 @@ export function WorkflowActionDraft({
                 className={workflowInput}
               >
                 <option value="">Select an authorized approver</option>
-                {internal.approvers.map((person) => (
-                  <option key={person.id} value={person.id}>
-                    {person.fullName || person.id}
-                  </option>
-                ))}
-              </select>
-            </WorkflowField>
-            <WorkflowField label="Payment verifier">
-              <select
-                name="paymentVerifierId"
-                defaultValue={internal.paymentVerifierId || ""}
-                className={workflowInput}
-              >
-                <option value="">Select an authorized verifier</option>
                 {internal.approvers.map((person) => (
                   <option key={person.id} value={person.id}>
                     {person.fullName || person.id}

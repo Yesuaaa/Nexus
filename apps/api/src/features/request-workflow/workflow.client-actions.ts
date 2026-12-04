@@ -187,7 +187,8 @@ export function listClientOutstandingActions(clientId: string, page: number) {
           })
         }
         if (
-          payment?.status === "PENDING" &&
+          payment &&
+          payment.status !== "VERIFIED" &&
           payment.mandatory &&
           payment.amount.gt(0)
         ) {
@@ -195,7 +196,7 @@ export function listClientOutstandingActions(clientId: string, page: number) {
             ...common,
             id: `payment:${payment.id}`,
             title: "Complete your payment",
-            reason: "Pay the outstanding balance or submit payment evidence.",
+            reason: "Pay the outstanding balance through Xendit test checkout.",
           })
         }
       }

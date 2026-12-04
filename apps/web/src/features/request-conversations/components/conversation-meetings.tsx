@@ -6,28 +6,51 @@ import { Form } from "@/components/ui/form"
 import { useDatePreferences } from "@/features/settings/providers/preferences-provider"
 
 import { useEffect, useRef, useState, type FormEvent } from "react"
-import { CalendarDays } from "lucide-react"
+import {
+  CalendarClock,
+  CalendarDays,
+  CircleX,
+  Clock3,
+  Copy,
+  Link2,
+  MapPin,
+  Video,
+} from "lucide-react"
 import { sileo } from "@/lib/toast"
 import { Alert } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
+import { Pill } from "@/components/ui/pill"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+} from "@/components/ui/dialog"
 import { DateInput } from "@/components/ui/date-input"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 import { WorkflowDraftFrame } from "@/features/request-workflow/components/workflow-draft-frame"
+import { BookingReference } from "@/features/request-workflow/components/booking-reference"
 import {
   WorkflowDraftFooter,
   draftSecondaryButton,
   draftPrimaryButton,
 } from "@/features/request-workflow/components/workflow-draft-footer"
 import {
-  WorkflowCard,
   WorkflowField,
   workflowInput,
   workflowButton,
 } from "@/features/request-workflow/components/workflow-primitives"
-import { ConsultationLocation } from "@/features/request-workflow/components/workflow-cards"
+import { getConsultationMeetingUrl } from "@/features/request-workflow/components/workflow-cards"
+import { humanizeEnum } from "@/lib/format"
 import {
   scheduleMeeting,
   updateMeeting,
-  type ConversationBooking,
   type ConversationMeeting,
   type MeetingAction,
   type MeetingSchedule,
@@ -72,23 +95,27 @@ function ScheduleFields({ meeting }: { meeting?: ConversationMeeting }) {
                 ? localTime(meeting.proposedStartsAt ?? meeting.startsAt)
                 : undefined
             }
-            className={workflowInput}
+            className={`${workflowInput} h-10`}
           />
         </WorkflowField>
-        <WorkflowField label="Duration">
-          <select
-            name="duration"
-            defaultValue={String(duration)}
-            className={workflowInput}
-          >
-            {[...new Set([15, 30, 45, 60, 90, 120, duration])]
-              .sort((a, b) => a - b)
-              .map((minutes) => (
-                <option key={minutes} value={minutes}>
-                  {minutes} minutes
-                </option>
-              ))}
-          </select>
+        <WorkflowField label="Duration" asGroup>
+          <Select name="duration" defaultValue={String(duration)}>
+            <SelectTrigger
+              aria-label="Duration"
+              className={`${workflowInput} h-10 shadow-none`}
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {[...new Set([15, 30, 45, 60, 90, 120, duration])]
+                .sort((a, b) => a - b)
+                .map((minutes) => (
+                  <SelectItem key={minutes} value={String(minutes)}>
+                    {minutes} minutes
+                  </SelectItem>
+                ))}
+            </SelectContent>
+          </Select>
         </WorkflowField>
       </div>
       <WorkflowField label="Meeting link or location">
@@ -98,6 +125,7 @@ function ScheduleFields({ meeting }: { meeting?: ConversationMeeting }) {
           maxLength={1000}
           defaultValue={meeting?.location}
           placeholder="Meeting link or office address"
+          className="text-xs"
         />
       </WorkflowField>
     </>
@@ -106,18 +134,15 @@ function ScheduleFields({ meeting }: { meeting?: ConversationMeeting }) {
 
 export function ScheduleConversationMeeting({
   conversationId,
-  bookings,
   onClose,
   onSaved,
 }: {
   conversationId: string
-  bookings: ConversationBooking[]
   onClose: () => void
   onSaved: (meeting: ConversationMeeting) => void
 }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
-  const [selectedIds, setSelectedIds] = useState<string[]>([])
   const pending = useRef<{ payload: string; id: string } | null>(null)
   const inFlight = useRef(false)
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -131,7 +156,7 @@ export function ScheduleConversationMeeting({
       const input = {
         ...scheduleFrom(data),
         notes: String(data.get("notes") || ""),
-        bookingIds: [...selectedIds].sort(),
+        bookingIds: [],
       }
       const payload = JSON.stringify(input)
       if (pending.current?.payload !== payload)
@@ -159,71 +184,31 @@ export function ScheduleConversationMeeting({
     <WorkflowDraftFrame
       title="Schedule consultation/meeting"
       status="Draft · Not sent"
-      description="Arrange a general meeting with the client or discuss one or more booked services. Selecting services is optional."
+      description="Arrange a consultation or meeting with the client."
       onClose={onClose}
       closeDisabled={busy}
+      meetingLayout
     >
       <Form
         onSubmit={(event) => void submit(event)}
-        className="@container space-y-3"
+        className="@container space-y-4"
       >
         <fieldset
           disabled={busy}
-          className="m-0 min-w-0 space-y-3 border-0 p-0"
+          className="m-0 min-w-0 space-y-4 border-0 p-0 pb-4"
         >
           <WorkflowField label="Meeting topic">
-            <FormTextarea
+            <FormInput
               name="notes"
               maxLength={2000}
-              rows={2}
               placeholder="What would you like to discuss?"
+              className="text-xs"
             />
           </WorkflowField>
           <ScheduleFields />
-          <fieldset className="m-0 min-w-0 space-y-2 border-0 p-0">
-            <legend className="mb-2 text-[11px] font-medium text-[#52627a]">
-              Related services (optional)
-            </legend>
-            <p className="m-0 mb-3 text-xs text-[#52627a]">
-              Leave all services unchecked for a general meeting. Select several
-              to discuss them together.
-            </p>
-            {bookings.map((booking) => (
-              <label
-                key={booking.id}
-                className="flex cursor-pointer items-start gap-3 rounded-xl border border-[#dce3ee] p-3 has-checked:border-[#294a9b] has-checked:bg-[#edf1f8]"
-              >
-                <input
-                  type="checkbox"
-                  checked={selectedIds.includes(booking.id)}
-                  onChange={(event) =>
-                    setSelectedIds((previous) =>
-                      event.target.checked
-                        ? [...previous, booking.id]
-                        : previous.filter((id) => id !== booking.id),
-                    )
-                  }
-                  className="mt-1 accent-[#203f8c]"
-                />
-                <span className="min-w-0 text-xs">
-                  <span className="block font-semibold">
-                    {booking.serviceName}
-                  </span>
-                  <span className="mt-1 block text-[10px] break-all text-[#52627a]">
-                    {booking.referenceNumber || booking.id}
-                  </span>
-                </span>
-              </label>
-            ))}
-          </fieldset>
-          <p className="m-0 text-xs font-medium text-[#203f8c]">
-            {selectedIds.length
-              ? `${selectedIds.length} related ${selectedIds.length === 1 ? "service" : "services"}`
-              : "General meeting · No specific service"}
-          </p>
         </fieldset>
         {error && <Alert variant="text">{error}</Alert>}
-        <WorkflowDraftFooter sticky>
+        <WorkflowDraftFooter fullBleed>
           <Button
             type="button"
             variant="outline"
@@ -262,7 +247,7 @@ export function ConversationMeetingCard({
   onSaved: (meeting: ConversationMeeting) => void
   onRefresh: () => void
 }) {
-  const { formatDateTime, formatTime } = useDatePreferences()
+  const { formatDate, formatDateTime, formatTime } = useDatePreferences()
 
   const [form, setForm] = useState<"reschedule" | "request" | null>(null)
   const [busy, setBusy] = useState(false)
@@ -271,8 +256,16 @@ export function ConversationMeetingCard({
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 30_000)
-    return () => window.clearInterval(timer)
-  }, [])
+    const remaining = new Date(meeting.endsAt).getTime() - Date.now()
+    const boundary =
+      remaining > 0 && remaining < 2_147_483_647
+        ? window.setTimeout(() => setNow(Date.now()), remaining + 20)
+        : undefined
+    return () => {
+      window.clearInterval(timer)
+      if (boundary !== undefined) window.clearTimeout(boundary)
+    }
+  }, [meeting.endsAt])
   async function act(action: MeetingAction) {
     if (inFlight.current) return
     inFlight.current = true
@@ -301,123 +294,211 @@ export function ConversationMeetingCard({
       setBusy(false)
     }
   }
-  const scheduled = meeting.status === "SCHEDULED"
+  const elapsed =
+    meeting.status === "SCHEDULED" && new Date(meeting.endsAt).getTime() <= now
+  const scheduled = meeting.status === "SCHEDULED" && !elapsed
+  const meetingUrl = getConsultationMeetingUrl(meeting.location)
+  const duration = Math.round(
+    (new Date(meeting.endsAt).getTime() -
+      new Date(meeting.startsAt).getTime()) /
+      60_000,
+  )
   return (
-    <WorkflowCard
-      title="Consultation/meeting"
-      status={meeting.status}
-      icon={CalendarDays}
-    >
-      <p className="m-0 whitespace-pre-wrap font-medium text-[#182235]">
-        {meeting.notes || "General meeting"}
-      </p>
-      <p className="m-0">
-        <time dateTime={meeting.startsAt}>
-          {formatDateTime(meeting.startsAt)}
-        </time>
-        {" – "}
-        {formatTime(meeting.endsAt)}
-        {" · "}
-        <ConsultationLocation
-          location={meeting.location}
-          label="Join meeting"
-        />
-      </p>
-      {meeting.bookings.length ? (
-        <div className="flex flex-wrap gap-2" aria-label="Related services">
-          {meeting.bookings.map(({ booking }) => (
-            <span
-              key={booking.id}
-              className="rounded-lg bg-[#eaf0fb] px-2 py-1 text-[10px] text-[#203f8c]"
-            >
-              {booking.service.name} · {booking.referenceNumber || booking.id}
-            </span>
-          ))}
-        </div>
-      ) : (
-        <p className="m-0 text-[11px]">General meeting · No specific service</p>
-      )}
-      {scheduled && meeting.proposedStartsAt && (
-        <div className="space-y-2 rounded-lg bg-[#f1f4fa] p-3">
-          <p className="m-0 font-medium">
-            Reschedule requested: {formatDateTime(meeting.proposedStartsAt)}
+    <section className="my-3 w-full max-w-[390px] overflow-hidden rounded-2xl border border-[#dce3ee] bg-white shadow-[0_3px_12px_rgb(18_36_73_/_8%)]">
+      <header className="flex items-center justify-between gap-3 bg-[#203f8c] px-4 py-3 text-white">
+        <h3
+          aria-label="Consultation/meeting"
+          className="m-0 flex items-center gap-2 text-xs font-semibold"
+        >
+          <CalendarDays size={15} aria-hidden="true" />
+          Consultation
+        </h3>
+        <Pill tone={meeting.status === "CANCELLED" ? "danger" : "success"}>
+          {humanizeEnum(elapsed ? "COMPLETED" : meeting.status)}
+        </Pill>
+      </header>
+      <div className="space-y-3 p-4 text-xs text-[#52627a]">
+        {meeting.bookings.map(({ booking }) => (
+          <BookingReference
+            key={booking.id}
+            serviceName={booking.service.name}
+            reference={booking.referenceNumber || booking.id}
+          />
+        ))}
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <p className="m-0 min-w-0 whitespace-pre-wrap text-base font-semibold text-[#182235]">
+            {meeting.notes || "General meeting"}
           </p>
-          <p className="m-0 whitespace-pre-wrap">{meeting.rescheduleNote}</p>
-          <p className="m-0 text-[11px]">
-            The existing schedule remains until the department head confirms a
-            change.
-          </p>
-          {isManager && canAct && (
-            <Button
-              className={workflowButton}
-              variant="outline"
-              disabled={busy}
-              onClick={() => void act({ type: "KEEP_SCHEDULE" })}
-            >
-              Keep existing schedule
-            </Button>
+          {!meeting.bookings.length && (
+            <Pill tone="neutral">General consultation</Pill>
           )}
         </div>
-      )}
-      {scheduled && canAct && (
-        <>
-          <div className="flex flex-wrap gap-2">
-            {isManager ? (
-              <>
-                <Button
-                  variant="outline"
-                  className={workflowButton}
-                  disabled={busy}
-                  onClick={() => setForm("reschedule")}
-                >
-                  {meeting.proposedStartsAt
-                    ? "Review reschedule"
-                    : "Reschedule meeting"}
-                </Button>
-                <Button
-                  variant="outline"
-                  className={workflowButton}
-                  disabled={busy || new Date(meeting.startsAt).getTime() > now}
-                  onClick={() => void act({ type: "COMPLETE" })}
-                >
-                  Mark complete
-                </Button>
-                <Button
-                  variant="outline"
-                  className={workflowButton}
-                  disabled={busy}
-                  onClick={() => void act({ type: "CANCEL" })}
-                >
-                  Cancel meeting
-                </Button>
-              </>
-            ) : (
-              <Button
-                variant="outline"
-                className={workflowButton}
-                disabled={busy || Boolean(meeting.proposedStartsAt)}
-                onClick={() => setForm("request")}
+        <div className="rounded-xl border border-[#e0e6ef] bg-[#f5f6f9] p-3">
+          <div className="flex items-start gap-2.5">
+            <Clock3
+              size={14}
+              className="mt-0.5 shrink-0 text-[#8791a2]"
+              aria-hidden="true"
+            />
+            <div>
+              <time
+                dateTime={meeting.startsAt}
+                className="block font-semibold text-[#182235]"
               >
-                Request reschedule
+                {formatDate(meeting.startsAt)}
+              </time>
+              <p className="m-0">
+                {formatTime(meeting.startsAt)} – {formatTime(meeting.endsAt)} ·{" "}
+                {duration} min
+              </p>
+            </div>
+          </div>
+          <div className="mt-3 flex items-center gap-2 border-t border-[#e0e6ef] pt-3">
+            {meetingUrl ? (
+              <Link2
+                size={14}
+                className="shrink-0 text-[#203f8c]"
+                aria-hidden="true"
+              />
+            ) : (
+              <MapPin size={14} className="shrink-0" aria-hidden="true" />
+            )}
+            <span className="min-w-0 flex-1 break-all text-[#203f8c]">
+              {meeting.location}
+            </span>
+            {meetingUrl && (
+              <Button
+                type="button"
+                variant="ghost"
+                className="h-8 gap-1 px-1 text-[10px] text-[#52627a]"
+                onClick={async () => {
+                  try {
+                    await navigator.clipboard.writeText(meetingUrl)
+                    sileo.success({ title: "Meeting link copied" })
+                  } catch {
+                    sileo.error({ title: "Couldn't copy meeting link" })
+                  }
+                }}
+              >
+                <Copy size={12} aria-hidden="true" />
+                Copy
               </Button>
             )}
           </div>
-          {form && (
+        </div>
+        {meetingUrl && (
+          <a
+            href={meetingUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex min-h-9 items-center justify-center gap-2 rounded-lg bg-[#203f8c] px-3 py-2 font-semibold text-white no-underline hover:bg-[#193576]"
+          >
+            <Video size={15} aria-hidden="true" />
+            Join meeting
+          </a>
+        )}
+        {scheduled && meeting.proposedStartsAt && (
+          <div className="space-y-2 rounded-lg bg-[#f1f4fa] p-3">
+            <p className="m-0 font-medium">
+              Reschedule requested: {formatDateTime(meeting.proposedStartsAt)}
+            </p>
+            <p className="m-0 whitespace-pre-wrap">{meeting.rescheduleNote}</p>
+            <p className="m-0 text-[11px]">
+              The existing schedule remains until the department head confirms a
+              change.
+            </p>
+            {isManager && canAct && (
+              <Button
+                className={workflowButton}
+                variant="outline"
+                disabled={busy}
+                onClick={() => void act({ type: "KEEP_SCHEDULE" })}
+              >
+                Keep existing schedule
+              </Button>
+            )}
+          </div>
+        )}
+        {scheduled && canAct && (
+          <>
+            <div className="-mx-4 flex flex-wrap justify-end gap-2 border-t border-[#e8ebef] px-4 pt-3">
+              {isManager ? (
+                <>
+                  <Button
+                    variant="brand"
+                    className="h-9 gap-1.5 px-3 text-[11px]"
+                    disabled={busy}
+                    onClick={() => setForm("reschedule")}
+                  >
+                    <CalendarClock size={14} aria-hidden="true" />
+                    {meeting.proposedStartsAt
+                      ? "Review reschedule"
+                      : "Reschedule meeting"}
+                  </Button>
+                  <Button
+                    variant="outline"
+                    className="h-9 gap-1.5 border-[#f0c5cd] bg-[#fff2f4] px-3 text-[11px] text-[#a32940] hover:bg-[#ffe2e7] hover:text-[#842034]"
+                    disabled={busy}
+                    onClick={() => void act({ type: "CANCEL" })}
+                  >
+                    <CircleX size={14} aria-hidden="true" />
+                    Cancel meeting
+                  </Button>
+                </>
+              ) : (
+                <Button
+                  variant="brand"
+                  className="h-9 gap-1.5 px-3 text-[11px]"
+                  disabled={busy || Boolean(meeting.proposedStartsAt)}
+                  onClick={() => setForm("request")}
+                >
+                  <CalendarClock size={14} aria-hidden="true" />
+                  Request reschedule
+                </Button>
+              )}
+            </div>
+          </>
+        )}
+        <Dialog
+          open={form !== null && scheduled && canAct}
+          onOpenChange={(open) => {
+            if (!open && !busy) setForm(null)
+          }}
+        >
+          <DialogContent
+            className="max-h-[85dvh] w-[calc(100%-32px)] max-w-md overflow-y-auto rounded-xl border-[#dce3ee] bg-white text-[#182235]"
+            overlayClassName="bg-[#14213d]/35"
+            showCloseButton={!busy}
+            onEscapeKeyDown={(event) => {
+              if (busy) event.preventDefault()
+            }}
+            onPointerDownOutside={(event) => {
+              if (busy) event.preventDefault()
+            }}
+          >
+            <DialogTitle className="pr-8 text-sm">
+              {form === "request" ? "Request reschedule" : "Reschedule meeting"}
+            </DialogTitle>
+            <DialogDescription className="text-xs leading-5">
+              {form === "request"
+                ? "Suggest a new meeting time and explain why you need to reschedule."
+                : "Choose a new date, time, and location for this meeting."}
+            </DialogDescription>
             <Form
-              className="@container space-y-3 rounded-xl border border-[#dce3ee] p-3"
+              className="@container space-y-4"
               onSubmit={(event) => {
                 event.preventDefault()
                 const data = new FormData(event.currentTarget)
                 void act(
-                  form === "reschedule"
-                    ? { type: "RESCHEDULE", ...scheduleFrom(data) }
-                    : {
+                  form === "request"
+                    ? {
                         type: "REQUEST_RESCHEDULE",
                         startsAt: new Date(
                           String(data.get("startsAt")),
                         ).toISOString(),
                         note: String(data.get("note")),
-                      },
+                      }
+                    : { type: "RESCHEDULE", ...scheduleFrom(data) },
                 )
               }}
             >
@@ -425,9 +506,7 @@ export function ConversationMeetingCard({
                 disabled={busy}
                 className="m-0 min-w-0 space-y-3 border-0 p-0"
               >
-                {form === "reschedule" ? (
-                  <ScheduleFields key={meeting.version} meeting={meeting} />
-                ) : (
+                {form === "request" ? (
                   <>
                     <WorkflowField label="Requested date and time">
                       <DateInput
@@ -447,8 +526,11 @@ export function ConversationMeetingCard({
                       />
                     </WorkflowField>
                   </>
+                ) : (
+                  <ScheduleFields key={meeting.version} meeting={meeting} />
                 )}
-                <div className="flex flex-wrap justify-end gap-2">
+                {error && <Alert variant="text">{error}</Alert>}
+                <div className="flex flex-wrap justify-end gap-2 border-t border-[#e8ebef] pt-3">
                   <Button
                     type="button"
                     variant="outline"
@@ -462,17 +544,19 @@ export function ConversationMeetingCard({
                     variant="brand"
                     className={workflowButton}
                   >
-                    {form === "reschedule"
-                      ? "Confirm new schedule"
-                      : "Send reschedule request"}
+                    {busy
+                      ? "Saving…"
+                      : form === "request"
+                        ? "Send reschedule request"
+                        : "Confirm new schedule"}
                   </Button>
                 </div>
               </fieldset>
             </Form>
-          )}
-        </>
-      )}
-      {error && <Alert variant="text">{error}</Alert>}
-    </WorkflowCard>
+          </DialogContent>
+        </Dialog>
+        {error && <Alert variant="text">{error}</Alert>}
+      </div>
+    </section>
   )
 }

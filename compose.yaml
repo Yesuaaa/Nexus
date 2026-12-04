@@ -50,6 +50,10 @@ services:
       NODE_ENV: development
       PAYROLL_LOCAL_SIMULATOR: "true"
       WORKFLOW_LOCAL_PAYMENT_SIMULATOR: "${WORKFLOW_LOCAL_PAYMENT_SIMULATOR:-false}"
+      WORKFLOW_XENDIT_TEST_ENABLED: "${WORKFLOW_XENDIT_TEST_ENABLED:-false}"
+      XENDIT_TEST_SECRET_KEY: ${XENDIT_TEST_SECRET_KEY:-}
+      XENDIT_TEST_WEBHOOK_TOKEN: ${XENDIT_TEST_WEBHOOK_TOKEN:-}
+      XENDIT_TEST_PUBLIC_API_ORIGIN: ${XENDIT_TEST_PUBLIC_API_ORIGIN:-}
     volumes:
       - ./apps/api/src:/workspace/apps/api/src
       - ./apps/api/prisma:/workspace/apps/api/prisma

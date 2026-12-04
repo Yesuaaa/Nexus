@@ -7,6 +7,7 @@ import { focusRing } from "@/components/layout/styles"
 import { cn } from "@/lib/utils"
 import { messagePreview } from "../model/conversation-groups"
 import { Avatar } from "@/components/ui/avatar"
+import { HoverTooltip } from "@/components/ui/hover-tooltip"
 import type { ConversationSummary } from "../api/request-conversations-api"
 import type { ProjectConversationSummary } from "../api/project-conversations-api"
 
@@ -112,7 +113,7 @@ export function ConversationRow({
   imageUrl?: string | null
   label: string
   preview: string
-  updatedAt: string
+  updatedAt?: string
   unreadCount: number
   selected?: boolean
   railCollapsed?: boolean
@@ -167,15 +168,17 @@ export function ConversationRow({
             <span className="truncate text-xs leading-5 font-semibold">
               {name}
             </span>
-            <time
-              dateTime={updatedAt}
-              className={cn(
-                "shrink-0 text-[10px]",
-                selected ? "text-white/70" : "text-[#52627a]",
-              )}
-            >
-              {timeLabel ?? formatDate(updatedAt)}
-            </time>
+            {updatedAt && (
+              <time
+                dateTime={updatedAt}
+                className={cn(
+                  "shrink-0 text-[10px]",
+                  selected ? "text-white/70" : "text-[#52627a]",
+                )}
+              >
+                {timeLabel ?? formatDate(updatedAt)}
+              </time>
+            )}
           </span>
           <span
             className={cn(
@@ -220,6 +223,7 @@ export function ConversationRow({
             aria-hidden="true"
           />
         )}
+        {railCollapsed && <HoverTooltip side="right">{name}</HoverTooltip>}
       </Link>
     </div>
   )

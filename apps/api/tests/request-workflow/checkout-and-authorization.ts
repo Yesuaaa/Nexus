@@ -1,11 +1,11 @@
 import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
+import type { TestContext } from "node:test"
 import type {
   WorkflowEvent,
   WorkflowFile,
   WorkflowPayment,
 } from "../../src/generated/prisma/client.js"
-import type { TestContext } from "node:test"
 import type { WorkflowContext } from "./context.js"
 
 /** Sandbox checkout, version checks, pauses and head handoffs. */
@@ -165,7 +165,9 @@ export async function checkoutAndAuthorization(
         for (const attempt of attempts)
           assert.equal(attempt.status, 200, await attempt.clone().text())
         const paid = await read(client, id)
+        assert.equal(paid.checkoutMode, "local-simulator")
         assert.equal(paid.payment!.status, "VERIFIED")
+        assert.equal(paid.payment!.sandbox, true)
         assert.equal(paid.state, "READY_FOR_ACTIVATION")
         assert.equal(paid.agreement!.status, "APPROVED")
         const payment: WorkflowPayment =

@@ -2,6 +2,8 @@ import { readTransaction } from "../../lib/database-read.js"
 import { activeStaff } from "../../shared/query/accounts.js"
 import { workflowAccess, type WorkflowTx } from "./workflow.access.js"
 import { projectWorkspaceIdentity } from "../project-workspace/workspace-identity.js"
+import { workflowCheckoutMode } from "./workflow-simulator.js"
+import { isSandboxWorkflowPayment } from "./workflow-payment.js"
 
 const eventSelect = {
   id: true,
@@ -61,7 +63,15 @@ export async function snapshot(
         where: { requestId, status: "COMPLETED" },
       })) ||
       (await tx.conversationMeetingBooking.count({
-        where: { bookingId: requestId, meeting: { status: "COMPLETED" } },
+        where: {
+          bookingId: requestId,
+          meeting: {
+            OR: [
+              { status: "COMPLETED" },
+              { status: "SCHEDULED", endsAt: { lte: new Date() } },
+            ],
+          },
+        },
       })),
     )
   const base = {
@@ -95,6 +105,7 @@ export async function snapshot(
       request.service.requiresQuotationApproval,
     paymentRequired:
       workflow?.paymentRequired ?? request.service.requiresPayment,
+    checkoutMode: await workflowCheckoutMode(tx),
     permissions,
   }
   if (!workflow)
@@ -201,6 +212,7 @@ export async function snapshot(
         paymentDue: true,
         validUntil: true,
         decisionNote: true,
+        ...(participant ? { createdById: true } : {}),
         createdAt: true,
       },
     }),
@@ -237,6 +249,8 @@ export async function snapshot(
             status: true,
             proofFileId: true,
             reference: true,
+            verifiedById: true,
+            isTest: true,
           },
         })
       : null,
@@ -372,7 +386,18 @@ export async function snapshot(
       ? { ...approval, amount: approval.amount.toFixed(2) }
       : null,
     agreement,
-    payment: payment ? { ...payment, amount: payment.amount.toFixed(2) } : null,
+    payment: payment
+      ? {
+          id: payment.id,
+          mandatory: payment.mandatory,
+          amount: payment.amount.toFixed(2),
+          currency: payment.currency,
+          status: payment.status,
+          proofFileId: payment.proofFileId,
+          reference: payment.reference,
+          sandbox: isSandboxWorkflowPayment(payment),
+        }
+      : null,
     project:
       project && (!permissions.isClient || project.startDate)
         ? {

@@ -19,10 +19,12 @@ export function HoverTooltip({
   children,
   side = "top",
   className,
+  interactive = false,
 }: {
   children: ReactNode
   side?: TooltipSide
   className?: string
+  interactive?: boolean
 }) {
   const markerRef = useRef<HTMLSpanElement>(null)
   const tooltipRef = useRef<HTMLSpanElement>(null)
@@ -38,13 +40,40 @@ export function HoverTooltip({
     function hide() {
       setOpen(false)
     }
+    function onPointerLeave(event: PointerEvent) {
+      if (event.pointerType !== "touch") hide()
+    }
+    function onFocus(event: FocusEvent) {
+      if (
+        interactive &&
+        event.target === trigger &&
+        trigger?.matches(":focus-visible")
+      )
+        setOpen(true)
+    }
+    function onBlur() {
+      if (interactive) hide()
+    }
+    function onTouch(event: PointerEvent) {
+      if (!interactive || event.pointerType !== "touch") return
+      const target = event.target
+      if (
+        target instanceof Element &&
+        target.closest("a, button, input, textarea, select")
+      )
+        return
+      setOpen((value) => !value)
+    }
     function onKeyDown(event: KeyboardEvent) {
       if (event.key === "Escape") hide()
     }
 
     trigger.addEventListener("pointerenter", show)
-    trigger.addEventListener("pointerleave", hide)
+    trigger.addEventListener("pointerleave", onPointerLeave)
     trigger.addEventListener("pointercancel", hide)
+    trigger.addEventListener("focus", onFocus)
+    trigger.addEventListener("blur", onBlur)
+    trigger.addEventListener("pointerup", onTouch)
     document.addEventListener("scroll", hide, true)
     document.addEventListener("keydown", onKeyDown)
     window.addEventListener("resize", hide)
@@ -53,8 +82,11 @@ export function HoverTooltip({
     window.visualViewport?.addEventListener("scroll", hide)
     return () => {
       trigger.removeEventListener("pointerenter", show)
-      trigger.removeEventListener("pointerleave", hide)
+      trigger.removeEventListener("pointerleave", onPointerLeave)
       trigger.removeEventListener("pointercancel", hide)
+      trigger.removeEventListener("focus", onFocus)
+      trigger.removeEventListener("blur", onBlur)
+      trigger.removeEventListener("pointerup", onTouch)
       document.removeEventListener("scroll", hide, true)
       document.removeEventListener("keydown", onKeyDown)
       window.removeEventListener("resize", hide)
@@ -62,7 +94,22 @@ export function HoverTooltip({
       window.visualViewport?.removeEventListener("resize", hide)
       window.visualViewport?.removeEventListener("scroll", hide)
     }
-  }, [])
+  }, [interactive])
+
+  useEffect(() => {
+    if (!interactive || !open) return
+    const trigger = markerRef.current?.parentElement
+    if (!trigger) return
+
+    function dismissOutside(event: PointerEvent) {
+      if (event.target instanceof Node && !trigger?.contains(event.target))
+        setOpen(false)
+    }
+
+    document.addEventListener("pointerdown", dismissOutside, true)
+    return () =>
+      document.removeEventListener("pointerdown", dismissOutside, true)
+  }, [interactive, open])
 
   useLayoutEffect(() => {
     if (!open) return
@@ -126,7 +173,8 @@ export function HoverTooltip({
             ref={tooltipRef}
             className={cn(
               hoverTooltipClass,
-              "fixed z-[300] w-max max-w-56 break-words max-[767px]:hidden",
+              "fixed z-[300] w-max max-w-56 break-words",
+              !interactive && "max-[767px]:hidden",
               className,
             )}
             style={{ top: 0, left: 0, visibility: "hidden" }}

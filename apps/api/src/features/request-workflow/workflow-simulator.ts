@@ -1,3 +1,21 @@
+import type { WorkflowTx } from "./workflow.access.js"
+import { xenditTestConfig } from "./xendit-client.js"
+
+export async function workflowCheckoutMode(tx: WorkflowTx) {
+  if (xenditTestConfig()) return "xendit-test"
+  if (process.env.WORKFLOW_LOCAL_PAYMENT_SIMULATOR !== "true") return null
+  const database =
+    process.env.NODE_ENV === "production" &&
+    process.env.WORKFLOW_SHOWCASE_PAYMENT_SIMULATOR === "true"
+      ? await tx.$queryRaw<
+          { name: string }[]
+        >`SELECT current_database() AS name`
+      : []
+  return localShowcasePaymentEnabled(process.env, database[0]?.name ?? "")
+    ? "local-simulator"
+    : null
+}
+
 export function localShowcasePaymentEnabled(
   env: NodeJS.ProcessEnv,
   databaseName: string,

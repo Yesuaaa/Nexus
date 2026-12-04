@@ -17,7 +17,7 @@ import {
   type WorkflowTx,
 } from "./workflow.access.js"
 import { snapshot } from "./workflow.snapshot.js"
-import { localShowcasePaymentEnabled } from "./workflow-simulator.js"
+import { workflowCheckoutMode } from "./workflow-simulator.js"
 import {
   workflowAuditChanges,
   workflowAuditSnapshot,
@@ -54,16 +54,24 @@ async function requireConsultationComplete(
       where: { requestId, status: "COMPLETED" },
     })) &&
     !(await tx.conversationMeetingBooking.count({
-      where: { bookingId: requestId, meeting: { status: "COMPLETED" } },
+      where: {
+        bookingId: requestId,
+        meeting: {
+          OR: [
+            { status: "COMPLETED" },
+            { status: "SCHEDULED", endsAt: { lte: new Date() } },
+          ],
+        },
+      },
     }))
   )
     fail("Complete the required consultation before sending a quotation", 409)
 }
 
-async function refreshReadiness(
+export async function refreshReadiness(
   tx: WorkflowTx,
   requestId: string,
-  actorId: string,
+  actorId: string | null,
 ) {
   const workflow = await tx.requestWorkflow.findUniqueOrThrow({
     where: { requestId },
@@ -446,8 +454,7 @@ async function runAction(
           timeline:
             request.expectedTimeline ||
             "To be coordinated after project activation",
-          paymentTerms:
-            "Full payment before project activation. Manual verification is required.",
+          paymentTerms: "Full payment before project activation.",
           paymentDue: workflow.paymentRequired ? price : "0.00",
           validUntil: new Date(Date.now() + 14 * 24 * 60 * 60 * 1000),
         }
@@ -670,7 +677,7 @@ async function runAction(
       await event(
         "PAYMENT_CREATED",
         workflow.paymentRequired
-          ? "Complete the commencement payment through checkout or payment evidence before activation."
+          ? "Complete the commencement payment before activation."
           : "No mandatory commencement payment is required.",
         payment.id,
       )
@@ -755,7 +762,14 @@ async function runAction(
       const payment = await tx.workflowPayment.findUnique({
         where: { requestId },
       })
-      if (!payment || payment.status !== "PENDING" || payment.amount.lte(0))
+      if (
+        !payment ||
+        !payment.mandatory ||
+        payment.currency !== "PHP" ||
+        payment.status !== "PENDING" ||
+        payment.amount.lte(0) ||
+        payment.xenditCheckoutId
+      )
         fail("No outstanding payment is available for sandbox checkout", 409)
       const transactionId = randomUUID()
       const reference = `XENDIT-SANDBOX-${transactionId.toUpperCase()}`
@@ -792,6 +806,7 @@ async function runAction(
           proofFileId: receipt.id,
           reference,
           status: "VERIFIED",
+          isTest: true,
           verifiedById: null,
           verifiedAt,
         },
@@ -806,67 +821,9 @@ async function runAction(
       )
       break
     }
-    case "SUBMIT_PAYMENT": {
-      requireClient()
-      requireStage(...financialWorkflowStates)
-      const payment = await tx.workflowPayment.findUnique({
-        where: { requestId },
-      })
-      if (!payment || payment.status === "VERIFIED")
-        fail("Payment is already verified or unavailable", 409)
-      if (payment.status === "SUBMITTED")
-        fail(
-          "Your payment proof is awaiting verification. You can submit another if the verifier returns it.",
-          409,
-        )
-      await tx.workflowPayment.update({
-        where: { requestId },
-        data: {
-          proofFileId: await file(command.fileId, true),
-          reference: command.reference,
-          status: "SUBMITTED",
-        },
-      })
-      await event(
-        "PAYMENT_SUBMITTED",
-        "Payment evidence was submitted for manual verification.",
-        payment.id,
-      )
-      break
-    }
-    case "VERIFY_PAYMENT": {
-      if (!permissions.verifyPayment && !permissions.manage)
-        fail(
-          "Only the department head or assigned payment verifier can review payment",
-          403,
-        )
-      requireStage(...financialWorkflowStates)
-      if (!command.approve && !command.note.trim())
-        fail("A reason is required when rejecting payment")
-      const payment = await tx.workflowPayment.findUnique({
-        where: { requestId },
-      })
-      if (!payment || payment.status !== "SUBMITTED")
-        fail("No payment is awaiting verification", 409)
-      await tx.workflowPayment.update({
-        where: { requestId },
-        data: {
-          status: command.approve ? "VERIFIED" : "PENDING",
-          verifiedById: userId,
-          verifiedAt: new Date(),
-        },
-      })
-      await event(
-        "PAYMENT_VERIFIED",
-        command.approve
-          ? "Payment was manually verified by the assigned approver."
-          : `Payment rejected: ${command.note}. Please submit corrected payment proof.`,
-        payment.id,
-      )
-      if (command.note)
-        await event("PAYMENT_INTERNAL_REVIEW", command.note, payment.id, true)
-      break
-    }
+    case "SUBMIT_PAYMENT":
+    case "VERIFY_PAYMENT":
+      return fail("Only Xendit test checkout is available for payment.", 410)
     case "ASSIGN_APPROVERS": {
       requireManager()
       const ids = [
@@ -903,7 +860,7 @@ async function runAction(
       })
       await event(
         "APPROVERS_ASSIGNED",
-        `Financial approval assignments updated. Quotation approver: ${command.quotationApproverId ?? "unassigned"}. Payment verifier: ${command.paymentVerifierId ?? "unassigned"}.`,
+        `Quotation approver assignment updated: ${command.quotationApproverId ?? "unassigned"}.`,
         null,
         true,
       )
@@ -1093,13 +1050,10 @@ export async function actOnWorkflow(
       await lockRequest(tx, requestId)
       const { request } = await workflowAccess(tx, userId, requestId)
       if (command.type === "COMPLETE_SANDBOX_PAYMENT") {
-        const database =
-          process.env.NODE_ENV === "production"
-            ? await tx.$queryRaw<
-                { name: string }[]
-              >`SELECT current_database() AS name`
-            : []
-        if (!localShowcasePaymentEnabled(process.env, database[0]?.name || ""))
+        const mode = await workflowCheckoutMode(tx)
+        if (mode === "xendit-test")
+          fail("Only Xendit test checkout is available for payment.", 410)
+        if (mode !== "local-simulator")
           fail("Sandbox checkout is disabled", 422)
       }
       const existing = await tx.workflowActionReceipt.findUnique({
