@@ -1,7 +1,7 @@
 "use client"
 
 import { useState } from "react"
-import { Users } from "lucide-react"
+import { Check, Users } from "lucide-react"
 import { Alert } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { EmptyState } from "@/components/ui/empty-state"
@@ -14,6 +14,12 @@ import { humanizeEnum } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import type { WorkflowControls } from "../hooks/use-request-workflow"
 import type { Workflow } from "../model/workflow"
+import { WorkflowDraftFrame } from "./workflow-draft-frame"
+import {
+  WorkflowDraftFooter,
+  draftPrimaryButton,
+  draftSecondaryButton,
+} from "./workflow-draft-footer"
 
 export function ProjectStaffingDialog({
   workflow,
@@ -22,14 +28,16 @@ export function ProjectStaffingDialog({
   onClose,
   onMutationSuccess,
   onReturnFocus,
+  sheet = false,
 }: {
   workflow: Workflow
   controls: WorkflowControls
   mode: "activation" | "staffing"
   onClose: () => void
   onMutationSuccess?: () => void
-  /** Moves focus back when the element that opened the dialog is gone. */
+  /** Moves focus back to the workspace after a sheet closes or a dialog loses its opener. */
   onReturnFocus: () => void
+  sheet?: boolean
 }) {
   const staff = workflow.internal?.staff ?? []
   const [selection, setSelection] = useState(() =>
@@ -69,6 +77,11 @@ export function ProjectStaffingDialog({
       .toLowerCase()
       .includes(search.toLowerCase().trim()),
   )
+  function close() {
+    onClose()
+    if (sheet) onReturnFocus()
+  }
+
   async function submit() {
     if (controls.busy || !mutable || !selected.length) return
     setActionError("")
@@ -79,7 +92,7 @@ export function ProjectStaffingDialog({
         return
       }
       if (await controls.act({ type: "ACTIVATE_PROJECT", projectName: name }))
-        onClose()
+        close()
       else setActionError("Couldn't activate the project. Please try again.")
     } else {
       if (
@@ -90,7 +103,7 @@ export function ProjectStaffingDialog({
       ) {
         if (!activation) {
           onMutationSuccess?.()
-          onClose()
+          close()
         }
       } else
         setActionError(
@@ -98,32 +111,79 @@ export function ProjectStaffingDialog({
         )
     }
   }
-  return (
-    <Modal
-      onClose={onClose}
-      busy={controls.busy}
-      closeOnEscape={false}
-      className="flex flex-col overflow-hidden"
-      fallbackFocus={() => {
-        onReturnFocus()
-        return null
-      }}
-    >
-      <ModalHeader
-        eyebrow={workflow.request.referenceNumber || workflow.request.id}
-        title={activation ? "Activate project" : "Manage project staff"}
-        description={`${workflow.request.serviceName} · ${workflow.request.department?.name || "Your department"}`}
-        closeLabel="Close project staffing"
-        closeDisabled={controls.busy}
-      />
-      {activation && (
+  const content = (
+    <>
+      {!sheet && (
+        <ModalHeader
+          eyebrow={workflow.request.referenceNumber || workflow.request.id}
+          title={activation ? "Activate project" : "Manage project staff"}
+          description={`${workflow.request.serviceName} · ${workflow.request.department?.name || "Your department"}`}
+          closeLabel="Close project staffing"
+          closeDisabled={controls.busy}
+        />
+      )}
+      {activation && !sheet && (
         <DialogStepProgress
           steps={[{ label: "Approve staffing" }, { label: "Activate project" }]}
           currentStep={approved ? 1 : 0}
           label="Project activation steps"
         />
       )}
-      <div className="min-h-0 flex-1 overflow-y-auto px-5 py-5 sm:px-6">
+      {activation && sheet && (
+        <div className="space-y-3">
+          <ol
+            aria-label="Project activation steps"
+            className="m-0 grid list-none grid-cols-2 gap-2 p-0"
+          >
+            {["Approve staffing", "Activate project"].map((label, index) => (
+              <li
+                key={label}
+                aria-current={index === (approved ? 1 : 0) ? "step" : undefined}
+                className={cn(
+                  "flex items-center justify-center gap-1.5 text-[10px] font-semibold",
+                  index <= (approved ? 1 : 0)
+                    ? "text-[#203f8c]"
+                    : "text-[#52627a]",
+                )}
+              >
+                <span
+                  aria-hidden="true"
+                  className={cn(
+                    "grid size-5 shrink-0 place-items-center rounded-full text-[10px]",
+                    index === (approved ? 1 : 0)
+                      ? "bg-[#203f8c] text-white"
+                      : approved
+                        ? "bg-[#edf2fb] text-[#203f8c]"
+                        : "bg-[#f5f7fa] text-[#8791a2]",
+                  )}
+                >
+                  {approved && index === 0 ? <Check size={12} /> : index + 1}
+                </span>
+                {label}
+              </li>
+            ))}
+          </ol>
+          <div
+            role="progressbar"
+            aria-label="Project activation progress"
+            aria-valuemin={0}
+            aria-valuemax={2}
+            aria-valuenow={approved ? 2 : 1}
+            className="h-[3px] overflow-hidden rounded-full bg-[#e8edf5]"
+          >
+            <div
+              className="h-full rounded-full bg-[#203f8c] transition-[width] duration-200 ease-out motion-reduce:transition-none"
+              style={{ width: approved ? "100%" : "50%" }}
+            />
+          </div>
+        </div>
+      )}
+      <div
+        className={cn(
+          "min-h-0 flex-1",
+          sheet ? "py-3" : "overflow-y-auto px-5 py-5 sm:px-6",
+        )}
+      >
         {activation && (
           <div className="mb-5 grid gap-1.5">
             <label
@@ -182,7 +242,10 @@ export function ProjectStaffingDialog({
         >
           <legend className="sr-only">Department employees</legend>
           <ul
-            className="m-0 grid max-h-64 list-none gap-2 overflow-y-auto p-0"
+            className={cn(
+              "m-0 grid list-none gap-2 p-0",
+              !sheet && "max-h-64 overflow-y-auto",
+            )}
             aria-label="Department employees"
           >
             {visible.map((person) => {
@@ -281,39 +344,104 @@ export function ProjectStaffingDialog({
           <Alert className="mt-3">{controls.error || actionError}</Alert>
         )}
       </div>
-      <ModalFooter className="items-center bg-background">
-        <Button
-          type="button"
-          variant="outline"
-          disabled={controls.busy}
-          onClick={onClose}
-          className="h-10 text-xs"
-        >
-          Cancel
-        </Button>
-        <Button
-          type="button"
-          onClick={() => void submit()}
-          disabled={
-            controls.busy ||
-            !mutable ||
-            !selected.length ||
-            (!activation && approved)
-          }
-          variant="brand"
-          className="h-10 text-xs"
-        >
-          {controls.busy
-            ? activation && approved
-              ? "Activating…"
-              : "Saving…"
-            : activation
-              ? approved
-                ? "Activate project"
-                : "Approve staffing"
-              : "Save staffing"}
-        </Button>
-      </ModalFooter>
+      {sheet ? (
+        <WorkflowDraftFooter sticky fullBleed>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={controls.busy}
+            onClick={close}
+            className={draftSecondaryButton}
+          >
+            Cancel
+          </Button>
+          <Button
+            type="button"
+            onClick={() => void submit()}
+            disabled={
+              controls.busy ||
+              !mutable ||
+              !selected.length ||
+              (!activation && approved)
+            }
+            variant="brand"
+            className={draftPrimaryButton}
+          >
+            {controls.busy
+              ? activation && approved
+                ? "Activating…"
+                : "Saving…"
+              : activation
+                ? approved
+                  ? "Activate project"
+                  : "Approve staffing"
+                : "Save staffing"}
+          </Button>
+        </WorkflowDraftFooter>
+      ) : (
+        <ModalFooter className="items-center bg-background">
+          <Button
+            type="button"
+            variant="outline"
+            disabled={controls.busy}
+            onClick={close}
+            className="h-10 text-xs"
+          >
+            Cancel
+          </Button>
+          <Button
+            type="button"
+            onClick={() => void submit()}
+            disabled={
+              controls.busy ||
+              !mutable ||
+              !selected.length ||
+              (!activation && approved)
+            }
+            variant="brand"
+            className="h-10 text-xs"
+          >
+            {controls.busy
+              ? activation && approved
+                ? "Activating…"
+                : "Saving…"
+              : activation
+                ? approved
+                  ? "Activate project"
+                  : "Approve staffing"
+                : "Save staffing"}
+          </Button>
+        </ModalFooter>
+      )}
+    </>
+  )
+  if (sheet) {
+    return (
+      <WorkflowDraftFrame
+        title="Activate project"
+        booking={workflow.request}
+        description={`${workflow.request.serviceName} · ${workflow.request.department?.name || "Your department"}`}
+        onClose={close}
+        closeDisabled={controls.busy}
+        meetingLayout
+        hideScrollbar
+      >
+        {content}
+      </WorkflowDraftFrame>
+    )
+  }
+  return (
+    <Modal
+      onClose={onClose}
+      busy={controls.busy}
+      closeOnEscape={false}
+      className="flex flex-col overflow-hidden"
+      fallbackFocus={() => {
+        onReturnFocus()
+        return null
+      }}
+    >
+      {content}
     </Modal>
   )
 }

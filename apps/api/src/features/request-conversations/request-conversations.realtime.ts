@@ -5,16 +5,36 @@ import {
 } from "@supabase/supabase-js"
 import { ServiceRequestsError } from "../service-requests/service-requests.service.js"
 
+export type ConversationTopic =
+  | "request-conversation"
+  | "inquiry-conversation"
+  | "inquiry-inbox"
+  | "internal-conversation"
+  | "project-conversation"
+  | "conversation-access"
+
 export interface ConversationRealtime {
   subscribe(
     requestId: string,
     onChange: () => void,
     onStatus: (connected: boolean) => void,
+    topic?: ConversationTopic,
+    onTyping?: (senderId: string) => void,
+    onStaffChange?: () => void,
+  ): Promise<() => Promise<void>>
+  subscribeAccess?(
+    userId: string,
+    onChange: () => void,
   ): Promise<() => Promise<void>>
   shutdown?(): Promise<void>
 }
 
-type Listener = { onChange: () => void; onStatus: (connected: boolean) => void }
+type Listener = {
+  onChange: () => void
+  onStatus: (connected: boolean) => void
+  onTyping?: (senderId: string) => void
+  onStaffChange?: () => void
+}
 type Room = {
   channel: RealtimeChannel
   listeners: Set<Listener>
@@ -29,7 +49,23 @@ export function createConversationRealtime(): ConversationRealtime {
   let client: SupabaseClient | undefined
   const rooms = new Map<string, Room>()
   const manager: ConversationRealtime = {
-    async subscribe(requestId, onChange, onStatus) {
+    subscribeAccess(userId, onChange) {
+      return manager.subscribe(
+        userId,
+        onChange,
+        () => {},
+        "conversation-access",
+      )
+    },
+    async subscribe(
+      conversationId,
+      onChange,
+      onStatus,
+      topic = "request-conversation",
+      onTyping,
+      onStaffChange,
+    ) {
+      const roomKey = `${topic}:${conversationId}`
       if (!client) {
         const url = process.env.SUPABASE_URL?.trim()
         const key =
@@ -48,13 +84,20 @@ export function createConversationRealtime(): ConversationRealtime {
           },
         })
       }
-      let room = rooms.get(requestId)
+      let room = rooms.get(roomKey)
       if (room?.closing) {
         await room.closing
-        return manager.subscribe(requestId, onChange, onStatus)
+        return manager.subscribe(
+          conversationId,
+          onChange,
+          onStatus,
+          topic,
+          onTyping,
+          onStaffChange,
+        )
       }
       if (!room) {
-        const channel = client.channel(`request-conversation:${requestId}`, {
+        const channel = client.channel(roomKey, {
           config: { private: true },
         })
         let resolveReady: () => void
@@ -64,7 +107,7 @@ export function createConversationRealtime(): ConversationRealtime {
           rejectReady = reject
         })
         room = { channel, listeners: new Set(), ready, connected: false }
-        rooms.set(requestId, room)
+        rooms.set(roomKey, room)
         const current = room
         const timeout = setTimeout(
           () =>
@@ -79,6 +122,14 @@ export function createConversationRealtime(): ConversationRealtime {
         channel
           .on("broadcast", { event: "messages-changed" }, () => {
             for (const listener of current.listeners) listener.onChange()
+          })
+          .on("broadcast", { event: "staff-messages-changed" }, () => {
+            for (const listener of current.listeners) listener.onStaffChange?.()
+          })
+          .on("broadcast", { event: "typing" }, ({ payload }) => {
+            if (!payload || typeof payload.senderId !== "string") return
+            for (const listener of current.listeners)
+              listener.onTyping?.(payload.senderId)
           })
           .subscribe((status) => {
             current.connected = status === "SUBSCRIBED"
@@ -102,17 +153,17 @@ export function createConversationRealtime(): ConversationRealtime {
             }
           })
       }
-      const listener = { onChange, onStatus }
+      const listener = { onChange, onStatus, onTyping, onStaffChange }
       room.listeners.add(listener)
       const current = room
       const release = async () => {
         current.listeners.delete(listener)
-        if (!current.listeners.size && rooms.get(requestId) === current) {
+        if (!current.listeners.size && rooms.get(roomKey) === current) {
           current.closing ??= (async () => {
             try {
               await client!.removeChannel(current.channel)
             } finally {
-              if (rooms.get(requestId) === current) rooms.delete(requestId)
+              if (rooms.get(roomKey) === current) rooms.delete(roomKey)
             }
           })()
           await current.closing

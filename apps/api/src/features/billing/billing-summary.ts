@@ -1,9 +1,14 @@
 import { Prisma, type InvoiceStatus } from "../../generated/prisma/client.js"
 import { manilaCalendarDay } from "../../shared/calendar-date.js"
-import { isSandboxWorkflowPayment } from "../request-workflow/workflow-payment.js"
+import {
+  isSandboxWorkflowPayment,
+  remainingCapturedAmount,
+} from "../request-workflow/workflow-payment.js"
 
 export const invoiceWorkflowPaymentSelect = {
   amount: true,
+  refundedAmount: true,
+  isTest: true,
   status: true,
   currency: true,
   reference: true,
@@ -30,9 +35,10 @@ export function recognizedCommencement(invoice: InvoiceAmounts) {
     : null
 }
 export function invoiceSummary(invoice: InvoiceAmounts, now = new Date()) {
+  const commencement = recognizedCommencement(invoice)
   const collected = invoice.payments
     .reduce((sum, item) => sum.plus(item.amount), new Prisma.Decimal(0))
-    .plus(recognizedCommencement(invoice)?.amount ?? 0)
+    .plus(commencement ? remainingCapturedAmount(commencement) : 0)
   const outstanding = invoice.total.minus(collected)
   const displayStatus =
     invoice.status !== "ISSUED"

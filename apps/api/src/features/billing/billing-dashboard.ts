@@ -3,7 +3,10 @@ import { getPrisma } from "../../lib/db.js"
 import { manilaCalendarDay } from "../../shared/calendar-date.js"
 import { PAGE_SIZE, pageWindow } from "../../shared/query/pagination.js"
 import { fail } from "../../shared/http-error.js"
-import { isSandboxWorkflowPayment } from "../request-workflow/workflow-payment.js"
+import {
+  isSandboxWorkflowPayment,
+  remainingCapturedAmount,
+} from "../request-workflow/workflow-payment.js"
 import {
   invoiceSummary,
   invoiceWorkflowPaymentSelect,
@@ -77,7 +80,7 @@ export async function billingDashboard(
         }
       : undefined
   const db = getPrisma()!
-  const [invoices, manual, workflow, expenses] = await db.$transaction(
+  const [invoices, manual, workflow, expenses, refunds] = await db.$transaction(
     [
       db.invoice.findMany({
         where: {
@@ -112,7 +115,11 @@ export async function billingDashboard(
           currency: "PHP",
           amount: { gt: 0 },
           verifiedAt: timestamps,
-          OR: [{ invoice: null }, { invoice: { status: "ISSUED" } }],
+          OR: [
+            { invoice: null },
+            { invoice: { status: "ISSUED" } },
+            { invoice: { status: "CANCELLED" }, refundedAmount: { gt: 0 } },
+          ],
         },
         include: {
           invoice: { select: { invoiceNumber: true } },
@@ -136,6 +143,31 @@ export async function billingDashboard(
           project: { select: { name: true } },
         },
         orderBy: [{ expenseDate: "desc" }, { id: "desc" }],
+      }),
+      db.workflowPaymentRefund.findMany({
+        where: {
+          refundedAt: timestamps,
+          payment: {
+            currency: "PHP",
+            isTest: false,
+          },
+        },
+        include: {
+          payment: {
+            select: {
+              invoice: { select: { invoiceNumber: true } },
+              workflow: {
+                select: {
+                  request: {
+                    select: {
+                      client: { select: { fullName: true, email: true } },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
       }),
     ],
     { isolationLevel: "RepeatableRead" },
@@ -168,7 +200,10 @@ export async function billingDashboard(
     monthly.set(key, item)
   }
   const manualTotal = sum(manual.map((row) => row.amount))
-  const workflowTotal = sum(validWorkflow.map((row) => row.amount))
+  const refunded = sum(refunds.map((row) => row.amount))
+  const workflowTotal = sum(validWorkflow.map((row) => row.amount)).minus(
+    refunded,
+  )
   const collected = manualTotal.plus(workflowTotal)
   const billed = sum(invoices.map((row) => row.total))
   const totalExpenses = sum(expenses.map((row) => row.amount))
@@ -217,6 +252,8 @@ export async function billingDashboard(
     for (const row of manual) addMonth(row.paidAt, row.amount, "second")
     for (const row of validWorkflow)
       addMonth(row.verifiedAt, row.amount, "second", true)
+    for (const row of refunds)
+      addMonth(row.refundedAt, row.amount.negated(), "second", true)
     columns = [
       "Invoice #",
       "Client",
@@ -251,7 +288,11 @@ export async function billingDashboard(
     metric("Commencement Payments", workflowTotal, "Verified payments")
     metric(
       "Unallocated Collections",
-      sum(validWorkflow.filter((row) => !row.invoice).map((row) => row.amount)),
+      sum(
+        validWorkflow
+          .filter((row) => !row.invoice)
+          .map(remainingCapturedAmount),
+      ),
       "Not applied to an invoice",
     )
     series = ["Invoice payments", "Commencement"]
@@ -262,6 +303,8 @@ export async function billingDashboard(
     for (const row of manual) addMonth(row.paidAt, row.amount, "first")
     for (const row of validWorkflow)
       addMonth(row.verifiedAt, row.amount, "second", true)
+    for (const row of refunds)
+      addMonth(row.refundedAt, row.amount.negated(), "second", true)
     columns = [
       "Reference",
       "Client",
@@ -305,6 +348,23 @@ export async function billingDashboard(
                 .slice(0, 10)
             : "—",
           "Verified",
+        ],
+      })),
+      ...refunds.map((row) => ({
+        id: row.id,
+        date: row.refundedAt,
+        status: "Refunded",
+        cells: [
+          row.id,
+          name(row.payment.workflow.request.client),
+          "Commencement refund",
+          row.payment.invoice?.invoiceNumber || "—",
+          row.amount.negated().toFixed(2),
+          row.payment.invoice ? "Allocated" : "Unallocated",
+          new Date(row.refundedAt.getTime() + 28800000)
+            .toISOString()
+            .slice(0, 10),
+          "Refunded",
         ],
       })),
     ].sort(

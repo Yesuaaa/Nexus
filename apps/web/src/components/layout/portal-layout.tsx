@@ -83,7 +83,9 @@ export function PortalLayout({ children }: { children: ReactNode }) {
               ) : (
                 applicationShell
               )}
-              {account.role === "ADMIN" && <AssistantLauncher />}
+              {(account.role === "ADMIN" || account.role === "SUPERADMIN") && (
+                <AssistantLauncher />
+              )}
             </WorkspaceProvider>
           )}
         </BreadcrumbLabelProvider>

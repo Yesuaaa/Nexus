@@ -245,4 +245,140 @@ test("Admin reviews a recorded exception through the shared confirmation form", 
   await expect(
     page.getByRole("button", { name: "Start Review", exact: true }),
   ).toHaveCount(0)
+
+  await test.step("PG-037-F001-A003-T003 confirms exact request and recovery boundaries", async () => {
+    const decisions: Record<string, unknown>[] = []
+    let release!: () => void
+    const held = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    await page.route("**/reconciliation/decisions", async (route) => {
+      expect(route.request().method()).toBe("POST")
+      expect(new URL(route.request().url()).pathname).toBe(
+        "/api/payroll/runs/approved-run/reconciliation/decisions",
+      )
+      decisions.push(route.request().postDataJSON() as Record<string, unknown>)
+      if (decisions.length === 1 || decisions.length === 3) {
+        await held
+        return route.fulfill({
+          status: 409,
+          json: { error: "Synthetic stale evidence" },
+        })
+      }
+      return route.fulfill({ json: { id: "synthetic-return" } })
+    })
+    const action = page.getByRole("button", {
+      name: "Return to Queue",
+      exact: true,
+    })
+    await action.click()
+    await page.keyboard.press("Escape")
+    await expect(
+      page.getByRole("dialog", { name: "Return to Queue" }),
+    ).toHaveCount(0)
+    expect(decisions).toEqual([])
+    await action.click()
+    const reason = page.getByRole("textbox", { name: "Reason" })
+    await reason.fill("Synthetic reason for return")
+    try {
+      await page.getByRole("button", { name: "Confirm decision" }).click()
+      await expect(
+        page.getByRole("button", { name: /Recording/ }),
+      ).toBeDisabled()
+      await page.keyboard.press("Escape")
+      await expect(reason).toBeVisible()
+      expect(decisions).toHaveLength(1)
+    } finally {
+      release()
+    }
+    await expect(
+      page
+        .getByRole("dialog", { name: "Return to Queue" })
+        .getByText("Synthetic stale evidence"),
+    ).toBeVisible()
+    await expect(reason).toHaveValue("Synthetic reason for return")
+    await page.getByRole("button", { name: "Confirm decision" }).click()
+    await expect(reason).toHaveCount(0)
+    expect(decisions).toHaveLength(2)
+    expect(decisions[0]).toEqual({
+      category: "FAILED_PAYOUT",
+      subjectId: "item-1",
+      version: 1,
+      requestId: expect.stringMatching(
+        /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/,
+      ),
+      action: "RETURN_TO_QUEUE",
+      reason: "Synthetic reason for return",
+    })
+    expect(decisions[1]).toEqual(decisions[0])
+    await details.click()
+    await action.click()
+    await reason.fill("Reload the current evidence")
+    await page.getByRole("button", { name: "Confirm decision" }).click()
+    await expect(
+      page
+        .getByRole("dialog", { name: "Return to Queue" })
+        .getByText("Synthetic stale evidence"),
+    ).toBeVisible()
+    const reloadRequest = page.waitForRequest(
+      (request) =>
+        request.method() === "GET" &&
+        new URL(request.url()).pathname ===
+          "/api/payroll/runs/approved-run/reconciliation",
+    )
+    await page
+      .getByRole("button", { name: "Reload evidence", exact: true })
+      .click()
+    await reloadRequest
+    await expect(reason).toHaveCount(0)
+    await expect(
+      page.getByRole("heading", { name: "Exception Details", exact: true }),
+    ).toHaveCount(0)
+    expect(decisions).toHaveLength(3)
+    let observations = 0
+    let releaseObservation!: () => void
+    const heldObservation = new Promise<void>((resolve) => {
+      releaseObservation = resolve
+    })
+    await page.route("**/reconciliation/observations", async (route) => {
+      expect([route.request().method(), route.request().postData()]).toEqual([
+        "POST",
+        null,
+      ])
+      if (++observations === 1) {
+        await heldObservation
+        return route.fulfill({
+          status: 500,
+          json: { error: "Synthetic recording failure" },
+        })
+      }
+      return route.fulfill({ json: { observed: 1 } })
+    })
+    const record = page.getByRole("button", { name: "Record observations" })
+    try {
+      await record.click()
+      await expect(
+        page.getByRole("button", { name: "Recording…", exact: true }),
+      ).toBeDisabled()
+      expect(observations).toBe(1)
+    } finally {
+      releaseObservation()
+    }
+    await expect(
+      page.getByText("Synthetic recording failure", { exact: true }),
+    ).toBeVisible()
+    await expect(details).toBeVisible()
+    const refreshed = page.waitForRequest(
+      (request) =>
+        request.method() === "GET" &&
+        new URL(request.url()).pathname ===
+          "/api/payroll/runs/approved-run/reconciliation",
+    )
+    await record.click()
+    await refreshed
+    await expect(
+      page.getByText("Reconciliation observations recorded", { exact: true }),
+    ).toBeVisible()
+    expect(observations).toBe(2)
+  })
 })

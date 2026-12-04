@@ -12,6 +12,20 @@ export function getWorkflow(id: string, signal?: AbortSignal) {
   return apiRequest<Workflow>(path(id), { signal })
 }
 
+export function startXenditCheckout(id: string) {
+  return apiRequest<
+    | { status: "checkout"; checkoutUrl: string }
+    | { status: "verified" | "confirming" }
+  >(`${path(id)}/xendit/checkout`, { method: "POST" })
+}
+
+export function checkXenditPayment(id: string, signal?: AbortSignal) {
+  return apiRequest<{ verified: boolean }>(`${path(id)}/xendit/check`, {
+    method: "POST",
+    signal,
+  })
+}
+
 export function performWorkflowAction(
   id: string,
   action: WorkflowAction & { actionId: string; expectedVersion: number },

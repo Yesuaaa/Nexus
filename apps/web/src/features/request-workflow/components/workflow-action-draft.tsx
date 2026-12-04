@@ -9,9 +9,9 @@ import { Button } from "@/components/ui/button"
 import type { WorkflowControls } from "../hooks/use-request-workflow"
 import type { Workflow, WorkflowAction } from "../model/workflow"
 import {
+  QuotationApproverField,
   WorkflowField,
   workflowButton,
-  workflowInput,
 } from "./workflow-primitives"
 import { WorkflowDraftFrame } from "./workflow-draft-frame"
 import { QuotationForm } from "./quotation-form"
@@ -22,7 +22,7 @@ import {
 } from "./workflow-draft-footer"
 
 export type WorkflowDraftAction =
-  "request-information" | "quotation" | "approver-assignments" | "internal-note"
+  "request-information" | "quotation" | "internal-note"
 
 type WorkflowActionDraftProps = {
   action: WorkflowDraftAction
@@ -35,26 +35,32 @@ function DraftForm({
   controls,
   label,
   onClose,
+  closeOnSave = true,
   action,
   children,
+  fullBleed = false,
 }: {
   controls: WorkflowControls
   label: string
   onClose: () => void
+  closeOnSave?: boolean
   action: (data: FormData) => WorkflowAction
   children: ReactNode
+  fullBleed?: boolean
 }) {
   return (
     <Form
       className="space-y-3"
       onSubmit={async (event) => {
         event.preventDefault()
-        if (await controls.act(action(new FormData(event.currentTarget))))
-          onClose()
+        const saved = await controls.act(
+          action(new FormData(event.currentTarget)),
+        )
+        if (saved && closeOnSave) onClose()
       }}
     >
       {children}
-      <WorkflowDraftFooter>
+      <WorkflowDraftFooter fullBleed={fullBleed}>
         <Button
           type="button"
           variant="outline"
@@ -89,11 +95,13 @@ export function WorkflowActionDraft({
         status="Draft · Not sent"
         description="What information do you need from the client?"
         onClose={onClose}
+        meetingLayout
       >
         <DraftForm
           controls={controls}
           label="Send request"
           onClose={onClose}
+          fullBleed
           action={(data) => ({
             type: "REQUEST_REQUIREMENT",
             title: String(data.get("title")),
@@ -162,6 +170,7 @@ export function WorkflowActionDraft({
           status="Draft · Not sent"
           description="Review the request requirements before moving to quotation."
           onClose={onClose}
+          meetingLayout
         >
           <div className="space-y-3">
             {!canPrepare && (
@@ -172,7 +181,7 @@ export function WorkflowActionDraft({
                   "Complete the required consultation before preparing a quotation."}
               </p>
             )}
-            <div className="flex flex-wrap justify-end gap-2 border-t border-[#e8ebef] pt-3">
+            <WorkflowDraftFooter fullBleed>
               <Button
                 type="button"
                 variant="outline"
@@ -192,11 +201,48 @@ export function WorkflowActionDraft({
               >
                 {controls.busy ? "Checking…" : "Continue to quotation"}
               </Button>
-            </div>
+            </WorkflowDraftFooter>
           </div>
         </WorkflowDraftFrame>
       )
     }
+
+    const internal = workflow.internal
+    if (
+      workflow.permissions.manage &&
+      workflow.quotationApprovalRequired &&
+      internal &&
+      !internal.approvers.some(({ id }) => id === internal.quotationApproverId)
+    )
+      return (
+        <WorkflowDraftFrame
+          booking={workflow.request}
+          title="Assign a quotation approver"
+          description="This service requires internal approval before the client receives the quotation."
+          onClose={onClose}
+          meetingLayout
+        >
+          <DraftForm
+            controls={controls}
+            label="Assign and continue"
+            onClose={onClose}
+            closeOnSave={false}
+            fullBleed
+            action={(data) => ({
+              type: "ASSIGN_APPROVERS",
+              quotationApproverId: String(data.get("quotationApproverId")),
+            })}
+          >
+            <QuotationApproverField approvers={internal.approvers} />
+            {!internal.approvers.length && (
+              <p role="status">
+                An active Admin or Superadmin is required to approve this
+                quotation.
+              </p>
+            )}
+          </DraftForm>
+        </WorkflowDraftFrame>
+      )
 
     return (
       <WorkflowDraftFrame
@@ -205,75 +251,16 @@ export function WorkflowActionDraft({
         status="Draft · Not sent"
         description="Add scope and pricing details, then review before sending."
         onClose={onClose}
+        meetingLayout
+        expanded
       >
         <QuotationForm
           workflow={workflow}
           controls={controls}
           onComplete={onClose}
           onCancel={onClose}
+          compact
         />
-      </WorkflowDraftFrame>
-    )
-  }
-
-  if (action === "approver-assignments") {
-    const internal = workflow.internal
-    if (!internal) return null
-    return (
-      <WorkflowDraftFrame
-        booking={workflow.request}
-        title="Approver assignments"
-        internal
-        description="Assign staff to review the financial steps for this request."
-        onClose={onClose}
-      >
-        <DraftForm
-          controls={controls}
-          label="Save assignments"
-          onClose={onClose}
-          action={(data) => ({
-            type: "ASSIGN_APPROVERS",
-            quotationApproverId:
-              String(data.get("quotationApproverId") || "") || null,
-            paymentVerifierId:
-              String(data.get("paymentVerifierId") || "") || null,
-          })}
-        >
-          <div className="grid grid-cols-2 gap-3 max-[520px]:grid-cols-1">
-            <WorkflowField label="Quotation approver">
-              <select
-                name="quotationApproverId"
-                defaultValue={internal.quotationApproverId || ""}
-                className={workflowInput}
-              >
-                <option value="">Select an authorized approver</option>
-                {internal.approvers.map((person) => (
-                  <option key={person.id} value={person.id}>
-                    {person.fullName || person.id}
-                  </option>
-                ))}
-              </select>
-            </WorkflowField>
-            <WorkflowField label="Payment verifier">
-              <select
-                name="paymentVerifierId"
-                defaultValue={internal.paymentVerifierId || ""}
-                className={workflowInput}
-              >
-                <option value="">Select an authorized verifier</option>
-                {internal.approvers.map((person) => (
-                  <option key={person.id} value={person.id}>
-                    {person.fullName || person.id}
-                  </option>
-                ))}
-              </select>
-            </WorkflowField>
-          </div>
-          <p className="m-0 text-[10px] leading-5 text-[#52627a]">
-            Assigned staff can access only the approval records relevant to
-            their role.
-          </p>
-        </DraftForm>
       </WorkflowDraftFrame>
     )
   }

@@ -3,6 +3,14 @@
 @import "tailwindcss/utilities.css" layer(utilities) source("../../");
 @import "../../theme.css";
 
+@media (min-width: 768px) and (prefers-reduced-motion: no-preference) {
+  @starting-style {
+    [data-conversation-rail] {
+      width: var(--workspace-sidebar-width);
+    }
+  }
+}
+
 [data-variant="management"]:has([data-request-submitted]) {
   & [data-request-submitted],
   & #app-sidebar,

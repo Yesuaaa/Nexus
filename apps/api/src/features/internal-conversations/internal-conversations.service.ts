@@ -2,6 +2,12 @@ import type { Prisma } from "../../generated/prisma/client.js"
 import { getPrisma } from "../../lib/db.js"
 import { ServiceRequestsError } from "../service-requests/service-requests.service.js"
 import { userImageUrl } from "../services/service-image-storage.js"
+import { lockRows } from "../../shared/db/locks.js"
+import { fail } from "../../shared/http-error.js"
+import {
+  messageActionSelect,
+  messageChangeData,
+} from "../../shared/query/message-actions.js"
 
 const internalRoles = ["STAFF", "ADMIN", "SUPERADMIN"] as const
 type InternalRole = (typeof internalRoles)[number]
@@ -11,9 +17,7 @@ const messageSelect = {
   body: true,
   clientMessageId: true,
   createdAt: true,
-  editedAt: true,
-  deletedAt: true,
-  purgeAt: true,
+  ...messageActionSelect,
   sender: { select: { id: true, fullName: true } },
 } as const satisfies Prisma.InternalMessageSelect
 
@@ -110,7 +114,10 @@ async function unreadCounts(userId: string) {
       ON participant."conversationId" = message."conversationId"
       AND participant."userId" = ${userId}
     WHERE message."senderId" <> ${userId}
-      AND (participant."readAt" IS NULL OR message."createdAt" > participant."readAt")
+      AND (
+        participant."readAt" IS NULL OR
+        (message."createdAt", message.id) > (participant."readAt", participant."readMessageId")
+      )
     GROUP BY message."conversationId"
   `
   return new Map(rows.map((row) => [row.conversationId, row.unreadCount]))
@@ -333,12 +340,26 @@ export async function getInternalConversation(
 export async function markInternalConversationRead(
   userId: string,
   conversationId: string,
+  messageId?: string,
 ) {
   await getInternalConversationAccess(userId, conversationId)
-  await getPrisma()!.internalConversationParticipant.update({
-    where: { conversationId_userId: { conversationId, userId } },
-    data: { readAt: new Date() },
+  const db = getPrisma()!
+  const message = await db.internalMessage.findFirst({
+    where: { conversationId, id: messageId },
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    select: { id: true, createdAt: true },
   })
+  if (!message && messageId)
+    throw new ServiceRequestsError(400, "Invalid read marker")
+  if (message)
+    await db.$executeRaw`
+      UPDATE "InternalConversationParticipant"
+      SET "readAt" = ${message.createdAt}, "readMessageId" = ${message.id}
+      WHERE "conversationId" = ${conversationId} AND "userId" = ${userId} AND (
+        "readAt" IS NULL OR
+        ("readAt", "readMessageId") < (${message.createdAt}, ${message.id})
+      )
+    `
   const counts = await unreadCounts(userId)
   return {
     ok: true,
@@ -347,63 +368,118 @@ export async function markInternalConversationRead(
   }
 }
 
+async function requireWritableThread(
+  tx: Prisma.TransactionClient,
+  userId: string,
+  conversationId: string,
+) {
+  await lockRows(tx, "InternalConversation", conversationId)
+  const access = await tx.internalConversation.findFirst({
+    where: { id: conversationId, ...participantWhere(userId) },
+    select: {
+      id: true,
+      participantOne: {
+        select: {
+          id: true,
+          isActive: true,
+          accountDeletedAt: true,
+          role: true,
+        },
+      },
+      participantTwo: {
+        select: {
+          id: true,
+          isActive: true,
+          accountDeletedAt: true,
+          role: true,
+        },
+      },
+    },
+  })
+  if (!access)
+    throw new ServiceRequestsError(404, "Internal conversation not found")
+  const sender =
+    access.participantOne.id === userId
+      ? access.participantOne
+      : access.participantTwo
+  if (
+    !sender.isActive ||
+    sender.accountDeletedAt !== null ||
+    !isInternalRole(sender.role)
+  )
+    throw new ServiceRequestsError(
+      403,
+      "Only staff and administrators can use internal chat.",
+    )
+  const participant =
+    access.participantOne.id === userId
+      ? access.participantTwo
+      : access.participantOne
+  if (
+    !participant.isActive ||
+    participant.accountDeletedAt !== null ||
+    !isInternalRole(participant.role)
+  )
+    throw new ServiceRequestsError(
+      409,
+      "Messaging is unavailable for this account.",
+    )
+}
+
+export async function refreshInternalMessages(
+  userId: string,
+  conversationId: string,
+  ids: string[],
+) {
+  return getPrisma()!.$transaction(
+    async (tx) => {
+      const conversation = await tx.internalConversation.findFirst({
+        where: { id: conversationId, ...participantWhere(userId) },
+        select: { id: true },
+      })
+      if (!conversation) fail(404, "Internal conversation not found.")
+      return tx.internalMessage.findMany({
+        where: { conversationId, id: { in: ids } },
+        select: messageSelect,
+      })
+    },
+    { isolationLevel: "RepeatableRead" },
+  )
+}
+
+export async function changeInternalMessage(
+  userId: string,
+  conversationId: string,
+  messageId: string,
+  body: string | null,
+) {
+  return getPrisma()!.$transaction(async (tx) => {
+    await requireWritableThread(tx, userId, conversationId)
+    const message = await tx.internalMessage.findFirst({
+      where: { id: messageId, conversationId, senderId: userId },
+      select: messageSelect,
+    })
+    if (!message) fail(404, "Message not found.")
+    const data = messageChangeData(message, body)
+    return data
+      ? tx.internalMessage.update({
+          where: { id: message.id },
+          data,
+          select: messageSelect,
+        })
+      : message
+  })
+}
+
 export async function sendInternalMessage(
   userId: string,
   conversationId: string,
   body: string,
   clientMessageId: string,
+  replyToId?: string,
 ) {
   return getPrisma()!.$transaction(async (tx) => {
-    const access = await tx.internalConversation.findFirst({
-      where: { id: conversationId, ...participantWhere(userId) },
-      select: {
-        id: true,
-        participantOne: {
-          select: {
-            id: true,
-            isActive: true,
-            accountDeletedAt: true,
-            role: true,
-          },
-        },
-        participantTwo: {
-          select: {
-            id: true,
-            isActive: true,
-            accountDeletedAt: true,
-            role: true,
-          },
-        },
-      },
-    })
-    if (!access)
-      throw new ServiceRequestsError(404, "Internal conversation not found")
-    const sender =
-      access.participantOne.id === userId
-        ? access.participantOne
-        : access.participantTwo
-    if (
-      !sender.isActive ||
-      sender.accountDeletedAt !== null ||
-      !isInternalRole(sender.role)
-    )
-      throw new ServiceRequestsError(
-        403,
-        "Only staff and administrators can use internal chat.",
-      )
-    const participant =
-      access.participantOne.id === userId
-        ? access.participantTwo
-        : access.participantOne
-    if (
-      !participant.isActive ||
-      participant.accountDeletedAt !== null ||
-      !isInternalRole(participant.role)
-    )
-      throw new ServiceRequestsError(
-        409,
-        "Messaging is unavailable for this account.",
-      )
+    await requireWritableThread(tx, userId, conversationId)
     const existing = await tx.internalMessage.findUnique({
       where: {
         conversationId_senderId_clientMessageId: {
@@ -415,19 +491,32 @@ export async function sendInternalMessage(
       select: messageSelect,
     })
     if (existing) {
-      if (existing.body !== body)
+      if (existing.body !== body || existing.replyTo?.id !== replyToId)
         throw new ServiceRequestsError(
           409,
           "This message was already sent with different text. Refresh the conversation.",
         )
       return existing
     }
+    if (
+      replyToId &&
+      !(await tx.internalMessage.count({
+        where: { id: replyToId, conversationId, deletedAt: null },
+      }))
+    )
+      fail(400, "The message you're replying to is unavailable.")
     await tx.internalConversation.update({
       where: { id: conversationId },
       data: { updatedAt: new Date() },
     })
     return tx.internalMessage.create({
-      data: { conversationId, senderId: userId, body, clientMessageId },
+      data: {
+        conversationId,
+        senderId: userId,
+        body,
+        clientMessageId,
+        replyToId,
+      },
       select: messageSelect,
     })
   })

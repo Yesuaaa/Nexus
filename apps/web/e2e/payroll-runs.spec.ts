@@ -159,6 +159,32 @@ function itemFor(run: ReturnType<typeof runFor>, revision: number) {
   }
 }
 
+function latch() {
+  let open!: () => void
+  const wait = new Promise<void>((resolve) => {
+    open = resolve
+  })
+  return { wait, open }
+}
+
+async function enableControlledObsoleteDelivery(page: Page) {
+  await page.addInitScript(() => {
+    const original = window.fetch.bind(window)
+    window.fetch = (input, init) => {
+      const url = new URL(
+        input instanceof Request ? input.url : input,
+        location.href,
+      )
+      if (
+        url.pathname + url.search ===
+        document.documentElement?.dataset.pg039Deliver
+      )
+        return original(input, { ...init, signal: null })
+      return original(input, init)
+    }
+  })
+}
+
 async function mockPayrollRuns(page: Page, initialRun = false) {
   const periods = initialRun ? [period(2026, 11)] : []
   const runs: ReturnType<typeof runFor>[] = initialRun
@@ -308,6 +334,15 @@ test("Admin generates periods, creates a draft, and reviews blocked calculations
 }) => {
   await restoreSession(page, "ADMIN")
   await mockPayrollRuns(page)
+  // PG-039-F001-A005-T005 records only actual draft mutations.
+  const draftWrites: unknown[] = []
+  page.on("request", (request) => {
+    if (
+      new URL(request.url()).pathname === "/api/payroll/runs" &&
+      request.method() === "POST"
+    )
+      draftWrites.push(request.postDataJSON())
+  })
 
   await page.goto("/module/payroll")
   await page.getByRole("link", { name: "Payroll Runs" }).click()
@@ -333,8 +368,59 @@ test("Admin generates periods, creates a draft, and reviews blocked calculations
   await page.getByRole("button", { name: "Create draft run" }).click()
   await page.getByRole("combobox", { name: "Choose payroll period" }).click()
   await page.getByRole("option", { name: "November 2026", exact: true }).click()
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Cancel", exact: true })
+    .click()
+  await expect(page.getByRole("dialog")).toBeHidden()
+  expect(draftWrites).toEqual([])
+
+  let releaseDraft!: () => void
+  const holdDraft = new Promise<void>((resolve) => {
+    releaseDraft = resolve
+  })
+  let rejectDraft = true
+  await page.route("**/api/payroll/runs", async (route) => {
+    if (route.request().method() !== "POST" || !rejectDraft)
+      return route.fallback()
+    rejectDraft = false
+    await holdDraft
+    return route.fulfill({
+      status: 409,
+      json: { error: "Synthetic draft conflict" },
+    })
+  })
+  await page.getByRole("button", { name: "Create draft run" }).click()
+  await page.getByRole("combobox", { name: "Choose payroll period" }).click()
+  await page.getByRole("option", { name: "November 2026", exact: true }).click()
+  const draftDialog = page.getByRole("dialog")
+  try {
+    await draftDialog
+      .getByRole("button", { name: "Create draft", exact: true })
+      .click()
+    await expect(
+      draftDialog.getByRole("button", { name: /Creating/ }),
+    ).toBeDisabled()
+    await page.keyboard.press("Enter")
+    expect(draftWrites).toEqual([{ periodId: "period-2026-11" }])
+  } finally {
+    releaseDraft()
+  }
+  await expect(draftDialog.getByRole("alert")).toHaveText(
+    "Synthetic draft conflict",
+  )
+  await expect(
+    draftDialog.getByRole("region", { name: "Selected period" }),
+  ).toContainText("November 2026")
   await page.getByRole("button", { name: "Create draft", exact: true }).click()
   await expect(page.getByText("This run has not been calculated")).toBeVisible()
+  await expect(
+    page.getByRole("heading", { name: "2026-11", exact: true }),
+  ).toBeVisible()
+  expect(draftWrites).toEqual([
+    { periodId: "period-2026-11" },
+    { periodId: "period-2026-11" },
+  ])
   await page.getByRole("button", { name: "Calculate draft" }).click()
 
   await expect(page.getByText("Blocked", { exact: true }).first()).toBeVisible()
@@ -381,6 +467,47 @@ test("Admin generates periods, creates a draft, and reviews blocked calculations
       () => document.documentElement.scrollWidth <= window.innerWidth,
     ),
   ).resolves.toBe(true)
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Close", exact: true })
+    .last()
+    .click()
+  await page.route("**/api/payroll/periods?*", async (route) => {
+    const query = new URL(route.request().url()).searchParams
+    if (route.request().method() !== "GET" || query.get("year") !== "2026")
+      return route.fallback()
+    const occupied = period(2026, 11)
+    const run = runFor(occupied)
+    await route.fulfill({
+      json: {
+        page: 1,
+        pageSize: 10,
+        total: 2,
+        rows: [
+          period(2026, 12),
+          {
+            ...occupied,
+            run: { id: run.id, status: "CALCULATED", createdAt: run.createdAt },
+          },
+        ],
+      },
+    })
+  })
+  await page.getByRole("button", { name: "Create draft run" }).click()
+  const available = page.getByRole("combobox", {
+    name: "Choose payroll period",
+  })
+  await available.click()
+  await expect(
+    page.getByRole("option", { name: "December 2026", exact: true }),
+  ).toBeVisible()
+  await expect(
+    page.getByRole("option", { name: "November 2026", exact: true }),
+  ).toBeDisabled()
+  expect(draftWrites).toEqual([
+    { periodId: "period-2026-11" },
+    { periodId: "period-2026-11" },
+  ])
 })
 
 test("Create Draft Run reloads and selects periods for the chosen year", async ({
@@ -402,6 +529,37 @@ test("Create Draft Run reloads and selects periods for the chosen year", async (
 
   const listedYears: number[] = []
   let generatedYear = 0
+  const oldYearRequests = [
+    { arrived: latch(), release: latch() },
+    { arrived: latch(), release: latch() },
+  ]
+  let heldOldYearRequests = 0
+  await page.route("**/api/payroll/periods?*", async (route) => {
+    const request = route.request()
+    const url = new URL(request.url())
+    if (
+      request.method() === "GET" &&
+      url.pathname === "/api/payroll/periods" &&
+      url.searchParams.get("year") === "2026" &&
+      heldOldYearRequests < oldYearRequests.length
+    ) {
+      const requestGate = oldYearRequests[heldOldYearRequests++]!
+      requestGate.arrived.open()
+      await requestGate.release.wait
+      await route
+        .fulfill({
+          json: {
+            rows: [period(2026, 12)],
+            total: 1,
+            page: 1,
+            pageSize: 10,
+          },
+        })
+        .catch(() => {})
+      return
+    }
+    return route.fallback()
+  })
   page.on("request", (request) => {
     const url = new URL(request.url())
     if (url.pathname !== "/api/payroll/periods") return
@@ -413,17 +571,49 @@ test("Create Draft Run reloads and selects periods for the chosen year", async (
     }
   })
 
+  await enableControlledObsoleteDelivery(page)
   await page.goto("/module/payroll/runs")
   await page.getByRole("button", { name: "Create draft run" }).click()
   const panel = page.getByRole("dialog")
   const yearInput = page.getByRole("spinbutton", {
     name: "Payroll period year",
   })
+  const abortedRequest = page.waitForEvent("requestfailed", {
+    predicate: (request) =>
+      new URL(request.url()).searchParams.get("year") === "2026",
+    timeout: 5000,
+  })
+  await oldYearRequests[0]!.arrived.wait
   await yearInput.fill("2027")
   await expect.poll(() => listedYears).toContain(2027)
   await expect(
     panel.getByRole("heading", { name: "No payroll periods generated" }),
   ).toBeVisible()
+  expect((await abortedRequest).failure()?.errorText).toMatch(/abort/i)
+  oldYearRequests[0]!.release.open()
+
+  const obsoleteYearPath = "/api/payroll/periods?page=1&year=2026"
+  await page.evaluate((path) => {
+    document.documentElement.dataset.pg039Deliver = path
+  }, obsoleteYearPath)
+  await yearInput.fill("2026")
+  await oldYearRequests[1]!.arrived.wait
+  await yearInput.fill("2027")
+  await expect(
+    panel.getByRole("heading", { name: "No payroll periods generated" }),
+  ).toBeVisible()
+  const obsoleteYearResponse = page.waitForResponse((response) => {
+    const url = new URL(response.url())
+    return url.pathname + url.search === obsoleteYearPath
+  })
+  oldYearRequests[1]!.release.open()
+  await (await obsoleteYearResponse).finished()
+  await expect(
+    panel.getByRole("heading", { name: "No payroll periods generated" }),
+  ).toBeVisible()
+  await expect(
+    page.getByRole("option", { name: "December 2026", exact: true }),
+  ).toHaveCount(0)
 
   await panel.getByRole("button", { name: "Generate periods for 2027" }).click()
   const generationPanel = page.getByRole("dialog")
@@ -490,6 +680,25 @@ test("Create Draft Run reloads and selects periods for the chosen year", async (
     .getByRole("button", { name: "Create draft", exact: true })
     .click()
   await expect(page.getByText("This run has not been calculated")).toBeVisible()
+
+  // PG-039-F001-A003-T003 keeps the original year and selection assertions.
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Close", exact: true })
+    .last()
+    .click()
+  await page.getByRole("button", { name: "Create draft run" }).click()
+  await expect(yearInput).toHaveValue("2026")
+  for (const boundary of ["1900", "9999"]) {
+    await yearInput.fill(boundary)
+    await expect.poll(() => listedYears).toContain(Number(boundary))
+    await expect(
+      page.getByRole("heading", { name: "No payroll periods generated" }),
+    ).toBeVisible()
+  }
+  await yearInput.fill("2026.5")
+  await expect(yearInput).toHaveValue("2026.5")
+  expect(listedYears).not.toContain(2026.5)
 })
 
 test("Create Draft Run sorts semimonthly periods and supports bounded keyboard scrolling", async ({
@@ -507,13 +716,49 @@ test("Create Draft Run sorts semimonthly periods and supports bounded keyboard s
   })
     .flat()
     .reverse()
+  const tiedPeriods = [
+    {
+      ...semiMonthlyPeriod(2028, 1, 1, 15),
+      id: "period-2028-tie-b",
+    },
+    {
+      ...semiMonthlyPeriod(2028, 1, 1, 15),
+      id: "period-2028-tie-a",
+    },
+  ]
+  const requestedPages: string[] = []
   await page.route("**/api/payroll/periods**", async (route) => {
     const request = route.request()
     const url = new URL(request.url())
-    if (request.method() !== "GET" || url.searchParams.get("year") !== "2027")
+    const requestedYear = Number(url.searchParams.get("year"))
+    if (request.method() !== "GET" || ![2027, 2028].includes(requestedYear))
       return route.fallback()
+    requestedPages.push(url.search)
+    const pageNumber = Number(url.searchParams.get("page"))
+    const pageSize = 10
+    const rowsForYear = requestedYear === 2027 ? periods : tiedPeriods
     return route.fulfill({
-      json: { rows: periods, total: periods.length, page: 1, pageSize: 50 },
+      json: {
+        rows: rowsForYear.slice(
+          (pageNumber - 1) * pageSize,
+          pageNumber * pageSize,
+        ),
+        total: rowsForYear.length,
+        page: pageNumber,
+        pageSize,
+      },
+    })
+  })
+  await page.route("**/api/payroll/runs", async (route) => {
+    if (route.request().method() !== "POST") return route.fallback()
+    const { periodId } = route.request().postDataJSON() as {
+      periodId: string
+    }
+    const selectedPeriod = tiedPeriods.find(({ id }) => id === periodId)
+    if (!selectedPeriod) return route.fulfill({ status: 404 })
+    await route.fulfill({
+      status: 201,
+      json: runFor(selectedPeriod),
     })
   })
 
@@ -527,6 +772,11 @@ test("Create Draft Run sorts semimonthly periods and supports bounded keyboard s
   await expect(
     panel.getByRole("combobox", { name: "Choose payroll period" }),
   ).toBeVisible()
+  expect(requestedPages).toEqual([
+    "?page=1&year=2027",
+    "?page=2&year=2027",
+    "?page=3&year=2027",
+  ])
 
   const periodSelect = panel.getByRole("combobox", {
     name: "Choose payroll period",
@@ -634,6 +884,33 @@ test("Create Draft Run sorts semimonthly periods and supports bounded keyboard s
   await page.keyboard.press("Escape")
   await expect(listbox).toHaveCount(0)
   await expect(periodSelect).toBeFocused()
+
+  await yearInput.fill("2028")
+  await expect.poll(() => requestedPages).toContain("?page=1&year=2028")
+  await periodSelect.focus()
+  await page.keyboard.press("Enter")
+  await expect(listbox.getByRole("option")).toHaveCount(2)
+  await expect(listbox.getByRole("option")).toHaveText([
+    "January 1–15, 2028",
+    "January 1–15, 2028",
+  ])
+  await page.keyboard.press("Home")
+  await page.keyboard.press("Enter")
+  const tieCreateRequest = page.waitForRequest(
+    (request) =>
+      request.method() === "POST" &&
+      new URL(request.url()).pathname === "/api/payroll/runs",
+  )
+  await panel.getByRole("button", { name: "Create draft", exact: true }).click()
+  expect((await tieCreateRequest).postDataJSON()).toEqual({
+    periodId: "period-2028-tie-a",
+  })
+  expect(requestedPages).toEqual([
+    "?page=1&year=2027",
+    "?page=2&year=2027",
+    "?page=3&year=2027",
+    "?page=1&year=2028",
+  ])
 })
 
 test("Create Draft Run explains when all generated periods already have runs", async ({
@@ -680,27 +957,50 @@ test("Create Draft Run keeps actionable load and generation errors open", async 
 }) => {
   await restoreSession(page, "ADMIN")
   await mockPayrollRuns(page)
-  let periodReads = 0
+  let rejectPeriodLookup = true
+  let availability = false
+  const availablePeriod = period(2026, 11)
+  // PG-039-F001-A004-T004 records both failed generation and exact retry.
+  const bodies: unknown[] = []
+  let releaseGeneration!: () => void
+  const heldGeneration = new Promise<void>((resolve) => {
+    releaseGeneration = resolve
+  })
   await page.route("**/api/payroll/periods**", async (route) => {
     const request = route.request()
     if (new URL(request.url()).pathname !== "/api/payroll/periods")
       return route.fallback()
     if (request.method() === "GET") {
-      periodReads += 1
-      if (periodReads === 1)
+      if (rejectPeriodLookup)
         return route.fulfill({
           status: 503,
           json: { error: "Period lookup is temporarily unavailable." },
         })
+      const rows = availability ? [availablePeriod] : []
       return route.fulfill({
-        json: { rows: [], total: 0, page: 1, pageSize: 10 },
+        json: { rows, total: rows.length, page: 1, pageSize: 10 },
       })
     }
-    if (request.method() === "POST")
+    if (request.method() === "POST") {
+      bodies.push(request.postDataJSON())
+      if (bodies.length > 1) {
+        await heldGeneration
+        availability = true
+        return route.fulfill({
+          status: 201,
+          json: {
+            year: 2026,
+            createdCount: 0,
+            total: 1,
+            rows: [availablePeriod],
+          },
+        })
+      }
       return route.fulfill({
         status: 409,
         json: { error: "No payroll schedule covers the selected year." },
       })
+    }
     return route.fallback()
   })
 
@@ -710,6 +1010,7 @@ test("Create Draft Run keeps actionable load and generation errors open", async 
   await expect(panel.getByRole("alert")).toContainText(
     "Period lookup is temporarily unavailable.",
   )
+  rejectPeriodLookup = false
   await panel.getByRole("button", { name: "Try again" }).click()
   await expect(
     panel.getByRole("heading", { name: "No payroll periods generated" }),
@@ -727,9 +1028,48 @@ test("Create Draft Run keeps actionable load and generation errors open", async 
   await expect(
     generationPanel.getByRole("spinbutton", { name: "Payroll calendar year" }),
   ).toHaveValue("2026")
+  const generate = generationPanel.getByRole("button", {
+    name: "Generate periods",
+    exact: true,
+  })
+  try {
+    for (let index = 0; index < 16; index++) {
+      if (await generate.evaluate((node) => node === document.activeElement))
+        break
+      await page.keyboard.press("Tab")
+    }
+    await expect(generate).toBeFocused()
+    await page.keyboard.press("Enter")
+    await expect.poll(() => bodies.length).toBe(2)
+    await expect(
+      generationPanel.getByRole("button", { name: /generating/i }),
+    ).toBeDisabled()
+    await page.keyboard.press("Enter")
+    expect(bodies).toEqual([{ year: 2026 }, { year: 2026 }])
+  } finally {
+    releaseGeneration()
+  }
+  await expect(
+    page.getByText("Periods are up to date", { exact: true }),
+  ).toBeVisible()
+  await expect(
+    page.getByRole("heading", { name: "Create a Draft Run" }),
+  ).toBeVisible()
+  await expect(
+    page.getByRole("spinbutton", { name: "Payroll period year" }),
+  ).toHaveValue("2026")
+  await page.getByRole("combobox", { name: "Choose payroll period" }).click()
+  await expect(
+    page.getByRole("option", { name: "November 2026", exact: true }),
+  ).toBeVisible()
+  expect(bodies).toEqual([{ year: 2026 }, { year: 2026 }])
 })
 
-test("Superadmin can inspect runs read-only", async ({ page }) => {
+test("Superadmin can inspect runs read-only", async ({
+  page,
+  browser,
+  baseURL,
+}) => {
   await restoreSession(page, "SUPERADMIN")
   await mockPayrollRuns(page, true)
   await page.goto("/module/payroll/runs")
@@ -750,6 +1090,102 @@ test("Superadmin can inspect runs read-only", async ({ page }) => {
     page.getByRole("button", { name: "Calculate draft" }),
   ).toHaveCount(0)
   await expect(page.getByRole("button", { name: "Recalculate" })).toHaveCount(0)
+
+  // PG-039-F001-A001-T001 uses independent sessions for denied entry variants.
+  for (const actor of [
+    "ADMIN",
+    "STAFF",
+    "USER",
+    "anonymous",
+    "inactive",
+    "deleted",
+    "missing-read",
+  ] as const) {
+    const context = await browser.newContext({ baseURL })
+    try {
+      const candidate = await context.newPage()
+      if (actor !== "anonymous") {
+        const role = actor === "STAFF" || actor === "USER" ? actor : "ADMIN"
+        const account =
+          actor === "inactive"
+            ? { isActive: false }
+            : actor === "deleted"
+              ? { accountDeletedAt: "2026-01-01T00:00:00.000Z" }
+              : actor === "missing-read"
+                ? { permissions: [] }
+                : undefined
+        await restoreSession(candidate, role, { account })
+        await mockPayrollRuns(candidate, true)
+      }
+      const payrollRequests: string[] = []
+      candidate.on("request", (request) => {
+        if (new URL(request.url()).pathname.startsWith("/api/payroll/"))
+          payrollRequests.push(request.method())
+      })
+      await candidate.goto("/module/payroll/runs")
+      if (actor === "ADMIN") {
+        await expect(
+          candidate.getByRole("heading", { name: "Payroll Runs" }),
+        ).toBeVisible()
+        await expect(
+          candidate.getByRole("button", { name: "Generate periods" }),
+        ).toBeVisible()
+        await expect(
+          candidate.getByRole("button", { name: "Create draft run" }),
+        ).toBeVisible()
+      } else {
+        await expect(candidate).toHaveURL(
+          {
+            STAFF: /\/module$/,
+            USER: /\/dashboard$/,
+            anonymous: /\/login$/,
+            inactive: /\/module$/,
+            deleted: /\/module$/,
+            "missing-read": /\/module$/,
+          }[actor],
+        )
+        await expect(
+          candidate.getByRole("heading", { name: "Payroll Runs" }),
+        ).toHaveCount(0)
+        expect(payrollRequests).toEqual([])
+      }
+    } finally {
+      await context.close()
+    }
+  }
+  const revoked = await browser.newContext({ baseURL })
+  try {
+    const candidate = await revoked.newPage()
+    await restoreSession(candidate, "ADMIN")
+    await mockPayrollRuns(candidate, true)
+    await candidate.goto("/module/payroll/runs")
+    await expect(
+      candidate.getByRole("heading", { name: "Payroll Runs" }),
+    ).toBeVisible()
+    for (const endpoint of ["me", "refresh"]) {
+      await candidate.route("**/api/auth/" + endpoint, (route) =>
+        route.fulfill({
+          status: 401,
+          json: { error: "Invalid or expired session" },
+        }),
+      )
+    }
+    const requests: string[] = []
+    candidate.on("request", (request) => {
+      if (new URL(request.url()).pathname.startsWith("/api/payroll/"))
+        requests.push(request.method())
+    })
+    await candidate.evaluate(() =>
+      window.dispatchEvent(new Event("nexus:account-updated")),
+    )
+    await expect(candidate).toHaveURL(/\/internal\/login$/)
+    await expect(
+      candidate.getByRole("heading", { name: "Payroll Runs" }),
+    ).toHaveCount(0)
+    expect(requests).toEqual([])
+  } finally {
+    await revoked.close()
+  }
 })
 
 for (const role of ["STAFF", "USER"] as const)

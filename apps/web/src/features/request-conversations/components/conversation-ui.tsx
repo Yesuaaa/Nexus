@@ -7,16 +7,24 @@ import { Button } from "@/components/ui/button"
 import { focusRing } from "@/components/layout/styles"
 import { cn } from "@/lib/utils"
 import { Avatar } from "@/components/ui/avatar"
+import { useDatePreferences } from "@/features/settings/providers/preferences-provider"
 
 export function ConversationSurface({
   label,
   children,
+  className,
 }: {
   label: string
   children: ReactNode
+  className?: string
 }) {
   return (
-    <div className="m-3 flex min-h-0 flex-1 overflow-hidden rounded-[13px] border border-[#dedede] bg-background shadow-[0_2px_8px_rgb(20_30_50_/_11%)] max-[767px]:m-2">
+    <div
+      className={cn(
+        "m-3 flex min-h-0 flex-1 overflow-hidden rounded-[13px] border border-[#dedede] bg-background shadow-[0_2px_8px_rgb(20_30_50_/_11%)] max-[767px]:m-2",
+        className,
+      )}
+    >
       <section
         aria-label={label}
         className="flex min-h-0 flex-1 flex-col overflow-hidden bg-background"
@@ -34,6 +42,7 @@ export function ConversationHeader({
   listHref,
   backLabel = "All conversations",
   actions,
+  tabs,
   archived = false,
 }: {
   name: string
@@ -42,63 +51,83 @@ export function ConversationHeader({
   listHref: string
   backLabel?: string
   actions?: ReactNode
+  tabs?: ReactNode
   archived?: boolean
 }) {
   return (
-    <header className="flex min-h-[68px] shrink-0 items-center gap-3 border-b border-[#efefee] bg-background px-6 py-3 max-[767px]:gap-2 max-[767px]:px-4">
-      <Link
-        href={listHref}
-        aria-label={backLabel}
-        className={cn(
-          "hidden size-8 shrink-0 items-center justify-center rounded-full text-[#52627a] hover:bg-[#f1f1ee] max-[767px]:flex",
-          focusRing,
-        )}
-      >
-        <ArrowLeft size={17} aria-hidden="true" />
-      </Link>
-      <Avatar name={name} imageUrl={imageUrl} className="size-8" />
-      <div className="min-w-0 flex-1">
-        <h2 className="m-0 truncate text-sm font-semibold text-[#182235]">
-          {name}
-        </h2>
-        <p className="mt-0.5 mb-0 truncate text-xs text-[#8791a2]">
-          {subtitle}
-        </p>
-        {archived && (
-          <span className="mt-1 inline-flex rounded-full bg-[#edf1f6] px-2 py-0.5 text-[10px] font-medium text-[#52627a]">
-            Archived · Read-only
-          </span>
-        )}
+    <header
+      className={cn(
+        "shrink-0 bg-background",
+        !tabs && "border-b border-[#cbd5e1]",
+      )}
+    >
+      <div className="flex min-h-[68px] items-center gap-3 px-6 py-3 max-[767px]:gap-2 max-[767px]:px-4">
+        <Link
+          href={listHref}
+          aria-label={backLabel}
+          className={cn(
+            "hidden size-8 shrink-0 items-center justify-center rounded-full text-[#52627a] hover:bg-[#f1f1ee] max-[767px]:flex",
+            focusRing,
+          )}
+        >
+          <ArrowLeft size={17} aria-hidden="true" />
+        </Link>
+        <Avatar name={name} imageUrl={imageUrl} className="size-8" />
+        <div className="min-w-0 flex-1">
+          <h2 className="m-0 truncate text-sm font-semibold text-[#182235]">
+            {name}
+          </h2>
+          <p className="mt-0.5 mb-0 truncate text-xs text-[#8791a2]">
+            {subtitle}
+          </p>
+          {archived && (
+            <span className="mt-1 inline-flex rounded-full bg-[#edf1f6] px-2 py-0.5 text-[10px] font-medium text-[#52627a]">
+              Archived · Read-only
+            </span>
+          )}
+        </div>
+        {actions}
       </div>
-      {actions}
+      {tabs}
     </header>
   )
 }
 
 export function ConversationMessage({
+  messageId,
   own,
   name,
+  createdAt,
+  edited = false,
   imageUrl,
   grouped,
   groupedWithNext,
   showSender = false,
-  hasActions = false,
+  actions,
+  reply,
+  highlighted = false,
   children,
 }: {
+  messageId: string
   own: boolean
   name: string
+  createdAt?: string
+  edited?: boolean
   imageUrl?: string | null
   grouped: boolean
   groupedWithNext: boolean
   showSender?: boolean
-  hasActions?: boolean
+  actions?: ReactNode
+  reply?: ReactNode
+  highlighted?: boolean
   children: ReactNode
 }) {
+  const { formatTime } = useDatePreferences()
   return (
     <article
+      data-conversation-message-id={messageId}
       className={cn(
-        "relative flex w-fit max-w-[85%] items-end gap-2 pb-1 max-[767px]:max-w-[92%]",
-        hasActions && "pl-11",
+        "group/message relative flex w-fit max-w-[85%] items-end gap-2 pb-1 max-[767px]:max-w-[92%]",
         grouped ? "mt-1" : "mt-4",
         own ? "ml-auto flex-row-reverse" : "mr-auto",
       )}
@@ -107,7 +136,11 @@ export function ConversationMessage({
         <Avatar
           name={name}
           imageUrl={imageUrl}
-          className={cn("size-7", groupedWithNext && "invisible")}
+          className={cn(
+            "size-7",
+            createdAt && "mb-5",
+            groupedWithNext && "invisible",
+          )}
         />
       )}
       <div className="min-w-0">
@@ -120,7 +153,36 @@ export function ConversationMessage({
         >
           {own ? "You" : name}
         </p>
-        {children}
+        {reply}
+        <div
+          className={cn("flex items-center gap-2", own && "flex-row-reverse")}
+        >
+          {createdAt ? (
+            <div
+              className={cn(
+                "relative w-fit rounded-lg",
+                highlighted &&
+                  "ring-2 ring-[#9eafd5] ring-offset-2 ring-offset-background",
+              )}
+            >
+              {children}
+            </div>
+          ) : (
+            children
+          )}
+          {actions}
+        </div>
+        {createdAt && (
+          <div
+            className={cn(
+              "mt-1 flex items-center gap-1 text-[10px] leading-4 text-[#8791a2]",
+              own && "justify-end",
+            )}
+          >
+            {edited && <span>Edited ·</span>}
+            <time dateTime={createdAt}>{formatTime(createdAt)}</time>
+          </div>
+        )}
       </div>
     </article>
   )
@@ -164,6 +226,7 @@ export function ConversationComposer({
   onDraftChange,
   sending,
   canSend,
+  sendDisabled = false,
   tools,
   children,
   sendError,
@@ -176,6 +239,7 @@ export function ConversationComposer({
   onDraftChange: (value: string) => void
   sending: boolean
   canSend: boolean
+  sendDisabled?: boolean
   tools?: ReactNode
   children?: ReactNode
   sendError?: string
@@ -218,7 +282,7 @@ export function ConversationComposer({
             aria-label={sending ? "Sending…" : "Send message"}
             variant="brand"
             className="size-9 shrink-0 rounded-full p-0"
-            disabled={!draft.trim() || !canSend || sending}
+            disabled={!draft.trim() || !canSend || sendDisabled || sending}
           >
             <Send
               size={15}

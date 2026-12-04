@@ -5,7 +5,7 @@ import {
   isPublishedSentQuotation,
   terminalWorkflowStates as terminal,
 } from "./workflow.eligibility.js"
-import { createHash, randomUUID } from "node:crypto"
+import { createHash } from "node:crypto"
 import { writeServiceLog } from "../service-operation-logs/log-writer.js"
 import type { RequestWorkflowState } from "../../generated/prisma/client.js"
 import { getPrisma } from "../../lib/db.js"
@@ -17,7 +17,6 @@ import {
   type WorkflowTx,
 } from "./workflow.access.js"
 import { snapshot } from "./workflow.snapshot.js"
-import { localShowcasePaymentEnabled } from "./workflow-simulator.js"
 import {
   workflowAuditChanges,
   workflowAuditSnapshot,
@@ -29,6 +28,16 @@ import {
   parseAction,
   type WorkflowCommand,
 } from "./workflow.validation.js"
+import {
+  requireXenditCardAmount,
+  xenditConfig,
+  xenditSession,
+} from "./xendit-client.js"
+import { requireBookingCollectionCapacity } from "../billing/booking-collections.js"
+import {
+  remainingCapturedAmount,
+  workflowPaymentSatisfied,
+} from "./workflow-payment.js"
 
 const consultationStates: readonly RequestWorkflowState[] = [
   "CONSULTATION",
@@ -54,23 +63,38 @@ async function requireConsultationComplete(
       where: { requestId, status: "COMPLETED" },
     })) &&
     !(await tx.conversationMeetingBooking.count({
-      where: { bookingId: requestId, meeting: { status: "COMPLETED" } },
+      where: {
+        bookingId: requestId,
+        meeting: {
+          OR: [
+            { status: "COMPLETED" },
+            { status: "SCHEDULED", endsAt: { lte: new Date() } },
+          ],
+        },
+      },
     }))
   )
     fail("Complete the required consultation before sending a quotation", 409)
 }
 
-async function refreshReadiness(
+export async function refreshReadiness(
   tx: WorkflowTx,
   requestId: string,
-  actorId: string,
+  actorId: string | null,
 ) {
   const workflow = await tx.requestWorkflow.findUniqueOrThrow({
     where: { requestId },
-    include: { approval: true, payment: true },
+    include: {
+      approval: true,
+      payment: true,
+      request: { select: { status: true } },
+    },
   })
   if (
     !workflow.approval ||
+    closedRequestStatuses.some(
+      (status) => status === workflow.request.status,
+    ) ||
     workflow.state === "ON_HOLD" ||
     terminal.some((state) => state === workflow.state)
   )
@@ -80,7 +104,7 @@ async function refreshReadiness(
   })
   const ready =
     !outstanding &&
-    (!workflow.paymentRequired || workflow.payment?.status === "VERIFIED")
+    (!workflow.paymentRequired || workflowPaymentSatisfied(workflow.payment))
   const nextState = ready ? "READY_FOR_ACTIVATION" : "AGREEMENT_PAYMENT_PENDING"
   if (workflow.state !== nextState) {
     await tx.requestWorkflow.update({
@@ -447,7 +471,7 @@ async function runAction(
             request.expectedTimeline ||
             "To be coordinated after project activation",
           paymentTerms:
-            "Full payment before project activation. Manual verification is required.",
+            "Full payment before project activation through Xendit.",
           paymentDue: workflow.paymentRequired ? price : "0.00",
           validUntil: new Date(Date.now() + 14 * 24 * 60 * 60 * 1000),
         }
@@ -470,6 +494,10 @@ async function runAction(
         fail(
           "The commencement payment must be positive when required and cannot exceed the quotation total",
         )
+      if (workflow.paymentRequired && input.currency !== "PHP")
+        fail("Use PHP for quotations that require a commencement payment.")
+      if (workflow.paymentRequired)
+        requireXenditCardAmount(Number(input.paymentDue))
       if (workflow.quotationApprovalRequired && !workflow.quotationApproverId)
         fail("Assign an authorized quotation approver first", 409)
       const latest = await tx.workflowQuotation.findFirst({
@@ -578,6 +606,30 @@ async function runAction(
         requestId,
         workflow.consultationRequired,
       )
+      if (command.decision === "DECLINE")
+        await requireCancellablePayment(tx, requestId)
+      if (command.decision === "ACCEPT" && workflow.paymentRequired) {
+        if (quote.currency !== "PHP")
+          fail(
+            "Ask the department head for a PHP quotation before accepting.",
+            409,
+          )
+        requireXenditCardAmount(quote.paymentDue.toNumber(), 409)
+        const checkout = xenditConfig()
+        if (!checkout)
+          fail(
+            "Payment checkout is unavailable. Try again before accepting.",
+            409,
+          )
+        if (!checkout.isTest)
+          await requireBookingCollectionCapacity(
+            tx,
+            requestId,
+            quote.currency,
+            quote.total,
+            quote.paymentDue,
+          )
+      }
       const status =
         command.decision === "ACCEPT"
           ? "ACCEPTED"
@@ -670,7 +722,7 @@ async function runAction(
       await event(
         "PAYMENT_CREATED",
         workflow.paymentRequired
-          ? "Complete the commencement payment through checkout or payment evidence before activation."
+          ? "Complete the commencement payment through Xendit before activation."
           : "No mandatory commencement payment is required.",
         payment.id,
       )
@@ -749,130 +801,16 @@ async function runAction(
       )
       break
     }
-    case "COMPLETE_SANDBOX_PAYMENT": {
-      requireClient()
-      requireStage(...financialWorkflowStates)
-      const payment = await tx.workflowPayment.findUnique({
-        where: { requestId },
-      })
-      if (!payment || payment.status !== "PENDING" || payment.amount.lte(0))
-        fail("No outstanding payment is available for sandbox checkout", 409)
-      const transactionId = randomUUID()
-      const reference = `XENDIT-SANDBOX-${transactionId.toUpperCase()}`
-      const verifiedAt = new Date()
-      const data = Buffer.from(
-        [
-          "Nexus sandbox checkout receipt",
-          "Provider: Xendit prototype (simulated)",
-          "Status: Automatically verified",
-          `Reference: ${reference}`,
-          `Booking: ${request.referenceNumber || requestId}`,
-          `Amount: ${payment.currency} ${payment.amount.toFixed(2)}`,
-          "Card: **** 0002",
-          `Verified at: ${verifiedAt.toISOString()}`,
-          "Test payment only. No money was charged.",
-        ].join("\n"),
-      )
-      const receipt = await tx.workflowFile.create({
-        data: {
-          requestId,
-          uploaderId: userId,
-          uploadId: transactionId,
-          name: `${reference.toLowerCase()}.txt`,
-          mimeType: "text/plain",
-          size: data.length,
-          sha256: createHash("sha256").update(data).digest("hex"),
-          clientVisible: true,
-          data,
-        },
-      })
-      await tx.workflowPayment.update({
-        where: { requestId },
-        data: {
-          proofFileId: receipt.id,
-          reference,
-          status: "VERIFIED",
-          verifiedById: null,
-          verifiedAt,
-        },
-      })
-      await appendEvent(
-        tx,
-        requestId,
-        null,
-        "PAYMENT_VERIFIED",
-        "Sandbox card payment succeeded and was automatically verified. No money was charged.",
-        payment.id,
-      )
-      break
-    }
-    case "SUBMIT_PAYMENT": {
-      requireClient()
-      requireStage(...financialWorkflowStates)
-      const payment = await tx.workflowPayment.findUnique({
-        where: { requestId },
-      })
-      if (!payment || payment.status === "VERIFIED")
-        fail("Payment is already verified or unavailable", 409)
-      if (payment.status === "SUBMITTED")
-        fail(
-          "Your payment proof is awaiting verification. You can submit another if the verifier returns it.",
-          409,
-        )
-      await tx.workflowPayment.update({
-        where: { requestId },
-        data: {
-          proofFileId: await file(command.fileId, true),
-          reference: command.reference,
-          status: "SUBMITTED",
-        },
-      })
-      await event(
-        "PAYMENT_SUBMITTED",
-        "Payment evidence was submitted for manual verification.",
-        payment.id,
-      )
-      break
-    }
-    case "VERIFY_PAYMENT": {
-      if (!permissions.verifyPayment && !permissions.manage)
-        fail(
-          "Only the department head or assigned payment verifier can review payment",
-          403,
-        )
-      requireStage(...financialWorkflowStates)
-      if (!command.approve && !command.note.trim())
-        fail("A reason is required when rejecting payment")
-      const payment = await tx.workflowPayment.findUnique({
-        where: { requestId },
-      })
-      if (!payment || payment.status !== "SUBMITTED")
-        fail("No payment is awaiting verification", 409)
-      await tx.workflowPayment.update({
-        where: { requestId },
-        data: {
-          status: command.approve ? "VERIFIED" : "PENDING",
-          verifiedById: userId,
-          verifiedAt: new Date(),
-        },
-      })
-      await event(
-        "PAYMENT_VERIFIED",
-        command.approve
-          ? "Payment was manually verified by the assigned approver."
-          : `Payment rejected: ${command.note}. Please submit corrected payment proof.`,
-        payment.id,
-      )
-      if (command.note)
-        await event("PAYMENT_INTERNAL_REVIEW", command.note, payment.id, true)
-      break
-    }
+    case "COMPLETE_SANDBOX_PAYMENT":
+    case "SUBMIT_PAYMENT":
+    case "VERIFY_PAYMENT":
+      return fail("Use Xendit checkout for commencement payment.", 410)
     case "ASSIGN_APPROVERS": {
       requireManager()
       const ids = [
         ...new Set(
           [command.quotationApproverId, command.paymentVerifierId].filter(
-            (id): id is string => id !== null,
+            (id): id is string => typeof id === "string",
           ),
         ),
       ]
@@ -898,12 +836,14 @@ async function runAction(
         where: { requestId },
         data: {
           quotationApproverId: command.quotationApproverId,
-          paymentVerifierId: command.paymentVerifierId,
+          ...(command.paymentVerifierId !== undefined && {
+            paymentVerifierId: command.paymentVerifierId,
+          }),
         },
       })
       await event(
         "APPROVERS_ASSIGNED",
-        `Financial approval assignments updated. Quotation approver: ${command.quotationApproverId ?? "unassigned"}. Payment verifier: ${command.paymentVerifierId ?? "unassigned"}.`,
+        `Quotation approver assignment updated: ${command.quotationApproverId ?? "unassigned"}.`,
         null,
         true,
       )
@@ -994,7 +934,7 @@ async function runAction(
           "A formally accepted quotation and matching draft project are required",
           409,
         )
-      if (workflow.paymentRequired && payment?.status !== "VERIFIED")
+      if (workflow.paymentRequired && !workflowPaymentSatisfied(payment))
         fail("The required commencement payment must be verified", 409)
       if (
         !project.staff.length ||
@@ -1060,6 +1000,7 @@ async function runAction(
     case "CANCEL":
       if (!permissions.isClient && !permissions.manage)
         fail("Only a participant can cancel this workflow", 403)
+      await requireCancellablePayment(tx, requestId)
       await setState("CANCELLED")
       await tx.serviceRequest.update({
         where: { id: requestId },
@@ -1079,6 +1020,48 @@ async function runAction(
   await refreshReadiness(tx, requestId, userId)
 }
 
+async function requireCancellablePayment(tx: WorkflowTx, requestId: string) {
+  // Billing, checkout, and cancellation all write under the service request lock.
+  const paidInvoice = await tx.invoice.findFirst({
+    where: { requestId, payments: { some: { amount: { gt: 0 } } } },
+    select: { id: true },
+  })
+  if (paidInvoice)
+    fail("This booking has an invoice payment and cannot be cancelled.", 409)
+  const payment = await tx.workflowPayment.findUnique({
+    where: { requestId },
+    select: {
+      amount: true,
+      refundedAmount: true,
+      status: true,
+      xenditCheckoutId: true,
+      isTest: true,
+    },
+  })
+  if (!payment) return
+  if (
+    payment.status === "VERIFIED" &&
+    remainingCapturedAmount(payment).isZero()
+  )
+    return
+  if (payment.amount.gt(0) && payment.status !== "PENDING")
+    fail("This booking has a recorded payment and cannot be cancelled.", 409)
+  if (!payment.xenditCheckoutId) return
+  if (payment.isTest && process.env.NODE_ENV === "production") return
+  const config = xenditConfig()
+  if (!config || config.isTest !== payment.isTest)
+    fail(
+      "Checkout status is unavailable. Try again before cancelling this booking.",
+      409,
+    )
+  const session = await xenditSession(config.apiKey, payment.xenditCheckoutId)
+  if (session.status !== "EXPIRED" && session.status !== "CANCELED")
+    fail(
+      "This booking has a checkout in progress or a completed payment and cannot be cancelled.",
+      409,
+    )
+}
+
 export async function actOnWorkflow(
   userId: string,
   requestId: string,
@@ -1092,16 +1075,6 @@ export async function actOnWorkflow(
     async (tx) => {
       await lockRequest(tx, requestId)
       const { request } = await workflowAccess(tx, userId, requestId)
-      if (command.type === "COMPLETE_SANDBOX_PAYMENT") {
-        const database =
-          process.env.NODE_ENV === "production"
-            ? await tx.$queryRaw<
-                { name: string }[]
-              >`SELECT current_database() AS name`
-            : []
-        if (!localShowcasePaymentEnabled(process.env, database[0]?.name || ""))
-          fail("Sandbox checkout is disabled", 422)
-      }
       const existing = await tx.workflowActionReceipt.findUnique({
         where: {
           requestId_actorId_actionId: { requestId, actorId: userId, actionId },

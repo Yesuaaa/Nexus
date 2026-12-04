@@ -82,7 +82,7 @@ export function ModuleCarousel({ modules }: { modules: WorkspaceModule[] }) {
                   setSelectedIndex(position)
               }}
             >
-              <ModuleCard module={module} />
+              <ModuleCard module={module} active={position === activeIndex} />
             </div>
           )
         })}

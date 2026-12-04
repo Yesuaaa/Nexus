@@ -1,6 +1,7 @@
 "use client"
 
 import { useWorkflowFilePreview } from "@/features/request-workflow/hooks/use-workflow-file-preview"
+import { paymentRefundLabel } from "@/features/request-workflow/model/workflow"
 import Link from "next/link"
 import Image from "next/image"
 import { useState } from "react"
@@ -44,6 +45,7 @@ type BillingPayment = {
   serviceName: string
   bookingReference: string | null
   amount: string
+  refundedAmount?: string
   currency: string
   status: "PENDING" | "SUBMITTED" | "VERIFIED"
   reference: string | null
@@ -77,12 +79,14 @@ function paymentStatus(payment: BillingPayment): {
   label: string
   tone: PillTone
 } {
-  if (payment.status === "PENDING")
+  const refund = paymentRefundLabel(payment)
+  if (refund) return { label: refund, tone: "warning" }
+  if (payment.status !== "VERIFIED")
     return { label: "Payment due", tone: "warning" }
   if (payment.sandbox) return { label: "Test payment", tone: "neutral" }
   if (payment.status === "VERIFIED")
     return { label: "Verified payment", tone: "success" }
-  return { label: "Awaiting verification", tone: "warning" }
+  return { label: "Paid", tone: "success" }
 }
 
 function ProofAttachment({
@@ -155,9 +159,9 @@ export default function BillingLogsPage() {
   const [downloading, setDownloading] = useState(false)
 
   const due = (payments ?? [])
-    .filter(({ status }) => status === "PENDING")
+    .filter(({ status }) => status !== "VERIFIED")
     .sort((a, b) => (a.approvedAt ?? "").localeCompare(b.approvedAt ?? ""))
-  const history = payments?.filter(({ status }) => status !== "PENDING") ?? []
+  const history = payments?.filter(({ status }) => status === "VERIFIED") ?? []
 
   async function downloadSelected() {
     if (!selected?.proofFile || downloading) return
@@ -356,9 +360,13 @@ export default function BillingLogsPage() {
               >
                 {formatAmount(selected)}
               </p>
-              {selected.status === "SUBMITTED" && (
-                <p className="mt-2 text-xs leading-5 text-[#475569]">
-                  The team will verify your payment within 1 business day.
+              {Number(selected.refundedAmount ?? 0) > 0 && (
+                <p className="mt-2 text-xs text-[#475569]">
+                  Refunded{" "}
+                  {formatAmount({
+                    amount: selected.refundedAmount ?? "0.00",
+                    currency: selected.currency,
+                  })}
                 </p>
               )}
               {selected.sandbox && (

@@ -1,4 +1,5 @@
-import type { Prisma } from "../../generated/prisma/client.js"
+import { Prisma } from "../../generated/prisma/client.js"
+import { createHash } from "node:crypto"
 import { getPrisma } from "../../lib/db.js"
 import { readDatabase, readTransaction } from "../../lib/database-read.js"
 import {
@@ -11,8 +12,10 @@ import { userImageUrl } from "../services/service-image-storage.js"
 import {
   parseMeeting,
   parseMeetingAction,
+  requireFutureMeetingStart,
 } from "./conversation-meetings.validation.js"
 import { lockRows } from "../../shared/db/locks.js"
+import { afterReadMarker } from "../../shared/query/conversation-read.js"
 
 const archivedStatuses = ["CLOSED", "CANCELLED", "CONCLUDED"] as const
 const MESSAGE_RETENTION_MS = 30 * 24 * 60 * 60 * 1000
@@ -83,6 +86,14 @@ const messageSelect = {
   deletedAt: true,
   purgeAt: true,
   sender: { select: { id: true, fullName: true } },
+  replyTo: {
+    select: {
+      id: true,
+      body: true,
+      deletedAt: true,
+      sender: { select: { id: true, fullName: true } },
+    },
+  },
   request: {
     select: {
       id: true,
@@ -163,8 +174,7 @@ async function resolveConversation(
       id: true,
       clientId: true,
       departmentId: true,
-      clientReadAt: true,
-      managerReadAt: true,
+      messageHistoryVersion: true,
       department: { select: { headId: true } },
       bookings: { select: { id: true, status: true } },
     },
@@ -187,12 +197,14 @@ async function unreadCount(
   conversationId: string,
   userId: string,
   readAt: Date | null,
+  messageId: string | null,
+  db: ConversationDb = getPrisma()!,
 ) {
-  return getPrisma()!.serviceRequestMessage.count({
+  return db.serviceRequestMessage.count({
     where: {
       conversationId,
       senderId: { not: userId },
-      ...(readAt ? { createdAt: { gt: readAt } } : {}),
+      ...afterReadMarker(readAt, messageId),
     },
   })
 }
@@ -205,6 +217,8 @@ async function totalActiveUnread(userId: string) {
       clientId: true,
       clientReadAt: true,
       managerReadAt: true,
+      clientReadMessageId: true,
+      managerReadMessageId: true,
     },
   })
   const counts = await Promise.all(
@@ -213,6 +227,9 @@ async function totalActiveUnread(userId: string) {
         row.id,
         userId,
         row.clientId === userId ? row.clientReadAt : row.managerReadAt,
+        row.clientId === userId
+          ? row.clientReadMessageId
+          : row.managerReadMessageId,
       ),
     ),
   )
@@ -252,6 +269,8 @@ export async function listConversations(userId: string, before?: string) {
       clientId: true,
       clientReadAt: true,
       managerReadAt: true,
+      clientReadMessageId: true,
+      managerReadMessageId: true,
       updatedAt: true,
       client: { select: clientSelect },
       department: {
@@ -323,6 +342,9 @@ export async function listConversations(userId: string, before?: string) {
         row.id,
         userId,
         row.clientId === userId ? row.clientReadAt : row.managerReadAt,
+        row.clientId === userId
+          ? row.clientReadMessageId
+          : row.managerReadMessageId,
       ),
     })),
   )
@@ -337,18 +359,62 @@ export async function markConversationRead(
   userId: string,
   id: string,
   role: "USER" | "STAFF",
+  messageId?: string,
 ) {
-  const conversation = await resolveConversation(getPrisma()!, userId, id)
-  const now = new Date()
-  await getPrisma()!.requestConversation.update({
-    where: { id: conversation.id },
-    data: role === "USER" ? { clientReadAt: now } : { managerReadAt: now },
-  })
+  const { conversationId, conversationUnreadCount } =
+    await getPrisma()!.$transaction(async (tx) => {
+      const conversation = await resolveConversation(tx, userId, id)
+      const message = await tx.serviceRequestMessage.findFirst({
+        where: { conversationId: conversation.id, id: messageId },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        select: { id: true, createdAt: true },
+      })
+      if (!message && messageId)
+        throw new ServiceRequestsError(400, "Invalid read marker")
+      const timeColumn =
+        role === "USER"
+          ? Prisma.sql`"clientReadAt"`
+          : Prisma.sql`"managerReadAt"`
+      const idColumn =
+        role === "USER"
+          ? Prisma.sql`"clientReadMessageId"`
+          : Prisma.sql`"managerReadMessageId"`
+      if (message)
+        await tx.$executeRaw`
+        UPDATE "RequestConversation"
+        SET ${timeColumn} = ${message.createdAt}, ${idColumn} = ${message.id}
+        WHERE id = ${conversation.id} AND (
+          ${timeColumn} IS NULL OR
+          (${timeColumn}, ${idColumn}) < (${message.createdAt}, ${message.id})
+        )
+      `
+      const marker = await tx.requestConversation.findUniqueOrThrow({
+        where: { id: conversation.id },
+        select: {
+          clientReadAt: true,
+          managerReadAt: true,
+          clientReadMessageId: true,
+          managerReadMessageId: true,
+        },
+      })
+      return {
+        conversationId: conversation.id,
+        conversationUnreadCount: await unreadCount(
+          conversation.id,
+          userId,
+          role === "USER" ? marker.clientReadAt : marker.managerReadAt,
+          role === "USER"
+            ? marker.clientReadMessageId
+            : marker.managerReadMessageId,
+          tx,
+        ),
+      }
+    })
   return {
     ok: true,
     unreadCount: await totalActiveUnread(userId),
-    conversationUnreadCount: 0,
-    conversationId: conversation.id,
+    conversationUnreadCount,
+    conversationId,
   }
 }
 
@@ -504,14 +570,35 @@ export async function listConversationMessages(
     const messages = rows.slice(0, 50).reverse().map(serializeMessage)
     const meetings = await tx.conversationMeeting.findMany({
       where: { conversationId: conversation.id },
+      omit: { invitationHash: true },
       include: meetingInclude,
       orderBy: [{ createdAt: "asc" }, { id: "asc" }],
     })
     return {
       messages,
-      meetings,
+      messageHistoryVersion: conversation.messageHistoryVersion,
+      meetings: meetings.map((meeting) =>
+        meeting.status === "SCHEDULED" && meeting.endsAt <= new Date()
+          ? { ...meeting, status: "COMPLETED" as const }
+          : meeting,
+      ),
       nextCursor: rows.length > 50 ? messages[0]!.id : null,
     }
+  })
+}
+
+export async function getConversationMessages(
+  userId: string,
+  id: string,
+  messageIds: string[],
+) {
+  return readTransaction(async (tx) => {
+    const conversation = await resolveConversation(tx, userId, id)
+    const messages = await tx.serviceRequestMessage.findMany({
+      where: { conversationId: conversation.id, id: { in: messageIds } },
+      select: messageSelect,
+    })
+    return { messages: messages.map(serializeMessage) }
   })
 }
 
@@ -553,12 +640,30 @@ const meetingInclude = {
   },
 } as const satisfies Prisma.ConversationMeetingInclude
 
+/** Persist elapsed meetings without changing cancelled or rescheduled records. */
+export async function completeElapsedConversationMeetings(now = new Date()) {
+  const prisma = getPrisma()
+  if (!prisma) return
+  await prisma.conversationMeeting.updateMany({
+    where: { status: "SCHEDULED", endsAt: { lte: now } },
+    data: {
+      status: "COMPLETED",
+      proposedStartsAt: null,
+      rescheduleNote: null,
+      version: { increment: 1 },
+    },
+  })
+}
+
 export async function scheduleConversationMeeting(
   userId: string,
   id: string,
   input: unknown,
 ) {
   const { bookingIds, ...data } = parseMeeting(input)
+  const invitationHash = createHash("sha256")
+    .update(JSON.stringify({ ...data, bookingIds }))
+    .digest("hex")
   return getPrisma()!.$transaction(async (tx) => {
     const conversation = await resolveConversation(tx, userId, id)
     if (conversation.department.headId !== userId)
@@ -569,13 +674,7 @@ export async function scheduleConversationMeeting(
     if (
       bookingIds.some(
         (bookingId) =>
-          !conversation.bookings.some(
-            (booking) =>
-              booking.id === bookingId &&
-              !archivedStatuses.includes(
-                booking.status as (typeof archivedStatuses)[number],
-              ),
-          ),
+          !conversation.bookings.some((booking) => booking.id === bookingId),
       )
     )
       throw new ServiceRequestsError(
@@ -584,8 +683,7 @@ export async function scheduleConversationMeeting(
       )
     // Match workflow writes' booking-before-conversation lock order. This also
     // prevents a booking from being moved while its meeting link is created.
-    for (const bookingId of bookingIds)
-      await lockRows(tx, "ServiceRequest", bookingId)
+    await lockRows(tx, "ServiceRequest", bookingIds)
     const conversationId = await lockWritableConversation(
       tx,
       userId,
@@ -601,27 +699,47 @@ export async function scheduleConversationMeeting(
       include: meetingInclude,
     })
     if (existing) {
+      const { invitationHash: storedHash, ...meeting } = existing
       // An invitation retry must never create a second meeting or change its scope.
-      if (
-        existing.notes !== data.notes ||
-        existing.location !== data.location ||
-        existing.startsAt.getTime() !== data.startsAt.getTime() ||
-        existing.endsAt.getTime() !== data.endsAt.getTime() ||
-        JSON.stringify(existing.bookings.map((link) => link.booking.id)) !==
+      const matchesLegacy =
+        existing.notes === data.notes &&
+        existing.location === data.location &&
+        existing.startsAt.getTime() === data.startsAt.getTime() &&
+        existing.endsAt.getTime() === data.endsAt.getTime() &&
+        JSON.stringify(existing.bookings.map((link) => link.booking.id)) ===
           JSON.stringify(bookingIds)
-      )
+      if (storedHash ? storedHash !== invitationHash : !matchesLegacy)
         throw new ServiceRequestsError(
           409,
           "This invitation ID has already been used",
         )
-      return existing
+      return meeting
     }
+    requireFutureMeetingStart(data.startsAt)
+    // A cancellation or reassignment can commit while the booking locks are pending.
+    if (
+      bookingIds.length &&
+      (await tx.serviceRequest.count({
+        where: {
+          id: { in: bookingIds },
+          conversationId,
+          status: { notIn: [...archivedStatuses] },
+        },
+      })) !== bookingIds.length
+    )
+      throw new ServiceRequestsError(
+        400,
+        "Choose services from this conversation",
+      )
     const meeting = await tx.conversationMeeting.create({
       data: {
         ...data,
+        invitationHash,
         conversationId,
+        senderId: userId,
         bookings: { create: bookingIds.map((bookingId) => ({ bookingId })) },
       },
+      omit: { invitationHash: true },
       include: meetingInclude,
     })
     await tx.requestConversation.update({
@@ -649,6 +767,7 @@ export async function updateConversationMeeting(
     if (!meeting) throw new ServiceRequestsError(404, "Meeting not found")
     if (
       meeting.status !== "SCHEDULED" ||
+      (meeting.endsAt <= new Date() && command.type !== "COMPLETE") ||
       meeting.version !== command.expectedVersion
     )
       throw new ServiceRequestsError(
@@ -695,10 +814,10 @@ export async function updateConversationMeeting(
         changes.rescheduleNote = null
         break
       case "COMPLETE":
-        if (meeting.startsAt > new Date())
+        if (meeting.endsAt > new Date())
           throw new ServiceRequestsError(
             409,
-            "A future meeting cannot be marked complete",
+            "A meeting cannot be completed before it ends",
           )
         changes.status = "COMPLETED"
         changes.proposedStartsAt = null
@@ -710,9 +829,23 @@ export async function updateConversationMeeting(
         changes.rescheduleNote = null
         break
     }
-    const updated = await tx.conversationMeeting.update({
-      where: { id: meeting.id },
+    const result = await tx.conversationMeeting.updateMany({
+      where: {
+        id: meeting.id,
+        version: command.expectedVersion,
+        status: "SCHEDULED",
+        ...(command.type === "COMPLETE" ? {} : { endsAt: { gt: new Date() } }),
+      },
       data: changes,
+    })
+    if (!result.count)
+      throw new ServiceRequestsError(
+        409,
+        "This meeting has changed. Refresh and try again.",
+      )
+    const updated = await tx.conversationMeeting.findUniqueOrThrow({
+      where: { id: meeting.id },
+      omit: { invitationHash: true },
       include: meetingInclude,
     })
     await tx.requestConversation.update({
@@ -751,6 +884,7 @@ export async function sendConversationMessage(
   body: string,
   clientMessageId: string,
   bookingId?: string | null,
+  replyToId?: string | null,
 ) {
   return getPrisma()!.$transaction(async (tx) => {
     const conversationId = await lockWritableConversation(tx, userId, id)
@@ -781,13 +915,25 @@ export async function sendConversationMessage(
     if (existing) {
       if (
         existing.body !== body ||
-        (existing.request?.id ?? null) !== (bookingId ?? null)
+        (existing.request?.id ?? null) !== (bookingId ?? null) ||
+        (existing.replyTo?.id ?? null) !== (replyToId ?? null)
       )
         throw new ServiceRequestsError(
           409,
           "This message was already sent with different content. Refresh the conversation.",
         )
       return serializeMessage(existing)
+    }
+    if (replyToId) {
+      const original = await tx.serviceRequestMessage.findFirst({
+        where: { id: replyToId, conversationId, deletedAt: null },
+        select: { id: true },
+      })
+      if (!original)
+        throw new ServiceRequestsError(
+          400,
+          "The message you're replying to is unavailable.",
+        )
     }
     const message = await tx.serviceRequestMessage.create({
       data: {
@@ -796,6 +942,7 @@ export async function sendConversationMessage(
         senderId: userId,
         body,
         clientMessageId,
+        replyToId: replyToId ?? null,
       },
       select: messageSelect,
     })
@@ -817,16 +964,19 @@ export async function editConversationMessage(
     const conversationId = await lockWritableConversation(tx, userId, id)
     const existing = await tx.serviceRequestMessage.findFirst({
       where: { id: messageId, conversationId, senderId: userId },
-      select: { id: true, body: true, deletedAt: true },
+      select: { id: true, body: true, createdAt: true, deletedAt: true },
     })
     if (!existing) throw new ServiceRequestsError(404, "Message not found")
     if (existing.deletedAt)
       throw new ServiceRequestsError(409, "Deleted messages cannot be edited")
+    const now = messageChangeTime(existing.createdAt, "edit")
     const message = await tx.serviceRequestMessage.update({
       where: { id: existing.id },
-      data: { body, editedAt: existing.body === body ? undefined : new Date() },
+      data: { body, editedAt: existing.body === body ? undefined : now },
       select: messageSelect,
     })
+    if (existing.body !== body)
+      await advanceMessageHistory(tx, [conversationId])
     return serializeMessage(message)
   })
 }
@@ -840,7 +990,7 @@ export async function deleteConversationMessage(
     const conversationId = await lockWritableConversation(tx, userId, id)
     const existing = await tx.serviceRequestMessage.findFirst({
       where: { id: messageId, conversationId, senderId: userId },
-      select: { id: true, deletedAt: true },
+      select: { id: true, createdAt: true, deletedAt: true },
     })
     if (!existing) throw new ServiceRequestsError(404, "Message not found")
     if (existing.deletedAt) {
@@ -850,7 +1000,7 @@ export async function deleteConversationMessage(
       })
       return serializeMessage(message)
     }
-    const now = new Date()
+    const now = messageChangeTime(existing.createdAt, "unsend")
     const message = await tx.serviceRequestMessage.update({
       where: { id: existing.id },
       data: {
@@ -860,12 +1010,59 @@ export async function deleteConversationMessage(
       },
       select: messageSelect,
     })
+    await advanceMessageHistory(tx, [conversationId])
     return serializeMessage(message)
   })
 }
 
+function messageChangeTime(createdAt: Date, action: "edit" | "unsend") {
+  const now = new Date()
+  const windowMs = (action === "edit" ? 15 : 2) * 60_000
+  if (now.getTime() - createdAt.getTime() >= windowMs)
+    throw new ServiceRequestsError(
+      409,
+      action === "edit"
+        ? "Messages can be edited for 15 minutes."
+        : "Messages can be unsent for 2 minutes.",
+    )
+  return now
+}
+
+async function advanceMessageHistory(
+  tx: Prisma.TransactionClient,
+  conversationIds: string[],
+) {
+  if (!conversationIds.length) return
+  // History edits should not move a conversation in the inbox.
+  await tx.$executeRaw`
+    UPDATE "RequestConversation"
+    SET "messageHistoryVersion" = "messageHistoryVersion" + 1
+    WHERE "id" IN (${Prisma.join(conversationIds)})
+  `
+}
+
 export async function purgeExpiredConversationMessages(now = new Date()) {
-  return getPrisma()!.serviceRequestMessage.deleteMany({
-    where: { purgeAt: { lte: now } },
-  })
+  const db = getPrisma()!
+  const where = { purgeAt: { lte: now } }
+  return Promise.all([
+    db.$transaction(async (tx) => {
+      const expired = await tx.serviceRequestMessage.findMany({
+        where,
+        distinct: ["conversationId"],
+        select: { conversationId: true },
+      })
+      const conversationIds = expired.map(
+        ({ conversationId }) => conversationId,
+      )
+      await lockRows(tx, "RequestConversation", conversationIds)
+      const result = await tx.serviceRequestMessage.deleteMany({
+        where: { ...where, conversationId: { in: conversationIds } },
+      })
+      if (result.count) await advanceMessageHistory(tx, conversationIds)
+      return result
+    }),
+    db.internalMessage.deleteMany({ where }),
+    db.projectMessage.deleteMany({ where }),
+    db.inquiryMessage.deleteMany({ where }),
+  ])
 }

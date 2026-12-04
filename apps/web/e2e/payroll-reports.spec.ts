@@ -141,7 +141,22 @@ test("Payroll Reports filters disbursements, preserves detail references and exp
       body: "Payroll period,Employee ID\r\nNovember 2026,EMP-001\r\n",
     })
   })
+  const initialReport = page.waitForRequest(
+    (request) => new URL(request.url()).pathname === "/api/payroll/reports",
+  )
   await page.goto("/module/payroll/reports")
+  await test.step("PG-038 initial scope", async () => {
+    expect(
+      Object.fromEntries(new URL((await initialReport).url()).searchParams),
+    ).toEqual({
+      category: "summary",
+      periods: "6",
+      through: "",
+      search: "",
+      status: "",
+      page: "1",
+    })
+  })
   await expect(
     page.getByRole("heading", { name: "Payroll Reports" }),
   ).toBeVisible()
@@ -251,4 +266,87 @@ test("Payroll Reports filters disbursements, preserves detail references and exp
   await expect(page.getByText("No matching payroll records")).toBeVisible()
   await page.getByRole("button", { name: "Reset filters" }).click()
   await expect(table.getByText("EMP-001", { exact: true })).toBeVisible()
+
+  await test.step("PG-038-F001-A002-T002 preserves scoped filter requests", async () => {
+    for (const range of [3, 12, 6]) {
+      const selected = page.waitForRequest((request) => {
+        const url = new URL(request.url())
+        return (
+          url.pathname === "/api/payroll/reports" &&
+          url.searchParams.get("periods") === String(range)
+        )
+      })
+      await page.getByRole("combobox", { name: "Reporting range" }).click()
+      await page
+        .getByRole("option", {
+          name: "Latest " + range + " payroll periods",
+          exact: true,
+        })
+        .click()
+      const query = new URL((await selected).url()).searchParams
+      expect(Object.fromEntries(query)).toEqual({
+        category: "disbursements",
+        periods: String(range),
+        through: "",
+        search: "",
+        status: "",
+        page: "1",
+      })
+      await expect(table.getByText("EMP-001", { exact: true })).toBeVisible()
+    }
+    await page.clock.setFixedTime(new Date("2072-02-29T03:00:00Z"))
+    for (
+      let i = 0;
+      i < 55 &&
+      !(await cutoff.evaluate((node) => node === document.activeElement));
+      i++
+    )
+      await page.keyboard.press("Tab")
+    await expect(cutoff).toBeFocused()
+    await page.keyboard.press("Enter")
+    const leapDay = page
+      .getByRole("dialog", { name: "Choose a date" })
+      .locator('[data-date="2072-02-29"]')
+    await expect(leapDay).toBeFocused()
+    const selected = page.waitForRequest(
+      (request) =>
+        new URL(request.url()).searchParams.get("through") === "2072-02-29",
+    )
+    await page.keyboard.press("Enter")
+    await selected
+    const status = page.waitForRequest(
+      (request) =>
+        new URL(request.url()).searchParams.get("status") === "FAILED",
+    )
+    await page
+      .getByRole("combobox", { name: "Report status", exact: true })
+      .click()
+    await page.getByRole("option", { name: "Failed", exact: true }).click()
+    await status
+    const search = page.waitForRequest(
+      (request) =>
+        new URL(request.url()).searchParams.get("search") === "synthetic",
+    )
+    await page
+      .getByRole("searchbox", { name: "Search report" })
+      .fill("synthetic")
+    await search
+    const category = page.waitForRequest((request) => {
+      const params = new URL(request.url()).searchParams
+      return (
+        params.get("category") === "summary" &&
+        params.get("through") === "2072-02-29"
+      )
+    })
+    await page
+      .getByRole("tab", { name: "Payroll Summary", exact: true })
+      .click()
+    const state = new URL((await category).url()).searchParams
+    expect([
+      state.get("periods"),
+      state.get("page"),
+      state.get("status"),
+      state.get("search"),
+    ]).toEqual(["6", "1", "", "synthetic"])
+  })
 })

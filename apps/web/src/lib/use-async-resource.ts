@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useEffectEvent, useState } from "react"
 import { errorMessage } from "@/lib/error-message"
+import { useDataChangeRefresh } from "@/lib/data-change"
 
 /** Values that can key a resource; compared by value, not identity. */
 export type ResourceKey = string | number | boolean | null | undefined
@@ -71,6 +72,8 @@ export function useAsyncResource<T>(
   }, [requestKey, enabled])
 
   const retry = useCallback(() => setRevision((value) => value + 1), [])
+  // Changes made elsewhere (e.g. Atlas) reload; `data` stays on screen.
+  useDataChangeRefresh(retry, enabled)
   /** Replace or update the loaded value locally (e.g. after a save). */
   const setData = useCallback(
     (update: T | ((current: T | undefined) => T | undefined)) =>
