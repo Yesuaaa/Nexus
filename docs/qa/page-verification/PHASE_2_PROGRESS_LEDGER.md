@@ -1449,3 +1449,21 @@ Contracts C001?C004 cover credentials/session policy, media lifecycle, recovery 
 Retained cases T011 and T012 stopped at the original initial alert and strict name predicates. New T021 and T022 retain keyboard focus-return failures. Actual Next rewrite owner update and both native concurrency lanes passed. PG-046-C001?C004, root gate limitations, PG-045 findings and OPEN PG-028 retained. Completed cycles: 46/63 (73.02%). Awaiting review for PG-047.
 
 [Implementation](phase-2/PG-046/PG-046_TEST_IMPLEMENTATION_REPORT.md), [execution](phase-2/PG-046/PG-046_TEST_EXECUTION_RESULTS.md), [preservation](phase-2/PG-046/PG-046_REGRESSION_PRESERVATION.md), [final verification](phase-2/PG-046/PG-046_FINAL_VERIFICATION.md), and [adversarial execution](phase-2/PG-046/PG-046_ADVERSARIAL_AND_ABUSE_CASE_ASSESSMENT.md#phase-22-execution-addendum).
+
+## PG-047 Phase 2.1 - Project Management
+
+Static design confirms /project-management and ProjectManagementDepartmentsPage at 2ac7ea4fc9c7c1aa7da6ad9b98ecdf2913bbaeab on 293-test-full-system-audit-for-verifying-recent-changes. Entry clean, index empty, one intervening PG-046 commit preserved. The page owns two company-scoped read endpoints, local URL/search/sort/page, a department drawer and the scoped workspace handoff.
+
+26 families and cases, 48 atomic entries, 23 implementable and three deferred. 16 new slots, seven existing-sufficient cases mapped to seven retained runner slots, zero additive or nested primary groups. Primary layers 4 Unit, 7 API/PGlite, 10 mocked Chromium, 1 actual rewrite and 1 native. 63 coverage rows across all ten categories, 26 edge rows and 26 hypotheses. Q1–Q6 totals 11/9/5/13/9/8. Twenty-three hypotheses NOT VERIFIED and three contract-blocked.
+
+Independent real rewrite and native fresh/held count characterization are planned only. C001–C003 cover snapshot coherence, authorized DTO scope and equivalent-name ordering. PG-046 and historical findings retained. OPEN PG-028 remains. Completed cycles 46/63 (73.02%), Phase 3 not started. Awaiting PG-047 Phase 2.2 authorization.
+
+[Discovery](phase-2/PG-047/PG-047_FUNCTIONAL_DISCOVERY.md), [inventory](phase-2/PG-047/PG-047_ATOMIC_FEATURE_INVENTORY.md), [baseline](phase-2/PG-047/PG-047_EXISTING_TEST_BASELINE.md), [specification](phase-2/PG-047/PG-047_TEST_CASE_SPECIFICATION.md), [edges](phase-2/PG-047/PG-047_EDGE_CASE_MATRIX.md), [runner plan](phase-2/PG-047/PG-047_UNIT_API_E2E_PLAN.md), [gaps and custody](phase-2/PG-047/PG-047_GAPS_AND_DEPENDENCIES.md), and [adversarial assessment](phase-2/PG-047/PG-047_ADVERSARIAL_AND_ABUSE_CASE_ASSESSMENT.md).
+
+## PG-047 Phase 2.2 - Project Management complete with retained finding
+
+22 PASS, one FAIL, zero PARTIAL, INTERMITTENT or environment-blocked across 23 implementable cases. Three additional deferred contracts. 22/23 passing primary selections. 48 atomic entries: 44 verified, one failed and three deferred. 63 coverage rows, 26 edge rows, ten categories, Q1?Q6 and 26 hypotheses reconciled. Sixteen new slots, seven retained slots, zero additive groups and zero nested primary subtests.
+
+T020 keyboard menus were visually hidden for both actions at nine measured variants, with both actions usable at five. Dependent activations remained unreached at the affected sizes. Independent T021 drawer focus and keyboard dismissal passed. Actual rewrite verified Design 4, Marketing 2 and Ops 0 with scoped detail, persistence and separate denials. Native held and fresh observations reflected the independent writer commit/rollback without a shared-snapshot guarantee. C001?C003, previous findings and gate limitations, and OPEN PG-028 retained. Completed cycles: 47/63 (74.60%). Awaiting review for PG-048.
+
+[Implementation](phase-2/PG-047/PG-047_TEST_IMPLEMENTATION_REPORT.md), [execution](phase-2/PG-047/PG-047_TEST_EXECUTION_RESULTS.md), [preservation](phase-2/PG-047/PG-047_REGRESSION_PRESERVATION.md), [final verification](phase-2/PG-047/PG-047_FINAL_VERIFICATION.md), and [adversarial execution](phase-2/PG-047/PG-047_ADVERSARIAL_AND_ABUSE_CASE_ASSESSMENT.md#phase-22-execution-addendum).
