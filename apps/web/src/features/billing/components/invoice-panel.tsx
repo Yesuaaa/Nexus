@@ -285,14 +285,23 @@ export function InvoicePanel({
             onChange={(event) => setPaidAt(event.target.value)}
           />
           <label htmlFor="invoice-payment-reference">
-            Reference (optional)
+            Receipt or transaction reference
           </label>
           <FormInput
             id="invoice-payment-reference"
+            aria-describedby="invoice-payment-reference-help"
+            required
             maxLength={300}
             value={reference}
             onChange={(event) => setReference(event.target.value)}
           />
+          <p
+            id="invoice-payment-reference-help"
+            className="text-sm text-muted-foreground"
+          >
+            Enter the reference as issued. For cash, use the issued receipt
+            number.
+          </p>
           <FilterSelect
             adaptiveWidth
             label="Payment method"
@@ -420,11 +429,9 @@ export function InvoicePanel({
           onConfirm={() =>
             void send(
               confirmation,
-              confirmation === "issue"
-                ? { version: invoice.version }
-                : confirmation === "commencement"
-                  ? { workflowPaymentId: eligible.data?.payment?.id }
-                  : {},
+              confirmation === "commencement"
+                ? { workflowPaymentId: eligible.data?.payment?.id }
+                : { version: invoice.version },
             )
           }
         />

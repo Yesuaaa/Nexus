@@ -314,10 +314,12 @@ test("Admin records an invoice payment from the detail panel", async ({
       const body = route.request().postDataJSON() as {
         amount: string
         paidAt: string
+        reference: string
         idempotencyKey: string
       }
       expect(body.amount).toBe("25.00")
       expect(body.paidAt).toBe("2026-11-24")
+      expect(body.reference).toBe("CASH-024")
       expect(body.idempotencyKey).toMatch(/^[0-9a-f-]{36}$/)
       saved = true
       return route.fulfill({ status: 201, json: { created: true } })
@@ -406,6 +408,10 @@ test("Admin records an invoice payment from the detail panel", async ({
   await page.getByRole("button", { name: "Record payment" }).click()
   await page.getByLabel("Amount (PHP)").fill("25.00")
   await page.getByLabel("Payment date").fill("2026-11-24")
+  await expect(
+    page.getByLabel("Receipt or transaction reference"),
+  ).toHaveAttribute("required", "")
+  await page.getByLabel("Receipt or transaction reference").fill("CASH-024")
   await page.getByRole("button", { name: "Save payment" }).click()
   await expect.poll(() => saved).toBe(true)
   await expect(page.getByRole("dialog", { name: "INV-001" })).toHaveCount(0)
@@ -544,6 +550,88 @@ test("payments page shows distinct sources and payment details", async ({
   await expect(
     page.getByRole("dialog", { name: "Payment details" }),
   ).toContainText("REF-1")
+})
+
+test("Payments filters keep the Test payment badge out of Verified", async ({
+  page,
+}) => {
+  await restoreSession(page, "SUPERADMIN")
+  const payment = {
+    source: "COMMENCEMENT",
+    amount: "30.00",
+    invoiceNumber: null,
+    allocation: "UNALLOCATED",
+    paidAt: "2026-11-01T16:30:00.000Z",
+    status: "VERIFIED",
+    sandbox: false,
+  }
+  const recognized = {
+    ...payment,
+    id: "verified-1",
+    clientName: "Verified Client",
+    reference: "OFFLINE-1",
+  }
+  const sandbox = {
+    ...payment,
+    id: "sandbox-1",
+    clientName: "Sandbox Client",
+    reference: "py-fixture",
+    sandbox: true,
+  }
+  const pending = {
+    ...payment,
+    id: "pending-1",
+    clientName: "Pending Client",
+    reference: null,
+    status: "PENDING",
+    paidAt: null,
+  }
+  const statuses: string[] = []
+  await page.route("**/api/billing/payments?**", (route) => {
+    const status =
+      new URL(route.request().url()).searchParams.get("status") ?? ""
+    statuses.push(status)
+    const rows =
+      status === "VERIFIED"
+        ? [recognized]
+        : status === "TEST"
+          ? [sandbox]
+          : status === "PENDING"
+            ? [pending]
+            : [recognized, sandbox, pending]
+    return route.fulfill({
+      json: { rows, total: rows.length, page: 1, pageSize: 10 },
+    })
+  })
+  await page.route("**/api/billing/payments/summary", (route) =>
+    route.fulfill({
+      json: { collected: "30.00", allocated: "0.00", unallocated: "30.00" },
+    }),
+  )
+  await page.goto("/billing-finance/management/payments")
+  const table = page.getByRole("table", { name: "Payments" })
+  const status = page.getByRole("combobox", { name: "Payment status" })
+  const select = async (label: string) => {
+    await status.click()
+    await page.getByRole("option", { name: label, exact: true }).click()
+  }
+  await expect(table.getByText("Test payment", { exact: true })).toBeVisible()
+  await select("Verified")
+  await expect(
+    table.getByText("Verified Client", { exact: true }),
+  ).toBeVisible()
+  await expect(table.getByText("Test payment", { exact: true })).toHaveCount(0)
+  await select("Test payment")
+  await expect(table.getByText("Test payment", { exact: true })).toBeVisible()
+  await expect(table.getByText("Verified Client", { exact: true })).toHaveCount(
+    0,
+  )
+  await select("Pending")
+  await expect(table.getByText("Pending Client", { exact: true })).toBeVisible()
+  await expect(table.getByText("Test payment", { exact: true })).toHaveCount(0)
+  expect(statuses).toContain("VERIFIED")
+  expect(statuses).toContain("TEST")
+  expect(statuses).toContain("PENDING")
 })
 
 test("Admin records an expense", async ({ page }) => {
@@ -1013,6 +1101,7 @@ test("financial dashboards share date controls and searchable details", async ({
   await restoreSession(page, "SUPERADMIN")
   const seen: string[] = []
   const revenueQueries: URLSearchParams[] = []
+  const receivableQueries: URLSearchParams[] = []
   const badges = {
     revenue: ["Status", "OVERDUE", "Overdue", "rgb(253, 228, 234)"],
     collections: ["Allocation", "Allocated", "Allocated", "rgb(220, 245, 229)"],
@@ -1024,6 +1113,9 @@ test("financial dashboards share date controls and searchable details", async ({
     seen.push(url.searchParams.get("from") || "")
     const kind = url.pathname.split("/").at(-2) as keyof typeof badges
     if (kind === "revenue") revenueQueries.push(url.searchParams)
+    if (kind === "receivables") receivableQueries.push(url.searchParams)
+    const rangedReceivables =
+      kind === "receivables" && url.searchParams.has("from")
     const label =
       kind === "collections"
         ? "Collections Over Time"
@@ -1036,12 +1128,16 @@ test("financial dashboards share date controls and searchable details", async ({
       json: {
         metrics: [
           {
-            label: "Selected total",
+            label:
+              kind === "receivables"
+                ? "Total Outstanding Receivables"
+                : "Selected total",
             value: "45.00",
             description: "Selected period",
             money: true,
           },
         ],
+        dueDateOutstanding: rangedReceivables ? "20.00" : null,
         chartTitle: label,
         breakdownTitle: "Source breakdown",
         series: ["First", "Second"],
@@ -1057,7 +1153,16 @@ test("financial dashboards share date controls and searchable details", async ({
         rows:
           url.searchParams.get("search") === "missing"
             ? []
-            : [{ id: "r1", cells: ["REPORT-123", "45.00", badges[kind][1]] }],
+            : [
+                {
+                  id: "r1",
+                  cells: [
+                    rangedReceivables ? "SCOPED-123" : "REPORT-123",
+                    rangedReceivables ? "20.00" : "45.00",
+                    badges[kind][1],
+                  ],
+                },
+              ],
         total: url.searchParams.get("search") === "missing" ? 0 : 11,
         page: Number(url.searchParams.get("page")),
         pageSize: 10,
@@ -1098,13 +1203,20 @@ test("financial dashboards share date controls and searchable details", async ({
     await expect(
       page.getByRole("region", { name: `${title} summary` }),
     ).toContainText("₱45.00")
+    if (path === "receivables") {
+      expect(receivableQueries[0].has("from")).toBe(false)
+      expect(receivableQueries[0].has("to")).toBe(false)
+      await expect(
+        page.getByRole("combobox", { name: "Invoice due dates" }),
+      ).toContainText("All due dates")
+    }
     await expect(
       page.getByRole("table", { name: `${title} report` }),
     ).toContainText("REPORT-123")
     await expect(
       page
         .getByRole("table", { name: `${title} report` })
-        .getByRole("cell", { name: "REPORT-123" }),
+        .getByRole("cell", { name: "REPORT-123", exact: true }),
     ).toHaveCSS("font-size", "12px")
     const [column, , badge, color] = badges[path as keyof typeof badges]
     const report = page.getByRole("table", { name: `${title} report` })
@@ -1190,14 +1302,29 @@ test("financial dashboards share date controls and searchable details", async ({
     await expect(
       page.getByRole("button", { name: "Clear filters" }),
     ).toHaveCount(0)
-    await page.getByRole("combobox", { name: "Reporting period" }).click()
+    await page
+      .getByRole("combobox", {
+        name: path === "receivables" ? "Invoice due dates" : "Reporting period",
+      })
+      .click()
     await page.getByRole("option", { name: "Custom Range" }).click()
     await page.getByLabel("From").fill("2026-11-01")
     await page.getByLabel("To", { exact: true }).fill("2026-11-30")
     await expect.poll(() => seen.includes("2026-11-01")).toBe(true)
-    await expect(
-      page.getByRole("table", { name: `${title} report` }),
-    ).toContainText("REPORT-123")
+    await expect(report).toContainText(
+      path === "receivables" ? "SCOPED-123" : "REPORT-123",
+    )
+    if (path === "receivables") {
+      await expect
+        .poll(() => receivableQueries.at(-1)?.get("to"))
+        .toBe("2026-11-30")
+      await expect(
+        page.getByRole("region", { name: "Receivables summary" }),
+      ).toContainText("₱45.00")
+      await expect(
+        page.getByText(/Outstanding in selected due-date range/),
+      ).toContainText("₱20.00")
+    }
     await page.setViewportSize({ width: 390, height: 844 })
     {
       const detail = page.getByRole("region", { name: "Detailed report" })

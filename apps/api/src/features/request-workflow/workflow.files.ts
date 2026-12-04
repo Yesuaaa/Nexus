@@ -41,15 +41,15 @@ export function parseWorkflowUpload(input: unknown) {
     ).test(name)
   )
     fail("The file extension must match its type")
+  const content = body.content
   if (
-    typeof body.content !== "string" ||
-    body.content.length > Math.ceil(maxSize / 3) * 4 ||
-    !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(
-      body.content,
-    )
+    typeof content !== "string" ||
+    content.length > Math.ceil(maxSize / 3) * 4 ||
+    content.length % 4 !== 0 ||
+    /[^A-Za-z0-9+/]/.test(content.replace(/={1,2}$/, ""))
   )
     fail("Invalid or oversized file content")
-  const data = Buffer.from(body.content, "base64")
+  const data = Buffer.from(content, "base64")
   if (
     mimeType === "application/msword" &&
     !data

@@ -54,4 +54,19 @@ test("workflow sandbox identification preserves existing verified-payment rules"
     isSandboxWorkflowPayment({ ...payment, reference: "PAYMENT-123" }),
     false,
   )
+  const explicitlyFlagged = {
+    ...payment,
+    reference: "py-example",
+    isTest: true,
+  }
+  assert.equal(isSandboxWorkflowPayment(explicitlyFlagged), true)
+  assert.equal(
+    isSandboxWorkflowPayment({ ...explicitlyFlagged, verifiedById: "user" }),
+    true,
+  )
+  for (const status of ["PENDING", "SUBMITTED", "FAILED"])
+    assert.equal(
+      isSandboxWorkflowPayment({ ...explicitlyFlagged, status }),
+      false,
+    )
 })

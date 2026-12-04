@@ -1,6 +1,10 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { Prisma, Role } from "../../../src/generated/prisma/client.js"
+import {
+  Prisma,
+  Role,
+  type WorkflowPaymentStatus,
+} from "../../../src/generated/prisma/client.js"
 import { invoiceSummary } from "../../../src/features/billing/billing-summary.js"
 import { issueSession } from "../../../src/features/auth/auth.service.js"
 import { startPgliteApp } from "../../support/pglite-app.js"
@@ -524,6 +528,159 @@ test(
 )
 
 test(
+  "payment status filters separate verified sandbox and recognized payments before pagination",
+  { timeout: 120_000 },
+  async (t) => {
+    const { prisma, base } = await startPgliteApp(t)
+    const user = (name: string, role: Role) =>
+      prisma.user.create({
+        data: {
+          email: `${name}@example.test`,
+          passwordHash: "test-only",
+          role,
+        },
+      })
+    const admin = await user("status-filter-admin", Role.ADMIN)
+    const superadmin = await user("status-filter-reader", Role.SUPERADMIN)
+    const client = await user("status-filter-client", Role.USER)
+    const service = await prisma.service.create({
+      data: { name: "Status filter", description: "Test" },
+    })
+    const payment = async (
+      reference: string,
+      status: WorkflowPaymentStatus,
+      isTest: boolean,
+      verifiedById: string | null = null,
+    ) => {
+      const request = await prisma.serviceRequest.create({
+        data: {
+          clientId: client.id,
+          serviceId: service.id,
+          title: reference,
+          workflow: { create: {} },
+        },
+      })
+      return prisma.workflowPayment.create({
+        data: {
+          requestId: request.id,
+          amount: "10.00",
+          currency: "PHP",
+          status,
+          isTest,
+          reference,
+          verifiedById,
+          verifiedAt:
+            status === "VERIFIED" ? new Date("2026-11-15T08:00:00Z") : null,
+        },
+      })
+    }
+    const real: string[] = []
+    for (let i = 0; i < 11; i++)
+      real.push((await payment(`MIXED-${i}`, "VERIFIED", false, admin.id)).id)
+    const explicit = await payment("py-mixed-demo", "VERIFIED", true)
+    const legacy = await payment(
+      "XENDIT-SANDBOX-MIXED-LEGACY",
+      "VERIFIED",
+      false,
+    )
+    const legacyLookingReal = await payment(
+      "XENDIT-SANDBOX-REAL",
+      "VERIFIED",
+      false,
+      admin.id,
+    )
+    const pending = await payment("MIXED-PENDING", "PENDING", true)
+    const submitted = await payment("MIXED-SUBMITTED", "SUBMITTED", true)
+
+    const { token } = await issueSession(admin)
+    const { token: readerToken } = await issueSession(superadmin)
+    const get = async <T>(path: string, actorToken = token): Promise<T> => {
+      const response = await fetch(`${base}/billing/${path}`, {
+        headers: { Authorization: `Bearer ${actorToken}` },
+      })
+      assert.equal(response.status, 200)
+      return response.json() as Promise<T>
+    }
+    const register = (query = "", actorToken = token) =>
+      get<{
+        total: number
+        rows: { id: string; status: string; sandbox: boolean }[]
+      }>(`payments?${query}`, actorToken)
+    const first = await register("status=VERIFIED&search=mixed&page=1")
+    const second = await register("status=VERIFIED&search=mixed&page=2")
+    assert.equal(first.total, 11)
+    assert.equal(second.total, 11)
+    assert.equal(first.rows.length, 10)
+    assert.equal(second.rows.length, 1)
+    const verified = [...first.rows, ...second.rows]
+    assert.deepEqual(verified.map((row) => row.id).sort(), real.sort())
+    assert.ok(
+      verified.every((row) => row.status === "VERIFIED" && !row.sandbox),
+    )
+    const prefixMatch = await register("status=VERIFIED&search=SANDBOX-REAL")
+    assert.deepEqual(
+      prefixMatch.rows.map((row) => [row.id, row.sandbox]),
+      [[legacyLookingReal.id, false]],
+    )
+
+    const testPayments = await register("status=TEST&search=mixed")
+    assert.equal(testPayments.total, 2)
+    assert.deepEqual(
+      testPayments.rows.map((row) => row.id).sort(),
+      [explicit.id, legacy.id].sort(),
+    )
+    assert.ok(
+      testPayments.rows.every(
+        (row) => row.status === "VERIFIED" && row.sandbox,
+      ),
+    )
+    assert.deepEqual(
+      await register("status=TEST&search=mixed", readerToken),
+      testPayments,
+    )
+    assert.deepEqual(
+      await register("status=VERIFIED&search=mixed", readerToken),
+      first,
+    )
+    const unfiltered = await register(`id=${explicit.id}`)
+    assert.equal(unfiltered.rows[0]?.sandbox, true)
+    for (const [status, id] of [
+      ["PENDING", pending.id],
+      ["SUBMITTED", submitted.id],
+    ]) {
+      const result = await register(`status=${status}&search=mixed`)
+      assert.equal(result.total, 1)
+      assert.deepEqual(
+        result.rows.map((row) => [row.id, row.status, row.sandbox]),
+        [[id, status, false]],
+      )
+    }
+
+    const overview = (await get("overview")) as {
+      totals: { collected: string }
+    }
+    assert.equal(overview.totals.collected, "120.00")
+    assert.deepEqual(await get("payments/summary"), {
+      collected: "120.00",
+      allocated: "0.00",
+      unallocated: "120.00",
+    })
+    const collections = (await get(
+      "reports/collections?from=2026-11-01&to=2026-11-30",
+    )) as { total: string }
+    assert.equal(collections.total, "120.00")
+    const detail = (await get(
+      "reports/collections/dashboard?search=py-mixed-demo",
+    )) as {
+      total: number
+      metrics: { value: string }[]
+    }
+    assert.equal(detail.metrics[0].value, "120.00")
+    assert.equal(detail.total, 0)
+  },
+)
+
+test(
   "finance overview excludes drafts and counts each collection once",
   { timeout: 120_000 },
   async (t) => {
@@ -822,6 +979,7 @@ test(
       assert.equal(response.status, 200)
       return response.json() as Promise<{
         metrics: { label: string; value: string }[]
+        dueDateOutstanding?: string | null
         total: number
         rows: { cells: string[] }[]
         chart: { first: string; second: string }[]
@@ -1003,12 +1161,58 @@ test(
       (await fetch(`${base}/billing/reports/revenue/export`)).status,
       401,
     )
+    await prisma.invoice.createMany({
+      data: [
+        {
+          ...data,
+          invoiceNumber: "REPORT-OLDER",
+          total: "20.00",
+          status: "ISSUED",
+          issueDate: new Date("2024-01-01"),
+          dueDate: new Date("2024-01-31"),
+        },
+        {
+          ...data,
+          invoiceNumber: "REPORT-FUTURE",
+          total: "30.00",
+          status: "ISSUED",
+          dueDate: new Date("2100-01-01"),
+        },
+      ],
+    })
+    const overviewResponse = await fetch(`${base}/billing/overview`, {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+    assert.equal(overviewResponse.status, 200)
+    const overview = (await overviewResponse.json()) as {
+      totals: { outstanding: string }
+    }
+    // The all-dates headline also includes the twelve revenue sort fixtures.
+    assert.equal(overview.totals.outstanding, "402.00")
+    const defaultReceivables = await dashboard("receivables", "")
+    assert.equal(
+      defaultReceivables.metrics[0].value,
+      overview.totals.outstanding,
+    )
+    assert.equal(defaultReceivables.dueDateOutstanding, null)
+    assert.equal(defaultReceivables.total, 15)
+    assert.equal(defaultReceivables.rows.length, 10)
     const receivables = await dashboard(
       "receivables",
       "from=2099-01-01&to=2099-01-31",
     )
-    assert.equal(receivables.metrics[0].value, "75.00")
+    assert.deepEqual(receivables.metrics, defaultReceivables.metrics)
+    assert.equal(receivables.dueDateOutstanding, "75.00")
     assert.equal(receivables.rows.length, 1)
+    assert.equal(receivables.rows[0].cells[0], "REPORT-ISSUED")
+    const scopedCsv = await exportReport(
+      "receivables",
+      "from=2099-01-01&to=2099-01-31",
+    )
+    assert.equal(scopedCsv.status, 200)
+    const receivablesCsv = await scopedCsv.text()
+    assert.match(receivablesCsv, /REPORT-ISSUED/)
+    assert.doesNotMatch(receivablesCsv, /REPORT-OLDER|REPORT-FUTURE/)
     assert.equal(
       (await dashboard("collections", "from=2026-12-01&to=2026-12-31"))
         .metrics[0].value,

@@ -1,3 +1,5 @@
+export const LEGACY_XENDIT_SANDBOX_REFERENCE_PREFIX = "XENDIT-SANDBOX-"
+
 export function isSandboxWorkflowPayment(payment: {
   status: string
   verifiedById: string | null
@@ -8,6 +10,8 @@ export function isSandboxWorkflowPayment(payment: {
     payment.status === "VERIFIED" &&
     (payment.isTest === true ||
       (payment.verifiedById === null &&
-        Boolean(payment.reference?.startsWith("XENDIT-SANDBOX-"))))
+        Boolean(
+          payment.reference?.startsWith(LEGACY_XENDIT_SANDBOX_REFERENCE_PREFIX),
+        )))
   )
 }

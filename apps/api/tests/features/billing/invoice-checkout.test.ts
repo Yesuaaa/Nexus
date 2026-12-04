@@ -120,6 +120,13 @@ test(
       (await attempt(await post("succeed", next.reference))).status,
       "EXCEPTION",
     )
+    const failed = await attempt(await post("start"))
+    assert.equal(
+      (await attempt(await post("fail", failed.reference))).status,
+      "FAILED",
+    )
+    const pending = await attempt(await post("start"))
+    assert.equal(pending.status, "PENDING")
     const reconciliation =
       base + "/billing/payments/reconciliation?filter=exceptions"
     assert.equal((await fetch(reconciliation, { headers: owner })).status, 403)
@@ -128,6 +135,35 @@ test(
     })
     assert.equal(review.status, 200)
     assert.equal(((await review.json()) as { total: number }).total, 1)
+    const adminHeaders = await headers(admin)
+    const allAttempts = await fetch(base + "/billing/payments/reconciliation", {
+      headers: adminHeaders,
+    })
+    assert.equal(allAttempts.status, 200)
+    const { rows } = (await allAttempts.json()) as {
+      rows: { reference: string; status: string }[]
+    }
+    assert.equal(
+      rows.find((row) => row.reference === failed.reference)?.status,
+      "FAILED",
+    )
+    assert.equal(
+      rows.find((row) => row.reference === pending.reference)?.status,
+      "PENDING",
+    )
+    for (const status of ["TEST", "VERIFIED", "PENDING"]) {
+      const register = await fetch(
+        `${base}/billing/payments?status=${status}`,
+        { headers: adminHeaders },
+      )
+      assert.equal(register.status, 200)
+      assert.equal(((await register.json()) as { total: number }).total, 0)
+    }
+    const failedRegisterFilter = await fetch(
+      base + "/billing/payments?status=FAILED",
+      { headers: adminHeaders },
+    )
+    assert.equal(failedRegisterFilter.status, 400)
     assert.equal(await prisma.invoicePayment.count(), 1)
     delete process.env.BILLING_LOCAL_SIMULATOR
     assert.equal((await post("start")).status, 403)

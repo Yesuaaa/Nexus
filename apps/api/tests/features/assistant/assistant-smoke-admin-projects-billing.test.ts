@@ -907,6 +907,7 @@ test(
         {
           expenseId: expense.id,
           expenseDescription: "Figma team plan (December)",
+          version: edited.version,
         },
         "ADMIN",
       )
@@ -1112,7 +1113,11 @@ test(
         assert.equal(issued.payments.length, 0)
         const refused = await smoke.run(
           "cancel_invoice_draft",
-          { invoiceId: issued.id, invoiceNumber: issued.invoiceNumber },
+          {
+            invoiceId: issued.id,
+            invoiceNumber: issued.invoiceNumber,
+            version: issued.version,
+          },
           "ADMIN",
         )
         assert.match(refused.problem ?? "", /Only DRAFT invoices/)
@@ -1125,9 +1130,20 @@ test(
           "ISSUED",
         )
 
+        const cancellation = {
+          invoiceId: invoice.id,
+          invoiceNumber: invoice.invoiceNumber,
+          version: edited.version,
+        }
+        const stale = await smoke.run(
+          "cancel_invoice_draft",
+          { ...cancellation, version: shown.version },
+          "ADMIN",
+        )
+        assert.match(stale.problem ?? "", /invoice changed/)
         const cancelled = await smoke.ok(
           "cancel_invoice_draft",
-          { invoiceId: invoice.id, invoiceNumber: invoice.invoiceNumber },
+          cancellation,
           "ADMIN",
         )
         assert.equal(
@@ -1141,7 +1157,7 @@ test(
         assert.equal(final.version, 2)
         const again = await smoke.run(
           "cancel_invoice_draft",
-          { invoiceId: invoice.id, invoiceNumber: invoice.invoiceNumber },
+          cancellation,
           "ADMIN",
         )
         assert.match(again.problem ?? "", /Only DRAFT invoices/)

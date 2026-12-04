@@ -376,7 +376,7 @@ const reads: LegacyTool[] = [
     name: "list_expenses",
     kind: "read",
     description:
-      "Billing expenses, including each one's version (needed to edit it).",
+      "Billing expenses, including each one's version (needed to edit or delete it).",
     parameters: object({
       search: search("description, vendor or reference"),
       category: nullable(text("Exact category.")),
@@ -412,7 +412,7 @@ const reads: LegacyTool[] = [
     name: "list_invoices",
     kind: "read",
     description:
-      "Invoices with status, totals and version (needed to edit a draft).",
+      "Invoices with status, totals and version (needed to edit or cancel a draft).",
     parameters: object({
       search: search("invoice number or description"),
       status: nullable(
@@ -1313,10 +1313,12 @@ const writes: LegacyTool[] = [
     parameters: object({
       expenseId: text("Expense id."),
       expenseDescription: text("Expense description, for the confirmation."),
+      version: integer("Reviewed version from list_expenses."),
     }),
     build: (value) => ({
       method: "DELETE",
       path: `/api/billing/expenses/${segment(id(args(value), "expenseId"))}`,
+      body: { version: int(args(value), "version") },
     }),
     title: (value) => `Delete expense "${label(value, "expenseDescription")}"`,
     verify: async (value, read) => {
@@ -1327,7 +1329,10 @@ const writes: LegacyTool[] = [
         id(input, "expenseId"),
         str(input, "expenseDescription"),
       )
-      return typeof expense === "string" ? expense : null
+      if (typeof expense === "string") return expense
+      return expense.version === int(input, "version")
+        ? null
+        : "The expense changed. Look it up again before deleting."
     },
   },
   {
@@ -1421,10 +1426,12 @@ const writes: LegacyTool[] = [
     parameters: object({
       invoiceId: text("Invoice id."),
       invoiceNumber: text("Invoice number, used to re-check its status."),
+      version: integer("Reviewed version from list_invoices."),
     }),
     build: (value) => ({
       method: "POST",
       path: `/api/billing/invoices/${segment(id(args(value), "invoiceId"))}/cancel`,
+      body: { version: int(args(value), "version") },
     }),
     title: (value) => `Cancel draft invoice ${label(value, "invoiceNumber")}`,
     verify: async (value, read) => {
@@ -1435,24 +1442,15 @@ const writes: LegacyTool[] = [
           search: str(input, "invoiceNumber"),
         }),
       )
-      const rows =
-        typeof result.body === "object" &&
-        result.body !== null &&
-        "rows" in result.body &&
-        Array.isArray(result.body.rows)
-          ? (result.body.rows as unknown[])
-          : []
-      const invoice = rows.find(
-        (row): row is { id: string; status: unknown } =>
-          typeof row === "object" &&
-          row !== null &&
-          "id" in row &&
-          row.id === invoiceId,
+      const invoice = rowsOf(result.body, "rows").find(
+        (row) => row.id === invoiceId,
       )
       if (!invoice) return "Invoice not found. Look it up again."
-      return invoice.status === "DRAFT"
+      if (invoice.status !== "DRAFT")
+        return "Only DRAFT invoices can be cancelled by the assistant. Cancel issued invoices from the invoice page."
+      return invoice.version === int(input, "version")
         ? null
-        : "Only DRAFT invoices can be cancelled by the assistant. Cancel issued invoices from the invoice page."
+        : "The invoice changed. Look it up again before cancelling."
     },
   },
   {

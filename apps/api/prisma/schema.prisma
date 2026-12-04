@@ -1356,6 +1356,7 @@ model Invoice {
   payments          InvoicePayment[]
   checkouts         InvoiceCheckout[]
   deliveries        InvoiceDelivery[]
+  creationReceipt   ExpenseCreationReceipt?
 
   @@index([requestId, createdAt])
   @@index([clientId, createdAt])
@@ -1518,6 +1519,18 @@ model ExpenseReceipt {
   name      String
   mimeType  String
   data      Bytes
+}
+
+model ExpenseCreationReceipt {
+  actorId     String
+  key         String   @db.Uuid
+  payloadHash String   @db.VarChar(64)
+  expenseId   String?
+  operation   String   @default("EXPENSE")
+  invoiceId   String?  @unique
+  invoice     Invoice? @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+
+  @@id([actorId, key])
 }
 
 model WorkflowEvent {

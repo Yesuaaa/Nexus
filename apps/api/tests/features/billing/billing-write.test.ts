@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto"
 import { test } from "node:test"
 import { Role } from "../../../src/generated/prisma/client.js"
 import { issueSession } from "../../../src/features/auth/auth.service.js"
+import { serializePdf } from "../../../src/shared/pdf.js"
 import { startPgliteApp } from "../../support/pglite-app.js"
 
 test(
@@ -39,6 +40,7 @@ test(
       method: "POST",
       headers,
       body: JSON.stringify({
+        idempotencyKey: randomUUID(),
         requestId: request.id,
         description: "Services",
         issueDate: "2026-01-01",
@@ -77,6 +79,7 @@ test(
         method: "POST",
         headers,
         body: JSON.stringify({
+          idempotencyKey: randomUUID(),
           requestId: request.id,
           replacesInvoiceId: invoice.id,
           description: "Corrected services",
@@ -99,7 +102,7 @@ test(
         await fetch(`${base}/billing/invoices/${invoice.id}/cancel`, {
           method: "POST",
           headers,
-          body: "{}",
+          body: JSON.stringify({ version: invoice.version }),
         })
       ).status,
       200,
@@ -117,6 +120,142 @@ test(
       }),
       1,
     )
+  },
+)
+
+test(
+  "invoice cancellation rejects stale drafts and preserves issued balances and visibility",
+  { timeout: 120_000 },
+  async (t) => {
+    const { prisma, base } = await startPgliteApp(t)
+    const headersFor = async (name: string, role: Role) => {
+      const user = await prisma.user.create({
+        data: {
+          email: `${name}@example.test`,
+          passwordHash: "test-only",
+          role,
+        },
+      })
+      const { token } = await issueSession(user)
+      return {
+        user,
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
+      }
+    }
+    const { user: admin, headers } = await headersFor(
+      "cancel-admin",
+      Role.ADMIN,
+    )
+    const { headers: issuer } = await headersFor("issue-admin", Role.ADMIN)
+    const { user: client, headers: clientHeaders } = await headersFor(
+      "cancel-client",
+      Role.USER,
+    )
+    const service = await prisma.service.create({
+      data: { name: "Cancellation service", description: "Test" },
+    })
+    const request = await prisma.serviceRequest.create({
+      data: { clientId: client.id, serviceId: service.id, title: "Request" },
+    })
+    const draft = await prisma.invoice.create({
+      data: {
+        invoiceNumber: "INV-CANCEL-STALE",
+        requestId: request.id,
+        clientId: client.id,
+        createdById: admin.id,
+        description: "Services",
+        total: "125.50",
+        issueDate: new Date("2026-11-01"),
+        dueDate: new Date("2026-11-30"),
+      },
+    })
+    const invoicePath = `${base}/billing/invoices`
+    const post = (action: string, body: object, actorHeaders = headers) =>
+      fetch(`${invoicePath}/${draft.id}/${action}`, {
+        method: "POST",
+        headers: actorHeaders,
+        body: JSON.stringify(body),
+      })
+    const list = await fetch(`${invoicePath}?id=${draft.id}`, { headers })
+    assert.equal(list.status, 200)
+    const { rows } = (await list.json()) as {
+      rows: { id: string; version: number; status: string }[]
+    }
+    const [reviewed] = rows
+    assert.equal(reviewed.id, draft.id)
+    assert.equal(reviewed.status, "DRAFT")
+    const issued = await post("issue", { version: reviewed.version }, issuer)
+    assert.equal(issued.status, 200)
+    const { invoice } = (await issued.json()) as {
+      invoice: { version: number }
+    }
+    const cancelledLogs = () =>
+      prisma.serviceOperationLog.count({
+        where: { event: "INVOICE_CANCELLED", subjectId: draft.id },
+      })
+    const readTotal = async (kind: string) => {
+      const result = await fetch(
+        `${base}/billing/reports/${kind}?from=2026-11-01&to=2026-11-30`,
+        { headers },
+      )
+      assert.equal(result.status, 200)
+      return ((await result.json()) as { total: string }).total
+    }
+    assert.equal(await readTotal("revenue"), "125.50")
+    assert.equal(await readTotal("receivables"), "125.50")
+
+    const stale = await post("cancel", { version: reviewed.version })
+    assert.equal(stale.status, 409)
+    assert.deepEqual(await stale.json(), {
+      error: "Invoice changed; refresh and retry",
+    })
+    const current = await prisma.invoice.findUniqueOrThrow({
+      where: { id: draft.id },
+    })
+    assert.equal(current.status, "ISSUED")
+    assert.equal(current.version, invoice.version)
+    assert.equal(await cancelledLogs(), 0)
+    const visible = await fetch(`${base}/request-workflows/billing/invoices`, {
+      headers: clientHeaders,
+    })
+    assert.equal(visible.status, 200)
+    const clientInvoices = (await visible.json()) as { id: string }[]
+    assert.deepEqual(
+      clientInvoices.map(({ id }) => id),
+      [draft.id],
+    )
+    assert.equal(await readTotal("revenue"), "125.50")
+    assert.equal(await readTotal("receivables"), "125.50")
+
+    const fresh = { version: invoice.version }
+    const { headers: reader } = await headersFor(
+      "cancel-reader",
+      Role.SUPERADMIN,
+    )
+    const { headers: staff } = await headersFor("cancel-staff", Role.STAFF)
+    assert.equal((await fetch(invoicePath, { headers: reader })).status, 200)
+    for (const denied of [reader, staff, clientHeaders]) {
+      assert.equal((await post("cancel", fresh, denied)).status, 403)
+    }
+    for (const invalid of [{}, { version: -1 }, { version: "1" }]) {
+      assert.equal((await post("cancel", invalid)).status, 400)
+    }
+    assert.equal(await cancelledLogs(), 0)
+    assert.equal((await post("cancel", fresh)).status, 200)
+    assert.equal((await post("cancel", fresh)).status, 409)
+    assert.equal(
+      (await post("cancel", { version: fresh.version + 1 })).status,
+      409,
+    )
+    const cancelled = await prisma.invoice.findUniqueOrThrow({
+      where: { id: draft.id },
+    })
+    assert.equal(cancelled.status, "CANCELLED")
+    assert.equal(cancelled.version, fresh.version + 1)
+    assert.equal(await cancelledLogs(), 1)
   },
 )
 
@@ -171,6 +310,7 @@ test(
     const input = {
       amount: "30.25",
       paidAt: "2026-11-01",
+      reference: "PAY-PARTIAL-1",
       idempotencyKey: randomUUID(),
     }
     assert.equal((await send("payments", input)).status, 201)
@@ -185,6 +325,7 @@ test(
         await send("payments", {
           ...input,
           amount: "69.76",
+          reference: "PAY-TOO-MUCH",
           idempotencyKey: randomUUID(),
         })
       ).status,
@@ -195,15 +336,20 @@ test(
         await send("payments", {
           ...input,
           amount: "1.001",
+          reference: "PAY-BAD-PRECISION",
           idempotencyKey: randomUUID(),
         })
       ).status,
       400,
     )
-    assert.equal((await send("cancel", {})).status, 409)
+    assert.equal(
+      (await send("cancel", { version: invoice.version })).status,
+      409,
+    )
     const finalPayment = await send("payments", {
       ...input,
       amount: "69.75",
+      reference: "PAY-PARTIAL-2",
       idempotencyKey: randomUUID(),
     })
     assert.equal(finalPayment.status, 201)
@@ -216,6 +362,7 @@ test(
         await send("payments", {
           ...input,
           amount: "0.01",
+          reference: "PAY-AFTER-SETTLEMENT",
           idempotencyKey: randomUUID(),
         })
       ).status,
@@ -236,6 +383,221 @@ test(
         .status,
       403,
     )
+  },
+)
+
+test(
+  "offline receipts deduplicate across admins and invoices within their payment method",
+  { timeout: 120_000 },
+  async (t) => {
+    const { prisma, base } = await startPgliteApp(t)
+    const account = (name: string, role: Role) =>
+      prisma.user.create({
+        data: {
+          email: `${name}@example.test`,
+          passwordHash: "test-only",
+          role,
+        },
+      })
+    const admin = await account("receipt-admin", Role.ADMIN)
+    const otherAdmin = await account("receipt-other-admin", Role.ADMIN)
+    const client = await account("receipt-client", Role.USER)
+    const service = await prisma.service.create({
+      data: { name: "Receipt verification", description: "Test" },
+    })
+    const newInvoice = async (number: string) => {
+      const request = await prisma.serviceRequest.create({
+        data: { clientId: client.id, serviceId: service.id, title: number },
+      })
+      return prisma.invoice.create({
+        data: {
+          invoiceNumber: number,
+          clientId: client.id,
+          requestId: request.id,
+          createdById: admin.id,
+          description: "Services",
+          status: "ISSUED",
+          total: "100.00",
+          issueDate: new Date("2026-11-01"),
+          dueDate: new Date("2099-01-01"),
+        },
+      })
+    }
+    const invoice = await newInvoice("RECEIPT-INV-1")
+    const otherInvoice = await newInvoice("RECEIPT-INV-2")
+    const cash = await prisma.billingPaymentMethod.create({
+      data: { label: "Cash" },
+    })
+    const bank = await prisma.billingPaymentMethod.create({
+      data: { label: "Bank" },
+    })
+    const { token } = await issueSession(admin)
+    const { token: otherToken } = await issueSession(otherAdmin)
+    const send = (body: object, actorToken = token, invoiceId = invoice.id) =>
+      fetch(`${base}/billing/invoices/${invoiceId}/payments`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${actorToken}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(body),
+      })
+    const input = {
+      reference: "RECEIPT-42",
+      methodId: cash.id,
+      amount: "25.00",
+      paidAt: "2026-11-01",
+      idempotencyKey: randomUUID(),
+    }
+    const recorded = await send(input)
+    assert.equal(recorded.status, 201)
+    const original = (await recorded.json()) as {
+      payment: { id: string }
+      collected: string
+      outstanding: string
+    }
+    assert.equal(original.collected, "25.00")
+    assert.equal(original.outstanding, "75.00")
+    for (const retry of [
+      await send(input),
+      await send({
+        ...input,
+        reference: " RECEIPT-42 ",
+        idempotencyKey: randomUUID(),
+      }),
+      await send({ ...input, idempotencyKey: randomUUID() }, otherToken),
+    ]) {
+      assert.equal(retry.status, 200)
+      assert.deepEqual(await retry.json(), { ...original, created: false })
+    }
+    const wrongInvoice = await send(
+      { ...input, idempotencyKey: randomUUID() },
+      otherToken,
+      otherInvoice.id,
+    )
+    const wrongAmount = await send(
+      { ...input, amount: "26.00", idempotencyKey: randomUUID() },
+      otherToken,
+    )
+    for (const conflict of [wrongInvoice, wrongAmount]) {
+      assert.equal(conflict.status, 409)
+      assert.match(
+        ((await conflict.json()) as { error: string }).error,
+        /receipt is already recorded on invoice RECEIPT-INV-1/i,
+      )
+    }
+    assert.equal(
+      (await send({ ...input, reference: " ", idempotencyKey: randomUUID() }))
+        .status,
+      400,
+    )
+    const auditCount = () =>
+      prisma.serviceOperationLog.count({
+        where: { event: "INVOICE_PAYMENT_RECORDED" },
+      })
+    assert.equal(await auditCount(), 1)
+    assert.equal(await prisma.invoicePayment.count(), 1)
+    const invoiceResponse = await fetch(
+      `${base}/billing/invoices?id=${invoice.id}`,
+      { headers: { Authorization: `Bearer ${token}` } },
+    )
+    const { rows } = (await invoiceResponse.json()) as {
+      rows: { collected: string; outstanding: string; displayStatus: string }[]
+    }
+    assert.equal(invoiceResponse.status, 200)
+    assert.equal(rows[0].collected, "25.00")
+    assert.equal(rows[0].outstanding, "75.00")
+    assert.equal(rows[0].displayStatus, "PARTIALLY_PAID")
+    const collections = await fetch(`${base}/billing/reports/collections`, {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+    assert.equal(collections.status, 200)
+    assert.equal(
+      ((await collections.json()) as { total: string }).total,
+      "25.00",
+    )
+
+    // The index also protects existing receipts from direct, concurrent writers.
+    await assert.rejects(
+      prisma.invoicePayment.create({
+        data: {
+          invoiceId: otherInvoice.id,
+          createdById: otherAdmin.id,
+          amount: "25.00",
+          paidAt: new Date(input.paidAt),
+          methodLabel: cash.label,
+          reference: " RECEIPT-42 ",
+          idempotencyKey: randomUUID(),
+        },
+      }),
+      { code: "P2002" },
+    )
+    assert.equal(
+      (
+        await send({
+          ...input,
+          reference: "RECEIPT-43",
+          idempotencyKey: randomUUID(),
+        })
+      ).status,
+      201,
+    )
+    assert.equal(
+      (
+        await send({
+          ...input,
+          methodId: bank.id,
+          idempotencyKey: randomUUID(),
+        })
+      ).status,
+      201,
+    )
+    assert.equal(await prisma.invoicePayment.count(), 3)
+    assert.equal(await auditCount(), 3)
+
+    const settlingReceipt = {
+      ...input,
+      reference: "RECEIPT-44",
+      idempotencyKey: randomUUID(),
+    }
+    const competing = await Promise.all([
+      send(settlingReceipt),
+      send({ ...settlingReceipt, idempotencyKey: randomUUID() }, otherToken),
+    ])
+    assert.deepEqual(competing.map(({ status }) => status).sort(), [200, 201])
+    const settled = await send({
+      ...settlingReceipt,
+      idempotencyKey: randomUUID(),
+    })
+    assert.equal(settled.status, 200)
+    assert.equal(
+      ((await settled.json()) as { outstanding: string }).outstanding,
+      "0.00",
+    )
+    assert.equal(await prisma.invoicePayment.count(), 4)
+    assert.equal(await auditCount(), 4)
+
+    const legacyKey = randomUUID()
+    const legacy = await prisma.invoicePayment.create({
+      data: {
+        invoiceId: otherInvoice.id,
+        createdById: admin.id,
+        amount: "15.00",
+        paidAt: new Date(input.paidAt),
+        idempotencyKey: legacyKey,
+      },
+    })
+    const legacyRetry = await send(
+      { amount: "15.00", paidAt: input.paidAt, idempotencyKey: legacyKey },
+      token,
+      otherInvoice.id,
+    )
+    assert.equal(legacyRetry.status, 200)
+    assert.equal(
+      ((await legacyRetry.json()) as { payment: { id: string } }).payment.id,
+      legacy.id,
+    )
+    assert.equal(await auditCount(), 4)
   },
 )
 
@@ -489,12 +851,23 @@ test(
         body: JSON.stringify(body),
       })
     const payload = {
+      idempotencyKey: randomUUID(),
       requestId: request.id,
       description: "Design",
       items: [{ description: "Design", quantity: 1, unitPrice: "100.00" }],
       issueDate: "2026-11-01",
       dueDate: "2026-12-01",
     }
+    assert.equal(
+      (await send("", "POST", { ...payload, idempotencyKey: undefined }))
+        .status,
+      400,
+    )
+    assert.equal(
+      (await send("", "POST", { ...payload, idempotencyKey: "invalid" }))
+        .status,
+      400,
+    )
     const created = await send("", "POST", payload)
     assert.equal(created.status, 201)
     const { invoice } = (await created.json()) as {
@@ -507,6 +880,20 @@ test(
     }
     assert.match(invoice.invoiceNumber, /^INV-\d+$/)
     assert.equal(invoice.status, "DRAFT")
+    const replay = await send("", "POST", payload)
+    assert.equal(replay.status, 200)
+    const replayed = (await replay.json()) as { invoice: { id: string } }
+    assert.equal(replayed.invoice.id, invoice.id)
+    assert.equal(
+      (await send("", "POST", { ...payload, description: "Changed" })).status,
+      409,
+    )
+    assert.equal(
+      await prisma.serviceOperationLog.count({
+        where: { event: "INVOICE_CREATED", subjectId: invoice.id },
+      }),
+      1,
+    )
     assert.equal(
       (
         await send(`/${invoice.id}`, "PATCH", {
@@ -601,20 +988,35 @@ test(
       },
     })
     const { token } = await issueSession(admin)
+    const editor = await prisma.user.create({
+      data: {
+        email: "expense-editor@example.test",
+        passwordHash: "test-only",
+        role: Role.ADMIN,
+      },
+    })
+    const { token: editorToken } = await issueSession(editor)
     const project = await prisma.project.create({
       data: { name: "Expense project", clientId: admin.id },
     })
+    const receiptPdf = Buffer.from(serializePdf(["q\nQ\n"]))
+    const replacementPdf = Buffer.from(serializePdf(["q\nQ\n", "q\nQ\n"]))
     const receipt = {
       uploadId: randomUUID(),
       name: "receipt.pdf",
       mimeType: "application/pdf",
-      content: Buffer.from("%PDF-1.4\n%%EOF\n").toString("base64"),
+      content: receiptPdf.toString("base64"),
     }
-    const send = (path: string, method = "GET", body?: object) =>
+    const send = (
+      path: string,
+      method = "GET",
+      body?: object,
+      authToken = token,
+    ) =>
       fetch(`${base}/billing/expenses${path}`, {
         method,
         headers: {
-          Authorization: `Bearer ${token}`,
+          Authorization: `Bearer ${authToken}`,
           "Content-Type": "application/json",
         },
         ...(body ? { body: JSON.stringify(body) } : {}),
@@ -624,7 +1026,25 @@ test(
       category: "Software",
       amount: "25.50",
       expenseDate: "2026-11-01",
+      idempotencyKey: randomUUID(),
     }
+    const malformed = await send("", "POST", {
+      ...data,
+      receipt: {
+        ...receipt,
+        content: Buffer.from("%PDF-1.4\nInvalid document").toString("base64"),
+      },
+    })
+    assert.equal(malformed.status, 400)
+    assert.equal(await prisma.expense.count(), 0)
+    assert.equal(await prisma.expenseReceipt.count(), 0)
+    assert.equal(await prisma.expenseCreationReceipt.count(), 0)
+    assert.equal(
+      await prisma.serviceOperationLog.count({
+        where: { event: "EXPENSE_CREATED" },
+      }),
+      0,
+    )
     assert.equal(
       (await send("", "POST", { ...data, amount: "2.999" })).status,
       400,
@@ -647,10 +1067,40 @@ test(
     const { expense } = (await created.json()) as {
       expense: { id: string; version: number }
     }
+    const replay = await send("", "POST", {
+      ...data,
+      projectId: project.id,
+      receipt: { ...receipt, uploadId: randomUUID() },
+    })
+    assert.equal(replay.status, 200)
+    assert.equal(
+      ((await replay.json()) as { expense: { id: string } }).expense.id,
+      expense.id,
+    )
+    assert.equal(await prisma.expense.count(), 1)
+    assert.equal(
+      await prisma.serviceOperationLog.count({
+        where: { event: "EXPENSE_CREATED", subjectId: expense.id },
+      }),
+      1,
+    )
+    assert.equal(
+      (
+        await send("", "POST", {
+          ...data,
+          projectId: project.id,
+          receipt: {
+            ...receipt,
+            content: replacementPdf.toString("base64"),
+          },
+        })
+      ).status,
+      409,
+    )
     const file = await send(`/${expense.id}/receipt`)
     assert.equal(file.status, 200)
     assert.match(file.headers.get("content-disposition") ?? "", /receipt\.pdf/)
-    assert.equal(await file.text(), "%PDF-1.4\n%%EOF\n")
+    assert.deepEqual(Buffer.from(await file.arrayBuffer()), receiptPdf)
     const projectRows = (await (
       await send(`?projectId=${project.id}`)
     ).json()) as { total: number; rows: { receipt: Record<string, unknown> }[] }
@@ -669,16 +1119,54 @@ test(
       409,
     )
     assert.equal((await send(`/${expense.id}/receipt`)).status, 200)
-    assert.equal(
-      (
-        await send(`/${expense.id}`, "PATCH", {
-          ...data,
-          amount: "30.00",
-          version: expense.version,
-        })
-      ).status,
-      200,
+    const editedResponse = await send(
+      `/${expense.id}`,
+      "PATCH",
+      {
+        ...data,
+        amount: "30.00",
+        version: expense.version,
+        receipt: {
+          ...receipt,
+          uploadId: randomUUID(),
+          name: "updated-receipt.pdf",
+          content: replacementPdf.toString("base64"),
+        },
+      },
+      editorToken,
     )
+    assert.equal(editedResponse.status, 200)
+    const { expense: edited } = (await editedResponse.json()) as {
+      expense: { version: number }
+    }
+    assert.equal(edited.version, expense.version + 1)
+    const stale = await send(`/${expense.id}`, "DELETE", {
+      version: expense.version,
+    })
+    assert.equal(stale.status, 409)
+    assert.deepEqual(await stale.json(), {
+      error: "Expense changed; refresh and retry",
+    })
+    const replacedReceipt = await send(`/${expense.id}/receipt`)
+    assert.equal(replacedReceipt.status, 200)
+    assert.match(
+      replacedReceipt.headers.get("content-disposition") ?? "",
+      /updated-receipt\.pdf/,
+    )
+    assert.deepEqual(
+      Buffer.from(await replacedReceipt.arrayBuffer()),
+      replacementPdf,
+    )
+    const refreshed = await prisma.expense.findUniqueOrThrow({
+      where: { id: expense.id },
+    })
+    assert.equal(refreshed.version, edited.version)
+    assert.equal(refreshed.amount.toFixed(2), "30.00")
+    const deletedEvents = () =>
+      prisma.serviceOperationLog.count({
+        where: { event: "EXPENSE_DELETED", subjectId: expense.id },
+      })
+    assert.equal(await deletedEvents(), 0)
     const list = await send("?category=Software&from=2026-11-01&to=2026-11-01")
     const filtered = (await list.json()) as {
       total: number
@@ -689,21 +1177,58 @@ test(
       amount: "30.00",
       topCategory: "Software",
     })
+    const report = await fetch(
+      `${base}/billing/reports/expense-summary?from=2026-11-01&to=2026-11-01`,
+      {
+        headers: { Authorization: `Bearer ${token}` },
+      },
+    )
+    assert.equal(report.status, 200)
+    assert.equal(((await report.json()) as { total: string }).total, "30.00")
+    const overview = await fetch(`${base}/billing/overview`, {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+    assert.equal(overview.status, 200)
+    const { totals } = (await overview.json()) as {
+      totals: { expenses: string; netCollections: string }
+    }
+    assert.equal(totals.expenses, "30.00")
+    assert.equal(totals.netCollections, "-30.00")
+    for (const invalid of [
+      undefined,
+      {},
+      { version: "1" },
+      { version: -1 },
+      { version: 1.5 },
+    ]) {
+      assert.equal(
+        (await send(`/${expense.id}`, "DELETE", invalid)).status,
+        400,
+      )
+    }
+    const reviewed = { version: edited.version }
     await prisma.user.update({
       where: { id: admin.id },
       data: { role: Role.SUPERADMIN },
     })
-    assert.equal((await send(`/${expense.id}`, "DELETE")).status, 403)
+    assert.equal((await send(`/${expense.id}`, "DELETE", reviewed)).status, 403)
     assert.equal((await send(`/${expense.id}/receipt`)).status, 200)
     for (const role of [Role.STAFF, Role.USER]) {
       await prisma.user.update({ where: { id: admin.id }, data: { role } })
       assert.equal((await send(`/${expense.id}/receipt`)).status, 403)
+      assert.equal(
+        (await send(`/${expense.id}`, "DELETE", reviewed)).status,
+        403,
+      )
     }
     await prisma.user.update({
       where: { id: admin.id },
       data: { role: Role.ADMIN },
     })
-    assert.equal((await send(`/${expense.id}`, "DELETE")).status, 200)
+    assert.equal((await send(`/${expense.id}`, "DELETE", reviewed)).status, 200)
+    assert.equal((await send(`/${expense.id}`, "DELETE", reviewed)).status, 404)
+    assert.equal((await send(`/${expense.id}/receipt`)).status, 404)
+    assert.equal(await deletedEvents(), 1)
     assert.equal(await prisma.expense.count(), 0)
     assert.equal(await prisma.expenseReceipt.count(), 0)
     assert.equal(
@@ -818,6 +1343,7 @@ test(
       method: { id: string }
     }
     const invoice = await send("invoices", "POST", {
+      idempotencyKey: randomUUID(),
       requestId: request.id,
       description: "Work",
       items: [{ description: "Work", quantity: 1, unitPrice: "100.00" }],
@@ -844,6 +1370,7 @@ test(
           paidAt: "2026-11-01",
           idempotencyKey: randomUUID(),
           methodId: method.id,
+          reference: "SETTINGS-CASH-001",
         })
       ).status,
       201,

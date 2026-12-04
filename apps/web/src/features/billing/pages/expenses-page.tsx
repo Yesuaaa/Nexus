@@ -13,6 +13,7 @@ import {
 } from "lucide-react"
 import { PageHeader } from "@/components/layout/page-header"
 import {
+  ApiError,
   apiRequest,
   apiStreamRequest,
   downloadAuthenticatedFile,
@@ -60,6 +61,12 @@ import { Pill } from "@/components/ui/pill"
 import { Skeleton } from "@/components/ui/skeleton"
 import { DataTableSkeletonRows } from "@/components/ui/data-table-skeleton"
 import { day, expenseCategoryTone, money } from "../model/format"
+import {
+  clearExpenseSubmission,
+  readExpenseSubmission,
+  saveExpenseSubmission,
+  type ExpenseSubmission,
+} from "../model/expense-submission"
 import {
   DataTableErrorRow,
   ResponsiveDataTable,
@@ -290,10 +297,14 @@ function ExpenseReceiptPanel({
 }
 function ExpenseForm({
   expense,
+  accountId,
+  recovered,
   onClose,
   onSaved,
 }: {
   expense?: Expense
+  accountId: string
+  recovered?: ExpenseSubmission
   onClose: () => void
   onSaved: () => void
 }) {
@@ -310,161 +321,273 @@ function ExpenseForm({
   const [removeReceipt, setRemoveReceipt] = useState(false)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState("")
+  const [submission, setSubmission] = useState(recovered)
+  const [discarding, setDiscarding] = useState(false)
+  const submitting = useRef(false)
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (submitting.current) return
+    submitting.current = true
     setPending(true)
     setError("")
+    let active = submission
     try {
-      if (receipt && (!receipt.size || receipt.size > 5 * 1024 * 1024))
-        throw new Error("Choose a nonempty receipt up to 5 MB.")
-      const attachment = receipt
-        ? {
-            uploadId: crypto.randomUUID(),
-            name: receipt.name,
-            mimeType:
-              receipt.type ||
-              (/\.pdf$/i.test(receipt.name)
-                ? "application/pdf"
-                : /\.png$/i.test(receipt.name)
-                  ? "image/png"
-                  : "image/jpeg"),
-            content: await readFileBase64(receipt),
+      if (!active) {
+        if (receipt && (!receipt.size || receipt.size > 5 * 1024 * 1024))
+          throw new Error("Choose a nonempty receipt up to 5 MB.")
+        const attachment = receipt
+          ? {
+              uploadId: crypto.randomUUID(),
+              name: receipt.name,
+              mimeType:
+                receipt.type ||
+                (/\.pdf$/i.test(receipt.name)
+                  ? "application/pdf"
+                  : /\.png$/i.test(receipt.name)
+                    ? "image/png"
+                    : "image/jpeg"),
+              content: await readFileBase64(receipt),
+            }
+          : removeReceipt
+            ? null
+            : undefined
+        const fields = {
+          description,
+          category,
+          amount: value,
+          expenseDate: date,
+          vendor,
+          reference,
+          note,
+          projectId: project?.id ?? null,
+          receipt: attachment,
+        }
+        if (expense) {
+          await apiRequest(
+            `/api/billing/expenses/${encodeURIComponent(expense.id)}`,
+            {
+              method: "PATCH",
+              body: JSON.stringify({ ...fields, version: expense.version }),
+            },
+          )
+        } else {
+          const next = { ...fields, idempotencyKey: crypto.randomUUID() }
+          try {
+            await saveExpenseSubmission(accountId, next)
+          } catch {
+            throw new Error(
+              "Could not save this submission for retry. Close and reopen the form before trying again.",
+            )
           }
-        : removeReceipt
-          ? null
-          : undefined
-      await apiRequest(
-        expense
-          ? `/api/billing/expenses/${encodeURIComponent(expense.id)}`
-          : "/api/billing/expenses",
-        {
-          method: expense ? "PATCH" : "POST",
-          body: JSON.stringify({
-            description,
-            category,
-            amount: value,
-            expenseDate: date,
-            vendor,
-            reference,
-            note,
-            projectId: project?.id ?? null,
-            receipt: attachment,
-            ...(expense ? { version: expense.version } : {}),
-          }),
-        },
-      )
+          active = next
+          setSubmission(next)
+        }
+      }
+      if (active) {
+        await apiRequest("/api/billing/expenses", {
+          method: "POST",
+          body: JSON.stringify(active),
+        })
+        await clearExpenseSubmission(accountId, active.idempotencyKey)
+      }
       onSaved()
       panel.close()
     } catch (reason) {
       setError(errorMessage(reason, "Could not save expense."))
+      if (
+        active &&
+        reason instanceof ApiError &&
+        reason.status === 400 &&
+        !recovered
+      ) {
+        try {
+          await clearExpenseSubmission(accountId, active.idempotencyKey)
+          setSubmission(undefined)
+        } catch {
+          setError(
+            "Could not clear the saved submission. Reopen the form to review it.",
+          )
+        }
+      }
     } finally {
+      submitting.current = false
+      setPending(false)
+    }
+  }
+  async function discard() {
+    if (!submission || submitting.current) return
+    submitting.current = true
+    setPending(true)
+    try {
+      await clearExpenseSubmission(accountId, submission.idempotencyKey)
+      setDiscarding(false)
+      onSaved()
+      panel.close()
+    } catch {
+      setError("Could not discard the saved submission.")
+    } finally {
+      submitting.current = false
       setPending(false)
     }
   }
   return (
-    <SidePanel
-      open={panel.open}
-      onOpenChange={panel.onOpenChange}
-      busy={pending}
-    >
-      <SidePanelHeader
-        title={expense ? "Edit expense" : "Record expense"}
-        description="Record an operational expense."
-      />
-      <form className="flex min-h-0 flex-1 flex-col" onSubmit={submit}>
-        <SidePanelBody density="compact">
-          <label htmlFor="expense-description">Description</label>
-          <FormInput
-            id="expense-description"
-            required
-            maxLength={1000}
-            value={description}
-            onChange={(event) => setDescription(event.target.value)}
-          />
-          <ExpenseProjectPicker project={project} onChange={setProject} />
-          <label htmlFor="expense-receipt">
-            Receipt (optional, up to 5 MB)
-          </label>
-          <FormInput
-            id="expense-receipt"
-            type="file"
-            accept=".pdf,.png,.jpg,.jpeg"
-            onChange={(event) => setReceipt(event.target.files?.[0] ?? null)}
-          />
-          {expense?.receipt && (
-            <label className="flex items-center gap-2">
-              <Checkbox
-                checked={removeReceipt}
-                disabled={Boolean(receipt)}
-                onChange={(event) => setRemoveReceipt(event.target.checked)}
-              />
-              Remove {expense.receipt.name}
-            </label>
-          )}
-          <label htmlFor="expense-category">Category</label>
-          <FormInput
-            id="expense-category"
-            required
-            maxLength={100}
-            value={category}
-            onChange={(event) => setCategory(event.target.value)}
-          />
-          <label htmlFor="expense-amount">Amount (PHP)</label>
-          <MoneyInput
-            id="expense-amount"
-            value={value}
-            onValueChange={setValue}
-            requirePositive
-          />
-          <label htmlFor="expense-date">Expense date</label>
-          <DateInput
-            id="expense-date"
-            required
-            value={date}
-            onChange={(event) => setDate(event.target.value)}
-          />
-          <label htmlFor="expense-vendor">Vendor (optional)</label>
-          <FormInput
-            id="expense-vendor"
-            maxLength={300}
-            value={vendor}
-            onChange={(event) => setVendor(event.target.value)}
-          />
-          <label htmlFor="expense-reference">Reference (optional)</label>
-          <FormInput
-            id="expense-reference"
-            maxLength={300}
-            value={reference}
-            onChange={(event) => setReference(event.target.value)}
-          />
-          <label htmlFor="expense-note">Note (optional)</label>
-          <FormTextarea
-            id="expense-note"
-            maxLength={2000}
-            value={note}
-            onChange={(event) => setNote(event.target.value)}
-          />
-          {error && <Alert>{error}</Alert>}
-        </SidePanelBody>
-        <SidePanelFooter>
-          <SidePanelButton
-            type="button"
-            variant="secondary"
-            onClick={() => panel.close()}
-            disabled={pending}
-          >
-            Cancel
-          </SidePanelButton>
-          <SidePanelButton type="submit" disabled={pending}>
-            {pending ? "Saving…" : "Save expense"}
-          </SidePanelButton>
-        </SidePanelFooter>
-      </form>
-    </SidePanel>
+    <>
+      <SidePanel
+        open={panel.open}
+        onOpenChange={panel.onOpenChange}
+        busy={pending}
+      >
+        <SidePanelHeader
+          title={expense ? "Edit expense" : "Record expense"}
+          description="Record an operational expense."
+        />
+        <form className="flex min-h-0 flex-1 flex-col" onSubmit={submit}>
+          <SidePanelBody density="compact">
+            {submission ? (
+              <>
+                <Alert variant="info">
+                  This expense may already be recorded. Retrying sends the same
+                  submission.
+                </Alert>
+                <p>
+                  {submission.description} · {money(submission.amount)}
+                </p>
+                <p>
+                  {submission.category} · {day(submission.expenseDate)}
+                </p>
+                {submission.receipt && (
+                  <p>Receipt: {submission.receipt.name}</p>
+                )}
+              </>
+            ) : (
+              <>
+                <label htmlFor="expense-description">Description</label>
+                <FormInput
+                  id="expense-description"
+                  required
+                  maxLength={1000}
+                  value={description}
+                  onChange={(event) => setDescription(event.target.value)}
+                />
+                <ExpenseProjectPicker project={project} onChange={setProject} />
+                <label htmlFor="expense-receipt">
+                  Receipt (optional, up to 5 MB)
+                </label>
+                <FormInput
+                  id="expense-receipt"
+                  type="file"
+                  accept=".pdf,.png,.jpg,.jpeg"
+                  onChange={(event) =>
+                    setReceipt(event.target.files?.[0] ?? null)
+                  }
+                />
+                {expense?.receipt && (
+                  <label className="flex items-center gap-2">
+                    <Checkbox
+                      checked={removeReceipt}
+                      disabled={Boolean(receipt)}
+                      onChange={(event) =>
+                        setRemoveReceipt(event.target.checked)
+                      }
+                    />
+                    Remove {expense.receipt.name}
+                  </label>
+                )}
+                <label htmlFor="expense-category">Category</label>
+                <FormInput
+                  id="expense-category"
+                  required
+                  maxLength={100}
+                  value={category}
+                  onChange={(event) => setCategory(event.target.value)}
+                />
+                <label htmlFor="expense-amount">Amount (PHP)</label>
+                <MoneyInput
+                  id="expense-amount"
+                  value={value}
+                  onValueChange={setValue}
+                  requirePositive
+                />
+                <label htmlFor="expense-date">Expense date</label>
+                <DateInput
+                  id="expense-date"
+                  required
+                  value={date}
+                  onChange={(event) => setDate(event.target.value)}
+                />
+                <label htmlFor="expense-vendor">Vendor (optional)</label>
+                <FormInput
+                  id="expense-vendor"
+                  maxLength={300}
+                  value={vendor}
+                  onChange={(event) => setVendor(event.target.value)}
+                />
+                <label htmlFor="expense-reference">Reference (optional)</label>
+                <FormInput
+                  id="expense-reference"
+                  maxLength={300}
+                  value={reference}
+                  onChange={(event) => setReference(event.target.value)}
+                />
+                <label htmlFor="expense-note">Note (optional)</label>
+                <FormTextarea
+                  id="expense-note"
+                  maxLength={2000}
+                  value={note}
+                  onChange={(event) => setNote(event.target.value)}
+                />
+              </>
+            )}
+            {error && <Alert>{error}</Alert>}
+          </SidePanelBody>
+          <SidePanelFooter>
+            <SidePanelButton
+              type="button"
+              variant="secondary"
+              onClick={() => panel.close()}
+              disabled={pending}
+            >
+              {submission ? "Close" : "Cancel"}
+            </SidePanelButton>
+            {submission && (
+              <SidePanelButton
+                type="button"
+                variant="secondary"
+                onClick={() => setDiscarding(true)}
+                disabled={pending}
+              >
+                Discard saved submission
+              </SidePanelButton>
+            )}
+            <SidePanelButton type="submit" disabled={pending}>
+              {pending
+                ? "Saving…"
+                : submission
+                  ? "Retry expense"
+                  : "Save expense"}
+            </SidePanelButton>
+          </SidePanelFooter>
+        </form>
+      </SidePanel>
+      {discarding && (
+        <ConfirmationDialog
+          title="Discard saved submission?"
+          subject={submission?.description ?? ""}
+          description="The expense may already have been recorded. Check the expense list before entering it again."
+          confirmLabel="Discard saved submission"
+          pendingLabel="Discarding…"
+          pending={pending}
+          error={error}
+          onClose={() => setDiscarding(false)}
+          onConfirm={() => void discard()}
+        />
+      )}
+    </>
   )
 }
 export function ExpensesPage({ description }: { description: string }) {
-  const canManage = canManageBilling(usePortalAccount())
+  const account = usePortalAccount()
+  const canManage = canManageBilling(account)
   const [search, setSearch] = useState("")
   const [category, setCategory] = useState("")
   const [project, setProject] = useState<ExpenseProject | null>(null)
@@ -473,6 +596,9 @@ export function ExpensesPage({ description }: { description: string }) {
   const [to, setTo] = useState("")
   const [page, setPage] = useState(1)
   const [editing, setEditing] = useState<Expense | "new" | null>(null)
+  const [recovered, setRecovered] = useState<ExpenseSubmission>()
+  const [openingExpense, setOpeningExpense] = useState(false)
+  const [openError, setOpenError] = useState("")
   const [receiptPreview, setReceiptPreview] = useState<Expense | null>(null)
   const [deleting, setDeleting] = useState<Expense | null>(null)
   const [pending, setPending] = useState(false)
@@ -487,6 +613,20 @@ export function ExpensesPage({ description }: { description: string }) {
     setFrom("")
     setTo("")
     setPage(1)
+  }
+  async function openExpenseForm() {
+    setOpeningExpense(true)
+    setOpenError("")
+    try {
+      setRecovered(await readExpenseSubmission(account.id))
+      setEditing("new")
+    } catch {
+      setOpenError(
+        "Could not read saved expense submissions. Try opening the form again.",
+      )
+    } finally {
+      setOpeningExpense(false)
+    }
   }
   const result = useAsyncResource(
     (signal) =>
@@ -506,13 +646,17 @@ export function ExpensesPage({ description }: { description: string }) {
     try {
       await apiRequest(
         `/api/billing/expenses/${encodeURIComponent(deleting.id)}`,
-        { method: "DELETE" },
+        {
+          method: "DELETE",
+          body: JSON.stringify({ version: deleting.version }),
+        },
       )
       setDeleting(null)
       if (data?.rows.length === 1 && page > 1) setPage(page - 1)
       else result.retry()
     } catch (reason) {
       setError(errorMessage(reason, "Could not delete expense."))
+      if (reason instanceof ApiError && reason.status === 409) result.retry()
     } finally {
       setPending(false)
     }
@@ -577,7 +721,8 @@ export function ExpensesPage({ description }: { description: string }) {
               <Button
                 variant="brand"
                 size="header"
-                onClick={() => setEditing("new")}
+                disabled={openingExpense}
+                onClick={() => void openExpenseForm()}
               >
                 <Plus aria-hidden="true" />
                 Add Expense
@@ -586,6 +731,7 @@ export function ExpensesPage({ description }: { description: string }) {
           </div>
         }
       />
+      {openError && <Alert>{openError}</Alert>}
       <div className="mt-5 grid min-w-0 gap-5">
         <KpiCards
           valueWeight="medium"
@@ -819,6 +965,8 @@ export function ExpensesPage({ description }: { description: string }) {
       {editing && (
         <ExpenseForm
           expense={editing === "new" ? undefined : editing}
+          accountId={account.id}
+          recovered={editing === "new" ? recovered : undefined}
           onClose={() => setEditing(null)}
           onSaved={result.retry}
         />

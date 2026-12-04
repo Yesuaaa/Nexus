@@ -44,7 +44,7 @@ import {
   cancelInvoice,
   issueInvoice,
   eligibleCommencement,
-  createInvoice,
+  createInvoiceDraft,
   editInvoice,
   recordInvoicePayment,
   unbillableRequestStatuses,
@@ -339,19 +339,27 @@ function reportQuery(request: Request) {
       fail(400, "Invalid report sort")
     sort = { key: sortBy, direction: sortOrder }
   }
-  return { kind, from, to, filters, sort }
+  const revision = parseQueryString(request.query.revision)
+  if (
+    revision === null ||
+    (revision && (kind !== "revenue" || !/^[a-f0-9]{64}$/.test(revision)))
+  )
+    fail(400, "Invalid report revision")
+  return { kind, from, to, filters, sort, revision }
 }
 
 billingRouter.get("/reports/:kind/dashboard", async (request, response) => {
-  const { kind, from, to, filters, sort } = reportQuery(request)
+  const { kind, from, to, filters, sort, revision } = reportQuery(request)
   const page = parsePage(request.query.page)
   if (page === null) fail(400, "Invalid report page")
   response.set("Cache-Control", "private, no-store")
-  response.json(await billingDashboard(kind, from, to, filters, page, sort))
+  response.json(
+    await billingDashboard(kind, from, to, filters, page, sort, revision),
+  )
 })
 
 billingRouter.get("/reports/:kind/export", async (request, response) => {
-  const { kind, from, to, filters, sort } = reportQuery(request)
+  const { kind, from, to, filters, sort, revision } = reportQuery(request)
   const report = await billingDashboard(
     kind,
     from,
@@ -359,6 +367,7 @@ billingRouter.get("/reports/:kind/export", async (request, response) => {
     filters,
     undefined,
     sort,
+    revision,
   )
   response.set("Cache-Control", "private, no-store")
   response
@@ -433,12 +442,11 @@ billingRouter.post("/expenses", async (request, response) => {
     Array.isArray(request.body)
   )
     fail(400, "Invalid expense")
-  response.status(201).json({
-    expense: await createExpense(
-      request.auth!.user.id,
-      request.body as Record<string, unknown>,
-    ),
-  })
+  const { expense, created } = await createExpense(
+    request.auth!.user.id,
+    request.body as Record<string, unknown>,
+  )
+  response.status(created ? 201 : 200).json({ expense })
 })
 billingRouter.patch("/expenses/:id", async (request, response) => {
   if (!hasBillingCapability(request.auth!.user, BillingCapability.MANAGE))
@@ -460,7 +468,11 @@ billingRouter.patch("/expenses/:id", async (request, response) => {
 billingRouter.delete("/expenses/:id", async (request, response) => {
   if (!hasBillingCapability(request.auth!.user, BillingCapability.MANAGE))
     fail(403, "Billing management access is required")
-  await deleteExpense(String(request.params.id), request.auth!.user.id)
+  await deleteExpense(
+    String(request.params.id),
+    request.auth!.user.id,
+    request.body?.version,
+  )
   response.json({ ok: true })
 })
 
@@ -674,12 +686,11 @@ billingRouter.post("/invoices", async (request, response) => {
     Array.isArray(request.body)
   )
     fail(400, "Invalid invoice")
-  response.status(201).json({
-    invoice: await createInvoice(
-      request.auth!.user.id,
-      request.body as Record<string, unknown>,
-    ),
-  })
+  const { invoice, created } = await createInvoiceDraft(
+    request.auth!.user.id,
+    request.body as Record<string, unknown>,
+  )
+  response.status(created ? 201 : 200).json({ invoice })
 })
 
 billingRouter.patch("/invoices/:id", async (request, response) => {
@@ -742,6 +753,7 @@ billingRouter.post("/invoices/:id/cancel", async (request, response) => {
     invoice: await cancelInvoice(
       String(request.params.id),
       request.auth!.user.id,
+      request.body?.version,
     ),
   })
 })

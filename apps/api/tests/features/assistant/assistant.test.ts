@@ -19,6 +19,7 @@ import type { AddressInfo } from "node:net"
 import { test } from "node:test"
 import { Role } from "../../../src/generated/prisma/client.js"
 import { issueSession } from "../../../src/features/auth/auth.service.js"
+import { assistantTools } from "../../../src/features/assistant/assistant-tools.js"
 import { closeServer, startPgliteApp } from "../../support/pglite-app.js"
 
 type Body = Record<string, unknown>
@@ -51,6 +52,60 @@ function toolOutput(body: Body, callId: string): string {
   assert.ok(item, `no output for ${callId}`)
   return String(item.output)
 }
+
+test("Atlas draft cancellation carries the reviewed version", async () => {
+  const tool = assistantTools.find(
+    ({ name }) => name === "cancel_invoice_draft",
+  )
+  assert.ok(tool?.verify)
+  const input = { invoiceId: "draft-1", invoiceNumber: "INV-1", version: 2 }
+  const current = { id: input.invoiceId, status: "DRAFT", version: 2 }
+  const read = async () => ({ status: 200, body: { rows: [current] } })
+  assert.equal(await tool.verify(input, read), null)
+  assert.deepEqual(tool.build(input), {
+    method: "POST",
+    path: "/api/billing/invoices/draft-1/cancel",
+    body: { version: 2 },
+  })
+  current.version++
+  assert.match((await tool.verify(input, read)) ?? "", /invoice changed/)
+  current.status = "ISSUED"
+  assert.match(
+    (await tool.verify({ ...input, version: current.version }, read)) ?? "",
+    /Only DRAFT invoices/,
+  )
+})
+
+test("Atlas expense deletion carries the reviewed version", async () => {
+  const tool = assistantTools.find(({ name }) => name === "delete_expense")
+  assert.ok(tool?.verify)
+  const input = {
+    expenseId: "expense-1",
+    expenseDescription: "Hosting",
+    version: 0,
+  }
+  const current = {
+    id: input.expenseId,
+    description: input.expenseDescription,
+    version: 0,
+  }
+  const read = async () => ({ status: 200, body: { rows: [current] } })
+  assert.equal(await tool.verify(input, read), null)
+  assert.deepEqual(tool.build(input), {
+    method: "DELETE",
+    path: "/api/billing/expenses/expense-1",
+    body: { version: 0 },
+  })
+  current.version++
+  assert.match((await tool.verify(input, read)) ?? "", /expense changed/)
+  assert.match(
+    (await tool.verify(
+      { ...input, expenseDescription: "Different expense" },
+      read,
+    )) ?? "",
+    /the id and name don't match/,
+  )
+})
 
 test(
   "admin AI assistant: access, read tools, confirm-only writes and OpenAI errors",
@@ -398,6 +453,7 @@ test(
               call("cancel_invoice_draft", {
                 invoiceId: "missing-invoice",
                 invoiceNumber: "INV-000999",
+                version: 0,
               }),
             ],
           }),

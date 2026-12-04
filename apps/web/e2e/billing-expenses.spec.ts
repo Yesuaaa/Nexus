@@ -4,6 +4,92 @@ import { configureRegressionTest, restoreSession } from "./regression-support"
 configureRegressionTest()
 test.use({ viewport: { width: 1920, height: 1080 } })
 
+test("Admin must review the updated expense before retrying a stale deletion", async ({
+  page,
+}) => {
+  await restoreSession(page, "ADMIN")
+  let storedVersion = 0
+  let deleted = false
+  const submittedVersions: number[] = []
+  await page.route("**/api/billing/expenses?**", (route) => {
+    const amount = storedVersion === 0 ? "25.50" : "30.00"
+    return route.fulfill({
+      json: {
+        page: 1,
+        pageSize: 10,
+        total: deleted ? 0 : 1,
+        rows: deleted
+          ? []
+          : [
+              {
+                id: "expense-1",
+                description:
+                  storedVersion === 0
+                    ? "Cloud subscription"
+                    : "Updated subscription",
+                amount,
+                version: storedVersion,
+                expenseDate: "2026-11-24T00:00:00.000Z",
+                category: "Software",
+                receipt: { name: "updated-receipt.pdf" },
+                createdBy: {
+                  fullName: "Example Admin",
+                  email: "admin@example.test",
+                },
+              },
+            ],
+        summary: { amount: deleted ? "0.00" : amount, topCategory: "Software" },
+        categories: ["Software"],
+      },
+    })
+  })
+  await page.route("**/api/billing/expenses/expense-1", (route) => {
+    expect(route.request().method()).toBe("DELETE")
+    const { version } = route.request().postDataJSON() as { version: number }
+    submittedVersions.push(version)
+    if (version !== storedVersion)
+      return route.fulfill({
+        status: 409,
+        json: { error: "Expense changed; refresh and retry" },
+      })
+    deleted = true
+    return route.fulfill({ json: { ok: true } })
+  })
+  await page.goto("/billing-finance/expenses")
+  await page.getByRole("button", { name: "Delete Cloud subscription" }).click()
+  storedVersion = 1
+  const confirmation = page.getByRole("dialog", {
+    name: "Delete expense?",
+  })
+  await confirmation
+    .getByRole("button", { name: "Delete expense", exact: true })
+    .click()
+  await expect(
+    confirmation.getByText("Expense changed; refresh and retry"),
+  ).toBeVisible()
+  expect(submittedVersions).toEqual([0])
+  await confirmation
+    .getByRole("button", { name: "Cancel", exact: true })
+    .click()
+  await expect(
+    page.getByRole("button", { name: "View updated-receipt.pdf" }),
+  ).toBeVisible()
+  await expect(
+    page.getByRole("region", { name: "Expense totals" }).getByText("₱30.00"),
+  ).toBeVisible()
+  await page
+    .getByRole("button", { name: "Delete Updated subscription" })
+    .click()
+  await confirmation
+    .getByRole("button", { name: "Delete expense", exact: true })
+    .click()
+  await expect(confirmation).toHaveCount(0)
+  expect(submittedVersions).toEqual([0, 1])
+  await expect(
+    page.getByText("Updated subscription", { exact: true }),
+  ).toHaveCount(0)
+})
+
 for (const role of ["ADMIN", "SUPERADMIN"] as const) {
   test(`${role} sees filtered expense totals and permitted actions`, async ({
     page,

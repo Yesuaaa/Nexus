@@ -4,6 +4,7 @@ import { isSandboxWorkflowPayment } from "../request-workflow/workflow-payment.j
 import {
   invoiceSummary,
   invoiceWorkflowPaymentSelect,
+  summarizeReceivables,
 } from "./billing-summary.js"
 import { manilaCalendarDay } from "../../shared/calendar-date.js"
 
@@ -87,37 +88,20 @@ export async function billingOverview() {
     (payment) => !isSandboxWorkflowPayment(payment),
   )
   let invoiced = new Prisma.Decimal(0),
-    collected = new Prisma.Decimal(0),
-    outstanding = new Prisma.Decimal(0),
-    overdue = new Prisma.Decimal(0)
-  const open = []
-  const today = manilaCalendarDay()
-  const aging = [0, 1, 2, 3].map(() => new Prisma.Decimal(0))
-  for (const invoice of invoices) {
-    const summary = invoiceSummary(invoice)
-    const balance = new Prisma.Decimal(summary.outstanding)
+    collected = new Prisma.Decimal(0)
+  const now = new Date()
+  const today = manilaCalendarDay(now)
+  const summaries = invoices.map((invoice) => ({
+    invoice,
+    summary: invoiceSummary(invoice, now),
+  }))
+  const { outstanding, overdue, aging, balances } = summarizeReceivables(
+    summaries,
+    today,
+  )
+  for (const { invoice, summary } of summaries) {
     invoiced = invoiced.plus(invoice.total)
     collected = collected.plus(summary.collected)
-    outstanding = outstanding.plus(balance)
-    if (summary.displayStatus === "OVERDUE") overdue = overdue.plus(balance)
-    if (balance.gt(0))
-      open.push({
-        id: invoice.id,
-        invoiceNumber: invoice.invoiceNumber,
-        clientName: invoice.client.fullName || invoice.client.email,
-        dueDate: invoice.dueDate,
-        total: invoice.total.toFixed(2),
-        outstanding: summary.outstanding,
-        status: summary.displayStatus,
-      })
-    if (balance.gt(0)) {
-      const days = Math.max(
-        0,
-        Math.floor((today.getTime() - invoice.dueDate.getTime()) / 86400000),
-      )
-      const bucket = days <= 30 ? 0 : days <= 60 ? 1 : days <= 90 ? 2 : 3
-      aging[bucket] = aging[bucket].plus(balance)
-    }
   }
   for (const payment of unallocated) collected = collected.plus(payment.amount)
   const recent = [
@@ -252,7 +236,15 @@ export async function billingOverview() {
       expenses: row.expenses.toFixed(2),
     })),
     activity,
-    outstandingInvoices: open.slice(0, 5),
+    outstandingInvoices: balances.slice(0, 5).map(({ invoice, summary }) => ({
+      id: invoice.id,
+      invoiceNumber: invoice.invoiceNumber,
+      clientName: invoice.client.fullName || invoice.client.email,
+      dueDate: invoice.dueDate,
+      total: summary.total,
+      outstanding: summary.outstanding,
+      status: summary.displayStatus,
+    })),
     unallocated: unallocated.slice(0, 5).map((payment) => ({
       id: payment.id,
       amount: payment.amount.toFixed(2),

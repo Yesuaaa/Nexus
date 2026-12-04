@@ -1,4 +1,5 @@
-import { Prisma } from "../../generated/prisma/client.js"
+import { createHash } from "node:crypto"
+import { Prisma, type InvoicePayment } from "../../generated/prisma/client.js"
 import { getPrisma } from "../../lib/db.js"
 import { lockRows, lockServiceRequest } from "../../shared/db/locks.js"
 import { manilaCalendarDay } from "../../shared/calendar-date.js"
@@ -8,6 +9,7 @@ import { writeServiceLog } from "../service-operation-logs/log-writer.js"
 import { isSandboxWorkflowPayment } from "../request-workflow/workflow-payment.js"
 import { invoiceSummary } from "./billing-summary.js"
 import { calculateInvoiceItems } from "./invoice-itemization.js"
+import { claimBillingCreation } from "./billing-creation-receipts.js"
 
 /** Declined (CLOSED) or cancelled requests can no longer be billed. */
 export const unbillableRequestStatuses = ["CLOSED", "CANCELLED"] as const
@@ -107,6 +109,33 @@ function requireOutstanding(invoice: LockedInvoice, value: Prisma.Decimal) {
   if (remaining.lte(0) || value.gt(remaining))
     fail(409, "Payment exceeds the outstanding balance")
 }
+
+async function findOfflineReceipt(
+  tx: Prisma.TransactionClient,
+  methodLabel: string | null,
+  reference: string,
+) {
+  // Match the expression and predicate of InvoicePayment_offline_receipt_key.
+  const [payment] = await tx.$queryRaw<InvoicePayment[]>`
+    SELECT * FROM "InvoicePayment"
+    WHERE COALESCE("methodLabel", '') = ${methodLabel ?? ""}
+      AND NULLIF(btrim("reference"), '') IS NOT NULL
+      AND btrim("reference") = ${reference}
+  `
+  return payment
+}
+
+async function offlineReceiptConflict(
+  tx: Prisma.TransactionClient,
+  payment: InvoicePayment,
+): Promise<never> {
+  const { invoiceNumber } = await tx.invoice.findUniqueOrThrow({
+    where: { id: payment.invoiceId },
+    select: { invoiceNumber: true },
+  })
+  fail(409, `This receipt is already recorded on invoice ${invoiceNumber}.`)
+}
+
 export async function recordInvoicePayment(
   id: string,
   actorId: string,
@@ -151,6 +180,18 @@ export async function recordInvoicePayment(
         fail(409, "Idempotency key was already used for a different payment")
       return { created: false, payment: prior, ...totals(invoice) }
     }
+    if (!reference) fail(400, "Receipt reference is required")
+    const receipt = await findOfflineReceipt(tx, methodLabel, reference)
+    if (receipt) {
+      if (
+        receipt.invoiceId !== id ||
+        !receipt.amount.equals(value) ||
+        receipt.paidAt.getTime() !== paidAt.getTime() ||
+        receipt.note !== note
+      )
+        return offlineReceiptConflict(tx, receipt)
+      return { created: false, payment: receipt, ...totals(invoice) }
+    }
     requireOutstanding(invoice, value)
     const [payment] = await tx.invoicePayment.createManyAndReturn({
       skipDuplicates: true,
@@ -165,8 +206,11 @@ export async function recordInvoicePayment(
         idempotencyKey: key,
       },
     })
-    if (!payment)
+    if (!payment) {
+      const recorded = await findOfflineReceipt(tx, methodLabel, reference)
+      if (recorded) return offlineReceiptConflict(tx, recorded)
       fail(409, "Idempotency key was already used for a different payment")
+    }
     await writeServiceLog(
       tx,
       "INVOICE_PAYMENT_RECORDED",
@@ -268,8 +312,16 @@ export async function eligibleCommencement(id: string) {
     reference: payment.reference,
   }
 }
-export async function cancelInvoice(id: string, actorId: string) {
+export async function cancelInvoice(
+  id: string,
+  actorId: string,
+  version: unknown,
+) {
+  if (!Number.isSafeInteger(version) || (version as number) < 0)
+    fail(400, "Invalid invoice version")
   return withInvoice(id, async (tx, invoice) => {
+    if (invoice.version !== version)
+      fail(409, "Invoice changed; refresh and retry")
     if (
       invoice.status === "CANCELLED" ||
       invoice.workflowPaymentId ||
@@ -466,7 +518,7 @@ async function validateDraftAssociations(
     fail(400, "Quotation is not approved for the service request")
   return request.clientId
 }
-export async function createInvoice(
+function prepareInvoiceCreation(
   actorId: string,
   input: Record<string, unknown>,
   recurring?: {
@@ -563,7 +615,60 @@ export async function createInvoice(
     )
     return invoice
   }
-  return recurring ? create(recurring.tx) : getPrisma()!.$transaction(create)
+  return { draft, replacesInvoiceId, create }
+}
+
+export async function createInvoice(
+  actorId: string,
+  input: Record<string, unknown>,
+  recurring: {
+    tx: Prisma.TransactionClient
+    clientId: string
+    paymentTerms: string
+  },
+) {
+  return prepareInvoiceCreation(actorId, input, recurring).create(recurring.tx)
+}
+
+export async function createInvoiceDraft(
+  actorId: string,
+  input: Record<string, unknown>,
+) {
+  const key = input.idempotencyKey
+  if (!isUuidV4(key)) fail(400, "Invalid invoice submission key")
+  const { draft, replacesInvoiceId, create } = prepareInvoiceCreation(
+    actorId,
+    input,
+  )
+  const payloadHash = createHash("sha256")
+    .update(JSON.stringify({ ...draft, replacesInvoiceId }))
+    .digest("hex")
+  const identity = { actorId, key }
+  return getPrisma()!.$transaction(
+    async (tx) => {
+      const existing = await claimBillingCreation(
+        tx,
+        identity,
+        "INVOICE",
+        payloadHash,
+      )
+      if (existing) {
+        const invoice = existing.invoiceId
+          ? await tx.invoice.findUnique({ where: { id: existing.invoiceId } })
+          : null
+        if (!invoice)
+          fail(409, "The invoice for this submission is no longer available")
+        return { invoice, created: false }
+      }
+      const invoice = await create(tx)
+      await tx.expenseCreationReceipt.update({
+        where: { actorId_key: identity },
+        data: { invoiceId: invoice.id },
+      })
+      return { invoice, created: true }
+    },
+    { isolationLevel: "ReadCommitted" },
+  )
 }
 export async function editInvoice(
   id: string,

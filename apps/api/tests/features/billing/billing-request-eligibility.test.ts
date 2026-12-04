@@ -51,6 +51,7 @@ test(
         body: body && JSON.stringify(body),
       })
     const payload = (requestId: string) => ({
+      idempotencyKey: randomUUID(),
       requestId,
       description: "Design",
       items: [{ description: "Design", quantity: 1, unitPrice: "100.00" }],
@@ -118,6 +119,7 @@ test(
       send(`/invoices/${invoice.id}/payments`, "POST", {
         amount: "10.00",
         paidAt,
+        reference: "REQUEST-ELIGIBILITY-1",
         idempotencyKey: randomUUID(),
       })
     const future = await pay("2099-01-01")
