@@ -43,7 +43,9 @@ test("Revenue aggregation keeps identity separate from the display label", async
   ]
   // Supply the statement result without opening a database connection.
   const prisma = getPrisma()!
-  const query = t.mock.fn(async () => [{ invoices, manual: [], workflow: [] }])
+  const query = t.mock.fn(async () => [
+    { invoices, manual: [], workflow: [], refunds: [] },
+  ])
   prisma.$queryRaw = query as typeof prisma.$queryRaw
   const report = await billingDashboard("revenue", "", "", {})
   assert.equal(query.mock.callCount(), 1)

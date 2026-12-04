@@ -6,10 +6,14 @@ import { manilaCalendarDay } from "../../shared/calendar-date.js"
 import { fail } from "../../shared/http-error.js"
 import { isRecordId, isUuidV4 } from "../../shared/validation.js"
 import { writeServiceLog } from "../service-operation-logs/log-writer.js"
-import { isSandboxWorkflowPayment } from "../request-workflow/workflow-payment.js"
+import {
+  isSandboxWorkflowPayment,
+  remainingCapturedAmount,
+} from "../request-workflow/workflow-payment.js"
 import { invoiceSummary } from "./billing-summary.js"
 import { calculateInvoiceItems } from "./invoice-itemization.js"
 import { claimBillingCreation } from "./billing-creation-receipts.js"
+import { requireBookingCollectionCapacity } from "./booking-collections.js"
 
 /** Declined (CLOSED) or cancelled requests can no longer be billed. */
 export const unbillableRequestStatuses = ["CLOSED", "CANCELLED"] as const
@@ -192,7 +196,41 @@ export async function recordInvoicePayment(
         return offlineReceiptConflict(tx, receipt)
       return { created: false, payment: receipt, ...totals(invoice) }
     }
+
+    const request = await tx.serviceRequest.findUniqueOrThrow({
+      where: { id: invoice.requestId },
+      select: {
+        status: true,
+        workflow: { select: { approval: true, payment: true } },
+      },
+    })
+    if (unbillableRequestStatuses.some((status) => status === request.status))
+      fail(
+        409,
+        "Payments cannot be recorded for closed or cancelled service requests",
+      )
     requireOutstanding(invoice, value)
+    const approval = request.workflow?.approval
+    const commencement = request.workflow?.payment
+    if (approval?.currency === invoice.currency) {
+      const reserved =
+        commencement?.status === "VERIFIED" &&
+        !isSandboxWorkflowPayment(commencement)
+          ? remainingCapturedAmount(commencement)
+          : commencement?.status !== "VERIFIED" &&
+              commencement?.mandatory &&
+              (process.env.NODE_ENV === "production" ||
+                (commencement.xenditCheckoutId && !commencement.isTest))
+            ? commencement.amount
+            : new Prisma.Decimal(0)
+      await requireBookingCollectionCapacity(
+        tx,
+        invoice.requestId,
+        invoice.currency,
+        approval.amount,
+        value.plus(reserved),
+      )
+    }
     const [payment] = await tx.invoicePayment.createManyAndReturn({
       skipDuplicates: true,
       data: {
@@ -241,10 +279,13 @@ export async function allocateCommencement(
       where: { id: paymentId },
       include: { invoice: { select: { id: true } } },
     })
+    const captured = payment
+      ? remainingCapturedAmount(payment)
+      : new Prisma.Decimal(0)
     if (
       !payment ||
       payment.status !== "VERIFIED" ||
-      payment.amount.lte(0) ||
+      captured.lte(0) ||
       isSandboxWorkflowPayment(payment) ||
       payment.requestId !== invoice.requestId ||
       payment.currency !== invoice.currency ||
@@ -252,7 +293,7 @@ export async function allocateCommencement(
       invoice.workflowPaymentId
     )
       fail(409, "Commencement payment is not eligible for allocation")
-    requireOutstanding(invoice, payment.amount)
+    requireOutstanding(invoice, captured)
     await tx.invoice.update({
       where: { id },
       data: { workflowPaymentId: payment.id, version: { increment: 1 } },
@@ -270,7 +311,7 @@ export async function allocateCommencement(
           {
             field: "Amount",
             before: null,
-            after: `PHP ${payment.amount.toFixed(2)}`,
+            after: `PHP ${captured.toFixed(2)}`,
           },
         ],
       },
@@ -296,19 +337,22 @@ export async function eligibleCommencement(id: string) {
     where: { requestId: invoice.requestId },
     include: { invoice: { select: { id: true } } },
   })
+  const captured = payment
+    ? remainingCapturedAmount(payment)
+    : new Prisma.Decimal(0)
   if (
     !payment ||
     payment.status !== "VERIFIED" ||
-    payment.amount.lte(0) ||
+    captured.lte(0) ||
     isSandboxWorkflowPayment(payment) ||
     payment.currency !== invoice.currency ||
     payment.invoice ||
-    payment.amount.gt(new Prisma.Decimal(totals(invoice).outstanding))
+    captured.gt(new Prisma.Decimal(totals(invoice).outstanding))
   )
     return null
   return {
     id: payment.id,
-    amount: payment.amount.toFixed(2),
+    amount: captured.toFixed(2),
     reference: payment.reference,
   }
 }
@@ -324,7 +368,8 @@ export async function cancelInvoice(
       fail(409, "Invoice changed; refresh and retry")
     if (
       invoice.status === "CANCELLED" ||
-      invoice.workflowPaymentId ||
+      (invoice.workflowPayment &&
+        remainingCapturedAmount(invoice.workflowPayment).gt(0)) ||
       invoice.payments.length
     )
       fail(409, "Invoice cannot be cancelled")

@@ -4,12 +4,14 @@ import {
 } from "../../generated/prisma/client.js"
 import { readDatabase } from "../../lib/database-read.js"
 import { getPrisma } from "../../lib/db.js"
+import { LEGACY_XENDIT_SANDBOX_REFERENCE_PREFIX } from "../request-workflow/workflow-payment.js"
 
 type Client = { fullName: string | null; email: string }
 type InvoiceReference = { invoiceNumber: string }
 type DateRange = { gte: Date | undefined; lt: Date | undefined }
 type WorkflowAmount = {
   amount: string
+  refundedAmount: string
   status: WorkflowPaymentStatus
   currency: string
   reference: string | null
@@ -42,6 +44,15 @@ type BillingRows = {
     invoice: InvoiceReference | null
     workflow: { request: { client: Client } }
   })[]
+  refunds: {
+    id: string
+    amount: string
+    refundedAt: string
+    payment: {
+      invoice: InvoiceReference | null
+      workflow: { request: { client: Client } }
+    }
+  }[]
 }
 
 function datePredicate(column: Prisma.Sql, range?: DateRange) {
@@ -67,7 +78,8 @@ export async function readRevenueAndCollections(
         'request', jsonb_build_object('title', r.title),
         'manualAmount', COALESCE(p.amount, 0)::text,
         'workflowPayment', CASE WHEN w.id IS NOT NULL THEN jsonb_build_object(
-          'amount', w.amount::text, 'currency', w.currency, 'status', w.status,
+          'amount', w.amount::text, 'refundedAmount', w."refundedAmount"::text,
+          'currency', w.currency, 'status', w.status,
           'reference', w.reference, 'verifiedById', w."verifiedById", 'isTest', w."isTest"
         ) END
       ) ORDER BY i."issueDate" DESC, i.id DESC)
@@ -99,6 +111,7 @@ export async function readRevenueAndCollections(
       COALESCE((
         SELECT jsonb_agg(jsonb_build_object(
           'id', w.id, 'reference', w.reference, 'amount', w.amount::text,
+          'refundedAmount', w."refundedAmount"::text,
           'status', w.status, 'currency', w.currency, 'verifiedAt', w."verifiedAt",
           'verifiedById', w."verifiedById", 'isTest', w."isTest",
           'invoice', CASE WHEN i.id IS NOT NULL THEN jsonb_build_object('invoiceNumber', i."invoiceNumber") END,
@@ -110,9 +123,27 @@ export async function readRevenueAndCollections(
         JOIN "User" u ON u.id = r."clientId"
         LEFT JOIN "Invoice" i ON i."workflowPaymentId" = w.id
         WHERE w.status = 'VERIFIED' AND w.currency = 'PHP' AND w.amount > 0
-          AND (i.id IS NULL OR i.status = 'ISSUED')
+          AND (i.id IS NULL OR i.status = 'ISSUED' OR (i.status = 'CANCELLED' AND w."refundedAmount" > 0))
           ${datePredicate(Prisma.sql`w."verifiedAt"`, timestamps)}
-      ), '[]'::jsonb) AS workflow
+      ), '[]'::jsonb) AS workflow,
+      COALESCE((
+        SELECT jsonb_agg(jsonb_build_object(
+          'id', f.id, 'amount', f.amount::text, 'refundedAt', f."refundedAt",
+          'payment', jsonb_build_object(
+            'invoice', CASE WHEN i.id IS NOT NULL THEN jsonb_build_object('invoiceNumber', i."invoiceNumber") END,
+            'workflow', jsonb_build_object('request', jsonb_build_object(
+              'client', jsonb_build_object('fullName', u."fullName", 'email', u.email))))
+        ) ORDER BY f."refundedAt" DESC, f.id DESC)
+        FROM "WorkflowPaymentRefund" f
+        JOIN "WorkflowPayment" w ON w.id = f."paymentId"
+        JOIN "ServiceRequest" r ON r.id = w."requestId"
+        JOIN "User" u ON u.id = r."clientId"
+        LEFT JOIN "Invoice" i ON i."workflowPaymentId" = w.id
+        WHERE w.currency = 'PHP' AND NOT w."isTest"
+          AND NOT (w.status = 'VERIFIED' AND w."verifiedById" IS NULL
+            AND starts_with(COALESCE(w.reference, ''), ${LEGACY_XENDIT_SANDBOX_REFERENCE_PREFIX}))
+          ${datePredicate(Prisma.sql`f."refundedAt"`, timestamps)}
+      ), '[]'::jsonb) AS refunds
   `,
   )
 
@@ -139,6 +170,7 @@ export async function readRevenueAndCollections(
         workflowPayment: workflowPayment && {
           ...workflowPayment,
           amount: decimal(workflowPayment.amount),
+          refundedAmount: decimal(workflowPayment.refundedAmount),
         },
       }),
     ),
@@ -150,7 +182,13 @@ export async function readRevenueAndCollections(
     workflow: rows.workflow.map((row) => ({
       ...row,
       amount: decimal(row.amount),
+      refundedAmount: decimal(row.refundedAmount),
       verifiedAt: row.verifiedAt ? utc(row.verifiedAt) : null,
+    })),
+    refunds: rows.refunds.map((row) => ({
+      ...row,
+      amount: decimal(row.amount),
+      refundedAt: utc(row.refundedAt),
     })),
   }
 }

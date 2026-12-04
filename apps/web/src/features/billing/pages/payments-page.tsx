@@ -210,6 +210,8 @@ export function PaymentsPage() {
               { value: "SUBMITTED", label: "Submitted" },
               { value: "VERIFIED", label: "Verified" },
               { value: "RECORDED", label: "Recorded" },
+              { value: "REFUNDED", label: "Refunded" },
+              { value: "PARTIALLY_REFUNDED", label: "Partially refunded" },
               { value: "TEST", label: "Test payment" },
             ]}
             onChange={(value) => {

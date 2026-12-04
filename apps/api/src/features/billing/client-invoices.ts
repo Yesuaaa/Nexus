@@ -70,7 +70,11 @@ export async function readIssuedInvoice(id: string, clientId?: string) {
         },
       },
       workflowPayment: {
-        select: { ...invoiceWorkflowPaymentSelect, verifiedAt: true },
+        select: {
+          ...invoiceWorkflowPaymentSelect,
+          verifiedAt: true,
+          refunds: { select: { amount: true, refundedAt: true } },
+        },
       },
     },
   })
@@ -102,6 +106,16 @@ export async function readIssuedInvoice(id: string, clientId?: string) {
       method: null,
       reference: commencement.reference,
     })
+  if (commencement)
+    for (const refund of invoice.workflowPayment?.refunds ?? []) {
+      payments.push({
+        amount: refund.amount.negated().toFixed(2),
+        paidAt: manilaCalendarDay(refund.refundedAt).toISOString().slice(0, 10),
+        source: "Commencement refund",
+        method: null,
+        reference: null,
+      })
+    }
   payments.sort((a, b) => b.paidAt.localeCompare(a.paidAt))
   return {
     id: invoice.id,

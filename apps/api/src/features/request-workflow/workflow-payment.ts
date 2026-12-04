@@ -1,3 +1,5 @@
+import type { Prisma } from "../../generated/prisma/client.js"
+
 export const LEGACY_XENDIT_SANDBOX_REFERENCE_PREFIX = "XENDIT-SANDBOX-"
 
 export function isSandboxWorkflowPayment(payment: {
@@ -14,4 +16,15 @@ export function isSandboxWorkflowPayment(payment: {
           payment.reference?.startsWith(LEGACY_XENDIT_SANDBOX_REFERENCE_PREFIX),
         )))
   )
+}
+export function remainingCapturedAmount(payment: {
+  amount: Prisma.Decimal
+  refundedAmount: Prisma.Decimal
+}) {
+  return payment.amount.minus(payment.refundedAmount)
+}
+export function workflowPaymentSatisfied(
+  payment: { status: string; refundedAmount: Prisma.Decimal } | null,
+) {
+  return payment?.status === "VERIFIED" && payment.refundedAmount.isZero()
 }

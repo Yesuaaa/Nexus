@@ -730,6 +730,96 @@ test(
     )
 
     await t.test(
+      "ended bookings reject new meetings but keep idempotent retries of saved invitations",
+      async (meetingTest) => {
+        const booking = await prisma.serviceRequest.create({
+          data: {
+            clientId: client.id,
+            serviceId: bookingA.serviceId,
+            title: "Booking that ends during meeting setup",
+            conversationId: designConversation.id,
+            status: "UNDER_REVIEW",
+          },
+        })
+        const now = Date.now()
+        const input = {
+          startsAt: new Date(now + 60_000).toISOString(),
+          endsAt: new Date(now + 1_860_000).toISOString(),
+          location: "Office",
+          notes: "Initial meeting",
+          bookingIds: [booking.id],
+          clientActionId: randomUUID(),
+        }
+        const invite = (data: typeof input) =>
+          fetch(
+            `${base}/request-conversations/${designConversation.id}/meetings`,
+            {
+              method: "POST",
+              headers: { ...head.headers, "content-type": "application/json" },
+              body: JSON.stringify(data),
+            },
+          )
+        try {
+          const created = await invite(input)
+          assert.equal(created.status, 201, await created.clone().text())
+          const original = await created.json()
+          await prisma.serviceRequest.update({
+            where: { id: booking.id },
+            data: { status: "CANCELLED" },
+          })
+          const retry = await invite(input)
+          assert.equal(retry.status, 201, await retry.clone().text())
+          assert.deepEqual(await retry.json(), original)
+          const rescheduled = new Date(now + 7_200_000)
+          await prisma.conversationMeeting.update({
+            where: {
+              conversationId_clientActionId: {
+                conversationId: designConversation.id,
+                clientActionId: input.clientActionId,
+              },
+            },
+            data: { startsAt: rescheduled, endsAt: new Date(now + 9_000_000) },
+          })
+          meetingTest.mock.method(Date, "now", () => now + 90_000)
+          const elapsedRetry = await invite(input)
+          assert.equal(
+            elapsedRetry.status,
+            201,
+            await elapsedRetry.clone().text(),
+          )
+          const saved = (await elapsedRetry.json()) as {
+            meeting: { startsAt: string }
+          }
+          assert.equal(saved.meeting.startsAt, rescheduled.toISOString())
+          assert.equal(
+            (await invite({ ...input, notes: "Different invitation" })).status,
+            409,
+          )
+          const refused = await invite({
+            ...input,
+            clientActionId: randomUUID(),
+          })
+          assert.equal(refused.status, 400)
+          meetingTest.mock.restoreAll()
+          assert.equal(
+            await prisma.conversationMeetingBooking.count({
+              where: { bookingId: booking.id },
+            }),
+            1,
+          )
+        } finally {
+          await prisma.conversationMeeting.deleteMany({
+            where: {
+              conversationId: designConversation.id,
+              clientActionId: input.clientActionId,
+            },
+          })
+          await prisma.serviceRequest.delete({ where: { id: booking.id } })
+        }
+      },
+    )
+
+    await t.test(
       "one completed meeting satisfies consultation only for its explicitly related services",
       async () => {
         await prisma.requestWorkflow.updateMany({

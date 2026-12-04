@@ -30,7 +30,24 @@ export async function checkoutAndAuthorization(
 ) {
   await t.test(
     "sandbox checkout requires server opt-in and preserves the existing staffing gate",
-    async () => {
+    async (sandboxTest) => {
+      const fixture = {
+        WORKFLOW_LOCAL_PAYMENT_SIMULATOR: "true",
+        WORKFLOW_SHOWCASE_PAYMENT_SIMULATOR: "false",
+        WORKFLOW_XENDIT_TEST_ENABLED: "false",
+        WORKFLOW_XENDIT_LIVE_ENABLED: "false",
+      }
+      const prior = ["NODE_ENV", ...Object.keys(fixture)].map(
+        (key) => [key, process.env[key]] as const,
+      )
+      Object.assign(process.env, fixture)
+      sandboxTest.after(() => {
+        for (const [key, value] of prior) {
+          if (value === undefined) delete process.env[key]
+          else process.env[key] = value
+        }
+      })
+
       for (const requiresAgreement of [false, true]) {
         const permittedEnvironment = requiresAgreement ? "development" : "test"
         process.env.NODE_ENV = permittedEnvironment
@@ -227,7 +244,6 @@ export async function checkoutAndAuthorization(
           "PLANNED",
         )
       }
-      delete process.env.WORKFLOW_LOCAL_PAYMENT_SIMULATOR
     },
   )
 

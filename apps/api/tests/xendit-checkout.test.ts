@@ -1,10 +1,297 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
+import { randomUUID } from "node:crypto"
+import { manilaCalendarDay } from "../src/shared/calendar-date.js"
+import { billingOverview } from "../src/features/billing/billing-overview.js"
 import {
   allocateCommencement,
   eligibleCommencement,
 } from "../src/features/billing/billing-writes.js"
 import { createWorkflowContext } from "./request-workflow/context.js"
+
+test("live checkout gates acceptance, records a real capture and rejects sandbox URLs", async (t) => {
+  const {
+    prisma,
+    service,
+    request,
+    head,
+    client,
+    admin,
+    base,
+    quote,
+    accept,
+    act,
+    send,
+    read,
+    path,
+    origin,
+  } = await createWorkflowContext(t)
+  const liveConfig = {
+    NODE_ENV: "production",
+    WORKFLOW_LOCAL_PAYMENT_SIMULATOR: "true",
+    WORKFLOW_SHOWCASE_PAYMENT_SIMULATOR: "false",
+    WORKFLOW_XENDIT_LIVE_ENABLED: "false",
+    XENDIT_LIVE_SECRET_KEY: "xnd_production_fixture",
+    XENDIT_LIVE_WEBHOOK_TOKEN: "live-fixture-token",
+    XENDIT_LIVE_PUBLIC_API_ORIGIN: "https://billing-api.example",
+    WEB_ORIGIN: "https://portal.example",
+  }
+  const prior = Object.keys(liveConfig).map(
+    (name) => [name, process.env[name]] as const,
+  )
+  Object.assign(process.env, liveConfig)
+  t.after(() => {
+    for (const [name, value] of prior) {
+      if (value === undefined) delete process.env[name]
+      else process.env[name] = value
+    }
+  })
+
+  await prisma.service.update({
+    where: { id: service.id },
+    data: {
+      requiresPayment: true,
+      requiresConsultation: false,
+      requiresQuotationApproval: false,
+      clientRequirements: [],
+    },
+  })
+  assert.equal((await accept()).status, 200)
+  const invalidQuote = await send(
+    head,
+    { ...quote(), currency: "USD" },
+    (await read(head)).version,
+  )
+  assert.equal(invalidQuote.status, 400)
+  for (const paymentDue of ["19.99", "700000.01"]) {
+    const result = await send(
+      head,
+      {
+        ...quote(),
+        lineItems: [
+          { description: "Service", unitPrice: "800000.00", quantity: 1 },
+        ],
+        paymentDue,
+      },
+      (await read(head)).version,
+    )
+    assert.equal(result.status, 400)
+    assert.match(await result.text(), /PHP 20.00 and PHP 700,000.00/)
+  }
+  const proposal = await act(head, quote())
+  const decision = {
+    type: "RESPOND_QUOTATION",
+    quotationId: proposal.quotations[0]!.id,
+    decision: "ACCEPT",
+  }
+  assert.equal((await send(client, decision, proposal.version)).status, 409)
+  assert.equal((await read()).state, "CLIENT_APPROVAL")
+  assert.equal(
+    await prisma.workflowPayment.count({ where: { requestId: request.id } }),
+    0,
+  )
+  process.env.WORKFLOW_XENDIT_LIVE_ENABLED = "true"
+  const accepted = await act(client, decision)
+  assert.equal(accepted.state, "AGREEMENT_PAYMENT_PENDING")
+  assert.equal(accepted.checkoutMode, "xendit-live")
+  assert.equal(
+    (await send(client, { type: "COMPLETE_SANDBOX_PAYMENT" }, accepted.version))
+      .status,
+    410,
+  )
+
+  let sandboxUrl = true
+  let completed = false
+  let reference: string | undefined
+  let refundAmount = 5000
+  const fetchHttp = globalThis.fetch
+  t.mock.method(
+    globalThis,
+    "fetch",
+    async (input: Parameters<typeof fetchHttp>[0], init?: RequestInit) => {
+      if (
+        typeof input !== "string" ||
+        !input.startsWith("https://api.xendit.co/")
+      )
+        return fetchHttp(input, init)
+      assert.equal(
+        new Headers(init?.headers).get("Authorization"),
+        `Basic ${Buffer.from(`${liveConfig.XENDIT_LIVE_SECRET_KEY}:`).toString("base64")}`,
+      )
+      if (input.includes("/v3/refunds/"))
+        return Response.json({
+          refund_id: input.split("/").at(-1),
+          payment_id: "py-live-fixture",
+          currency: "PHP",
+          amount: refundAmount,
+          status: "SUCCEEDED",
+          updated: new Date().toISOString(),
+        })
+      if (input.endsWith("/v3/payments/py-live-fixture"))
+        return Response.json({
+          payment_id: "py-live-fixture",
+          country: "PH",
+          currency: "PHP",
+          status: "SUCCEEDED",
+          capture_method: "AUTOMATIC",
+          request_amount: 15000,
+          captures: [{ capture_amount: 15000 }],
+        })
+      if (init?.method === "POST") {
+        const body = JSON.parse(String(init.body))
+        reference = body.reference_id
+        assert.equal(
+          body.success_return_url,
+          `https://billing-api.example/api/webhooks/xendit/return/${request.id}/success`,
+        )
+      }
+      return Response.json({
+        payment_session_id: "ps-live-fixture",
+        reference_id: reference,
+        payment_link_url: sandboxUrl
+          ? "https://checkout-staging.xendit.co/sessions/live"
+          : "https://checkout.xendit.co/sessions/live",
+        country: "PH",
+        currency: "PHP",
+        amount: 15000,
+        session_type: "PAY",
+        mode: "PAYMENT_LINK",
+        status: completed ? "COMPLETED" : "ACTIVE",
+        payment_id: completed ? "py-live-fixture" : null,
+      })
+    },
+  )
+
+  const checkout = () =>
+    fetch(`${path()}/xendit/checkout`, {
+      method: "POST",
+      headers: client.headers,
+    })
+  const date = manilaCalendarDay().toISOString().slice(0, 10)
+  const billing = (route: string, payload: object) =>
+    fetch(`${base}/billing${route}`, {
+      method: "POST",
+      headers: { ...admin.headers, "content-type": "application/json" },
+      body: JSON.stringify(payload),
+    })
+  const draft = await billing("/invoices", {
+    idempotencyKey: randomUUID(),
+    requestId: request.id,
+    description: "Full contract amount",
+    items: [
+      {
+        description: "Full contract amount",
+        quantity: 1,
+        unitPrice: "30000.00",
+      },
+    ],
+    issueDate: date,
+    dueDate: date,
+  })
+  assert.equal(draft.status, 201, await draft.clone().text())
+  const { invoice } = (await draft.json()) as {
+    invoice: { id: string; version: number }
+  }
+  const invoiceRoute = `/invoices/${invoice.id}`
+  assert.equal(
+    (await billing(`${invoiceRoute}/issue`, { version: invoice.version }))
+      .status,
+    200,
+  )
+  const collect = (amount: string) =>
+    billing(`${invoiceRoute}/payments`, {
+      amount,
+      paidAt: date,
+      idempotencyKey: randomUUID(),
+      reference: randomUUID(),
+    })
+  assert.equal((await collect("30000.00")).status, 409)
+  const legacy = await prisma.invoicePayment.create({
+    data: {
+      invoiceId: invoice.id,
+      amount: "30000.00",
+      paidAt: new Date(date),
+      createdById: admin.id,
+      idempotencyKey: randomUUID(),
+    },
+  })
+  assert.equal((await checkout()).status, 409)
+  await prisma.invoicePayment.delete({ where: { id: legacy.id } })
+  assert.equal((await checkout()).status, 502)
+  sandboxUrl = false
+  const opened = await checkout()
+  assert.equal(opened.status, 200, await opened.clone().text())
+  assert.deepEqual(await opened.json(), {
+    status: "checkout",
+    checkoutUrl: "https://checkout.xendit.co/sessions/live",
+  })
+  assert.equal((await collect("30000.00")).status, 409)
+  completed = true
+  const event = (token: string) =>
+    fetch(`${origin}/api/webhooks/xendit`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "x-callback-token": token,
+      },
+      body: JSON.stringify({
+        event: "payment_session.completed",
+        data: { payment_session_id: "ps-live-fixture" },
+      }),
+    })
+  assert.equal((await event("fixture-webhook-token")).status, 401)
+  const confirmed = await event(liveConfig.XENDIT_LIVE_WEBHOOK_TOKEN)
+  assert.equal(confirmed.status, 200, await confirmed.clone().text())
+  assert.equal((await read()).state, "READY_FOR_ACTIVATION")
+  const payment = await prisma.workflowPayment.findUniqueOrThrow({
+    where: { requestId: request.id },
+  })
+  assert.equal(payment.isTest, false)
+  assert.equal(payment.reference, "py-live-fixture")
+  assert.equal((await collect("30000.00")).status, 409)
+  assert.equal((await eligibleCommencement(invoice.id))?.amount, "15000.00")
+  await allocateCommencement(invoice.id, admin.id, payment.id)
+  assert.equal((await billingOverview()).totals.collected, "15000.00")
+
+  const refund = (id: string, token = liveConfig.XENDIT_LIVE_WEBHOOK_TOKEN) =>
+    fetch(`${origin}/api/webhooks/xendit`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "x-callback-token": token,
+      },
+      body: JSON.stringify({
+        event: "refund.succeeded",
+        data: { refund_id: id, payment_id: "py-live-fixture" },
+      }),
+    })
+  assert.equal((await refund("rfd-partial", "wrong-token")).status, 401)
+  assert.equal((await refund("rfd-partial")).status, 200)
+  assert.equal((await refund("rfd-partial")).status, 200)
+  assert.equal((await read()).state, "AGREEMENT_PAYMENT_PENDING")
+  assert.equal((await billingOverview()).totals.collected, "10000.00")
+  const cancel = { type: "CANCEL", note: "Service no longer needed" }
+  assert.equal((await send(client, cancel, (await read()).version)).status, 409)
+  refundAmount = 10000
+  assert.equal((await refund("rfd-remainder")).status, 200)
+  assert.equal((await billingOverview()).totals.collected, "0.00")
+  assert.equal((await checkout()).status, 409)
+  assert.equal((await act(client, cancel)).state, "CANCELLED")
+  const { version } = await prisma.invoice.findUniqueOrThrow({
+    where: { id: invoice.id },
+    select: { version: true },
+  })
+  assert.equal(
+    (await billing(`${invoiceRoute}/cancel`, { version })).status,
+    200,
+  )
+  const overview = await billingOverview()
+  assert.equal(overview.totals.collected, "0.00")
+  assert.equal(
+    overview.activity.filter((entry) => entry.type === "Refund").length,
+    2,
+  )
+})
 
 test("Xendit test checkout verifies the captured deposit once and keeps it out of invoice allocation", async (t) => {
   const {
@@ -72,6 +359,16 @@ test("Xendit test checkout verifies the captured deposit once and keeps it out o
   }
   const first = await approvedBooking()
   const second = await approvedBooking()
+  const abandoned = await approvedBooking()
+  const legacy = await approvedBooking()
+  const cancel = (requestId: string, version: number, actor = client) =>
+    send(
+      actor,
+      { type: "CANCEL", note: "The service is no longer needed." },
+      version,
+      undefined,
+      requestId,
+    )
   assert.equal(first.workflow.checkoutMode, "xendit-test")
   for (const [actor, command] of [
     [
@@ -94,6 +391,7 @@ test("Xendit test checkout verifies the captured deposit once and keeps it out o
     where: { requestId: second.id },
     data: { status: "SUBMITTED", reference: "historical-proof" },
   })
+  assert.equal((await cancel(second.id, second.workflow.version)).status, 409)
   const hostedUrl = (id: string) =>
     `https://checkout-staging.xendit.co/sessions/${id}`
   const purchases = new Map<
@@ -128,7 +426,13 @@ test("Xendit test checkout verifies the captured deposit once and keeps it out o
         assert.equal(request.mode, "PAYMENT_LINK")
         assert.equal(request.capture_method, "AUTOMATIC")
         assert.deepEqual(request.allowed_payment_channels, ["CARDS"])
-        const bookingId = creations === 0 ? first.id : second.id
+        const bookingId = [
+          first.id,
+          second.id,
+          second.id,
+          abandoned.id,
+          legacy.id,
+        ][creations]
         assert.equal(
           request.success_return_url,
           `https://api-tunnel.example/api/webhooks/xendit/return/${bookingId}/success`,
@@ -222,6 +526,7 @@ test("Xendit test checkout verifies the captured deposit once and keeps it out o
     })
   }
   assert.equal(creations, 1)
+  assert.equal((await cancel(first.id, first.workflow.version)).status, 409)
   const returned = await fetch(
     `${origin}/api/webhooks/xendit/return/${first.id}/success`,
     { redirect: "manual" },
@@ -258,6 +563,10 @@ test("Xendit test checkout verifies the captured deposit once and keeps it out o
     "AGREEMENT_PAYMENT_PENDING",
   )
   purchases.get("ps-fixture1")!.capturedAmount = 15000
+  assert.equal(
+    (await cancel(first.id, first.workflow.version, head)).status,
+    409,
+  )
   for (const response of await Promise.all([
     webhook({ id: "ps-fixture1" }),
     webhook({ payment_session_id: "ps-fixture1" }),
@@ -266,6 +575,7 @@ test("Xendit test checkout verifies the captured deposit once and keeps it out o
 
   const verified = await read(client, first.id)
   assert.equal(verified.state, "READY_FOR_ACTIVATION")
+  assert.equal((await cancel(first.id, verified.version)).status, 409)
   assert.equal(verified.version, first.workflow.version + 1)
   assert.equal(
     verified.events.filter(({ type }) => type === "PAYMENT_VERIFIED").length,
@@ -324,4 +634,28 @@ test("Xendit test checkout verifies the captured deposit once and keeps it out o
     verified: true,
   })
   assert.equal((await read(client, second.id)).state, "READY_FOR_ACTIVATION")
+
+  assert.equal((await post(abandoned.id, "checkout")).status, 200)
+  purchases.get("ps-fixture4")!.status = "EXPIRED"
+  const cancelled = await cancel(abandoned.id, abandoned.workflow.version)
+  assert.equal(cancelled.status, 200, await cancelled.clone().text())
+  assert.equal((await read(client, abandoned.id)).state, "CANCELLED")
+  assert.equal((await read(client, second.id)).state, "READY_FOR_ACTIVATION")
+
+  assert.equal((await post(legacy.id, "checkout")).status, 200)
+  // Simulate a capture pending confirmation on a booking cancelled by the old code.
+  await prisma.requestWorkflow.update({
+    where: { requestId: legacy.id },
+    data: { state: "CANCELLED" },
+  })
+  await prisma.serviceRequest.update({
+    where: { id: legacy.id },
+    data: { status: "CANCELLED" },
+  })
+  purchases.get("ps-fixture5")!.status = "COMPLETED"
+  purchases.get("ps-fixture5")!.capturedAmount = 15000
+  assert.equal((await webhook({ id: "ps-fixture5" })).status, 200)
+  const reconciled = await read(client, legacy.id)
+  assert.equal(reconciled.state, "CANCELLED")
+  assert.equal(reconciled.payment?.status, "VERIFIED")
 })

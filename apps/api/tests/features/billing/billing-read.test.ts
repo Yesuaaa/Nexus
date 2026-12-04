@@ -1,4 +1,5 @@
 import assert from "node:assert/strict"
+import { randomUUID } from "node:crypto"
 import { test } from "node:test"
 import {
   Prisma,
@@ -677,6 +678,101 @@ test(
     }
     assert.equal(detail.metrics[0].value, "120.00")
     assert.equal(detail.total, 0)
+
+    const [partial, full] = await prisma.workflowPayment.findMany({
+      where: { id: { in: real.slice(0, 2) } },
+      orderBy: { id: "asc" },
+    })
+    const refundedAt = new Date("2026-11-30T16:00:00Z")
+    for (const [id, refundedAmount] of [
+      [partial.id, "2.00"],
+      [full.id, "10.00"],
+      [legacy.id, "1.00"],
+    ]) {
+      await prisma.workflowPayment.update({
+        where: { id },
+        data: {
+          refundedAmount,
+          refunds: {
+            create: { id: randomUUID(), amount: refundedAmount, refundedAt },
+          },
+        },
+      })
+    }
+    await prisma.invoice.create({
+      data: {
+        clientId: client.id,
+        requestId: partial.requestId,
+        createdById: admin.id,
+        invoiceNumber: "REFUND-001",
+        description: "Refund allocation",
+        status: "ISSUED",
+        total: "20.00",
+        issueDate: new Date("2026-11-15"),
+        dueDate: new Date("2099-01-01"),
+        workflowPaymentId: partial.id,
+      },
+    })
+
+    assert.deepEqual(
+      (await register("status=PARTIALLY_REFUNDED")).rows.map((row) => [
+        row.id,
+        row.status,
+        row.sandbox,
+      ]),
+      [[partial.id, "PARTIALLY_REFUNDED", false]],
+    )
+    assert.deepEqual(
+      (await register("status=REFUNDED")).rows.map((row) => [
+        row.id,
+        row.status,
+        row.sandbox,
+      ]),
+      [[full.id, "REFUNDED", false]],
+    )
+    const refundedTests = await register("status=TEST&search=mixed")
+    assert.deepEqual(
+      refundedTests.rows.map(({ id, status, sandbox }) => [
+        id,
+        status,
+        sandbox,
+      ]),
+      testPayments.rows.map(({ id, status, sandbox }) => [id, status, sandbox]),
+    )
+    assert.deepEqual(await get("payments/summary"), {
+      collected: "108.00",
+      allocated: "8.00",
+      unallocated: "100.00",
+    })
+    assert.deepEqual(
+      [
+        (
+          await get<{ total: string }>(
+            "reports/collections?from=2026-11-30&to=2026-11-30",
+          )
+        ).total,
+        (
+          await get<{ total: string }>(
+            "reports/collections?from=2026-12-01&to=2026-12-01",
+          )
+        ).total,
+      ],
+      ["0.00", "-12.00"],
+    )
+    const revenue = await get<{
+      metrics: { value: string }[]
+      rows: { cells: string[] }[]
+    }>("reports/revenue/dashboard")
+    assert.equal(revenue.metrics[1].value, "108.00")
+    assert.deepEqual(revenue.rows[0].cells.slice(4, 7), [
+      "20.00",
+      "8.00",
+      "12.00",
+    ])
+    const receivables = await get<{ metrics: { value: string }[] }>(
+      "reports/receivables/dashboard?from=2026-12-01&to=2026-12-31",
+    )
+    assert.equal(receivables.metrics[0].value, "12.00")
   },
 )
 

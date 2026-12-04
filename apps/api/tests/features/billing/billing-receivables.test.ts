@@ -20,6 +20,7 @@ test("Receivables date filtering scopes details without changing open balances o
   const manual = (amount: string) => ({ amount: new Prisma.Decimal(amount) })
   const commencement = {
     ...manual("20.02"),
+    refundedAmount: new Prisma.Decimal(0),
     currency: "PHP",
     status: "VERIFIED" as const,
     reference: null,

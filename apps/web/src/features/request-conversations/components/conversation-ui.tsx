@@ -42,6 +42,7 @@ export function ConversationHeader({
   listHref,
   backLabel = "All conversations",
   actions,
+  tabs,
   archived = false,
 }: {
   name: string
@@ -50,35 +51,44 @@ export function ConversationHeader({
   listHref: string
   backLabel?: string
   actions?: ReactNode
+  tabs?: ReactNode
   archived?: boolean
 }) {
   return (
-    <header className="flex min-h-[68px] shrink-0 items-center gap-3 border-b border-[#cbd5e1] bg-background px-6 py-3 max-[767px]:gap-2 max-[767px]:px-4">
-      <Link
-        href={listHref}
-        aria-label={backLabel}
-        className={cn(
-          "hidden size-8 shrink-0 items-center justify-center rounded-full text-[#52627a] hover:bg-[#f1f1ee] max-[767px]:flex",
-          focusRing,
-        )}
-      >
-        <ArrowLeft size={17} aria-hidden="true" />
-      </Link>
-      <Avatar name={name} imageUrl={imageUrl} className="size-8" />
-      <div className="min-w-0 flex-1">
-        <h2 className="m-0 truncate text-sm font-semibold text-[#182235]">
-          {name}
-        </h2>
-        <p className="mt-0.5 mb-0 truncate text-xs text-[#8791a2]">
-          {subtitle}
-        </p>
-        {archived && (
-          <span className="mt-1 inline-flex rounded-full bg-[#edf1f6] px-2 py-0.5 text-[10px] font-medium text-[#52627a]">
-            Archived · Read-only
-          </span>
-        )}
+    <header
+      className={cn(
+        "shrink-0 bg-background",
+        !tabs && "border-b border-[#cbd5e1]",
+      )}
+    >
+      <div className="flex min-h-[68px] items-center gap-3 px-6 py-3 max-[767px]:gap-2 max-[767px]:px-4">
+        <Link
+          href={listHref}
+          aria-label={backLabel}
+          className={cn(
+            "hidden size-8 shrink-0 items-center justify-center rounded-full text-[#52627a] hover:bg-[#f1f1ee] max-[767px]:flex",
+            focusRing,
+          )}
+        >
+          <ArrowLeft size={17} aria-hidden="true" />
+        </Link>
+        <Avatar name={name} imageUrl={imageUrl} className="size-8" />
+        <div className="min-w-0 flex-1">
+          <h2 className="m-0 truncate text-sm font-semibold text-[#182235]">
+            {name}
+          </h2>
+          <p className="mt-0.5 mb-0 truncate text-xs text-[#8791a2]">
+            {subtitle}
+          </p>
+          {archived && (
+            <span className="mt-1 inline-flex rounded-full bg-[#edf1f6] px-2 py-0.5 text-[10px] font-medium text-[#52627a]">
+              Archived · Read-only
+            </span>
+          )}
+        </div>
+        {actions}
       </div>
-      {actions}
+      {tabs}
     </header>
   )
 }

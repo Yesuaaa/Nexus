@@ -222,9 +222,16 @@ billingRouter.get("/payments", async (request, response) => {
     allocation === null ||
     !["", "ALLOCATED", "UNALLOCATED"].includes(allocation) ||
     status === null ||
-    !["", "PENDING", "SUBMITTED", "VERIFIED", "RECORDED", "TEST"].includes(
-      status,
-    )
+    ![
+      "",
+      "PENDING",
+      "SUBMITTED",
+      "VERIFIED",
+      "RECORDED",
+      "TEST",
+      "REFUNDED",
+      "PARTIALLY_REFUNDED",
+    ].includes(status)
   )
     fail(400, "Invalid payment filters")
   response.set("Cache-Control", "private, no-store")
@@ -586,6 +593,7 @@ billingRouter.get("/invoices", async (request, response) => {
               title: true,
               referenceNumber: true,
               service: { select: { name: true } },
+              status: true,
               project: { select: { id: true, name: true } },
             },
           },

@@ -1,6 +1,9 @@
 import { Prisma } from "../../generated/prisma/client.js"
 import { getPrisma } from "../../lib/db.js"
-import { isSandboxWorkflowPayment } from "../request-workflow/workflow-payment.js"
+import {
+  isSandboxWorkflowPayment,
+  remainingCapturedAmount,
+} from "../request-workflow/workflow-payment.js"
 import {
   invoiceSummary,
   invoiceWorkflowPaymentSelect,
@@ -26,7 +29,7 @@ export async function billingOverview() {
           where: {
             status: "VERIFIED",
             currency: "PHP",
-            amount: { gt: 0 },
+            amount: { gt: prisma.workflowPayment.fields.refundedAmount },
             invoice: null,
           },
           include: {
@@ -51,9 +54,14 @@ export async function billingOverview() {
             status: "VERIFIED",
             currency: "PHP",
             amount: { gt: 0 },
-            OR: [{ invoice: null }, { invoice: { status: "ISSUED" } }],
+            OR: [
+              { invoice: null },
+              { invoice: { status: "ISSUED" } },
+              { invoice: { status: "CANCELLED" }, refundedAmount: { gt: 0 } },
+            ],
           },
           include: {
+            refunds: true,
             workflow: {
               select: {
                 request: {
@@ -103,10 +111,15 @@ export async function billingOverview() {
     invoiced = invoiced.plus(invoice.total)
     collected = collected.plus(summary.collected)
   }
-  for (const payment of unallocated) collected = collected.plus(payment.amount)
+  for (const payment of unallocated)
+    collected = collected.plus(remainingCapturedAmount(payment))
   const recent = [
     ...recentWorkflow
-      .filter((payment) => !isSandboxWorkflowPayment(payment))
+      .filter(
+        (payment) =>
+          !isSandboxWorkflowPayment(payment) &&
+          remainingCapturedAmount(payment).gt(0),
+      )
       .slice(0, 5)
       .map((payment) => ({
         id: payment.id,
@@ -114,7 +127,7 @@ export async function billingOverview() {
         clientName:
           payment.workflow.request.client.fullName ||
           payment.workflow.request.client.email,
-        amount: payment.amount.toFixed(2),
+        amount: remainingCapturedAmount(payment).toFixed(2),
         paidAt: payment.verifiedAt,
         sandbox: false,
       })),
@@ -164,8 +177,11 @@ export async function billingOverview() {
     const month = months.find((entry) => entry.month === key)
     if (month) month[kind] = month[kind].plus(value)
   }
-  for (const row of realWorkflow)
+  for (const row of realWorkflow) {
     addMonth(row.verifiedAt, row.amount, "collections", true)
+    for (const refund of row.refunds)
+      addMonth(refund.refundedAt, refund.amount.negated(), "collections", true)
+  }
   for (const row of recentManual)
     addMonth(row.paidAt, row.amount, "collections")
   for (const row of expenses) addMonth(row.expenseDate, row.amount, "expenses")
@@ -201,6 +217,19 @@ export async function billingOverview() {
         status: "Verified",
         date: row.verifiedAt!,
       })),
+    ...realWorkflow.flatMap((row) =>
+      row.refunds.map((refund) => ({
+        id: refund.id,
+        reference: refund.id,
+        description:
+          row.workflow.request.client.fullName ||
+          row.workflow.request.client.email,
+        type: "Refund",
+        amount: refund.amount.negated().toFixed(2),
+        status: "Refunded",
+        date: refund.refundedAt,
+      })),
+    ),
     ...expenses.map((row) => ({
       id: row.id,
       reference: row.reference || row.id,
@@ -223,7 +252,10 @@ export async function billingOverview() {
       overdue: overdue.toFixed(2),
       current: outstanding.minus(overdue).toFixed(2),
       unallocated: unallocated
-        .reduce((sum, row) => sum.plus(row.amount), new Prisma.Decimal(0))
+        .reduce(
+          (sum, row) => sum.plus(remainingCapturedAmount(row)),
+          new Prisma.Decimal(0),
+        )
         .toFixed(2),
       expenses: totalExpenses.toFixed(2),
       netCollections: collected.minus(totalExpenses).toFixed(2),
@@ -247,7 +279,7 @@ export async function billingOverview() {
     })),
     unallocated: unallocated.slice(0, 5).map((payment) => ({
       id: payment.id,
-      amount: payment.amount.toFixed(2),
+      amount: remainingCapturedAmount(payment).toFixed(2),
       reference: payment.reference,
       clientName:
         payment.workflow.request.client.fullName ||

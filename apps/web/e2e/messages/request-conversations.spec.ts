@@ -52,10 +52,12 @@ function stateFixture(accepted = true) {
     offline: false,
     listError: false,
     listReads: 0,
+    messageHistoryVersion: undefined as number | undefined,
     conversations: null as ConversationSummary[] | null,
     moreConversations: [] as ConversationSummary[],
     threadMessages: new Map<string, RequestMessage[]>(),
     meetings: new Map<string, ConversationMeeting[]>(),
+    workflowOverrides: new Map<string, Partial<Workflow>>(),
     deletedConversations: new Set<string>(),
     failDelete: false,
   }
@@ -326,6 +328,7 @@ async function mock(
             : null,
           canSend: state.accepted,
           messages: state.messages.slice(start, end),
+          messageHistoryVersion: state.messageHistoryVersion,
           nextCursor: start ? state.messages[start]!.id : null,
         },
       })
@@ -412,7 +415,12 @@ async function mock(
             ]
           : [],
       }
-      return route.fulfill({ json: workflow })
+      return route.fulfill({
+        json: {
+          ...workflow,
+          ...state.workflowOverrides.get(workflowThread.id),
+        },
+      })
     }
     const thread = serviceThreads?.find(
       (row) =>
@@ -492,16 +500,33 @@ async function mock(
   })
 }
 
+async function showBookingInfo(page: Page) {
+  await page
+    .getByRole("button", { name: "Show conversation information" })
+    .click()
+  await page.getByRole("tab", { name: "Booked services" }).click()
+  return page.getByRole("complementary", { name: "Request context" })
+}
+
 async function openBooking(page: Page, role: "USER" | "STAFF") {
   await page.goto(
     role === "USER" ? "/booked-services?booking=booking-1" : "/request-inbox",
   )
-  if (role === "STAFF")
+  if (role === "STAFF") {
     await page
-      .getByRole("button", { name: "Review request booking-1", exact: true })
+      .getByRole("button", {
+        name: "More actions for request booking-1",
+        exact: true,
+      })
       .click()
+    await page
+      .getByRole("menuitem", { name: "Review request", exact: true })
+      .click()
+  }
   await expect(
-    page.getByRole("dialog", { name: "Booking details" }),
+    page.getByRole("dialog", {
+      name: role === "STAFF" ? "Website Development" : "Booking details",
+    }),
   ).toBeVisible()
   await expect(
     page.getByRole("region", { name: "Request conversation" }),
@@ -556,6 +581,297 @@ test("Service Messages search finds booking references and keeps the shared thre
   ).toBeVisible()
 })
 
+function sharedSeoWorkflow(): Workflow {
+  return {
+    request: {
+      id: "seo",
+      referenceNumber: "SR-102",
+      title: "SEO request",
+      serviceName: "SEO",
+      packageName: null,
+      pricingModel: "CUSTOM_QUOTE",
+      goals: "",
+      requirements: "",
+      expectedTimeline: "Six weeks",
+      client: { id: "client-1", fullName: "Mara Client" },
+      department: { id: "design", name: "Design" },
+    },
+    state: "QUOTATION_PENDING",
+    previousState: null,
+    version: 1,
+    nextAction: "",
+    consultationRequired: false,
+    quotationApprovalRequired: false,
+    permissions: {
+      manage: false,
+      isClient: true,
+      approveQuotation: false,
+      verifyPayment: false,
+    },
+    requirements: [],
+    files: [],
+    consultations: [],
+    quotations: [],
+    events: [],
+    approval: null,
+    agreement: null,
+    payment: null,
+    project: null,
+  }
+}
+
+test("booking controls identify the cancellation target and preserve its workflow history", async ({
+  page,
+}) => {
+  const state = sharedFixture()
+  const booking = state.conversations![0]!.bookings!.find(
+    ({ id }) => id === "seo",
+  )!
+  const createdAt = "2026-10-30T10:15:00Z"
+  const workflow: Workflow = {
+    ...sharedSeoWorkflow(),
+    state: "AGREEMENT_PAYMENT_PENDING",
+    approval: {
+      quotationId: "seo-quote",
+      amount: "125.00",
+      currency: "PHP",
+      approvedById: "client-1",
+      approvedAt: createdAt,
+    },
+    agreement: {
+      id: "seo-agreement",
+      mandatory: false,
+      status: "APPROVED",
+      documentFileId: null,
+      signedFileId: null,
+    },
+    payment: {
+      id: "seo-payment",
+      mandatory: true,
+      amount: "125.00",
+      currency: "PHP",
+      status: "PENDING",
+      proofFileId: null,
+      reference: null,
+    },
+    files: [
+      {
+        id: "seo-file",
+        name: "seo-brief.pdf",
+        size: 42,
+        mimeType: "application/pdf",
+        uploaderId: "client-1",
+        createdAt,
+      },
+    ],
+    events: [
+      {
+        id: "file-event",
+        type: "FILE_SUBMITTED",
+        summary: "File shared",
+        entityId: "seo-file",
+        createdAt,
+        actor: null,
+      },
+      {
+        id: "agreement-event",
+        type: "AGREEMENT_CONFIRMED",
+        summary: "Agreement confirmed",
+        entityId: "seo-agreement",
+        createdAt,
+        actor: null,
+      },
+      {
+        id: "payment-event",
+        type: "PAYMENT_CREATED",
+        summary: "Payment created",
+        entityId: "seo-payment",
+        createdAt,
+        actor: null,
+      },
+    ],
+  }
+  booking.workflowState = "AGREEMENT_PAYMENT_PENDING"
+  state.workflowOverrides.set("seo", workflow)
+  await mock(page, state, "USER")
+  await page.route("**/api/request-workflows/seo/actions", async (route) => {
+    expect(route.request().postDataJSON()).toMatchObject({
+      type: "CANCEL",
+      note: "Scope changed.",
+    })
+    booking.status = "CANCELLED"
+    booking.workflowState = "CANCELLED"
+    workflow.state = "CANCELLED"
+    workflow.version = 2
+    workflow.events.push({
+      id: "cancel-event",
+      type: "WORKFLOW_CANCELLED",
+      summary: "Workflow cancelled. Scope changed.",
+      entityId: null,
+      createdAt: "2026-10-30T10:30:00Z",
+      actor: null,
+    })
+    await route.fulfill({ json: workflow })
+    emit()
+  })
+  await page.goto("/messages?request=shared-design")
+  const chat = page.getByRole("region", { name: "Request conversation" })
+  const openInfo = () =>
+    chat.getByRole("button", { name: "Show conversation information" }).click()
+  await openInfo()
+  await expect(chat.getByText("Booking controls", { exact: true })).toBeHidden()
+  await chat.getByRole("tab", { name: "Booked services" }).click()
+  await chat.getByRole("button", { name: /SEO SR-102/ }).click()
+  await chat.getByRole("tab", { name: "Conversation info" }).click()
+  await chat.getByRole("link", { name: "Payment", exact: false }).click()
+  const log = chat.getByRole("log", { name: "Conversation messages" })
+  await expect(
+    log.getByText("Payment requirement", { exact: true }),
+  ).toBeVisible()
+  await openInfo()
+  await chat.getByRole("tab", { name: "Booked services" }).click()
+  await chat.getByText("Booking controls", { exact: true }).click()
+  await chat.getByLabel("Cancellation reason").fill("Scope changed.")
+  await chat.getByRole("checkbox", { name: "Cancel SEO (SR-102)." }).check()
+  await chat
+    .getByRole("button", { name: "Cancel booking", exact: true })
+    .click()
+  await expect(chat.getByRole("button", { name: /SEO SR-102/ })).toHaveCount(0)
+  await chat.getByRole("button", { name: "Show messages" }).click()
+  await expect(
+    log.getByText("Workflow cancelled. Scope changed."),
+  ).toBeVisible()
+  await expect(
+    log.getByRole("button", { name: "Download seo-brief.pdf" }),
+  ).toBeVisible()
+  await expect(
+    chat.getByRole("textbox", { name: "Message", exact: true }),
+  ).toBeEditable()
+})
+
+for (const bookingEndsDuringPick of [false, true]) {
+  test(
+    bookingEndsDuringPick
+      ? "ending a booking while the picker is open cannot move the upload"
+      : "a file draft stays attached to the booking it was picked for",
+    async ({ page }) => {
+      const state = sharedFixture()
+      await mock(page, state, "USER")
+      const uploads: string[] = []
+      await page.route("**/api/request-workflows/*/files", (route) => {
+        uploads.push(new URL(route.request().url()).pathname)
+        return route.fulfill({ json: { file: { id: "uploaded-brief" } } })
+      })
+      await page.goto("/messages?request=shared-design")
+      const chat = page.getByRole("region", { name: "Request conversation" })
+      const openBookings = async () => {
+        await chat
+          .getByRole("button", { name: "Show conversation information" })
+          .click()
+        await chat.getByRole("tab", { name: "Booked services" }).click()
+      }
+      await chat
+        .getByRole("button", { name: "Open attachment options" })
+        .click()
+      await page.getByRole("menuitem", { name: "Attach file" }).click()
+      await chat.getByRole("radio", { name: "Website SR-101" }).check()
+      const [chooser] = await Promise.all([
+        page.waitForEvent("filechooser"),
+        chat.getByRole("button", { name: "Continue", exact: true }).click(),
+      ])
+      if (bookingEndsDuringPick) {
+        const booking = state.conversations![0]!.bookings![0]!
+        booking.status = "CANCELLED"
+        booking.workflowState = "CANCELLED"
+        await openBookings()
+        await expect(
+          chat.getByRole("button", { name: /SEO SR-102/ }),
+        ).toHaveAttribute("aria-pressed", "true")
+        await chat.getByRole("button", { name: "Show messages" }).click()
+      }
+      await chooser.setFiles({
+        name: "website-brief.txt",
+        mimeType: "text/plain",
+        buffer: Buffer.from("Website brief"),
+      })
+      const sendFile = chat.getByRole("button", {
+        name: "Send file",
+        exact: true,
+      })
+      if (bookingEndsDuringPick) {
+        await expect(
+          chat.getByText(/For Website \(SR-101\).*This booking has ended/),
+        ).toBeVisible()
+        await expect(sendFile).toBeDisabled()
+        expect(uploads).toHaveLength(0)
+        return
+      }
+      await expect(sendFile).toBeEnabled()
+      await openBookings()
+      await chat.getByRole("button", { name: /SEO SR-102/ }).click()
+      await chat.getByRole("button", { name: "Show messages" }).click()
+      await expect(sendFile).toBeDisabled()
+      expect(uploads).toHaveLength(0)
+      await openBookings()
+      await chat.getByRole("button", { name: /Website SR-101/ }).click()
+      await chat.getByRole("button", { name: "Show messages" }).click()
+      await sendFile.click()
+      await expect
+        .poll(() => uploads)
+        .toEqual(["/api/request-workflows/website/files"])
+    },
+  )
+}
+
+test("quotation prompts for an approver only when the selected service requires one", async ({
+  page,
+}) => {
+  const state = sharedFixture()
+  const workflow = sharedSeoWorkflow()
+  workflow.permissions = {
+    ...workflow.permissions,
+    isClient: false,
+    manage: true,
+  }
+  workflow.quotationApprovalRequired = true
+  workflow.internal = {
+    staff: [],
+    approvers: [{ id: "finance-admin", fullName: "Finance Admin" }],
+    quotationApproverId: null,
+    paymentVerifierId: "inactive-legacy-verifier",
+    events: [],
+  }
+  state.workflowOverrides.set("seo", workflow)
+  await mock(page, state, "STAFF")
+  await page.route("**/api/request-workflows/seo/actions", (route) => {
+    expect(route.request().postDataJSON()).toMatchObject({
+      type: "ASSIGN_APPROVERS",
+      quotationApproverId: "finance-admin",
+    })
+    expect(route.request().postDataJSON()).not.toHaveProperty(
+      "paymentVerifierId",
+    )
+    workflow.internal!.quotationApproverId = "finance-admin"
+    workflow.version++
+    return route.fulfill({ json: workflow })
+  })
+  await page.goto("/messages?request=shared-design")
+  const chat = page.getByRole("region", { name: "Request conversation" })
+  await chat.getByRole("button", { name: "Open request actions" }).click()
+  await page.getByRole("menuitem", { name: "Create quotation" }).click()
+  await chat.getByRole("radio", { name: "SEO SR-102" }).check()
+  await chat.getByRole("button", { name: "Continue", exact: true }).click()
+  const assignment = chat.getByRole("region", {
+    name: "Assign a quotation approver",
+  })
+  await assignment.getByRole("combobox").selectOption("finance-admin")
+  await chat.getByRole("button", { name: "Assign and continue" }).click()
+  await expect(
+    chat.getByText("Prepare quotation", { exact: true }),
+  ).toBeVisible()
+  await expect(assignment).toHaveCount(0)
+})
+
 for (const width of [1440, 390]) {
   test(`Service Operations reuses the continuous department thread at ${width}px`, async ({
     page,
@@ -582,15 +898,13 @@ for (const width of [1440, 390]) {
       "/messages?scope=service&request=shared-design",
     )
     await expect(
-      rail.getByRole("link", { name: "Back to workspace", exact: true }),
-    ).toHaveAttribute("href", "/module")
+      rail.getByRole("link", { name: "Back to dashboard", exact: true }),
+    ).toHaveAttribute("href", "/request-inbox/overview")
     await link.click()
     await expect(
       page.getByRole("region", { name: "Request conversation" }),
     ).toBeVisible()
-    await expect(
-      page.getByRole("complementary", { name: "Request context" }),
-    ).toContainText("SR-101")
+    await expect(await showBookingInfo(page)).toContainText("SR-101")
     await page.goto("/messages?scope=service&request=shared-design")
     await expect(
       page.getByRole("region", { name: "Request conversation" }),
@@ -641,9 +955,7 @@ test("department-head chat loads and polls each booking workflow once", async ({
   await expect
     .poll(() => bookingIds.map((id) => reads.get(id)))
     .toEqual([1, 1, 1])
-  await expect(
-    page.getByRole("complementary", { name: "Request context" }),
-  ).toContainText("SR-101")
+  await expect(await showBookingInfo(page)).toContainText("SR-101")
   await page.clock.fastForward(16_000)
   await expect
     .poll(() => bookingIds.map((id) => reads.get(id)))
@@ -957,12 +1269,12 @@ for (const role of ["STAFF", "ADMIN", "SUPERADMIN"] as const) {
     })
     await page.goto("/messages")
     await expect(page).toHaveURL(/\/messages$/)
+    await page.goto("/messages?mode=internal")
     await expect(
-      page.getByRole("link", { name: "Messages", exact: true }),
+      page
+        .getByRole("navigation", { name: "Conversations", exact: true })
+        .getByText("Internal chats", { exact: true }),
     ).toBeVisible()
-    await page
-      .getByRole("link", { name: "Internal Messages", exact: true })
-      .click()
     await expect(page).toHaveURL(/\/messages\?mode=internal$/)
     await expect.poll(() => internalReads).toBeGreaterThan(0)
     await expect(
@@ -989,6 +1301,9 @@ test("a client keeps the waiting state while no live stream exists yet", async (
   await openMessages(page, "USER")
   const waiting = page.getByText(/Messaging opens when a department head/)
   await expect(waiting).toBeVisible()
+  await expect(
+    page.getByRole("button", { name: "Show conversation information" }),
+  ).toHaveCount(0)
   // The stream retries quietly instead of reporting lost access.
   await expect.poll(() => streamAttempts).toBeGreaterThan(1)
   await expect(waiting).toBeVisible()
@@ -1066,6 +1381,7 @@ test("failed sends retain the draft and retry the same message without duplicati
 }) => {
   const state = stateFixture()
   state.failAfterSave = true
+  state.offline = true
   await mock(page, state, "USER")
   await openMessages(page, "USER")
   const chat = page.getByRole("region", { name: "Request conversation" })
@@ -1276,6 +1592,7 @@ test("reconnection recovers history, loads earlier messages and clears revoked c
   page,
 }) => {
   const state = stateFixture()
+  state.messageHistoryVersion = 0
   state.messages = Array.from({ length: 52 }, (_, index) => ({
     id: `old-${index}`,
     clientMessageId: `old-${index}`,
@@ -1287,6 +1604,19 @@ test("reconnection recovers history, loads earlier messages and clears revoked c
     sender: { id: "head-1", fullName: "Dani Head" },
   }))
   await mock(page, state, "USER")
+  let olderRefreshes = 0
+  let threadRefreshes = 0
+  await page.route(
+    "**/api/request-conversations/booking-1/messages**",
+    (route) => {
+      olderRefreshes++
+      return route.fallback()
+    },
+  )
+  await page.route("**/api/request-conversations/booking-1", (route) => {
+    if (route.request().method() === "GET") threadRefreshes++
+    return route.fallback()
+  })
   const readMarkers: string[] = []
   await page.route("**/api/request-conversations/booking-1/read", (route) => {
     const { messageId } = route.request().postDataJSON() as {
@@ -1304,6 +1634,10 @@ test("reconnection recovers history, loads earlier messages and clears revoked c
   await expect.poll(() => readMarkers).toEqual(["old-51"])
   await chat.getByRole("button", { name: "Load earlier messages" }).click()
   await expect(chat.getByRole("article")).toHaveCount(52)
+  const previousRefreshes = threadRefreshes
+  emit("messages-changed")
+  await expect.poll(() => threadRefreshes).toBeGreaterThan(previousRefreshes)
+  expect(olderRefreshes).toBe(0)
   await log.evaluate((element) => {
     element.scrollTop = 0
     element.dispatchEvent(new Event("scroll"))
@@ -1314,6 +1648,7 @@ test("reconnection recovers history, loads earlier messages and clears revoked c
     deletedAt: new Date().toISOString(),
     purgeAt: new Date(Date.now() + 86_400_000).toISOString(),
   }
+  state.messageHistoryVersion++
   state.offline = true
   for (const response of connections) response.end()
   state.messages.push({
@@ -1336,6 +1671,7 @@ test("reconnection recovers history, loads earlier messages and clears revoked c
   await expect(
     chat.getByText("This message was deleted", { exact: true }),
   ).toBeAttached()
+  expect(olderRefreshes).toBeGreaterThan(0)
   expect(readMarkers).toEqual(["old-51"])
   await log.evaluate((element) => {
     element.scrollTop = element.scrollHeight
@@ -1625,6 +1961,8 @@ for (const width of [1440, 390]) {
           "Connection interrupted. Try again.",
         )
       } else {
+        await sheet.getByRole("checkbox", { name: "Website · SR-101" }).check()
+        await sheet.getByRole("checkbox", { name: "SEO · SR-102" }).check()
         await page.screenshot({
           path: `test-results/meeting-schedule-${width}.png`,
           fullPage: true,
@@ -1638,7 +1976,11 @@ for (const width of [1440, 390]) {
         chat.getByRole("textbox", { name: "Message", exact: true }),
       ).toHaveValue("Keep this general message draft")
     }
-    expect(posts.map((input) => input.bookingIds)).toEqual([[], [], []])
+    expect(posts.map((input) => input.bookingIds)).toEqual([
+      [],
+      [],
+      ["seo", "website"],
+    ])
     expect(posts[0]!.clientActionId).toBe(posts[1]!.clientActionId)
     expect(state.meetings.get("shared-design")).toHaveLength(2)
     await page.reload()
@@ -1655,12 +1997,18 @@ for (const width of [1440, 390]) {
     await expect(
       log.getByRole("link", { name: "Join meeting", exact: true }),
     ).toHaveCount(2)
-    await expect(
-      log.getByRole("button", { name: "Copy", exact: true }),
-    ).toHaveCount(2)
-    await expect(
-      log.getByText("https://meet.example.com/shared", { exact: true }),
-    ).toHaveCount(2)
+    const meetingLocations = log.getByText("https://meet.example.com/shared", {
+      exact: true,
+    })
+    await expect(meetingLocations).toHaveCount(2)
+    for (const location of await meetingLocations.all())
+      await expect(
+        location
+          .locator("..")
+          .getByRole("button", { name: "Copy", exact: true }),
+      ).toBeVisible()
+    await expect(log.getByText("SR-101", { exact: true })).toBeVisible()
+    await expect(log.getByText("SR-102", { exact: true })).toBeVisible()
     await expect(page).toHaveURL(/request=shared-design$/)
     expect(
       await page.evaluate(
@@ -1865,23 +2213,37 @@ for (const role of ["USER", "STAFF"] as const) {
         name: "Conversations",
         exact: true,
       })
-      await expect(nav.getByRole("link")).toHaveCount(1)
-      await nav.getByRole("link").click()
+      const conversationLink = nav.locator('a[href*="request=shared-design"]')
+      await expect(conversationLink).toHaveCount(1)
+      await conversationLink.click()
       const chat = page.getByRole("region", { name: "Request conversation" })
       const log = chat.getByRole("log", { name: "Conversation messages" })
       await expect(log.getByRole("article")).toHaveCount(4)
       await chat
         .getByLabel("Message", { exact: true })
         .fill("A shared draft for the department")
+      await chat
+        .getByRole("button", { name: "Show conversation information" })
+        .click()
+      await expect(log).toBeHidden()
       const panel = page.getByRole("complementary", { name: "Request context" })
       await expect(panel.locator("img").first()).toHaveAttribute(
         "src",
         imageUrl,
       )
-      if (width === 390)
-        await panel
-          .getByText("Request details and actions", { exact: true })
-          .click()
+      await expect(
+        panel.getByText("Booked services", { exact: false }),
+      ).toHaveCount(0)
+      await expect(panel.getByLabel("Workflow progress")).toHaveCount(0)
+      await expect(
+        chat
+          .locator("header")
+          .getByRole("tablist", { name: "Conversation information sections" }),
+      ).toBeVisible()
+      await chat.getByRole("tab", { name: "Booked services" }).click()
+      await expect(
+        panel.getByText("Service details", { exact: true }),
+      ).toBeVisible()
       const reads: string[] = []
       page.on("request", (request) => {
         if (
@@ -1929,7 +2291,18 @@ for (const role of ["USER", "STAFF"] as const) {
       ).toHaveAttribute("aria-pressed", "true")
       releaseWorkflow()
       await expect(
+        panel.getByText("SEO", { exact: true }).first(),
+      ).toBeVisible()
+      await expect(
         panel.getByText("Requirements for SR-102", { exact: true }),
+      ).toBeVisible()
+      await chat.getByRole("tab", { name: "Files and media" }).click()
+      await expect(
+        panel.getByText("Files for the selected booking"),
+      ).toBeVisible()
+      await chat.getByRole("tab", { name: "Conversation info" }).click()
+      await expect(
+        panel.getByRole("button", { name: "Messages", exact: true }),
       ).toBeVisible()
       expect(
         await panelElement!.evaluate((element) => element.isConnected),
@@ -1944,6 +2317,8 @@ for (const role of ["USER", "STAFF"] as const) {
           (element) => element instanceof HTMLDetailsElement && element.open,
         ),
       ).toBe(true)
+      await panel.getByRole("button", { name: "Messages", exact: true }).click()
+      await expect(panel).toBeHidden()
       await expect(log.getByRole("article")).toHaveCount(4)
       for (const text of [
         "Let us discuss all our services here.",
@@ -2226,7 +2601,7 @@ for (const width of [1440, 390]) {
         client: { id: "client-1", fullName: "Mara Client" },
         department: { id: "design", name: "Design" },
       },
-      state: "AGREEMENT_PAYMENT_PENDING",
+      state: "READY_FOR_ACTIVATION",
       previousState: null,
       version: 1,
       nextAction: "Verify payment",
@@ -2272,7 +2647,7 @@ for (const width of [1440, 390]) {
         mandatory: true,
         amount: "1500.00",
         currency: "PHP",
-        status: "SUBMITTED",
+        status: "VERIFIED",
         proofFileId: null,
         reference: "BANK-SEO",
       },
@@ -2287,8 +2662,8 @@ for (const width of [1440, 390]) {
         },
         {
           id: "seo-payment-event",
-          type: "PAYMENT_SUBMITTED",
-          summary: "Payment evidence was submitted for manual verification.",
+          type: "PAYMENT_VERIFIED",
+          summary: "Payment was verified.",
           entityId: "seo-payment",
           createdAt: "2026-10-30T10:15:00Z",
           actor: null,
@@ -2298,17 +2673,6 @@ for (const width of [1440, 390]) {
     await page.route("**/api/request-workflows/seo", (route) =>
       route.fulfill({ json: seo }),
     )
-    const actions: Record<string, unknown>[] = []
-    await page.route("**/api/request-workflows/*/actions", (route) => {
-      expect(new URL(route.request().url()).pathname).toBe(
-        "/api/request-workflows/seo/actions",
-      )
-      actions.push(route.request().postDataJSON() as Record<string, unknown>)
-      seo.version++
-      seo.payment!.status = "VERIFIED"
-      seo.state = "READY_FOR_ACTIVATION"
-      return route.fulfill({ json: seo })
-    })
     await page.goto("/messages?request=shared-design")
     const chat = page.getByRole("region", { name: "Request conversation" })
     const log = chat.getByRole("log", { name: "Conversation messages" })
@@ -2329,18 +2693,12 @@ for (const width of [1440, 390]) {
     await chat
       .getByLabel("Message", { exact: true })
       .fill("A shared reply stays here")
-    await log
-      .getByRole("button", { name: "Confirm payment", exact: true })
-      .click()
-    await expect.poll(() => actions.length).toBe(1)
-    expect(actions[0]).toMatchObject({ type: "VERIFY_PAYMENT", approve: true })
-    await expect(
-      log.getByRole("button", { name: "Confirm payment", exact: true }),
-    ).toHaveCount(0)
-    const panel = page.getByRole("complementary", { name: "Request context" })
+    await expect(log.getByText("Paid", { exact: true })).toBeVisible()
+    const panel = await showBookingInfo(page)
     await expect(panel.locator('button[aria-pressed="true"]')).toContainText(
       "SR-101",
     )
+    await chat.getByRole("button", { name: "Show messages" }).click()
     const before = await log
       .locator('[data-booking-event="seo"]')
       .allTextContents()
@@ -2373,9 +2731,11 @@ for (const width of [1440, 390]) {
       setup.getByRole("button", { name: "Approve staffing", exact: true }),
     ).toBeDisabled()
     await setup.getByRole("button", { name: "Cancel", exact: true }).click()
+    await showBookingInfo(page)
     await expect(panel.locator('button[aria-pressed="true"]')).toContainText(
       "SR-102",
     )
+    await chat.getByRole("button", { name: "Show messages" }).click()
     expect(
       await log.locator('[data-booking-event="seo"]').allTextContents(),
     ).toEqual(before)
@@ -2483,182 +2843,31 @@ test("department heads keep clients with identical names in separate conversatio
     "/messages?scope=service&request=other-client",
   )
 })
-// PG-028-F011-A001-T011 retains the approved archived read/delete oracle.
 for (const role of ["USER", "STAFF"] as const) {
   for (const width of [1440, 390]) {
-    test(`${role} can read and delete archived service threads at ${width}px`, async ({
+    test(`${role} can message in a service thread after every booking ends at ${width}px`, async ({
       page,
     }) => {
       await page.setViewportSize({ width, height: 920 })
-      const state = groupedFixture()
-      state.conversations![1]!.status = "CLOSED"
-      state.conversations![2]!.status = "CANCELLED"
+      const state = sharedFixture()
+      for (const booking of state.conversations![0]!.bookings!)
+        booking.status = "CANCELLED"
       await mock(page, state, role)
-      await page.goto("/messages")
-      const nav = page.getByRole("navigation", {
-        name: "Conversations",
-        exact: true,
-      })
-      await expect(nav.getByRole("link")).toHaveCount(1)
-      await expect(
-        nav.getByRole("button", { name: /Delete .* for me/ }),
-      ).toHaveCount(0)
-      await nav
-        .getByRole("button", { name: "Archived conversations", exact: true })
-        .click()
-      await expect(page).toHaveURL(/\/messages\?view=archived$/)
-      await expect(nav.getByRole("link")).toHaveCount(2)
-      await expect(nav.getByText("Closed", { exact: true })).toBeVisible()
-      await expect(nav.getByText("Cancelled", { exact: true })).toBeVisible()
-      await nav.locator('a[href*="request=seo"]').click()
-      await expect(page).toHaveURL(/request=seo&view=archived$/)
+      await page.goto("/messages?request=shared-design")
       const chat = page.getByRole("region", { name: "Request conversation" })
       await expect(
         chat.getByText("SEO discussion for SR-102", { exact: true }),
       ).toBeVisible()
-      await expect(chat.getByLabel("Message", { exact: true })).toHaveCount(0)
-      if (width === 390) {
-        await chat.getByRole("link", { name: "All conversations" }).click()
-        await expect(page).toHaveURL(/\/messages\?view=archived$/)
-        await nav.locator('a[href*="request=seo"]').click()
-      }
-      await chat
-        .getByRole("button", {
-          name: "Delete conversation for me",
-          exact: true,
-        })
-        .click()
-      let dialog = page.getByRole("dialog", {
-        name: "Delete conversation for you?",
-      })
-      await expect(dialog).toContainText(
-        "The booking and the other participant's history are kept.",
-      )
-      await dialog.getByRole("button", { name: "Cancel", exact: true }).click()
-      expect(state.deletedConversations.size).toBe(0)
-      await chat
-        .getByRole("button", {
-          name: "Delete conversation for me",
-          exact: true,
-        })
-        .click()
-      state.failDelete = true
-      await dialog
-        .getByRole("button", { name: "Delete for me", exact: true })
-        .click()
-      await expect(dialog.getByRole("alert")).toHaveText(
-        "Couldn't delete this conversation. Try again.",
-      )
-      expect(state.deletedConversations.size).toBe(0)
-      state.failDelete = false
-      await dialog
-        .getByRole("button", { name: "Delete for me", exact: true })
-        .click()
-      await expect(dialog).toHaveCount(0)
-      await expect(page).toHaveURL(/\/messages\?view=archived$/)
-      await page.reload()
-      await expect(nav.getByRole("link")).toHaveCount(1)
-      await expect(nav.locator('a[href*="request=seo"]')).toHaveCount(0)
-      await nav
-        .getByRole("button", {
-          name: "Delete Website request, SR-103 for me",
-          exact: true,
-        })
-        .click()
-      dialog = page.getByRole("dialog", {
-        name: "Delete conversation for you?",
-      })
-      await dialog
-        .getByRole("button", { name: "Delete for me", exact: true })
-        .click()
+      await expect(chat.getByLabel("Message", { exact: true })).toBeEditable()
       await expect(
-        nav.getByRole("heading", {
-          name: "No archived conversations",
-          exact: true,
-        }),
-      ).toBeVisible()
-      expect(state.conversations!.length).toBe(3)
-      expect(state.threadMessages.get("seo")).toHaveLength(1)
-      await nav
-        .getByRole("button", { name: "Active conversations", exact: true })
-        .click()
-      await expect(nav.getByRole("link")).toHaveCount(1)
-      expect(
-        await page.evaluate(
-          () => document.documentElement.scrollWidth <= innerWidth,
-        ),
-      ).toBe(true)
+        chat.getByRole("button", { name: "Delete conversation for me" }),
+      ).toHaveCount(0)
+      await expect(await showBookingInfo(page)).toContainText(
+        "No current booked services.",
+      )
     })
   }
 }
-
-/* Legacy archive UI tests were removed because conversations remain available after booking completion or cancellation.
-test("a closed service deep link opens its archived conversation", async ({
-  page,
-}) => {
-  const state = groupedFixture()
-  state.conversations![1]!.status = "CLOSED"
-  await mock(page, state, "USER")
-  await page.goto("/messages?request=seo")
-  await expect(page).toHaveURL(/request=seo&view=archived$/)
-  await expect(
-    page.getByRole("button", { name: "Archived conversations", exact: true }),
-  ).toHaveAttribute("aria-pressed", "true")
-  await expect(
-    page.getByRole("button", {
-      name: "Delete conversation for me",
-      exact: true,
-    }),
-  ).toBeVisible()
-  await page.screenshot({
-    path: "test-results/archived-conversation.png",
-    fullPage: true,
-  })
-})
-
-test("refresh removes newly archived threads from all loaded inbox pages", async ({
-  page,
-}) => {
-  const state = groupedFixture()
-  state.moreConversations = [state.conversations!.pop()!]
-  await page.clock.install()
-  await mock(page, state, "USER")
-  await page.goto("/messages")
-  const nav = page.getByRole("navigation", {
-    name: "Conversations",
-    exact: true,
-  })
-  await nav
-    .getByRole("button", { name: "Load more conversations", exact: true })
-    .click()
-  await expect(nav.getByRole("link")).toHaveCount(3)
-  state.conversations![1]!.status = "CLOSED"
-  state.moreConversations[0]!.status = "CANCELLED"
-  await page.clock.fastForward(30_000)
-  await expect(nav.getByRole("link")).toHaveCount(1)
-  await nav
-    .getByRole("button", { name: "Archived conversations", exact: true })
-    .click()
-  await expect(nav.getByRole("link")).toHaveCount(1)
-  await nav
-    .getByRole("button", { name: "Load more conversations", exact: true })
-    .click()
-  await expect(nav.getByRole("link")).toHaveCount(2)
-  await nav
-    .getByRole("button", {
-      name: "Delete Website request, SR-103 for me",
-      exact: true,
-    })
-    .click()
-  await page
-    .getByRole("dialog")
-    .getByRole("button", { name: "Delete for me", exact: true })
-    .click()
-  await page.clock.fastForward(30_000)
-  await expect(nav.getByRole("link")).toHaveCount(1)
-  await expect(nav.locator('a[href*="request=repeat"]')).toHaveCount(0)
-})
-*/
 
 for (const role of ["USER", "STAFF"] as const) {
   for (const width of [1440, 390]) {
@@ -2683,38 +2892,39 @@ for (const role of ["USER", "STAFF"] as const) {
         })
         await page.goto("/messages?request=shared-design")
         const chat = page.getByRole("region", { name: "Request conversation" })
-        const panel = page.getByRole("complementary", {
-          name: "Request context",
-        })
-        await expect(panel).toBeVisible()
-        if (width === 390)
-          await panel
-            .getByText("Request details and actions", { exact: true })
-            .click()
         await expect(
-          panel.getByRole("heading", {
-            name: "Conversation details",
+          chat.getByText("Let us discuss all our services here.", {
             exact: true,
           }),
         ).toBeVisible()
+        await chat
+          .getByRole("textbox", { name: "Message", exact: true })
+          .fill("Our conversation stays available.")
+        const panel = await showBookingInfo(page)
         await expect(
           panel.getByText("No current booked services.", { exact: true }),
         ).toBeVisible()
         await expect(
           panel.getByText("Service details", { exact: true }),
         ).toHaveCount(0)
-        await expect(
-          panel.getByText("Loading service details…", { exact: true }),
-        ).toHaveCount(0)
-        await expect(
-          chat.getByText("Let us discuss all our services here.", {
-            exact: true,
-          }),
-        ).toBeVisible()
-        expect(workflowReads).toEqual([])
-        await chat
-          .getByRole("textbox", { name: "Message", exact: true })
-          .fill("Our conversation stays available.")
+        await expect
+          .poll(() => [...workflowReads].sort())
+          .toEqual(
+            scenario === "none" ? [] : bookings.map(({ id }) => id).sort(),
+          )
+        if (scenario === "ended") {
+          await page.clock.fastForward(16_000)
+          // Ordinary message refreshes and timers do not reload ended workflows.
+          expect(workflowReads).toHaveLength(bookings.length)
+          bookings[1]!.updatedAt = "2026-12-01T00:00:00Z"
+          await page.clock.fastForward(6_000)
+          await expect
+            .poll(
+              () => workflowReads.filter((id) => id === bookings[1]!.id).length,
+            )
+            .toBe(2)
+          expect(workflowReads).toHaveLength(bookings.length + 1)
+        }
         state.conversations![0]!.bookings = bookings
         bookings[0]!.status = "UNDER_REVIEW"
         await page.clock.fastForward(16_000)
@@ -2730,14 +2940,13 @@ for (const role of ["USER", "STAFF"] as const) {
           panel.getByText("No current booked services.", { exact: true }),
         ).toBeVisible()
         await expect(
-          panel.getByRole("heading", {
-            name: "Conversation details",
-            exact: true,
-          }),
-        ).toBeVisible()
-        await expect(
           panel.getByText("Service details", { exact: true }),
         ).toHaveCount(0)
+        await chat.getByRole("tab", { name: "Conversation info" }).click()
+        await expect(
+          panel.getByText("Conversation info", { exact: true }),
+        ).toBeVisible()
+        await chat.getByRole("button", { name: "Show messages" }).click()
         await expect(
           chat.getByRole("textbox", { name: "Message", exact: true }),
         ).toHaveValue("Our conversation stays available.")
@@ -2757,10 +2966,11 @@ for (const role of ["USER", "STAFF"] as const) {
     await expect(
       chat.getByText("Website discussion for SR-101", { exact: true }),
     ).toBeVisible()
-    const panel = page.getByRole("complementary", { name: "Request context" })
+    const panel = await showBookingInfo(page)
     await expect(panel.getByRole("button", { name: /SR-101/ })).toHaveCount(0)
     await expect(panel.getByRole("button", { name: /SR-102/ })).toHaveCount(0)
     await expect(panel.getByRole("button", { name: /SR-103/ })).toBeVisible()
+    await chat.getByRole("button", { name: "Show messages" }).click()
     await expect(
       chat.getByRole("textbox", { name: "Message", exact: true }),
     ).toBeVisible()
