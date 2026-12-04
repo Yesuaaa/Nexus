@@ -7,7 +7,16 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
+import { Button } from "./button"
 import { cn } from "@/lib/utils"
+
+export function ClearFiltersButton({ onClear }: { onClear: () => void }) {
+  return (
+    <Button type="button" variant="filterClear" size={null} onClick={onClear}>
+      Clear filters
+    </Button>
+  )
+}
 
 export type FilterSelectOption<T extends string> = {
   value: T
@@ -32,6 +41,9 @@ export const filterGridClass =
 export const filterSelectTriggerClass =
   "h-[34px] border-[#e1e4ea] text-xs max-[560px]:h-11 max-[560px]:w-full"
 
+export const filterSelectLabelWrapClass =
+  "h-auto min-h-[34px] whitespace-normal max-[560px]:h-auto max-[560px]:min-h-11 [&>span]:line-clamp-none [&>span]:[overflow-wrap:anywhere]"
+
 /**
  * Select for table toolbars and simple forms. Unlike the Radix primitive it
  * accepts an empty-string value (e.g. `{ value: "", label: "All statuses" }`),
@@ -53,6 +65,7 @@ export function FilterSelect<T extends string>({
   triggerClassName,
   menuClassName,
   fitOptions = false,
+  adaptiveWidth = false,
 }: {
   value: T
   options: FilterSelectOption<T>[]
@@ -72,16 +85,34 @@ export function FilterSelect<T extends string>({
   menuClassName?: string
   /** Wrap trigger and option labels within the matching trigger/popup width. */
   fitOptions?: boolean
+  /** Size to the available option labels and wrap when the container is narrower. */
+  adaptiveWidth?: boolean
 }) {
   const selectedIndex = options.findIndex((option) => option.value === value)
   const selected = options[selectedIndex]
+  const wrapLabels = fitOptions || adaptiveWidth
   // Radix Select reserves "" for "no value", so options are keyed by index.
   const internalValue = selectedIndex >= 0 ? `option-${selectedIndex}` : ""
 
   return (
     <div
-      className={cn("relative min-w-0 flex-none max-[560px]:w-full", className)}
+      className={cn(
+        "relative min-w-0 flex-none max-[560px]:w-full",
+        adaptiveWidth && "grid w-max max-w-full",
+        className,
+      )}
     >
+      {adaptiveWidth && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none invisible grid h-0 overflow-hidden border-x border-transparent pr-9 pl-3 text-xs whitespace-nowrap [&>*]:col-start-1 [&>*]:row-start-1"
+        >
+          {placeholder && <span>{placeholder}</span>}
+          {options.map((option, index) => (
+            <span key={index}>{option.label}</span>
+          ))}
+        </div>
+      )}
       <Select
         value={internalValue}
         disabled={disabled}
@@ -94,8 +125,8 @@ export function FilterSelect<T extends string>({
           className={cn(
             filterSelectTriggerClass,
             triggerClassName,
-            fitOptions &&
-              "h-auto min-h-[34px] whitespace-normal max-[560px]:h-auto max-[560px]:min-h-11 [&>span]:line-clamp-none [&>span]:[overflow-wrap:anywhere]",
+            wrapLabels && filterSelectLabelWrapClass,
+            adaptiveWidth && "[&>span]:text-left",
           )}
           aria-label={
             announceValue ? `${label}: ${selected?.label ?? ""}` : label
@@ -106,14 +137,14 @@ export function FilterSelect<T extends string>({
         <SelectContent
           align={align === "right" ? "end" : "start"}
           className={menuClassName}
-          fitOptions={fitOptions}
+          fitOptions={wrapLabels}
         >
           {options.map((option, index) => (
             <SelectItem
               key={option.value || `option-${index}`}
               value={`option-${index}`}
               disabled={option.disabled}
-              wrapLabel={fitOptions}
+              wrapLabel={wrapLabels}
             >
               {option.label}
             </SelectItem>

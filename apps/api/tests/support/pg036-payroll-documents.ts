@@ -12,7 +12,7 @@ import { payMongoDisbursements } from "../../src/features/payroll/paymongo-disbu
 import { isPayrollSimulatorEnabled } from "../../src/features/payroll/payroll-simulator.js"
 import { startPgliteApp } from "./pglite-app.js"
 
-const embedded = "pg036-owned-embedded"
+export const pg036EmbeddedSentinel = "pg036-owned-embedded"
 const orderBy = { id: "asc" } as const
 const fixedTime = new Date("2071-04-01T00:00:00.000Z")
 export const payroll = "/payroll"
@@ -28,8 +28,8 @@ export function requirePg036Isolation() {
 export function requirePg036Embedded() {
   requirePg036Isolation()
   assert.equal(
-    process.env.DATABASE_URL === embedded &&
-      process.env.DIRECT_URL === embedded,
+    process.env.DATABASE_URL === pg036EmbeddedSentinel &&
+      process.env.DIRECT_URL === pg036EmbeddedSentinel,
     true,
     "PG-036 requires two embedded-only sentinels before provisioning",
   )

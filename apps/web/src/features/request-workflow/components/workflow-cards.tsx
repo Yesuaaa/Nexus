@@ -1375,8 +1375,11 @@ export function PaymentVerificationCard({
     ["AGREEMENT_PAYMENT_PENDING", "READY_FOR_ACTIVATION"].includes(
       workflow.state,
     )
+  const hostedCheckout =
+    workflow.checkoutMode === "xendit-test" ||
+    workflow.checkoutMode === "xendit-live"
   const canCheckout =
-    Boolean(workflow.checkoutMode) &&
+    hostedCheckout &&
     payment.currency === "PHP" &&
     (!workflow.checkoutLimits ||
       (Number(payment.amount) >= workflow.checkoutLimits.min &&
@@ -1440,13 +1443,34 @@ export function PaymentVerificationCard({
                 isTest={workflow.checkoutMode === "xendit-test"}
               />
             </Suspense>
+          ) : workflow.checkoutMode === "local-simulator" &&
+            payment.status === "PENDING" &&
+            payment.currency === "PHP" &&
+            Number(payment.amount) > 0 ? (
+            <div>
+              <p className="m-0">
+                Local test payment. No money will be charged.
+              </p>
+              <Button
+                type="button"
+                variant="brand"
+                className={workflowButton}
+                disabled={controls.busy}
+                onClick={() =>
+                  void controls.act({ type: "COMPLETE_SANDBOX_PAYMENT" })
+                }
+              >
+                {controls.busy ? "Processing payment." : "Simulate payment"}
+              </Button>
+              {controls.error && <p role="alert">{controls.error}</p>}
+            </div>
           ) : (
             <p role="status" className="m-0">
               {payment.currency !== "PHP"
                 ? "This payment requires a PHP quotation. Contact your account manager."
-                : workflow.checkoutMode
+                : hostedCheckout
                   ? "This deposit is outside the card payment limits. Contact your account manager."
-                  : "Xendit checkout is currently unavailable."}
+                  : "Payment checkout is currently unavailable."}
             </p>
           ))}
       </div>

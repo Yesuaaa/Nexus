@@ -98,6 +98,85 @@ async function managementScope(
   }
   return fail(403, "Attendance management access is required")
 }
+
+function summarizeOverviewSessions(
+  rows: Awaited<ReturnType<typeof attendanceReportOverview>>,
+) {
+  const departments = new Map<
+    string | null,
+    { name: string; employees: Set<string> }
+  >()
+  const trend = new Map<
+    string,
+    { date: string; checkIns: number; checkOuts: number }
+  >()
+  const formatters = new Map<string, Intl.DateTimeFormat>()
+  const activity = rows.flatMap(({ employee, day }) => {
+    if (!day.sessions.length) return []
+    const department = employee.department?.name ?? "No department"
+    const group = departments.get(employee.departmentId) ?? {
+      name: department,
+      employees: new Set<string>(),
+    }
+    group.employees.add(employee.id)
+    departments.set(employee.departmentId, group)
+    let formatter = formatters.get(day.timeZone)
+    if (!formatter) {
+      formatter = new Intl.DateTimeFormat("sv-SE", {
+        timeZone: day.timeZone,
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+      })
+      formatters.set(day.timeZone, formatter)
+    }
+    const dateFormatter = formatter
+    function count(at: Date, series: "checkIns" | "checkOuts") {
+      const date = dateFormatter.format(at)
+      const bucket = trend.get(date) ?? { date, checkIns: 0, checkOuts: 0 }
+      bucket[series]++
+      trend.set(date, bucket)
+    }
+    return day.sessions.map((session) => {
+      count(session.startedAt, "checkIns")
+      if (session.endedAt) count(session.endedAt, "checkOuts")
+      const status = session.endedAt
+        ? "Checked out"
+        : session.suspendedAt
+          ? "Suspended"
+          : session.breaks.some((pause) => !pause.endedAt && !pause.isPaid)
+            ? "On break"
+            : "Checked in"
+      return {
+        id: session.id,
+        employeeName: employee.fullName,
+        department,
+        timeZone: day.timeZone,
+        checkIn: session.startedAt,
+        checkOut: session.endedAt,
+        status,
+      }
+    })
+  })
+  return {
+    departments: [...departments]
+      .map(([id, group]) => ({
+        id,
+        name: group.name,
+        count: group.employees.size,
+      }))
+      .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name)),
+    trend: [...trend.values()].sort((a, b) => a.date.localeCompare(b.date)),
+    activity: activity
+      .sort(
+        (a, b) =>
+          Math.max(b.checkIn.getTime(), b.checkOut?.getTime() ?? 0) -
+            Math.max(a.checkIn.getTime(), a.checkOut?.getTime() ?? 0) ||
+          a.id.localeCompare(b.id),
+      )
+      .slice(0, 20),
+  }
+}
 function object(input: unknown, keys: string[]) {
   if (
     !isPlainObject(input) ||
@@ -643,7 +722,7 @@ export function createAttendanceManagement(clock: () => Date) {
       const input = object(query, [
         "from",
         "to",
-        ...(personal ? [] : ["departmentId"]),
+        ...(personal ? [] : ["departmentId", "employeeId", "dashboard"]),
       ])
       const range = parseAttendanceHistory(
         { from: input.from, to: input.to },
@@ -669,10 +748,12 @@ export function createAttendanceManagement(clock: () => Date) {
           )
             fail(404, "Department not found")
           const now = clock()
+          const employeeId = input.employeeId ? id(input.employeeId) : undefined
+          const dashboard = input.dashboard === "true"
           const rows = await attendanceReportOverview(
             tx,
             range,
-            { employeeId: employee?.id, departmentId },
+            { employeeId: employee?.id ?? employeeId, departmentId },
             now,
           )
           const days = rows.map(({ day }) => day)
@@ -743,6 +824,9 @@ export function createAttendanceManagement(clock: () => Date) {
             )
             .slice(0, 8)
           return {
+            ...(dashboard
+              ? { dashboard: summarizeOverviewSessions(rows) }
+              : {}),
             checkIns: {
               employees: new Set(
                 recorded

@@ -164,6 +164,24 @@ test(
       await prisma.invoice.count({ where: { workflowPaymentId: workflow.id } }),
       1,
     )
+    const sharedKey = { ...payment(), amount: "1.00" }
+    const collision = await Promise.all([
+      post(first.id, "payments", sharedKey),
+      post(third.id, "payments", sharedKey),
+    ])
+    assert.deepEqual(
+      collision.map((response) => response.status).sort(),
+      [201, 409],
+    )
+    assert.equal(
+      await prisma.invoicePayment.count({
+        where: {
+          createdById: admin.id,
+          idempotencyKey: sharedKey.idempotencyKey,
+        },
+      }),
+      1,
+    )
     const draft = (requestId: string) =>
       fetch(`${origin}/api/billing/invoices`, {
         method: "POST",
@@ -174,7 +192,7 @@ test(
         body: JSON.stringify({
           requestId,
           description: "Draft",
-          total: "100.00",
+          items: [{ description: "Draft", quantity: 1, unitPrice: "100.00" }],
           issueDate: "2026-11-01",
           dueDate: "2026-12-01",
         }),
@@ -207,7 +225,7 @@ test(
           requestId,
           version,
           description: "Draft",
-          total: "100.00",
+          items: [{ description: "Draft", quantity: 1, unitPrice: "100.00" }],
           issueDate: "2026-11-01",
           dueDate: "2026-12-01",
         }),

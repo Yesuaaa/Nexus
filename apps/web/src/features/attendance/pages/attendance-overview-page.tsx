@@ -2,6 +2,9 @@
 
 import Link from "next/link"
 import { useState } from "react"
+import { canManageAttendance } from "@/features/auth/model/permissions"
+import { usePortalAccount } from "@/features/auth/providers/account-context"
+import { OrganizationAttendanceOverview } from "./organization-attendance-overview"
 import { Button } from "@/components/ui/button"
 import {
   cellClass,
@@ -27,6 +30,15 @@ const activityLabels = {
 }
 
 export function AttendanceOverviewPage() {
+  const account = usePortalAccount()
+  return canManageAttendance(account) ? (
+    <OrganizationAttendanceOverview />
+  ) : (
+    <PersonalAttendanceOverview />
+  )
+}
+
+function PersonalAttendanceOverview() {
   const [range, setRange] = useState(defaultRange)
   const result = useAsyncResource(
     (signal) => personalAttendanceOverview(range.from, range.to, signal),

@@ -1,16 +1,68 @@
 import { Prisma } from "../../generated/prisma/client.js"
 import { getPrisma } from "../../lib/db.js"
 import { manilaCalendarDay } from "../../shared/calendar-date.js"
+import { PAGE_SIZE, pageWindow } from "../../shared/query/pagination.js"
 import { fail } from "../../shared/http-error.js"
 import {
   isSandboxWorkflowPayment,
   remainingCapturedAmount,
 } from "../request-workflow/workflow-payment.js"
-import { invoiceSummary } from "./billing-summary.js"
+import {
+  invoiceSummary,
+  invoiceWorkflowPaymentSelect,
+} from "./billing-summary.js"
 import { paymentDate } from "./billing-writes.js"
 
+const revenueSortIndexes = {
+  invoiceNumber: 0,
+  client: 1,
+  issueDate: 3,
+  billed: 4,
+  collected: 5,
+  outstanding: 6,
+  status: 7,
+} as const
+
+type RevenueSortKey = keyof typeof revenueSortIndexes
+export type RevenueSort = { key: RevenueSortKey; direction: "asc" | "desc" }
+
+export function isRevenueSortKey(value: string): value is RevenueSortKey {
+  return Object.hasOwn(revenueSortIndexes, value)
+}
+
+const revenueStatusOrder: Record<string, number> = {
+  ISSUED: 0,
+  PARTIALLY_PAID: 1,
+  OVERDUE: 2,
+  PAID: 3,
+}
+
+function compareRevenue(a: string, b: string, key: RevenueSortKey) {
+  switch (key) {
+    case "billed":
+    case "collected":
+    case "outstanding":
+      return new Prisma.Decimal(a).comparedTo(b)
+    case "status":
+      return (revenueStatusOrder[a] ?? 4) - (revenueStatusOrder[b] ?? 4)
+    default:
+      // ISO dates sort chronologically. Names and invoice numbers use natural text order.
+      return a.localeCompare(b, "en-PH", {
+        numeric: key === "invoiceNumber",
+        sensitivity: "base",
+      })
+  }
+}
+
 /** Read-only report data; date-only fields and verification timestamps follow the existing report rules. */
-export async function billingDashboard(kind: string, from: string, to: string) {
+export async function billingDashboard(
+  kind: string,
+  from: string,
+  to: string,
+  filters: Record<string, string>,
+  page?: number,
+  sort?: RevenueSort,
+) {
   if (
     !["revenue", "collections", "receivables", "expense-summary"].includes(kind)
   )
@@ -41,7 +93,7 @@ export async function billingDashboard(kind: string, from: string, to: string) {
           client: { select: { fullName: true, email: true } },
           request: { select: { title: true } },
           payments: { select: { amount: true } },
-          workflowPayment: { select: { amount: true, refundedAmount: true } },
+          workflowPayment: { select: invoiceWorkflowPaymentSelect },
         },
         orderBy: [{ issueDate: "desc" }, { id: "desc" }],
       }),
@@ -86,7 +138,10 @@ export async function billingDashboard(kind: string, from: string, to: string) {
       }),
       db.expense.findMany({
         where: { expenseDate: range },
-        include: { createdBy: { select: { fullName: true, email: true } } },
+        include: {
+          createdBy: { select: { fullName: true, email: true } },
+          project: { select: { name: true } },
+        },
         orderBy: [{ expenseDate: "desc" }, { id: "desc" }],
       }),
       db.workflowPaymentRefund.findMany({
@@ -152,7 +207,8 @@ export async function billingDashboard(kind: string, from: string, to: string) {
   const collected = manualTotal.plus(workflowTotal)
   const billed = sum(invoices.map((row) => row.total))
   const totalExpenses = sum(expenses.map((row) => row.amount))
-  const today = manilaCalendarDay()
+  const now = new Date()
+  const today = manilaCalendarDay(now)
   const metrics: {
     label: string
     value: string
@@ -171,7 +227,13 @@ export async function billingDashboard(kind: string, from: string, to: string) {
       description,
       money,
     })
-  let rows: { id: string; cells: string[]; status?: string }[]
+  let rows: {
+    id: string
+    cells: string[]
+    status?: string
+    clientId?: string
+    projectId?: string | null
+  }[]
   let columns: string[]
   let series: [string, string] = ["Billed", "Collected"]
   let chartTitle = "Billed vs Collected",
@@ -203,9 +265,10 @@ export async function billingDashboard(kind: string, from: string, to: string) {
       "Status",
     ]
     rows = invoices.map((row) => {
-      const summary = invoiceSummary(row)
+      const summary = invoiceSummary(row, now)
       return {
         id: row.id,
+        clientId: row.clientId,
         status: summary.displayStatus,
         cells: [
           row.invoiceNumber,
@@ -304,12 +367,16 @@ export async function billingDashboard(kind: string, from: string, to: string) {
           "Refunded",
         ],
       })),
-    ].sort((a, b) => (b.date?.getTime() ?? 0) - (a.date?.getTime() ?? 0))
+    ].sort(
+      (a, b) =>
+        (b.date?.getTime() ?? 0) - (a.date?.getTime() ?? 0) ||
+        a.id.localeCompare(b.id),
+    )
   } else if (kind === "receivables") {
     chartTitle = "Receivable Aging"
     breakdownTitle = "Due Status"
     const balances = invoices
-      .map((invoice) => ({ invoice, summary: invoiceSummary(invoice) }))
+      .map((invoice) => ({ invoice, summary: invoiceSummary(invoice, now) }))
       .filter((item) => new Prisma.Decimal(item.summary.outstanding).gt(0))
     const outstanding = sum(
       balances.map((row) => new Prisma.Decimal(row.summary.outstanding)),
@@ -349,6 +416,7 @@ export async function billingDashboard(kind: string, from: string, to: string) {
     ]
     rows = balances.map(({ invoice, summary }) => ({
       id: invoice.id,
+      clientId: invoice.clientId,
       status: summary.displayStatus,
       cells: [
         invoice.invoiceNumber,
@@ -391,10 +459,12 @@ export async function billingDashboard(kind: string, from: string, to: string) {
       "Amount",
       "Expense Date",
       "Vendor",
+      "Project",
       "Recorded By",
     ]
     rows = expenses.map((row) => ({
       id: row.id,
+      projectId: row.projectId,
       cells: [
         row.reference || "—",
         row.description,
@@ -402,18 +472,76 @@ export async function billingDashboard(kind: string, from: string, to: string) {
         row.amount.toFixed(2),
         row.expenseDate.toISOString().slice(0, 10),
         row.vendor || "—",
+        row.project?.name || "—",
         name(row.createdBy),
       ],
     }))
   }
+  const facet = (values: [string, string][]) =>
+    [...new Map(values)]
+      .sort(
+        ([idA, a], [idB, b]) => a.localeCompare(b) || idA.localeCompare(idB),
+      )
+      .map(([value, label]) => ({ value, label }))
+  const facets = {
+    clientId: facet(
+      rows.flatMap((row) =>
+        row.clientId ? [[row.clientId, row.cells[1]]] : [],
+      ),
+    ),
+    category:
+      kind === "expense-summary"
+        ? facet(rows.map((row) => [row.cells[2], row.cells[2]]))
+        : [],
+    projectId: facet(
+      rows.flatMap((row) =>
+        row.projectId ? [[row.projectId, row.cells[6]]] : [],
+      ),
+    ),
+  }
+  const search = (filters.search ?? "").toLowerCase()
+  const matching = rows.filter(
+    (row) =>
+      (!search ||
+        row.cells.some((cell) => cell.toLowerCase().includes(search))) &&
+      (!filters.clientId || row.clientId === filters.clientId) &&
+      (!filters.status ||
+        (filters.status === "CURRENT"
+          ? row.status !== "OVERDUE"
+          : row.status === filters.status)) &&
+      (!filters.source || row.cells[2] === filters.source) &&
+      (!filters.allocation || row.cells[5] === filters.allocation) &&
+      (!filters.category || row.cells[2] === filters.category) &&
+      (!filters.projectId || row.projectId === filters.projectId),
+  )
+  if (kind === "revenue" && sort) {
+    const index = revenueSortIndexes[sort.key]
+    const direction = sort.direction === "asc" ? 1 : -1
+    matching.sort(
+      (a, b) =>
+        direction * compareRevenue(a.cells[index], b.cells[index], sort.key),
+    )
+  }
+  const safePage = Math.min(
+    page ?? 1,
+    Math.max(1, Math.ceil(matching.length / PAGE_SIZE)),
+  )
+  const { skip, take } = pageWindow(safePage)
   return {
+    facets,
+    total: matching.length,
+    page: safePage,
+    pageSize: PAGE_SIZE,
     metrics,
     chartTitle,
     breakdownTitle,
     series,
     aging,
     columns,
-    rows,
+    rows: (page === undefined
+      ? matching
+      : matching.slice(skip, skip + take)
+    ).map(({ id, cells, status }) => ({ id, cells, status })),
     breakdown: [...groups]
       .sort((a, b) => b[1].comparedTo(a[1]))
       .map(([label, value]) => ({ label, value: value.toFixed(2) })),

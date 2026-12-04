@@ -1,7 +1,7 @@
 "use client"
 
 import { useRef, useState } from "react"
-import { useRouter } from "next/navigation"
+import { useRouter, useSearchParams } from "next/navigation"
 import { sileo } from "@/lib/toast"
 import { PageHeader } from "@/components/layout/page-header"
 import { contentClass } from "@/components/layout/styles"
@@ -55,10 +55,19 @@ function matchesTableSearch(item: InboxRequest, query: string) {
 
 export function RequestInboxPage() {
   const router = useRouter()
+  const searchParams = useSearchParams()
   const account = usePortalAccount()
-  const [search, setSearch] = useState("")
+  const [linkedRequestId, setLinkedRequestId] = useState(() => {
+    const request = searchParams.get("request")
+    return request && /^[a-zA-Z0-9_-]{1,100}$/.test(request) ? request : null
+  })
+  const [search, setSearch] = useState(linkedRequestId ?? "")
   const query = search.trim()
-  const [view, setView] = useState<InboxView>("all")
+  const [view, setView] = useState<InboxView>(
+    () =>
+      viewOptions.find((option) => option.value === searchParams.get("view"))
+        ?.value ?? "all",
+  )
   const [sortBy, setSortBy] = useState<InboxSort>("createdAt")
   const [sortDir, setSortDir] = useState<"asc" | "desc">("asc")
   const [selected, setSelected] = useState<InboxRequest | null>(null)
@@ -80,6 +89,12 @@ export function RequestInboxPage() {
     fallbackError: "Couldn't load requests.",
   })
   const { setPage, retry: refresh } = list
+  const selectedRequest =
+    selected ??
+    (linkedRequestId
+      ? list.rows.find((request) => request.id === linkedRequestId)
+      : null) ??
+    null
 
   async function goToChat(request: InboxRequest) {
     if (
@@ -266,6 +281,7 @@ export function RequestInboxPage() {
           }}
           onRetry={refresh}
           onView={(request) => {
+            setLinkedRequestId(null)
             setSelected(request)
             setAcceptError("")
           }}
@@ -287,14 +303,17 @@ export function RequestInboxPage() {
           />
         )}
       </section>
-      {selected && (
+      {selectedRequest && (
         <BookingDetailsDrawer
-          key={selected.id}
-          id={selected.id}
+          key={selectedRequest.id}
+          id={selectedRequest.id}
           loadDetails={getInboxRequest}
           panelStyle="management"
           closeDisabled={accepting || !!confirm}
-          onClose={() => setSelected(null)}
+          onClose={() => {
+            setSelected(null)
+            setLinkedRequestId(null)
+          }}
           description="Review the client's booking before accepting it for department review."
           fallbackFocusId="request-inbox-heading"
           refreshKey={detailsRevision}
@@ -303,9 +322,12 @@ export function RequestInboxPage() {
             details.acceptedDepartmentId === account.headOf?.id
           }
           additionalFields={[
-            ["Client", selected.client.fullName || "Client"],
-            ["Email", selected.client.email],
-            ["Contact number", selected.client.contactNumber || "Not provided"],
+            ["Client", selectedRequest.client.fullName || "Client"],
+            ["Email", selectedRequest.client.email],
+            [
+              "Contact number",
+              selectedRequest.client.contactNumber || "Not provided",
+            ],
           ]}
           renderActions={(details) => (
             <div>
@@ -341,7 +363,10 @@ export function RequestInboxPage() {
                       className="w-full"
                       disabled={accepting || confirming}
                       onClick={() =>
-                        setConfirm({ kind: "decline", request: selected })
+                        setConfirm({
+                          kind: "decline",
+                          request: selectedRequest,
+                        })
                       }
                     >
                       Decline request
@@ -361,7 +386,7 @@ export function RequestInboxPage() {
                     <Button
                       variant="brand"
                       className="mt-3 w-full"
-                      onClick={() => void goToChat(selected)}
+                      onClick={() => void goToChat(selectedRequest)}
                     >
                       Go to chat
                     </Button>

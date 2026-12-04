@@ -22,6 +22,9 @@ export async function listCollections(
   page: number,
   search: string,
   source: string,
+  allocation = "",
+  status = "",
+  id = "",
 ) {
   const union = Prisma.sql`
     SELECT wp."id", 'COMMENCEMENT'::text AS "source", wp."amount", wp."refundedAmount", wp."currency", COALESCE(u."fullName", u."email") AS "clientName", i."id" AS "invoiceId", i."invoiceNumber", wp."verifiedAt" AS "paidAt", wp."reference", wp."status"::text AS "status", wp."verifiedById", wp."isTest"
@@ -30,7 +33,24 @@ export async function listCollections(
     SELECT p."id", 'INVOICE'::text AS "source", p."amount", 0::decimal AS "refundedAmount", i."currency", COALESCE(u."fullName", u."email") AS "clientName", i."id" AS "invoiceId", i."invoiceNumber", p."paidAt", p."reference", 'RECORDED'::text AS "status", NULL::text AS "verifiedById", false AS "isTest"
     FROM "InvoicePayment" p JOIN "Invoice" i ON i."id" = p."invoiceId" JOIN "User" u ON u."id" = i."clientId"
   `
-  const filter = Prisma.sql`(${source} = '' OR "source" = ${source}) AND (${search} = '' OR strpos(lower(concat_ws(' ', "clientName", "invoiceNumber", "reference")), lower(${search})) > 0)`
+  const displayStatus = Prisma.sql`
+    CASE
+      WHEN "source" = 'COMMENCEMENT' AND "status" = 'VERIFIED'
+        AND ("isTest" OR ("verifiedById" IS NULL AND COALESCE("reference", '') LIKE 'XENDIT-SANDBOX-%'))
+        THEN 'TEST'
+      WHEN "refundedAmount" > 0 AND "refundedAmount" = "amount" THEN 'REFUNDED'
+      WHEN "refundedAmount" > 0 THEN 'PARTIALLY_REFUNDED'
+      ELSE "status"
+    END
+  `
+  const filter = Prisma.sql`
+    (${id} = '' OR "id" = ${id})
+    AND (${source} = '' OR "source" = ${source})
+    AND (${search} = '' OR strpos(lower(concat_ws(' ', "clientName", "invoiceNumber", "reference")), lower(${search})) > 0)
+    AND (${allocation} = '' OR (${allocation} = 'ALLOCATED' AND "invoiceId" IS NOT NULL)
+      OR (${allocation} = 'UNALLOCATED' AND "invoiceId" IS NULL))
+    AND (${status} = '' OR (${displayStatus}) = ${status})
+  `
   const { skip, take } = pageWindow(page)
   const prisma = getPrisma()!
   const [rows, counts] = await prisma.$transaction(

@@ -31,7 +31,20 @@ export async function updateBillingSettings(
     (input.version as number) < 0
   )
     fail(400, "Invalid billing configuration")
+  const offset = input.reminderOffset
+  if (
+    offset !== undefined &&
+    offset !== null &&
+    (typeof offset !== "number" ||
+      !Number.isInteger(offset) ||
+      offset < -90 ||
+      offset > 90)
+  )
+    fail(400, "Choose a reminder offset between -90 and 90 days")
   const data = {
+    ...(offset === undefined
+      ? {}
+      : { reminderOffset: offset as number | null }),
     defaultTerms: input.defaultTerms.trim(),
     defaultDueDays: input.defaultDueDays as number,
     invoicePrefix: input.invoicePrefix,
@@ -66,6 +79,11 @@ export async function updateBillingSettings(
             field: "Due days",
             before: current.defaultDueDays,
             after: configuration.defaultDueDays,
+          },
+          {
+            field: "Reminder offset",
+            before: current.reminderOffset,
+            after: configuration.reminderOffset,
           },
           {
             field: "Terms changed",

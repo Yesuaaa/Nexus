@@ -5,7 +5,7 @@ import { paymentRefundLabel } from "@/features/request-workflow/model/workflow"
 import Link from "next/link"
 import Image from "next/image"
 import { useState } from "react"
-import { ChevronRight, Download } from "lucide-react"
+import { Download } from "lucide-react"
 import { contentClass, focusRing } from "@/components/layout/styles"
 import { PageHeader } from "@/components/layout/page-header"
 import { Alert } from "@/components/ui/alert"
@@ -28,7 +28,11 @@ import {
 } from "@/components/ui/dialog"
 import { apiRequest } from "@/features/auth/api/auth-api"
 import { Pill, type PillTone } from "@/components/ui/pill"
-import { rowActionButton } from "@/components/ui/row-action-styles"
+import {
+  BillingHistoryRow,
+  billingHistoryListClass,
+  billingHistoryRowClass as paymentRowClass,
+} from "@/features/billing/components/billing-history-row"
 import { downloadWorkflowFile } from "@/features/request-workflow/api/workflow-api"
 import { useDatePreferences } from "@/features/settings/providers/preferences-provider"
 import { errorMessage } from "@/lib/error-message"
@@ -54,8 +58,6 @@ type BillingPayment = {
   proofFile: { id: string; name: string; mimeType: string } | null
 }
 
-const paymentRowClass =
-  "grid grid-cols-2 items-center gap-x-4 gap-y-2 px-4 py-3 text-xs text-foreground @min-[640px]:grid-cols-[minmax(0,2fr)_minmax(8rem,1fr)_minmax(9rem,1fr)_9.5rem]"
 const conversationHref = (id: string) =>
   `/messages?request=${encodeURIComponent(id)}`
 
@@ -270,7 +272,7 @@ export default function BillingLogsPage() {
               Payment history
             </h2>
             {history.length ? (
-              <ul className="@container divide-y divide-[#eceef1] rounded-xl border border-[#e2e8f0]">
+              <ul className={billingHistoryListClass}>
                 {history.map((payment) => {
                   const status = paymentStatus(payment)
                   const actionLabel = payment.proofFile
@@ -279,38 +281,22 @@ export default function BillingLogsPage() {
                       : "View proof"
                     : "View payment"
                   return (
-                    <li key={payment.id} className={paymentRowClass}>
-                      <div className="col-span-2 min-w-0 @min-[640px]:col-span-1">
-                        <p className="break-words font-semibold">
-                          {payment.serviceName}
-                        </p>
-                        <p className="mt-1 break-words text-[11px] text-[#52627a]">
-                          {payment.status === "VERIFIED" && payment.verifiedAt
-                            ? formatDate(payment.verifiedAt)
-                            : payment.bookingReference || "Booked service"}
-                        </p>
-                      </div>
-                      <span className="min-w-0 break-words text-sm font-semibold tabular-nums @min-[640px]:text-center">
-                        {formatAmount(payment)}
-                      </span>
-                      <Pill
-                        tone={status.tone}
-                        className="justify-self-start @min-[640px]:justify-self-center"
-                      >
-                        {status.label}
-                      </Pill>
-                      <button
-                        type="button"
-                        aria-label={actionLabel}
-                        className={`${rowActionButton} col-span-2 justify-self-end @min-[640px]:col-span-1`}
-                        onClick={() => {
-                          setDownloadError("")
-                          setSelected(payment)
-                        }}
-                      >
-                        <ChevronRight size={16} aria-hidden="true" />
-                      </button>
-                    </li>
+                    <BillingHistoryRow
+                      key={payment.id}
+                      title={payment.serviceName}
+                      subtitle={
+                        payment.status === "VERIFIED" && payment.verifiedAt
+                          ? formatDate(payment.verifiedAt)
+                          : payment.bookingReference || "Booked service"
+                      }
+                      amount={formatAmount(payment)}
+                      status={status}
+                      actionLabel={actionLabel}
+                      onOpen={() => {
+                        setDownloadError("")
+                        setSelected(payment)
+                      }}
+                    />
                   )
                 })}
               </ul>

@@ -5,7 +5,11 @@ import { CalendarRange, Eye, Plus } from "lucide-react"
 import { PageHeader, PageHeaderButton } from "@/components/layout/page-header"
 import { contentClass } from "@/components/layout/styles"
 import { Button } from "@/components/ui/button"
-import { FilterSelect, filterBarClass } from "@/components/ui/filter-select"
+import {
+  ClearFiltersButton,
+  FilterSelect,
+  filterBarClass,
+} from "@/components/ui/filter-select"
 import { HoverTooltip } from "@/components/ui/hover-tooltip"
 import { Pill } from "@/components/ui/pill"
 import {
@@ -49,6 +53,14 @@ import {
 } from "../model/payroll-run-view"
 import { PayrollActionPanel } from "../components/payroll-runs/payroll-action-panel"
 import { PayrollRunDetailsPanel } from "../components/payroll-runs/payroll-run-details-panel"
+
+const runStatusTones = {
+  DRAFT: "warning",
+  CALCULATED: calculationTone("COMPLETE"),
+  PENDING_APPROVAL: "info",
+  APPROVED: "success",
+  REJECTED: "danger",
+} as const
 
 export function PayrollRunsPage({
   approvals = false,
@@ -185,7 +197,7 @@ export function PayrollRunsPage({
               setSearch(event.target.value)
               list.setPage(1)
             }}
-            placeholder="Search period or run IDâ€¦"
+            placeholder="Search period or run ID…"
           />
           <FilterSelect
             fitOptions
@@ -220,15 +232,7 @@ export function PayrollRunsPage({
               list.setPage(1)
             }}
           />
-          {hasFilters && (
-            <Button
-              variant="outline"
-              className="h-[34px] text-xs text-[#244993]"
-              onClick={clearFilters}
-            >
-              Clear filters
-            </Button>
-          )}
+          {hasFilters && <ClearFiltersButton onClear={clearFilters} />}
         </div>
 
         <ResponsiveDataTable label="Payroll runs" aria-busy={list.loading}>
@@ -329,7 +333,7 @@ export function PayrollRunsPage({
                         {run.period.cutoffLabel}
                       </span>
                       <span className="mt-1 block text-[10px] text-[#738096]">
-                        {formatPayrollDate(run.period.startDate)} â€“{" "}
+                        {formatPayrollDate(run.period.startDate)} –{" "}
                         {formatPayrollDate(run.period.endDate)}
                       </span>
                     </ResponsiveDataTableCell>
@@ -341,7 +345,7 @@ export function PayrollRunsPage({
                         : frequencyLabel(run.period.frequency)}
                     </ResponsiveDataTableCell>
                     <ResponsiveDataTableCell>
-                      <Pill tone={run.status === "DRAFT" ? "warning" : "brand"}>
+                      <Pill tone={runStatusTones[run.status]}>
                         {runStatusLabel(run.status)}
                       </Pill>
                     </ResponsiveDataTableCell>
@@ -380,7 +384,7 @@ export function PayrollRunsPage({
                         ? calculation.calculatedItemCount +
                           calculation.reviewItemCount +
                           calculation.blockedItemCount
-                        : "â€”"}
+                        : "—"}
                     </ResponsiveDataTableCell>
                     <ResponsiveDataTableCell
                       className={

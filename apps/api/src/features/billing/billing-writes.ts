@@ -10,6 +10,7 @@ import {
   remainingCapturedAmount,
 } from "../request-workflow/workflow-payment.js"
 import { invoiceSummary } from "./billing-summary.js"
+import { calculateInvoiceItems } from "./invoice-itemization.js"
 import { requireBookingCollectionCapacity } from "./booking-collections.js"
 
 /** Declined (CLOSED) or cancelled requests can no longer be billed. */
@@ -33,7 +34,7 @@ function totals(invoice: LockedInvoice) {
     outstanding,
   }
 }
-async function withInvoice<T>(
+export async function withInvoice<T>(
   id: string,
   operation: (
     tx: Prisma.TransactionClient,
@@ -188,7 +189,8 @@ export async function recordInvoicePayment(
         value.plus(reserved),
       )
     }
-    const payment = await tx.invoicePayment.create({
+    const [payment] = await tx.invoicePayment.createManyAndReturn({
+      skipDuplicates: true,
       data: {
         invoiceId: id,
         amount: value,
@@ -200,6 +202,8 @@ export async function recordInvoicePayment(
         idempotencyKey: key,
       },
     })
+    if (!payment)
+      fail(409, "Idempotency key was already used for a different payment")
     await writeServiceLog(
       tx,
       "INVOICE_PAYMENT_RECORDED",
@@ -406,11 +410,12 @@ export async function issueInvoice(
             ? (request.project?.name ?? null)
             : null,
           description: invoice.description,
+          itemization: invoice.itemization,
           total: invoice.total.toFixed(2),
           currency: invoice.currency,
           issueDate: invoice.issueDate.toISOString(),
           dueDate: invoice.dueDate.toISOString(),
-          paymentTerms: configuration.defaultTerms,
+          paymentTerms: invoice.recurringTerms ?? configuration.defaultTerms,
         },
       },
     })
@@ -433,6 +438,7 @@ export async function issueInvoice(
 type DraftInput = {
   requestId: string
   description: string
+  itemization?: Prisma.InputJsonValue
   total: Prisma.Decimal
   issueDate: Date
   dueDate: Date
@@ -461,10 +467,13 @@ function parseDraft(input: Record<string, unknown>): DraftInput {
     (quotationId !== null && !isRecordId(quotationId))
   )
     fail(400, "Invalid invoice association")
+  const itemization =
+    input.items === undefined ? undefined : calculateInvoiceItems(input)
   return {
     requestId: input.requestId,
     description: input.description.trim(),
-    total: amount(input.total),
+    ...(itemization ? { itemization } : {}),
+    total: amount(itemization?.total ?? input.total),
     issueDate,
     dueDate,
     projectId,
@@ -504,11 +513,40 @@ async function validateDraftAssociations(
 export async function createInvoice(
   actorId: string,
   input: Record<string, unknown>,
+  recurring?: {
+    tx: Prisma.TransactionClient
+    clientId: string
+    paymentTerms: string
+  },
 ) {
+  if (input.items === undefined) fail(400, "New invoices require invoice items")
+  const replacesInvoiceId = input.replacesInvoiceId
+  if (replacesInvoiceId !== undefined && !isRecordId(replacesInvoiceId))
+    fail(400, "Invalid replacement invoice reference")
   const draft = parseDraft(input)
-  return getPrisma()!.$transaction(async (tx) => {
+  const create = async (tx: Prisma.TransactionClient) => {
     await lockServiceRequest(tx, draft.requestId)
     const clientId = await validateDraftAssociations(tx, draft)
+    if (recurring && clientId !== recurring.clientId)
+      fail(409, "The service request client changed")
+    let replacedNumber: string | undefined
+    if (typeof replacesInvoiceId === "string") {
+      await lockRows(tx, "Invoice", replacesInvoiceId)
+      const original = await readInvoice(tx, replacesInvoiceId)
+      if (
+        !original ||
+        original.status !== "CANCELLED" ||
+        original.requestId !== draft.requestId ||
+        original.clientId !== clientId ||
+        original.workflowPaymentId ||
+        original.payments.length
+      )
+        fail(
+          409,
+          "Replacement requires a cancelled unpaid invoice for this request",
+        )
+      replacedNumber = original.invoiceNumber
+    }
     await lockRows(tx, "BillingConfiguration", "global", "share")
     const configuration = await tx.billingConfiguration.findUniqueOrThrow({
       where: { id: "global" },
@@ -536,6 +574,7 @@ export async function createInvoice(
         clientId,
         createdById: actorId,
         currency: "PHP",
+        recurringTerms: recurring?.paymentTerms,
       },
     })
     await writeServiceLog(
@@ -549,6 +588,15 @@ export async function createInvoice(
         targetLabel: invoice.invoiceNumber,
         changes: [
           { field: "Status", before: null, after: "DRAFT" },
+          ...(replacedNumber
+            ? [
+                {
+                  field: "Replaces invoice",
+                  before: null,
+                  after: replacedNumber,
+                },
+              ]
+            : []),
           {
             field: "Total",
             before: null,
@@ -558,7 +606,8 @@ export async function createInvoice(
       },
     )
     return invoice
-  })
+  }
+  return recurring ? create(recurring.tx) : getPrisma()!.$transaction(create)
 }
 export async function editInvoice(
   id: string,
@@ -573,6 +622,16 @@ export async function editInvoice(
     async (tx, invoice) => {
       if (invoice.status !== "DRAFT" || invoice.version !== input.version)
         fail(409, "Invoice changed; refresh and retry")
+      if (
+        invoice.recurringTerms !== null &&
+        draft.requestId !== invoice.requestId
+      )
+        fail(
+          409,
+          "A recurring invoice must stay linked to its original request",
+        )
+      if (invoice.itemization && !draft.itemization)
+        fail(400, "Itemized invoices require invoice items")
       if (invoice.workflowPaymentId || invoice.payments.length)
         fail(409, "A draft with collections cannot be edited")
       const clientId = await validateDraftAssociations(tx, draft)

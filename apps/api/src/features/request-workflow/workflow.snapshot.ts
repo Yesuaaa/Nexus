@@ -2,7 +2,8 @@ import { readTransaction } from "../../lib/database-read.js"
 import { activeStaff } from "../../shared/query/accounts.js"
 import { workflowAccess, type WorkflowTx } from "./workflow.access.js"
 import { projectWorkspaceIdentity } from "../project-workspace/workspace-identity.js"
-import { xenditCardLimits, xenditConfig } from "./xendit-client.js"
+import { xenditCardLimits } from "./xendit-client.js"
+import { workflowCheckoutMode } from "./workflow-simulator.js"
 import { isSandboxWorkflowPayment } from "./workflow-payment.js"
 
 const eventSelect = {
@@ -74,7 +75,6 @@ export async function snapshot(
         },
       })),
     )
-  const checkout = xenditConfig()
   const base = {
     request: {
       id: request.id,
@@ -106,11 +106,7 @@ export async function snapshot(
       request.service.requiresQuotationApproval,
     paymentRequired:
       workflow?.paymentRequired ?? request.service.requiresPayment,
-    checkoutMode: checkout
-      ? checkout.isTest
-        ? ("xendit-test" as const)
-        : ("xendit-live" as const)
-      : null,
+    checkoutMode: await workflowCheckoutMode(tx),
     checkoutLimits: xenditCardLimits,
     permissions,
   }

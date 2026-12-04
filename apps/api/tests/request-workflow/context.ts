@@ -9,6 +9,7 @@ export type TestWorkflow = {
   state: string
   version: number
   nextAction: string
+  checkoutMode: "xendit-test" | "xendit-live" | "local-simulator" | null
   permissions: {
     manage: boolean
     isClient: boolean
@@ -31,7 +32,7 @@ export type TestWorkflow = {
     approvedAt: string
   } | null
   agreement: { status: string; mandatory: boolean } | null
-  payment: { status: string; mandatory: boolean } | null
+  payment: { status: string; mandatory: boolean; sandbox: boolean } | null
   project: { id: string; status: string } | null
   events: { type: string; summary: string; entityId: string | null }[]
   files: { id: string; name: string; size: number }[]

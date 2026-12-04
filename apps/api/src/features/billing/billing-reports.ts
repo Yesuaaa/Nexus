@@ -3,7 +3,10 @@ import { getPrisma } from "../../lib/db.js"
 import { fail } from "../../shared/http-error.js"
 import { isSandboxWorkflowPayment } from "../request-workflow/workflow-payment.js"
 import { paymentDate } from "./billing-writes.js"
-import { invoiceSummary } from "./billing-summary.js"
+import {
+  invoiceSummary,
+  invoiceWorkflowPaymentSelect,
+} from "./billing-summary.js"
 
 type ReportRow = { label: string; total: string }
 function result(groups: Map<string, Prisma.Decimal>) {
@@ -118,10 +121,11 @@ export async function billingReport(kind: string, from: string, to: string) {
       where: { status: "ISSUED", dueDate: range },
       select: {
         total: true,
+        currency: true,
         status: true,
         dueDate: true,
         payments: { select: { amount: true } },
-        workflowPayment: { select: { amount: true, refundedAmount: true } },
+        workflowPayment: { select: invoiceWorkflowPaymentSelect },
       },
     })
     for (const invoice of invoices) {

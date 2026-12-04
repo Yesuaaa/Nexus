@@ -47,7 +47,7 @@ test("booking cancellation and invoice payments share an eligibility boundary", 
     const created = await billing("/invoices", {
       requestId: request.id,
       description: request.title,
-      total: "100.00",
+      items: [{ description: request.title, quantity: 1, unitPrice: "100.00" }],
       issueDate: today,
       dueDate: today,
     })

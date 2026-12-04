@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils"
 export type KpiMetric = {
   label: string
   value: number
-  formattedValue?: string
+  formattedValue?: ReactNode
   description: string
   icon: LucideIcon
   iconClassName: string
@@ -82,6 +82,7 @@ export function KpiCards({
   unavailable,
   showCharts = true,
   variant = "default",
+  valueWeight = "semibold",
   className,
 }: {
   metrics: KpiMetric[]
@@ -90,6 +91,7 @@ export function KpiCards({
   unavailable: boolean
   showCharts?: boolean
   variant?: KpiCardVariant
+  valueWeight?: "medium" | "semibold"
   className?: string
 }) {
   const isBlue = variant === "blue"
@@ -185,7 +187,8 @@ export function KpiCards({
               <>
                 <p
                   className={cn(
-                    "mt-3 mb-0 text-2xl leading-none font-semibold tracking-[-0.025em] tabular-nums",
+                    "mt-3 mb-0 text-2xl leading-none tracking-[-0.025em] tabular-nums",
+                    valueWeight === "medium" ? "font-medium" : "font-semibold",
                     isCompact &&
                       "mt-2 break-words leading-tight [overflow-wrap:anywhere]",
                     isBlue ? "text-white" : "text-foreground",

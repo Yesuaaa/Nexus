@@ -28,6 +28,8 @@ test("live checkout gates acceptance, records a real capture and rejects sandbox
   } = await createWorkflowContext(t)
   const liveConfig = {
     NODE_ENV: "production",
+    WORKFLOW_LOCAL_PAYMENT_SIMULATOR: "true",
+    WORKFLOW_SHOWCASE_PAYMENT_SIMULATOR: "false",
     WORKFLOW_XENDIT_LIVE_ENABLED: "false",
     XENDIT_LIVE_SECRET_KEY: "xnd_production_fixture",
     XENDIT_LIVE_WEBHOOK_TOKEN: "live-fixture-token",
@@ -89,7 +91,14 @@ test("live checkout gates acceptance, records a real capture and rejects sandbox
     0,
   )
   process.env.WORKFLOW_XENDIT_LIVE_ENABLED = "true"
-  assert.equal((await act(client, decision)).state, "AGREEMENT_PAYMENT_PENDING")
+  const accepted = await act(client, decision)
+  assert.equal(accepted.state, "AGREEMENT_PAYMENT_PENDING")
+  assert.equal(accepted.checkoutMode, "xendit-live")
+  assert.equal(
+    (await send(client, { type: "COMPLETE_SANDBOX_PAYMENT" }, accepted.version))
+      .status,
+    410,
+  )
 
   let sandboxUrl = true
   let completed = false
@@ -168,7 +177,13 @@ test("live checkout gates acceptance, records a real capture and rejects sandbox
   const draft = await billing("/invoices", {
     requestId: request.id,
     description: "Full contract amount",
-    total: "30000.00",
+    items: [
+      {
+        description: "Full contract amount",
+        quantity: 1,
+        unitPrice: "30000.00",
+      },
+    ],
     issueDate: date,
     dueDate: date,
   })
@@ -286,6 +301,7 @@ test("Xendit test checkout verifies the captured deposit once and keeps it out o
   } = await createWorkflowContext(t)
   const config = {
     NODE_ENV: "test",
+    WORKFLOW_LOCAL_PAYMENT_SIMULATOR: "true",
     WORKFLOW_XENDIT_TEST_ENABLED: "true",
     XENDIT_TEST_SECRET_KEY: "xnd_development_fixture",
     XENDIT_TEST_WEBHOOK_TOKEN: "fixture-webhook-token",
@@ -344,6 +360,7 @@ test("Xendit test checkout verifies the captured deposit once and keeps it out o
       undefined,
       requestId,
     )
+  assert.equal(first.workflow.checkoutMode, "xendit-test")
   for (const [actor, command] of [
     [
       client,

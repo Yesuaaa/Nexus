@@ -656,24 +656,4 @@ export async function readPayrollReport(
   )
 }
 
-export function payrollReportCsv(
-  columns: readonly string[],
-  rows: ReportRow[],
-) {
-  return (
-    "\uFEFF" +
-    [columns, ...rows.map(({ cells }) => cells)]
-      .map((cells) =>
-        cells
-          .map((cell) => {
-            const safe = /^[\s\uFEFF]*[=+@-]|^[\t\r\n]/.test(cell)
-              ? "'" + cell
-              : cell
-            return '"' + safe.replaceAll('"', '""') + '"'
-          })
-          .join(","),
-      )
-      .join("\r\n") +
-    "\r\n"
-  )
-}
+export { reportCsv as payrollReportCsv } from "../../shared/report-csv.js"

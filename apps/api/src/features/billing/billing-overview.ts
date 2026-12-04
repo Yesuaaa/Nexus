@@ -4,7 +4,10 @@ import {
   isSandboxWorkflowPayment,
   remainingCapturedAmount,
 } from "../request-workflow/workflow-payment.js"
-import { invoiceSummary } from "./billing-summary.js"
+import {
+  invoiceSummary,
+  invoiceWorkflowPaymentSelect,
+} from "./billing-summary.js"
 import { manilaCalendarDay } from "../../shared/calendar-date.js"
 
 export async function billingOverview() {
@@ -17,7 +20,7 @@ export async function billingOverview() {
           include: {
             client: { select: { fullName: true, email: true } },
             payments: { select: { amount: true } },
-            workflowPayment: { select: { amount: true, refundedAmount: true } },
+            workflowPayment: { select: invoiceWorkflowPaymentSelect },
           },
           orderBy: [{ dueDate: "asc" }, { id: "asc" }],
         }),
