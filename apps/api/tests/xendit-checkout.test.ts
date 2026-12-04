@@ -223,8 +223,24 @@ test("live checkout gates acceptance, records a real capture and rejects sandbox
     status: "checkout",
     checkoutUrl: "https://checkout.xendit.co/sessions/live",
   })
+  const draftProject = await prisma.project.findUniqueOrThrow({
+    where: { requestId: request.id },
+  })
+  const cancelDraft = () =>
+    fetch(`${base}/project-workspace/${draftProject.id}/cancel`, {
+      method: "POST",
+      headers: head.headers,
+    })
+  const blocked = await cancelDraft()
+  assert.equal(blocked.status, 409)
+  assert.deepEqual(await blocked.json(), {
+    error:
+      "This booking has a checkout in progress or a completed payment and cannot be cancelled.",
+  })
+  assert.equal((await read()).state, "AGREEMENT_PAYMENT_PENDING")
   assert.equal((await collect("30000.00")).status, 409)
   completed = true
+  assert.equal((await cancelDraft()).status, 409)
   const event = (token: string) =>
     fetch(`${origin}/api/webhooks/xendit`, {
       method: "POST",
@@ -246,6 +262,12 @@ test("live checkout gates acceptance, records a real capture and rejects sandbox
   })
   assert.equal(payment.isTest, false)
   assert.equal(payment.reference, "py-live-fixture")
+  assert.equal((await cancelDraft()).status, 409)
+  assert.equal(
+    (await prisma.project.findUniqueOrThrow({ where: { id: draftProject.id } }))
+      .status,
+    "PLANNED",
+  )
   assert.equal((await collect("30000.00")).status, 409)
   assert.equal((await eligibleCommencement(invoice.id))?.amount, "15000.00")
   await allocateCommencement(invoice.id, admin.id, payment.id)

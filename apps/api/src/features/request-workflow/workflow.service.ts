@@ -29,16 +29,10 @@ import {
   parseAction,
   type WorkflowCommand,
 } from "./workflow.validation.js"
-import {
-  requireXenditCardAmount,
-  xenditConfig,
-  xenditSession,
-} from "./xendit-client.js"
+import { requireXenditCardAmount } from "./xendit-client.js"
 import { requireBookingCollectionCapacity } from "../billing/booking-collections.js"
-import {
-  remainingCapturedAmount,
-  workflowPaymentSatisfied,
-} from "./workflow-payment.js"
+import { workflowPaymentSatisfied } from "./workflow-payment.js"
+import { requireCancellablePayments } from "./workflow-cancellation.js"
 
 const consultationStates: readonly RequestWorkflowState[] = [
   "CONSULTATION",
@@ -607,7 +601,7 @@ async function runAction(
         workflow.consultationRequired,
       )
       if (command.decision === "DECLINE")
-        await requireCancellablePayment(tx, requestId)
+        await requireCancellablePayments(tx, [requestId])
       if (command.decision === "ACCEPT" && workflow.paymentRequired) {
         if (quote.currency !== "PHP")
           fail(
@@ -1064,7 +1058,7 @@ async function runAction(
     case "CANCEL":
       if (!permissions.isClient && !permissions.manage)
         fail("Only a participant can cancel this workflow", 403)
-      await requireCancellablePayment(tx, requestId)
+      await requireCancellablePayments(tx, [requestId])
       await setState("CANCELLED")
       await tx.serviceRequest.update({
         where: { id: requestId },
@@ -1082,48 +1076,6 @@ async function runAction(
       break
   }
   await refreshReadiness(tx, requestId, userId)
-}
-
-async function requireCancellablePayment(tx: WorkflowTx, requestId: string) {
-  // Billing, checkout, and cancellation all write under the service request lock.
-  const paidInvoice = await tx.invoice.findFirst({
-    where: { requestId, payments: { some: { amount: { gt: 0 } } } },
-    select: { id: true },
-  })
-  if (paidInvoice)
-    fail("This booking has an invoice payment and cannot be cancelled.", 409)
-  const payment = await tx.workflowPayment.findUnique({
-    where: { requestId },
-    select: {
-      amount: true,
-      refundedAmount: true,
-      status: true,
-      xenditCheckoutId: true,
-      isTest: true,
-    },
-  })
-  if (!payment) return
-  if (
-    payment.status === "VERIFIED" &&
-    remainingCapturedAmount(payment).isZero()
-  )
-    return
-  if (payment.amount.gt(0) && payment.status !== "PENDING")
-    fail("This booking has a recorded payment and cannot be cancelled.", 409)
-  if (!payment.xenditCheckoutId) return
-  if (payment.isTest && process.env.NODE_ENV === "production") return
-  const config = xenditConfig()
-  if (!config || config.isTest !== payment.isTest)
-    fail(
-      "Checkout status is unavailable. Try again before cancelling this booking.",
-      409,
-    )
-  const session = await xenditSession(config.apiKey, payment.xenditCheckoutId)
-  if (session.status !== "EXPIRED" && session.status !== "CANCELED")
-    fail(
-      "This booking has a checkout in progress or a completed payment and cannot be cancelled.",
-      409,
-    )
 }
 
 export async function actOnWorkflow(
