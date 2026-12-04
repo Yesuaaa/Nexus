@@ -8,6 +8,7 @@ import { useRef, useState } from "react"
 import { Upload } from "lucide-react"
 import { sileo } from "@/lib/toast"
 import { Button } from "@/components/ui/button"
+import { Pill } from "@/components/ui/pill"
 import type { WorkflowControls } from "../hooks/use-request-workflow"
 import type { WorkflowRequirement } from "../model/workflow"
 import { AttachmentPreview, attachmentAccept } from "./attachment-preview"
@@ -78,9 +79,19 @@ export function RequirementResponseForm({
           maxLength={4000}
           defaultValue={requirement.submission || ""}
           disabled={busy}
+          placeholder="Enter details or notes for the team…"
+          className="min-h-[84px] text-xs"
         />
       </WorkflowField>
-      <WorkflowField label="Supporting documents (1–5 files)" asGroup>
+      <WorkflowField
+        label={
+          <span className="flex items-center justify-between gap-2">
+            <span>Supporting documents (1–5 files)</span>
+            <Pill tone="info">{files.length}/5</Pill>
+          </span>
+        }
+        asGroup
+      >
         <div className="grid gap-2">
           <input
             ref={inputRef}
@@ -132,6 +143,7 @@ export function RequirementResponseForm({
             <AttachmentPreview
               key={`${file.name}-${file.size}-${file.lastModified}-${index}`}
               file={file}
+              compact
               disabled={busy}
               onRemove={() => {
                 uploads.current.delete(file)
@@ -139,16 +151,18 @@ export function RequirementResponseForm({
               }}
             />
           ))}
-          <Button
-            type="button"
-            variant="outline"
-            disabled={busy || files.length === 5}
-            className="h-11 w-fit gap-2 border-[color:var(--portal-border,#d8e1ef)] px-4 text-xs text-[color:var(--portal-selected-text,#203f8c)]"
-            onClick={() => inputRef.current?.click()}
-          >
-            <Upload size={16} aria-hidden="true" />
-            {files.length ? "Add documents" : "Upload documents"}
-          </Button>
+          <div className="rounded-lg border border-dashed border-[#d4ddeb] bg-[#f5f6f9] p-3">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={busy || files.length === 5}
+              className="h-9 w-fit gap-2 border-[color:var(--portal-border,#d8e1ef)] bg-[var(--portal-elevated,white)] px-3 text-xs text-[color:var(--portal-selected-text,#203f8c)]"
+              onClick={() => inputRef.current?.click()}
+            >
+              <Upload size={16} aria-hidden="true" />
+              {files.length ? "Add documents" : "Upload documents"}
+            </Button>
+          </div>
           <span
             role="status"
             className="text-[11px] font-normal text-[color:var(--portal-secondary-text,#52627a)]"

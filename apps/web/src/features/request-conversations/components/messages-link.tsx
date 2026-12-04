@@ -99,7 +99,7 @@ function AccountMessagesLink({
       aria-current={pathname === "/messages" ? "page" : undefined}
       className={`${iconButtonClass} group relative ${pathname === "/messages" ? "bg-[var(--portal-elevated,#e9eef5)] text-[color:var(--portal-selected-text,#203a78)]" : ""}`}
     >
-      <MessageSquare size={21} strokeWidth={1.7} aria-hidden="true" />
+      <MessageSquare size={18} strokeWidth={1.75} aria-hidden="true" />
       <HoverTooltip side="bottom">Chats</HoverTooltip>
       {unreadCount > 0 && (
         <span

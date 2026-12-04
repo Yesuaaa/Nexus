@@ -16,22 +16,26 @@ export function QuotationMoneyInput({
   currency,
   defaultValue = "",
   min = 0,
+  showCurrency = true,
 }: {
   name: string
   label: string
   currency: string
   defaultValue?: string
   min?: number
+  showCurrency?: boolean
 }) {
   const [raw, setRaw] = useState(defaultValue)
   return (
     <span className="relative flex min-w-0 items-center">
-      <span
-        aria-hidden="true"
-        className="pointer-events-none absolute left-3 hidden text-[11px] font-semibold text-[color:var(--portal-muted-foreground,#738096)] @[260px]:block"
-      >
-        {currency}
-      </span>
+      {showCurrency && (
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute left-3 hidden text-[11px] font-semibold text-[color:var(--portal-muted-foreground,#738096)] @[260px]:block"
+        >
+          {currency}
+        </span>
+      )}
       <input type="hidden" name={name} value={decimalMoneyValue(raw)} />
       <FormInput
         name={`${name}Display`}
@@ -43,7 +47,9 @@ export function QuotationMoneyInput({
         data-money-min={min}
         placeholder="0.00"
         value={formatMoneyInput(raw)}
-        className="tabular-nums @[260px]:pl-12"
+        className={
+          showCurrency ? "tabular-nums @[260px]:pl-12" : "tabular-nums"
+        }
         onChange={(event) => {
           const input = event.currentTarget
           const next = parseMoneyInput(input.value)

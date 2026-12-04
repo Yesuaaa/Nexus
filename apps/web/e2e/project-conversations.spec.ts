@@ -13,6 +13,9 @@ async function projectChat(page: Page, role: "USER" | "STAFF") {
   await restoreSession(page, role, {
     account: { id: role === "USER" ? "client" : "staff" },
   })
+  await page.route("**/api/inquiry-conversations/unread", (route) =>
+    route.fulfill({ json: { unreadCount: 0 } }),
+  )
   const participants = [
     { id: "client", fullName: "Casey Client" },
     { id: "staff", fullName: "Sam Designer" },
@@ -143,16 +146,41 @@ async function projectChat(page: Page, role: "USER" | "STAFF") {
       const input = request.postDataJSON() as {
         body: string
         clientMessageId: string
+        replyToId?: string
       }
+      const original = state.messages.find(
+        (message) => message.id === input.replyToId,
+      )
       const message = {
         ...state.messages[0],
         ...input,
         id: `sent-${++state.sends}`,
         createdAt: new Date().toISOString(),
         sender: participants[role === "USER" ? 0 : 1],
+        replyTo: original
+          ? {
+              id: original.id,
+              body: original.body,
+              sender: original.sender,
+              deletedAt: original.deletedAt,
+            }
+          : null,
       }
       state.messages.push(message)
       return route.fulfill({ status: 201, json: { message } })
+    }
+    if (url.pathname.endsWith("/messages/sent-1")) {
+      const message = state.messages.find((row) => row.id === "sent-1")!
+      if (request.method() === "PATCH") {
+        message.body = (request.postDataJSON() as { body: string }).body
+        message.editedAt = new Date().toISOString()
+      } else {
+        expect(request.method()).toBe("DELETE")
+        message.body = null
+        message.deletedAt = new Date().toISOString()
+        message.purgeAt = new Date(Date.now() + 30 * 86_400_000).toISOString()
+      }
+      return route.fulfill({ json: { message } })
     }
     return route.fulfill({
       json: {
@@ -495,6 +523,13 @@ for (const role of ["USER", "STAFF"] as const) {
     await expect(
       panel.getByRole("button", { name: "Open attachment options" }),
     ).toHaveCount(0)
+    await panel
+      .getByRole("button", {
+        name: /Actions for message from Taylor Developer/,
+      })
+      .click()
+    await page.getByRole("menuitem", { name: "Reply", exact: true }).click()
+    await expect(panel.getByText("Replying to Taylor Developer")).toBeVisible()
     await page
       .getByRole("textbox", { name: "Message Website launch" })
       .fill("Here is our project update.")
@@ -505,6 +540,37 @@ for (const role of ["USER", "STAFF"] as const) {
       panel.getByText("Here is our project update.", { exact: true }),
     ).toBeVisible()
     expect(state.sends).toBe(1)
+    await expect(
+      panel.getByRole("button", {
+        name: "Jump to original message from Taylor Developer",
+      }),
+    ).toBeVisible()
+    const ownActions = panel.getByRole("button", {
+      name: /Actions for your message/,
+    })
+    await ownActions.click()
+    await page
+      .getByRole("menuitem", { name: "Edit message", exact: true })
+      .click()
+    await panel
+      .getByRole("textbox", { name: "Edit message", exact: true })
+      .fill("Corrected project update.")
+    await panel
+      .getByRole("button", { name: "Save message", exact: true })
+      .click()
+    await expect(
+      panel.getByText("Corrected project update.", { exact: true }),
+    ).toBeVisible()
+    await ownActions.click()
+    await page
+      .getByRole("menuitem", { name: "Unsend message", exact: true })
+      .click()
+    await page
+      .getByRole("button", { name: "Unsend message", exact: true })
+      .click()
+    await expect(
+      panel.getByText("This message was deleted", { exact: true }),
+    ).toBeVisible()
     await expect(rows.nth(0)).toHaveAttribute(
       "data-conversation-id",
       "project-1",
@@ -537,6 +603,40 @@ for (const role of ["USER", "STAFF"] as const) {
     expect(state.sends).toBe(1)
   })
 }
+
+test("an open staff project chat refreshes on a live message event", async ({
+  page,
+}) => {
+  const state = await projectChat(page, "STAFF")
+  const announce = Promise.withResolvers<void>()
+  await page.route(
+    "**/api/project-conversations/project-1/events",
+    async (route) => {
+      await announce.promise
+      await route.fulfill({
+        contentType: "text/event-stream",
+        body: "event: messages-changed\ndata: {}\n\n",
+      })
+    },
+  )
+  try {
+    await page.goto("/messages?scope=project&project=project-1")
+    const chat = page.getByRole("region", { name: "Project conversation" })
+    await expect(chat.getByText("The team is ready.")).toBeVisible()
+    state.messages.push({
+      ...state.messages[0]!,
+      id: "staff-update",
+      body: "A draft is ready for internal review.",
+      createdAt: new Date().toISOString(),
+    })
+    announce.resolve()
+    await expect(
+      chat.getByText("A draft is ready for internal review."),
+    ).toBeVisible()
+  } finally {
+    announce.resolve()
+  }
+})
 
 test("project group chat stays usable on mobile", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })

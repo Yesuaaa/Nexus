@@ -2,17 +2,20 @@
 
 import { useState } from "react"
 import Link from "next/link"
-import { FolderOpen, Plus, Upload } from "lucide-react"
+import { FolderOpen, Upload } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import {
   DropdownMenu,
-  DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { ProjectDeliverableSubmissionDialog } from "@/features/project-workspace/components/project-deliverable-submission-dialog"
 import type { InternalConversationHistory } from "../api/internal-conversations-api"
+import {
+  ConversationToolsContent,
+  ConversationToolsIcon,
+} from "./conversation-tools-motion"
 
 export function ProjectConversationTools({
   history,
@@ -24,10 +27,11 @@ export function ProjectConversationTools({
   onSubmitted: () => void
 }) {
   const [submitting, setSubmitting] = useState(false)
+  const [menuOpen, setMenuOpen] = useState(false)
   if (!history.project || !history.canSend || history.archived) return null
   return (
     <>
-      <DropdownMenu>
+      <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
         <DropdownMenuTrigger asChild>
           <Button
             type="button"
@@ -35,15 +39,10 @@ export function ProjectConversationTools({
             variant="brand"
             className="size-10 shrink-0 rounded-full p-0"
           >
-            <Plus size={16} aria-hidden="true" />
+            <ConversationToolsIcon open={menuOpen} />
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent
-          side="top"
-          align="start"
-          sideOffset={8}
-          className="w-[280px] rounded-xl border-[color:var(--portal-border,#dce3ee)] bg-[var(--portal-elevated,white)] p-2 text-[color:var(--portal-foreground,#203047)] shadow-[0_12px_30px_rgb(18_36_73_/_16%)]"
-        >
+        <ConversationToolsContent open={menuOpen}>
           <DropdownMenuLabel className="px-2.5 py-2 text-[10px] text-[color:var(--portal-secondary-text,#52627a)]">
             Conversation tools
           </DropdownMenuLabel>
@@ -71,7 +70,7 @@ export function ProjectConversationTools({
               Submit deliverable
             </DropdownMenuItem>
           )}
-        </DropdownMenuContent>
+        </ConversationToolsContent>
       </DropdownMenu>
       {submitting && history.canSubmitDeliverables && (
         <ProjectDeliverableSubmissionDialog

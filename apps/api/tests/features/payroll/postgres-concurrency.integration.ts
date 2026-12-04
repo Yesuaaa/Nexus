@@ -2276,6 +2276,62 @@ test(
             },
           },
         })
+        const raceCalculationWon = finalRaceRun.status === "CALCULATED"
+        const raceWinningCalculation = raceCalculationWon
+          ? finalRaceRun.calculations[1]!
+          : finalRaceRun.calculations[0]!
+        const raceWinningAction = raceCalculationWon
+          ? "PAYROLL_RECALCULATED"
+          : "PAYROLL_SUBMITTED"
+        const raceWinningChanges = raceCalculationWon
+          ? {
+              calculationId: raceWinningCalculation.id,
+              previousCalculationId: raceRun.calculationId,
+              revision: 2,
+            }
+          : { calculationId: raceRun.calculationId }
+        const raceOperationAudit =
+          await prisma.workforceManagementChange.findMany({
+            where: {
+              subjectType: "PAYROLL_RUN",
+              subjectId: raceRun.run.id,
+              action: {
+                in: ["PAYROLL_RECALCULATED", "PAYROLL_SUBMITTED"],
+              },
+            },
+            orderBy: { id: "asc" },
+          })
+        assert.deepEqual(
+          raceOperationAudit.map(
+            ({ action, actorAccountId, actorRoleAtTime, changes }) => ({
+              action,
+              actorAccountId,
+              actorRoleAtTime,
+              changes,
+            }),
+          ),
+          [
+            {
+              action: raceWinningAction,
+              actorAccountId: user.id,
+              actorRoleAtTime: "ADMIN",
+              changes: raceWinningChanges,
+            },
+          ],
+        )
+        assert.match(
+          raceOperationAudit[0]?.operationId ?? "",
+          /^[a-f0-9-]{36}$/i,
+        )
+        assert.deepEqual(
+          raceWinningCalculation.approvalEvents.map(({ action, actorId }) => ({
+            action,
+            actorId,
+          })),
+          raceCalculationWon
+            ? []
+            : [{ action: "PAYROLL_SUBMITTED", actorId: user.id }],
+        )
         assert.ok(
           (finalRaceRun.status === "CALCULATED" &&
             finalRaceRun.calculationCount === 2 &&

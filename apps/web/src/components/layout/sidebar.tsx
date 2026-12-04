@@ -15,7 +15,9 @@ import {
   History,
   Images,
   Inbox,
+  MessageCircleMore,
   MessageSquareText,
+  MessageSquare,
   MessagesSquare,
   MoveLeft,
   Settings,
@@ -32,6 +34,7 @@ import {
 import { cn } from "@/lib/utils"
 import { usePreferences } from "@/features/settings/providers/preferences-provider"
 import type { Account } from "@/features/auth/model/types"
+import { inquiryChatHref } from "@/features/inquiry-conversations/api/inquiry-conversations-api"
 import {
   canAccessRequestInbox,
   canAccessProjectWorkspace,
@@ -535,12 +538,14 @@ function GroupFlyout({
 }
 
 export function Sidebar({
+  inquiryUnreadCount,
   account,
   collapsed,
   drawerOpen,
   onToggleCollapse,
   onCloseDrawer,
 }: {
+  inquiryUnreadCount: number
   account: Account
   collapsed: boolean
   drawerOpen: boolean
@@ -808,6 +813,20 @@ export function Sidebar({
     (policy) =>
       policy.id !== "dashboard" && (isClient || policy.moduleId === null),
   )
+  const clientSections = [
+    {
+      label: "Services",
+      policies: sharedNavigation.filter((policy) =>
+        ["services", "service-requests"].includes(policy.id),
+      ),
+    },
+    {
+      label: "Projects & Schedule",
+      policies: sharedNavigation.filter((policy) =>
+        ["projects", "calendar"].includes(policy.id),
+      ),
+    },
+  ]
   const footerNavigation = getNavigationPolicies(account, "footer").filter(
     (policy) =>
       isClient ||
@@ -826,6 +845,8 @@ export function Sidebar({
     !searchParams.has("project")
   const internalMessagesActive =
     pathname === "/messages" && searchParams.get("mode") === "internal"
+  const inquiryMessagesActive =
+    pathname === "/messages" && searchParams.get("mode") === "inquiry"
   const sectionLabelClass = cn(
     "px-2.5 pt-3 pb-1 text-[10px] leading-4 font-semibold tracking-[0.12em] text-[color:var(--portal-muted-foreground,#8a94a6)] uppercase",
     collapsed &&
@@ -972,14 +993,25 @@ export function Sidebar({
             )}
           {activeModuleId === "service-operations" &&
             canAccessRequestInbox(account) && (
-              <SidebarLink
-                href="/messages?scope=service"
-                label="Service Messages"
-                icon={MessageSquareText}
-                active={serviceMessagesActive}
-                collapsed={collapsed}
-                onNavigate={onCloseDrawer}
-              />
+              <>
+                <SidebarLink
+                  href="/messages?scope=service"
+                  label="Service Messages"
+                  icon={MessageSquareText}
+                  active={serviceMessagesActive}
+                  collapsed={collapsed}
+                  onNavigate={onCloseDrawer}
+                />
+                <SidebarLink
+                  href={inquiryChatHref}
+                  unreadCount={inquiryUnreadCount}
+                  label="Inquiry Chat"
+                  icon={MessageCircleMore}
+                  active={inquiryMessagesActive}
+                  collapsed={collapsed}
+                  onNavigate={onCloseDrawer}
+                />
+              </>
             )}
 
           {systemToolNavigation.length > 0 && (
@@ -995,29 +1027,84 @@ export function Sidebar({
             </div>
           )}
 
-          {sharedNavigation.length > 0 && (
+          {isClient && (
+            <>
+              {clientSections.map(
+                (section) =>
+                  section.policies.length > 0 && (
+                    <div
+                      key={section.label}
+                      role="group"
+                      aria-label={section.label}
+                      className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-0.5"
+                    >
+                      <p aria-hidden="true" className={sectionLabelClass}>
+                        {section.label}
+                      </p>
+                      {section.policies.map((policy) => (
+                        <SidebarNavigationLink
+                          key={policy.id}
+                          policy={policy}
+                          account={account}
+                          pathname={pathname}
+                          collapsed={collapsed}
+                          onNavigate={onCloseDrawer}
+                        />
+                      ))}
+                    </div>
+                  ),
+              )}
+              {sharedNavigation.some((policy) => policy.id === "services") && (
+                <div
+                  role="group"
+                  aria-label="Messages"
+                  className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-0.5"
+                >
+                  <p aria-hidden="true" className={sectionLabelClass}>
+                    Messages
+                  </p>
+                  <SidebarLink
+                    href="/messages"
+                    label="Chats"
+                    icon={MessageSquare}
+                    collapsed={collapsed}
+                    onNavigate={onCloseDrawer}
+                  />
+                  <SidebarLink
+                    href={inquiryChatHref}
+                    unreadCount={inquiryUnreadCount}
+                    label="Inquiry Chat"
+                    icon={MessageCircleMore}
+                    active={inquiryMessagesActive}
+                    collapsed={collapsed}
+                    onNavigate={onCloseDrawer}
+                  />
+                </div>
+              )}
+            </>
+          )}
+          {!isClient && sharedNavigation.length > 0 && (
             <>
               {activeModuleId && <p className={sectionLabelClass}>Shared</p>}
               {sharedNavigation.map((policy) => (
-                <SidebarNavigationLink
-                  key={policy.id}
-                  policy={policy}
-                  account={account}
-                  pathname={pathname}
-                  collapsed={collapsed}
-                  onNavigate={onCloseDrawer}
-                />
+                <div key={policy.id} className="contents">
+                  <SidebarNavigationLink
+                    policy={policy}
+                    account={account}
+                    pathname={pathname}
+                    collapsed={collapsed}
+                    onNavigate={onCloseDrawer}
+                  />
+                </div>
               ))}
-              {!isClient && (
-                <SidebarLink
-                  href="/messages?mode=internal"
-                  label="Internal Messages"
-                  icon={UsersRound}
-                  active={internalMessagesActive}
-                  collapsed={collapsed}
-                  onNavigate={onCloseDrawer}
-                />
-              )}
+              <SidebarLink
+                href="/messages?mode=internal"
+                label="Internal Messages"
+                icon={UsersRound}
+                active={internalMessagesActive}
+                collapsed={collapsed}
+                onNavigate={onCloseDrawer}
+              />
             </>
           )}
         </nav>

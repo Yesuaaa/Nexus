@@ -45,6 +45,13 @@ async function internalChat(
     const request = route.request()
     const path = new URL(request.url()).pathname
     expect(request.headers().authorization).toBe("Bearer test-session")
+    if (path === "/api/internal-conversations/chat-1/events")
+      return route.fulfill({
+        contentType: "text/event-stream",
+        body: "event: typing\ndata: {}\n\n",
+      })
+    if (path === "/api/internal-conversations/chat-1/typing")
+      return route.fulfill({ status: 204 })
     if (path === "/api/internal-conversations/contacts") {
       expect(request.method()).toBe("GET")
       return route.fulfill({ json: [participant] })
@@ -494,6 +501,47 @@ test("internal chat polling receives replies, clears unread state and disables u
   expect(state.sends).toEqual([])
 })
 
+test("an access revocation event immediately hides the open internal conversation", async ({
+  page,
+}) => {
+  const state = await internalChat(page, "STAFF")
+  state.created = true
+  state.messages.push({
+    id: "private-message",
+    clientMessageId: "private-message",
+    body: "Previously visible message",
+    sender: { id: "recipient-1", fullName: "Dani Colleague" },
+    createdAt: new Date().toISOString(),
+    editedAt: null,
+    deletedAt: null,
+    purgeAt: null,
+  })
+  const revoke = Promise.withResolvers<void>()
+  await page.route(
+    "**/api/internal-conversations/chat-1/events",
+    async (route) => {
+      await revoke.promise
+      await route.fulfill({
+        contentType: "text/event-stream",
+        body: "event: access-revoked\ndata: {}\n\n",
+      })
+    },
+  )
+  try {
+    await page.goto("/messages?mode=internal&internal=chat-1")
+    const chat = page.getByRole("region", { name: "Internal conversation" })
+    await expect(chat.getByText("Previously visible message")).toBeVisible()
+    revoke.resolve()
+    await expect(
+      chat.getByText("You no longer have access to this conversation."),
+    ).toBeVisible()
+    await expect(chat.getByText("Previously visible message")).toHaveCount(0)
+    await expect(chat.getByRole("textbox")).toHaveCount(0)
+  } finally {
+    revoke.resolve()
+  }
+})
+
 test("collapsed internal rail keeps chats and contacts within its width", async ({
   page,
 }) => {
@@ -574,7 +622,7 @@ test("collapsed internal rail keeps chats and contacts within its width", async 
   await expect(nav.getByText("Senior Designer", { exact: true })).toBeVisible()
 })
 
-test("reading an internal chat clears its topbar badge immediately", async ({
+test("reading an internal chat clears its conversation badge immediately", async ({
   page,
 }) => {
   const state = await internalChat(page, "STAFF")
@@ -591,19 +639,21 @@ test("reading an internal chat clears its topbar badge immediately", async ({
     purgeAt: null,
   })
   await page.goto("/messages?mode=internal")
-  const topbar = page.getByRole("banner")
-  await expect(
-    topbar.getByRole("link", { name: "Messages, 3 unread", exact: true }),
-  ).toHaveText("3")
-  await page
-    .getByRole("navigation", { name: "Conversations", exact: true })
+  const conversations = page.getByRole("navigation", {
+    name: "Conversations",
+    exact: true,
+  })
+  await conversations
     .getByRole("link", {
       name: "Dani Colleague, 3 unread messages",
       exact: true,
     })
     .click()
-  const link = topbar.getByRole("link", { name: "Messages", exact: true })
-  await expect(link).toBeVisible()
-  await expect(link).not.toContainText("3")
+  await expect(
+    conversations.getByRole("link", {
+      name: "Dani Colleague",
+      exact: true,
+    }),
+  ).toBeVisible()
   expect(state.unread).toBe(0)
 })

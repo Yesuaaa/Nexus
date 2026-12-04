@@ -15,6 +15,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { cn } from "@/lib/utils"
+import { useDatePreferences } from "@/features/settings/providers/preferences-provider"
 import type { WorkflowControls } from "../hooks/use-request-workflow"
 import type { Workflow } from "../model/workflow"
 import {
@@ -38,12 +39,15 @@ export function QuotationForm({
   workflow,
   onComplete,
   onCancel,
+  compact = false,
 }: {
   controls: WorkflowControls
   workflow: Workflow
   onComplete?: () => void
   onCancel?: () => void
+  compact?: boolean
 }) {
+  const { formatDateTime } = useDatePreferences()
   const latest = workflow.quotations.at(-1)
   const [rows, setRows] = useState(() =>
     latest?.lineItems.length
@@ -123,7 +127,7 @@ export function QuotationForm({
   }
   return (
     <Form
-      className="@container space-y-3 [&_label]:grid-cols-[minmax(0,1fr)] [&_label]:[overflow-wrap:anywhere]"
+      className="@container space-y-3 [&_input]:text-xs [&_label]:grid-cols-[minmax(0,1fr)] [&_label]:[overflow-wrap:anywhere] [&_textarea]:text-xs"
       noValidate
       onSubmit={async (event) => {
         event.preventDefault()
@@ -180,9 +184,11 @@ export function QuotationForm({
                 aria-hidden="true"
                 className={cn(
                   "grid size-5 shrink-0 place-items-center rounded-full text-[10px]",
-                  index <= step
-                    ? "bg-[var(--portal-selected,#edf2fb)] text-[color:var(--portal-selected-text,#203f8c)]"
-                    : "bg-[var(--portal-elevated,#f5f7fa)] text-[color:var(--portal-muted-foreground,#8791a2)]",
+                  index === step
+                    ? "bg-[var(--portal-brand,#203f8c)] text-white"
+                    : index < step
+                      ? "bg-[var(--portal-selected,#edf2fb)] text-[color:var(--portal-selected-text,#203f8c)]"
+                      : "bg-[var(--portal-canvas,#f5f7fa)] text-[color:var(--portal-muted-foreground,#8791a2)]",
                 )}
               >
                 {index < step ? <Check size={12} /> : index + 1}
@@ -205,7 +211,7 @@ export function QuotationForm({
           aria-valuemax={steps.length}
           aria-valuenow={step + 1}
           aria-valuetext={`Step ${step + 1} of ${steps.length}: ${steps[step]}`}
-          className="h-1.5 overflow-hidden rounded-full bg-[var(--portal-elevated,#e8edf5)]"
+          className="h-[3px] overflow-hidden rounded-full bg-[#e8edf5]"
         >
           <div
             className="h-full rounded-full bg-[var(--portal-brand,#203f8c)] transition-[width] duration-200 ease-out motion-reduce:transition-none"
@@ -215,7 +221,7 @@ export function QuotationForm({
       </div>
       <div className="space-y-3">
         <header className="space-y-1 pt-3">
-          <p className="m-0 text-[10px] font-medium text-[color:var(--portal-secondary-text,#52627a)]">
+          <p className="sr-only">
             Step {step + 1} of {steps.length}
           </p>
           <h3 className="m-0 text-xs font-semibold text-[color:var(--portal-foreground,#182235)]">
@@ -223,7 +229,7 @@ export function QuotationForm({
               [
                 "Define the scope",
                 "Set the pricing",
-                "Add timeline and payment terms",
+                "Timeline & payment terms",
                 "Review quotation",
               ][step]
             }
@@ -233,7 +239,7 @@ export function QuotationForm({
               [
                 "Describe the work and what the client will receive.",
                 "List each item with its quantity and unit price.",
-                "Confirm delivery, payment and quotation validity.",
+                "Set the delivery schedule, expiration date, and upfront deposit.",
                 "Check the details before sending to the client.",
               ][step]
             }
@@ -248,6 +254,7 @@ export function QuotationForm({
               maxLength={6000}
               defaultValue={latest?.scope || workflow.request.goals}
               placeholder="Describe the work covered by this quotation."
+              className="min-h-16"
             />
           </WorkflowField>
           <WorkflowField label="Deliverables (one per line)">
@@ -258,6 +265,7 @@ export function QuotationForm({
               maxLength={8000}
               defaultValue={latest?.deliverables.join("\n") || ""}
               placeholder="List the outputs the client will receive, one per line."
+              className="min-h-16"
             />
           </WorkflowField>
         </div>
@@ -270,7 +278,7 @@ export function QuotationForm({
             >
               <SelectTrigger
                 aria-label="Currency"
-                className={cn(workflowInput, "h-[38px] shadow-none")}
+                className={cn(workflowInput, "h-10 shadow-none")}
               >
                 <SelectValue />
               </SelectTrigger>
@@ -289,13 +297,13 @@ export function QuotationForm({
             </Select>
           </WorkflowField>
           <fieldset className="m-0 min-w-0 space-y-2 border-0 p-0">
-            <legend className="mb-2 text-[11px] font-medium">
+            <legend className="mb-2 text-xs font-semibold">
               Pricing breakdown
             </legend>
             {rows.map(({ key }, index) => (
               <div
                 key={key}
-                className="space-y-3 rounded-lg border border-[color:var(--portal-border,#d8e1ef)] bg-[var(--portal-elevated,#f6f8fc)] p-3"
+                className="space-y-3 rounded-lg border border-[color:var(--portal-border,#d8e1ef)] bg-[var(--portal-elevated,white)] p-3"
               >
                 <WorkflowField label={`Item ${index + 1}`}>
                   <FormInput
@@ -364,37 +372,17 @@ export function QuotationForm({
           </fieldset>
         </div>
         <div data-quotation-step="2" hidden={step !== 2} className="space-y-3">
-          <WorkflowField label="Estimated timeline">
-            <FormTextarea
-              name="timeline"
-              required
-              maxLength={1000}
-              rows={2}
-              defaultValue={
-                latest?.timeline || workflow.request.expectedTimeline
-              }
-            />
-          </WorkflowField>
-          <WorkflowField label="Payment terms">
-            <FormTextarea
-              name="paymentTerms"
-              required
-              maxLength={2000}
-              rows={2}
-              defaultValue={latest?.paymentTerms || ""}
-            />
-          </WorkflowField>
-          <div
-            className="grid grid-cols-2 items-end gap-3"
-            data-quotation-terms-row
-          >
-            <WorkflowField label="Amount due before commencement">
-              <QuotationMoneyInput
-                name="paymentDue"
-                label="Amount due before commencement"
-                currency={currency}
-                min={workflow.paymentRequired ? 0.01 : 0}
-                defaultValue={latest?.paymentDue}
+          <div className="grid grid-cols-2 gap-3" data-quotation-terms-row>
+            <WorkflowField label="Timeline">
+              <FormTextarea
+                name="timeline"
+                required
+                maxLength={1000}
+                rows={1}
+                className="min-h-10 h-10 text-xs"
+                defaultValue={
+                  latest?.timeline || workflow.request.expectedTimeline
+                }
               />
             </WorkflowField>
             <WorkflowField label="Valid until" asGroup>
@@ -407,11 +395,32 @@ export function QuotationForm({
               />
             </WorkflowField>
           </div>
+          <WorkflowField
+            label={`Due before commencement (${new Intl.NumberFormat("en", { style: "currency", currency, currencyDisplay: "narrowSymbol" }).formatToParts(0).find((part) => part.type === "currency")?.value ?? currency})`}
+          >
+            <QuotationMoneyInput
+              name="paymentDue"
+              label="Amount due before commencement"
+              currency={currency}
+              min={workflow.paymentRequired ? 0.01 : 0}
+              defaultValue={latest?.paymentDue}
+              showCurrency={false}
+            />
+          </WorkflowField>
+          <WorkflowField label="Payment terms">
+            <FormTextarea
+              name="paymentTerms"
+              required
+              maxLength={2000}
+              rows={2}
+              defaultValue={latest?.paymentTerms || ""}
+            />
+          </WorkflowField>
         </div>
         {step === 3 && review && (
           <section
             aria-label="Quotation review"
-            className="space-y-3 text-xs text-[color:var(--portal-foreground,#182235)]"
+            className="space-y-4 text-xs leading-5 text-[color:var(--portal-foreground,#203047)]"
           >
             <p className="whitespace-pre-wrap">
               <strong>Scope</strong>
@@ -423,52 +432,65 @@ export function QuotationForm({
               <br />
               {String(review.get("deliverables"))}
             </p>
-            <ul className="space-y-2 pl-4">
+            <ul className="m-0 list-none space-y-2 p-0">
               {rows.map(({ key }) => (
-                <li key={key}>
-                  {String(review.get(`description-${key}`))} ·{" "}
-                  {String(review.get(`quantity-${key}`))} ×{" "}
-                  {workflowMoney(
-                    String(review.get(`price-${key}`)),
-                    String(review.get("currency")),
-                  )}
+                <li
+                  key={key}
+                  className="flex flex-wrap justify-between gap-x-3 gap-y-1"
+                >
+                  <span>{String(review.get(`description-${key}`))}</span>
+                  <span>
+                    {String(review.get(`quantity-${key}`))} ×{" "}
+                    {workflowMoney(
+                      String(review.get(`price-${key}`)),
+                      String(review.get("currency")),
+                    )}
+                  </span>
                 </li>
               ))}
             </ul>
-            <p className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-[var(--portal-selected,#edf2fb)] px-3 py-2.5 text-sm font-semibold text-[color:var(--portal-selected-text,#203f8c)]">
-              <strong>Total: </strong>
-              {workflowMoney(
-                String(
-                  rows.reduce(
-                    (total, { key }) =>
-                      total +
-                      Number(review.get(`quantity-${key}`)) *
-                        Number(review.get(`price-${key}`)),
-                    0,
+            <div className="rounded-lg bg-[var(--portal-selected,#edf2fb)] px-3 py-2.5">
+              <p className="m-0 flex flex-wrap items-center justify-between gap-2 font-semibold text-[color:var(--portal-selected-text,#203f8c)]">
+                <strong>Total:</strong>
+                {workflowMoney(
+                  String(
+                    rows.reduce(
+                      (total, { key }) =>
+                        total +
+                        Number(review.get(`quantity-${key}`)) *
+                          Number(review.get(`price-${key}`)),
+                      0,
+                    ),
                   ),
-                ),
-                String(review.get("currency")),
-              )}
-            </p>
-            <p className="whitespace-pre-wrap">
-              <strong>Timeline</strong>
-              <br />
-              {String(review.get("timeline"))}
-            </p>
-            <p className="whitespace-pre-wrap">
+                  String(review.get("currency")),
+                )}
+              </p>
+              <p className="m-0 mt-2 flex flex-wrap justify-between gap-2 border-t border-[#d6dfec] pt-2">
+                <span>Due before commencement:</span>
+                <strong>
+                  {workflowMoney(
+                    String(review.get("paymentDue")),
+                    String(review.get("currency")),
+                  )}
+                </strong>
+              </p>
+            </div>
+            <div className="grid grid-cols-2 gap-3 border-t border-[#e8ebef] pt-3">
+              <p className="m-0 whitespace-pre-wrap">
+                <strong>Timeline</strong>
+                <br />
+                {String(review.get("timeline"))}
+              </p>
+              <p className="m-0">
+                <strong>Valid until</strong>
+                <br />
+                {formatDateTime(String(review.get("validUntil")))}
+              </p>
+            </div>
+            <p className="m-0 whitespace-pre-wrap">
               <strong>Payment terms</strong>
               <br />
               {String(review.get("paymentTerms"))}
-            </p>
-            <p>
-              Due before commencement:{" "}
-              {workflowMoney(
-                String(review.get("paymentDue")),
-                String(review.get("currency")),
-              )}
-            </p>
-            <p>
-              Valid until: {String(review.get("validUntil")).replace("T", " ")}
             </p>
           </section>
         )}
@@ -484,7 +506,7 @@ export function QuotationForm({
           </Alert>
         )}
       </div>
-      <WorkflowDraftFooter sticky>
+      <WorkflowDraftFooter sticky={!compact} fullBleed={compact}>
         {onCancel && (
           <Button
             type="button"

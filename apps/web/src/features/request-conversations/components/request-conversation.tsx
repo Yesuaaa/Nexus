@@ -1,7 +1,5 @@
 "use client"
 
-import { FormTextarea } from "@/components/ui/form-input"
-
 import { Form } from "@/components/ui/form"
 import { useDatePreferences } from "@/features/settings/providers/preferences-provider"
 
@@ -13,17 +11,9 @@ import {
   useRef,
   useState,
 } from "react"
-import { Info, MoreHorizontal, Pencil, Trash2, UserRound } from "lucide-react"
-import { sileo } from "@/lib/toast"
-import { Alert } from "@/components/ui/alert"
+import { Info, UserRound } from "lucide-react"
+import { AnimatePresence } from "motion/react"
 import { Button } from "@/components/ui/button"
-import { ConfirmationDialog } from "@/components/ui/confirmation-dialog"
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
 import { ApiError } from "@/features/auth/api/auth-api"
 import { usePortalAccount } from "@/features/auth/providers/account-context"
 import { cn } from "@/lib/utils"
@@ -32,7 +22,10 @@ import {
   useRequestWorkflow,
   type WorkflowControls,
 } from "@/features/request-workflow/hooks/use-request-workflow"
-import { WorkflowEventCard } from "@/features/request-workflow/components/workflow-cards"
+import {
+  hasConversationWorkflowCard,
+  WorkflowEventCard,
+} from "@/features/request-workflow/components/workflow-cards"
 import { WorkflowContextPanel } from "@/features/request-workflow/components/workflow-context-panel"
 import { ProjectStaffingDialog } from "@/features/request-workflow/components/project-staffing-dialog"
 import {
@@ -57,10 +50,10 @@ import {
   ConversationSurface,
   ConversationHeader,
   ConversationMessage,
-  ConversationBubble,
   ConversationComposer,
 } from "./conversation-ui"
 import { ConversationTools } from "./conversation-tools"
+import { ConversationToolsSheet } from "./conversation-tools-motion"
 import { ConversationBookingWorkflow } from "./conversation-booking-workflow"
 import {
   ConversationMeetingCard,
@@ -68,6 +61,7 @@ import {
 } from "./conversation-meetings"
 import {
   getConversation,
+  getConversationMessages,
   markConversationRead,
   openConversationEvents,
   editMessage,
@@ -82,12 +76,17 @@ import {
   mergeMessages,
   readConversationEvents,
 } from "../model/conversation-events"
-import { openConversationBookings } from "../model/conversation-bookings"
+import { useMessageActions } from "../hooks/use-message-actions"
 import { useConversationThread } from "../hooks/use-conversation-thread"
 import { errorMessage } from "@/lib/error-message"
 import { watchVisibleRefresh } from "@/lib/visible-refresh"
+import { TypingBubble, useTypingIndicator } from "../hooks/use-typing-indicator"
 
 const contextPanelStorageKey = "nexus.messages.context-panel-open"
+
+function messageVersion(message: RequestMessage) {
+  return message.deletedAt ?? message.editedAt ?? message.createdAt
+}
 
 function normalizeSpecialistName(name: string) {
   return name.trim().replace(/\s+/g, " ").toLocaleLowerCase()
@@ -113,37 +112,6 @@ function bookingProgress(
 ) {
   const effective = state === "ON_HOLD" && previous ? previous : state
   return Math.min(100, Math.max(8, workflowPositions[effective] * 20))
-}
-
-function MessageDeletionCountdown({ purgeAt }: { purgeAt: string | null }) {
-  const [daysRemaining, setDaysRemaining] = useState<number | null>(null)
-
-  useEffect(() => {
-    if (!purgeAt) return
-    const update = () =>
-      setDaysRemaining(
-        Math.max(
-          0,
-          Math.ceil((new Date(purgeAt).getTime() - Date.now()) / 86_400_000),
-        ),
-      )
-    update()
-    const timer = window.setInterval(update, 60 * 60 * 1000)
-    return () => window.clearInterval(timer)
-  }, [purgeAt])
-
-  const label =
-    daysRemaining === null
-      ? "Permanent deletion scheduled"
-      : daysRemaining === 0
-        ? "Permanent deletion is due"
-        : `Permanently deleted in ${daysRemaining} ${daysRemaining === 1 ? "day" : "days"}`
-
-  return (
-    <span className="text-[11px] text-[color:var(--portal-muted-foreground,#8791a2)]">
-      {label}
-    </span>
-  )
 }
 
 type RequestConversationProps = {
@@ -181,15 +149,10 @@ function ConversationPanel({
   onConversationRead,
   listHref = "/messages",
 }: RequestConversationProps) {
-  const { formatDate, formatTime } = useDatePreferences()
+  const { formatDate } = useDatePreferences()
   const account = usePortalAccount()
   const inputId = useId()
-  const [editingMessageId, setEditingMessageId] = useState<string | null>(null)
-  const [editingMessageBody, setEditingMessageBody] = useState("")
-  const [messageActionError, setMessageActionError] = useState("")
-  const [messageActionBusy, setMessageActionBusy] = useState(false)
-  const [deleteTarget, setDeleteTarget] = useState<RequestMessage | null>(null)
-  const [deleteError, setDeleteError] = useState("")
+  const [replyTargetId, setReplyTargetId] = useState<string>()
   const [contextPanelOpen, setContextPanelOpen] = useState(() => {
     if (typeof window === "undefined") return true
     try {
@@ -205,7 +168,6 @@ function ConversationPanel({
     requestId: string
     mode: "activation" | "staffing"
   } | null>(null)
-  const messageInputRef = useRef<HTMLTextAreaElement>(null)
   const [specialistProfileOpenFor, setSpecialistProfileOpenFor] = useState<
     string | null
   >(null)
@@ -222,6 +184,7 @@ function ConversationPanel({
     Record<string, WorkflowControls>
   >({})
   const [workflowRevision, setWorkflowRevision] = useState(0)
+  const sheetContainer = useRef<HTMLDivElement>(null)
   const fileInput = useRef<HTMLInputElement>(null)
   const [attachmentDraft, setAttachmentDraft] = useState<File | null>(null)
   const isClient = account.role === "USER"
@@ -245,17 +208,54 @@ function ConversationPanel({
     followLatestRef,
     onLogScroll,
   } = useConversationThread<ConversationHistory>({
-    loadOlderPage: (cursor) => getConversation(requestId, cursor),
-    send: (body, idempotencyKey, thread) =>
-      sendMessage(thread.conversation?.id ?? requestId, body, idempotencyKey),
+    loadOlderPage: (cursor, signal) =>
+      getConversation(requestId, cursor, signal),
+    replyToId: replyTargetId,
+    send: (body, idempotencyKey, thread, replyToId) =>
+      sendMessage(
+        thread.conversation?.id ?? requestId,
+        body,
+        idempotencyKey,
+        replyToId,
+      ),
     readConversationId: (thread) =>
       isParticipant && thread.conversation ? thread.conversation.id : null,
     markRead: markConversationRead,
     onConversationRead,
-    onSent: (message, thread) =>
-      onLatestMessage?.(thread.conversation?.id ?? requestId, message),
+    onSent: (message, thread) => {
+      setReplyTargetId(undefined)
+      onLatestMessage?.(thread.conversation?.id ?? requestId, message)
+    },
     onAccessLost: (message) => revokeWorkflow(message),
   })
+  const messageActions = useMessageActions({
+    accountId: account.id,
+    canSend: isParticipant && Boolean(history?.canSend),
+    history,
+    replyTargetId,
+    setReplyTargetId,
+    sending,
+    olderLoading,
+    loadOlder,
+    logRef,
+    followLatestRef,
+    changeMessage: (id, body) =>
+      body === null
+        ? deleteMessage(requestId, id)
+        : editMessage(requestId, id, body),
+    onChanged: applyMessageUpdate,
+    reload,
+  })
+  const { messageInputRef, replyUnavailable } = messageActions
+  const historyRef = useRef(history)
+  useLayoutEffect(() => {
+    historyRef.current = history
+  }, [history])
+  const typingIndicator = useTypingIndicator(
+    "request",
+    requestId,
+    Boolean(history?.canSend && history.conversation),
+  )
   const conversationBookings = visibleConversationBookings(
     history?.conversation?.bookings,
   )
@@ -332,7 +332,7 @@ function ConversationPanel({
     if (!input) return
     input.style.height = "auto"
     input.style.height = `${Math.min(input.scrollHeight, 128)}px`
-  }, [draft])
+  }, [draft, messageInputRef])
 
   useEffect(() => {
     if (
@@ -419,6 +419,7 @@ function ConversationPanel({
       }
       loading = true
       try {
+        const cached = historyRef.current
         const result = await getConversation(
           requestId,
           undefined,
@@ -426,16 +427,52 @@ function ConversationPanel({
         )
         if (controller.signal.aborted) return
         waiting = !result.conversation
-        setHistory((previous) => {
-          const overlaps = result.messages.some((row) =>
-            previous?.messages.some((old) => old.id === row.id),
+        const incomingIds = new Set(result.messages.map((row) => row.id))
+        const overlappingHistory = cached?.messages.some((row) =>
+          incomingIds.has(row.id),
+        )
+          ? cached
+          : null
+        const olderIds =
+          overlappingHistory && result.nextCursor
+            ? overlappingHistory.messages
+                .filter((row) => !incomingIds.has(row.id))
+                .map((row) => row.id)
+            : []
+        const refreshed = [...result.messages]
+        for (let start = 0; start < olderIds.length; start += 50) {
+          refreshed.push(
+            ...(await getConversationMessages(
+              requestId,
+              olderIds.slice(start, start + 50),
+              controller.signal,
+            )),
           )
+        }
+        if (controller.signal.aborted) return
+        const checkedIds = new Set(cached?.messages.map((row) => row.id))
+        const refreshedById = new Map(refreshed.map((row) => [row.id, row]))
+        setHistory((previous) => {
+          const retained = (previous?.messages ?? []).filter((row) => {
+            const updated = refreshedById.get(row.id)
+            // Keep local writes or history pages that arrived during this request.
+            return updated
+              ? messageVersion(row) > messageVersion(updated)
+              : Boolean(result.conversation) && !checkedIds.has(row.id)
+          })
+          const messages = mergeMessages(refreshed, retained)
+          const oldest = messages[0]
+          let hasOlder = Boolean(result.nextCursor)
+          if (oldest && hasOlder) {
+            if (previous?.messages[0]?.id === oldest.id)
+              hasOlder = Boolean(previous.nextCursor)
+            else if (overlappingHistory && olderIds.length)
+              hasOlder = Boolean(overlappingHistory.nextCursor)
+          }
           return {
             ...result,
-            messages: overlaps
-              ? mergeMessages(previous?.messages ?? [], result.messages)
-              : result.messages,
-            nextCursor: overlaps ? previous!.nextCursor : result.nextCursor,
+            messages,
+            nextCursor: hasOlder ? (oldest?.id ?? null) : null,
           }
         })
         setError("")
@@ -508,12 +545,9 @@ function ConversationPanel({
     }
     void refresh().then(connect)
     // Fallback for missed live events; skips while a refresh is in flight.
-    const stopFallback = watchVisibleRefresh(
-      () => {
-        if (!loading) void refresh()
-      },
-      { intervalMs: 15_000 },
-    )
+    const stopFallback = watchVisibleRefresh(() => {
+      if (!loading) void refresh()
+    })
     return () => {
       controller.abort()
       clearTimeout(retryTimer)
@@ -535,6 +569,7 @@ function ConversationPanel({
   }, [
     history?.messages,
     history?.meetings,
+    replyTargetId,
     bookingControls,
     followLatestRef,
     logRef,
@@ -592,14 +627,18 @@ function ConversationPanel({
     ...Object.values(currentBookingControls).flatMap((bookingControl) => {
       const bookingWorkflow = bookingControl.workflow
       return bookingWorkflow
-        ? bookingWorkflow.events.map((event) => ({
-            kind: "event" as const,
-            id: event.id,
-            createdAt: event.createdAt,
-            event,
-            workflow: bookingWorkflow,
-            controls: bookingControl,
-          }))
+        ? bookingWorkflow.events
+            .filter((event) =>
+              hasConversationWorkflowCard(event, bookingWorkflow),
+            )
+            .map((event) => ({
+              kind: "event" as const,
+              id: event.id,
+              createdAt: event.createdAt,
+              event,
+              workflow: bookingWorkflow,
+              controls: bookingControl,
+            }))
         : []
     }),
   ].sort(
@@ -625,6 +664,8 @@ function ConversationPanel({
 
   function openProjectSetup(mode: "activation" | "staffing") {
     if (!workflow) return
+    setSchedulingMeeting(false)
+    setActiveWorkflowDraft(null)
     setProjectSetup({ requestId: workflow.request.id, mode })
   }
 
@@ -639,7 +680,8 @@ function ConversationPanel({
           }
         : previous,
     )
-    onLatestMessage?.(requestId, message)
+    if (history?.messages.at(-1)?.id === message.id)
+      onLatestMessage?.(requestId, message)
   }
 
   function applyMeetingUpdate(meeting: ConversationMeeting) {
@@ -661,64 +703,8 @@ function ConversationPanel({
     void refreshWorkflow()
   }
 
-  async function saveEditedMessage(messageId: string) {
-    const body = editingMessageBody.trim()
-    if (!body) {
-      sileo.error({
-        title: "Message not saved",
-        description: "A message cannot be empty.",
-      })
-      return
-    }
-    setMessageActionBusy(true)
-    setMessageActionError("")
-    try {
-      const message = await editMessage(requestId, messageId, body)
-      applyMessageUpdate(message)
-      setEditingMessageId(null)
-      setEditingMessageBody("")
-    } catch (reason) {
-      const message = errorMessage(reason, "Couldn't edit this message.")
-      sileo.error({ title: "Message not saved", description: message })
-      if (
-        reason instanceof ApiError &&
-        [401, 403, 404].includes(reason.status)
-      ) {
-        setHistory(null)
-        revokeWorkflow(reason.message)
-      }
-      if (reason instanceof ApiError && reason.status === 409) reload()
-    } finally {
-      setMessageActionBusy(false)
-    }
-  }
-
-  async function confirmDeleteMessage() {
-    if (!deleteTarget) return
-    setMessageActionBusy(true)
-    setDeleteError("")
-    try {
-      const message = await deleteMessage(requestId, deleteTarget.id)
-      applyMessageUpdate(message)
-      setDeleteTarget(null)
-    } catch (reason) {
-      const message = errorMessage(reason, "Couldn't delete this message.")
-      sileo.error({ title: "Message not deleted", description: message })
-      if (
-        reason instanceof ApiError &&
-        [401, 403, 404].includes(reason.status)
-      ) {
-        setHistory(null)
-        revokeWorkflow(reason.message)
-      }
-      if (reason instanceof ApiError && reason.status === 409) reload()
-    } finally {
-      setMessageActionBusy(false)
-    }
-  }
-
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-background">
+    <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
       {bookingIds
         .filter((id) => id !== selectedBookingId)
         .map((id) => (
@@ -729,8 +715,18 @@ function ConversationPanel({
             onChange={updateBookingControls}
           />
         ))}
-      <div className="flex min-h-0 flex-1 max-[1023px]:flex-col-reverse">
-        <ConversationSurface label="Request conversation">
+      <div
+        className={cn(
+          "flex min-h-0 flex-1 max-[1023px]:flex-col-reverse",
+          (workflow || history?.conversation) &&
+            (!isParticipant || contextPanelOpen) &&
+            "gap-3",
+        )}
+      >
+        <ConversationSurface
+          label="Request conversation"
+          className="m-0 max-[767px]:m-0"
+        >
           <ConversationHeader
             listHref={listHref}
             name={participantName}
@@ -867,25 +863,32 @@ function ConversationPanel({
                         id={`meeting-${entry.id}`}
                       >
                         {daySeparator}
-                        <ConversationMeetingCard
-                          meeting={entry.meeting}
-                          conversationId={history.conversation?.id ?? requestId}
-                          isManager={
-                            isStaff &&
-                            history.conversation?.head?.id === account.id
-                          }
-                          canAct={history.canSend}
-                          onSaved={applyMeetingUpdate}
-                          onRefresh={reload}
-                        />
+                        <div
+                          className={cn(
+                            "w-full max-w-[390px]",
+                            entry.meeting.senderId === account.id
+                              ? "ml-auto"
+                              : "mr-auto",
+                          )}
+                        >
+                          <ConversationMeetingCard
+                            meeting={entry.meeting}
+                            conversationId={
+                              history.conversation?.id ?? requestId
+                            }
+                            isManager={
+                              isStaff &&
+                              history.conversation?.head?.id === account.id
+                            }
+                            canAct={history.canSend}
+                            onSaved={applyMeetingUpdate}
+                            onRefresh={reload}
+                          />
+                        </div>
                       </div>
                     )
                   if (entry.kind === "event") {
                     const eventWorkflow = entry.workflow
-                    const sameBooking =
-                      previousEntry?.kind === "event" &&
-                      previousEntry.workflow.request.id ===
-                        eventWorkflow.request.id
                     return (
                       <div
                         id={
@@ -903,16 +906,6 @@ function ConversationPanel({
                         className="scroll-mt-4"
                       >
                         {daySeparator}
-                        {(!sameBooking || newDay) && (
-                          <p
-                            title={`${eventWorkflow.request.serviceName} · ${eventWorkflow.request.referenceNumber || eventWorkflow.request.id}`}
-                            className="mx-1 mt-4 mb-1 max-w-full truncate text-[10px] font-medium text-[color:var(--portal-secondary-text,#52627a)]"
-                          >
-                            {eventWorkflow.request.serviceName} ·{" "}
-                            {eventWorkflow.request.referenceNumber ||
-                              eventWorkflow.request.id}
-                          </p>
-                        )}
                         <WorkflowEventCard
                           onPrepareQuotation={() => {
                             setSchedulingMeeting(false)
@@ -922,6 +915,7 @@ function ConversationPanel({
                           event={entry.event}
                           workflow={eventWorkflow}
                           controls={entry.controls}
+                          currentUserId={account.id}
                           fileClassName={
                             eventWorkflow.files.find(
                               (file) => file.id === entry.event.entityId,
@@ -948,183 +942,85 @@ function ConversationPanel({
                       new Date(nextEntry.createdAt).toDateString() &&
                     nextEntry.message.sender.id === message.sender.id,
                   )
-                  const deleted = Boolean(message.deletedAt)
-                  const canManageMessage = Boolean(
-                    isStaff && history?.canSend && own && !deleted,
-                  )
-                  const editing = editingMessageId === message.id
                   return (
                     <div key={message.id}>
                       {daySeparator}
                       <ConversationMessage
+                        messageId={message.id}
                         own={own}
                         name={message.sender.fullName || participantName}
                         imageUrl={conversationParticipantImageUrl}
                         grouped={grouped}
                         groupedWithNext={groupedWithNext}
-                        hasActions={canManageMessage}
-                      >
-                        {editing ? (
-                          <Form
-                            className="w-[min(70vw,420px)] max-w-full space-y-2 rounded-xl border border-[color:var(--portal-border,#d8e1ef)] bg-[var(--portal-elevated,white)] p-3 shadow-sm"
-                            onSubmit={(event) => {
-                              event.preventDefault()
-                              void saveEditedMessage(message.id)
-                            }}
-                          >
-                            <label
-                              htmlFor={`edit-message-${message.id}`}
-                              className="sr-only"
-                            >
-                              Edit message
-                            </label>
-                            <FormTextarea
-                              id={`edit-message-${message.id}`}
-                              autoFocus
-                              rows={3}
-                              maxLength={4000}
-                              value={editingMessageBody}
-                              onChange={(event) =>
-                                setEditingMessageBody(event.target.value)
-                              }
-                              onKeyDown={(event) => {
-                                if (
-                                  event.key !== "Enter" ||
-                                  event.shiftKey ||
-                                  event.nativeEvent.isComposing
-                                )
-                                  return
-                                event.preventDefault()
-                                event.currentTarget.form?.requestSubmit()
-                              }}
-                            />
-                            {messageActionError && (
-                              <Alert variant="text">{messageActionError}</Alert>
-                            )}
-                            <div className="flex justify-end gap-2">
-                              <Button
-                                type="button"
-                                variant="outline"
-                                className="h-9 min-w-16 text-xs"
-                                disabled={messageActionBusy}
-                                onClick={() => {
-                                  setEditingMessageId(null)
-                                  setEditingMessageBody("")
-                                  setMessageActionError("")
-                                }}
-                              >
-                                Cancel
-                              </Button>
-                              <Button
-                                type="submit"
-                                variant="brand"
-                                className="h-9 min-w-20 text-xs"
-                                disabled={
-                                  messageActionBusy ||
-                                  !editingMessageBody.trim()
-                                }
-                              >
-                                {messageActionBusy ? "Saving…" : "Save"}
-                              </Button>
-                            </div>
-                          </Form>
-                        ) : (
-                          <ConversationBubble
-                            own={own}
-                            deleted={deleted}
-                            body={message.body}
-                          />
+                        {...messageActions.forMessage(
+                          message,
+                          message.sender.fullName || participantName,
                         )}
-                        {deleted ? (
-                          <div
-                            className={cn(
-                              "mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 px-1 text-[11px] text-[color:var(--portal-muted-foreground,#8791a2)]",
-                              own && "justify-end",
-                            )}
-                          >
-                            <MessageDeletionCountdown
-                              purgeAt={message.purgeAt}
-                            />
-                          </div>
-                        ) : canManageMessage ? (
-                          <div className="mt-1 flex items-center gap-1 px-1 text-[11px] text-[color:var(--portal-muted-foreground,#8791a2)]">
-                            <DropdownMenu>
-                              <DropdownMenuTrigger asChild>
-                                <Button
-                                  type="button"
-                                  variant="outline"
-                                  aria-label={`Actions for your message at ${formatTime(date)}`}
-                                  className="absolute top-0 left-0 size-11 shrink-0 border-0 bg-transparent p-0 text-[color:var(--portal-secondary-text,#52627a)] hover:bg-[var(--portal-hover,#f1f4fa)]"
-                                >
-                                  <MoreHorizontal
-                                    size={16}
-                                    aria-hidden="true"
-                                  />
-                                </Button>
-                              </DropdownMenuTrigger>
-                              <DropdownMenuContent
-                                side="top"
-                                align="end"
-                                className="min-w-36 rounded-xl border-[color:var(--portal-border,#dce3ee)] bg-[var(--portal-elevated,white)] p-1.5 text-[color:var(--portal-foreground,#203047)] shadow-[0_12px_30px_rgb(18_36_73_/_16%)]"
-                              >
-                                <DropdownMenuItem
-                                  className="min-h-10 cursor-pointer gap-2 rounded-md px-2.5 text-xs font-medium focus:bg-[var(--portal-elevated,#f1f4fa)] focus:text-[color:var(--portal-selected-text,#203f8c)]"
-                                  onSelect={() => {
-                                    setEditingMessageId(message.id)
-                                    setEditingMessageBody(message.body || "")
-                                    setMessageActionError("")
-                                  }}
-                                >
-                                  <Pencil aria-hidden="true" />
-                                  Edit message
-                                </DropdownMenuItem>
-                                <DropdownMenuItem
-                                  className="min-h-10 cursor-pointer gap-2 rounded-md px-2.5 text-xs font-medium text-red-700 focus:bg-red-50 focus:text-red-700"
-                                  onSelect={() => {
-                                    setDeleteTarget(message)
-                                    setDeleteError("")
-                                  }}
-                                >
-                                  <Trash2 aria-hidden="true" />
-                                  Delete message
-                                </DropdownMenuItem>
-                              </DropdownMenuContent>
-                            </DropdownMenu>
-                          </div>
-                        ) : null}
-                      </ConversationMessage>
+                      />
                     </div>
                   )
                 })}
+                {typingIndicator.typing && <TypingBubble />}
               </div>
-              <div className="relative shrink-0">
-                {schedulingMeeting &&
-                  history.canSend &&
-                  history.conversation &&
-                  isStaff &&
-                  history.conversation.head?.id === account.id && (
-                    <div className="absolute right-0 bottom-full left-0 z-10">
-                      <ScheduleConversationMeeting
-                        conversationId={history.conversation.id}
-                        bookings={openConversationBookings(
-                          conversationBookings,
-                        )}
-                        onClose={() => setSchedulingMeeting(false)}
-                        onSaved={applyMeetingUpdate}
+              <div ref={sheetContainer} className="relative shrink-0">
+                <AnimatePresence>
+                  {workflow &&
+                    projectSetup?.mode === "activation" &&
+                    projectSetup.requestId === workflow.request.id &&
+                    workflow.permissions.manage &&
+                    workflow.internal &&
+                    workflow.approval && (
+                      <ConversationToolsSheet className="absolute right-5 bottom-full left-5 z-10 max-w-[560px] after:pointer-events-none after:absolute after:bottom-[3px] after:left-[14px] after:size-2.5 after:rotate-45 after:border-r after:border-b after:border-[color:var(--portal-border,#d8e1ef)] after:bg-[var(--portal-elevated,white)] max-[767px]:right-3 max-[767px]:left-3">
+                        <ProjectStaffingDialog
+                          key={projectSetup.requestId}
+                          workflow={workflow}
+                          controls={controls}
+                          mode="activation"
+                          sheet
+                          onClose={() => setProjectSetup(null)}
+                          onReturnFocus={() => messageInputRef.current?.focus()}
+                        />
+                      </ConversationToolsSheet>
+                    )}
+                </AnimatePresence>
+                <AnimatePresence>
+                  {schedulingMeeting &&
+                    history.canSend &&
+                    history.conversation &&
+                    isStaff &&
+                    history.conversation.head?.id === account.id && (
+                      <ConversationToolsSheet className="absolute right-5 bottom-full left-5 z-10 max-w-[560px] after:pointer-events-none after:absolute after:bottom-[3px] after:left-[14px] after:size-2.5 after:rotate-45 after:border-r after:border-b after:border-[color:var(--portal-border,#d8e1ef)] after:bg-[var(--portal-elevated,white)] max-[767px]:right-3 max-[767px]:left-3">
+                        <ScheduleConversationMeeting
+                          conversationId={history.conversation.id}
+                          onClose={() => setSchedulingMeeting(false)}
+                          onSaved={applyMeetingUpdate}
+                        />
+                      </ConversationToolsSheet>
+                    )}
+                </AnimatePresence>
+                <AnimatePresence>
+                  {workflow && activeWorkflowDraft && (
+                    <ConversationToolsSheet
+                      className={cn(
+                        "absolute right-0 bottom-full left-0 z-10",
+                        (activeWorkflowDraft === "request-information" ||
+                          activeWorkflowDraft === "quotation") &&
+                          "right-5 left-5 after:pointer-events-none after:absolute after:bottom-[3px] after:left-[14px] after:size-2.5 after:rotate-45 after:border-r after:border-b after:border-[color:var(--portal-border,#d8e1ef)] after:bg-[var(--portal-elevated,white)] max-[767px]:right-3 max-[767px]:left-3",
+                        activeWorkflowDraft === "request-information" &&
+                          "max-w-[400px]",
+                        activeWorkflowDraft === "quotation" && "max-w-[560px]",
+                      )}
+                    >
+                      <WorkflowActionDraft
+                        key={`${workflow.request.id}:${activeWorkflowDraft}`}
+                        action={activeWorkflowDraft}
+                        workflow={workflow}
+                        controls={controls}
+                        onClose={() => setActiveWorkflowDraft(null)}
                       />
-                    </div>
+                    </ConversationToolsSheet>
                   )}
-                {workflow && activeWorkflowDraft && (
-                  <div className="absolute right-0 bottom-full left-0 z-10">
-                    <WorkflowActionDraft
-                      key={`${workflow.request.id}:${activeWorkflowDraft}`}
-                      action={activeWorkflowDraft}
-                      workflow={workflow}
-                      controls={controls}
-                      onClose={() => setActiveWorkflowDraft(null)}
-                    />
-                  </div>
-                )}
+                </AnimatePresence>
                 {!history.canSend && (
                   <div className="mx-4 my-3 flex flex-wrap items-center justify-between gap-2">
                     <p className="m-0 min-w-0 flex-1 basis-48 text-xs leading-5 text-[color:var(--portal-secondary-text,#52627a)]">
@@ -1136,8 +1032,11 @@ function ConversationPanel({
                 {history.canSend && (
                   <Form
                     aria-label="Send a message"
-                    onSubmit={(event) => void submit(event)}
-                    className="border-t border-[color:var(--portal-border,#efefee)] px-5 py-3 max-[767px]:px-3"
+                    onSubmit={(event) => {
+                      if (replyUnavailable) event.preventDefault()
+                      else void submit(event)
+                    }}
+                    className="border-t border-[#cbd5e1] px-5 py-3 max-[767px]:px-3"
                   >
                     {attachmentDraft && (
                       <div className="mb-3 space-y-2">
@@ -1166,13 +1065,17 @@ function ConversationPanel({
                         </Button>
                       </div>
                     )}
+                    {messageActions.composerPreview}
                     <ConversationComposer
                       id={inputId}
                       inputRef={messageInputRef}
                       draft={draft}
-                      onDraftChange={setDraft}
+                      onDraftChange={(value) => {
+                        setDraft(value)
+                        typingIndicator.updateTyping(value)
+                      }}
                       sending={sending}
-                      canSend={history.canSend}
+                      canSend={history.canSend && !replyUnavailable}
                       sendError={sendError}
                       hint={workflow ? "Attachments up to 5 MB" : undefined}
                       tools={
@@ -1192,6 +1095,12 @@ function ConversationPanel({
                             }}
                           />
                           <ConversationTools
+                            sheetContainer={sheetContainer}
+                            onOpenSheet={() => {
+                              setSchedulingMeeting(false)
+                              setActiveWorkflowDraft(null)
+                              setProjectSetup(null)
+                            }}
                             workflow={workflow}
                             bookings={conversationBookings}
                             workflows={Object.values(bookingControls)
@@ -1225,6 +1134,7 @@ function ConversationPanel({
                             }}
                             onScheduleMeeting={() => {
                               setActiveWorkflowDraft(null)
+                              setProjectSetup(null)
                               setSchedulingMeeting(true)
                             }}
                             onActivate={() => openProjectSetup("activation")}
@@ -1247,7 +1157,7 @@ function ConversationPanel({
             workflow={workflow}
             hasSelectedBooking={Boolean(selectedBookingId)}
             controls={controls}
-            className="ml-0 max-[1023px]:mt-0"
+            className="m-0"
             onProjectSetup={openProjectSetup}
             onDraft={(action) => {
               setSchedulingMeeting(false)
@@ -1398,6 +1308,7 @@ function ConversationPanel({
         )}
       </div>
       {workflow &&
+        projectSetup?.mode === "staffing" &&
         projectSetup?.requestId === workflow.request.id &&
         workflow.permissions.manage &&
         workflow.internal &&
@@ -1417,19 +1328,7 @@ function ConversationPanel({
             }
           />
         )}
-      {deleteTarget && (
-        <ConfirmationDialog
-          title="Delete this message?"
-          subject="Your message"
-          description="Its text will be removed from the conversation immediately. A deletion notice will remain for 30 days before it is permanently removed."
-          confirmLabel="Delete message"
-          pendingLabel="Deleting…"
-          pending={messageActionBusy}
-          error={deleteError}
-          onClose={() => setDeleteTarget(null)}
-          onConfirm={() => void confirmDeleteMessage()}
-        />
-      )}
+      {messageActions.confirmation}
       {isClient &&
         specialistProfileOpenFor === specialistProfileKey &&
         specialistProfileTarget && (

@@ -21,6 +21,7 @@ export async function listClientBillingPayments(clientId: string) {
       reference: true,
       verifiedAt: true,
       verifiedById: true,
+      isTest: true,
       proofFile: {
         select: { id: true, name: true, mimeType: true, clientVisible: true },
       },
@@ -50,8 +51,12 @@ export async function listClientBillingPayments(clientId: string) {
   })
 
   return payments.map(
-    ({ amount, workflow, proofFile, verifiedById, ...payment }) => {
-      const sandbox = isSandboxWorkflowPayment({ ...payment, verifiedById })
+    ({ amount, workflow, proofFile, verifiedById, isTest, ...payment }) => {
+      const sandbox = isSandboxWorkflowPayment({
+        ...payment,
+        verifiedById,
+        isTest,
+      })
       return {
         ...payment,
         amount: amount.toFixed(2),

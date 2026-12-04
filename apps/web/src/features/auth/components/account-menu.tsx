@@ -1,13 +1,14 @@
 "use client"
 
 import Link from "next/link"
-import { LogOut, Moon, Receipt, Sun, UserRound, Settings } from "lucide-react"
+import { useId, useState } from "react"
+import { ChevronDown, LogOut, Moon, Receipt, Sun, UserRound, Settings } from "lucide-react"
+import { focusRing } from "@/components/layout/styles"
+import { Avatar } from "@/components/ui/avatar"
 import { sileo } from "@/lib/toast"
 import { usePreferences } from "@/features/settings/providers/preferences-provider"
-import { iconButtonClass } from "@/components/layout/styles"
 import {
   DropdownMenu,
-  DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuRadioGroup,
@@ -16,23 +17,55 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { dropdownMenuClass } from "@/components/ui/dropdown-styles"
+import { AnimatedDropdownContent } from "@/components/ui/animated-dropdown-content"
 import { usePortalAccount } from "../providers/account-context"
 
 export function AccountMenu({ onSignOut }: { onSignOut: () => void }) {
   const account = usePortalAccount()
   const { appearance, savingAppearance, updateAppearance } = usePreferences()
+  const [open, setOpen] = useState(false)
+  const departmentId = useId()
+  const department =
+    account.role === "STAFF"
+      ? account.department?.name.trim() || account.headOf?.name.trim()
+      : null
+
   return (
-    <DropdownMenu>
+    <DropdownMenu open={open} onOpenChange={setOpen}>
       <DropdownMenuTrigger asChild>
         <button
           type="button"
-          className={`${iconButtonClass} data-[state=open]:outline-none data-[state=open]:focus-visible:outline-none`}
+          className={`flex h-10 max-w-[180px] cursor-pointer items-center gap-2 rounded-full border-0 bg-[var(--portal-elevated,#f5f5f5)] py-1 pr-3 pl-1 text-xs font-medium text-[color:var(--portal-foreground,#1b1b1b)] transition-colors hover:bg-[var(--portal-hover,#ebedf1)] data-[state=open]:bg-[var(--portal-hover,#ebedf1)] max-[767px]:max-w-[150px] ${focusRing}`}
           aria-label="Account menu"
+          aria-describedby={department ? departmentId : undefined}
         >
-          <UserRound size={18} strokeWidth={1.75} aria-hidden="true" />
+          <Avatar
+            name={account.fullName}
+            imageUrl={account.imageUrl}
+            className="size-8 bg-[var(--portal-brand,#294a9b)] text-[10px] text-white"
+          />
+          <span className="min-w-0 flex-1 text-left">
+            <span className="block truncate leading-4">
+              {account.fullName?.trim() || "My account"}
+            </span>
+            {department && (
+              <span
+                id={departmentId}
+                className="block truncate text-[10px] leading-3 font-normal text-muted-foreground"
+              >
+                {department}
+              </span>
+            )}
+          </span>
+          <ChevronDown
+            size={14}
+            className="shrink-0 text-[color:var(--portal-secondary-text,#555)]"
+            aria-hidden="true"
+          />
         </button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent
+      <AnimatedDropdownContent
+        open={open}
         align="end"
         sideOffset={8}
         collisionPadding={12}
@@ -42,6 +75,11 @@ export function AccountMenu({ onSignOut }: { onSignOut: () => void }) {
           <p className="break-words text-xs leading-5 font-semibold text-foreground">
             {account.fullName?.trim() || "My account"}
           </p>
+          {department && (
+            <p className="break-words text-[11px] leading-4 text-muted-foreground">
+              {department}
+            </p>
+          )}
           <p className="mt-0.5 break-all text-[11px] leading-4 text-muted-foreground">
             {account.email}
           </p>
@@ -110,7 +148,7 @@ export function AccountMenu({ onSignOut }: { onSignOut: () => void }) {
           <LogOut aria-hidden="true" />
           Log out
         </DropdownMenuItem>
-      </DropdownMenuContent>
+      </AnimatedDropdownContent>
     </DropdownMenu>
   )
 }

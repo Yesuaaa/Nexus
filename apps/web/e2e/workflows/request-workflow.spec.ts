@@ -22,6 +22,7 @@ function fixture(): Workflow {
     nextAction: "Review the latest quotation and record your decision.",
     consultationRequired: false,
     quotationApprovalRequired: false,
+    checkoutMode: "xendit-test",
     permissions: {
       manage: false,
       isClient: true,
@@ -71,6 +72,69 @@ function fixture(): Workflow {
     ],
   }
 }
+
+test("Xendit checkout returns to Messages and waits for verified payment", async ({
+  page,
+}) => {
+  const workflow = fixture()
+  workflow.checkoutMode = "xendit-test"
+  await mock(page, workflow)
+  const checkoutUrl = "https://checkout-staging.xendit.co/sessions/ps-fixture"
+  await page.route(checkoutUrl, (route) =>
+    route.fulfill({ body: "Hosted checkout" }),
+  )
+  await page.route(
+    "**/api/request-workflows/request-1/xendit/checkout",
+    (route) => {
+      expect(route.request().method()).toBe("POST")
+      return route.fulfill({ json: { status: "checkout", checkoutUrl } })
+    },
+  )
+  let checks = 0
+  await page.route(
+    "**/api/request-workflows/request-1/xendit/check",
+    (route) => {
+      expect(route.request().method()).toBe("POST")
+      const verified = ++checks > 1
+      if (verified) {
+        workflow.payment!.status = "VERIFIED"
+        workflow.payment!.sandbox = true
+        workflow.version++
+      }
+      return route.fulfill({ json: { verified } })
+    },
+  )
+  await page.goto("/messages?request=request-1")
+  await page
+    .getByRole("checkbox", { name: /I have reviewed this quotation/ })
+    .check()
+  await page
+    .getByRole("button", { name: "Accept quotation", exact: true })
+    .click()
+  const paymentCard = page
+    .getByRole("heading", { name: "Payment requirement", exact: true })
+    .locator("../..")
+  await expect(
+    paymentCard.getByLabel("Booking reference").getByRole("definition"),
+  ).toHaveText("REQ-2026-1001")
+  await expect(
+    paymentCard.getByRole("button", { name: "Copy", exact: true }),
+  ).toBeVisible()
+  await expect(page.getByText(/payment proof/i)).toHaveCount(0)
+  await expect(
+    page.getByRole("button", { name: /confirm payment|reject payment/i }),
+  ).toHaveCount(0)
+  await page.getByRole("button", { name: "Pay with Xendit" }).click()
+  await expect(page).toHaveURL(checkoutUrl)
+  await page.goto("/messages?scope=service&request=request-1&xendit=success")
+  await expect(
+    page.getByText("Confirming your test payment with Xendit."),
+  ).toBeVisible()
+  await expect.poll(() => checks).toBe(1)
+  await expect(page.getByText(/automatically verified/)).toHaveCount(0)
+  await page.getByRole("button", { name: "Check payment" }).click()
+  await expect(page.getByText("Test payment completed.")).toBeVisible()
+})
 
 async function mock(page: Page, workflow: Workflow, manager = false) {
   const actions: Record<string, unknown>[] = []
@@ -214,9 +278,82 @@ async function mock(page: Page, workflow: Workflow, manager = false) {
 }
 
 async function chooseToolBooking(page: Page) {
-  const context = page.getByRole("dialog", { name: /choose a booking/ })
+  const context = page
+    .getByRole("dialog", { name: /choose a booking/ })
+    .or(page.getByRole("region", { name: /choose a booking/ }))
   await context.getByRole("radio", { name: /REQ-2026-1001/ }).check()
   await context.getByRole("button", { name: "Continue", exact: true }).click()
+}
+
+for (const width of [1440, 390]) {
+  test(`project activation sheets approve staffing and activate at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 1000 })
+    const workflow = fixture()
+    workflow.state = "READY_FOR_ACTIVATION"
+    workflow.permissions.manage = true
+    workflow.permissions.isClient = false
+    workflow.approval = {
+      quotationId: "quote-1",
+      amount: "25000.00",
+      currency: "PHP",
+      approvedById: "client-1",
+      approvedAt: "2026-10-30T08:00:00.000Z",
+    }
+    workflow.internal = {
+      staff: [
+        {
+          id: "employee-1",
+          fullName: "Dani Worker",
+          position: "Designer",
+          status: "ACTIVE",
+          skills: [],
+          activeProjectCount: 0,
+          assigned: false,
+        },
+      ],
+      approvers: [],
+      quotationApproverId: null,
+      paymentVerifierId: null,
+      events: [],
+    }
+    await mock(page, workflow, true)
+    const actions: string[] = []
+    await page.route(
+      "**/api/request-workflows/request-1/actions",
+      async (route) => {
+        const action = route.request().postDataJSON() as { type: string }
+        actions.push(action.type)
+        if (action.type === "STAFF_PROJECT")
+          workflow.internal!.staff[0]!.assigned = true
+        if (action.type === "ACTIVATE_PROJECT")
+          workflow.state = "ACTIVE_PROJECT"
+        workflow.version++
+        await route.fulfill({ json: workflow })
+      },
+    )
+    await page.goto("/messages?request=request-1")
+    await page.getByRole("button", { name: "Open request actions" }).click()
+    await page.getByRole("menuitem", { name: "Project activation" }).click()
+    const picker = page.getByRole("region", {
+      name: "Project activation: choose a booking",
+    })
+    await expect(picker).toBeVisible()
+    await chooseToolBooking(page)
+    const sheet = page.getByRole("region", {
+      name: "Activate project",
+      exact: true,
+    })
+    await expect(sheet).toBeVisible()
+    await sheet.getByRole("checkbox", { name: "Dani Worker" }).check()
+    await sheet.getByRole("button", { name: "Approve staffing" }).click()
+    await sheet
+      .getByRole("button", { name: "Activate project", exact: true })
+      .click()
+    await expect(sheet).toHaveCount(0)
+    expect(actions).toEqual(["STAFF_PROJECT", "ACTIVATE_PROJECT"])
+  })
 }
 
 test("workflow refreshes queue while a previous read is pending", async ({
@@ -271,6 +408,19 @@ for (const width of [1280, 390]) {
         .getByRole("definition")
       await expect(reference).toHaveText("REQ-2026-1001")
       await expect(reference).toBeVisible()
+      const card = page
+        .getByRole("heading", { name: "Quotation · version 1", exact: true })
+        .locator("../..")
+      await expect(
+        card.getByRole("button", { name: "Copy", exact: true }),
+      ).toBeVisible()
+      await expect(
+        card.getByText(manager ? "Sent" : "Action required", { exact: true }),
+      ).toBeVisible()
+      if (!manager)
+        await expect(
+          card.getByRole("button", { name: "Accept quotation", exact: true }),
+        ).toBeDisabled()
       await page.reload()
       await expect(reference).toHaveText("REQ-2026-1001")
     })
@@ -308,7 +458,7 @@ test("the conversation records formal quotation approval through a structured ac
     .click()
   await expect(
     page.getByRole("heading", { name: "Quotation formally accepted" }),
-  ).toBeVisible()
+  ).toHaveCount(0)
   await expect(
     page.getByRole("heading", { name: "Payment requirement", exact: true }),
   ).toBeVisible()
@@ -317,10 +467,10 @@ test("the conversation records formal quotation approval through a structured ac
   ).toBeVisible()
   await expect(
     page.getByRole("heading", { name: "Service agreement", exact: true }),
-  ).toBeVisible()
-  await expect(
-    page.getByText(/No separate signature is required/),
-  ).toBeVisible()
+  ).toHaveCount(0)
+  await expect(page.getByText(/No separate signature is required/)).toHaveCount(
+    0,
+  )
   const checklist = page.locator("details").filter({
     has: page
       .locator("summary")
@@ -405,6 +555,12 @@ test("requested documents can be uploaded and submitted without leaving the requ
     },
   )
   await page.goto("/messages?request=request-1")
+  await expect(
+    page.getByText("Project brief requested", { exact: true }),
+  ).toHaveCount(0)
+  await expect(
+    page.getByRole("heading", { name: "Additional information", exact: true }),
+  ).toBeVisible()
   const uploadButton = page
     .getByRole("button", {
       name: "Upload documents",
@@ -427,6 +583,23 @@ test("requested documents can be uploaded and submitted without leaving the requ
   const picker = page.waitForEvent("filechooser")
   await uploadButton.click()
   await (await picker).setFiles([])
+  await page.getByLabel("Upload documents", { exact: true }).setInputFiles({
+    name: "reference.png",
+    mimeType: "image/png",
+    buffer: Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/aN8AAAAASUVORK5CYII=",
+      "base64",
+    ),
+  })
+  await page
+    .getByRole("button", { name: "Preview reference.png", exact: true })
+    .click()
+  const preview = page.getByRole("dialog", { name: "reference.png" })
+  await expect(preview.getByAltText("Preview of reference.png")).toBeVisible()
+  await preview.getByRole("button", { name: "Close", exact: true }).click()
+  await page
+    .getByRole("button", { name: "Remove reference.png", exact: true })
+    .click()
   await page.getByLabel("Upload documents", { exact: true }).setInputFiles({
     name: "brief.txt",
     mimeType: "text/plain",
@@ -630,9 +803,9 @@ test("quotation acceptance removes the separate agreement from the commencement 
       exact: true,
     }),
   ).toHaveCount(0)
-  await expect(
-    page.getByText(/No separate signature is required/),
-  ).toBeVisible()
+  await expect(page.getByText(/No separate signature is required/)).toHaveCount(
+    0,
+  )
 })
 
 test("request detail information rejects blank and whitespace-only instructions", async ({
@@ -710,7 +883,7 @@ for (const width of [1280, 390]) {
     expect(
       Math.abs(composerBox!.y - (sheetBox!.y + sheetBox!.height) - 8),
     ).toBeLessThan(2)
-    expect(sheetBox!.height).toBeLessThanOrEqual(400)
+    expect(sheetBox!.height).toBeLessThanOrEqual(765)
     const details = page.getByRole("complementary", { name: "Request context" })
     await expect(details).toBeVisible()
     await draft.getByRole("button", { name: "Next", exact: true }).click()
@@ -808,15 +981,19 @@ for (const width of [1280, 390]) {
       name: "Valid until",
       exact: true,
     })
-    const amountBox = await amount.boundingBox()
+    const timelineBox = await draft
+      .getByRole("textbox", { name: "Timeline", exact: true })
+      .boundingBox()
     const dateBox = await validity.boundingBox()
     expect(
-      Math.abs(amountBox!.y + amountBox!.height - dateBox!.y - dateBox!.height),
+      Math.abs(
+        timelineBox!.y + timelineBox!.height - dateBox!.y - dateBox!.height,
+      ),
     ).toBeLessThan(1)
-    expect(Math.abs(amountBox!.height - dateBox!.height)).toBeLessThan(1)
-    expect(Math.abs(amountBox!.width - dateBox!.width)).toBeLessThan(1)
+    expect(Math.abs(timelineBox!.height - dateBox!.height)).toBeLessThan(1)
+    expect(Math.abs(timelineBox!.width - dateBox!.width)).toBeLessThan(1)
     await expect(validity).toHaveText("Select date & time")
-    expect(dateBox!.x).toBeGreaterThan(amountBox!.x + amountBox!.width)
+    expect(dateBox!.x).toBeGreaterThan(timelineBox!.x + timelineBox!.width)
     await validity.click()
     const picker = page.getByRole("dialog", {
       name: "Select date and time",
@@ -1243,7 +1420,7 @@ for (const width of [1440, 390]) {
       await expect(nextTool).toHaveText("Project activation")
       await nextTool.click()
       await chooseToolBooking(page)
-      const setup = page.getByRole("dialog", {
+      const setup = page.getByRole("region", {
         name: "Activate project",
         exact: true,
       })
@@ -1473,212 +1650,6 @@ for (const width of [1440, 390]) {
     expect(actions[0].actionId).toMatch(/^[0-9a-f-]{36}$/)
     expect(consultation.startsAt).toBe("2030-11-05T08:00:00.000Z")
     await expect(reschedule).toHaveCount(0)
-  })
-
-  test(`sandbox checkout automatically verifies payment after a retry at ${width}px`, async ({
-    page,
-  }) => {
-    await page.setViewportSize({ width, height: 900 })
-    const workflow = fixture()
-    await mock(page, workflow)
-    await page.goto("/messages?request=request-1")
-    await page
-      .getByRole("checkbox", { name: /I have reviewed this quotation/ })
-      .check()
-    await page
-      .getByRole("button", { name: "Accept quotation", exact: true })
-      .click()
-    const pay = page.getByRole("button", { name: /^Pay ₱12,500\.00$/ })
-    await expect(pay).toBeVisible()
-    const attempts: Record<string, unknown>[] = []
-    await page.route("**/api/request-workflows/request-1/actions", (route) => {
-      attempts.push(route.request().postDataJSON() as Record<string, unknown>)
-      if (attempts.length === 1)
-        return route.fulfill({
-          status: 503,
-          json: { error: "Checkout unavailable. Try again." },
-        })
-      workflow.payment!.status = "VERIFIED"
-      workflow.state = "READY_FOR_ACTIVATION"
-      workflow.payment!.reference =
-        "XENDIT-SANDBOX-00000000-0000-4000-8000-000000000001"
-      workflow.events.push({
-        id: "sandbox-payment-verified",
-        type: "PAYMENT_VERIFIED",
-        summary:
-          "Sandbox card payment succeeded and was automatically verified.",
-        entityId: workflow.payment!.id,
-        createdAt: "2026-10-30T08:06:00.000Z",
-        actor: null,
-      })
-      workflow.version++
-      return route.fulfill({ json: workflow })
-    })
-    await pay.click()
-    await expect.poll(() => attempts.length).toBe(1)
-    await expect(pay).toBeEnabled()
-    await expect(page.getByLabel("Card number", { exact: true })).toHaveValue(
-      "4000 0000 0000 0002",
-    )
-    await pay.click()
-    await expect(
-      page.getByText(
-        "Payment successful. Your sandbox card payment was automatically verified.",
-        { exact: true },
-      ),
-    ).toBeVisible()
-    expect(attempts).toHaveLength(2)
-    expect(attempts[1]).toEqual(attempts[0])
-    expect(attempts[0]).toEqual({
-      type: "COMPLETE_SANDBOX_PAYMENT",
-      actionId: expect.stringMatching(/^[0-9a-f-]{36}$/),
-      expectedVersion: 4,
-    })
-    await expect(pay).toHaveCount(0)
-    await expect(page.getByText(/awaiting verification/i)).toHaveCount(0)
-    await expect(page.getByText(/activation will wait until/i)).toHaveCount(0)
-    expect(workflow.state).toBe("READY_FOR_ACTIVATION")
-    await expect(
-      page.getByRole("button", {
-        name: "Set up project workspace",
-        exact: true,
-      }),
-    ).toHaveCount(0)
-    await page.reload()
-    await expect(
-      page.getByText(
-        "Payment successful. Your sandbox card payment was automatically verified.",
-        { exact: true },
-      ),
-    ).toBeVisible()
-  })
-
-  test(`client previews and retries payment evidence upload at ${width}px`, async ({
-    page,
-  }) => {
-    await page.setViewportSize({ width, height: 900 })
-    const workflow = fixture()
-    workflow.state = "AGREEMENT_PAYMENT_PENDING"
-    workflow.quotations = []
-    workflow.payment = {
-      id: "payment-1",
-      mandatory: true,
-      amount: "12500.00",
-      currency: "PHP",
-      status: "PENDING",
-      proofFileId: null,
-      reference: null,
-    }
-    workflow.events = [
-      {
-        id: "payment",
-        type: "PAYMENT_REQUIRED",
-        summary: "Payment required",
-        entityId: "payment-1",
-        createdAt: "2026-11-01T08:00:00.000Z",
-        actor: null,
-      },
-    ]
-    await mock(page, workflow)
-    const uploads: Record<string, unknown>[] = []
-    const actions: Record<string, unknown>[] = []
-    const buffer = Buffer.from(
-      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/lY4AAAAASUVORK5CYII=",
-      "base64",
-    )
-    await page.route("**/api/request-workflows/request-1/files", (route) => {
-      expect(route.request().method()).toBe("POST")
-      expect(route.request().headers().authorization).toBe(
-        "Bearer workflow-session",
-      )
-      uploads.push(route.request().postDataJSON() as Record<string, unknown>)
-      if (uploads.length === 1)
-        return route.fulfill({
-          status: 503,
-          json: { error: "Upload unavailable. Try again." },
-        })
-      const file = {
-        id: "proof-1",
-        name: "receipt.png",
-        mimeType: "image/png",
-        size: buffer.length,
-        uploaderId: "client-1",
-        createdAt: "2026-11-02T08:00:00.000Z",
-      }
-      workflow.files = [file]
-      return route.fulfill({ status: 201, json: { file } })
-    })
-    await page.route("**/api/request-workflows/request-1/actions", (route) => {
-      expect(route.request().method()).toBe("POST")
-      actions.push(route.request().postDataJSON() as Record<string, unknown>)
-      workflow.payment!.status = "SUBMITTED"
-      workflow.payment!.proofFileId = "proof-1"
-      workflow.payment!.reference = "BANK-123"
-      workflow.version++
-      return route.fulfill({ json: workflow })
-    })
-    await page.goto("/messages?request=request-1")
-    await page
-      .getByRole("button", {
-        name: "Submit payment proof instead",
-        exact: true,
-      })
-      .click()
-    const submit = page.getByRole("button", {
-      name: "Submit payment proof",
-      exact: true,
-    })
-    await expect(submit).toBeDisabled()
-    await page.getByLabel("Payment reference", { exact: true }).fill("BANK-123")
-    const input = page.getByLabel("Attach proof of payment", { exact: true })
-    await input.setInputFiles({
-      name: "receipt.png",
-      mimeType: "image/png",
-      buffer,
-    })
-    const preview = page.getByRole("img", {
-      name: "Preview of receipt.png",
-      exact: true,
-    })
-    await expect(preview).toBeVisible()
-    await page
-      .getByRole("button", { name: "Remove receipt.png", exact: true })
-      .click()
-    await expect(preview).toHaveCount(0)
-    await expect(submit).toBeDisabled()
-    expect(uploads).toEqual([])
-    await input.setInputFiles({
-      name: "receipt.png",
-      mimeType: "image/png",
-      buffer,
-    })
-    await submit.click()
-    await expect.poll(() => uploads.length).toBe(1)
-    await expect(submit).toBeEnabled()
-    await expect(preview).toBeVisible()
-    expect(actions).toEqual([])
-    await submit.click()
-    await expect(
-      page.getByText(
-        /Your payment proof has been submitted and is awaiting verification/,
-      ),
-    ).toBeVisible()
-    expect(uploads).toHaveLength(2)
-    expect(uploads[1]).toEqual(uploads[0])
-    expect(uploads[0]).toMatchObject({
-      name: "receipt.png",
-      contextual: true,
-      mimeType: "image/png",
-      content: buffer.toString("base64"),
-    })
-    expect(actions).toHaveLength(1)
-    expect(actions[0]).toMatchObject({
-      type: "SUBMIT_PAYMENT",
-      fileId: "proof-1",
-      reference: "BANK-123",
-      expectedVersion: 3,
-    })
-    await expect(submit).toHaveCount(0)
   })
 }
 

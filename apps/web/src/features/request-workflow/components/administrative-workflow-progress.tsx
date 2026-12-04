@@ -41,9 +41,6 @@ export function AdministrativeWorkflowProgress({
           <DetailItem label="Quotation approver">
             {workflow.quotationApprover?.fullName ?? "Not assigned"}
           </DetailItem>
-          <DetailItem label="Payment verifier">
-            {workflow.paymentVerifier?.fullName ?? "Not assigned"}
-          </DetailItem>
         </DetailList>
         <p className="m-0">
           Administrative inspection only. Pending steps describe workflow
@@ -140,7 +137,7 @@ export function AdministrativeWorkflowProgress({
             : "Not recorded"}
         </p>
       </WorkflowCard>
-      <WorkflowCard title="Agreement and payment verification">
+      <WorkflowCard title="Agreement and payment">
         <DetailList>
           <DetailItem label="Agreement">
             {workflow.agreement ? (
