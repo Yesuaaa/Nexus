@@ -30,3 +30,9 @@ e9b972f737538e6d69d0dda3ea27c9c55070effa:apps/api/tests/features/billing/billing
 
 # Synthetic idempotency key for the PG-035 offline payroll disbursement simulation.
 11188f090650b1730c61f4ca7876e684696ece1b:apps/api/tests/support/pg035-disbursements.ts:generic-api-key:15
+
+# Synthetic compensation snapshot marker in the PG-045 payroll response privacy fixture.
+8a46a0bcb8afea1027110bfd6687f1274048a3ab:apps/api/tests/support/pg045-payroll.ts:generic-api-key:102
+
+# Synthetic private field marker in the PG-043 service-operation log response privacy test.
+6255e1b330797f45362200a3f205f3b4810fb965:apps/api/tests/features/service-operation-logs/pg043.test.ts:generic-api-key:381

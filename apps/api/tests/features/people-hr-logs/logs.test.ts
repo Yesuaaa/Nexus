@@ -82,8 +82,20 @@ test(
       "from=2026-03-01&to=2026-02-01",
       "from=bad",
       "search=%00",
-    ])
-      assert.equal((await request(`${path}?${filter}`)).status, 400, filter)
+    ]) {
+      const invalid = await request(`${path}?${filter}`)
+      assert.equal(invalid.status, 400, filter)
+      assert.deepEqual(
+        await invalid.json(),
+        {
+          error:
+            filter === "page=0" || filter.startsWith("from=")
+              ? "Invalid log date range or page"
+              : "Invalid log filters",
+        },
+        filter,
+      )
+    }
     assert.deepEqual((await list()).events, [])
 
     const department = await prisma.department.create({
