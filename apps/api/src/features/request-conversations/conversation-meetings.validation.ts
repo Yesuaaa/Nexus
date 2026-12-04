@@ -36,11 +36,15 @@ function date(value: unknown) {
   return new Date(value)
 }
 
+export function requireFutureMeetingStart(startsAt: Date) {
+  if (startsAt.getTime() <= Date.now())
+    invalid("Schedule a future meeting lasting at most eight hours")
+}
+
 function schedule(input: Record<string, unknown>) {
   const startsAt = date(input.startsAt)
   const endsAt = date(input.endsAt)
   if (
-    startsAt.getTime() <= Date.now() ||
     endsAt <= startsAt ||
     endsAt.getTime() - startsAt.getTime() > 8 * 60 * 60 * 1000
   )
@@ -90,8 +94,11 @@ export function parseMeetingAction(input: unknown) {
         note: text(body.note, "reschedule reason", 2000),
       } as const
     }
-    case "RESCHEDULE":
-      return { type: body.type, expectedVersion, ...schedule(body) } as const
+    case "RESCHEDULE": {
+      const times = schedule(body)
+      requireFutureMeetingStart(times.startsAt)
+      return { type: body.type, expectedVersion, ...times } as const
+    }
     case "KEEP_SCHEDULE":
     case "COMPLETE":
     case "CANCEL":

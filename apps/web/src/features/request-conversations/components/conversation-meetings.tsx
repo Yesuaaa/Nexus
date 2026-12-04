@@ -51,6 +51,7 @@ import { humanizeEnum } from "@/lib/format"
 import {
   scheduleMeeting,
   updateMeeting,
+  type ConversationBooking,
   type ConversationMeeting,
   type MeetingAction,
   type MeetingSchedule,
@@ -134,20 +135,26 @@ function ScheduleFields({ meeting }: { meeting?: ConversationMeeting }) {
 
 export function ScheduleConversationMeeting({
   conversationId,
+  bookings,
   onClose,
   onSaved,
 }: {
   conversationId: string
+  bookings: ConversationBooking[]
   onClose: () => void
   onSaved: (meeting: ConversationMeeting) => void
 }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
+  const [bookingIds, setBookingIds] = useState<string[]>([])
   const pending = useRef<{ payload: string; id: string } | null>(null)
   const inFlight = useRef(false)
+  const hasEndedBooking = bookingIds.some(
+    (id) => !bookings.some((booking) => booking.id === id),
+  )
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (inFlight.current) return
+    if (inFlight.current || hasEndedBooking) return
     const data = new FormData(event.currentTarget)
     inFlight.current = true
     setBusy(true)
@@ -156,7 +163,7 @@ export function ScheduleConversationMeeting({
       const input = {
         ...scheduleFrom(data),
         notes: String(data.get("notes") || ""),
-        bookingIds: [],
+        bookingIds: [...bookingIds].sort(),
       }
       const payload = JSON.stringify(input)
       if (pending.current?.payload !== payload)
@@ -197,6 +204,54 @@ export function ScheduleConversationMeeting({
           disabled={busy}
           className="m-0 min-w-0 space-y-4 border-0 p-0 pb-4"
         >
+          {bookings.length > 0 && (
+            <fieldset className="m-0 grid min-w-0 gap-2 rounded-lg border border-border p-3 text-xs">
+              <legend className="font-semibold">Consultation bookings</legend>
+              <p className="m-0 text-muted-foreground">
+                Select the bookings this consultation applies to. Leave all
+                unchecked for a general meeting.
+              </p>
+              {bookings.map((booking) => (
+                <label key={booking.id} className="flex items-start gap-2">
+                  <input
+                    type="checkbox"
+                    className="mt-0.5 accent-[#203f8c]"
+                    checked={bookingIds.includes(booking.id)}
+                    onChange={(event) => {
+                      const checked = event.target.checked
+                      setBookingIds((previous) =>
+                        checked
+                          ? [...previous, booking.id]
+                          : previous.filter((id) => id !== booking.id),
+                      )
+                    }}
+                  />
+                  <span className="min-w-0 wrap-anywhere">
+                    {booking.serviceName} ·{" "}
+                    {booking.referenceNumber || booking.id}
+                  </span>
+                </label>
+              ))}
+            </fieldset>
+          )}
+          {hasEndedBooking && (
+            <Alert variant="text">
+              A selected booking has ended.
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() =>
+                  setBookingIds((previous) =>
+                    previous.filter((id) =>
+                      bookings.some((booking) => booking.id === id),
+                    ),
+                  )
+                }
+              >
+                Remove ended bookings
+              </Button>
+            </Alert>
+          )}
           <WorkflowField label="Meeting topic">
             <FormInput
               name="notes"
@@ -220,7 +275,7 @@ export function ScheduleConversationMeeting({
           </Button>
           <Button
             type="submit"
-            disabled={busy}
+            disabled={busy || hasEndedBooking}
             variant="brand"
             className={draftPrimaryButton}
           >

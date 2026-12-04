@@ -90,6 +90,10 @@ export function canAccessBilling(account: Account): boolean {
   )
 }
 
+export function canManageBilling(account: Account): boolean {
+  return canAccessBilling(account) && account.role === "ADMIN"
+}
+
 export function canManagePayroll(account: Account): boolean {
   return (
     Boolean(account.isActive) &&

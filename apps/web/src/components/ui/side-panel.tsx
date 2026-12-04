@@ -229,11 +229,17 @@ export function SidePanelClose({
 }
 
 /** Scrolling content area between the header and footer. Accepts a `ref`. */
-export function SidePanelBody({ className, ...props }: ComponentProps<"div">) {
+export function SidePanelBody({
+  className,
+  density = "default",
+  ...props
+}: ComponentProps<"div"> & { density?: "default" | "compact" }) {
   return (
     <div
       className={cn(
         "grid min-h-0 flex-1 content-start gap-5 overflow-y-auto overscroll-contain px-6 py-5 max-[560px]:px-5",
+        density === "compact" &&
+          "gap-4 text-xs [&_:is(input,textarea,button)]:text-xs",
         className,
       )}
       {...props}

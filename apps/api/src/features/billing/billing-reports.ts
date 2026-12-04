@@ -3,7 +3,10 @@ import { getPrisma } from "../../lib/db.js"
 import { fail } from "../../shared/http-error.js"
 import { isSandboxWorkflowPayment } from "../request-workflow/workflow-payment.js"
 import { paymentDate } from "./billing-writes.js"
-import { invoiceSummary } from "./billing-summary.js"
+import {
+  invoiceSummary,
+  invoiceWorkflowPaymentSelect,
+} from "./billing-summary.js"
 
 type ReportRow = { label: string; total: string }
 function result(groups: Map<string, Prisma.Decimal>) {
@@ -66,7 +69,7 @@ export async function billingReport(kind: string, from: string, to: string) {
     return result(groups)
   }
   if (kind === "collections") {
-    const [manual, workflow] = await db.$transaction(
+    const [manual, workflow, refunds] = await db.$transaction(
       [
         db.invoicePayment.aggregate({
           where: { invoice: { status: "ISSUED" }, paidAt: range },
@@ -78,7 +81,11 @@ export async function billingReport(kind: string, from: string, to: string) {
             currency: "PHP",
             amount: { gt: 0 },
             verifiedAt: workflowRange,
-            OR: [{ invoice: null }, { invoice: { status: "ISSUED" } }],
+            OR: [
+              { invoice: null },
+              { invoice: { status: "ISSUED" } },
+              { invoice: { status: "CANCELLED" }, refundedAmount: { gt: 0 } },
+            ],
           },
           select: {
             amount: true,
@@ -88,6 +95,16 @@ export async function billingReport(kind: string, from: string, to: string) {
             isTest: true,
           },
         }),
+        db.workflowPaymentRefund.aggregate({
+          where: {
+            refundedAt: workflowRange,
+            payment: {
+              currency: "PHP",
+              isTest: false,
+            },
+          },
+          _sum: { amount: true },
+        }),
       ],
       { isolationLevel: "RepeatableRead" },
     )
@@ -95,6 +112,8 @@ export async function billingReport(kind: string, from: string, to: string) {
     for (const row of workflow)
       if (!isSandboxWorkflowPayment(row))
         add("Commencement payments", row.amount)
+    if (refunds._sum.amount)
+      add("Commencement refunds", refunds._sum.amount.negated())
     return result(groups)
   }
   if (kind === "receivables") {
@@ -102,10 +121,11 @@ export async function billingReport(kind: string, from: string, to: string) {
       where: { status: "ISSUED", dueDate: range },
       select: {
         total: true,
+        currency: true,
         status: true,
         dueDate: true,
         payments: { select: { amount: true } },
-        workflowPayment: { select: { amount: true } },
+        workflowPayment: { select: invoiceWorkflowPaymentSelect },
       },
     })
     for (const invoice of invoices) {

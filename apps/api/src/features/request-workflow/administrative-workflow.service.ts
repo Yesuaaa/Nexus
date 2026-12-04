@@ -28,6 +28,7 @@ const historyLabels: Record<string, string> = {
   PAYMENT_CREATED: "Payment stage created",
   PAYMENT_SUBMITTED: "Payment submitted for verification",
   PAYMENT_VERIFIED: "Payment verification reviewed",
+  PAYMENT_REFUNDED: "Commencement payment refunded",
   APPROVERS_ASSIGNED: "Approver assignments updated",
   STAFFING_APPROVED: "Project staffing reviewed",
   STAFFING_ALLOCATED: "Weekly staffing allocation recorded",
@@ -110,7 +111,13 @@ export async function administrativeWorkflowSnapshot(
             select: { mandatory: true, status: true, reviewedAt: true },
           },
           payment: {
-            select: { mandatory: true, status: true, verifiedAt: true },
+            select: {
+              mandatory: true,
+              status: true,
+              verifiedAt: true,
+              amount: true,
+              refundedAmount: true,
+            },
           },
           events: {
             where: { type: { in: Object.keys(historyLabels) } },
@@ -211,7 +218,17 @@ export async function administrativeWorkflowSnapshot(
     quotations: workflow?.quotations ?? [],
     approval: workflow?.approval ?? null,
     agreement: workflow?.agreement ?? null,
-    payment: workflow?.payment ?? null,
+    payment: workflow?.payment
+      ? {
+          mandatory: workflow.payment.mandatory,
+          verifiedAt: workflow.payment.verifiedAt,
+          status: workflow.payment.refundedAmount.isZero()
+            ? workflow.payment.status
+            : workflow.payment.amount.eq(workflow.payment.refundedAmount)
+              ? "REFUNDED"
+              : "PARTIALLY_REFUNDED",
+        }
+      : null,
     project: request.project,
     events: (workflow?.events ?? []).map((event) => ({
       ...event,

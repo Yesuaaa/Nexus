@@ -1,18 +1,27 @@
 import * as React from "react"
 import { focusRing } from "@/components/layout/styles"
+import { dataTableFrame, dataTableHeading } from "./responsive-data-table"
 import { cn } from "@/lib/utils"
 
 const Table = React.forwardRef<
   HTMLTableElement,
-  React.ComponentProps<"table"> & { density?: "default" | "compact" }
+  React.ComponentProps<"table"> & {
+    density?: "default" | "compact" | "directory"
+  }
 >(({ className, density = "default", ...props }, ref) => (
-  <div className="relative min-w-0 w-full overflow-auto">
+  <div
+    className={cn(
+      "relative min-w-0 w-full overflow-auto",
+      density === "directory" && dataTableFrame,
+    )}
+  >
     <table
       ref={ref}
       className={cn(
         "w-full table-fixed caption-bottom text-xs [&_td]:break-words",
         density === "compact" &&
           "[&_td]:px-3 [&_td]:py-2.5 [&_th]:h-9 [&_th]:px-3",
+        density === "directory" && "[&_td]:px-4 [&_td]:py-3 [&_th]:h-[39px]",
         className,
       )}
       {...props}
@@ -23,9 +32,13 @@ Table.displayName = "Table"
 
 const TableHeader = React.forwardRef<
   HTMLTableSectionElement,
-  React.ComponentProps<"thead">
->(({ className, ...props }, ref) => (
-  <thead ref={ref} className={cn("[&_tr]:border-b", className)} {...props} />
+  React.ComponentProps<"thead"> & { tinted?: boolean }
+>(({ className, tinted = false, ...props }, ref) => (
+  <thead
+    ref={ref}
+    className={cn("[&_tr]:border-b", tinted && dataTableHeading, className)}
+    {...props}
+  />
 ))
 TableHeader.displayName = "TableHeader"
 
