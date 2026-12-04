@@ -88,7 +88,7 @@ export type Workflow = {
   consultationComplete?: boolean
   quotationApprovalRequired: boolean
   paymentRequired?: boolean
-  checkoutMode?: "xendit-test" | "xendit-live" | null
+  checkoutMode?: "xendit-test" | "xendit-live" | "local-simulator" | null
   checkoutLimits?: { min: number; max: number }
   permissions: {
     manage: boolean
@@ -224,6 +224,7 @@ export type WorkflowAction =
   | { type: "ATTACH_AGREEMENT"; fileId: string }
   | { type: "SIGN_AGREEMENT"; fileId: string }
   | { type: "REVIEW_AGREEMENT"; approve: boolean; note: string }
+  | { type: "COMPLETE_SANDBOX_PAYMENT" }
   | {
       type: "ASSIGN_APPROVERS"
       quotationApproverId: string | null
