@@ -3,6 +3,7 @@ import {
   accountFor,
   configureRegressionTest,
   live,
+  regressionAppearance,
   restoreSession,
 } from "./regression-support"
 
@@ -11,6 +12,12 @@ test.skip(live, "Uses mocked accounts and profile writes")
 
 // Tailwind's shadow-none can serialize as several transparent, zero-size layers.
 const noVisibleShadow = /^(none|(?:rgba\(0, 0, 0, 0\) 0px 0px 0px 0px,? ?)+)$/
+const portalFocusBorder =
+  regressionAppearance === "dark" ? "rgb(131, 162, 255)" : "rgb(41, 74, 155)"
+const portalInvalidBorder =
+  regressionAppearance === "dark" ? "rgb(181, 104, 120)" : "rgb(214, 69, 87)"
+const portalInactiveBackground =
+  regressionAppearance === "dark" ? "rgb(34, 43, 60)" : "rgb(245, 247, 250)"
 
 async function expectBaseStyle(
   field: Locator,
@@ -44,10 +51,10 @@ for (const width of [1440, 390]) {
     for (const field of [email, name, password]) await expectBaseStyle(field)
 
     await email.fill("invalid")
-    await expect(email).toHaveCSS("border-color", "rgb(214, 69, 87)")
+    await expect(email).toHaveCSS("border-color", portalInvalidBorder)
     await expect(email).toHaveCSS("box-shadow", noVisibleShadow)
     await email.fill("new@example.com")
-    await expect(email).toHaveCSS("border-color", "rgb(154, 174, 203)")
+    await expect(email).toHaveCSS("border-color", portalFocusBorder)
     await name.fill("New Account")
     await password.fill("StrongPassword123!")
     await password.focus()
@@ -57,7 +64,7 @@ for (const width of [1440, 390]) {
       exact: true,
     })
     await expect(toggle).toBeFocused()
-    await expect(password).toHaveCSS("border-color", "rgb(154, 174, 203)")
+    await expect(password).toHaveCSS("border-color", portalFocusBorder)
     await expect(toggle).toHaveCSS("outline-style", "none")
     await toggle.press("Space")
     await expect(password).toHaveAttribute("type", "text")
@@ -128,7 +135,7 @@ for (const width of [1440, 390]) {
     await expectBaseStyle(description, true)
     await description.fill("Service description")
     await description.focus()
-    await expect(description).toHaveCSS("border-color", "rgb(154, 174, 203)")
+    await expect(description).toHaveCSS("border-color", portalFocusBorder)
     await expectBaseStyle(description, true)
   })
 }
@@ -157,14 +164,14 @@ test("profile form read-only and pending fields retain shared states", async ({
   const dialog = page.getByRole("dialog")
   const email = dialog.getByLabel("Email address", { exact: false })
   await expect(email).toHaveAttribute("readonly", "")
-  await expect(email).toHaveCSS("background-color", "rgb(245, 247, 250)")
+  await expect(email).toHaveCSS("background-color", portalInactiveBackground)
   await expectBaseStyle(email)
   const name = dialog.getByLabel("Full name", { exact: true })
   await name.fill("Updated Person")
   await dialog.getByRole("button", { name: "Save personal details" }).click()
   try {
     await expect(name).toBeDisabled()
-    await expect(name).toHaveCSS("background-color", "rgb(245, 247, 250)")
+    await expect(name).toHaveCSS("background-color", portalInactiveBackground)
     await expect(name).toHaveCSS("opacity", "0.6")
     await expectBaseStyle(name)
   } finally {

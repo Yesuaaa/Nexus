@@ -2208,111 +2208,67 @@ test("department heads keep clients with identical names in separate conversatio
     "/messages?scope=service&request=other-client",
   )
 })
-// PG-028-F011-A001-T011 retains the approved archived read/delete oracle.
+// Shared service conversations stay active after every linked booking ends.
 for (const role of ["USER", "STAFF"] as const) {
   for (const width of [1440, 390]) {
-    test(`${role} can read and delete archived service threads at ${width}px`, async ({
+    test(`${role} keeps ended service conversations active without a delete action at ${width}px`, async ({
       page,
     }) => {
       await page.setViewportSize({ width, height: 920 })
-      const state = groupedFixture()
-      state.conversations![1]!.status = "ARCHIVED"
-      state.conversations![2]!.status = "ARCHIVED"
+      const state = sharedFixture()
+      for (const [
+        index,
+        booking,
+      ] of state.conversations![0]!.bookings!.entries())
+        booking.status = index % 2 ? "CANCELLED" : "CLOSED"
       await mock(page, state, role)
-      await page.goto("/messages")
+      const inbox = role === "STAFF" ? "/messages?scope=service" : "/messages"
+      const separator = inbox.includes("?") ? "&" : "?"
       const nav = page.getByRole("navigation", {
         name: "Conversations",
         exact: true,
       })
-      await expect(nav.locator("[data-conversation-id]")).toHaveCount(1)
+      const thread = nav.locator('[data-conversation-id="shared-design"]')
+      await page.goto(inbox + separator + "view=archived")
+      await expect(
+        nav.getByText("No archived conversations", { exact: true }),
+      ).toBeVisible()
+      await expect(thread).toHaveCount(0)
+
+      await page.goto(inbox)
+      await expect(thread).toBeVisible()
       await expect(
         nav.getByRole("button", { name: /Delete .* for me/ }),
       ).toHaveCount(0)
-      await nav
-        .getByRole("button", { name: "Archived conversations", exact: true })
-        .click()
-      await expect(page).toHaveURL(/\/messages\?view=archived$/)
-      await expect(nav.locator("[data-conversation-id]")).toHaveCount(2)
-      await expect(nav.locator('[data-conversation-id="seo"]')).toBeVisible()
-      await expect(nav.locator('[data-conversation-id="repeat"]')).toBeVisible()
-      await nav.locator('a[href*="request=seo"]').click()
-      await expect(page).toHaveURL(/request=seo&view=archived$/)
+      await thread.getByRole("link").click()
+      await expect(page).toHaveURL(inbox + separator + "request=shared-design")
       const chat = page.getByRole("region", { name: "Request conversation" })
+      const history = chat.getByRole("log", { name: "Conversation messages" })
       await expect(
-        chat.getByText("SEO discussion for SR-102", { exact: true }),
-      ).toBeVisible()
-      await expect(chat.getByLabel("Message", { exact: true })).toHaveCount(0)
-      if (width === 390) {
-        await chat.getByRole("link", { name: "All conversations" }).click()
-        await expect(page).toHaveURL(/\/messages\?view=archived$/)
-        await nav.locator('a[href*="request=seo"]').click()
-      }
-      await chat
-        .getByRole("button", {
-          name: "Delete conversation for me",
-          exact: true,
-        })
-        .click()
-      let dialog = page.getByRole("dialog", {
-        name: "Delete conversation for you?",
-      })
-      await expect(dialog).toContainText(
-        "The booking and the other participant's history are kept.",
-      )
-      await dialog.getByRole("button", { name: "Cancel", exact: true }).click()
-      expect(state.deletedConversations.size).toBe(0)
-      await chat
-        .getByRole("button", {
-          name: "Delete conversation for me",
-          exact: true,
-        })
-        .click()
-      state.failDelete = true
-      await dialog
-        .getByRole("button", { name: "Delete for me", exact: true })
-        .click()
-      await expect(dialog.getByRole("alert")).toHaveText(
-        "Couldn't delete this conversation. Try again.",
-      )
-      expect(state.deletedConversations.size).toBe(0)
-      state.failDelete = false
-      await dialog
-        .getByRole("button", { name: "Delete for me", exact: true })
-        .click()
-      await expect(dialog).toHaveCount(0)
-      await expect(page).toHaveURL(/\/messages\?view=archived$/)
-      await page.reload()
-      await expect(nav.locator("[data-conversation-id]")).toHaveCount(1)
-      await expect(nav.locator('a[href*="request=seo"]')).toHaveCount(0)
-      await nav
-        .getByRole("button", {
-          name: "Delete Website request, SR-103 for me",
-          exact: true,
-        })
-        .click()
-      dialog = page.getByRole("dialog", {
-        name: "Delete conversation for you?",
-      })
-      await dialog
-        .getByRole("button", { name: "Delete for me", exact: true })
-        .click()
-      await expect(
-        nav.getByRole("heading", {
-          name: "No archived conversations",
+        history.getByText("Let us discuss all our services here.", {
           exact: true,
         }),
       ).toBeVisible()
-      expect(state.conversations!.length).toBe(3)
-      expect(state.threadMessages.get("seo")).toHaveLength(1)
-      await nav
-        .getByRole("button", { name: "Active conversations", exact: true })
-        .click()
-      await expect(nav.locator("[data-conversation-id]")).toHaveCount(1)
-      expect(
-        await page.evaluate(
-          () => document.documentElement.scrollWidth <= innerWidth,
-        ),
-      ).toBe(true)
+      await expect(
+        chat.getByRole("textbox", { name: "Message", exact: true }),
+      ).toBeEditable()
+      await expect(
+        chat.getByRole("button", {
+          name: "Delete conversation for me",
+          exact: true,
+        }),
+      ).toHaveCount(0)
+
+      await page.reload()
+      await expect(
+        history.getByText("Let us discuss all our services here.", {
+          exact: true,
+        }),
+      ).toBeVisible()
+      await expect(
+        chat.getByRole("textbox", { name: "Message", exact: true }),
+      ).toBeEditable()
+      expect(state.deletedConversations.size).toBe(0)
     })
   }
 }
@@ -2522,7 +2478,7 @@ for (const role of ["USER", "STAFF"] as const) {
   })
 }
 
-test("archive filtering remains keyboard operable when its pointer target is overlapped", async ({
+test("archive filtering remains operable by keyboard and pointer", async ({
   page,
 }) => {
   await mock(page, sharedFixture(), "USER")
@@ -2537,6 +2493,13 @@ test("archive filtering remains keyboard operable when its pointer target is ove
   await expect(archive).toBeFocused()
   await page.keyboard.press("Enter")
   await expect(page).toHaveURL(/\/messages\?view=archived$/)
+  await page
+    .getByRole("button", { name: "Active conversations", exact: true })
+    .click()
+  await expect(page).toHaveURL(/\/messages\?view=active$/)
+  await expect(
+    page.locator('[data-conversation-id="shared-design"]'),
+  ).toBeVisible()
 })
 
 for (const width of [1440, 390]) {

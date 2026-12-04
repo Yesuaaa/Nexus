@@ -318,7 +318,7 @@ for (const role of ["USER", "STAFF", "ADMIN", "SUPERADMIN"] as const) {
         width: role === "STAFF" ? 390 : 1440,
         height: 900,
       })
-      let appearance: "light" | "dark" = "light"
+      let appearance: "light" | "dark" | undefined
       let rejectSave = false
       await page.route("**/api/auth/settings", async (route) => {
         if (route.request().method() === "PATCH") {
@@ -482,7 +482,7 @@ for (const appearance of ["light", "dark"] as const) {
       await expect(input).toBeFocused()
       await expect(input).toHaveCSS(
         "border-color",
-        appearance === "dark" ? "rgb(131, 162, 255)" : "rgb(154, 174, 203)",
+        appearance === "dark" ? "rgb(131, 162, 255)" : "rgb(41, 74, 155)",
       )
       await page.screenshot({
         path: testInfo.outputPath("settings-dialog-desktop.png"),

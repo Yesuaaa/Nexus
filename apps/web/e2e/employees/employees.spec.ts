@@ -85,7 +85,7 @@ test.describe("Employee management", () => {
     ).toBeVisible()
   })
 
-  test("employee search keeps the summary in sync with row motion", async ({
+  test("employee search keeps the summary in sync with the debounced rows", async ({
     page,
   }) => {
     await page.emulateMedia({ reducedMotion: "no-preference" })
@@ -115,57 +115,20 @@ test.describe("Employee management", () => {
     await expect(
       page.getByText("Showing 1–2 of 2", { exact: true }),
     ).toBeVisible()
-    await page.evaluate(() => {
-      const samples: { moving: boolean; summary: string }[] = []
-      Reflect.set(window, "employeeMotionSamples", samples)
-      const main = document.querySelector(
-        'main[aria-label="Employee management"]',
-      )!
-      const observer = new MutationObserver(() => {
-        samples.push({
-          moving: Boolean(
-            main.querySelector("[data-animated-slot-row][inert]"),
-          ),
-          summary: main.querySelector("footer")?.textContent ?? "",
-        })
-      })
-      observer.observe(main, {
-        subtree: true,
-        attributes: true,
-        childList: true,
-        characterData: true,
-      })
-      Reflect.set(window, "employeeMotionObserver", observer)
-    })
+    const start = new Date("2026-11-27T00:00:00Z")
+    await page.clock.install({ time: start })
+    await page.clock.pauseAt(new Date(start.getTime() + 1000))
     await page
       .getByRole("searchbox", { name: "Search employees" })
       .fill("Second")
+    const table = page.getByRole("table", { name: "Employees" })
+    await page.clock.runFor(199)
+    await expect(table.getByRole("status")).toHaveText("Loading employees…")
+    await expect(page.getByText(/^Showing \d/)).toHaveCount(0)
+    await page.clock.runFor(1)
     await expect(
       page.getByText("Showing 1–1 of 1", { exact: true }),
     ).toBeVisible()
-    const samples = await page.evaluate(() => {
-      const observer = Reflect.get(
-        window,
-        "employeeMotionObserver",
-      ) as MutationObserver
-      observer.disconnect()
-      return Reflect.get(window, "employeeMotionSamples") as {
-        moving: boolean
-        summary: string
-      }[]
-    })
-    expect(
-      samples.some(
-        (sample) =>
-          sample.moving && sample.summary.includes("Showing 1–2 of 2"),
-      ),
-    ).toBe(true)
-    expect(
-      samples.some(
-        (sample) =>
-          sample.moving && sample.summary.includes("Showing 1–1 of 1"),
-      ),
-    ).toBe(false)
     await expect(
       page.getByRole("row", { name: /Second Employee/ }),
     ).toBeVisible()

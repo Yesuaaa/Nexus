@@ -24,6 +24,10 @@
   }
 }
 
+body[data-portal-appearance="light"] {
+  --portal-ring: #294a9b;
+}
+
 body[data-portal-appearance="dark"] {
   color-scheme: dark;
   --portal-canvas: #101521;

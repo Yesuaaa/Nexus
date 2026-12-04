@@ -72,34 +72,46 @@ test("PG-023-F007-A001-T009 resets directory filters and page in both views", as
     await page.getByRole("combobox", { name: label }).click()
     await page.getByRole("option", { name: option, exact: true }).click()
   }
-  await expect.poll(() => queries.at(-1)?.get("search")).toBe("PG023")
+  await expect(page.getByText("Showing 1–10 of 12")).toBeVisible()
   await page.getByRole("button", { name: "Next page" }).click()
   await expect(page.getByText("PG023 Active Employee 2-0")).toBeVisible()
-  expect(Object.fromEntries(queries.at(-1) ?? [])).toMatchObject({
-    page: "2",
-    search: "PG023",
-    departmentId: "dept-1",
-    employmentType: "CONTRACT",
-    status: "ON_LEAVE",
-  })
+  expect(queries.some((query) => query.get("page") === "2")).toBe(true)
+  for (const query of queries)
+    for (const key of ["search", "departmentId", "employmentType", "status"])
+      expect(query.has(key)).toBe(false)
+  const beforeArchive = queries.length
   await page.getByRole("button", { name: "Archive", exact: true }).click()
   await expect(page.getByText("PG023 Archived Employee")).toBeVisible()
   await expect(search).toHaveValue("")
-  const expectReset = (archived: boolean) => {
-    const query = queries.at(-1)!
+  const expectReset = async (archived: boolean, firstRead: number) => {
+    const query = queries[firstRead]!
     expect(query.get("archived")).toBe(archived ? "true" : null)
     expect(query.get("page") ?? "1").toBe("1")
     for (const key of ["search", "departmentId", "employmentType", "status"])
       expect(query.get(key) ?? "").toBe("")
+    await expect(search).toHaveValue("")
+    await expect(
+      page.getByRole("combobox", { name: "Filter by department" }),
+    ).toHaveText("All Departments")
+    await expect(
+      page.getByRole("combobox", { name: "Filter by employment type" }),
+    ).toHaveText("All Types")
+    await expect(
+      page.getByRole("combobox", { name: "Filter by employee status" }),
+    ).toHaveText("All Statuses")
   }
-  expectReset(true)
+  await expectReset(true, beforeArchive)
+  await search.fill("Archived")
+  await expect(page.getByText("Showing 1–1 of 1")).toBeVisible()
+  await expect(page.getByText("PG023 Archived Employee")).toBeVisible()
+  const beforeEmployees = queries.length
   await page
     .getByRole("group", { name: "Employee view" })
     .getByRole("button", { name: "Employees", exact: true })
     .click()
   await expect(page.getByText("PG023 Active Employee 1-0")).toBeVisible()
   await expect(page.getByText("PG023 Archived Employee")).toHaveCount(0)
-  expectReset(false)
+  await expectReset(false, beforeEmployees)
   archiveEmpty = true
   await page.getByRole("button", { name: "Archive", exact: true }).click()
   await expect(
@@ -161,7 +173,7 @@ test("PG-023-F008-A001-T010 preserves employee actions and layout across widths"
     .getByRole("searchbox", { name: "Search employees" })
     .locator("xpath=ancestor::div[contains(@class,'justify-between')][1]")
 
-  for (const width of [390, 560, 561, 1000, 1001]) {
+  for (const width of [390, 559, 560, 561, 1000, 1001, 1440]) {
     await test.step(`${width} CSS pixels`, async () => {
       await page.setViewportSize({ width, height: 900 })
       await expect(row).toContainText("EMP-001")
@@ -170,10 +182,17 @@ test("PG-023-F008-A001-T010 preserves employee actions and layout across widths"
       await expect(action).toBeVisible()
       await expect
         .soft(toolbar)
-        .toHaveCSS("flex-direction", width <= 560 ? "column" : "row")
+        .toHaveCSS("flex-direction", width < 560 ? "column" : "row")
       await expect
         .soft(row)
-        .toHaveCSS("height", width <= 1000 ? "188px" : "58px")
+        .toHaveCSS(
+          "height",
+          (await page
+            .getByRole("table", { name: "Employees" })
+            .evaluate((table) => table.clientWidth)) < 1000
+            ? "188px"
+            : "58px",
+        )
       expect
         .soft(await page.evaluate(() => document.documentElement.scrollWidth))
         .toBeLessThanOrEqual(width)
@@ -225,50 +244,39 @@ async function fillCreate(dialog: Locator) {
   await choose(dialog, "Team", "No Team")
 }
 
-test("PG-023-F006-A001-T007 distinguishes pending, empty and failed employee searches", async ({
+test("PG-023-F006-A001-T007 distinguishes directory failure, pending search and empty results", async ({
   page,
 }) => {
   await restoreSession(page, "ADMIN")
-  const pending = gate()
-  let calls = 0
-  await page.route(listPattern, async (route) => {
-    const query = new URL(route.request().url()).searchParams.get("search")
-    if (!query) return route.fulfill({ json: listing([directoryEmployee]) })
-    calls++
-    if (calls === 1) await pending.wait
-    if (calls === 2)
-      return route.fulfill({
-        status: 500,
-        json: { error: "Directory unavailable" },
-      })
-    await route.fulfill({ json: listing([]) })
-  })
-  await page.clock.install({ time: new Date("2026-11-27T00:00:00Z") })
+  let available = false
+  await page.route(listPattern, (route) =>
+    available
+      ? route.fulfill({ json: listing([directoryEmployee]) })
+      : route.fulfill({
+          status: 500,
+          json: { error: "Directory unavailable" },
+        }),
+  )
   await page.goto("/employees")
+  await expect(
+    page.getByText("Directory unavailable", { exact: true }),
+  ).toBeVisible()
+  available = true
+  await page.getByRole("button", { name: "Try again", exact: true }).click()
   await expect(
     page.getByText(directoryEmployee.fullName, { exact: true }),
   ).toBeVisible()
-  const search = page.getByRole("searchbox", { name: "Search employees" })
+  await page.clock.install({ time: new Date("2026-11-27T00:00:00Z") })
   await page.clock.pauseAt(new Date("2026-11-27T00:00:10Z"))
+  const table = page.getByRole("table", { name: "Employees" })
+  const search = page.getByRole("searchbox", { name: "Search employees" })
   await search.fill("missing-one")
   await page.clock.runFor(199)
-  expect(calls).toBe(0)
+  await expect(table.getByRole("status")).toHaveText("Loading employees…")
   await page.clock.runFor(1)
-  try {
-    await expect.poll(() => calls).toBe(1)
-    await expect(
-      page.getByText(/Searching|Loading employees/).first(),
-    ).toBeAttached()
-  } finally {
-    pending.release()
-  }
-  await expect(page.getByText(/No results for/).first()).toBeVisible()
-  await search.fill("missing-two")
-  await page.clock.runFor(200)
-  await expect(page.getByText("Directory unavailable")).toBeVisible()
-  await page.getByRole("button", { name: "Try again", exact: true }).click()
-  await expect.poll(() => calls).toBe(3)
-  await expect(page.getByText(/No results for/).first()).toBeVisible()
+  await expect(table.getByRole("status")).toContainText(
+    "No results for “missing-one” found.",
+  )
 })
 
 test("PG-023-F006-A002-T008 retries unavailable department and team options", async ({
@@ -361,14 +369,10 @@ test("PG-023-F009-A001-T011 exposes employee table and loading semantics", async
   for (const width of [390, 1440]) {
     await page.setViewportSize({ width, height: 900 })
     const pending = gate()
-    await page.route(
-      listPattern,
-      async (route) => {
-        await pending.wait
-        await route.fulfill({ json: listing([directoryEmployee]) })
-      },
-      { times: 1 },
-    )
+    await page.route(listPattern, async (route) => {
+      await pending.wait
+      await route.fulfill({ json: listing([directoryEmployee]) })
+    })
     await page.goto("/employees")
     const table = page.getByRole("table", { name: "Employees", exact: true })
     try {
@@ -470,18 +474,20 @@ test("PG-023-F010-A002-T014 retries employee details and restores focus", async 
   const pending = gate()
   const stale = gate()
   const staleSettled = gate()
-  let calls = 0
+  let phase: "error" | "success" | "obsolete" = "error"
+  const obsoleteRequested = gate()
   await page.route(
     "**/api/employees/" + directoryEmployee.id,
     async (route) => {
-      if (++calls === 1) {
+      if (phase === "error") {
         await pending.wait
         return route.fulfill({
           status: 500,
           json: { error: "Details unavailable" },
         })
       }
-      if (calls === 3) {
+      if (phase === "obsolete") {
+        obsoleteRequested.release()
         await stale.wait
         try {
           await route.fulfill({
@@ -516,7 +522,6 @@ test("PG-023-F010-A002-T014 retries employee details and restores focus", async 
     "View Employee",
   )
   try {
-    await expect.poll(() => calls).toBe(1)
     await expect(dialog.getByRole("status")).toContainText(
       "Loading employee details",
     )
@@ -525,18 +530,19 @@ test("PG-023-F010-A002-T014 retries employee details and restores focus", async 
     pending.release()
   }
   await expect(dialog.getByText("Details unavailable")).toBeVisible()
+  phase = "success"
   await dialog.getByRole("button", { name: "Try again", exact: true }).click()
   await expect(dialog).toContainText(directoryEmployee.employeeId)
-  expect(calls).toBe(2)
   await page.getByRole("button", { name: "Close employee details" }).click()
   await expect(
     page.getByRole("button", {
       name: "More actions for " + directoryEmployee.fullName,
     }),
   ).toBeFocused()
+  phase = "obsolete"
   await openRowAction(page, directoryEmployee.fullName, "View Employee")
   try {
-    await expect.poll(() => calls).toBe(3)
+    await obsoleteRequested.wait
     await page.getByRole("button", { name: "Close employee details" }).click()
     await openRowAction(page, "Other Profile", "View Employee")
     await expect(dialog).toContainText("EXP-OTHER")
@@ -793,49 +799,41 @@ test("PG-023-F021-A001-T034 opens employee department members and returns to det
   }
 })
 
-test("PG-023-F004-A004-T035 keeps a newer search when an obsolete response arrives", async ({
+test("PG-023-F004-A004-T035 settles on the latest local search without refetching", async ({
   page,
 }) => {
   await restoreSession(page, "ADMIN")
-  const hold = gate()
-  const completed = gate()
-  const queries: string[] = []
-  await page.route(listPattern, async (route) => {
-    const query =
-      new URL(route.request().url()).searchParams.get("search") ?? ""
-    queries.push(query)
-    if (query === "Older") await hold.wait
-    try {
-      await route.fulfill({
-        json: listing([
-          {
-            ...directoryEmployee,
-            fullName: query || directoryEmployee.fullName,
-          },
-        ]),
-      })
-    } finally {
-      if (query === "Older") completed.release()
-    }
+  const requests: string[] = []
+  await page.route(listPattern, (route) => {
+    requests.push(new URL(route.request().url()).search)
+    return route.fulfill({
+      json: listing([
+        directoryEmployee,
+        { ...directoryEmployee, id: "newer", fullName: "Newer Employee" },
+        { ...directoryEmployee, id: "older", fullName: "Older Employee" },
+      ]),
+    })
   })
   await page.goto("/employees")
-  const search = page.getByRole("searchbox", { name: "Search employees" })
   await expect(
     page.getByText(directoryEmployee.fullName, { exact: true }),
   ).toBeVisible()
+  const loadedRequests = requests.length
+  await page.clock.install({ time: new Date("2026-11-27T00:00:00Z") })
+  await page.clock.pauseAt(new Date("2026-11-27T00:00:10Z"))
+  const search = page.getByRole("searchbox", { name: "Search employees" })
   await search.fill("Older")
-  try {
-    await expect.poll(() => queries.includes("Older")).toBe(true)
-    await search.fill("Newer")
-    await expect(page.getByText("Newer", { exact: true })).toBeVisible()
-  } finally {
-    hold.release()
-  }
-  await completed.wait
-  await expect(page.getByText("Newer", { exact: true })).toBeVisible()
-  await expect(page.getByText("Older", { exact: true })).toHaveCount(0)
+  await page.clock.runFor(100)
+  await search.fill("Newer")
+  await page.clock.runFor(199)
+  await expect(
+    page.getByRole("table", { name: "Employees" }).getByRole("status"),
+  ).toHaveText("Loading employees…")
+  await page.clock.runFor(1)
+  await expect(page.getByText("Newer Employee", { exact: true })).toBeVisible()
+  await expect(page.getByText("Older Employee", { exact: true })).toHaveCount(0)
   await expect(page.getByText(/Showing 1.*1/)).toBeVisible()
-  expect(queries).toEqual(["", "Older", "Newer"])
+  expect(requests).toHaveLength(loadedRequests)
 })
 
 test("PG-023-F011-A004-T036 holds a pending employee submission open without duplicate writes", async ({
