@@ -1375,3 +1375,27 @@ Root format/typecheck remain NOT RUN for write-footprint custody. Phase 2.2 requ
 28 PASS, 0 FAIL, 0 PARTIAL, 0 INTERMITTENT and 3 BLOCKED — CONTRACT across 31 unique cases. The 18 new case declarations and slots, one additive group, and all four retained slots executed. 72 verified assertion entries and four deferred entries across 76. 82 coverage rows, 17 edge-case rows, ten categories and 31 hypotheses reconcile to 28 verified in tested scope and three contract-blocked. Actual Next rewrite and native Repeatable Read completed. Native held and fresh response arrays were compared in production order. All four keyboard widths, transport cancellation, and positive obsolete response delivery were verified. PG-042-C001–C003 remain deferred, historical findings and gate/custody limitations remain, and PG-028 remains OPEN. Root format/typecheck NOT RUN. Completed page cycles: 42/63 (66.67%). Awaiting review for PG-043.
 
 [Implementation](phase-2/PG-042/PG-042_TEST_IMPLEMENTATION_REPORT.md), [execution](phase-2/PG-042/PG-042_TEST_EXECUTION_RESULTS.md), [preservation](phase-2/PG-042/PG-042_REGRESSION_PRESERVATION.md), [final verification](phase-2/PG-042/PG-042_FINAL_VERIFICATION.md), and [adversarial execution](phase-2/PG-042/PG-042_ADVERSARIAL_AND_ABUSE_CASE_ASSESSMENT.md#phase-22-execution-addendum).
+
+## PG-043 Phase 2.1 - Service Logs
+
+PG-043-F001 is `/module/service-operations/logs` under Service Operations, rendered by `ServiceLogsPage`. Entry f439698b487a0aba1451d9f6f43dcc3ffcb3e8f5 on 293-test-full-system-audit-for-verifying-recent-changes, clean visible tree and empty index. 35 behavior families and cases, 102 assertion entries, 18 new, 1 additive, 12 existing sufficient, 4 contract-blocked. 31 implementable. 91 coverage rows in ten categories, 16 edge rows. Primary implementable layers: Unit 4, API/PGlite 16, Mock Chromium 9, Actual rewrite 1, Native PostgreSQL 1.
+
+18 planned new declaration sites/slots, one additive group, six retained sites/seven selected top-level slots and eight retained nested API subtests. Q1–Q6, 35 hypotheses (31 NOT VERIFIED and four contract-blocked), rewrite and native observer are mapped. C001 request-link destination, C002 future upper date, C003 billing viewer scope and C004 cross-request window are deferred. PG-042 completion, PG-041 partial assertions, earlier custody limitations and PG-028 OPEN are preserved. Completed cycles remain 42/63 (66.67%).
+
+[Discovery](phase-2/PG-043/PG-043_FUNCTIONAL_DISCOVERY.md), [inventory](phase-2/PG-043/PG-043_ATOMIC_FEATURE_INVENTORY.md), [baseline](phase-2/PG-043/PG-043_EXISTING_TEST_BASELINE.md), [specification](phase-2/PG-043/PG-043_TEST_CASE_SPECIFICATION.md), [edge matrix](phase-2/PG-043/PG-043_EDGE_CASE_MATRIX.md), [layer plan](phase-2/PG-043/PG-043_UNIT_API_E2E_PLAN.md), [custody](phase-2/PG-043/PG-043_GAPS_AND_DEPENDENCIES.md) and [adversarial assessment](phase-2/PG-043/PG-043_ADVERSARIAL_AND_ABUSE_CASE_ASSESSMENT.md).
+
+Root format/typecheck NOT RUN for write-footprint custody. Phase 2.2 awaits separate authorization.
+
+## PG-043 Phase 2.2 - implementation incomplete
+
+12 PASS, 3 PARTIAL, 0 final FAIL, 0 INTERMITTENT and 16 BLOCKED — UNEXECUTED across 31 implementable cases. Four contracts remain blocked. 42 verified, 3 partial, 50 unexecuted and 7 deferred atomic entries. Four of 18 new declarations and the additive group delivered. Five retained slots and eight nested subtests executed. Mocked browser, actual rewrite and native PostgreSQL remain unexecuted. Completed cycles remain 42/63. Historical limitations and PG-028 OPEN remain.
+
+[Implementation](phase-2/PG-043/PG-043_TEST_IMPLEMENTATION_REPORT.md), [execution](phase-2/PG-043/PG-043_TEST_EXECUTION_RESULTS.md), [preservation](phase-2/PG-043/PG-043_REGRESSION_PRESERVATION.md), [final verification](phase-2/PG-043/PG-043_FINAL_VERIFICATION.md) and [adversarial addendum](phase-2/PG-043/PG-043_ADVERSARIAL_AND_ABUSE_CASE_ASSESSMENT.md#phase-22-execution-addendum).
+
+## PG-043 Phase 2.2 - continuation complete
+
+2026-12-04. 31 PASS, 0 FAIL, 0 PARTIAL, 0 INTERMITTENT and 0 environment-blocked across 31 implementable cases. Four additional cases are contract-blocked. 95 verified and seven contract-deferred atomic assertions across 102, 82 verified and nine contract-deferred coverage rows across 91, 15 verified and one contract-deferred edge-case row across 16, and 31 verified-in-scope and four contract-blocked hypotheses across 35. 18 new declarations and slots, one approved additive group, six retained declarations/seven slots, and eight retained nested API subtests reconciled. The checkpoint's three retained oracle gaps were completed.
+
+The actual Chromium/Next/Express/PGlite rewrite and four native Repeatable Read lanes passed. Initial failures, corrected reruns, original gate/custody findings, PG-043-C001 through C004 and PG-028 OPEN are retained. Root package wrappers NOT RUN. Completed page cycles: 43/63 (68.25%). Awaiting review for PG-044.
+
+[Implementation](phase-2/PG-043/PG-043_TEST_IMPLEMENTATION_REPORT.md), [execution](phase-2/PG-043/PG-043_TEST_EXECUTION_RESULTS.md), [preservation](phase-2/PG-043/PG-043_REGRESSION_PRESERVATION.md), [final verification](phase-2/PG-043/PG-043_FINAL_VERIFICATION.md) and [adversarial continuation](phase-2/PG-043/PG-043_ADVERSARIAL_AND_ABUSE_CASE_ASSESSMENT.md#phase-22-continuation-outcomes).
