@@ -245,8 +245,7 @@ function validateImage(input: Record<string, unknown>) {
 function validatePackages(value: unknown) {
   if (value === undefined) return { packages: [] as ServicePackageInput[] }
   if (!Array.isArray(value)) return { error: "Service packages must be a list" }
-  if (value.length > 20)
-    return { error: "A service can have up to 20 packages" }
+  if (value.length > 3) return { error: "A service can have up to 3 packages" }
 
   const packages: ServicePackageInput[] = []
   const names = new Set<string>()

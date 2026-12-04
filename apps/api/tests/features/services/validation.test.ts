@@ -2,6 +2,36 @@ import assert from "node:assert/strict"
 import { test } from "node:test"
 import { validateServiceInput } from "../../../src/features/services/services.schema.js"
 
+test("service accepts three packages and rejects a fourth", () => {
+  const input = {
+    name: "Website Development",
+    description: "Custom websites for clients.",
+    departmentIds: ["dept-1"],
+    isActive: true,
+  }
+  const packages = Array.from({ length: 4 }, (_, index) => ({
+    name: `Package ${index + 1}`,
+    description: "Website package",
+    includedFeatures: ["Website"],
+    pricingModel: "CUSTOM_QUOTE",
+    currency: "PHP",
+    amount: null,
+    billingInterval: null,
+    isPricingPublic: true,
+    isActive: true,
+    displayOrder: index,
+    isRecommended: false,
+  }))
+  assert.equal(
+    validateServiceInput({ ...input, packages: packages.slice(0, 3) }).error,
+    undefined,
+  )
+  assert.equal(
+    validateServiceInput({ ...input, packages }).error,
+    "A service can have up to 3 packages",
+  )
+})
+
 test("service input trims and accepts all required fields", () => {
   assert.deepEqual(
     validateServiceInput({

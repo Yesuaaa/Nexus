@@ -97,7 +97,7 @@ docker compose ps
 docker compose down
 ```
 
-Change `WEB_PORT`, `API_PORT`, or `POSTGRES_PORT` in `.env` to use other host ports. If you change `POSTGRES_PORT`, update both database URLs in `apps/api/.env`. If you change the browser origin, update `WEB_ORIGIN`. Source edits reload automatically. Rebuild after dependency changes with `docker compose up --build -d`. Create new migrations from the host with `pnpm db:migrate --name <name>`.
+Change `WEB_PORT`, `API_PORT`, or `POSTGRES_PORT` in `.env` to use other host ports. If you change `POSTGRES_PORT`, update both database URLs in `apps/api/.env`. If you change the browser origin, update `WEB_ORIGIN`. The API container also reads optional `apps/api/.env` and `apps/api/.env.local` files, with `.env.local` taking precedence; values explicitly set in `compose.yaml` override both. Changes to these files require recreating the API container. The API container runs migrations on startup, so verify its database target before recreating it. Source edits reload automatically. Rebuild after dependency changes with `docker compose up --build -d`. Create new migrations from the host with `pnpm db:migrate --name <name>`.
 
 ### Production release with Docker Compose
 

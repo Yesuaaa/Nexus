@@ -8,7 +8,7 @@ import { SidePanelLoading } from "@/components/ui/panel-loading"
 import { sileo } from "@/lib/toast"
 import { PlusIcon } from "@/components/layout/icons"
 import { PageHeader, PageHeaderButton } from "@/components/layout/page-header"
-import { contentClass, focusRing } from "@/components/layout/styles"
+import { contentClass } from "@/components/layout/styles"
 import { Button } from "@/components/ui/button"
 import { hasPermission, Permissions } from "@/features/auth/model/permissions"
 import { usePortalAccount } from "@/features/auth/providers/account-context"
@@ -21,9 +21,7 @@ import { cn } from "@/lib/utils"
 import {
   changeServiceStatus,
   deleteService,
-  listPricingTemplates,
   listServices,
-  type PricingTemplate,
   type Service,
 } from "../api/services-api"
 import { DeleteServiceDialog } from "../components/delete-service-dialog"
@@ -45,33 +43,22 @@ const ServiceDetailsDialog = dynamic(
     ),
   { loading: () => <SidePanelLoading /> },
 )
-const PricingTemplatesDialog = dynamic(
-  () =>
-    import("../components/pricing-templates-dialog").then(
-      (module) => module.PricingTemplatesDialog,
-    ),
-  { loading: () => <SidePanelLoading /> },
-)
-
 type Catalog = {
   services: Service[]
   departments: Department[]
-  pricingTemplates: PricingTemplate[]
 }
 
 const emptyCatalog: Catalog = {
   services: [],
   departments: [],
-  pricingTemplates: [],
 }
 
 async function loadCatalog(signal: AbortSignal): Promise<Catalog> {
-  const [services, departments, pricingTemplates] = await Promise.all([
+  const [services, departments] = await Promise.all([
     listServices(signal),
     listDepartments(),
-    listPricingTemplates(signal),
   ])
-  return { services, departments, pricingTemplates }
+  return { services, departments }
 }
 
 export function ServiceManagementPage() {
@@ -81,8 +68,7 @@ export function ServiceManagementPage() {
     fallbackError: "Couldn't load services. Please try again.",
   })
   const { loading, error, setData } = catalog
-  const { services, departments, pricingTemplates } =
-    catalog.data ?? emptyCatalog
+  const { services, departments } = catalog.data ?? emptyCatalog
   const [formTarget, setFormTarget] = useState<Service | "create" | null>(null)
   const [detailsTarget, setDetailsTarget] = useState<Service | null>(null)
   const [statusTarget, setStatusTarget] = useState<Service | null>(null)
@@ -91,40 +77,12 @@ export function ServiceManagementPage() {
   const [deleteTarget, setDeleteTarget] = useState<Service | null>(null)
   const [deleting, setDeleting] = useState(false)
   const [deleteError, setDeleteError] = useState("")
-  const [templateManagerId, setTemplateManagerId] = useState<string | null>(
-    null,
-  )
-
   function setServices(update: (current: Service[]) => Service[]) {
     setData((current) => {
       const value = current ?? emptyCatalog
       return { ...value, services: update(value.services) }
     })
   }
-  function setPricingTemplates(
-    update: (current: PricingTemplate[]) => PricingTemplate[],
-  ) {
-    setData((current) => {
-      const value = current ?? emptyCatalog
-      return { ...value, pricingTemplates: update(value.pricingTemplates) }
-    })
-  }
-
-  function savePricingTemplate(saved: PricingTemplate) {
-    setPricingTemplates((current) =>
-      current
-        .map((template) => (template.id === saved.id ? saved : template))
-        .sort((left, right) => left.name.localeCompare(right.name)),
-    )
-    setServices((current) =>
-      current.map((service) =>
-        service.pricingTemplateId === saved.id
-          ? { ...service, pricingTemplate: saved }
-          : service,
-      ),
-    )
-  }
-
   function saveInList(saved: Service) {
     setServices((current) => {
       const exists = current.some((service) => service.id === saved.id)
@@ -132,15 +90,6 @@ export function ServiceManagementPage() {
         ? current.map((service) => (service.id === saved.id ? saved : service))
         : [saved, ...current]
     })
-    if (saved.pricingTemplate) {
-      setPricingTemplates((current) =>
-        current.some((template) => template.id === saved.pricingTemplate?.id)
-          ? current
-          : [...current, saved.pricingTemplate!].sort((left, right) =>
-              left.name.localeCompare(right.name),
-            ),
-      )
-    }
     const edited = formTarget !== "create"
     setFormTarget(null)
     sileo.success({
@@ -222,16 +171,6 @@ export function ServiceManagementPage() {
                   <Link href="/service-inquiries">Guest Inquiries</Link>
                 </Button>
               )}
-              <Button
-                type="button"
-                variant="brandOutline"
-                size="header"
-                disabled={loading || Boolean(error)}
-                className={cn("cursor-pointer", focusRing)}
-                onClick={() => setTemplateManagerId("")}
-              >
-                Pricing Templates
-              </Button>
               <PageHeaderButton
                 type="button"
                 onClick={() => setFormTarget("create")}
@@ -273,28 +212,8 @@ export function ServiceManagementPage() {
         <ServiceFormDialog
           service={formTarget === "create" ? null : formTarget}
           departments={departments}
-          pricingTemplates={pricingTemplates}
-          onManagePricingTemplates={(id) => setTemplateManagerId(id ?? "")}
           onClose={() => setFormTarget(null)}
           onSaved={saveInList}
-        />
-      )}
-      {templateManagerId !== null && canManage && (
-        <PricingTemplatesDialog
-          templates={pricingTemplates.map((template) => ({
-            ...template,
-            services: services
-              .filter((service) => service.pricingTemplateId === template.id)
-              .map(({ id, name }) => ({ id, name })),
-          }))}
-          initialTemplateId={templateManagerId || undefined}
-          onClose={() => setTemplateManagerId(null)}
-          onSaved={savePricingTemplate}
-          onDeleted={(id) =>
-            setPricingTemplates((current) =>
-              current.filter((template) => template.id !== id),
-            )
-          }
         />
       )}
       {detailsTarget && (

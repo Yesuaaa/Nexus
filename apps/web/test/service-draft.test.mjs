@@ -28,6 +28,17 @@ test("service drafts survive reload and stay scoped to their account", () => {
   }
   assert.equal(writeServiceDraft(storage, "account-a", draft), true)
   assert.deepEqual(readServiceDraft(storage, "account-a"), draft)
+  const legacyDraft = {
+    ...draft,
+    step: 4,
+    specialistId: "specialist",
+    submissionKey: "original-submission",
+  }
+  storage.setItem("nexus.services.draft.account-a", JSON.stringify(legacyDraft))
+  assert.deepEqual(readServiceDraft(storage, "account-a"), {
+    ...legacyDraft,
+    step: 3,
+  })
   assert.equal(readServiceDraft(storage, "account-b"), null)
   clearServiceDraft(storage, "account-a")
   assert.equal(readServiceDraft(storage, "account-a"), null)

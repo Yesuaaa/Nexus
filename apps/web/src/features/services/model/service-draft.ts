@@ -3,7 +3,7 @@ import type { ProjectRequirementsDraft } from "./project-requirements"
 export type ServiceDraft = {
   serviceId: string
   packageId: string | null
-  step: 1 | 2 | 3 | 4
+  step: 1 | 2 | 3
   requirements: ProjectRequirementsDraft
   specialistId: string | null
   submissionKey: string | null
@@ -48,7 +48,8 @@ export function readServiceDraft(
         value.requirements[field].length > 5000
       )
         return null
-    return value as ServiceDraft
+    // Drafts from the old specialist step resume on the combined form.
+    return { ...value, step: value.step === 4 ? 3 : value.step } as ServiceDraft
   } catch {
     return null
   }

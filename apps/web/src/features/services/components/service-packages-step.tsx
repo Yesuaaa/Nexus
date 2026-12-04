@@ -1,350 +1,372 @@
 "use client"
 
 import { useEffect, useRef } from "react"
-import {
-  ArrowLeft,
-  ArrowRight,
-  CheckCircle2,
-  MessagesSquare,
-  Check,
-} from "lucide-react"
-import { focusRing } from "@/components/layout/styles"
-import { buttonTones } from "@/components/ui/button-variants"
+import { ArrowRight, Check, MessagesSquare, Minus, Tag } from "lucide-react"
+import { Button } from "@/components/ui/button"
+import { Pill } from "@/components/ui/pill"
 import { cn } from "@/lib/utils"
 import type { Service } from "../api/services-api"
 import { getServicePricingOptions } from "../model/service-pricing"
-import { ServiceIcon } from "./service-icon"
+import { ServicePackageFeatures } from "./service-package-features"
+import { ServicePackageCard } from "./service-package-card"
 
 export function ServicePackagesStep({
   service,
-  onBack,
-  onViewDetails,
   selectedId,
   onSelect,
   onContinue,
 }: {
   service: Service
-  onBack: () => void
-  onViewDetails: () => void
   selectedId: string | null
   onSelect: (id: string) => void
   onContinue: () => void
 }) {
   const headingRef = useRef<HTMLHeadingElement>(null)
   const options = getServicePricingOptions(service)
+  const hasPackages = service.packages.some((item) => item.isActive)
+  const singleId = options.length === 1 ? options[0].id : null
   const selected = options.find((option) => option.id === selectedId)
-  const recommendedId = options.find((option) => option.isRecommended)?.id
+  const comparisonFeatures = Array.from(
+    new Map(
+      options.flatMap((option) =>
+        option.includedFeatures.map(
+          (feature) => [feature.trim().toLocaleLowerCase(), feature] as const,
+        ),
+      ),
+    ).values(),
+  )
+  const departments = service.departments
+    .map((department) => department.name)
+    .join(" · ")
 
   useEffect(() => {
     headingRef.current?.focus()
   }, [])
+  useEffect(() => {
+    if (singleId && selectedId !== singleId) onSelect(singleId)
+  }, [singleId, selectedId, onSelect])
 
   return (
-    <section className="mt-5" aria-labelledby="service-packages-title">
-      <button
-        type="button"
-        onClick={onBack}
+    <section
+      className="mt-5 min-[901px]:flex min-[901px]:flex-1 min-[901px]:flex-col"
+      aria-labelledby="service-packages-title"
+    >
+      <div
         className={cn(
-          "mb-5 inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-lg border-0 bg-transparent px-2 text-sm font-semibold text-[#294c96] hover:bg-[#eef3ff]",
-          focusRing,
+          "grid grid-cols-[minmax(0,3fr)_minmax(0,1fr)] items-stretch gap-5 max-[900px]:grid-cols-1",
+          "min-[901px]:flex-1",
         )}
       >
-        <ArrowLeft size={17} aria-hidden="true" /> Back to services
-      </button>
-
-      <div className="flex items-center gap-4 rounded-2xl bg-[#294c96] p-6 text-white max-[560px]:flex-wrap max-[560px]:p-5">
-        <span
-          className="grid size-14 shrink-0 place-items-center rounded-2xl border border-white/50"
-          aria-hidden="true"
-        >
-          <ServiceIcon iconKey={service.iconKey} />
-        </span>
-        <div className="min-w-0 flex-1">
-          <p className="m-0 text-xs font-semibold tracking-[0.1em] text-white/85 uppercase">
-            Selected service
-          </p>
-          <h2
-            ref={headingRef}
-            id="service-packages-title"
-            tabIndex={-1}
-            className="mt-1 mb-0 rounded text-xl leading-tight font-bold tracking-[-0.025em] outline-none"
-          >
-            {service.name}
-          </h2>
-          <p className="mt-1.5 mb-0 text-sm text-white/85">
-            {service.departments
-              .map((department) => department.name)
-              .join(" · ")}
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={onViewDetails}
-          className={cn(
-            "min-h-11 shrink-0 cursor-pointer rounded-lg border border-white/50 bg-white/10 px-4 text-sm font-semibold text-white transition-colors hover:bg-white/20 motion-reduce:transition-none max-[560px]:w-full",
-            focusRing,
-          )}
-        >
-          View service details
-        </button>
-      </div>
-
-      <fieldset className="mt-7 min-w-0 border-0 p-0">
-        <legend className="text-lg font-bold tracking-[-0.025em] text-[#101d35]">
-          Packages & pricing
-        </legend>
-        <p className="mt-1 mb-5 text-sm text-[#587095]">
-          Compare what’s included and select the option that fits your needs.
-        </p>
-        <div
-          className={cn(
-            "@container mx-auto max-w-[1030px]",
-            options.length === 1 && "max-w-[330px]",
-            options.length === 2 && "max-w-[680px]",
-          )}
-        >
-          <div className="flex flex-wrap justify-center gap-5">
-            {options.map((option) => {
-              const isSelected = option.id === selectedId
-              const recommended = option.id === recommendedId
-              return (
-                <article
-                  key={option.id}
-                  className={cn(
-                    "flex min-h-[420px] min-w-0 max-w-[330px] basis-full flex-col rounded-2xl border-2 p-5 transition-[border-color,background-color] duration-150 motion-reduce:transition-none @[540px]:basis-[calc((100%_-_20px)/2)] @[820px]:basis-[calc((100%_-_40px)/3)]",
-                    isSelected
-                      ? "border-[#203f80] bg-[#294c96] text-white"
-                      : "border-[#e1e7f0] bg-[#fafbfd]",
-                    recommended &&
-                      (isSelected
-                        ? "bg-linear-to-br from-[#365fb2] via-[#294c96] to-[#172f68] shadow-[0_8px_24px_rgb(32_63_128_/_16%)]"
-                        : "border-[#b9cdf2] bg-linear-to-br from-[#e4edff] via-[#f0f5ff] to-[#fafbfd] shadow-[0_6px_20px_rgb(32_63_128_/_9%)]"),
-                  )}
-                  aria-labelledby={`package-${option.id}-name`}
-                >
-                  <div className="mb-3 flex h-10 items-start justify-between gap-2">
-                    <span
-                      className={cn(
-                        "grid size-10 shrink-0 place-items-center rounded-xl",
-                        isSelected
-                          ? "bg-white/15 text-white"
-                          : "bg-[#edf2fc] text-[#294c96]",
-                      )}
-                      aria-hidden="true"
-                    >
-                      <ServiceIcon iconKey={service.iconKey} size={22} />
-                    </span>
-                    {recommended && (
-                      <span
+        <div className="@container flex min-w-0 flex-col">
+          <fieldset className="min-w-0 flex-1 border-0 p-0">
+            <legend className="sr-only">Packages &amp; pricing</legend>
+            <div
+              className={cn(
+                "grid gap-3",
+                hasPackages &&
+                  "@min-[400px]:grid-cols-2 @min-[540px]:grid-cols-3",
+                "h-full gap-0.5",
+              )}
+            >
+              {options.map((option) => {
+                const isSelected = option.id === selectedId
+                return (
+                  <ServicePackageCard
+                    key={option.id}
+                    variant="comparison"
+                    title={option.name}
+                    titleId={`package-${option.id}-name`}
+                    description={option.description || service.description}
+                    selected={isSelected}
+                    featured={isSelected}
+                    className={cn(
+                      "min-h-[420px] first:rounded-l-2xl last:rounded-r-2xl",
+                      singleId &&
+                        hasPackages &&
+                        "@min-[540px]:first:rounded-l-none",
+                    )}
+                    badges={
+                      option.isRecommended ? (
+                        <Pill
+                          tone="info"
+                          className={
+                            !isSelected ? "bg-[#294c96] text-white" : undefined
+                          }
+                        >
+                          Recommended
+                        </Pill>
+                      ) : null
+                    }
+                  >
+                    <>
+                      <div
+                        id={`package-${option.id}-price`}
+                        className="mt-5 min-h-[50px]"
+                      >
+                        <p
+                          className={cn(
+                            "m-0 text-[clamp(24px,2.5vw,36px)] leading-tight font-bold tracking-[-0.04em] [overflow-wrap:anywhere]",
+                            isSelected ? "text-white" : "text-[#101d35]",
+                          )}
+                        >
+                          {option.price.label === "Custom quotation" ? (
+                            <>
+                              Custom
+                              <span
+                                className={cn(
+                                  "ml-1 text-[11px] font-semibold tracking-normal",
+                                  isSelected
+                                    ? "text-white/90"
+                                    : "text-[#526686]",
+                                )}
+                              >
+                                /quote
+                              </span>
+                            </>
+                          ) : (
+                            <>
+                              {option.price.label === "Starting at" &&
+                                "Starting at "}
+                              {option.price.amount}{" "}
+                              <span
+                                className={cn(
+                                  "text-xs font-medium tracking-normal",
+                                  isSelected
+                                    ? "text-white/85"
+                                    : "text-[#587095]",
+                                )}
+                              >
+                                {option.price.suffix}
+                              </span>
+                            </>
+                          )}
+                        </p>
+                      </div>
+                      <div
                         className={cn(
-                          "rounded-md px-2.5 py-1.5 text-xs font-semibold",
-                          isSelected
-                            ? "bg-white text-[#234488]"
-                            : "bg-[#234488] text-white",
+                          "mt-3 min-h-[66px] border-l-2 pl-3",
+                          isSelected ? "border-white/30" : "border-[#b4c5df]",
                         )}
                       >
-                        Recommended
-                      </span>
-                    )}
-                  </div>
-                  <div className="min-h-[88px]">
-                    <h3
-                      id={`package-${option.id}-name`}
-                      className={cn(
-                        "m-0 text-xl leading-7 font-bold tracking-[-0.025em] [overflow-wrap:anywhere]",
-                        isSelected ? "text-white" : "text-[#101d35]",
-                      )}
-                    >
-                      {option.name}
-                    </h3>
-                    <p
-                      className={cn(
-                        "mt-1.5 mb-0 line-clamp-2 text-sm leading-6",
-                        isSelected ? "text-white/85" : "text-[#526584]",
-                      )}
-                    >
-                      {option.description || service.description}
-                    </p>
-                  </div>
-                  <div
-                    id={`package-${option.id}-price`}
-                    className={cn(
-                      "mt-4 flex min-h-[96px] flex-col justify-center",
-                      isSelected ? "text-white" : "text-[#101d35]",
-                    )}
-                  >
-                    {option.price.label === "Starting at" && (
-                      <p className="mt-0 mb-1 text-xs font-semibold">
-                        Starting at
-                      </p>
-                    )}
-                    <p className="m-0 text-[30px] leading-[1.15] font-bold tracking-[-0.035em] [overflow-wrap:anywhere]">
-                      {option.price.amount}
-                    </p>
-                    {option.price.suffix && (
-                      <p
-                        className={cn(
-                          "mt-1.5 mb-0 text-sm",
-                          isSelected ? "text-white/85" : "text-[#526584]",
-                        )}
-                      >
-                        {option.price.suffix}
-                      </p>
-                    )}
-                    {option.price.label === "Custom quotation" && (
-                      <p
-                        className={cn(
-                          "mt-1.5 mb-0 text-sm",
-                          isSelected ? "text-white/85" : "text-[#526584]",
-                        )}
-                      >
-                        Custom quotation
-                      </p>
-                    )}
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => onSelect(option.id)}
-                    aria-label={`Select ${option.name}`}
-                    aria-pressed={isSelected}
-                    aria-describedby={`package-${option.id}-price`}
-                    className={cn(
-                      "mt-4 flex min-h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-lg border px-3 py-2 text-sm leading-5 font-semibold transition-colors motion-reduce:transition-none",
-                      isSelected
-                        ? "border-white bg-white text-[#294c96] hover:bg-[#eaf0ff]"
-                        : "border-[#294c96] bg-white text-[#294c96] hover:bg-[#eef3ff]",
-                      focusRing,
-                    )}
-                  >
-                    {isSelected && (
-                      <CheckCircle2 size={16} aria-hidden="true" />
-                    )}
-                    <span className="min-w-0 [overflow-wrap:anywhere]">
-                      {isSelected ? "Selected" : `Select ${option.name}`}
-                    </span>
-                  </button>
-                  <div
-                    className={cn(
-                      "mt-5 border-t pt-4",
-                      isSelected ? "border-white/25" : "border-[#dce3ee]",
-                    )}
-                  >
-                    <p
-                      className={cn(
-                        "m-0 text-sm font-semibold",
-                        isSelected ? "text-white" : "text-[#243c69]",
-                      )}
-                    >
-                      {option.includedFeatures.length > 0
-                        ? "What’s included"
-                        : "About this option"}
-                    </p>
-                    {option.includedFeatures.length > 0 ? (
-                      <ul className="mt-3 mb-0 grid list-none gap-3 p-0">
-                        {option.includedFeatures.map((feature, index) => (
-                          <li
-                            key={`${feature}-${index}`}
+                        {option.price.label === "Custom quotation" && (
+                          <p
                             className={cn(
-                              "flex items-start gap-2.5 text-sm leading-[22px]",
-                              isSelected ? "text-white/90" : "text-[#405b80]",
+                              "m-0 text-[11px] font-semibold",
+                              isSelected ? "text-white" : "text-[#243c69]",
                             )}
                           >
-                            <Check
-                              size={17}
-                              strokeWidth={2.2}
-                              className={cn(
-                                "mt-0.5 shrink-0",
-                                isSelected ? "text-white" : "text-[#294c96]",
-                              )}
-                              aria-hidden="true"
-                            />
-                            <span className="min-w-0 [overflow-wrap:anywhere]">
-                              {feature}
-                            </span>
-                          </li>
-                        ))}
-                      </ul>
-                    ) : (
-                      <p
-                        className={cn(
-                          "mt-3 mb-0 text-sm leading-6",
-                          isSelected ? "text-white/90" : "text-[#405b80]",
+                            Priced to your requirements
+                          </p>
                         )}
-                      >
-                        {option.price.label === "Custom quotation"
-                          ? "Share your project requirements so we can confirm the scope and prepare a quote."
-                          : "Continue to share your requirements and preferred timeline."}
-                      </p>
+                        <p
+                          className={cn(
+                            "mt-1 mb-0 text-xs leading-5",
+                            isSelected ? "text-white/90" : "text-[#405b80]",
+                          )}
+                        >
+                          {option.description || service.description}
+                        </p>
+                      </div>
+                      <ServicePackageFeatures
+                        features={option.includedFeatures}
+                        variant="comparison"
+                        onDark={isSelected}
+                      />
+                      <div className="mt-auto pt-6">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          onClick={() => onSelect(option.id)}
+                          aria-label={`Select ${option.name}`}
+                          aria-pressed={isSelected}
+                          aria-describedby={`package-${option.id}-price`}
+                          className={cn(
+                            "relative h-11 w-full justify-start rounded-full border-[#294c96] bg-[#294c96] pl-12 text-white hover:bg-[#203f80] hover:text-white",
+                            isSelected &&
+                              "border-white bg-white pl-4 pr-12 text-[#173d8d] hover:bg-[#edf2fc] hover:text-[#173d8d]",
+                          )}
+                        >
+                          <span className="min-w-0 truncate">
+                            {isSelected ? "Selected" : `Select ${option.name}`}
+                          </span>
+                          <span
+                            className={cn(
+                              "absolute top-1/2 grid size-8 -translate-y-1/2 place-items-center transition-[left] duration-300 ease-in-out motion-reduce:transition-none",
+                              isSelected ? "left-[calc(100%-36px)]" : "left-1",
+                            )}
+                            aria-hidden="true"
+                          >
+                            <span
+                              className={cn(
+                                "absolute grid size-8 place-items-center rounded-full bg-white text-[#294c96] transition-opacity duration-100 motion-reduce:transition-none",
+                                isSelected &&
+                                  "opacity-0 delay-200 motion-reduce:delay-0",
+                              )}
+                            >
+                              <ArrowRight size={16} />
+                            </span>
+                            <Check
+                              size={18}
+                              className={cn(
+                                "text-[#294c96] transition-opacity duration-100 motion-reduce:transition-none",
+                                isSelected
+                                  ? "opacity-100 delay-300 motion-reduce:delay-0"
+                                  : "opacity-0",
+                              )}
+                            />
+                          </span>
+                        </Button>
+                      </div>
+                    </>
+                  </ServicePackageCard>
+                )
+              })}
+              {hasPackages &&
+                options.length < 3 &&
+                Array.from({ length: 3 - options.length }, (_, index) => (
+                  <ServicePackageCard
+                    key={`unavailable-${index}`}
+                    variant="comparison"
+                    description=""
+                    className={cn(
+                      "min-h-[320px] border border-dashed border-[#b8cbe6] !bg-transparent last:rounded-r-2xl",
+                      singleId &&
+                        index === 0 &&
+                        "@min-[540px]:-order-1 @min-[540px]:rounded-l-2xl",
                     )}
-                  </div>
-                </article>
-              )
-            })}
-          </div>
+                  >
+                    <div className="flex flex-1 flex-col items-center justify-center gap-2 text-center text-sm text-[#526686]">
+                      <span className="grid size-9 place-items-center rounded-full bg-[#e8eef9] text-[#294c96]">
+                        <Minus size={16} aria-hidden="true" />
+                      </span>
+                      <p className="m-0 font-semibold text-[#101d35]">
+                        Not offered
+                      </p>
+                      <p className="m-0">
+                        This service only offers {options.length}{" "}
+                        {options.length === 1 ? "package" : "packages"}.
+                      </p>
+                    </div>
+                  </ServicePackageCard>
+                ))}
+            </div>
+          </fieldset>
+          {service.requiresConsultation && (
+            <aside className="mt-5 flex gap-3 rounded-xl border border-[#dce3ee] bg-[#f5f8fd] p-4">
+              <MessagesSquare
+                size={20}
+                className="shrink-0 text-[#294c96]"
+                aria-hidden="true"
+              />
+              <div>
+                <p className="m-0 text-sm font-semibold text-[#243c69]">
+                  Consultation required
+                </p>
+                <p className="mt-1 mb-0 text-sm text-[#587095]">
+                  {service.consultationNotes ||
+                    "This service requires a consultation to confirm your needs and scope."}
+                </p>
+              </div>
+            </aside>
+          )}
         </div>
-      </fieldset>
-
-      {service.requiresConsultation && (
-        <aside className="mt-5 flex items-start gap-3 rounded-xl border border-[#dce3ee] bg-[#f5f8fd] p-4">
-          <MessagesSquare
-            size={20}
-            className="mt-0.5 shrink-0 text-[#294c96]"
-            aria-hidden="true"
-          />
-          <div>
-            <p className="m-0 text-sm font-semibold text-[#243c69]">
-              Consultation required
-            </p>
-            <p className="mt-1 mb-0 text-sm leading-5 text-[#587095]">
-              {service.consultationNotes ||
-                "This service requires a consultation to confirm your needs and scope."}
+        <aside
+          aria-label="Request summary"
+          className={cn(
+            "flex flex-col rounded-2xl border border-[#dce3ee] bg-white p-5",
+            "min-h-[420px]",
+          )}
+        >
+          <h3 className="m-0 text-lg font-bold text-[#101d35]">
+            Request summary
+          </h3>
+          <dl className="mt-4 mb-5 grid text-sm">
+            {[
+              ["Service", service.name],
+              ...(departments ? [["Department", departments]] : []),
+              ["Package", selected?.name || "Choose a package"],
+              [
+                "Deliverables",
+                selected
+                  ? `${new Set(selected.includedFeatures.map((feature) => feature.trim().toLocaleLowerCase())).size} of ${comparisonFeatures.length}`
+                  : "",
+              ],
+            ].map(([label, value]) => (
+              <div
+                key={label}
+                className="grid grid-cols-[minmax(90px,1fr)_minmax(0,1.5fr)] gap-3 border-b border-[#e3e9f2] py-3"
+              >
+                <dt className="text-[#587095]">{label}</dt>
+                <dd className="m-0 text-right font-semibold text-[#101d35] [overflow-wrap:anywhere]">
+                  {label === "Service" ? (
+                    <h2
+                      ref={headingRef}
+                      id="service-packages-title"
+                      tabIndex={-1}
+                      className="m-0 text-sm font-semibold outline-none"
+                    >
+                      {value}
+                    </h2>
+                  ) : (
+                    value
+                  )}
+                </dd>
+              </div>
+            ))}
+          </dl>
+          <div
+            role="status"
+            aria-atomic="true"
+            className="flex gap-3 rounded-xl bg-[#eff3fa] p-4 text-[#243c69]"
+          >
+            <Tag
+              size={20}
+              className="mt-0.5 shrink-0 text-[#294c96]"
+              aria-hidden="true"
+            />
+            <div>
+              {selected ? (
+                <>
+                  <p className="m-0 font-bold">
+                    {selected.price.label === "Custom quotation"
+                      ? "Custom quotation"
+                      : selected.price.label}
+                  </p>
+                  <p className="mt-1 mb-0 text-sm">
+                    {selected.price.label === "Custom quotation" ? (
+                      "Pricing will be confirmed after we review your project requirements."
+                    ) : (
+                      <>
+                        {selected.price.label === "Starting at" &&
+                          "Starting at "}
+                        {selected.price.amount} {selected.price.suffix}
+                      </>
+                    )}
+                  </p>
+                </>
+              ) : (
+                <p className="m-0 text-sm">
+                  Select a package to see your pricing summary.
+                </p>
+              )}
+            </div>
+          </div>
+          <div className="mt-auto pt-6">
+            <Button
+              type="button"
+              variant="brand"
+              disabled={!selected}
+              onClick={onContinue}
+              className="h-11 w-full rounded-full"
+            >
+              Continue to requirements{" "}
+              <ArrowRight size={17} aria-hidden="true" />
+            </Button>
+            <p className="mt-3 mb-0 text-center text-sm text-[#587095]">
+              Next: Share your project requirements.
             </p>
           </div>
         </aside>
-      )}
-
-      <div
-        role="status"
-        aria-atomic="true"
-        className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#dce3ee] bg-white px-5 py-4"
-      >
-        {selected ? (
-          <>
-            <div>
-              <p className="m-0 text-[10px] font-bold tracking-[0.12em] text-[#687e9e] uppercase">
-                Selected package
-              </p>
-              <p className="mt-1 mb-0 text-sm font-bold text-[#243c69]">
-                {selected.name}
-              </p>
-            </div>
-            <p className="m-0 text-base font-bold text-[#173d8d]">
-              {selected.price.label === "Starting at" && "Starting at "}
-              {selected.price.amount}{" "}
-              <span className="text-xs font-medium text-[#587095]">
-                {selected.price.suffix}
-              </span>
-            </p>
-          </>
-        ) : (
-          <p className="m-0 text-sm text-[#587095]">
-            Select a package to see your pricing summary.
-          </p>
-        )}
-      </div>
-      <div className="mt-5 flex justify-end">
-        <button
-          type="button"
-          disabled={!selected}
-          onClick={onContinue}
-          className={cn(
-            "inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-xl border-0 px-5 text-sm font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-45 motion-reduce:transition-none max-[560px]:w-full",
-            buttonTones.brand,
-            focusRing,
-          )}
-        >
-          Continue <ArrowRight size={17} aria-hidden="true" />
-        </button>
       </div>
     </section>
   )

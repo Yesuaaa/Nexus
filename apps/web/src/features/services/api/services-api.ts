@@ -226,34 +226,6 @@ export async function listAvailableServices(): Promise<Service[]> {
   return result.services
 }
 
-export async function listPricingTemplates(
-  signal?: AbortSignal,
-): Promise<PricingTemplate[]> {
-  const result = await apiRequest<{ pricingTemplates: PricingTemplate[] }>(
-    "/api/services/pricing-templates",
-    { signal },
-  )
-  return result.pricingTemplates
-}
-
-export async function updatePricingTemplate(
-  id: string,
-  input: PricingConfigurationInput,
-): Promise<PricingTemplate> {
-  const result = await apiRequest<{ pricingTemplate: PricingTemplate }>(
-    `/api/services/pricing-templates/${encodeURIComponent(id)}`,
-    { method: "PUT", body: JSON.stringify(input) },
-  )
-  return result.pricingTemplate
-}
-
-export async function deletePricingTemplate(id: string): Promise<void> {
-  await apiRequest(
-    `/api/services/pricing-templates/${encodeURIComponent(id)}`,
-    { method: "DELETE" },
-  )
-}
-
 export async function createService(input: ServiceInput): Promise<Service> {
   const result = await apiRequest<{ service: Service }>("/api/services", {
     method: "POST",

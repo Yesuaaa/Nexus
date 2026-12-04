@@ -127,9 +127,6 @@ test(
       async () => {
         const protectedRoutes = [
           ["GET", "/services"],
-          ["GET", "/services/pricing-templates"],
-          ["PUT", "/services/pricing-templates/missing"],
-          ["DELETE", "/services/pricing-templates/missing"],
           ["GET", "/services/missing"],
           ["POST", "/services"],
           ["PUT", "/services/missing"],
@@ -229,14 +226,6 @@ test(
           imageDataUrl: tinyImageDataUrls.jpeg,
           imageAltText: "Security service illustration",
           removeImage: false,
-          pricingTemplate: {
-            name: "Security regression pricing",
-            pricingModel: "STARTING",
-            currency: "PHP",
-            amount: 5000,
-            billingInterval: null,
-            isPublic: true,
-          },
           packages: [
             {
               name: "Starter",
@@ -298,12 +287,11 @@ test(
           select: { imagePath: true },
         })
         assert.equal(storedService.imagePath, "services/test-1.webp")
-        assert.equal(service.pricingTemplate?.pricingModel, "STARTING")
+        assert.equal(service.pricingTemplate, null)
         assert.deepEqual(
           service.packages.map((item) => item.name),
           ["Starter"],
         )
-        assert.ok(service.pricingTemplate)
         const createdPackage = service.packages[0]
         assert.ok(createdPackage)
         assert.equal((await request("/services", "POST", input)).status, 409)
@@ -312,7 +300,7 @@ test(
           ...input,
           imageDataUrl: tinyImageDataUrls.webp,
           pricingTemplate: null,
-          pricingTemplateId: service.pricingTemplate.id,
+          pricingTemplateId: null,
           packages: input.packages.map((servicePackage) => ({
             ...servicePackage,
             id: createdPackage.id,
@@ -344,7 +332,7 @@ test(
           ...input,
           imageDataUrl: null,
           pricingTemplate: null,
-          pricingTemplateId: service.pricingTemplate.id,
+          pricingTemplateId: null,
           packages: [],
         })
         assert.equal(singlePricing.status, 200)
@@ -352,10 +340,7 @@ test(
           service: { packages: { id: string }[]; pricingTemplateId: string }
         }
         assert.deepEqual(singlePricingService.service.packages, [])
-        assert.equal(
-          singlePricingService.service.pricingTemplateId,
-          service.pricingTemplate.id,
-        )
+        assert.equal(singlePricingService.service.pricingTemplateId, null)
         assert.equal(
           await prisma.servicePackage.count({
             where: { serviceId: service.id },
@@ -417,157 +402,70 @@ test(
       },
     )
     await t.test(
-      "pricing templates can be customized and only unused templates can be deleted",
+      "legacy pricing templates remain readable but cannot be managed",
       async (subtest) => {
         const template = await prisma.pricingTemplate.create({
           data: {
-            name: "Shared test pricing",
+            name: "Legacy pricing",
             pricingModel: "FIXED",
             currency: "PHP",
             amount: 1000,
             isPublic: true,
           },
         })
-        const otherTemplate = await prisma.pricingTemplate.create({
+        const service = await prisma.service.create({
           data: {
-            name: "Another test pricing",
-            pricingModel: "CUSTOM_QUOTE",
-            currency: "PHP",
-            isPublic: true,
-          },
-        })
-        const linkedServices = await Promise.all(
-          ["First", "Second"].map((name) =>
-            prisma.service.create({
-              data: {
-                name: `${name} template test service`,
-                description: "Template regression fixture",
-                pricingTemplateId: template.id,
-              },
-            }),
-          ),
-        )
-        const historicalRequest = await prisma.serviceRequest.create({
-          data: {
-            clientId: "user",
-            serviceId: linkedServices[0]!.id,
-            title: "Previously priced request",
-            pricingModel: "FIXED",
-            agreedPrice: 1000,
-            currency: "PHP",
+            name: "Legacy pricing service",
+            description: "Historical pricing",
+            pricingTemplateId: template.id,
           },
         })
         subtest.after(async () => {
-          await prisma.serviceRequest.deleteMany({
-            where: { id: historicalRequest.id },
-          })
-          await prisma.service.deleteMany({
-            where: { id: { in: linkedServices.map((service) => service.id) } },
-          })
+          await prisma.service.deleteMany({ where: { id: service.id } })
           await prisma.pricingTemplate.deleteMany({
-            where: { id: { in: [template.id, otherTemplate.id] } },
+            where: { id: template.id },
           })
         })
-        const templatePath = `/services/pricing-templates/${template.id}`
-        const input = {
-          name: "Customized shared pricing",
-          pricingModel: "RECURRING",
-          currency: "PHP",
-          amount: 2500,
-          billingInterval: "MONTHLY",
-          isPublic: false,
+        const response = await request(`/services/${service.id}`)
+        assert.equal(response.status, 200)
+        const body = (await response.json()) as {
+          service: { pricingTemplate: { id: string; amount: string } }
         }
-        for (const invalid of [
-          null,
-          [],
-          { ...input, name: " " },
-          { ...input, amount: -1 },
-          { ...input, billingInterval: null },
-          { ...input, isPublic: "true" },
-        ]) {
-          assert.equal(
-            (await request(templatePath, "PUT", invalid)).status,
-            400,
-          )
-        }
+        assert.equal(body.service.pricingTemplate.id, template.id)
+        assert.equal(Number(body.service.pricingTemplate.amount), 1000)
+        assert.equal((await request("/services/pricing-templates")).status, 404)
         assert.equal(
           (
-            await request(templatePath, "PUT", {
-              ...input,
-              name: otherTemplate.name,
-            })
+            await request(
+              `/services/pricing-templates/${template.id}`,
+              "PUT",
+              {},
+            )
           ).status,
-          409,
-        )
-        assert.equal(
-          (await request("/services/pricing-templates/missing", "PUT", input))
-            .status,
           404,
         )
-        const update = await request(templatePath, "PUT", input)
-        assert.equal(update.status, 200)
-        const updated = (await update.json()) as {
-          pricingTemplate: {
-            id: string
-            name: string
-            amount: string
-            services: { id: string }[]
-          }
-        }
-        assert.equal(updated.pricingTemplate.id, template.id)
-        assert.equal(updated.pricingTemplate.amount, "2500")
-        assert.equal(updated.pricingTemplate.name, input.name)
-        assert.deepEqual(
-          updated.pricingTemplate.services.map((service) => service.id).sort(),
-          linkedServices.map((service) => service.id).sort(),
-        )
-        for (const service of linkedServices) {
-          const lookup = await request(`/services/${service.id}`)
-          const saved = (await lookup.json()) as {
-            service: {
-              pricingTemplate: {
-                amount: string
-                billingInterval: string
-                isPublic: boolean
-              }
-            }
-          }
-          assert.equal(saved.service.pricingTemplate.amount, "2500")
-          assert.equal(saved.service.pricingTemplate.billingInterval, "MONTHLY")
-          assert.equal(saved.service.pricingTemplate.isPublic, false)
-        }
-        const listResponse = await request("/services/pricing-templates")
-        const list = (await listResponse.json()) as {
-          pricingTemplates: { id: string; services: { id: string }[] }[]
-        }
         assert.equal(
-          list.pricingTemplates.find((item) => item.id === template.id)
-            ?.services.length,
-          2,
+          (
+            await request(
+              `/services/pricing-templates/${template.id}`,
+              "DELETE",
+            )
+          ).status,
+          404,
         )
-        assert.equal((await request(templatePath, "DELETE")).status, 409)
-        await prisma.service.update({
-          where: { id: linkedServices[0]!.id },
-          data: { pricingTemplateId: null },
+        const assignment = await request("/services", "POST", {
+          name: "New template service",
+          description: "Fixture",
+          departmentIds: ["product"],
+          isActive: true,
+          pricingTemplateId: template.id,
         })
-        assert.equal((await request(templatePath, "DELETE")).status, 409)
-        await prisma.service.update({
-          where: { id: linkedServices[1]!.id },
-          data: { pricingTemplateId: null },
-        })
-        assert.equal((await request(templatePath, "DELETE")).status, 200)
-        assert.equal((await request(templatePath, "DELETE")).status, 404)
-        assert.equal(
+        assert.equal(assignment.status, 400)
+        assert.ok(
           await prisma.pricingTemplate.findUnique({
             where: { id: template.id },
           }),
-          null,
         )
-        const preserved = await prisma.serviceRequest.findUniqueOrThrow({
-          where: { id: historicalRequest.id },
-        })
-        assert.equal(preserved.pricingModel, "FIXED")
-        assert.equal(Number(preserved.agreedPrice), 1000)
       },
     )
     await t.test(
