@@ -1,6 +1,7 @@
 "use client"
 
 import { useWorkflowFilePreview } from "@/features/request-workflow/hooks/use-workflow-file-preview"
+import { paymentRefundLabel } from "@/features/request-workflow/model/workflow"
 import Link from "next/link"
 import Image from "next/image"
 import { useState } from "react"
@@ -40,6 +41,7 @@ type BillingPayment = {
   serviceName: string
   bookingReference: string | null
   amount: string
+  refundedAmount?: string
   currency: string
   status: "PENDING" | "SUBMITTED" | "VERIFIED"
   reference: string | null
@@ -75,6 +77,8 @@ function paymentStatus(payment: BillingPayment): {
   label: string
   tone: PillTone
 } {
+  const refund = paymentRefundLabel(payment)
+  if (refund) return { label: refund, tone: "warning" }
   if (payment.status !== "VERIFIED")
     return { label: "Payment due", tone: "warning" }
   if (payment.sandbox) return { label: "Test payment", tone: "neutral" }
@@ -370,6 +374,15 @@ export default function BillingLogsPage() {
               >
                 {formatAmount(selected)}
               </p>
+              {Number(selected.refundedAmount ?? 0) > 0 && (
+                <p className="mt-2 text-xs text-[#475569]">
+                  Refunded{" "}
+                  {formatAmount({
+                    amount: selected.refundedAmount ?? "0.00",
+                    currency: selected.currency,
+                  })}
+                </p>
+              )}
               {selected.sandbox && (
                 <p className="mt-2 text-xs text-[#475569]">
                   Test payment only. No money was charged.

@@ -14,7 +14,7 @@ export async function listClientInvoices(clientId: string) {
       dueDate: true,
       currency: true,
       payments: { select: { amount: true } },
-      workflowPayment: { select: { amount: true } },
+      workflowPayment: { select: { amount: true, refundedAmount: true } },
     },
   })
   return invoices.map(({ payments, workflowPayment, ...invoice }) => ({

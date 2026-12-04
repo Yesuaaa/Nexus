@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button"
 import { usePortalAccount } from "@/features/auth/providers/account-context"
 import { focusRing } from "@/components/layout/styles"
 import { cn } from "@/lib/utils"
+import { Tabs } from "@/components/ui/tabs"
 import { WorkflowContextPanel } from "@/features/request-workflow/components/workflow-context-panel"
 import {
   ConversationSurface,
@@ -55,8 +56,6 @@ type InternalConversationProps = {
     conversationUnreadCount: number,
   ) => void
 }
-
-const contextPanelStorageKey = "nexus.messages.context-panel-open"
 
 export function InternalConversation(props: InternalConversationProps) {
   return (
@@ -157,14 +156,7 @@ function InternalConversationPanel({
       onAccessRevoked: revokeAccess,
     },
   )
-  const [contextPanelOpen, setContextPanelOpen] = useState(() => {
-    if (typeof window === "undefined") return true
-    try {
-      return window.sessionStorage.getItem(contextPanelStorageKey) !== "false"
-    } catch {
-      return true
-    }
-  })
+  const [contextPanelOpen, setContextPanelOpen] = useState(false)
 
   useEffect(() => {
     if (accessLost) return
@@ -229,15 +221,6 @@ function InternalConversationPanel({
       logRef.current.scrollTop = logRef.current.scrollHeight
   }, [history?.messages, followLatestRef, logRef])
 
-  function setContextPanel(open: boolean) {
-    setContextPanelOpen(open)
-    try {
-      window.sessionStorage.setItem(contextPanelStorageKey, String(open))
-    } catch {
-      // Keep the control functional when storage is unavailable.
-    }
-  }
-
   const name =
     participantName ||
     history?.conversation.fullName?.trim() ||
@@ -251,16 +234,7 @@ function InternalConversationPanel({
         kind !== "project" && "bg-background",
       )}
     >
-      <div
-        className={cn(
-          "flex min-h-0 flex-1 max-[1023px]:flex-col-reverse",
-          kind === "project" &&
-            contextPanelOpen &&
-            history?.project &&
-            history.participants &&
-            "gap-3",
-        )}
-      >
+      <div className="flex min-h-0 flex-1">
         <ConversationSurface
           label={conversationLabel}
           className="m-0 max-[767px]:m-0"
@@ -294,8 +268,8 @@ function InternalConversationPanel({
                   type="button"
                   aria-label={
                     contextPanelOpen
-                      ? "Hide project details"
-                      : "Show project details"
+                      ? "Show messages"
+                      : "Show project information"
                   }
                   aria-expanded={contextPanelOpen}
                   aria-controls={`project-context-${conversationId}`}
@@ -306,167 +280,184 @@ function InternalConversationPanel({
                       : "text-[#7c8ba5] hover:text-[#294a9b]",
                     focusRing,
                   )}
-                  onClick={() => setContextPanel(!contextPanelOpen)}
+                  onClick={() => setContextPanelOpen(!contextPanelOpen)}
                 >
                   <Info size={17} aria-hidden="true" />
                 </button>
               )
             }
           />
-          {accessLost ? (
-            <p role="status" className="p-4 text-xs text-[#52627a]">
-              You no longer have access to this conversation.
-            </p>
-          ) : !history ? (
-            <p className="p-4 text-xs text-[#52627a]">
-              {error
-                ? "Refresh to try loading this conversation again."
-                : "Loading messages…"}
-            </p>
-          ) : (
-            <>
-              {history.nextCursor && (
-                <Button
-                  variant="outline"
-                  className="mx-4 mt-3 text-xs"
-                  onClick={() => void loadOlder()}
-                  disabled={olderLoading}
+          <div
+            className={cn(
+              "min-h-0 flex-1 flex-col",
+              contextPanelOpen ? "hidden" : "flex",
+            )}
+          >
+            {accessLost ? (
+              <p role="status" className="p-4 text-xs text-[#52627a]">
+                You no longer have access to this conversation.
+              </p>
+            ) : !history ? (
+              <p className="p-4 text-xs text-[#52627a]">
+                {error
+                  ? "Refresh to try loading this conversation again."
+                  : "Loading messages…"}
+              </p>
+            ) : (
+              <>
+                {history.nextCursor && (
+                  <Button
+                    variant="outline"
+                    className="mx-4 mt-3 text-xs"
+                    onClick={() => void loadOlder()}
+                    disabled={olderLoading}
+                  >
+                    {olderLoading ? "Loading…" : "Load earlier messages"}
+                  </Button>
+                )}
+                <div
+                  ref={logRef}
+                  role="log"
+                  aria-label={`${conversationLabel} messages`}
+                  aria-live="polite"
+                  aria-relevant="additions"
+                  tabIndex={0}
+                  onScroll={onLogScroll}
+                  className="min-h-0 flex-1 overflow-y-auto px-7 py-5 focus-visible:outline-none max-[767px]:px-4"
                 >
-                  {olderLoading ? "Loading…" : "Load earlier messages"}
-                </Button>
-              )}
-              <div
-                ref={logRef}
-                role="log"
-                aria-label={`${conversationLabel} messages`}
-                aria-live="polite"
-                aria-relevant="additions"
-                tabIndex={0}
-                onScroll={onLogScroll}
-                className="min-h-0 flex-1 overflow-y-auto px-7 py-5 focus-visible:outline-none max-[767px]:px-4"
-              >
-                {!timeline.length && (
-                  <p className="my-3 text-center text-xs text-[#52627a]">
-                    No messages yet. Start the conversation below.
+                  {!timeline.length && (
+                    <p className="my-3 text-center text-xs text-[#52627a]">
+                      No messages yet. Start the conversation below.
+                    </p>
+                  )}
+                  {timeline.map((message, index) => {
+                    const own = message.sender.id === account.id
+                    const previous = timeline[index - 1]
+                    const next = timeline[index + 1]
+                    const date = new Date(message.createdAt)
+                    const newDay =
+                      !previous ||
+                      date.toDateString() !==
+                        new Date(previous.createdAt).toDateString()
+                    const grouped =
+                      !newDay && previous?.sender.id === message.sender.id
+                    const groupedWithNext = Boolean(
+                      next &&
+                      date.toDateString() ===
+                        new Date(next.createdAt).toDateString() &&
+                      next.sender.id === message.sender.id,
+                    )
+                    return (
+                      <div key={message.id}>
+                        {newDay && (
+                          <p className="mt-0 mb-5 text-center text-[11px] text-[#8791a2]">
+                            {formatDate(date)}
+                          </p>
+                        )}
+                        <ConversationMessage
+                          messageId={message.id}
+                          own={own}
+                          name={message.sender.fullName || "Participant"}
+                          imageUrl={
+                            history.participants
+                              ? null
+                              : history.conversation.imageUrl
+                          }
+                          grouped={grouped}
+                          groupedWithNext={groupedWithNext}
+                          showSender={Boolean(history.participants)}
+                          {...messageActions.forMessage(
+                            message,
+                            message.sender.fullName || "Participant",
+                            message.deliverable && history.project ? (
+                              <ProjectDeliverableMessage
+                                message={message}
+                                project={history.project}
+                                isClient={account.role === "USER"}
+                              />
+                            ) : undefined,
+                          )}
+                        />
+                      </div>
+                    )
+                  })}
+                  {typingIndicator.typing && <TypingBubble />}
+                </div>
+                {history.canSend ? (
+                  <Form
+                    aria-label="Send a message"
+                    className="shrink-0 border-t border-[#cbd5e1] px-5 py-3 max-[767px]:px-3"
+                    onSubmit={(event) => {
+                      if (messageActions.replyUnavailable)
+                        event.preventDefault()
+                      else void submit(event)
+                    }}
+                  >
+                    {messageActions.composerPreview}
+                    <ConversationComposer
+                      inputRef={messageActions.messageInputRef}
+                      label={`Message ${name}`}
+                      draft={draft}
+                      onDraftChange={(value) => {
+                        setDraft(value)
+                        typingIndicator.updateTyping(value)
+                      }}
+                      sending={sending}
+                      canSend={
+                        history.canSend && !messageActions.replyUnavailable
+                      }
+                      sendError={sendError}
+                      tools={
+                        kind === "project" ? (
+                          <ProjectConversationTools
+                            history={history}
+                            isClient={account.role === "USER"}
+                            onSubmitted={reload}
+                          />
+                        ) : undefined
+                      }
+                    />
+                  </Form>
+                ) : (
+                  <p className="m-0 shrink-0 border-t border-[#cbd5e1] px-5 py-4 text-xs text-[#52627a]">
+                    {history.archived
+                      ? "This project is complete or cancelled. The chat is archived and read-only."
+                      : "Messaging is unavailable for this account."}
                   </p>
                 )}
-                {timeline.map((message, index) => {
-                  const own = message.sender.id === account.id
-                  const previous = timeline[index - 1]
-                  const next = timeline[index + 1]
-                  const date = new Date(message.createdAt)
-                  const newDay =
-                    !previous ||
-                    date.toDateString() !==
-                      new Date(previous.createdAt).toDateString()
-                  const grouped =
-                    !newDay && previous?.sender.id === message.sender.id
-                  const groupedWithNext = Boolean(
-                    next &&
-                    date.toDateString() ===
-                      new Date(next.createdAt).toDateString() &&
-                    next.sender.id === message.sender.id,
-                  )
-                  return (
-                    <div key={message.id}>
-                      {newDay && (
-                        <p className="mt-0 mb-5 text-center text-[11px] text-[#8791a2]">
-                          {formatDate(date)}
-                        </p>
-                      )}
-                      <ConversationMessage
-                        messageId={message.id}
-                        own={own}
-                        name={message.sender.fullName || "Participant"}
-                        imageUrl={
-                          history.participants
-                            ? null
-                            : history.conversation.imageUrl
-                        }
-                        grouped={grouped}
-                        groupedWithNext={groupedWithNext}
-                        showSender={Boolean(history.participants)}
-                        {...messageActions.forMessage(
-                          message,
-                          message.sender.fullName || "Participant",
-                          message.deliverable && history.project ? (
-                            <ProjectDeliverableMessage
-                              message={message}
-                              project={history.project}
-                              isClient={account.role === "USER"}
-                            />
-                          ) : undefined,
-                        )}
-                      />
-                    </div>
-                  )
-                })}
-                {typingIndicator.typing && <TypingBubble />}
-              </div>
-              {history.canSend ? (
-                <Form
-                  aria-label="Send a message"
-                  className="shrink-0 border-t border-[#cbd5e1] px-5 py-3 max-[767px]:px-3"
-                  onSubmit={(event) => {
-                    if (messageActions.replyUnavailable) event.preventDefault()
-                    else void submit(event)
-                  }}
-                >
-                  {messageActions.composerPreview}
-                  <ConversationComposer
-                    inputRef={messageActions.messageInputRef}
-                    label={`Message ${name}`}
-                    draft={draft}
-                    onDraftChange={(value) => {
-                      setDraft(value)
-                      typingIndicator.updateTyping(value)
-                    }}
-                    sending={sending}
-                    canSend={
-                      history.canSend && !messageActions.replyUnavailable
-                    }
-                    sendError={sendError}
-                    tools={
-                      kind === "project" ? (
-                        <ProjectConversationTools
-                          history={history}
-                          isClient={account.role === "USER"}
-                          onSubmitted={reload}
-                        />
-                      ) : undefined
-                    }
-                  />
-                </Form>
-              ) : (
-                <p className="m-0 shrink-0 border-t border-[#cbd5e1] px-5 py-4 text-xs text-[#52627a]">
-                  {history.archived
-                    ? "This project is complete or cancelled. The chat is archived and read-only."
-                    : "Messaging is unavailable for this account."}
-                </p>
+              </>
+            )}
+          </div>
+          {kind === "project" && history?.project && history.participants && (
+            <Tabs
+              defaultValue="conversation"
+              className={cn(
+                "flex min-h-0 flex-1 flex-col",
+                !contextPanelOpen && "hidden",
               )}
-            </>
+            >
+              <WorkflowContextPanel
+                id={`project-context-${conversationId}`}
+                hidden={!contextPanelOpen}
+                informationView
+                workflow={null}
+                hasSelectedBooking={false}
+                contextLabel="Project context"
+                summaryLabel="Project details"
+                className={contextPanelOpen ? "" : "hidden"}
+                conversationOverview={
+                  <ProjectConversationContext
+                    project={history.project}
+                    participants={history.participants}
+                    accountId={account.id}
+                    isClient={account.role === "USER"}
+                  />
+                }
+              />
+            </Tabs>
           )}
         </ConversationSurface>
         {messageActions.confirmation}
-        {kind === "project" && history?.project && history.participants && (
-          <WorkflowContextPanel
-            id={`project-context-${conversationId}`}
-            hidden={!contextPanelOpen}
-            workflow={null}
-            hasSelectedBooking={false}
-            contextLabel="Project context"
-            summaryLabel="Project details"
-            className="m-0"
-            conversationOverview={
-              <ProjectConversationContext
-                project={history.project}
-                participants={history.participants}
-                accountId={account.id}
-                isClient={account.role === "USER"}
-              />
-            }
-          />
-        )}
       </div>
     </div>
   )

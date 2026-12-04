@@ -7,6 +7,7 @@ type Collection = {
   id: string
   source: string
   amount: Prisma.Decimal
+  refundedAmount: Prisma.Decimal
   currency: string
   clientName: string
   invoiceId: string | null
@@ -23,10 +24,10 @@ export async function listCollections(
   source: string,
 ) {
   const union = Prisma.sql`
-    SELECT wp."id", 'COMMENCEMENT'::text AS "source", wp."amount", wp."currency", COALESCE(u."fullName", u."email") AS "clientName", i."id" AS "invoiceId", i."invoiceNumber", wp."verifiedAt" AS "paidAt", wp."reference", wp."status"::text AS "status", wp."verifiedById", wp."isTest"
+    SELECT wp."id", 'COMMENCEMENT'::text AS "source", wp."amount", wp."refundedAmount", wp."currency", COALESCE(u."fullName", u."email") AS "clientName", i."id" AS "invoiceId", i."invoiceNumber", wp."verifiedAt" AS "paidAt", wp."reference", wp."status"::text AS "status", wp."verifiedById", wp."isTest"
     FROM "WorkflowPayment" wp JOIN "ServiceRequest" r ON r."id" = wp."requestId" JOIN "User" u ON u."id" = r."clientId" LEFT JOIN "Invoice" i ON i."workflowPaymentId" = wp."id"
     UNION ALL
-    SELECT p."id", 'INVOICE'::text AS "source", p."amount", i."currency", COALESCE(u."fullName", u."email") AS "clientName", i."id" AS "invoiceId", i."invoiceNumber", p."paidAt", p."reference", 'RECORDED'::text AS "status", NULL::text AS "verifiedById", false AS "isTest"
+    SELECT p."id", 'INVOICE'::text AS "source", p."amount", 0::decimal AS "refundedAmount", i."currency", COALESCE(u."fullName", u."email") AS "clientName", i."id" AS "invoiceId", i."invoiceNumber", p."paidAt", p."reference", 'RECORDED'::text AS "status", NULL::text AS "verifiedById", false AS "isTest"
     FROM "InvoicePayment" p JOIN "Invoice" i ON i."id" = p."invoiceId" JOIN "User" u ON u."id" = i."clientId"
   `
   const filter = Prisma.sql`(${source} = '' OR "source" = ${source}) AND (${search} = '' OR strpos(lower(concat_ws(' ', "clientName", "invoiceNumber", "reference")), lower(${search})) > 0)`
@@ -47,6 +48,12 @@ export async function listCollections(
     rows: rows.map(({ verifiedById, isTest, ...row }) => ({
       ...row,
       amount: row.amount.toFixed(2),
+      refundedAmount: row.refundedAmount.toFixed(2),
+      status: row.refundedAmount.isZero()
+        ? row.status
+        : row.refundedAmount.eq(row.amount)
+          ? "REFUNDED"
+          : "PARTIALLY_REFUNDED",
       allocation: row.invoiceId ? "ALLOCATED" : "UNALLOCATED",
       sandbox:
         row.source === "COMMENCEMENT" &&

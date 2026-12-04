@@ -264,6 +264,7 @@ billingRouter.get("/invoices", async (request, response) => {
               id: true,
               title: true,
               referenceNumber: true,
+              status: true,
               project: { select: { id: true, name: true } },
             },
           },

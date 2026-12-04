@@ -16,6 +16,7 @@ import { apiRequest } from "@/features/auth/api/auth-api"
 import { errorMessage } from "@/lib/error-message"
 import { useAsyncResource } from "@/lib/use-async-resource"
 import { FilterSelect } from "@/components/ui/filter-select"
+import type { ServiceRequestStatus } from "@/features/service-operations/model/service-request-contracts"
 
 // The API rejects payment dates after today's date in Manila.
 const manilaToday = () =>
@@ -37,6 +38,7 @@ export type BillingInvoice = {
   request: {
     title: string
     referenceNumber: string | null
+    status: ServiceRequestStatus
     project: { id: string; name: string } | null
   }
   projectId: string | null
@@ -52,7 +54,11 @@ export type BillingInvoice = {
     methodLabel: string | null
     note: string | null
   }[]
-  workflowPayment: { amount: string; reference: string | null } | null
+  workflowPayment: {
+    amount: string
+    refundedAmount?: string
+    reference: string | null
+  } | null
 }
 export function InvoicePanel({
   invoice,
@@ -86,6 +92,12 @@ export function InvoicePanel({
     },
   )
   const [showPayment, setShowPayment] = useState(false)
+  const canRecordPayment =
+    canManage &&
+    invoice.status === "ISSUED" &&
+    invoice.outstanding !== "0.00" &&
+    invoice.request.status !== "CLOSED" &&
+    invoice.request.status !== "CANCELLED"
   const [amount, setAmount] = useState("")
   const [paidAt, setPaidAt] = useState("")
   const [reference, setReference] = useState("")
@@ -176,6 +188,11 @@ export function InvoicePanel({
                 {invoice.workflowPayment.reference}
               </p>
             )}
+            {Number(invoice.workflowPayment?.refundedAmount ?? 0) > 0 && (
+              <p>
+                Commencement refund: ₱{invoice.workflowPayment?.refundedAmount}
+              </p>
+            )}
             {invoice.payments.length ? (
               <ul>
                 {invoice.payments.map((payment) => (
@@ -202,16 +219,16 @@ export function InvoicePanel({
               Issue invoice
             </Button>
           )}
-          {canManage &&
-            invoice.status === "ISSUED" &&
-            invoice.outstanding !== "0.00" && (
-              <Button variant="brand" onClick={() => setShowPayment(true)}>
-                Record payment
-              </Button>
-            )}
+          {canRecordPayment && (
+            <Button variant="brand" onClick={() => setShowPayment(true)}>
+              Record payment
+            </Button>
+          )}
           {canManage &&
             invoice.status !== "CANCELLED" &&
-            !invoice.workflowPayment &&
+            (!invoice.workflowPayment ||
+              Number(invoice.workflowPayment.refundedAmount ?? 0) >=
+                Number(invoice.workflowPayment.amount)) &&
             !invoice.payments.length && (
               <Button
                 variant="outline"
@@ -220,7 +237,7 @@ export function InvoicePanel({
                 Cancel invoice
               </Button>
             )}
-          {showPayment && (
+          {showPayment && canRecordPayment && (
             <form className="grid gap-3" onSubmit={submitPayment}>
               <label htmlFor="invoice-payment-amount">Amount (PHP)</label>
               <MoneyInput

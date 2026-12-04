@@ -33,6 +33,7 @@ type Collection = {
   source: "COMMENCEMENT" | "INVOICE"
   clientName: string
   amount: string
+  refundedAmount?: string
   invoiceNumber: string | null
   allocation: string
   paidAt: string | null
@@ -52,6 +53,9 @@ function PaymentDetails({
   const fields = [
     ["Client", payment.clientName],
     ["Amount", `₱${payment.amount}`],
+    ...(Number(payment.refundedAmount ?? 0) > 0
+      ? [["Refunded", `₱${payment.refundedAmount}`]]
+      : []),
     [
       "Source",
       payment.source === "COMMENCEMENT"

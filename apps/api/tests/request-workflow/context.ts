@@ -53,8 +53,23 @@ export async function createWorkflowContext(t: TestContext) {
   const { prisma, db, origin } = await startPgliteApp(t)
   const originalEnvironment = process.env.NODE_ENV
   const originalSimulator = process.env.WORKFLOW_LOCAL_PAYMENT_SIMULATOR
+  const checkoutFixture = {
+    NODE_ENV: "test",
+    WORKFLOW_XENDIT_TEST_ENABLED: "true",
+    XENDIT_TEST_SECRET_KEY: "xnd_development_fixture",
+    XENDIT_TEST_WEBHOOK_TOKEN: "fixture-webhook-token",
+    XENDIT_TEST_PUBLIC_API_ORIGIN: "https://api-tunnel.example",
+  }
+  const originalCheckout = Object.keys(checkoutFixture).map(
+    (key) => [key, process.env[key]] as const,
+  )
+  Object.assign(process.env, checkoutFixture)
   delete process.env.WORKFLOW_LOCAL_PAYMENT_SIMULATOR
   t.after(() => {
+    for (const [key, value] of originalCheckout) {
+      if (value === undefined) delete process.env[key]
+      else process.env[key] = value
+    }
     if (originalEnvironment === undefined) delete process.env.NODE_ENV
     else process.env.NODE_ENV = originalEnvironment
     if (originalSimulator === undefined)

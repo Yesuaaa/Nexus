@@ -9,6 +9,7 @@ import {
 import { humanizeEnum } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import { formFieldClass } from "@/components/ui/form-control-styles"
+import { Pill } from "@/components/ui/pill"
 import type { Workflow, WorkflowState } from "../model/workflow"
 
 export const workflowInput =
@@ -29,15 +30,9 @@ export function WorkflowBadge({
     "NOT_REQUIRED",
   ].includes(value)
   return (
-    <span
-      className={cn(
-        "inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-medium",
-        checklist
-          ? complete
-            ? "bg-[#ecfdf3] text-[#067647]"
-            : "bg-[#fef3f2] text-[#b42318]"
-          : "bg-[#eaf0fb] text-[#203f8c]",
-      )}
+    <Pill
+      tone={checklist ? (complete ? "success" : "danger") : "info"}
+      className="inline-flex items-center gap-1"
     >
       {checklist &&
         (complete ? (
@@ -50,7 +45,7 @@ export function WorkflowBadge({
         : checklist && value === "REQUESTED"
           ? "Incomplete"
           : humanizeEnum(value)}
-    </span>
+    </Pill>
   )
 }
 
@@ -69,6 +64,32 @@ export function WorkflowField({
       {label}
       {children}
     </Container>
+  )
+}
+
+export function QuotationApproverField({
+  approvers,
+  selectedId = null,
+}: {
+  approvers: NonNullable<Workflow["internal"]>["approvers"]
+  selectedId?: string | null
+}) {
+  return (
+    <WorkflowField label="Quotation approver">
+      <select
+        name="quotationApproverId"
+        required
+        defaultValue={approvers.find(({ id }) => id === selectedId)?.id ?? ""}
+        className={workflowInput}
+      >
+        <option value="">Select an authorized approver</option>
+        {approvers.map((person) => (
+          <option key={person.id} value={person.id}>
+            {person.fullName || person.id}
+          </option>
+        ))}
+      </select>
+    </WorkflowField>
   )
 }
 

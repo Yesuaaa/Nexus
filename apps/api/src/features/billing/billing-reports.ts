@@ -66,7 +66,7 @@ export async function billingReport(kind: string, from: string, to: string) {
     return result(groups)
   }
   if (kind === "collections") {
-    const [manual, workflow] = await db.$transaction(
+    const [manual, workflow, refunds] = await db.$transaction(
       [
         db.invoicePayment.aggregate({
           where: { invoice: { status: "ISSUED" }, paidAt: range },
@@ -78,7 +78,11 @@ export async function billingReport(kind: string, from: string, to: string) {
             currency: "PHP",
             amount: { gt: 0 },
             verifiedAt: workflowRange,
-            OR: [{ invoice: null }, { invoice: { status: "ISSUED" } }],
+            OR: [
+              { invoice: null },
+              { invoice: { status: "ISSUED" } },
+              { invoice: { status: "CANCELLED" }, refundedAmount: { gt: 0 } },
+            ],
           },
           select: {
             amount: true,
@@ -88,6 +92,16 @@ export async function billingReport(kind: string, from: string, to: string) {
             isTest: true,
           },
         }),
+        db.workflowPaymentRefund.aggregate({
+          where: {
+            refundedAt: workflowRange,
+            payment: {
+              currency: "PHP",
+              isTest: false,
+            },
+          },
+          _sum: { amount: true },
+        }),
       ],
       { isolationLevel: "RepeatableRead" },
     )
@@ -95,6 +109,8 @@ export async function billingReport(kind: string, from: string, to: string) {
     for (const row of workflow)
       if (!isSandboxWorkflowPayment(row))
         add("Commencement payments", row.amount)
+    if (refunds._sum.amount)
+      add("Commencement refunds", refunds._sum.amount.negated())
     return result(groups)
   }
   if (kind === "receivables") {
@@ -105,7 +121,7 @@ export async function billingReport(kind: string, from: string, to: string) {
         status: true,
         dueDate: true,
         payments: { select: { amount: true } },
-        workflowPayment: { select: { amount: true } },
+        workflowPayment: { select: { amount: true, refundedAmount: true } },
       },
     })
     for (const invoice of invoices) {

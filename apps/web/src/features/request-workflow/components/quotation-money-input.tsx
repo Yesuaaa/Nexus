@@ -16,6 +16,7 @@ export function QuotationMoneyInput({
   currency,
   defaultValue = "",
   min = 0,
+  max = 999999999,
   showCurrency = true,
 }: {
   name: string
@@ -23,6 +24,7 @@ export function QuotationMoneyInput({
   currency: string
   defaultValue?: string
   min?: number
+  max?: number
   showCurrency?: boolean
 }) {
   const [raw, setRaw] = useState(defaultValue)
@@ -45,6 +47,7 @@ export function QuotationMoneyInput({
         autoComplete="off"
         required
         data-money-min={min}
+        data-money-max={max}
         placeholder="0.00"
         value={formatMoneyInput(raw)}
         className={

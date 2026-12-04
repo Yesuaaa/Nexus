@@ -2,33 +2,63 @@ import { timingSafeEqual } from "node:crypto"
 import { isPlainObject, isRecordId } from "../../shared/validation.js"
 import { fail } from "./workflow.validation.js"
 
+export const xenditCardLimits = { min: 20, max: 700_000 }
+
+export function requireXenditCardAmount(amount: number, status = 400) {
+  if (amount < xenditCardLimits.min || amount > xenditCardLimits.max)
+    fail(
+      "Xendit card payments must be between PHP 20.00 and PHP 700,000.00.",
+      status,
+    )
+}
+
 function isTestEnvironment() {
   return (
     process.env.NODE_ENV === "development" || process.env.NODE_ENV === "test"
   )
 }
 
-export function xenditTestConfig() {
-  const apiKey = process.env.XENDIT_TEST_SECRET_KEY?.trim()
-  const webhookToken = process.env.XENDIT_TEST_WEBHOOK_TOKEN?.trim()
-  const publicUrl = URL.parse(process.env.XENDIT_TEST_PUBLIC_API_ORIGIN || "")
-  const webUrl = URL.parse(process.env.WEB_ORIGIN || "http://localhost:5173")
+export function xenditConfig() {
+  const isTest = isTestEnvironment()
   if (
-    !isTestEnvironment() ||
-    process.env.WORKFLOW_XENDIT_TEST_ENABLED !== "true" ||
-    !apiKey?.startsWith("xnd_development_") ||
-    apiKey.length <= "xnd_development_".length ||
+    isTest
+      ? process.env.WORKFLOW_XENDIT_TEST_ENABLED !== "true"
+      : process.env.NODE_ENV !== "production" ||
+        process.env.WORKFLOW_XENDIT_LIVE_ENABLED !== "true"
+  )
+    return null
+  const apiKey = (
+    isTest
+      ? process.env.XENDIT_TEST_SECRET_KEY
+      : process.env.XENDIT_LIVE_SECRET_KEY
+  )?.trim()
+  const webhookToken = (
+    isTest
+      ? process.env.XENDIT_TEST_WEBHOOK_TOKEN
+      : process.env.XENDIT_LIVE_WEBHOOK_TOKEN
+  )?.trim()
+  const publicUrl = URL.parse(
+    (isTest
+      ? process.env.XENDIT_TEST_PUBLIC_API_ORIGIN
+      : process.env.XENDIT_LIVE_PUBLIC_API_ORIGIN) || "",
+  )
+  const webUrl = URL.parse(process.env.WEB_ORIGIN || "http://localhost:5173")
+  const prefix = isTest ? "xnd_development_" : "xnd_production_"
+  if (
+    !apiKey?.startsWith(prefix) ||
+    apiKey.length <= prefix.length ||
     !webhookToken ||
     publicUrl?.protocol !== "https:" ||
     publicUrl.username ||
     publicUrl.password ||
     !webUrl ||
-    !["http:", "https:"].includes(webUrl.protocol) ||
+    !(isTest ? ["http:", "https:"] : ["https:"]).includes(webUrl.protocol) ||
     webUrl.username ||
     webUrl.password
   )
     return null
   return {
+    isTest,
     apiKey,
     webhookToken,
     publicApiOrigin: publicUrl.origin,
@@ -44,7 +74,7 @@ async function requestXendit(apiKey: string, path: string, body?: object) {
       headers: {
         Authorization: `Basic ${Buffer.from(`${apiKey}:`).toString("base64")}`,
         Accept: "application/json",
-        ...(path.startsWith("/v3/payments/") && {
+        ...(path.startsWith("/v3/") && {
           "api-version": "2024-11-11",
         }),
         ...(body && { "Content-Type": "application/json" }),
@@ -87,17 +117,18 @@ export async function xenditSession(
 
 export type XenditSession = Awaited<ReturnType<typeof xenditSession>>
 
-export function xenditHostedUrl(value: unknown) {
+export function xenditHostedUrl(value: unknown, isTest: boolean) {
   const url = typeof value === "string" ? URL.parse(value) : null
+  const allowedOrigins = isTest
+    ? ["https://checkout-staging.xendit.co", "https://dev.xen.to"]
+    : ["https://checkout.xendit.co", "https://xen.to"]
   if (
     !url ||
-    !["https://checkout-staging.xendit.co", "https://dev.xen.to"].includes(
-      url.origin,
-    ) ||
+    !allowedOrigins.includes(url.origin) ||
     url.username ||
     url.password
   )
-    fail("Xendit did not return a test checkout URL.", 502)
+    fail("Xendit did not return a checkout URL for this environment.", 502)
   return url.href
 }
 
@@ -130,7 +161,7 @@ export async function capturedXenditPayment(
   }
 }
 
-export function xenditWebhookSessionId(
+export function parseXenditWebhook(
   body: unknown,
   token: string | undefined,
   secret: string,
@@ -144,6 +175,21 @@ export function xenditWebhookSessionId(
     fail("Invalid Xendit webhook token.", 401)
   if (!isPlainObject(body) || typeof body.event !== "string")
     fail("Invalid Xendit webhook body.")
+  if (body.event === "refund.succeeded") {
+    const refund = isPlainObject(body.data) ? body.data : null
+    if (
+      !isRecordId(refund?.refund_id) ||
+      !refund.refund_id.startsWith("rfd-") ||
+      !isRecordId(refund.payment_id) ||
+      !refund.payment_id.startsWith("py-")
+    )
+      fail("Invalid Xendit refund notification.")
+    return {
+      type: "refund" as const,
+      id: refund.refund_id,
+      paymentId: refund.payment_id,
+    }
+  }
   if (body.event !== "payment_session.completed") return null
   // The dashboard's Test and save payload uses id instead.
   const sessionId = isPlainObject(body.data)
@@ -151,5 +197,30 @@ export function xenditWebhookSessionId(
     : null
   if (!isRecordId(sessionId) || !sessionId.startsWith("ps-"))
     fail("Invalid Xendit webhook checkout session.")
-  return sessionId
+  return { type: "session" as const, id: sessionId }
+}
+
+export async function getXenditRefund(
+  apiKey: string,
+  id: string,
+  paymentId: string,
+) {
+  const refund = await requestXendit(
+    apiKey,
+    `/v3/refunds/${encodeURIComponent(id)}`,
+  )
+  if (refund.refund_id !== id || refund.payment_id !== paymentId)
+    fail("Xendit returned a different refund.", 502)
+  if (refund.status !== "SUCCEEDED")
+    fail("Xendit refund confirmation is still pending.", 503)
+  const refundedAt = new Date(
+    typeof refund.updated === "string" ? refund.updated : "",
+  )
+  if (
+    !Number.isFinite(refundedAt.valueOf()) ||
+    typeof refund.amount !== "number" ||
+    !Number.isFinite(refund.amount)
+  )
+    fail("Xendit returned invalid refund details.", 502)
+  return { currency: refund.currency, amount: refund.amount, refundedAt }
 }

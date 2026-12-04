@@ -6,12 +6,16 @@ type InvoiceAmounts = {
   status: InvoiceStatus
   dueDate: Date
   payments: { amount: Prisma.Decimal }[]
-  workflowPayment: { amount: Prisma.Decimal } | null
+  workflowPayment: {
+    amount: Prisma.Decimal
+    refundedAmount?: Prisma.Decimal
+  } | null
 }
 export function invoiceSummary(invoice: InvoiceAmounts, now = new Date()) {
   const collected = invoice.payments
     .reduce((sum, item) => sum.plus(item.amount), new Prisma.Decimal(0))
     .plus(invoice.workflowPayment?.amount ?? 0)
+    .minus(invoice.workflowPayment?.refundedAmount ?? 0)
   const outstanding = invoice.total.minus(collected)
   const displayStatus =
     invoice.status !== "ISSUED"
