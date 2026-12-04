@@ -1,7 +1,6 @@
 import {
   isForeignKeyViolation,
   isPrismaCode,
-  isRecordNotFound,
   isUniqueConflict,
 } from "../../lib/errors.js"
 import { safeHttpsUrl } from "../../shared/validation.js"
@@ -19,7 +18,6 @@ import {
 import { servicesRepository } from "./services.repository.js"
 import {
   validateServiceInput,
-  validatePricingTemplateInput,
   type ServiceInput,
   type ServicePersistenceInput,
 } from "./services.schema.js"
@@ -138,6 +136,15 @@ function publicSocialLinks(
   return publicLinks
 }
 
+function rejectPricingTemplateChange(body: unknown) {
+  if (body && typeof body === "object") {
+    const input = body as Record<string, unknown>
+    if (input.pricingTemplate != null || input.pricingTemplateId != null) {
+      throw new ServicesError(400, "Configure pricing on service packages")
+    }
+  }
+}
+
 export const servicesService = {
   async getSpecialistProfile(serviceId: string, specialistId: string) {
     const profile = await servicesRepository.findSpecialistProfile(
@@ -201,40 +208,6 @@ export const servicesService = {
     return (await servicesRepository.findAll()).map(presentService)
   },
 
-  async getPricingTemplates() {
-    return servicesRepository.findPricingTemplates()
-  },
-
-  async updatePricingTemplate(id: string, body: unknown) {
-    const parsed = validatePricingTemplateInput(body)
-    if (!parsed.value) throw new ServicesError(400, parsed.error)
-    try {
-      return await servicesRepository.updatePricingTemplate(id, parsed.value)
-    } catch (error) {
-      if (isRecordNotFound(error))
-        throw new ServicesError(404, "Pricing template not found")
-      if (isUniqueConflict(error))
-        throw new ServicesError(
-          409,
-          "A pricing template with this name already exists",
-        )
-      pricingRangeError(error)
-      throw error
-    }
-  },
-
-  async deletePricingTemplate(id: string) {
-    const result = await servicesRepository.deletePricingTemplate(id)
-    if (result === "not-found")
-      throw new ServicesError(404, "Pricing template not found")
-    if (result === "in-use")
-      throw new ServicesError(
-        409,
-        "This pricing template is used by a service. Reassign or remove it from all services before deleting it.",
-      )
-    return { success: true }
-  },
-
   async getById(id: string) {
     const service = await servicesRepository.findById(id)
     if (!service) {
@@ -244,6 +217,7 @@ export const servicesService = {
   },
 
   async create(body: unknown) {
+    rejectPricingTemplateChange(body)
     const parsed = validateServiceInput(body)
     if (!parsed.value) {
       throw new ServicesError(400, parsed.error)
@@ -290,6 +264,7 @@ export const servicesService = {
   },
 
   async update(id: string, body: unknown) {
+    rejectPricingTemplateChange(body)
     const current = await servicesRepository.findById(id)
     if (!current) {
       throw new ServicesError(404, "Service not found")

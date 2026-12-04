@@ -11,23 +11,22 @@ import {
   type ChangeEvent,
   type FormEvent,
 } from "react"
-import {
-  ArrowLeft,
-  ArrowRight,
-  CheckCircle2,
-  ClipboardList,
-} from "lucide-react"
-import { focusRing } from "@/components/layout/styles"
+import { ArrowRight, CheckCircle2, ClipboardList, Tag } from "lucide-react"
 import { Alert } from "@/components/ui/alert"
-import { buttonTones } from "@/components/ui/button-variants"
-import { cn } from "@/lib/utils"
-import type { Service } from "../api/services-api"
+import { Button } from "@/components/ui/button"
+import { useAsyncResource } from "@/lib/use-async-resource"
+import { getClientServiceSpecialists } from "../api/client-services-api"
+import type { Service, ServiceSpecialist } from "../api/services-api"
 import {
   projectRequirementsLimits,
   validateProjectRequirements,
   type ProjectRequirementsDraft,
 } from "../model/project-requirements"
 import type { ServicePricingOption } from "../model/service-pricing"
+import { ServiceSpecialistPreference } from "./service-specialist-preference"
+import { ServicePackageCard } from "./service-package-card"
+
+const noSpecialists: ServiceSpecialist[] = []
 
 const fields: {
   name: keyof ProjectRequirementsDraft
@@ -79,22 +78,42 @@ export function ServiceRequirementsStep({
   selectedPackage,
   value,
   saved,
+  specialistId,
+  submitting,
+  submissionError,
+  onSpecialistChange,
   onChange,
   onSave,
-  onContinue,
-  onBack,
+  onSubmit,
 }: {
   service: Service
   selectedPackage: ServicePricingOption
   value: ProjectRequirementsDraft
   saved: boolean
+  specialistId: string | null
+  submitting: boolean
+  submissionError: string
+  onSpecialistChange: (id: string | null) => void
   onChange: (draft: ProjectRequirementsDraft) => void
   onSave: () => void
-  onContinue: () => void
-  onBack: () => void
+  onSubmit: (specialist: ServiceSpecialist | null) => void
 }) {
   const headingRef = useRef<HTMLHeadingElement>(null)
   const [submitted, setSubmitted] = useState(false)
+  const {
+    data: specialists = noSpecialists,
+    loading: loadingSpecialists,
+    error: specialistError,
+    retry: retrySpecialists,
+  } = useAsyncResource(
+    (signal) => getClientServiceSpecialists(service.id, signal),
+    [service.id],
+  )
+  const preferredSpecialist =
+    specialists.find((specialist) => specialist.id === specialistId) ?? null
+  const specialistConfirmed =
+    specialistId === null ||
+    (!loadingSpecialists && !specialistError && preferredSpecialist !== null)
   const errors = submitted ? validateProjectRequirements(value) : {}
 
   useEffect(() => {
@@ -103,6 +122,7 @@ export function ServiceRequirementsStep({
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (submitting) return
     setSubmitted(true)
     const validationErrors = validateProjectRequirements(value)
     const firstInvalidField = Object.keys(validationErrors)[0]
@@ -111,34 +131,22 @@ export function ServiceRequirementsStep({
       if (field instanceof HTMLElement) field.focus()
       return
     }
-    onSave()
     const submitter = (event.nativeEvent as SubmitEvent).submitter
-    if (
-      submitter instanceof HTMLButtonElement &&
-      submitter.value === "continue"
-    )
-      onContinue()
+    if (submitter instanceof HTMLButtonElement && submitter.value === "save") {
+      onSave()
+    } else if (specialistConfirmed) {
+      onSubmit(preferredSpecialist)
+    }
   }
 
   return (
     <section className="mt-5" aria-labelledby="project-requirements-heading">
-      <button
-        type="button"
-        onClick={onBack}
-        className={cn(
-          "mb-5 inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-lg border-0 bg-transparent px-2 text-sm font-semibold text-[#294c96] hover:bg-[#eef3ff]",
-          focusRing,
-        )}
+      <Form
+        noValidate
+        onSubmit={handleSubmit}
+        className="grid grid-cols-[minmax(0,3fr)_minmax(0,1fr)] items-start gap-5 max-[900px]:grid-cols-1"
       >
-        <ArrowLeft size={17} aria-hidden="true" /> Back to packages
-      </button>
-
-      <div className="grid grid-cols-[minmax(0,1fr)_300px] items-start gap-6 max-[1000px]:grid-cols-1">
-        <Form
-          noValidate
-          onSubmit={handleSubmit}
-          className="min-w-0 rounded-2xl border border-[#dce3ee] bg-white p-6 max-[560px]:p-5"
-        >
+        <div className="min-w-0 rounded-2xl border border-[#dce3ee] bg-white p-6 max-[560px]:p-5">
           <h2
             ref={headingRef}
             id="project-requirements-heading"
@@ -148,7 +156,6 @@ export function ServiceRequirementsStep({
             Tell us about your project
           </h2>
           <p className="mt-2 mb-6 text-sm leading-6 text-[#587095]">
-            Help us understand what you need so we can shape the right solution.
             Fields marked with an asterisk are required.
           </p>
 
@@ -161,6 +168,7 @@ export function ServiceRequirementsStep({
                 name: field.name,
                 value: value[field.name],
                 required: field.required,
+                disabled: submitting,
                 maxLength: projectRequirementsLimits[field.name],
                 placeholder: field.placeholder,
                 "aria-invalid": error ? true : undefined,
@@ -222,87 +230,164 @@ export function ServiceRequirementsStep({
             })}
           </div>
 
-          <footer className="mt-6 flex flex-wrap items-center justify-between gap-4 border-t border-[#e8edf5] pt-5">
-            <p className="m-0 max-w-[360px] text-sm leading-6 text-[#687e9e]">
-              Your saved draft can be recovered in this browser tab.
+          <div className="mt-6">
+            <p className="mt-0 mb-2 text-sm font-semibold text-[#243c69]">
+              Preferred specialist{" "}
+              <span className="text-xs font-normal text-[#738096]">
+                (optional)
+              </span>
             </p>
-            <div className="flex flex-wrap gap-3 max-[560px]:w-full">
-              <button
-                type="submit"
-                className={cn(
-                  "inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-xl border border-[#dce3ee] bg-white px-5 text-sm font-bold text-[#294c96] transition-colors hover:bg-[#eef3ff] motion-reduce:transition-none max-[560px]:w-full",
-                  focusRing,
-                )}
-              >
-                Save requirements
-              </button>
-              <button
-                type="submit"
-                name="intent"
-                value="continue"
-                className={cn(
-                  "inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-xl border-0 px-5 text-sm font-bold max-[560px]:w-full",
-                  buttonTones.brand,
-                  focusRing,
-                )}
-              >
-                Continue <ArrowRight size={17} aria-hidden="true" />
-              </button>
-            </div>
-          </footer>
-          {saved && (
-            <p
-              role="status"
-              className="mt-4 mb-0 flex items-start gap-2 rounded-xl bg-[#edf7f1] p-3 text-sm leading-5 text-[#19703a]"
-            >
-              <CheckCircle2
-                size={18}
-                className="mt-0.5 shrink-0"
-                aria-hidden="true"
-              />
-              Saved in this browser tab.
+            <p className="mt-0 mb-3 text-sm leading-6 text-[#587095]">
+              The department confirms who will work on your request during
+              review.
             </p>
-          )}
-        </Form>
+            {!specialistConfirmed && !loadingSpecialists && (
+              <Alert variant="text" className="mt-2 text-sm">
+                Your preferred specialist could not be confirmed. Retry or
+                choose another option, including department assignment.
+              </Alert>
+            )}
+            <ServiceSpecialistPreference
+              serviceId={service.id}
+              specialists={specialists}
+              loading={loadingSpecialists}
+              loadError={specialistError}
+              retry={retrySpecialists}
+              value={specialistId}
+              submitting={submitting}
+              onChange={onSpecialistChange}
+            />
+          </div>
+        </div>
 
         <aside className="grid min-w-0 gap-4" aria-label="Project context">
-          <div className="overflow-hidden rounded-2xl border border-[#dce3ee] bg-white">
-            <h3 className="m-0 bg-[#294c96] px-5 py-4 text-sm font-bold text-white">
-              Your selection
+          <div className="rounded-2xl border border-[#dce3ee] bg-white p-5">
+            <h3 className="m-0 mb-4 text-lg font-bold text-[#101d35]">
+              Request summary
             </h3>
-            <dl className="m-0 grid gap-5 p-5">
-              <div>
-                <dt className="text-xs font-bold tracking-[0.08em] text-[#687e9e] uppercase">
-                  Service
-                </dt>
-                <dd className="mt-1 ml-0 text-sm font-semibold text-[#243c69]">
-                  {service.name}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-xs font-bold tracking-[0.08em] text-[#687e9e] uppercase">
-                  Package
-                </dt>
-                <dd className="mt-1 ml-0 text-sm font-semibold text-[#243c69]">
-                  {selectedPackage.name}
-                </dd>
-              </div>
-              <div className="border-t border-[#e8edf5] pt-4">
-                <dt className="text-xs font-bold tracking-[0.08em] text-[#687e9e] uppercase">
-                  Pricing
-                </dt>
-                <dd className="mt-1 ml-0 text-lg font-bold text-[#173d8d]">
-                  {selectedPackage.price.label === "Starting at" &&
-                    "Starting at "}
-                  {selectedPackage.price.amount}
-                  {selectedPackage.price.suffix && (
-                    <span className="mt-1 block text-xs font-medium text-[#587095]">
-                      {selectedPackage.price.suffix}
-                    </span>
-                  )}
-                </dd>
-              </div>
+            <ServicePackageCard
+              variant="comparison"
+              featured
+              title={selectedPackage.name}
+              description={selectedPackage.description}
+              className="rounded-xl"
+            >
+              <p className="mt-4 mb-0 text-3xl font-bold text-white">
+                {selectedPackage.price.label === "Custom quotation" ? (
+                  "Custom"
+                ) : (
+                  <>
+                    {selectedPackage.price.label === "Starting at" &&
+                      "Starting at "}
+                    {selectedPackage.price.amount}
+                  </>
+                )}
+                <span className="ml-1 text-xs font-medium">
+                  {selectedPackage.price.label === "Custom quotation"
+                    ? "/quote"
+                    : selectedPackage.price.suffix}
+                </span>
+              </p>
+              <p className="mt-3 mb-0 text-sm text-white/90">
+                {selectedPackage.description || service.description}
+              </p>
+            </ServicePackageCard>
+            <dl className="mt-3 mb-4 grid text-sm">
+              {[
+                ["Service", service.name],
+                ...(service.departments.length
+                  ? [
+                      [
+                        "Department",
+                        service.departments
+                          .map((department) => department.name)
+                          .join(" · "),
+                      ],
+                    ]
+                  : []),
+                [
+                  "Preferred specialist",
+                  specialistId === null
+                    ? "Department to assign"
+                    : (preferredSpecialist?.fullName ??
+                      (loadingSpecialists
+                        ? "Checking preference…"
+                        : "Unconfirmed")),
+                ],
+              ].map(([label, detail]) => (
+                <div
+                  key={label}
+                  className="grid grid-cols-2 gap-3 border-b border-[#e3e9f2] py-3"
+                >
+                  <dt className="text-[#587095]">{label}</dt>
+                  <dd className="m-0 text-right font-semibold text-[#101d35] [overflow-wrap:anywhere]">
+                    {detail}
+                  </dd>
+                </div>
+              ))}
             </dl>
+            <div className="flex gap-3 rounded-xl bg-[#eff3fa] p-4 text-sm text-[#243c69]">
+              <Tag
+                size={18}
+                className="shrink-0 text-[#294c96]"
+                aria-hidden="true"
+              />
+              <div>
+                <p className="m-0 font-bold">{selectedPackage.price.label}</p>
+                <p className="mt-1 mb-0">
+                  {selectedPackage.price.label === "Custom quotation"
+                    ? "Pricing will be confirmed after we review your project requirements."
+                    : `${selectedPackage.price.amount} ${selectedPackage.price.suffix}`}
+                </p>
+              </div>
+            </div>
+            {submissionError && (
+              <Alert className="mt-4 text-sm leading-6">
+                {submissionError}
+              </Alert>
+            )}
+            <div className="mt-5 grid gap-2">
+              <Button
+                type="submit"
+                variant="brand"
+                disabled={!specialistConfirmed || submitting}
+                aria-busy={submitting}
+                aria-label={
+                  submitting
+                    ? "Submitting request…"
+                    : "Submit service request for review"
+                }
+                className="w-full rounded-full"
+              >
+                {submitting ? "Submitting request…" : "Submit request"}{" "}
+                <ArrowRight size={16} aria-hidden="true" />
+              </Button>
+              <Button
+                type="submit"
+                variant="outline"
+                value="save"
+                disabled={submitting}
+                className="w-full rounded-full"
+              >
+                Save requirements
+              </Button>
+              <p className="mt-1 mb-0 text-center text-xs text-[#587095]">
+                Review your project details and package before submitting.
+              </p>
+            </div>
+            {saved && (
+              <p
+                role="status"
+                className="mt-4 mb-0 flex items-start gap-2 rounded-xl bg-[#edf7f1] p-3 text-sm leading-5 text-[#19703a]"
+              >
+                <CheckCircle2
+                  size={18}
+                  className="mt-0.5 shrink-0"
+                  aria-hidden="true"
+                />
+                Saved in this browser tab.
+              </p>
+            )}
           </div>
           {service.clientRequirements.length > 0 && (
             <div className="rounded-2xl border border-[#dce3ee] bg-[#f5f8fd] p-5">
@@ -321,7 +406,7 @@ export function ServiceRequirementsStep({
             </div>
           )}
         </aside>
-      </div>
+      </Form>
     </section>
   )
 }

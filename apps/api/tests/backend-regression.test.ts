@@ -98,7 +98,6 @@ test(
       ["/employees", ["ADMIN", "SUPERADMIN"]],
       ["/clients", ["ADMIN", "SUPERADMIN"]],
       ["/services", ["ADMIN", "SUPERADMIN"]],
-      ["/services/pricing-templates", ["ADMIN", "SUPERADMIN"]],
       ["/attendance/overview", ["ADMIN", "SUPERADMIN"]],
       ["/attendance/policies", ["ADMIN", "SUPERADMIN"]],
       ["/services/available", roles],

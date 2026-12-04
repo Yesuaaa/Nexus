@@ -48,7 +48,7 @@ test.describe("Client service requests", () => {
                 billingInterval: null,
                 isPricingPublic: false,
                 isActive: true,
-                isRecommended: index === 0,
+                isRecommended: packageCount !== 2 && index === 0,
                 displayOrder: index,
                 createdAt: timestamp,
                 updatedAt: timestamp,
@@ -60,14 +60,27 @@ test.describe("Client service requests", () => {
         await page
           .getByRole("button", { name: "Explore Layout Service" })
           .click()
-        await page
-          .getByRole("dialog")
-          .getByRole("button", { name: "EXPlore", exact: true })
-          .click()
         const cards = page
-          .getByRole("group", { name: "Packages & pricing" })
+          .getByRole("group", {
+            name: "Packages & pricing",
+          })
           .getByRole("article")
-        await expect(cards).toHaveCount(Math.max(1, packageCount))
+        await expect(cards).toHaveCount(packageCount === 0 ? 1 : 3)
+        await expect(cards.filter({ hasText: "Not offered" })).toHaveCount(
+          packageCount === 0 ? 0 : 3 - packageCount,
+        )
+        if (packageCount > 0) {
+          await expect(
+            page.getByRole("button", { name: "Select Package 1" }),
+          ).toHaveAttribute("aria-pressed", "true")
+        }
+        if (packageCount === 1 && width >= 1280) {
+          const positions = await cards.evaluateAll((elements) =>
+            elements.map((element) => element.getBoundingClientRect().left),
+          )
+          expect(positions[1]).toBeLessThan(positions[0])
+          expect(positions[0]).toBeLessThan(positions[2])
+        }
         const bounds = await cards.evaluateAll((elements) =>
           elements.map((element) => {
             const rect = element.getBoundingClientRect()
@@ -79,9 +92,7 @@ test.describe("Client service requests", () => {
           }),
         )
         for (const card of bounds) {
-          expect(card.width).toBeGreaterThanOrEqual(280)
-          expect(card.width).toBeLessThanOrEqual(331)
-          expect(card.height).toBeLessThan(500)
+          expect(card.width).toBeGreaterThanOrEqual(width >= 1280 ? 140 : 280)
           expect(card.overflow).toBe(false)
         }
         await cards.first().scrollIntoViewIfNeeded()
@@ -183,13 +194,32 @@ test.describe("Client service requests", () => {
           },
         ],
       })
+      await page.route(
+        "**/api/client/services/social-service/specialists",
+        async (route) => {
+          await route.fulfill({ json: { specialists: [] } })
+        },
+      )
       await page.goto("/services")
+      await expect(
+        page.locator(
+          "#app-sidebar, [data-portal-topbar], main[aria-label='Services catalog']",
+        ),
+      ).toHaveCount(3)
+      const shellColors =
+        width === 1280
+          ? await page
+              .locator(
+                "#app-sidebar, [data-portal-topbar], main[aria-label='Services catalog']",
+              )
+              .evaluateAll((elements) =>
+                elements.map(
+                  (element) => getComputedStyle(element).backgroundColor,
+                ),
+              )
+          : null
       await page
         .getByRole("button", { name: "Explore Social Media Management" })
-        .click()
-      await page
-        .getByRole("dialog")
-        .getByRole("button", { name: "EXPlore", exact: true })
         .click()
       await expect(page.getByRole("dialog")).toHaveCount(0)
       await expect(
@@ -203,17 +233,35 @@ test.describe("Client service requests", () => {
         "2",
       )
       await expect(page.getByText("Recommended", { exact: true })).toBeVisible()
+      if (width === 1280) {
+        const ratio = await page
+          .getByRole("complementary", { name: "Request summary" })
+          .evaluate((summary) => {
+            const grid = summary.parentElement!
+            const gap = Number.parseFloat(getComputedStyle(grid).columnGap)
+            return (
+              summary.getBoundingClientRect().width /
+              (grid.getBoundingClientRect().width - gap)
+            )
+          })
+        expect(ratio).toBeCloseTo(0.25, 2)
+      }
       await expect(
         page.getByText("Retired package", { exact: true }),
       ).toHaveCount(0)
       await expect(page.getByText(/99,999/)).toHaveCount(0)
       await expect(
-        page.getByRole("button", { name: "Continue", exact: true }),
-      ).toBeDisabled()
+        page.getByRole("button", { name: "Continue to requirements" }),
+      ).toBeEnabled()
       const packageCards = page
         .getByRole("group", { name: "Packages & pricing" })
         .getByRole("article")
       await expect(packageCards).toHaveCount(5)
+      await expect(
+        packageCards.filter({
+          has: page.getByRole("heading", { name: "Starter", exact: true }),
+        }),
+      ).not.toContainText("Dedicated specialist")
       const cardLayout = await packageCards.evaluateAll((cards) =>
         cards.map((card) => {
           const bounds = card.getBoundingClientRect()
@@ -230,35 +278,23 @@ test.describe("Client service requests", () => {
       const firstRow = cardLayout.filter(
         (card) => Math.abs(card.top - cardLayout[0].top) < 1,
       )
-      const lastRow = cardLayout.filter(
-        (card) => Math.abs(card.top - cardLayout.at(-1)!.top) < 1,
-      )
-      expect(
-        Math.abs(
-          firstRow[0].left +
-            firstRow.at(-1)!.right -
-            (lastRow[0].left + lastRow.at(-1)!.right),
-        ),
-      ).toBeLessThan(2)
       for (const card of cardLayout) {
         expect(Math.abs(card.width - cardLayout[0].width)).toBeLessThan(1)
       }
       for (const card of firstRow) {
         expect(Math.abs(card.buttonTop - firstRow[0].buttonTop)).toBeLessThan(1)
       }
-      await page
-        .getByRole("button", { name: "Select Starter", exact: true })
-        .click()
-      await expect(page.getByRole("status")).toContainText("Starter")
+      await expect(
+        page.getByRole("button", { name: "Select Starter", exact: true }),
+      ).toHaveAttribute("aria-pressed", "true")
+      await expect(
+        page.getByRole("complementary", { name: "Request summary" }),
+      ).toContainText("Starter")
       await expect(page.getByRole("status")).toContainText("₱2,500")
       await expect(page.getByRole("status")).toContainText("/ month")
       await page.getByRole("group", { name: "Packages & pricing" }).screenshot({
         path: testInfo.outputPath("packages.png"),
       })
-      await page
-        .getByRole("button", { name: "View service details", exact: true })
-        .click()
-      await page.getByRole("button", { name: "Close service details" }).click()
       await expect(
         page.getByRole("button", { name: "Select Starter", exact: true }),
       ).toHaveAttribute("aria-pressed", "true")
@@ -266,15 +302,17 @@ test.describe("Client service requests", () => {
         .getByRole("button", { name: "Select Custom plan", exact: true })
         .click()
       await expect(page.getByRole("status")).toContainText(
-        "Contact for pricing",
+        "Pricing will be confirmed",
       )
       await expect(
         page.getByText("Consultation required", { exact: true }),
       ).toBeVisible()
-      await page.getByRole("button", { name: "Continue", exact: true }).click()
+      await page
+        .getByRole("button", { name: "Continue to requirements" })
+        .click()
       await expect(
         page.getByRole("heading", {
-          name: "Project Requirements",
+          name: "Share Your Requirements",
           exact: true,
         }),
       ).toBeVisible()
@@ -296,7 +334,11 @@ test.describe("Client service requests", () => {
         .getByRole("button", { name: "Save requirements", exact: true })
         .click()
       await expect(page.getByRole("main").getByRole("alert")).toHaveCount(3)
-      await page.getByRole("button", { name: "Continue", exact: true }).click()
+      const submitRequest = page.getByRole("button", {
+        name: "Submit service request for review",
+        exact: true,
+      })
+      await submitRequest.click()
       await expect(page.getByRole("progressbar")).toHaveAttribute(
         "aria-valuenow",
         "3",
@@ -333,7 +375,9 @@ test.describe("Client service requests", () => {
       await page
         .getByRole("button", { name: "Select Starter", exact: true })
         .click()
-      await page.getByRole("button", { name: "Continue", exact: true }).click()
+      await page
+        .getByRole("button", { name: "Continue to requirements" })
+        .click()
       await expect(
         page.getByRole("textbox", { name: "Project goals", exact: true }),
       ).toHaveValue("Increase awareness and generate qualified leads.")
@@ -389,43 +433,43 @@ test.describe("Client service requests", () => {
           }
         },
       )
-      await page.getByRole("button", { name: "Continue", exact: true }).click()
-      await expect(page.getByRole("progressbar")).toHaveAttribute(
-        "aria-valuenow",
-        "4",
-      )
-      await expect(
-        page.getByRole("heading", {
-          name: "Who would you like to work with?",
-          exact: true,
-        }),
-      ).toBeVisible()
+      await page.getByRole("button", { name: "Back to packages" }).click()
+      await page
+        .getByRole("button", { name: "Continue to requirements" })
+        .click()
       await expect(page.getByRole("main").getByRole("alert")).toContainText(
         "couldn’t load",
       )
+      await expect(submitRequest).toBeEnabled()
       specialistResponse = "populated"
       await page.getByRole("button", { name: "Retry specialists" }).click()
+      await page
+        .getByRole("searchbox", { name: "Search specialists" })
+        .fill("Alex")
+      await expect(
+        page.getByRole("radio", { name: "Prefer Jamie Reyes" }),
+      ).toHaveCount(0)
+      await page.getByRole("searchbox", { name: "Search specialists" }).clear()
       await page
         .getByRole("radio", { name: "Prefer Alex Santos", exact: true })
         .check()
       await expect(
         page.getByRole("complementary", {
-          name: "Specialist selection summary",
+          name: "Project context",
         }),
       ).toContainText("Alex Santos")
       await expect(
-        page.getByText("Assignment is confirmed during review", {
-          exact: true,
-        }),
+        page.getByText(
+          "The department confirms who will work on your request during review.",
+          {
+            exact: true,
+          },
+        ),
       ).toBeVisible()
       await page.screenshot({ path: testInfo.outputPath("specialist.png") })
-      await page
-        .getByRole("button", { name: "Back to project requirements" })
-        .click()
       await expect(
         page.getByRole("textbox", { name: "Project goals", exact: true }),
       ).toHaveValue("Grow our online community.")
-      await page.getByRole("button", { name: "Continue", exact: true }).click()
       await expect(
         page.getByRole("radio", { name: "Prefer Alex Santos", exact: true }),
       ).toBeChecked()
@@ -434,10 +478,10 @@ test.describe("Client service requests", () => {
         .check()
       await expect(page.getByRole("status")).toHaveCount(0)
       specialistResponse = "empty"
+      await page.getByRole("button", { name: "Back to packages" }).click()
       await page
-        .getByRole("button", { name: "Back to project requirements" })
+        .getByRole("button", { name: "Continue to requirements" })
         .click()
-      await page.getByRole("button", { name: "Continue", exact: true }).click()
       await expect(
         page.getByText(/No specialists are currently listed/),
       ).toBeVisible()
@@ -450,18 +494,16 @@ test.describe("Client service requests", () => {
       await page
         .getByRole("radio", { name: /Let the department assign a specialist/ })
         .check()
-      await page
-        .getByRole("button", { name: "Back to project requirements" })
-        .click()
       await page.getByRole("button", { name: "Back to packages" }).click()
       expect(
         await page.evaluate(
           () => document.documentElement.scrollWidth <= window.innerWidth,
         ),
       ).toBe(true)
-      await page.getByRole("button", { name: "Continue", exact: true }).click()
       specialistResponse = "populated"
-      await page.getByRole("button", { name: "Continue", exact: true }).click()
+      await page
+        .getByRole("button", { name: "Continue to requirements" })
+        .click()
       await expect(
         page.getByRole("radio", { name: "Prefer Alex Santos", exact: true }),
       ).toBeVisible()
@@ -500,9 +542,9 @@ test.describe("Client service requests", () => {
       })
       await expect(page.getByRole("progressbar")).toHaveAttribute(
         "aria-valuemax",
-        "4",
+        "3",
       )
-      await expect(page.getByText("Step 4 of 4", { exact: true })).toBeVisible()
+      await expect(page.getByText("Step 3 of 3", { exact: true })).toBeVisible()
       await page
         .getByRole("button", {
           name: "Submit service request for review",
@@ -523,7 +565,10 @@ test.describe("Client service requests", () => {
         page.getByRole("button", { name: "Submitting request…", exact: true }),
       ).toBeDisabled()
       await expect(
-        page.getByRole("button", { name: "Back to project requirements" }),
+        page.getByRole("button", { name: "Back to packages" }),
+      ).toBeDisabled()
+      await expect(
+        page.getByRole("textbox", { name: "Project goals", exact: true }),
       ).toBeDisabled()
       await expect(
         page.getByRole("radio", { name: "Prefer Alex Santos", exact: true }),
@@ -554,8 +599,21 @@ test.describe("Client service requests", () => {
         }),
       ).toBeVisible()
       await expect(page.getByText("request-123", { exact: true })).toBeVisible()
+      await expect(page.getByText("Pending", { exact: true })).toBeVisible()
+      if (shellColors) {
+        const submittedColors = await page
+          .locator(
+            "#app-sidebar, [data-portal-topbar], main[aria-label='Services catalog']",
+          )
+          .evaluateAll((elements) =>
+            elements.map(
+              (element) => getComputedStyle(element).backgroundColor,
+            ),
+          )
+        expect(submittedColors).toEqual(shellColors)
+      }
       await expect(
-        page.getByText("Pending review", { exact: true }),
+        page.getByText(/Once they accept your request, you can discuss/),
       ).toBeVisible()
       await expect(
         page.getByText("Request not submitted", { exact: true }),

@@ -34,6 +34,13 @@ services:
     depends_on:
       db:
         condition: service_healthy
+    # Load developer API settings without baking secrets into the image.
+    # Explicit environment values below still take precedence.
+    env_file:
+      - path: ./apps/api/.env
+        required: false
+      - path: ./apps/api/.env.local
+        required: false
     environment:
       PORT: "3001"
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET to a random base64url key of at least 32 bytes}

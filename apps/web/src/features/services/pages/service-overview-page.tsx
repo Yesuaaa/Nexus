@@ -1,7 +1,7 @@
 "use client"
 
 import { useState } from "react"
-import { Boxes, ClipboardList, FileStack, Tags } from "lucide-react"
+import { Boxes, ClipboardList, Tags } from "lucide-react"
 import { PageHeader } from "@/components/layout/page-header"
 import { PageHeaderLink } from "@/components/layout/page-header-link"
 import { contentClass } from "@/components/layout/styles"
@@ -29,25 +29,16 @@ import {
 } from "@/components/ui/table-pagination-footer"
 import { useAsyncResource } from "@/lib/use-async-resource"
 import { cn } from "@/lib/utils"
-import {
-  listPricingTemplates,
-  listServices,
-  type PricingTemplate,
-  type Service,
-} from "../api/services-api"
+import { listServices, type Service } from "../api/services-api"
 import { pricingModelLabels } from "../model/service-pricing"
 
-type Catalog = { services: Service[]; templates: PricingTemplate[] }
+type Catalog = { services: Service[] }
 type PricingFilter = "" | "configured" | "unconfigured"
 const pageSize = 10
-const emptyCatalog: Catalog = { services: [], templates: [] }
+const emptyCatalog: Catalog = { services: [] }
 
 async function loadCatalog(signal: AbortSignal): Promise<Catalog> {
-  const [services, templates] = await Promise.all([
-    listServices(signal),
-    listPricingTemplates(signal),
-  ])
-  return { services, templates }
+  return { services: await listServices(signal) }
 }
 
 const requirements = [
@@ -75,7 +66,7 @@ export function ServiceOverviewPage() {
   const catalog = useAsyncResource(loadCatalog, [], {
     fallbackError: "Couldn't load services. Please try again.",
   })
-  const { services, templates } = catalog.data ?? emptyCatalog
+  const { services } = catalog.data ?? emptyCatalog
   const loading = catalog.loading && !catalog.data
   const unavailable = Boolean(catalog.error && !catalog.data)
   const count = services.length
@@ -84,12 +75,16 @@ export function ServiceOverviewPage() {
     (sum, service) => sum + service.packages.length,
     0,
   )
-  const priced = services.filter((service) => service.pricingTemplate).length
-  const usedTemplates = new Set(
-    services.flatMap((service) =>
-      service.pricingTemplateId ? [service.pricingTemplateId] : [],
-    ),
-  )
+  const hasPricing = (service: Service) =>
+    service.packages.length > 0 || Boolean(service.pricingTemplate)
+  const pricingLabel = (service: Service) => {
+    const models = new Set(service.packages.map((item) => item.pricingModel))
+    if (models.size > 1) return "Multiple pricing models"
+    const model =
+      service.packages[0]?.pricingModel ?? service.pricingTemplate?.pricingModel
+    return model ? pricingModelLabels[model] : "Not configured"
+  }
+  const priced = services.filter(hasPricing).length
   const percent = count ? Math.round((priced / count) * 100) : 0
   const departments = Array.from(
     new Map(
@@ -121,8 +116,8 @@ export function ServiceOverviewPage() {
           service.departments.some((item) => item.id === department)) &&
         (!pricing ||
           (pricing === "configured"
-            ? Boolean(service.pricingTemplate)
-            : !service.pricingTemplate)),
+            ? hasPricing(service)
+            : !hasPricing(service))),
     )
     .sort(
       (a, b) =>
@@ -165,15 +160,8 @@ export function ServiceOverviewPage() {
       description:
         priced < count
           ? `${count - priced} without pricing`
-          : "Pricing templates configured",
+          : "Pricing configured",
       icon: ClipboardList,
-    },
-    {
-      label: "Templates in Use",
-      value: usedTemplates.size,
-      formattedValue: `${usedTemplates.size} / ${templates.length}`,
-      description: `${Math.max(0, templates.length - usedTemplates.size)} unused`,
-      icon: FileStack,
     },
   ].map((metric) => ({
     ...metric,
@@ -210,7 +198,7 @@ export function ServiceOverviewPage() {
         unavailable={unavailable}
         showCharts={false}
         variant="compact"
-        className="mt-5 grid-cols-1 sm:grid-cols-2 xl:grid-cols-4"
+        className="mt-5 grid-cols-1 sm:grid-cols-2 xl:grid-cols-3"
       />
       <div className="mt-4 grid min-w-0 gap-4 lg:grid-cols-2">
         <OverviewPanel
@@ -389,13 +377,7 @@ export function ServiceOverviewPage() {
                           {service.packages.length === 1
                             ? "package"
                             : "packages"}{" "}
-                          ·{" "}
-                          {service.pricingTemplate
-                            ? pricingModelLabels[
-                                service.pricingTemplate.pricingModel
-                              ]
-                            : "No pricing"}{" "}
-                          ·{" "}
+                          · {pricingLabel(service)} ·{" "}
                           {service.departments.length
                             ? service.departments
                                 .map((item) => item.name)
@@ -414,10 +396,8 @@ export function ServiceOverviewPage() {
                         {service.packages.length}
                       </TableCell>
                       <TableCell className={wideOnly}>
-                        {service.pricingTemplate ? (
-                          pricingModelLabels[
-                            service.pricingTemplate.pricingModel
-                          ]
+                        {hasPricing(service) ? (
+                          pricingLabel(service)
                         ) : (
                           <span className="text-[#a45b12]">Not configured</span>
                         )}
