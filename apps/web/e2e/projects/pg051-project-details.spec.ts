@@ -338,6 +338,16 @@ test("PG-051-T018 renders scoped related records and destination links", async (
   })
   expect(blue).not.toBe("rgba(0, 0, 0, 0)")
   await expect(progressFill).toHaveCSS("background-color", blue)
+  const hero = page.locator("section").filter({ has: heading(page) })
+  const activity = page.getByRole("region", { name: "Project activity" })
+  const briefPanel = page.getByRole("region", { name: "Project brief" })
+  await expect(hero).toHaveCSS("background-color", "rgb(255, 255, 255)")
+  await expect(activity.locator("article > div").first()).toHaveCSS(
+    "background-color",
+    "rgb(37, 70, 141)",
+  )
+  await expect(briefPanel).toHaveCSS("padding-top", "16px")
+  await expect(hero.locator("..")).toHaveCSS("column-gap", "8px")
   await expect(
     page.getByRole("link", { name: "View deliverables" }),
   ).toHaveAttribute("href", path + "?tab=deliverables")
@@ -345,6 +355,15 @@ test("PG-051-T018 renders scoped related records and destination links", async (
     page.getByRole("link", { name: "Open deliverable" }),
   ).toHaveAttribute("href", path + "/deliverables/child-a")
   const timeline = page.getByRole("region", { name: "Project timeline" })
+  expect(
+    await briefPanel.evaluate(
+      (element) => getComputedStyle(element).backgroundColor,
+    ),
+  ).toBe(
+    await timeline.evaluate(
+      (element) => getComputedStyle(element).backgroundColor,
+    ),
+  )
   await expect(timeline.locator('[aria-current="step"]')).toContainText(
     "Client review",
   )
@@ -1310,7 +1329,11 @@ test("PG-051-T025 measures responsive detail and operates both actor dialogs by 
           .split(/\s+/).length,
       }))
     console.log("PG051 overview", JSON.stringify({ width, ...summary }))
-    expect.soft(summary.padding).toBe(width < 767 ? "16px" : "24px")
+    const expectedPadding =
+      width < 768 ? 16 : Math.min(32, Math.max(20, width * 0.021))
+    expect
+      .soft(Number.parseFloat(summary.padding))
+      .toBeCloseTo(expectedPadding, 1)
     expect.soft(summary.columns).toBe(width < 1280 ? 1 : 2)
     await tabTo(page, brief(page))
     await page.keyboard.press("Enter")

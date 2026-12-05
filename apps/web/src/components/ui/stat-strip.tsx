@@ -180,7 +180,7 @@ export function StatStrip({
           appearance === "dashboard" &&
             "items-center justify-center gap-1 bg-[#25468d] px-3 py-5 text-center text-white",
           appearance === "feature" &&
-            "justify-center gap-1.5 bg-[var(--portal-brand,#203f8c)] px-4 py-5 text-white sm:p-5",
+            "justify-center gap-1.5 bg-[#25468d] px-4 py-5 text-white sm:p-5 [body[data-portal-appearance=dark]_&]:bg-[var(--portal-brand,#203f8c)]",
         )
         return (
           <article key={item.label}>

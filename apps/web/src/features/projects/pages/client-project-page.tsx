@@ -27,7 +27,11 @@ import { Pill, pillToneClass, type PillTone } from "@/components/ui/pill"
 import { Tabs, TabsContent } from "@/components/ui/tabs"
 import { ClientPageHeader } from "@/components/layout/client-page-header"
 import { rowActionButton } from "@/components/ui/row-action-styles"
-import { contentClass } from "@/components/layout/styles"
+import {
+  contentClass,
+  dashboardCardSurface,
+  dashboardHeroSurface,
+} from "@/components/layout/styles"
 import { useBreadcrumbLabel } from "@/components/layout/breadcrumbs"
 import { BookingReference } from "@/features/request-workflow/components/booking-reference"
 import { cn } from "@/lib/utils"
@@ -97,6 +101,12 @@ export function ClientProjectPage({
     { fallbackError: "Couldn't load this project." },
   )
   const [tab] = useState<ClientTab>(initialTab)
+  const pageClass = cn(
+    contentClass,
+    tab === "overview"
+      ? "p-4 md:p-[clamp(20px,2.1vw,32px)]"
+      : "p-6 max-[767px]:p-4",
+  )
   const [now] = useState(Date.now)
   const [busy, setBusy] = useState(false)
   const [briefOpen, setBriefOpen] = useState(false)
@@ -188,14 +198,14 @@ export function ClientProjectPage({
 
   if (loading) {
     return (
-      <main className={`${contentClass} p-6 max-[767px]:p-4`}>
+      <main className={pageClass}>
         <ClientProjectSkeleton />
       </main>
     )
   }
   if (error || !project) {
     return (
-      <main className={`${contentClass} p-6 max-[767px]:p-4`}>
+      <main className={pageClass}>
         <Alert as="div" className="rounded-xl p-5 text-sm">
           {error || "This project could not be found."}
         </Alert>
@@ -274,7 +284,7 @@ export function ClientProjectPage({
   )
 
   return (
-    <main className={`${contentClass} p-6 max-[767px]:p-4`}>
+    <main className={pageClass}>
       {tab !== "overview" && (
         <ClientPageHeader
           eyebrow="Project Overview"
@@ -293,9 +303,14 @@ export function ClientProjectPage({
         />
       )}
       <Tabs value={tab}>
-        <TabsContent value="overview" className="mt-0 grid gap-4">
-          <div className="grid gap-4 xl:grid-cols-[minmax(0,5fr)_minmax(0,3fr)]">
-            <section className="min-w-0 rounded-xl border border-border bg-card p-5 md:p-7">
+        <TabsContent value="overview" className="mt-0 grid gap-2">
+          <div className="grid gap-2 xl:grid-cols-[minmax(0,5fr)_minmax(0,3fr)]">
+            <section
+              className={cn(
+                "min-w-0 rounded-xl border border-border p-4 md:p-6",
+                dashboardHeroSurface,
+              )}
+            >
               <ClientPageHeader
                 layout="hero"
                 eyebrow={
@@ -342,7 +357,7 @@ export function ClientProjectPage({
                   </>
                 }
               />
-              <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-border pt-3 text-xs text-muted-foreground">
+              <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-border pt-3 text-xs text-muted-foreground">
                 {project.request?.service.name && (
                   <span>{project.request.service.name}</span>
                 )}
@@ -426,7 +441,10 @@ export function ClientProjectPage({
           {activeStep !== null && (
             <section
               aria-label="Project timeline"
-              className="min-w-0 rounded-xl border border-border bg-card px-4 py-4 md:px-6"
+              className={cn(
+                "min-w-0 rounded-xl border border-border px-4 py-3 md:px-6",
+                dashboardCardSurface,
+              )}
             >
               <ol className="mx-1.5 my-0 grid list-none grid-cols-[repeat(3,minmax(0,1fr))_0] p-0">
                 {projectSteps.map((step, index) => {
@@ -457,7 +475,7 @@ export function ClientProjectPage({
                           "relative z-10 block size-3 -translate-x-1/2 rounded-full border-2",
                           reached
                             ? "border-[var(--portal-brand,#244993)] bg-[var(--portal-brand,#244993)]"
-                            : "border-border bg-card",
+                            : cn("border-border", dashboardCardSurface),
                           current &&
                             "ring-2 ring-[var(--portal-brand,#244993)]/35",
                         )}
@@ -496,15 +514,19 @@ export function ClientProjectPage({
             </section>
           )}
 
-          <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-            <div className="grid min-w-0 gap-4">
-              <OverviewPanel title="Needs your attention" className="bg-card">
+          <div className="grid items-start gap-2 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+            <div className="grid min-w-0 gap-2">
+              <OverviewPanel
+                title="Needs your attention"
+                variant="compact"
+                className={dashboardCardSurface}
+              >
                 {awaitingReview.length ? (
                   <ul className="m-0 grid list-none gap-2 p-0">
                     {awaitingReview.slice(0, 3).map((deliverable) => (
                       <li
                         key={deliverable.id}
-                        className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-accent px-4 py-3"
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-[var(--portal-elevated,#f5f4f1)] px-3 py-2"
                       >
                         <div className="min-w-0 text-sm">
                           <p className="m-0 font-semibold">
@@ -532,7 +554,8 @@ export function ClientProjectPage({
               </OverviewPanel>
               <OverviewPanel
                 title="Project brief"
-                className="bg-card"
+                variant="compact"
+                className={dashboardCardSurface}
                 action={
                   editable &&
                   !pendingCancellation && (
@@ -553,11 +576,19 @@ export function ClientProjectPage({
                 </p>
               </OverviewPanel>
             </div>
-            <div className="grid min-w-0 gap-4">
-              <OverviewPanel title="Project team" className="bg-card">
+            <div className="grid min-w-0 gap-2">
+              <OverviewPanel
+                title="Project team"
+                variant="compact"
+                className={dashboardCardSurface}
+              >
                 {teamSummary}
               </OverviewPanel>
-              <OverviewPanel title="Latest notes" className="bg-card">
+              <OverviewPanel
+                title="Latest notes"
+                variant="compact"
+                className={dashboardCardSurface}
+              >
                 {clientNotes.length ? (
                   <>
                     <p className="m-0 line-clamp-2 text-sm break-words">
@@ -581,7 +612,8 @@ export function ClientProjectPage({
               </OverviewPanel>
               <OverviewPanel
                 title="Project requests"
-                className="bg-card"
+                variant="compact"
+                className={dashboardCardSurface}
                 action={
                   editable && (
                     <Button
