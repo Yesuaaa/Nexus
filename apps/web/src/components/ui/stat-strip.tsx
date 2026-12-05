@@ -51,7 +51,7 @@ export function StatStrip({
   hoverEffects?: boolean
   wrapLabels?: boolean
   layout?: "strip" | "cards"
-  appearance?: "default" | "dashboard"
+  appearance?: "default" | "dashboard" | "feature"
   className?: string
 }) {
   return (
@@ -75,14 +75,23 @@ export function StatStrip({
         const itemUnavailable = unavailable || item.unavailable === true
         const href = !pending && !itemUnavailable ? item.href : undefined
         const content =
-          appearance === "dashboard" ? (
+          appearance !== "default" ? (
             <>
-              <div className="flex items-center justify-center gap-2">
-                <Icon size={15} aria-hidden="true" />
+              <div className="flex items-center gap-2">
+                {appearance === "dashboard" && (
+                  <Icon size={15} aria-hidden="true" />
+                )}
                 {pending ? (
                   <Skeleton className="h-7 w-10" />
                 ) : (
-                  <span className="text-3xl leading-none font-bold tabular-nums">
+                  <span
+                    className={cn(
+                      "leading-none font-bold tabular-nums",
+                      appearance === "feature"
+                        ? "text-[clamp(1.6rem,3vw,2.75rem)]"
+                        : "text-3xl",
+                    )}
+                  >
                     {itemUnavailable ? "—" : item.value}
                   </span>
                 )}
@@ -95,6 +104,10 @@ export function StatStrip({
                     ? "Data unavailable"
                     : item.caption}
               </p>
+              {appearance === "feature" &&
+                !pending &&
+                !itemUnavailable &&
+                item.meter}
             </>
           ) : (
             <>
@@ -166,6 +179,8 @@ export function StatStrip({
           layout === "cards" && "rounded-xl border border-border",
           appearance === "dashboard" &&
             "items-center justify-center gap-1 bg-[#25468d] px-3 py-5 text-center text-white",
+          appearance === "feature" &&
+            "justify-center gap-1.5 bg-[var(--portal-brand,#203f8c)] px-4 py-5 text-white sm:p-5",
         )
         return (
           <article key={item.label}>

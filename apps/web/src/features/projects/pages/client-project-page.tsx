@@ -7,29 +7,30 @@ import Link from "next/link"
 import { useState } from "react"
 import {
   ArrowLeft,
-  Clock3,
+  CalendarDays,
+  CircleCheck,
+  ClipboardList,
   Eye,
   FileText,
   MessageSquare,
-  Pencil,
   Info,
-  Plus,
-  UsersRound,
 } from "lucide-react"
 import { sileo } from "@/lib/toast"
 import { Alert } from "@/components/ui/alert"
+import { Avatar } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
 import { EmptyState } from "@/components/ui/empty-state"
+import { OverviewPanel } from "@/components/ui/overview-panel"
+import { ProgressMeter, StatStrip } from "@/components/ui/stat-strip"
 import { ClientProjectSkeleton } from "../components/client-project-skeleton"
 import { Pill, pillToneClass, type PillTone } from "@/components/ui/pill"
 import { Tabs, TabsContent } from "@/components/ui/tabs"
-import {
-  ClientPageHeader,
-  clientPageHeaderActionClass,
-} from "@/components/layout/client-page-header"
+import { ClientPageHeader } from "@/components/layout/client-page-header"
 import { rowActionButton } from "@/components/ui/row-action-styles"
 import { contentClass } from "@/components/layout/styles"
 import { useBreadcrumbLabel } from "@/components/layout/breadcrumbs"
+import { BookingReference } from "@/features/request-workflow/components/booking-reference"
+import { cn } from "@/lib/utils"
 import {
   createProjectCancellationRequest,
   createProjectChangeRequest,
@@ -45,9 +46,15 @@ import {
 } from "../components/client-project-forms"
 import { errorMessage } from "@/lib/error-message"
 import { useAsyncResource } from "@/lib/use-async-resource"
-import { statusLabel, statusTone } from "../model/project-status"
+import {
+  projectProgress,
+  statusLabel,
+  statusTone,
+} from "../model/project-status"
 
 type ClientTab = "overview" | "deliverables" | "notes" | "team"
+
+const projectSteps = ["Planning", "In progress", "Client review", "Complete"]
 
 function changeStatusTone(request: ProjectChangeRequest): PillTone {
   if (request.kind === "CANCELLATION" && request.status === "ACCEPTED")
@@ -90,6 +97,7 @@ export function ClientProjectPage({
     { fallbackError: "Couldn't load this project." },
   )
   const [tab] = useState<ClientTab>(initialTab)
+  const [now] = useState(Date.now)
   const [busy, setBusy] = useState(false)
   const [briefOpen, setBriefOpen] = useState(false)
   const [requestOpen, setRequestOpen] = useState(false)
@@ -97,9 +105,10 @@ export function ClientProjectPage({
   useBreadcrumbLabel(projectId, project?.name)
 
   const progress = project?.progress ?? { completed: 0, total: 0 }
-  const progressPercent = progress.total
-    ? Math.round((progress.completed / progress.total) * 100)
-    : 0
+  const progressPercent = projectProgress({
+    completedTasks: progress.completed,
+    taskCount: progress.total,
+  })
   const deliverables = project?.deliverables ?? []
   const clientNotes = project?.notes ?? []
   const changeRequests = project?.changeRequests ?? []
@@ -200,193 +209,450 @@ export function ClientProjectPage({
     )
   }
 
+  const projectHref = `/projects/${encodeURIComponent(project.id)}`
+  const deliverablesHref = `${projectHref}?tab=deliverables`
+  const [projectTitle, ...subtitle] = project.name.split(" — ")
+  const projectSubtitle = subtitle.join(" — ")
+  const awaitingReview = deliverables.filter(
+    (deliverable) =>
+      !deliverable.clientReviews.some(
+        (review) => review.workflowFileId === deliverable.workflowFile.id,
+      ),
+  )
+  const openRequests = changeRequests.filter(
+    (request) => request.status === "PENDING",
+  ).length
+  const startedDate = project.startDate ? formatDate(project.startDate) : null
+  const daysIn = project.startDate
+    ? Math.max(
+        0,
+        Math.floor((now - Date.parse(project.startDate)) / 86_400_000),
+      )
+    : null
+  const team = project.team
+  const activeStep = {
+    PLANNED: 0,
+    IN_PROGRESS: awaitingReview.length ? 2 : 1,
+    COMPLETED: 3,
+    ON_HOLD: null,
+    CANCELLED: null,
+  }[project.status]
+
+  const teamSummary = (
+    <div>
+      {team && team.memberCount > 0 && (
+        <div className="mb-3 flex flex-wrap items-center gap-3 border-b border-border pb-3">
+          <ul
+            aria-hidden="true"
+            className="m-0 flex list-none -space-x-1.5 p-0"
+          >
+            {team.memberInitials.map((initials, index) => (
+              <li key={index} className="rounded-full ring-2 ring-card">
+                <Avatar name={null} initials={initials} size="sm" />
+              </li>
+            ))}
+            {team.memberCount > team.memberInitials.length && (
+              <li className="rounded-full ring-2 ring-card">
+                <Avatar
+                  name={null}
+                  initials={`+${team.memberCount - team.memberInitials.length}`}
+                  size="sm"
+                />
+              </li>
+            )}
+          </ul>
+          <span className="text-xs text-muted-foreground">
+            {team.memberCount} {team.memberCount === 1 ? "member" : "members"}
+          </span>
+        </div>
+      )}
+      <p className="m-0 text-xs font-medium">Team lead</p>
+      <p className="mt-1 mb-0 text-xs text-muted-foreground">
+        {team?.leadInitials || "No team lead assigned."}
+      </p>
+    </div>
+  )
+
   return (
     <main className={`${contentClass} p-6 max-[767px]:p-4`}>
-      <ClientPageHeader
-        eyebrow="Project Overview"
-        title={<span className="[overflow-wrap:anywhere]">{project.name}</span>}
-        description={project.request?.service.name || "Project"}
-        actions={
-          <Pill
-            tone={statusTone(project.status)}
-            className="tracking-normal capitalize"
-          >
-            {statusLabel(project.status)}
-          </Pill>
-        }
-      />
+      {tab !== "overview" && (
+        <ClientPageHeader
+          eyebrow="Project Overview"
+          title={
+            <span className="[overflow-wrap:anywhere]">{project.name}</span>
+          }
+          description={project.request?.service.name || "Project"}
+          actions={
+            <Pill
+              tone={statusTone(project.status)}
+              className="tracking-normal capitalize"
+            >
+              {statusLabel(project.status)}
+            </Pill>
+          }
+        />
+      )}
       <Tabs value={tab}>
-        <TabsContent value="overview" className="mt-5 grid gap-4">
-          <section className="overflow-hidden rounded-xl border border-[color:var(--portal-border,#dce3eb)] bg-[var(--portal-elevated,white)] p-5 md:p-6">
-            <dl className="m-0 grid gap-5 border-b border-[color:var(--portal-border,#e5e9ee)] pb-5 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.6fr)]">
-              {[
-                ["Service", project.request?.service.name || "—"],
-                [
-                  "Started",
-                  project.startDate
-                    ? formatDate(project.startDate)
-                    : "Not started",
-                ],
-                ["Reference No.", project.request?.referenceNumber || "—"],
-              ].map(([label, value]) => (
-                <div key={label} className="flex min-w-0 flex-col gap-1">
-                  <dt className="text-xs text-[color:var(--portal-secondary-text,#52627a)]">
-                    {label}
-                  </dt>
-                  <dd className="m-0 min-w-0 text-xs font-medium [overflow-wrap:anywhere]">
-                    {value}
-                  </dd>
-                </div>
-              ))}
-            </dl>
-            <div className="mt-5 flex flex-wrap items-center gap-4 rounded-lg bg-[var(--portal-elevated,#eaeff1)] p-4 md:p-5">
-              <span className="grid size-10 shrink-0 place-items-center rounded-xl border border-[color:var(--portal-border,#ccd5e2)] bg-[var(--portal-elevated,white)] text-[color:var(--portal-selected-text,#203f8c)]">
-                <Clock3 size={18} aria-hidden="true" />
-              </span>
-              <div className="min-w-[145px]">
-                <p className="m-0 text-xs text-[color:var(--portal-secondary-text,#52627a)]">
-                  {progress.total
-                    ? `${progress.completed} of ${progress.total} tasks complete`
-                    : "No tasks scheduled yet"}
-                </p>
-                <p className="mt-1 mb-0 text-2xl leading-none font-semibold tabular-nums text-[color:var(--portal-selected-text,#203f8c)]">
-                  {progressPercent}%
-                </p>
-              </div>
-              <div
-                className="min-w-[220px] flex-1 overflow-hidden rounded-full bg-[var(--portal-elevated,#dfe6ef)]"
-                role="progressbar"
-                aria-valuenow={progressPercent}
-                aria-valuemin={0}
-                aria-valuemax={100}
-                aria-label="Task progress"
-              >
-                <div
-                  className="h-2 rounded-full bg-[var(--portal-brand,#294c96)] transition-[width] motion-reduce:transition-none"
-                  style={{ width: `${progressPercent}%` }}
-                />
-              </div>
-            </div>
-          </section>
-
-          <section className="rounded-xl border border-[color:var(--portal-border,#dce3eb)] bg-[var(--portal-elevated,white)] p-5 md:p-6">
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[color:var(--portal-border,#e5e9ee)] pb-3">
-              <h2 className="m-0 text-base font-semibold">Project brief</h2>
-              {editable && !pendingCancellation && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => setBriefOpen(true)}
-                >
-                  <Pencil size={15} aria-hidden="true" /> Edit brief
-                </Button>
-              )}
-            </div>
-            <p className="mt-3 mb-0 whitespace-pre-wrap text-xs leading-6 text-[color:var(--portal-muted-foreground,#5f718b)] [overflow-wrap:anywhere]">
-              {project.description || "No project brief has been added yet."}
-            </p>
-          </section>
-
-          <section className="rounded-xl border border-[color:var(--portal-border,#dce3eb)] bg-[var(--portal-elevated,white)] p-5 md:p-6">
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[color:var(--portal-border,#e5e9ee)] pb-3">
-              <h2 className="m-0 text-base font-semibold">Project requests</h2>
-              {editable && (
-                <Button
-                  type="button"
-                  disabled={!canStartProjectRequest || busy}
-                  onClick={() => setRequestOpen(true)}
-                  className={clientPageHeaderActionClass}
-                >
-                  <Plus size={16} aria-hidden="true" />
-                  {canStartProjectRequest
-                    ? "New project request"
-                    : "Request under review"}
-                </Button>
-              )}
-            </div>
-            {changeRequests.length ? (
-              <ul className="mt-4 list-none divide-y divide-[color:var(--portal-border,#e9edf2)] p-0">
-                {changeRequests.map((request) => (
-                  <li key={request.id} className="py-4 first:pt-0 last:pb-0">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span
-                        className={`rounded-full px-2.5 py-1 text-[10px] font-medium ${pillToneClass(changeStatusTone(request))}`}
-                      >
-                        {changeStatusLabel(request)}
-                      </span>
-                      <span className="text-[11px] text-[color:var(--portal-muted-foreground,#71839d)]">
-                        Sent {formatDate(request.createdAt)}
-                      </span>
-                    </div>
-                    <p className="mt-3 mb-0 text-[11px] font-medium text-[color:var(--portal-muted-foreground,#60718c)]">
-                      {request.kind === "CANCELLATION"
-                        ? "Cancellation request"
-                        : "Change request"}
-                    </p>
-                    <p className="mt-3 mb-0 whitespace-pre-wrap text-xs leading-5 text-[color:var(--portal-foreground,#26364e)] [overflow-wrap:anywhere]">
-                      {request.details}
-                    </p>
-                    {request.responseNote && (
-                      <p className="mt-2 mb-0 rounded-lg bg-[var(--portal-elevated,#f5f7fa)] px-3 py-2 text-xs leading-5 text-[color:var(--portal-muted-foreground,#60718c)]">
-                        <span className="font-medium text-[color:var(--portal-foreground,#26364e)]">
-                          Department response:{" "}
+        <TabsContent value="overview" className="mt-0 grid gap-4">
+          <div className="grid gap-4 xl:grid-cols-[minmax(0,5fr)_minmax(0,3fr)]">
+            <section className="min-w-0 rounded-xl border border-border bg-card p-5 md:p-7">
+              <ClientPageHeader
+                layout="hero"
+                eyebrow={
+                  <Pill tone={statusTone(project.status)}>
+                    {statusLabel(project.status)}
+                  </Pill>
+                }
+                title={
+                  <span className="[overflow-wrap:anywhere]">
+                    {projectTitle}
+                    {projectSubtitle && (
+                      <>
+                        <span className="sr-only"> — </span>
+                        <span className="block text-[color:var(--portal-selected-text,#2456b6)]">
+                          {projectSubtitle}
                         </span>
-                        {request.responseNote}
-                      </p>
+                      </>
                     )}
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <div className="mt-4 flex items-start gap-3 rounded-lg bg-[var(--portal-elevated,#f7f9fc)] p-4">
-                <Info
-                  size={17}
-                  className="mt-0.5 shrink-0 text-[color:var(--portal-muted-foreground,#58729e)]"
-                  aria-hidden="true"
-                />
-                <div>
-                  <p className="m-0 text-xs font-semibold">
-                    No project requests yet
-                  </p>
-                  <p className="mt-1 mb-0 text-xs text-[color:var(--portal-secondary-text,#52627a)]">
-                    {project.request
-                      ? "Scope changes and cancellation requests will appear here."
-                      : "Scope change requests will appear here."}
-                  </p>
-                </div>
+                  </span>
+                }
+                description={
+                  awaitingReview.length
+                    ? `${awaitingReview.length} deliverable${awaitingReview.length === 1 ? " needs" : "s need"} your review.`
+                    : "No deliverables need your review."
+                }
+                actions={
+                  <>
+                    <Button asChild variant="brand" size="header">
+                      <Link href={deliverablesHref}>View deliverables</Link>
+                    </Button>
+                    {editable && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="header"
+                        disabled={!canStartProjectRequest || busy}
+                        onClick={() => setRequestOpen(true)}
+                      >
+                        {canStartProjectRequest
+                          ? "New project request"
+                          : "Request under review"}
+                      </Button>
+                    )}
+                  </>
+                }
+              />
+              <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-border pt-3 text-xs text-muted-foreground">
+                {project.request?.service.name && (
+                  <span>{project.request.service.name}</span>
+                )}
+                {startedDate ? (
+                  <span>
+                    Started{" "}
+                    <time dateTime={project.startDate ?? undefined}>
+                      {startedDate}
+                    </time>
+                  </span>
+                ) : (
+                  <span>Not started</span>
+                )}
+                {project.request?.referenceNumber ? (
+                  <BookingReference
+                    inline
+                    serviceName="Reference No."
+                    reference={project.request.referenceNumber}
+                  />
+                ) : (
+                  <dl className="m-0 flex gap-x-2">
+                    <dt>Reference No.</dt>
+                    <dd className="m-0">—</dd>
+                  </dl>
+                )}
               </div>
-            )}
-          </section>
+            </section>
+            <StatStrip
+              items={[
+                {
+                  label: "Complete",
+                  value: `${progressPercent}%`,
+                  caption: progress.total
+                    ? `${progress.completed} of ${progress.total} tasks done`
+                    : "No tasks scheduled yet",
+                  icon: CircleCheck,
+                  tone: "",
+                  meter: (
+                    <ProgressMeter
+                      value={progressPercent}
+                      max={100}
+                      label="Task progress"
+                      colorClass="bg-blue-500 [body[data-portal-appearance=dark]_&]:bg-white"
+                    />
+                  ),
+                },
+                {
+                  label: "To review",
+                  value: String(awaitingReview.length),
+                  caption: "Waiting for your feedback",
+                  icon: Eye,
+                  tone: "",
+                },
+                {
+                  label: "Open requests",
+                  value: String(openRequests),
+                  caption: "Scope changes or cancellations",
+                  icon: ClipboardList,
+                  tone: "",
+                },
+                {
+                  label: "Days in",
+                  value: daysIn === null ? "—" : String(daysIn),
+                  caption: startedDate
+                    ? `Since ${startedDate}`
+                    : "Project has yet to start",
+                  icon: CalendarDays,
+                  tone: "",
+                },
+              ]}
+              label="Project activity"
+              columns={2}
+              appearance="feature"
+              pending={false}
+              unavailable={false}
+              hoverEffects={false}
+              className="max-[560px]:grid-cols-2"
+            />
+          </div>
 
-          <div className="grid gap-4 md:grid-cols-2">
-            <section className="rounded-xl border border-[color:var(--portal-border,#dce3eb)] bg-[var(--portal-elevated,white)] p-5 md:p-6">
-              <h2 className="m-0 border-b border-[color:var(--portal-border,#e5e9ee)] pb-3 text-base font-semibold">
-                Latest notes
-              </h2>
-              <div className="mt-4 flex items-start gap-3 rounded-lg bg-[var(--portal-elevated,#eaeff1)] p-4">
-                <FileText
-                  size={17}
-                  className="mt-0.5 shrink-0 text-[color:var(--portal-muted-foreground,#58729e)]"
-                  aria-hidden="true"
-                />
-                <p className="m-0 text-xs text-[color:var(--portal-secondary-text,#52627a)]">
-                  {clientNotes.length
-                    ? `${clientNotes.length} approved note${clientNotes.length === 1 ? "" : "s"} shared with you.`
-                    : "No notes have been shared with you yet."}
-                </p>
-              </div>
+          {activeStep !== null && (
+            <section
+              aria-label="Project timeline"
+              className="min-w-0 rounded-xl border border-border bg-card px-4 py-4 md:px-6"
+            >
+              <ol className="mx-1.5 my-0 grid list-none grid-cols-[repeat(3,minmax(0,1fr))_0] p-0">
+                {projectSteps.map((step, index) => {
+                  const current = index === activeStep
+                  const reached = index <= activeStep
+                  const first = index === 0
+                  const last = index === projectSteps.length - 1
+                  return (
+                    <li
+                      key={step}
+                      aria-current={current ? "step" : undefined}
+                      className="relative min-w-0"
+                    >
+                      {!last && (
+                        <span
+                          aria-hidden="true"
+                          className={cn(
+                            "absolute inset-x-0 top-1.5 h-px",
+                            index < activeStep
+                              ? "bg-[var(--portal-brand,#244993)]"
+                              : "bg-border",
+                          )}
+                        />
+                      )}
+                      <span
+                        aria-hidden="true"
+                        className={cn(
+                          "relative z-10 block size-3 -translate-x-1/2 rounded-full border-2",
+                          reached
+                            ? "border-[var(--portal-brand,#244993)] bg-[var(--portal-brand,#244993)]"
+                            : "border-border bg-card",
+                          current &&
+                            "ring-2 ring-[var(--portal-brand,#244993)]/35",
+                        )}
+                      />
+                      <div
+                        className={cn(
+                          "mt-2 w-max max-w-[min(24vw,8rem)] wrap-break-word",
+                          !first && !last && "-translate-x-1/2 text-center",
+                          last && "-translate-x-full text-right",
+                        )}
+                      >
+                        <p
+                          className={cn(
+                            "m-0 text-xs",
+                            reached
+                              ? "font-medium text-foreground"
+                              : "text-muted-foreground",
+                          )}
+                        >
+                          {step}
+                        </p>
+                        <p className="mt-0.5 mb-0 text-[11px] text-muted-foreground">
+                          {current
+                            ? project.status === "COMPLETED"
+                              ? "Done"
+                              : "You are here"
+                            : index < activeStep
+                              ? "Done"
+                              : "Up next"}
+                        </p>
+                      </div>
+                    </li>
+                  )
+                })}
+              </ol>
             </section>
-            <section className="rounded-xl border border-[color:var(--portal-border,#dce3eb)] bg-[var(--portal-elevated,white)] p-5 md:p-6">
-              <h2 className="m-0 border-b border-[color:var(--portal-border,#e5e9ee)] pb-3 text-base font-semibold">
-                Project team
-              </h2>
-              <div className="mt-4 rounded-lg bg-[var(--portal-elevated,#eaeff1)] p-4">
-                <p className="m-0 text-xs font-semibold">Team lead</p>
-                <p className="mt-1 mb-0 text-xs text-[color:var(--portal-secondary-text,#52627a)]">
-                  No team lead assigned.
+          )}
+
+          <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+            <div className="grid min-w-0 gap-4">
+              <OverviewPanel title="Needs your attention" className="bg-card">
+                {awaitingReview.length ? (
+                  <ul className="m-0 grid list-none gap-2 p-0">
+                    {awaitingReview.slice(0, 3).map((deliverable) => (
+                      <li
+                        key={deliverable.id}
+                        className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-accent px-4 py-3"
+                      >
+                        <div className="min-w-0 text-sm">
+                          <p className="m-0 font-semibold">
+                            Review your deliverable
+                          </p>
+                          <p className="m-0 break-words text-xs text-muted-foreground">
+                            {deliverable.title}
+                          </p>
+                        </div>
+                        <Button asChild variant="brand" size="header">
+                          <Link
+                            href={`${projectHref}/deliverables/${encodeURIComponent(deliverable.id)}`}
+                          >
+                            Open deliverable
+                          </Link>
+                        </Button>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="m-0 text-sm text-muted-foreground">
+                    You’re all caught up.
+                  </p>
+                )}
+              </OverviewPanel>
+              <OverviewPanel
+                title="Project brief"
+                className="bg-card"
+                action={
+                  editable &&
+                  !pendingCancellation && (
+                    <Button
+                      type="button"
+                      variant="link"
+                      size={null}
+                      onClick={() => setBriefOpen(true)}
+                    >
+                      Edit brief
+                    </Button>
+                  )
+                }
+              >
+                <p className="m-0 text-sm leading-relaxed whitespace-pre-wrap text-muted-foreground [overflow-wrap:anywhere]">
+                  {project.description ||
+                    "No project brief has been added yet."}
                 </p>
-              </div>
-            </section>
+              </OverviewPanel>
+            </div>
+            <div className="grid min-w-0 gap-4">
+              <OverviewPanel title="Project team" className="bg-card">
+                {teamSummary}
+              </OverviewPanel>
+              <OverviewPanel title="Latest notes" className="bg-card">
+                {clientNotes.length ? (
+                  <>
+                    <p className="m-0 line-clamp-2 text-sm break-words">
+                      {clientNotes[0].content}
+                    </p>
+                    <p className="mt-2 mb-0 text-xs text-muted-foreground">
+                      {clientNotes.length} approved note
+                      {clientNotes.length === 1 ? "" : "s"} shared with you.
+                    </p>
+                  </>
+                ) : (
+                  <>
+                    <p className="m-0 text-xs font-medium">
+                      Nothing shared yet
+                    </p>
+                    <p className="mt-1 mb-0 text-xs text-muted-foreground">
+                      No notes have been shared with you yet.
+                    </p>
+                  </>
+                )}
+              </OverviewPanel>
+              <OverviewPanel
+                title="Project requests"
+                className="bg-card"
+                action={
+                  editable && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={!canStartProjectRequest || busy}
+                      onClick={() => setRequestOpen(true)}
+                    >
+                      New request
+                    </Button>
+                  )
+                }
+              >
+                {changeRequests.length ? (
+                  <ul className="mt-4 list-none divide-y divide-[color:var(--portal-border,#e9edf2)] p-0">
+                    {changeRequests.map((request) => (
+                      <li
+                        key={request.id}
+                        className="py-4 first:pt-0 last:pb-0"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span
+                            className={`rounded-full px-2.5 py-1 text-[10px] font-medium ${pillToneClass(changeStatusTone(request))}`}
+                          >
+                            {changeStatusLabel(request)}
+                          </span>
+                          <span className="text-[11px] text-[color:var(--portal-muted-foreground,#71839d)]">
+                            Sent {formatDate(request.createdAt)}
+                          </span>
+                        </div>
+                        <p className="mt-3 mb-0 text-[11px] font-medium text-[color:var(--portal-muted-foreground,#60718c)]">
+                          {request.kind === "CANCELLATION"
+                            ? "Cancellation request"
+                            : "Change request"}
+                        </p>
+                        <p className="mt-3 mb-0 whitespace-pre-wrap text-xs leading-5 text-[color:var(--portal-foreground,#26364e)] [overflow-wrap:anywhere]">
+                          {request.details}
+                        </p>
+                        {request.responseNote && (
+                          <p className="mt-2 mb-0 rounded-lg bg-[var(--portal-elevated,#f5f7fa)] px-3 py-2 text-xs leading-5 text-[color:var(--portal-muted-foreground,#60718c)]">
+                            <span className="font-medium text-[color:var(--portal-foreground,#26364e)]">
+                              Department response:{" "}
+                            </span>
+                            {request.responseNote}
+                          </p>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <div className="mt-4 flex items-start gap-3 rounded-lg bg-[var(--portal-elevated,#f7f9fc)] p-4">
+                    <Info
+                      size={17}
+                      className="mt-0.5 shrink-0 text-[color:var(--portal-muted-foreground,#58729e)]"
+                      aria-hidden="true"
+                    />
+                    <div>
+                      <p className="m-0 text-xs font-semibold">
+                        No project requests yet
+                      </p>
+                      <p className="mt-1 mb-0 text-xs text-[color:var(--portal-secondary-text,#52627a)]">
+                        {project.request
+                          ? "Scope changes and cancellation requests will appear here."
+                          : "Scope change requests will appear here."}
+                      </p>
+                    </div>
+                  </div>
+                )}
+              </OverviewPanel>
+            </div>
           </div>
         </TabsContent>
         <TabsContent value="notes" className="mt-5">
@@ -434,56 +700,8 @@ export function ClientProjectPage({
                 People assigned to this project.
               </p>
             </div>
-            <div className="mx-auto w-full max-w-4xl">
-              <div className="flex justify-center">
-                <article className="w-full max-w-[360px] rounded-2xl border border-[color:var(--portal-border,#dce3eb)] bg-[var(--portal-elevated,white)] p-5 shadow-[0_4px_14px_rgb(31_55_94_/_5%)]">
-                  <div className="flex items-center gap-3">
-                    <span className="grid size-12 shrink-0 place-items-center rounded-2xl border-2 border-[color:var(--portal-ring,#245bc4)] bg-[var(--portal-elevated,#f7f9fc)] text-[color:var(--portal-selected-text,#245bc4)]">
-                      <UsersRound
-                        size={22}
-                        strokeWidth={1.7}
-                        aria-hidden="true"
-                      />
-                    </span>
-                    <div className="min-w-0">
-                      <h3 className="m-0 text-sm font-semibold text-[color:var(--portal-foreground,#17243b)]">
-                        Team lead
-                      </h3>
-                      <div className="mt-2 flex items-center gap-2 text-[11px] text-[color:var(--portal-muted-foreground,#738096)]">
-                        <Info size={14} aria-hidden="true" />
-                        <span>No team lead assigned.</span>
-                      </div>
-                    </div>
-                  </div>
-                </article>
-              </div>
-              <div className="mx-auto mt-4 grid max-w-3xl gap-4 md:grid-cols-2">
-                {[0, 1].map((memberIndex) => (
-                  <article
-                    key={memberIndex}
-                    className="min-w-0 rounded-2xl border border-dashed border-[color:var(--portal-border,#ccd7e8)] bg-[var(--portal-elevated,#f7f9fc)] p-5"
-                  >
-                    <div className="flex items-center gap-3">
-                      <span className="grid size-12 shrink-0 place-items-center rounded-2xl border-2 border-[color:var(--portal-ring,#6547d7)] bg-[var(--portal-elevated,white)] text-[color:var(--portal-chart-purple,#6547d7)]">
-                        <UsersRound
-                          size={22}
-                          strokeWidth={1.7}
-                          aria-hidden="true"
-                        />
-                      </span>
-                      <div className="min-w-0">
-                        <h3 className="m-0 text-sm font-semibold text-[color:var(--portal-foreground,#17243b)]">
-                          Team member
-                        </h3>
-                        <div className="mt-2 flex items-center gap-2 text-[11px] text-[color:var(--portal-muted-foreground,#738096)]">
-                          <Info size={14} aria-hidden="true" />
-                          <span>No team member assigned yet.</span>
-                        </div>
-                      </div>
-                    </div>
-                  </article>
-                ))}
-              </div>
+            <div className="max-w-lg rounded-xl border border-border bg-card p-5">
+              {teamSummary}
             </div>
           </section>
         </TabsContent>

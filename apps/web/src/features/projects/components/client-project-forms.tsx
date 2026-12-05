@@ -29,6 +29,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import type { ProjectChangeRequestKind } from "../api/projects-api"
+import { useRestoreFocus } from "@/lib/use-restore-focus"
 
 /** Mount while open; closes itself once `onSave` resolves true. */
 export function ClientProjectBriefDrawer({
@@ -148,6 +149,7 @@ export function RequestProjectDialog({
 }) {
   const [kind, setKind] = useState<ProjectChangeRequestKind>(defaultKind)
   const [details, setDetails] = useState("")
+  const restoreFocus = useRestoreFocus(undefined, open)
   const maxLength = kind === "CANCELLATION" ? 2000 : 4000
   const isCancellation = kind === "CANCELLATION"
 
@@ -156,7 +158,10 @@ export function RequestProjectDialog({
       open={open}
       onOpenChange={(nextOpen) => !busy && onOpenChange(nextOpen)}
     >
-      <DialogContent className="max-h-[calc(100dvh-32px)] w-[min(560px,calc(100vw-32px))] max-w-[560px] overflow-y-auto rounded-2xl p-6">
+      <DialogContent
+        className="max-h-[calc(100dvh-32px)] w-[min(560px,calc(100vw-32px))] max-w-[560px] overflow-y-auto rounded-2xl p-6"
+        onCloseAutoFocus={restoreFocus.onCloseAutoFocus}
+      >
         <DialogHeader>
           <DialogTitle>
             {isCancellation

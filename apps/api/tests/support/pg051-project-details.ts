@@ -217,5 +217,10 @@ export type Detail = {
     clientReviews: { note: string }[]
   }[]
   notes: { id: string; author: Record<string, string> }[]
+  team?: {
+    memberCount: number
+    memberInitials: string[]
+    leadInitials: string | null
+  }
   changeRequests: { id: string }[]
 }
