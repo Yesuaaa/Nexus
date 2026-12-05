@@ -221,6 +221,10 @@ test(
     await prisma.projectChangeRequest.create({
       data: { id: "cA", ...pending("p2", a.user.id) },
     })
+    await prisma.projectStaff.updateMany({
+      where: { projectId: "p2", employeeId: "pg050-s" },
+      data: { isTeamLead: true },
+    })
     const keys = [
       "id",
       "name",
@@ -244,7 +248,16 @@ test(
       [head, false, true],
     ] as const) {
       const body = await json<Detail>(await call(actor.token), 200)
-      assert.deepEqual(Object.keys(body).sort(), keys)
+      assert.deepEqual(
+        Object.keys(body).sort(),
+        owner ? [...keys, "team"].sort() : keys,
+      )
+      assert.deepEqual(
+        body.team,
+        owner
+          ? { memberCount: 1, memberInitials: ["PE"], leadInitials: "PE" }
+          : undefined,
+      )
       assert.deepEqual(body.request, {
         id: "r2",
         referenceNumber: "PG050-r2",
@@ -265,7 +278,7 @@ test(
       }
       assert.doesNotMatch(
         JSON.stringify(body),
-        /workPlan|clientId|workspaceGroupId|templateKey|contactNumber|billing|storage|mB/,
+        /workPlan|clientId|workspaceGroupId|templateKey|contactNumber|billing|storage|mB|Private employee/,
       )
     }
     const empty = await json<Detail>(

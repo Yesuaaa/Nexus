@@ -6,6 +6,7 @@
   type Locator,
 } from "@playwright/test"
 import { restoreSession } from "./regression-support"
+import { defaultPreferences } from "../src/features/settings/api/settings-api"
 
 const prefix = "/api/staff/my-payroll"
 const api = "**/api/staff/my-payroll**"
@@ -32,7 +33,10 @@ const slip = {
     endDate: at,
     configuration: { frequency: "MONTHLY" },
   },
-  lines: [{ name: "Base", componentType: "BASE_EARNING", amount: "1000.25" }],
+  lines: [
+    { name: "Base", componentType: "BASE_EARNING", amount: "1000.25" },
+    { name: "Withholding tax", componentType: "DEDUCTION", amount: "10.50" },
+  ],
 }
 function concern(id: string, body = "Synthetic concern " + id) {
   return {
@@ -97,15 +101,366 @@ const payslips = (page: Page) =>
   page.getByRole("table", { name: "My payslips" })
 const search = (page: Page) =>
   page.getByRole("searchbox", { name: "Search payroll concerns" })
+
+for (const appearance of ["light", "dark"] as const) {
+  test(`My Payroll payslip table alignment in ${appearance} mode`, async ({
+    page,
+  }) => {
+    const longReference = `PS-${"1234567890".repeat(9)}`
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await restoreSession(page, "STAFF")
+    await page.route("**/api/auth/settings", (route) =>
+      route.fulfill({
+        json: {
+          preferences: { ...defaultPreferences, appearance },
+          sessions: [],
+        },
+      }),
+    )
+    await page.route(api, (route) => {
+      if (!suffix(route)) {
+        return route.fulfill({
+          json: {
+            linked: true,
+            latestPayslip: {
+              ...slip,
+              period: { ...slip.period, cutoffLabel: "2026-11" },
+              ...(appearance === "dark"
+                ? {
+                    gross: slip.net,
+                    deductions: "0.00",
+                    lines: [slip.lines[0]],
+                  }
+                : {}),
+            },
+            recentRequests: [
+              {
+                ...concern("recent"),
+                status: appearance === "light" ? "IN_REVIEW" : "OPEN",
+              },
+            ],
+            openConcernCount: 1,
+          },
+        })
+      }
+      if (suffix(route) !== "/payslips") return defaults(route)
+      return list(
+        route,
+        [
+          qs(route).get("page") === "2"
+            ? { ...slip, reference: longReference }
+            : slip,
+        ],
+        11,
+      )
+    })
+
+    const pageHeader = page.locator("header").filter({
+      has: page.locator("#my-payroll-heading"),
+    })
+    const layoutStyles = (element: Locator) =>
+      element.evaluate((node) => {
+        const style = getComputedStyle(node)
+        return [
+          style.paddingInlineStart,
+          style.paddingBlockEnd,
+          style.borderBottomColor,
+          style.borderBottomWidth,
+        ]
+      })
+    const headerRow = (table: Locator) => table.getByRole("row").first()
+    await page.goto("/my-payroll")
+    await expect(page.locator("body")).toHaveAttribute(
+      "data-portal-appearance",
+      appearance,
+    )
+    await expect(pageHeader).toContainText(
+      "See your latest net pay, payroll period, and open concerns.",
+    )
+    await expect(pageHeader.getByRole("heading", { level: 1 })).toHaveText(
+      "My Payroll Overview",
+    )
+    const statement = page.getByRole("region", { name: "November 2026" })
+    await expect(
+      statement.locator("p").filter({ hasText: /^₱1,040\.00$/ }),
+    ).toBeVisible()
+    await expect(
+      statement.getByText("Published Nov 30, 2026", { exact: true }),
+    ).toBeVisible()
+    await expect(statement.getByText("Base", { exact: true })).toHaveCSS(
+      "font-size",
+      "14px",
+    )
+    await expect(statement.getByText("Gross pay", { exact: true })).toHaveCSS(
+      "font-weight",
+      "700",
+    )
+    const meter = statement.getByRole("img", {
+      name: /take-home pay and deductions/i,
+    })
+    if (appearance === "dark") {
+      await expect(meter).toHaveCount(0)
+      await expect(
+        statement.getByText("No deductions this period"),
+      ).toBeVisible()
+      await expect(
+        statement.getByText("None this period", { exact: true }),
+      ).toBeVisible()
+      await expect(
+        statement.getByText("Total deductions", { exact: true }),
+      ).toHaveCount(0)
+    } else {
+      await expect(meter).toBeVisible()
+      await expect(statement.getByText("Withholding tax")).toBeVisible()
+    }
+    for (const name of ["View payslip", "Download PDF"]) {
+      const button = statement.getByRole("button", { name, exact: true })
+      await expect(button.locator("svg")).toHaveCSS("width", "16px")
+      await expect(button).toHaveCSS("column-gap", "8px")
+    }
+    await expect(
+      statement.getByRole("button", { name: "Raise a concern" }),
+    ).toHaveCount(0)
+    const concernActions = page.getByRole("region", {
+      name: "Payroll concern actions",
+    })
+    await expect(
+      concernActions.getByText("1 open payroll concern", { exact: true }),
+    ).toBeVisible()
+    await expect(
+      concernActions.getByText("In review", { exact: true }),
+    ).toHaveCount(appearance === "light" ? 1 : 0)
+    await expect(
+      concernActions.getByRole("button", { name: "Raise a concern" }),
+    ).toBeVisible()
+    const statusLink = concernActions.getByRole("link", { name: "View status" })
+    await expect(statusLink).toHaveAttribute("href", "/my-payroll/concerns")
+    await expect(statusLink).toHaveCSS("border-top-width", "0px")
+    const headerStyles = await layoutStyles(pageHeader)
+    await page.goto("/my-payroll/concerns")
+    await expect(pageHeader.getByRole("heading", { level: 1 })).toHaveText(
+      "Payroll Concerns",
+    )
+    await expect(pageHeader).toContainText(
+      "Raise a payroll concern and track replies from Payroll.",
+    )
+    expect(await layoutStyles(pageHeader)).toEqual(headerStyles)
+    await expect(
+      concerns(page).getByRole("cell", { name: "Open", exact: true }),
+    ).toBeVisible()
+    const concernHeading = headerRow(concerns(page))
+    const concernRow = concerns(page).getByRole("row").last()
+    await expect(concernHeading).toHaveCSS("column-gap", "20px")
+    await expect(concernRow).toHaveCSS("align-items", "center")
+    await expect(
+      concernHeading.getByRole("columnheader", { name: "Date created" }),
+    ).toHaveCSS("text-align", "center")
+    const concernView = concerns(page).getByRole("button", {
+      name: "View payroll concern open",
+    })
+    const concernMenu = concerns(page).getByRole("button", {
+      name: "Actions for payroll concern open",
+    })
+    await expect(concernView.locator("svg.lucide-eye")).toBeVisible()
+    const [concernViewBox, concernMenuBox, concernActionsHeader] =
+      await Promise.all([
+        concernView.boundingBox(),
+        concernMenu.boundingBox(),
+        concernHeading
+          .getByRole("columnheader", { name: "Actions" })
+          .boundingBox(),
+      ])
+    if (!concernViewBox || !concernMenuBox || !concernActionsHeader)
+      throw new Error("Expected visible concern actions")
+    expect(concernViewBox.y).toBe(concernMenuBox.y)
+    expect(
+      (concernViewBox.x + concernMenuBox.x + concernMenuBox.width) / 2,
+    ).toBeCloseTo(concernActionsHeader.x + concernActionsHeader.width / 2, 0)
+    const headerHeight = await concernHeading.evaluate(
+      (node) => node.getBoundingClientRect().height,
+    )
+    const headerBackground = await concernHeading.evaluate(
+      (node) => getComputedStyle(node).backgroundColor,
+    )
+    const concernPadding = await layoutStyles(concernRow)
+    const rowHeight = await concernRow.evaluate(
+      (node) => node.getBoundingClientRect().height,
+    )
+    const tableWidth = await concerns(page).evaluate(
+      (node) => node.getBoundingClientRect().width,
+    )
+
+    await page.goto("/my-payroll/payslips")
+    await expect(pageHeader.getByRole("heading", { level: 1 })).toHaveText(
+      "My Payslips",
+    )
+    await expect(pageHeader).toContainText(
+      "View your published payslips and download them as PDFs.",
+    )
+    await expect(page.locator("body")).toHaveAttribute(
+      "data-portal-appearance",
+      appearance,
+    )
+    const table = payslips(page)
+    await expect(table.getByRole("columnheader")).toHaveText([
+      "Payroll period",
+      "Reference",
+      "Net pay",
+      "Publication",
+      "Actions",
+    ])
+    const amount = table.getByRole("cell", { name: "₱1,040.00", exact: true })
+    await expect(amount).toHaveCSS("text-align", "right")
+    await expect(headerRow(table)).toHaveCSS("column-gap", "20px")
+    await expect(table.getByRole("row").last()).toHaveCSS(
+      "align-items",
+      "center",
+    )
+    await expect(
+      table.getByRole("columnheader", { name: "Publication" }),
+    ).toHaveCSS("text-align", "center")
+    expect(await layoutStyles(pageHeader)).toEqual(headerStyles)
+    await expect(headerRow(table)).toHaveCSS(
+      "background-color",
+      headerBackground,
+    )
+    expect(
+      await headerRow(table).evaluate(
+        (node) => node.getBoundingClientRect().height,
+      ),
+    ).toBe(headerHeight)
+    expect(
+      await table
+        .getByRole("row")
+        .last()
+        .evaluate((node) => node.getBoundingClientRect().height),
+    ).toBe(rowHeight)
+    expect(await layoutStyles(table.getByRole("row").last())).toEqual(
+      concernPadding,
+    )
+    expect(
+      await table.evaluate((node) => node.getBoundingClientRect().width),
+    ).toBe(tableWidth)
+
+    const view = table.getByRole("button", { name: "View", exact: true })
+    const download = table.getByRole("button", {
+      name: "Download PDF",
+      exact: true,
+    })
+    await expect(view.locator("svg.lucide-eye")).toBeVisible()
+    await expect(download.locator("svg.lucide-download")).toBeVisible()
+    const actionHeader = table.getByRole("columnheader", { name: "Actions" })
+    const [viewBox, downloadBox, headerBox, rowBox] = await Promise.all([
+      view.boundingBox(),
+      download.boundingBox(),
+      actionHeader.boundingBox(),
+      table.getByRole("row").last().boundingBox(),
+    ])
+    if (!viewBox || !downloadBox || !headerBox || !rowBox) {
+      throw new Error("Expected visible payslip action buttons and column")
+    }
+    expect(viewBox.width).toBe(viewBox.height)
+    expect(downloadBox.width).toBe(viewBox.width)
+    expect(
+      Math.abs(viewBox.y + viewBox.height / 2 - (rowBox.y + rowBox.height / 2)),
+    ).toBeLessThanOrEqual(1)
+    expect(downloadBox.y).toBe(viewBox.y)
+    expect((viewBox.x + downloadBox.x + downloadBox.width) / 2).toBeCloseTo(
+      headerBox.x + headerBox.width / 2,
+      0,
+    )
+    const height = await view.evaluate((node) => getComputedStyle(node).height)
+    await expect(download).toHaveCSS("height", height)
+    await expect(download).toHaveCSS(
+      "border-top-color",
+      await view.evaluate((node) => getComputedStyle(node).borderTopColor),
+    )
+    await view.click()
+    const panel = page.getByRole("dialog", { name: "Payslip details" })
+    await expect(panel).toBeVisible()
+    await page.keyboard.press("Escape")
+    await expect(panel).toHaveCount(0)
+    await expect(view).toBeFocused()
+    const [file, response] = await Promise.all([
+      page.waitForEvent("download", { timeout: 10_000 }),
+      page.waitForResponse(
+        (entry) =>
+          new URL(entry.url()).pathname ===
+          `${prefix}/payslips/${slip.id}/download`,
+        { timeout: 10_000 },
+      ),
+      download.click(),
+    ])
+    expect(response.ok()).toBe(true)
+    expect(file.suggestedFilename()).toBe(`${slip.reference}.pdf`)
+
+    const pagination = page.getByRole("navigation", { name: "Payslip pages" })
+    await pagination.getByRole("button", { name: "Next page" }).click()
+    await expect(
+      pagination.getByRole("button", { name: "Page 2" }),
+    ).toHaveAttribute("aria-current", "page")
+    for (const width of [1440, 390]) {
+      await page.setViewportSize({ width, height: 900 })
+      const reference = table.getByRole("cell", { name: longReference })
+      await expect(reference).toBeVisible()
+      if (width === 390) {
+        await expect
+          .poll(() => reference.evaluate((node) => node.clientWidth))
+          .toBeGreaterThan(120)
+      }
+      await expect
+        .poll(
+          () =>
+            reference.evaluate((node) => node.scrollWidth - node.clientWidth),
+          { message: `Reference remains within its cell at ${width}px` },
+        )
+        .toBeLessThanOrEqual(0)
+      await expect
+        .poll(
+          () =>
+            page.evaluate(
+              () => document.documentElement.scrollWidth - innerWidth,
+            ),
+          { message: `Page does not scroll horizontally at ${width}px` },
+        )
+        .toBeLessThanOrEqual(0)
+    }
+  })
+}
+
+const payrollTab = (page: Page, name: string) =>
+  page.locator("#app-sidebar").getByRole("link", {
+    name: `My Payroll ${name}`,
+    exact: true,
+  })
+async function openPayrollSection(page: Page, name: string) {
+  const drawer = page.getByRole("button", { name: "Open navigation menu" })
+  if (await drawer.isVisible()) await drawer.click()
+  const expand = page.getByRole("button", { name: "Expand sidebar" })
+  if (await expand.isVisible()) await expand.click()
+  const group = page
+    .locator("#app-sidebar")
+    .getByRole("button", { name: "My Payroll", exact: true })
+  await expect(group).toBeVisible()
+  if ((await group.getAttribute("aria-expanded")) === "false")
+    await group.click()
+  await payrollTab(page, name).click()
+}
 const action = (page: Page, id: string) =>
   page.getByRole("button", { name: "Actions for payroll concern " + id })
-async function pick(page: Page, name: string, choice: string) {
-  await page.getByRole("combobox", { name, exact: true }).click()
+const viewConcern = (page: Page, id: string) =>
+  page.getByRole("button", { name: "View payroll concern " + id, exact: true })
+async function pick(
+  page: Page,
+  name: string,
+  choice: string,
+  scope: Page | Locator = page,
+) {
+  await scope.getByRole("combobox", { name, exact: true }).click()
   await page.getByRole("option", { name: choice, exact: true }).click()
 }
 async function openConcern(page: Page, id: string) {
-  await action(page, id).click()
-  await page.getByRole("menuitem", { name: "View concern" }).click()
+  await viewConcern(page, id).click()
   return page.getByRole("dialog", { name: "Concern details" })
 }
 function latch() {
@@ -187,16 +542,29 @@ test("PG-045-T021 staff route admission and linked, empty and independent denied
   mode = "empty"
   await page.reload()
   await expect(page.getByText("No payslips available.")).toBeVisible()
+  await openPayrollSection(page, "Concerns")
+  await expect(page).toHaveURL(/\/my-payroll\/concerns$/)
   await expect(
     page.getByRole("button", { name: "Raise a concern" }),
   ).toBeVisible()
+  await page.goBack()
+  await expect(payrollTab(page, "Overview")).toHaveAttribute(
+    "aria-current",
+    "page",
+  )
   mode = "summary"
   await page.reload()
   await expect(
     page.getByText("Synthetic payroll denied", { exact: true }),
   ).toBeVisible()
+  await openPayrollSection(page, "History")
+  await expect(page).toHaveURL(/\/my-payroll\/payslips$/)
+  await expect(payrollTab(page, "History")).toHaveAttribute(
+    "aria-current",
+    "page",
+  )
   await expect(
-    payslips(page).getByRole("cell", { name: /^(?:Net pay )?PHP 1040\.00$/ }),
+    payslips(page).getByRole("cell", { name: /^(?:Net pay )?₱1,040\.00$/ }),
   ).toBeVisible()
   mode = "slips"
   await page.reload()
@@ -204,16 +572,18 @@ test("PG-045-T021 staff route admission and linked, empty and independent denied
     payslips(page).getByText("Synthetic payroll denied", { exact: true }),
   ).toBeVisible()
   await expect(
-    payslips(page).getByRole("cell", { name: /^(?:Net pay )?PHP 1040\.00$/ }),
+    payslips(page).getByRole("cell", { name: /^(?:Net pay )?₱1,040\.00$/ }),
   ).toHaveCount(0)
   mode = "settled"
   await payslips(page)
     .getByRole("button", { name: /retry|try again/i })
     .click()
   await expect(
-    payslips(page).getByRole("cell", { name: /^(?:Net pay )?PHP 1040\.00$/ }),
+    payslips(page).getByRole("cell", { name: /^(?:Net pay )?₱1,040\.00$/ }),
   ).toBeVisible()
   mode = "concerns"
+  await openPayrollSection(page, "Concerns")
+  await expect(page).toHaveURL(/\/my-payroll\/concerns$/)
   await page.reload()
   await expect(
     concerns(page).getByText(hostileError, { exact: true }),
@@ -225,11 +595,18 @@ test("PG-045-T021 staff route admission and linked, empty and independent denied
     .click()
   await expect(action(page, "open")).toBeVisible()
   await expect(page.getByText(hostileError, { exact: true })).toHaveCount(0)
+  await openPayrollSection(page, "History")
   await payslips(page)
     .getByRole("button", { name: "View", exact: true })
     .click()
   const details = page.getByRole("dialog", { name: "Payslip details" })
   await expect(details).toBeVisible()
+  await expect(
+    details.getByRole("region", { name: "Pay summary" }),
+  ).toContainText("₱1,040.00")
+  await expect(
+    details.locator("footer").getByRole("button", { name: "Download PDF" }),
+  ).toBeVisible()
   await expect(page.getByText("PRIVATE-MOCK-ACTOR")).toHaveCount(0)
   await page.keyboard.press("Escape")
   await expect(details).toHaveCount(0)
@@ -285,6 +662,7 @@ test("PG-045-T022 separates concern filtering and related-slip page recovery", a
     }
     return defaults(route)
   })
+  await openPayrollSection(page, "Concerns")
   const nav = page.getByRole("navigation", { name: "Payroll concern pages" })
   await nav.getByRole("button", { name: "Next page" }).click()
   await expect(action(page, "page-2")).toBeVisible()
@@ -320,12 +698,24 @@ test("PG-045-T022 separates concern filtering and related-slip page recovery", a
     .getByRole("button", { name: /retry|try again/i })
     .click()
   await expect(action(page, "page-1")).toBeVisible()
+  await expect(
+    page.getByRole("button", { name: "Clear filters", exact: true }),
+  ).toBeVisible()
   expect(requests.slice(observedBeforeRetry).length).toBeGreaterThan(0)
   expect(
     requests
       .slice(observedBeforeRetry)
       .every((entry) => entry.startsWith("/requests?")),
   ).toBe(true)
+  await page.getByRole("button", { name: "Clear filters", exact: true }).click()
+  await expect(search(page)).toHaveValue("")
+  await expect(
+    page.getByRole("combobox", { name: "Concern status" }),
+  ).toContainText("All statuses")
+  await expect(
+    page.getByRole("combobox", { name: "Concern type" }),
+  ).toContainText("All types")
+  await expect(action(page, "page-1")).toBeVisible()
   failRelated = 1
   await page.getByRole("button", { name: "Raise a concern" }).click()
   const pickerForm = page.getByRole("dialog", { name: "Raise a concern" })
@@ -379,6 +769,10 @@ test("PG-045-T022 separates concern filtering and related-slip page recovery", a
   ])
   await page.keyboard.press("Escape")
   await pickerForm.getByRole("button", { name: "Cancel", exact: true }).click()
+  await openPayrollSection(page, "History")
+  await expect(
+    payslips(page).getByRole("cell", { name: /SYNTHETIC-SLIP/ }),
+  ).toBeVisible()
   const beforeSlipPage = requests.length
   await page
     .getByRole("navigation", { name: "Payslip pages" })
@@ -390,6 +784,7 @@ test("PG-045-T022 separates concern filtering and related-slip page recovery", a
   expect(requests.slice(beforeSlipPage)).toEqual([
     "/payslips?page=2&search=&status=",
   ])
+  await openPayrollSection(page, "Concerns")
   await expect(action(page, "page-1")).toBeVisible()
   pickerEmpty = true
   await page.getByRole("button", { name: "Raise a concern" }).click()
@@ -465,6 +860,7 @@ test("PG-045-T023 observes actual cancellation and positive obsolete delivery se
     }
     return list(route, [concern(q || "initial")])
   })
+  await openPayrollSection(page, "Concerns")
   try {
     await search(page).fill("abort")
     await started.ready
@@ -598,9 +994,10 @@ test("PG-045-T024 keeps valid drafts on failure, retries once and refreshes conc
       })
     return defaults(route)
   })
+  await page.goto("/my-payroll/concerns")
   await page.getByRole("button", { name: "Raise a concern" }).click()
   const form = page.getByRole("dialog", { name: "Raise a concern" })
-  await pick(page, "Concern type", "Payslip correction")
+  await pick(page, "Concern type", "Payslip correction", form)
   const submit = form.getByRole("button", { name: "Submit concern" })
   await expect(submit).toBeDisabled()
   const description = form.getByRole("textbox", {
@@ -628,8 +1025,11 @@ test("PG-045-T024 keeps valid drafts on failure, retries once and refreshes conc
         description: "Synthetic valid description",
       }),
     )
-    const summary = page.getByRole("region", { name: "Payroll summary" })
-    await expect(summary.getByText("2", { exact: true })).toBeVisible()
+    await openPayrollSection(page, "Overview")
+    await expect(
+      page.getByText("2 open payroll concerns", { exact: true }),
+    ).toBeVisible()
+    await openPayrollSection(page, "Concerns")
     await action(page, id).click()
     await page.getByRole("menuitem", { name: "Edit concern" }).click()
     const edit = page.getByRole("dialog", { name: "Edit concern" })
@@ -659,8 +1059,12 @@ test("PG-045-T024 keeps valid drafts on failure, retries once and refreshes conc
     ).toBeVisible()
     await remove.click()
     await expect(confirm).toHaveCount(0)
-    await expect(action(page, id)).toHaveCount(0)
-    await expect(summary.getByText("1", { exact: true })).toBeVisible()
+    await expect(viewConcern(page, id)).toHaveCount(0)
+    await openPayrollSection(page, "Overview")
+    await expect(
+      page.getByText("1 open payroll concern", { exact: true }),
+    ).toBeVisible()
+    await page.goto("/my-payroll/concerns")
     const patch = {
       method: "PATCH",
       body: {
@@ -674,7 +1078,7 @@ test("PG-045-T024 keeps valid drafts on failure, retries once and refreshes conc
     for (const kind of ["lost", "malformed"] as const) {
       acknowledgement = kind
       await page.getByRole("button", { name: "Raise a concern" }).click()
-      await pick(page, "Concern type", "Payslip correction")
+      await pick(page, "Concern type", "Payslip correction", form)
       const retained = "Synthetic " + kind + " acknowledgement"
       await description.fill(retained)
       const receipt =
@@ -722,6 +1126,7 @@ test("PG-045-T025 keyboard actions across viewport and measured table-container 
     container: undefined as number | undefined,
   }))
   await page.setViewportSize({ width: 1440, height: 900 })
+  await openPayrollSection(page, "History")
   const measure = () =>
     payslips(page).evaluate((table) => {
       let container: HTMLElement | null = table
@@ -751,7 +1156,7 @@ test("PG-045-T025 keyboard actions across viewport and measured table-container 
     try {
       await test.step(size.label, async () => {
         await page.setViewportSize({ width: size.width, height: 900 })
-        await page.reload()
+        await page.goto("/my-payroll/payslips")
         await expect(
           payslips(page).getByRole("cell", { name: /SYNTHETIC-SLIP/ }),
         ).toBeVisible()
@@ -831,6 +1236,7 @@ test("PG-045-T025 keyboard actions across viewport and measured table-container 
             await expect(view).toBeFocused()
           },
         )
+        await openPayrollSection(page, "Concerns")
         await keyboardLane("concern filters and pagination", async () => {
           await tab(search(page))
           await page.keyboard.type("Synthetic")
@@ -853,8 +1259,17 @@ test("PG-045-T025 keyboard actions across viewport and measured table-container 
           await tab(concernNext)
           await page.keyboard.press("Enter")
         })
+        await keyboardLane("View concern", async () => {
+          const view = viewConcern(page, "keyboard")
+          await tab(view)
+          await page.keyboard.press("Enter")
+          const dialog = page.getByRole("dialog", { name: "Concern details" })
+          await expect(dialog).toBeVisible()
+          await page.keyboard.press("Escape")
+          await expect(dialog).toHaveCount(0)
+          await expect(view).toBeFocused()
+        })
         for (const [label, title] of [
-          ["View concern", "Concern details"],
           ["Edit concern", "Edit concern"],
           ["Delete concern", "Delete concern?"],
         ]) {
@@ -898,7 +1313,9 @@ test("PG-045-T025 keyboard actions across viewport and measured table-container 
               throw failure
             }
             await page.keyboard.press("Home")
-            if (label !== "View concern") await page.keyboard.press("ArrowDown")
+            await expect(
+              page.getByRole("menuitem", { name: "Edit concern", exact: true }),
+            ).toBeFocused()
             if (label === "Delete concern")
               await page.keyboard.press("ArrowDown")
             await expect(menuItem).toBeFocused()

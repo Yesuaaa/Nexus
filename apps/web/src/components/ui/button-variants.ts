@@ -40,6 +40,7 @@ export const buttonVariants = cva(
           outlineButton +
           " h-[34px] px-4 text-xs text-[color:var(--portal-selected-text,#244993)]",
         ghost: "bg-transparent hover:bg-accent hover:text-accent-foreground",
+        link: "text-sm text-[color:var(--portal-selected-text,#244993)] underline-offset-4 hover:underline",
         conversation: conversationRowTones.idle,
         conversationSelected: conversationRowTones.selected,
         brand: buttonTones.brand,

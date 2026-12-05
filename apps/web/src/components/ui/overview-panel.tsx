@@ -15,6 +15,7 @@ import { cn } from "@/lib/utils"
 export function OverviewPanel({
   title,
   description,
+  inlineDescription = false,
   action,
   titleClassName,
   variant = "default",
@@ -23,6 +24,7 @@ export function OverviewPanel({
 }: {
   title: string
   description?: string
+  inlineDescription?: boolean
   action?: ReactNode
   titleClassName?: string
   variant?: "default" | "table" | "compact" | "highlight"
@@ -49,12 +51,19 @@ export function OverviewPanel({
       <div
         className={cn(
           "flex justify-between gap-3",
+          inlineDescription && "flex-wrap items-baseline",
           variant === "table"
             ? "min-h-[39px] items-center border-b border-[color:var(--portal-border,#dfe6eb)] bg-[var(--portal-skeleton,#e8eef2)] px-4"
-            : "items-start",
+            : !inlineDescription && "items-start",
         )}
       >
-        <div className="min-w-0">
+        <div
+          className={cn(
+            "min-w-0",
+            inlineDescription &&
+              "flex flex-wrap items-baseline gap-x-3 gap-y-1",
+          )}
+        >
           <h2
             id={headingId}
             className={cn(
@@ -68,7 +77,12 @@ export function OverviewPanel({
             {title}
           </h2>
           {description && (
-            <p className="mt-0.5 mb-0 text-xs leading-5 text-[color:var(--portal-muted-foreground,#65718a)]">
+            <p
+              className={cn(
+                "mb-0 text-xs leading-5 text-[color:var(--portal-muted-foreground,#65718a)]",
+                inlineDescription ? "mt-0" : "mt-0.5",
+              )}
+            >
               {description}
             </p>
           )}

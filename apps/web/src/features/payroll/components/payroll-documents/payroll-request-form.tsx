@@ -56,7 +56,7 @@ export function PayrollRequestForm({
           id={
             staff && create
               ? "payroll-concern-form"
-              : manage && !create
+              : (staff || manage) && !create
                 ? "payroll-request-response-form"
                 : undefined
           }
@@ -269,7 +269,7 @@ export function PayrollRequestForm({
               )}
             </label>
             {error && <Alert>{error}</Alert>}
-            {!(staff && create) && !(manage && !create) && (
+            {!staff && !(manage && !create) && (
               <div>
                 <Button type="submit" disabled={busy}>
                   {busy

@@ -359,7 +359,7 @@ export function SidePanelSection({
   )
 }
 
-type DetailLayout = "inline" | "stacked"
+type DetailLayout = "inline" | "stacked" | "rows"
 
 const DetailLayoutContext = createContext<DetailLayout>("inline")
 
@@ -368,6 +368,7 @@ const DetailLayoutContext = createContext<DetailLayout>("inline")
  * - `inline` (default): bordered box, label left and value right.
  * - `stacked`: two-column grid (one column on narrow screens), label above
  *   value, for longer values such as references and names.
+ * - `rows`: full-width 14px label/value rows with dividers, for page content.
  */
 export function DetailList({
   layout = "inline",
@@ -380,7 +381,9 @@ export function DetailList({
         className={cn(
           layout === "stacked"
             ? "m-0 grid grid-cols-2 gap-x-5 max-[450px]:grid-cols-1"
-            : "m-0 grid divide-y divide-[color:var(--portal-border,#eceef1)] rounded-lg border border-[color:var(--portal-border,#e8ebef)] px-3.5",
+            : "m-0 grid divide-y divide-[color:var(--portal-border,#eceef1)]",
+          layout === "inline" &&
+            "rounded-lg border border-[color:var(--portal-border,#e8ebef)] px-3.5",
           className,
         )}
         {...props}
@@ -391,10 +394,12 @@ export function DetailList({
 
 export function DetailItem({
   label,
+  emphasis = false,
   className,
   children,
 }: {
   label: string
+  emphasis?: boolean
   className?: string
   children?: ReactNode
 }) {
@@ -431,10 +436,23 @@ export function DetailItem({
         className,
       )}
     >
-      <dt className="flex-none text-[11px] font-medium text-[color:var(--portal-muted-foreground,#738096)]">
+      <dt
+        className={cn(
+          layout === "rows"
+            ? "min-w-0 text-sm [overflow-wrap:anywhere]"
+            : "flex-none text-[11px] font-medium text-[color:var(--portal-muted-foreground,#738096)]",
+          emphasis && "font-bold text-foreground",
+        )}
+      >
         {label}
       </dt>
-      <dd className="m-0 min-w-0 text-right text-xs font-medium break-words text-foreground">
+      <dd
+        className={cn(
+          "m-0 min-w-0 text-right font-medium break-words text-foreground",
+          layout === "rows" ? "text-sm" : "text-xs",
+          emphasis && "font-bold",
+        )}
+      >
         {value}
       </dd>
     </div>

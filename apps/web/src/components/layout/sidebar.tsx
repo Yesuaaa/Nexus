@@ -51,6 +51,7 @@ import {
   type RoutePolicyId,
 } from "@/features/workspaces/model/route-policy"
 import { attendanceNavigation } from "@/features/attendance/model/navigation"
+import { staffPayrollNavigation } from "@/features/payroll/model/staff-payroll-navigation"
 import { useWorkspaceModuleId } from "@/features/workspaces/providers/workspace-provider"
 import {
   ClientProjectSidebarLinks,
@@ -691,6 +692,18 @@ export function Sidebar({
     }
     if (policy.id === "module-payroll")
       return renderGroup(payrollModuleGroup(policy.canAccess))
+
+    if (policy.id === "staff-my-payroll") {
+      return renderGroup({
+        kind: "group",
+        label: "My Payroll",
+        icon: WalletCards,
+        visible: policy.canAccess,
+        links: Object.values(staffPayrollNavigation).filter((link) =>
+          canAccessRoute(account, link.href),
+        ),
+      })
+    }
 
     const attendanceGroup = attendanceNavigation.find(
       (group) => group.id === policy.id,

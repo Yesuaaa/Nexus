@@ -306,9 +306,112 @@ test("PG-051-T018 renders scoped related records and destination links", async (
   browser,
   baseURL,
 }) => {
-  let model = { ...project, notes: [note], deliverables: [deliverable] }
+  let model: ProjectWorkspace = {
+    ...project,
+    notes: [note],
+    deliverables: [deliverable],
+    team: {
+      memberCount: 4,
+      memberInitials: ["SR", "AC", "AM"],
+      leadInitials: "SR",
+    },
+  }
   await setup(page)
   await page.route("**" + endpoint, (route) => route.fulfill({ json: model }))
+  let appearance = "light"
+  await page.route("**/api/auth/settings", (route) =>
+    route.fulfill({ json: { preferences: { appearance }, sessions: [] } }),
+  )
+  await page.goto(path)
+  const progressFill = status(page).locator(":scope > div")
+  await expect(page.locator("body")).toHaveAttribute(
+    "data-portal-appearance",
+    "light",
+  )
+  const blue = await page.evaluate(() => {
+    const reference = document.createElement("div")
+    reference.style.backgroundColor = "var(--color-blue-500)"
+    document.body.append(reference)
+    const color = getComputedStyle(reference).backgroundColor
+    reference.remove()
+    return color
+  })
+  expect(blue).not.toBe("rgba(0, 0, 0, 0)")
+  await expect(progressFill).toHaveCSS("background-color", blue)
+  const hero = page.locator("section").filter({ has: heading(page) })
+  const activity = page.getByRole("region", { name: "Project activity" })
+  const briefPanel = page.getByRole("region", { name: "Project brief" })
+  await expect(hero).toHaveCSS("background-color", "rgb(255, 255, 255)")
+  await expect(activity.locator("article > div").first()).toHaveCSS(
+    "background-color",
+    "rgb(37, 70, 141)",
+  )
+  await expect(briefPanel).toHaveCSS("padding-top", "16px")
+  await expect(hero.locator("..")).toHaveCSS("column-gap", "8px")
+  await expect(
+    page.getByRole("link", { name: "View deliverables" }),
+  ).toHaveAttribute("href", path + "?tab=deliverables")
+  await expect(
+    page.getByRole("link", { name: "Open deliverable" }),
+  ).toHaveAttribute("href", path + "/deliverables/child-a")
+  const timeline = page.getByRole("region", { name: "Project timeline" })
+  expect(
+    await briefPanel.evaluate(
+      (element) => getComputedStyle(element).backgroundColor,
+    ),
+  ).toBe(
+    await timeline.evaluate(
+      (element) => getComputedStyle(element).backgroundColor,
+    ),
+  )
+  await expect(timeline.locator('[aria-current="step"]')).toContainText(
+    "Client review",
+  )
+  const timelineBlue = await timeline.evaluate((element) => {
+    const probe = document.createElement("span")
+    probe.style.backgroundColor = "var(--portal-brand,#244993)"
+    element.append(probe)
+    const color = getComputedStyle(probe).backgroundColor
+    probe.remove()
+    return color
+  })
+  const steps = timeline.locator("ol > li")
+  await expect(steps.first().locator(":scope > span").first()).toHaveCSS(
+    "background-color",
+    timelineBlue,
+  )
+  await expect(steps.first().locator(":scope > span").last()).toHaveCSS(
+    "background-color",
+    timelineBlue,
+  )
+  const lastTrack = steps.nth(2).locator(":scope > span").first()
+  const completeMarker = steps.last().locator(":scope > span")
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 })
+    const [track, marker] = await Promise.all([
+      lastTrack.boundingBox(),
+      completeMarker.boundingBox(),
+    ])
+    expect(track).not.toBeNull()
+    expect(marker).not.toBeNull()
+    expect(
+      Math.abs(track!.x + track!.width - (marker!.x + marker!.width / 2)),
+    ).toBeLessThan(1)
+    await expect(
+      steps.last().getByText("Complete", { exact: true }),
+    ).toBeInViewport()
+  }
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await expect(
+    page.getByRole("region", { name: "Project team" }).getByText("4 members"),
+  ).toBeVisible()
+  appearance = "dark"
+  await page.reload()
+  await expect(page.locator("body")).toHaveAttribute(
+    "data-portal-appearance",
+    "dark",
+  )
+  await expect(progressFill).toHaveCSS("background-color", "rgb(255, 255, 255)")
   await page.goto(path + "?tab=notes")
   await expect(page.getByText(note.content, { exact: true })).toBeVisible()
   await expect(page.getByText(/Synthetic Reviewer/)).toBeVisible()
@@ -496,6 +599,12 @@ test("PG-051-T020 submits brief and both exact client request bodies", async ({
   await panel.getByRole("button", { name: "Save brief" }).click()
   await expect(panel).toHaveCount(0)
   await expect(heading(page, "Renamed A")).toBeVisible()
+  await tabTo(page, newRequest(page))
+  await page.keyboard.press("Enter")
+  await expect(page.getByRole("dialog")).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(page.getByRole("dialog")).toHaveCount(0)
+  await expect(newRequest(page)).toBeFocused()
   for (const [segment, kind, button] of [
     ["change-requests", "Request a change", "Send change request"],
     [
@@ -1212,16 +1321,20 @@ test("PG-051-T025 measures responsive detail and operates both actor dialogs by 
     expect.soft(geometry.document).toBeLessThanOrEqual(width)
     expect.soft(geometry.body).toBeLessThanOrEqual(width)
     const summary = await page
-      .getByRole("main")
-      .locator("dl")
+      .getByRole("region", { name: "Project activity" })
       .evaluate((node) => ({
         padding: getComputedStyle(node.closest("main")!).paddingLeft,
-        columns: getComputedStyle(node).gridTemplateColumns.trim().split(/\s+/)
-          .length,
+        columns: getComputedStyle(node.parentElement!)
+          .gridTemplateColumns.trim()
+          .split(/\s+/).length,
       }))
     console.log("PG051 overview", JSON.stringify({ width, ...summary }))
-    expect.soft(summary.padding).toBe(width < 767 ? "16px" : "24px")
-    expect.soft(summary.columns).toBe(width < 768 ? 1 : 3)
+    const expectedPadding =
+      width < 768 ? 16 : Math.min(32, Math.max(20, width * 0.021))
+    expect
+      .soft(Number.parseFloat(summary.padding))
+      .toBeCloseTo(expectedPadding, 1)
+    expect.soft(summary.columns).toBe(width < 1280 ? 1 : 2)
     await tabTo(page, brief(page))
     await page.keyboard.press("Enter")
     const panel = page.getByRole("dialog", { name: "Edit project brief" })

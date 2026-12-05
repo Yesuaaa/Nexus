@@ -1,5 +1,7 @@
 import { CheckCircle2, ClipboardList, WalletCards } from "lucide-react"
+import type { PillTone } from "@/components/ui/pill"
 import { formatDateTime, humanizeEnum } from "@/lib/format"
+import { formatPayrollMoney } from "./money.ts"
 
 export type Page<T> = {
   rows: T[]
@@ -116,14 +118,32 @@ export const requestStatuses = ["OPEN", "IN_REVIEW", "RESOLVED", "CLOSED"].map(
 
 export const timestamp = (value: string) => formatDateTime(value, "Asia/Manila")
 
-export const money = (slip: Payslip, amount: string) =>
-  slip.currency + " " + amount
+export function money(slip: Payslip, amount: string) {
+  if (slip.currency !== "PHP") return `${slip.currency} ${amount}`
+  const negative = amount.startsWith("-")
+  const formatted = formatPayrollMoney(negative ? amount.slice(1) : amount)
+  if (formatted === "—") return `${slip.currency} ${amount}`
+  return negative ? `−${formatted}` : formatted
+}
 
-export const staffPayslipGrid =
-  "grid grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_minmax(0,.8fr)_minmax(0,1fr)_minmax(0,1fr)] items-center gap-3"
+const monthFormatter = new Intl.DateTimeFormat("en-PH", {
+  month: "long",
+  year: "numeric",
+  timeZone: "UTC",
+})
 
-export const staffRequestGrid =
-  "grid grid-cols-[minmax(0,1.2fr)_minmax(0,.8fr)_minmax(0,1fr)_minmax(0,1fr)] items-center gap-3"
+export function payrollPeriodLabel(label: string) {
+  return /^\d{4}-(0[1-9]|1[0-2])$/.test(label)
+    ? monthFormatter.format(new Date(`${label}-01T00:00:00Z`))
+    : label
+}
 
-export const staffTableRow =
-  "min-h-[58px] border-b border-[color:var(--portal-border,#eceef1)] bg-background px-4 py-3 text-xs text-foreground last:border-b-0 @max-[900px]:grid-cols-2 @max-[900px]:[&>*:last-child]:col-span-2"
+const concernTones: Readonly<Partial<Record<string, PillTone>>> = {
+  OPEN: "warning",
+  IN_REVIEW: "info",
+  RESOLVED: "success",
+}
+
+export function concernStatusTone(status: string): PillTone {
+  return concernTones[status] ?? "neutral"
+}

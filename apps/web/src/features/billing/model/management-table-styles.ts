@@ -1,2 +1,3 @@
-export const managementTableRowClass =
-  "grid items-center gap-x-5 gap-y-3 max-[850px]:grid-cols-2"
+import { managementTableGridClass } from "@/components/ui/responsive-data-table"
+
+export const managementTableRowClass = `${managementTableGridClass} max-[850px]:grid-cols-2`

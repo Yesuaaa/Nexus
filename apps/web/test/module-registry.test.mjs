@@ -262,6 +262,8 @@ test("People and HR contains administrative Payroll and Workforce Compliance con
     }
     for (const path of [
       "/my-payroll",
+      "/my-payroll/payslips",
+      "/my-payroll/concerns",
       "/attendance/my-payroll",
       "/staff/my-payroll",
     ]) {
@@ -287,6 +289,8 @@ test("People and HR contains administrative Payroll and Workforce Compliance con
   ]) {
     const actor = { ...superadmin, role: "STAFF", ...state }
     assert.equal(canAccessRoute(actor, "/my-payroll"), false)
+    assert.equal(canAccessRoute(actor, "/my-payroll/payslips"), false)
+    assert.equal(canAccessRoute(actor, "/my-payroll/concerns"), false)
     assert.equal(getWorkspaceModules(actor).length, 0)
   }
 })
