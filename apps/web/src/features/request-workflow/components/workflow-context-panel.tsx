@@ -1,5 +1,7 @@
 "use client"
 
+import { Checkbox } from "@/components/ui/checkbox"
+
 import { FormInput, FormTextarea } from "@/components/ui/form-input"
 
 import { Form } from "@/components/ui/form"
@@ -501,11 +503,10 @@ export function WorkflowContextPanel({
                       />
                     </WorkflowField>
                     <label className="flex items-center gap-2 text-[11px]">
-                      <input
+                      <Checkbox
                         name="mandatory"
-                        type="checkbox"
                         defaultChecked
-                        className="accent-[var(--portal-brand,#203f8c)]"
+                        
                       />
                       Required before activation
                     </label>
@@ -742,11 +743,7 @@ export function WorkflowContextPanel({
                               />
                             </WorkflowField>
                             <label className="flex items-start gap-2 text-[10px]">
-                              <input
-                                type="checkbox"
-                                required
-                                className="mt-1 accent-[#203f8c]"
-                              />
+                              <Checkbox required className="mt-1" />
                               Cancel {workflow.request.serviceName} (
                               {workflow.request.referenceNumber ||
                                 workflow.request.id}

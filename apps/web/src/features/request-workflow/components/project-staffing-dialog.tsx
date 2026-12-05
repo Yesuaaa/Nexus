@@ -1,5 +1,7 @@
 "use client"
 
+import { Checkbox } from "@/components/ui/checkbox"
+
 import { useState } from "react"
 import { Check, Users } from "lucide-react"
 import { Alert } from "@/components/ui/alert"
@@ -263,8 +265,7 @@ export function ProjectStaffingDialog({
                         : "bg-[var(--portal-elevated,#f8fafd)] hover:border-[color:var(--portal-border,#a7b9df)]",
                   )}
                 >
-                  <input
-                    type="checkbox"
+                  <Checkbox
                     name="employeeIds"
                     value={person.id}
                     aria-label={person.fullName}
@@ -278,7 +279,6 @@ export function ProjectStaffingDialog({
                       )
                       setActionError("")
                     }}
-                    className="size-4 shrink-0 accent-[var(--portal-brand,#203f8c)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--portal-ring,#294a9b)]"
                   />
                   <div className="min-w-0 flex-1">
                     <MemberIdentity

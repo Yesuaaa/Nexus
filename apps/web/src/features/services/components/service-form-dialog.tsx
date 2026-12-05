@@ -1,5 +1,7 @@
 "use client"
 
+import { Checkbox } from "@/components/ui/checkbox"
+
 import { Form } from "@/components/ui/form"
 import { ConfirmationDialog } from "@/components/ui/confirmation-dialog"
 
@@ -1050,8 +1052,7 @@ export function ServiceFormDialog({
                   />
                 </div>
                 <label className="flex items-center gap-2 text-xs font-semibold">
-                  <input
-                    type="checkbox"
+                  <Checkbox
                     checked={requiresConsultation}
                     onChange={(event) =>
                       setRequiresConsultation(event.target.checked)
@@ -1086,8 +1087,7 @@ export function ServiceFormDialog({
                     </span>
                   </legend>
                   <label className="flex items-center gap-2 text-xs">
-                    <input
-                      type="checkbox"
+                    <Checkbox
                       checked={requiresAgreement}
                       onChange={(event) =>
                         setRequiresAgreement(event.target.checked)
@@ -1096,8 +1096,7 @@ export function ServiceFormDialog({
                     Approved signed agreement required
                   </label>
                   <label className="flex items-center gap-2 text-xs">
-                    <input
-                      type="checkbox"
+                    <Checkbox
                       checked={requiresPayment}
                       onChange={(event) =>
                         setRequiresPayment(event.target.checked)
@@ -1106,8 +1105,7 @@ export function ServiceFormDialog({
                     Verified commencement payment required
                   </label>
                   <label className="flex items-center gap-2 text-xs">
-                    <input
-                      type="checkbox"
+                    <Checkbox
                       checked={requiresQuotationApproval}
                       onChange={(event) =>
                         setRequiresQuotationApproval(event.target.checked)
@@ -1529,8 +1527,7 @@ export function ServiceFormDialog({
                                   </h4>
                                   <div className="flex flex-wrap gap-x-5 gap-y-2 text-xs">
                                     <label className="flex items-center gap-2">
-                                      <input
-                                        type="checkbox"
+                                      <Checkbox
                                         checked={servicePackage.isActive}
                                         onChange={(event) =>
                                           updatePackage(servicePackage.id, {
@@ -1541,8 +1538,7 @@ export function ServiceFormDialog({
                                       Active
                                     </label>
                                     <label className="flex items-center gap-2">
-                                      <input
-                                        type="checkbox"
+                                      <Checkbox
                                         checked={servicePackage.isPricingPublic}
                                         onChange={(event) =>
                                           updatePackage(servicePackage.id, {
@@ -1554,8 +1550,7 @@ export function ServiceFormDialog({
                                       Display pricing publicly
                                     </label>
                                     <label className="flex items-center gap-2">
-                                      <input
-                                        type="checkbox"
+                                      <Checkbox
                                         checked={servicePackage.isRecommended}
                                         onChange={(event) =>
                                           selectRecommended(

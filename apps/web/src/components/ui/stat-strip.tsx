@@ -38,6 +38,7 @@ export function StatStrip({
   hoverEffects = true,
   wrapLabels = false,
   layout = "strip",
+  appearance = "default",
   className,
 }: {
   items: StatStripItem[]
@@ -50,6 +51,7 @@ export function StatStrip({
   hoverEffects?: boolean
   wrapLabels?: boolean
   layout?: "strip" | "cards"
+  appearance?: "default" | "dashboard"
   className?: string
 }) {
   return (
@@ -72,74 +74,98 @@ export function StatStrip({
         const Icon = item.icon
         const itemUnavailable = unavailable || item.unavailable === true
         const href = !pending && !itemUnavailable ? item.href : undefined
-        const content = (
-          <>
-            <div
-              className={cn(
-                "flex min-w-0 items-center gap-2.5",
-                layout === "cards" && "flex-row-reverse justify-between",
+        const content =
+          appearance === "dashboard" ? (
+            <>
+              <div className="flex items-center justify-center gap-2">
+                <Icon size={15} aria-hidden="true" />
+                {pending ? (
+                  <Skeleton className="h-7 w-10" />
+                ) : (
+                  <span className="text-3xl leading-none font-bold tabular-nums">
+                    {itemUnavailable ? "—" : item.value}
+                  </span>
+                )}
+              </div>
+              <h2 className="m-0 text-xs font-semibold">{item.label}</h2>
+              <p className="m-0 text-[11px] text-blue-100">
+                {pending
+                  ? "Loading…"
+                  : itemUnavailable
+                    ? "Data unavailable"
+                    : item.caption}
+              </p>
+            </>
+          ) : (
+            <>
+              <div
+                className={cn(
+                  "flex min-w-0 items-center gap-2.5",
+                  layout === "cards" && "flex-row-reverse justify-between",
+                )}
+              >
+                <span
+                  className={cn(
+                    "grid size-7 flex-none place-items-center rounded-lg",
+                    item.tone,
+                  )}
+                  aria-hidden="true"
+                >
+                  <Icon size={15} strokeWidth={1.9} />
+                </span>
+                <h2
+                  className={cn(
+                    "m-0 text-xs font-medium text-[color:var(--portal-muted-foreground,#65718a)]",
+                    wrapLabels ? "break-words" : "truncate",
+                    href &&
+                      hoverEffects &&
+                      "group-hover:text-[color:var(--portal-selected-text,#203f8c)]",
+                  )}
+                >
+                  {item.label}
+                </h2>
+              </div>
+              {pending ? (
+                <div className="grid gap-2">
+                  <Skeleton className="h-7 w-14 rounded-md" />
+                  <Skeleton className="h-2.5 w-28" />
+                  <span className="sr-only">Loading {item.label}</span>
+                </div>
+              ) : (
+                <div className="grid gap-1.5">
+                  <p
+                    className={cn(
+                      "m-0 leading-none font-semibold tracking-[-0.03em] text-foreground tabular-nums",
+                      compact ? "text-xl" : "text-[26px]",
+                    )}
+                  >
+                    {itemUnavailable ? "—" : item.value}
+                  </p>
+                  {!itemUnavailable && item.meter}
+                  <p
+                    className={cn(
+                      "m-0 text-[11px]",
+                      compact || wrapCaption
+                        ? "whitespace-normal leading-4"
+                        : "truncate",
+                      itemUnavailable
+                        ? "text-[color:var(--portal-muted-foreground,#65718a)]"
+                        : (item.captionTone ??
+                            "text-[color:var(--portal-muted-foreground,#65718a)]"),
+                    )}
+                  >
+                    {itemUnavailable ? "Data unavailable" : item.caption}
+                  </p>
+                </div>
               )}
-            >
-              <span
-                className={cn(
-                  "grid size-7 flex-none place-items-center rounded-lg",
-                  item.tone,
-                )}
-                aria-hidden="true"
-              >
-                <Icon size={15} strokeWidth={1.9} />
-              </span>
-              <h2
-                className={cn(
-                  "m-0 text-xs font-medium text-[color:var(--portal-muted-foreground,#65718a)]",
-                  wrapLabels ? "break-words" : "truncate",
-                  href &&
-                    hoverEffects &&
-                    "group-hover:text-[color:var(--portal-selected-text,#203f8c)]",
-                )}
-              >
-                {item.label}
-              </h2>
-            </div>
-            {pending ? (
-              <div className="grid gap-2">
-                <Skeleton className="h-7 w-14 rounded-md" />
-                <Skeleton className="h-2.5 w-28" />
-                <span className="sr-only">Loading {item.label}</span>
-              </div>
-            ) : (
-              <div className="grid gap-1.5">
-                <p
-                  className={cn(
-                    "m-0 leading-none font-semibold tracking-[-0.03em] text-foreground tabular-nums",
-                    compact ? "text-xl" : "text-[26px]",
-                  )}
-                >
-                  {itemUnavailable ? "—" : item.value}
-                </p>
-                {!itemUnavailable && item.meter}
-                <p
-                  className={cn(
-                    "m-0 text-[11px]",
-                    compact || wrapCaption
-                      ? "whitespace-normal leading-4"
-                      : "truncate",
-                    itemUnavailable
-                      ? "text-[color:var(--portal-muted-foreground,#65718a)]"
-                      : (item.captionTone ??
-                          "text-[color:var(--portal-muted-foreground,#65718a)]"),
-                  )}
-                >
-                  {itemUnavailable ? "Data unavailable" : item.caption}
-                </p>
-              </div>
-            )}
-          </>
-        )
+            </>
+          )
         const surfaceClass = cn(
           "flex min-h-full min-w-0 flex-col bg-background",
           compact ? "gap-2.5 px-4 py-3.5" : "gap-3 px-5 py-4",
           layout === "cards" && "rounded-xl border border-border",
+          appearance === "dashboard" &&
+            "items-center justify-center gap-1 bg-[#25468d] px-3 py-5 text-center text-white",
         )
         return (
           <article key={item.label}>
@@ -153,7 +179,10 @@ export function StatStrip({
                 className={cn(
                   surfaceClass,
                   "group no-underline focus-visible:outline-2 focus-visible:outline-offset-[-3px] focus-visible:outline-[color:var(--portal-ring,#203f8c)]",
-                  hoverEffects && "hover:bg-[var(--portal-elevated,#f8fafb)]",
+                  hoverEffects &&
+                    (appearance === "dashboard"
+                      ? "hover:bg-[#1d3977]"
+                      : "hover:bg-[var(--portal-elevated,#f8fafb)]"),
                 )}
               >
                 {content}

@@ -1,5 +1,7 @@
 "use client"
 
+import { Checkbox } from "@/components/ui/checkbox"
+
 import { FormInput, FormTextarea } from "@/components/ui/form-input"
 
 import { Form } from "@/components/ui/form"
@@ -215,9 +217,8 @@ export function ScheduleConversationMeeting({
               </p>
               {bookings.map((booking) => (
                 <label key={booking.id} className="flex items-start gap-2">
-                  <input
-                    type="checkbox"
-                    className="mt-0.5 accent-[var(--portal-brand,#203f8c)]"
+                  <Checkbox
+                    className="mt-0.5"
                     checked={bookingIds.includes(booking.id)}
                     onChange={(event) => {
                       const checked = event.target.checked
