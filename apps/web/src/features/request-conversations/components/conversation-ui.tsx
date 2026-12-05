@@ -58,7 +58,7 @@ export function ConversationHeader({
     <header
       className={cn(
         "shrink-0 bg-background",
-        !tabs && "border-b border-[#cbd5e1]",
+        !tabs && "border-b border-[color:var(--portal-border,#cbd5e1)]",
       )}
     >
       <div className="flex min-h-[68px] items-center gap-3 px-6 py-3 max-[767px]:gap-2 max-[767px]:px-4">

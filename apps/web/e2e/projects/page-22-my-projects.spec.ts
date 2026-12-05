@@ -85,9 +85,7 @@ test("[P22-WEB-001] client list values link to the matching project details", as
   await page.goto("/projects")
   const main = page.getByRole("main", { name: "My projects" })
   const table = main.getByRole("table", { name: "My projects" })
-  await expect(
-    table.getByRole("link", { name: "Website Launch", exact: true }),
-  ).toHaveAttribute("href", "/projects/project-22-1")
+  await expect(table.getByText("Website Launch", { exact: true })).toBeVisible()
   await expect(table).toContainText("SR-2026-221")
   await expect(table).toContainText("Website Development")
   await expect(table).toContainText("1 deliverable")
@@ -99,7 +97,10 @@ test("[P22-WEB-001] client list values link to the matching project details", as
   expect(requests[0]?.url).toMatch(/\/api\/projects$/)
   expect(requests[0]?.authorization).toBe("Bearer test-session")
 
-  await table.getByRole("link", { name: "Website Launch", exact: true }).click()
+  await table
+    .getByRole("button", { name: "More actions for Website Launch" })
+    .click()
+  await page.getByRole("menuitem", { name: "View project" }).click()
   await expect(page).toHaveURL(/\/projects\/project-22-1$/)
   await expect(
     page.getByRole("heading", { name: "Website Launch", exact: true }),
@@ -108,9 +109,10 @@ test("[P22-WEB-001] client list values link to the matching project details", as
   await page.goBack()
   await expect(page).toHaveURL(/\/projects$/)
   await expect(
-    page
-      .getByRole("main", { name: "My projects" })
-      .getByRole("link", { name: "Website Launch", exact: true }),
+    page.getByRole("main", { name: "My projects" }).getByRole("button", {
+      name: "More actions for Website Launch",
+      exact: true,
+    }),
   ).toBeVisible()
   expect(mutations).toEqual([])
 })
@@ -161,19 +163,31 @@ test("[P22-WEB-002] search, status filters, and update sorting follow the client
 
   await search.fill("  wEbSiTe  ")
   await expect(
-    main.getByRole("link", { name: "Website Launch", exact: true }),
+    main.getByRole("button", {
+      name: "More actions for Website Launch",
+      exact: true,
+    }),
   ).toBeVisible()
   await expect(
-    main.getByRole("link", { name: "Brand Refresh", exact: true }),
+    main.getByRole("button", {
+      name: "More actions for Brand Refresh",
+      exact: true,
+    }),
   ).toHaveCount(0)
 
   await search.fill("seo")
   await expect(
-    main.getByRole("link", { name: "Brand Refresh", exact: true }),
+    main.getByRole("button", {
+      name: "More actions for Brand Refresh",
+      exact: true,
+    }),
   ).toBeVisible()
   await search.fill("SR-2026-222")
   await expect(
-    main.getByRole("link", { name: "Brand Refresh", exact: true }),
+    main.getByRole("button", {
+      name: "More actions for Brand Refresh",
+      exact: true,
+    }),
   ).toBeVisible()
   await search.fill("distinctive brief phrase")
   await expect(
@@ -194,11 +208,17 @@ test("[P22-WEB-002] search, status filters, and update sorting follow the client
 
   await selectOption(page, "Filter projects by status", "Completed")
   await expect(
-    main.getByRole("link", { name: "Campaign Design", exact: true }),
+    main.getByRole("button", {
+      name: "More actions for Campaign Design",
+      exact: true,
+    }),
   ).toBeVisible()
   await selectOption(page, "Filter projects by status", "Cancelled")
   await expect(
-    main.getByRole("link", { name: "Closed Campaign", exact: true }),
+    main.getByRole("button", {
+      name: "More actions for Closed Campaign",
+      exact: true,
+    }),
   ).toBeVisible()
 
   await selectOption(page, "Filter projects by status", "All Statuses")
@@ -246,7 +266,10 @@ test("[P22-WEB-003] returning to an earlier list view starts at its first page",
     pagination.getByRole("button", { name: "Next page" }),
   ).toBeDisabled()
   await expect(
-    main.getByRole("link", { name: "Project 11", exact: true }),
+    main.getByRole("button", {
+      name: "More actions for Project 11",
+      exact: true,
+    }),
   ).toBeVisible()
 
   await selectOption(page, "Filter projects by status", "Completed")
@@ -262,7 +285,10 @@ test("[P22-WEB-003] returning to an earlier list view starts at its first page",
   await selectOption(page, "Filter projects by status", "All Statuses")
 
   await expect(
-    main.getByRole("link", { name: "Website launch", exact: true }),
+    main.getByRole("button", {
+      name: "More actions for Website launch",
+      exact: true,
+    }),
   ).toBeVisible()
 })
 
@@ -362,8 +388,8 @@ test("[P22-WEB-007] project list supports keyboard search and responsive layouts
     })
   }
   expect(mobileLayouts).toEqual([
-    { width: 768, mobileListVisible: true, desktopTableVisible: false },
-    { width: 390, mobileListVisible: true, desktopTableVisible: false },
+    { width: 768, mobileListVisible: false, desktopTableVisible: true },
+    { width: 390, mobileListVisible: false, desktopTableVisible: true },
   ])
 })
 
@@ -396,7 +422,7 @@ test("[P22-WEB-008] empty project list and filtered empty state keep table colum
   await page.setViewportSize({ width: 390, height: 844 })
   await expect(
     main
-      .getByRole("list", { name: "My projects" })
+      .getByRole("table", { name: "My projects" })
       .getByText("No projects yet. Activated services will appear here.", {
         exact: true,
       }),

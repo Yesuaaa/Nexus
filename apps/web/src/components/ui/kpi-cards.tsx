@@ -15,7 +15,7 @@ export type KpiMetric = {
   chart?: ReactNode
 }
 
-export type KpiCardVariant = "default" | "blue" | "compact"
+export type KpiCardVariant = "default" | "blue" | "compact" | "strip"
 
 function MiniGraph({
   values,
@@ -98,14 +98,20 @@ export function KpiCards({
 }) {
   const isBlue = variant === "blue"
   const isCompact = variant === "compact"
+  const isStrip = variant === "strip"
 
   return (
     <section
-      className={cn("grid min-w-0 gap-3.5 @container", className)}
+      className={cn(
+        "grid min-w-0 gap-3.5 @container",
+        isStrip &&
+          "gap-px overflow-hidden rounded-[13px] bg-[var(--portal-border,#dce3ee)]",
+        className,
+      )}
       aria-label={label}
       aria-busy={pending}
     >
-      {metrics.map((metric) => {
+      {metrics.map((metric, index) => {
         const Icon = metric.icon
         const hasMiniGraph = Boolean(
           metric.chartValues && metric.chartLabel && metric.chartColor,
@@ -118,6 +124,11 @@ export function KpiCards({
             className={cn(
               "relative min-w-0 rounded-xl border border-[color:var(--portal-border,#dfe6eb)] bg-[var(--portal-elevated,#f8fafb)] p-4 shadow-[0_2px_8px_rgb(30_55_80_/_5%)]",
               isCompact && "bg-background p-3.5",
+              isStrip &&
+                "rounded-none border-0 bg-[var(--portal-selected,#e4ecfa)] p-5 shadow-none",
+              isStrip &&
+                index === 0 &&
+                "bg-[var(--portal-brand,#294c96)] text-white",
               isBlue &&
                 "overflow-hidden rounded-2xl border-0 bg-[var(--portal-brand,#294c96)] p-5 text-white shadow-[0_8px_24px_rgb(26_58_128_/_10%)] transition-shadow duration-300 hover:shadow-[0_14px_34px_rgb(26_58_128_/_22%)] motion-reduce:transition-none",
             )}
@@ -129,7 +140,7 @@ export function KpiCards({
               />
             )}
             <div className="relative z-20 flex min-w-0 items-center gap-2.5">
-              {isBlue || isCompact ? (
+              {isStrip ? null : isBlue || isCompact ? (
                 <span
                   className={cn(
                     "grid shrink-0 place-items-center",
@@ -157,9 +168,11 @@ export function KpiCards({
                 className={cn(
                   "m-0 min-w-0 text-xs font-medium",
                   !isCompact && !wrapLabels && "truncate",
-                  isBlue
+                  isBlue || (isStrip && index === 0)
                     ? "text-white/85"
-                    : "text-[color:var(--portal-muted-foreground,#65718a)]",
+                    : isStrip
+                      ? "text-[color:var(--portal-foreground,#101d35)]"
+                      : "text-[color:var(--portal-muted-foreground,#65718a)]",
                 )}
               >
                 {metric.label}
@@ -199,7 +212,9 @@ export function KpiCards({
                     valueWeight === "medium" ? "font-medium" : "font-semibold",
                     isCompact &&
                       "mt-2 break-words leading-tight [overflow-wrap:anywhere]",
-                    isBlue ? "text-white" : "text-foreground",
+                    isBlue || (isStrip && index === 0)
+                      ? "text-white"
+                      : "text-foreground",
                     showCharts && hasChart && "pr-[84px]",
                   )}
                 >
@@ -212,7 +227,7 @@ export function KpiCards({
                   className={cn(
                     "mt-1.5 mb-0",
                     isCompact ? "text-xs" : "truncate text-[11px]",
-                    isBlue
+                    isBlue || (isStrip && index === 0)
                       ? "text-white/70"
                       : "text-[color:var(--portal-muted-foreground,#738096)]",
                   )}

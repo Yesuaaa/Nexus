@@ -146,7 +146,7 @@ export function ServiceRequirementsStep({
         onSubmit={handleSubmit}
         className="grid grid-cols-[minmax(0,3fr)_minmax(0,1fr)] items-start gap-5 max-[900px]:grid-cols-1"
       >
-        <div className="min-w-0 rounded-2xl border border-[color:var(--portal-border,#dce3ee)] bg-white p-6 max-[560px]:p-5">
+        <div className="min-w-0 rounded-2xl border border-[color:var(--portal-border,#dce3ee)] bg-[var(--portal-elevated,white)] p-6 max-[560px]:p-5">
           <h2
             ref={headingRef}
             id="project-requirements-heading"
@@ -264,7 +264,7 @@ export function ServiceRequirementsStep({
         </div>
 
         <aside className="grid min-w-0 gap-4" aria-label="Project context">
-          <div className="rounded-2xl border border-[color:var(--portal-border,#dce3ee)] bg-white p-5">
+          <div className="rounded-2xl border border-[color:var(--portal-border,#dce3ee)] bg-[var(--portal-elevated,white)] p-5">
             <h3 className="m-0 mb-4 text-lg font-bold text-[color:var(--portal-foreground,#101d35)]">
               Request summary
             </h3>
@@ -320,7 +320,7 @@ export function ServiceRequirementsStep({
               ].map(([label, detail]) => (
                 <div
                   key={label}
-                  className="grid grid-cols-2 gap-3 border-b border-[#e3e9f2] py-3"
+                  className="grid grid-cols-2 gap-3 border-b border-[color:var(--portal-border,#e3e9f2)] py-3"
                 >
                   <dt className="text-[color:var(--portal-muted-foreground,#587095)]">
                     {label}
@@ -331,10 +331,10 @@ export function ServiceRequirementsStep({
                 </div>
               ))}
             </dl>
-            <div className="flex gap-3 rounded-xl bg-[#eff3fa] p-4 text-sm text-[#243c69]">
+            <div className="flex gap-3 rounded-xl bg-[var(--portal-selected,#eff3fa)] p-4 text-sm text-[color:var(--portal-selected-text,#243c69)]">
               <Tag
                 size={18}
-                className="shrink-0 text-[#294c96]"
+                className="shrink-0 text-[color:var(--portal-selected-text,#294c96)]"
                 aria-hidden="true"
               />
               <div>
@@ -376,14 +376,14 @@ export function ServiceRequirementsStep({
               >
                 Save requirements
               </Button>
-              <p className="mt-1 mb-0 text-center text-xs text-[#587095]">
+              <p className="mt-1 mb-0 text-center text-xs text-[color:var(--portal-muted-foreground,#587095)]">
                 Review your project details and package before submitting.
               </p>
             </div>
             {saved && (
               <p
                 role="status"
-                className="mt-4 mb-0 flex items-start gap-2 rounded-xl bg-[#edf7f1] p-3 text-sm leading-5 text-[#19703a]"
+                className="mt-4 mb-0 flex items-start gap-2 rounded-xl bg-[#edf7f1] p-3 text-sm leading-5 text-[#19703a] dark:bg-[#173b2b] dark:text-[#a7e8bd]"
               >
                 <CheckCircle2
                   size={18}

@@ -91,7 +91,7 @@ export function ServiceSpecialistPreference({
               type="button"
               onClick={retry}
               className={cn(
-                "mt-2 min-h-10 cursor-pointer rounded-lg border border-[color:var(--portal-border,#dce3ee)] bg-white px-4 text-sm font-semibold text-[color:var(--portal-selected-text,#294c96)]",
+                "mt-2 min-h-10 cursor-pointer rounded-lg border border-[color:var(--portal-border,#dce3ee)] bg-[var(--portal-elevated,white)] px-4 text-sm font-semibold text-[color:var(--portal-selected-text,#294c96)]",
                 focusRing,
               )}
             >
@@ -121,7 +121,7 @@ export function ServiceSpecialistPreference({
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               fullWidth
-              containerClassName="mb-3 bg-[#f5f8fb]"
+              containerClassName="mb-3 bg-[var(--portal-canvas,#f5f8fb)]"
             />
             {filteredSpecialists.length === 0 && (
               <p className="text-sm text-[color:var(--portal-muted-foreground,#587095)]">
@@ -132,7 +132,7 @@ export function ServiceSpecialistPreference({
               {filteredSpecialists.map((specialist) => (
                 <div
                   key={specialist.id}
-                  className="flex min-w-0 items-center rounded-xl border border-[color:var(--portal-border,#dce3ee)] bg-white has-[:checked]:border-[color:var(--portal-ring,#294c96)] has-[:checked]:bg-[var(--portal-selected,#eef3ff)]"
+                  className="flex min-w-0 items-center rounded-xl border border-[color:var(--portal-border,#dce3ee)] bg-[var(--portal-elevated,white)] has-[:checked]:border-[color:var(--portal-ring,#294c96)] has-[:checked]:bg-[var(--portal-selected,#eef3ff)]"
                 >
                   <label
                     className={cn(
