@@ -36,3 +36,6 @@ e9b972f737538e6d69d0dda3ea27c9c55070effa:apps/api/tests/features/billing/billing
 
 # Synthetic private field marker in the PG-043 service-operation log response privacy test.
 6255e1b330797f45362200a3f205f3b4810fb965:apps/api/tests/features/service-operation-logs/pg043.test.ts:generic-api-key:381
+
+# Synthetic invalid session token used to verify a 401 response in the offline PG-053 test.
+72c95ef19b167e81906636cbbebae62d50273e41:apps/api/tests/pg053-project-workspace.test.ts:generic-api-key:68

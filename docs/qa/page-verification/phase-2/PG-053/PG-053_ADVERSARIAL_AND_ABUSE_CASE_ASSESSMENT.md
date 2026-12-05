@@ -71,36 +71,36 @@ Execution addendum. Targeted rename and cancellation readback establishes fixtur
 
 The case completion outcomes below propagate to the corresponding H001–H031 hypotheses using the approved parent case, assertion, edge, coverage, testing category and Q1–Q6 mappings. The original hypothesis bodies above are retained. Verified mutation rows depend on independent PGlite or PostgreSQL persistence observations. Chromium failure findings remain scoped to their original predicate and measured fixture. The deferred hypotheses remain contract-blocked.
 
-| Hypothesis | Verification disposition | Evidence |
-| --- | --- | --- |
-| H001 | PASS | Verified assertion and variant entries under T001 in the final register. |
-| H002 | PASS | Verified assertion and variant entries under T002 in the final register. |
-| H003 | PASS | Verified assertion and variant entries under T003 in the final register. |
-| H004 | PASS | Verified assertion and variant entries under T004 in the final register. |
-| H005 | PASS | Verified assertion and variant entries under T005 in the final register. |
-| H006 | PASS | Verified assertion and variant entries under T006 in the final register. |
-| H007 | PASS | Verified assertion and variant entries under T007 in the final register. |
-| H008 | PASS | Verified assertion and variant entries under T008 in the final register. |
-| H009 | PASS | Verified assertion and variant entries under T009 in the final register. |
-| H010 | PASS | Verified assertion and variant entries under T010 in the final register. |
-| H011 | PASS | Verified assertion and variant entries under T011 in the final register. |
-| H012 | PASS | Verified assertion and variant entries under T012 in the final register. |
-| H013 | PASS | Verified assertion and variant entries under T013 in the final register. |
-| H014 | PASS | Verified assertion and variant entries under T014 in the final register. |
-| H015 | PASS | Verified assertion and variant entries under T015 in the final register. |
-| H016 | PASS | Verified assertion and variant entries under T016 in the final register. |
-| H017 | FAIL | Original retained alert failure, independent retry, exact read count unresolved. |
-| H018 | PASS | Verified assertion and variant entries under T018 in the final register. |
-| H019 | PASS | Verified assertion and variant entries under T019 in the final register. |
-| H020 | PASS | Verified assertion and variant entries under T020 in the final register. |
-| H021 | PASS | Verified assertion and variant entries under T021 in the final register. |
-| H022 | FAIL | Original keyboard opening failure and measured viewport and table-container attempts, including independent read-only checks. |
-| H023 | PASS | Verified assertion and variant entries under T023 in the final register. |
-| H024 | PASS | Verified assertion and variant entries under T024 in the final register. |
-| H025 | PASS | Verified assertion and variant entries under T025 in the final register. |
-| H026 | PASS | Verified assertion and variant entries under T026 in the final register. |
-| H027 | PASS | Verified assertion and variant entries under T027 in the final register. |
-| H028 | PASS | Verified assertion and variant entries under T028 in the final register. |
-| H029 | DEFERRED | Approved product contract deferred. |
-| H030 | DEFERRED | Approved product contract deferred. |
-| H031 | DEFERRED | Approved product contract deferred. |
+| Hypothesis | Verification disposition | Evidence                                                                                                                      |
+| ---------- | ------------------------ | ----------------------------------------------------------------------------------------------------------------------------- |
+| H001       | PASS                     | Verified assertion and variant entries under T001 in the final register.                                                      |
+| H002       | PASS                     | Verified assertion and variant entries under T002 in the final register.                                                      |
+| H003       | PASS                     | Verified assertion and variant entries under T003 in the final register.                                                      |
+| H004       | PASS                     | Verified assertion and variant entries under T004 in the final register.                                                      |
+| H005       | PASS                     | Verified assertion and variant entries under T005 in the final register.                                                      |
+| H006       | PASS                     | Verified assertion and variant entries under T006 in the final register.                                                      |
+| H007       | PASS                     | Verified assertion and variant entries under T007 in the final register.                                                      |
+| H008       | PASS                     | Verified assertion and variant entries under T008 in the final register.                                                      |
+| H009       | PASS                     | Verified assertion and variant entries under T009 in the final register.                                                      |
+| H010       | PASS                     | Verified assertion and variant entries under T010 in the final register.                                                      |
+| H011       | PASS                     | Verified assertion and variant entries under T011 in the final register.                                                      |
+| H012       | PASS                     | Verified assertion and variant entries under T012 in the final register.                                                      |
+| H013       | PASS                     | Verified assertion and variant entries under T013 in the final register.                                                      |
+| H014       | PASS                     | Verified assertion and variant entries under T014 in the final register.                                                      |
+| H015       | PASS                     | Verified assertion and variant entries under T015 in the final register.                                                      |
+| H016       | PASS                     | Verified assertion and variant entries under T016 in the final register.                                                      |
+| H017       | FAIL                     | Original retained alert failure, independent retry, exact read count unresolved.                                              |
+| H018       | PASS                     | Verified assertion and variant entries under T018 in the final register.                                                      |
+| H019       | PASS                     | Verified assertion and variant entries under T019 in the final register.                                                      |
+| H020       | PASS                     | Verified assertion and variant entries under T020 in the final register.                                                      |
+| H021       | PASS                     | Verified assertion and variant entries under T021 in the final register.                                                      |
+| H022       | FAIL                     | Original keyboard opening failure and measured viewport and table-container attempts, including independent read-only checks. |
+| H023       | PASS                     | Verified assertion and variant entries under T023 in the final register.                                                      |
+| H024       | PASS                     | Verified assertion and variant entries under T024 in the final register.                                                      |
+| H025       | PASS                     | Verified assertion and variant entries under T025 in the final register.                                                      |
+| H026       | PASS                     | Verified assertion and variant entries under T026 in the final register.                                                      |
+| H027       | PASS                     | Verified assertion and variant entries under T027 in the final register.                                                      |
+| H028       | PASS                     | Verified assertion and variant entries under T028 in the final register.                                                      |
+| H029       | DEFERRED                 | Approved product contract deferred.                                                                                           |
+| H030       | DEFERRED                 | Approved product contract deferred.                                                                                           |
+| H031       | DEFERRED                 | Approved product contract deferred.                                                                                           |
