@@ -8,6 +8,7 @@ import { ChevronDown, ChevronUp } from "lucide-react"
 
 import { CheckIcon } from "@/components/ui/check-icon"
 import { cn } from "@/lib/utils"
+import { MenuMotion } from "./menu-motion"
 
 const Select = SelectPrimitive.Root
 
@@ -118,14 +119,17 @@ const SelectContent = React.forwardRef<
         collisionPadding={8}
         hideWhenDetached
         {...props}
+        asChild
       >
-        <SelectScrollUpButton />
-        <SelectPrimitive.Viewport
-          className={cn("p-1", position === "popper" && "w-full min-w-0")}
-        >
-          {children}
-        </SelectPrimitive.Viewport>
-        <SelectScrollDownButton />
+        <MenuMotion>
+          <SelectScrollUpButton />
+          <SelectPrimitive.Viewport
+            className={cn("p-1", position === "popper" && "w-full min-w-0")}
+          >
+            {children}
+          </SelectPrimitive.Viewport>
+          <SelectScrollDownButton />
+        </MenuMotion>
       </SelectPrimitive.Content>
     </SelectPrimitive.Portal>
   ),

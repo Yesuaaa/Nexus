@@ -69,7 +69,7 @@ export function RequestInboxPage() {
         ?.value ?? "all",
   )
   const [sortBy, setSortBy] = useState<InboxSort>("createdAt")
-  const [sortDir, setSortDir] = useState<"asc" | "desc">("asc")
+  const [sortDir, setSortDir] = useState<"asc" | "desc">("desc")
   const [selected, setSelected] = useState<InboxRequest | null>(null)
   const [accepting, setAccepting] = useState(false)
   const acceptingRef = useRef(false)

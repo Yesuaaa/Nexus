@@ -320,15 +320,27 @@ async function runAction(
       requireClient()
       const requirement = await tx.workflowRequirement.findFirst({
         where: { id: command.requirementId, requestId },
+        include: { attachments: { select: { id: true } } },
       })
       if (!requirement) fail("Requirement not found", 404)
       if (requirement.status === "COMPLETED")
         fail("This requirement is already complete", 409)
       if (requirement.status === "SUBMITTED")
         fail("This response is awaiting department review", 409)
-      const fileIds =
+      const submittedFileIds =
         command.fileIds ?? (command.fileId ? [command.fileId] : [])
-      for (const fileId of fileIds) await file(fileId, true)
+      for (const fileId of submittedFileIds) await file(fileId, true)
+      const fileIds = [
+        ...new Set([
+          ...requirement.attachments.map(({ id }) => id),
+          ...(requirement.fileId ? [requirement.fileId] : []),
+          ...submittedFileIds,
+        ]),
+      ]
+      if (fileIds.length > 5)
+        fail(
+          "Attach up to 5 files in total, including previously submitted files",
+        )
       await tx.workflowRequirement.update({
         where: { id: requirement.id },
         data: {

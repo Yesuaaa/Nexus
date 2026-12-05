@@ -814,10 +814,10 @@ export async function updateConversationMeeting(
         changes.rescheduleNote = null
         break
       case "COMPLETE":
-        if (meeting.endsAt > new Date())
+        if (meeting.startsAt > new Date())
           throw new ServiceRequestsError(
             409,
-            "A meeting cannot be completed before it ends",
+            "A meeting cannot be completed before it starts",
           )
         changes.status = "COMPLETED"
         changes.proposedStartsAt = null
