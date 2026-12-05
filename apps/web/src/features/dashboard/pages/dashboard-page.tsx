@@ -110,8 +110,12 @@ const textLink = cn(
   "inline-flex min-h-9 items-center gap-1.5 rounded-sm text-xs font-semibold text-[color:var(--portal-selected-text,#203f8c)] hover:underline focus-visible:underline",
   focusRing,
 )
-const dashboardCard =
-  "min-w-0 rounded-xl border border-[color:var(--portal-border,#e7e5e4)] bg-background p-5"
+const dashboardCardSurface =
+  "bg-[color-mix(in_srgb,var(--background)_50%,var(--portal-canvas)_50%)] [body[data-portal-appearance=dark]_&]:bg-[color-mix(in_srgb,var(--background)_55%,var(--card)_45%)]"
+const dashboardCard = cn(
+  "min-w-0 rounded-xl border border-[color:var(--portal-border,#e7e5e4)] p-5",
+  dashboardCardSurface,
+)
 const dashboardCardHeader =
   "-mx-5 -mt-5 mb-3 flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-border px-5 py-2.5 [&_a]:order-last [&_a]:ml-auto"
 const itemTitle =
@@ -1198,7 +1202,10 @@ export function DashboardPage({
               <div className="grid min-w-0 content-start gap-2">
                 <section
                   aria-labelledby="client-input"
-                  className="min-w-0 rounded-xl border border-[color:var(--portal-border,#d7e0ee)] bg-background"
+                  className={cn(
+                    "min-w-0 rounded-xl border border-[color:var(--portal-border,#d7e0ee)]",
+                    dashboardCardSurface,
+                  )}
                 >
                   <div className="flex flex-wrap items-center gap-3 px-4 py-3">
                     <span

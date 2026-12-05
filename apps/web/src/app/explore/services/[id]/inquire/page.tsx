@@ -168,13 +168,6 @@ const inquiryPageStyles = `
 .public-services-inquiry-form .public-services-consent-booking {
   margin-top: 10px;
 }
-.public-services-consent input {
-  flex-shrink: 0;
-  margin-top: 4px;
-  width: 16px;
-  height: 16px;
-  accent-color: var(--catalog-blue);
-}
 .public-services-inquiry-form button[type="submit"] {
   margin-top: 20px;
 }

@@ -1,5 +1,7 @@
 "use client"
 
+import { Checkbox } from "@/components/ui/checkbox"
+
 import { FormInput, FormTextarea } from "@/components/ui/form-input"
 
 import { Form } from "@/components/ui/form"
@@ -134,12 +136,7 @@ export function WorkflowActionDraft({
             />
           </WorkflowField>
           <label className="flex min-h-8 items-center gap-2 text-[11px] font-medium text-[color:var(--portal-foreground,#203047)]">
-            <input
-              name="mandatory"
-              type="checkbox"
-              defaultChecked
-              className="size-4 accent-[var(--portal-brand,#203f8c)]"
-            />
+            <Checkbox name="mandatory" defaultChecked />
             Required before activation
           </label>
         </DraftForm>

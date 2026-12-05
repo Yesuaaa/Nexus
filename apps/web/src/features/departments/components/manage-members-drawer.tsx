@@ -1,14 +1,8 @@
 import { FormInput } from "@/components/ui/form-input"
 import { Form } from "@/components/ui/form"
+import { Checkbox } from "@/components/ui/checkbox"
 import { useEffect, useRef, useState } from "react"
-import {
-  Check,
-  ChevronDown,
-  Pencil,
-  Trash2,
-  UserMinus,
-  UserPlus,
-} from "lucide-react"
+import { ChevronDown, Pencil, Trash2, UserMinus, UserPlus } from "lucide-react"
 import { PlusIcon, TrashIcon } from "@/components/layout/icons"
 import { focusRing } from "@/components/layout/styles"
 import { Button } from "@/components/ui/button"
@@ -1330,24 +1324,11 @@ export function ManageMembersDrawer({
                             member={member}
                             secondaryText={memberSummary(member)}
                           />
-                          <input
-                            type="checkbox"
-                            className="peer sr-only"
+                          <Checkbox
                             checked={selected}
                             onChange={() => toggleRemoveSelection(member.id)}
                             disabled={submitting}
                           />
-                          <span
-                            aria-hidden="true"
-                            className={cn(
-                              "grid size-5 flex-none place-items-center rounded-full border transition-colors duration-150 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-[color:var(--portal-ring,#294a9b)] motion-reduce:transition-none",
-                              selected
-                                ? "border-[color:var(--portal-danger-border,#bc3649)] bg-[var(--portal-danger-action,#bc3649)] text-white"
-                                : "border-[color:var(--portal-border,#c9d1dd)] bg-background text-transparent group-hover/pick:border-[color:var(--portal-border,#a9b4c4)]",
-                            )}
-                          >
-                            <Check size={12} strokeWidth={3} />
-                          </span>
                         </label>
                       </li>
                     )
