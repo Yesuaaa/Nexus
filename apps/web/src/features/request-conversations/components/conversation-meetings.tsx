@@ -359,8 +359,8 @@ export function ConversationMeetingCard({
       60_000,
   )
   return (
-    <section className="my-3 w-full max-w-[390px] overflow-hidden rounded-2xl border border-[#dce3ee] bg-white shadow-[0_3px_12px_rgb(18_36_73_/_8%)]">
-      <header className="flex items-center justify-between gap-3 bg-[#203f8c] px-4 py-3 text-white">
+    <section className="my-3 w-full max-w-[390px] overflow-hidden rounded-2xl border border-[color:var(--portal-border,#dce3ee)] bg-[var(--portal-elevated,white)] shadow-[0_3px_12px_rgb(18_36_73_/_8%)]">
+      <header className="flex items-center justify-between gap-3 bg-[var(--portal-brand,#203f8c)] px-4 py-3 text-white">
         <h3
           aria-label="Consultation/meeting"
           className="m-0 flex items-center gap-2 text-xs font-semibold"
@@ -372,7 +372,7 @@ export function ConversationMeetingCard({
           {humanizeEnum(elapsed ? "COMPLETED" : meeting.status)}
         </Pill>
       </header>
-      <div className="space-y-3 p-4 text-xs text-[#52627a]">
+      <div className="space-y-3 p-4 text-xs text-[color:var(--portal-secondary-text,#52627a)]">
         {meeting.bookings.map(({ booking }) => (
           <BookingReference
             key={booking.id}
@@ -381,7 +381,7 @@ export function ConversationMeetingCard({
           />
         ))}
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <p className="m-0 min-w-0 whitespace-pre-wrap text-base font-semibold text-[#182235]">
+          <p className="m-0 min-w-0 whitespace-pre-wrap text-base font-semibold text-[color:var(--portal-foreground,#182235)]">
             {meeting.notes || "General meeting"}
           </p>
           {!meeting.bookings.length && (
@@ -392,13 +392,13 @@ export function ConversationMeetingCard({
           <div className="flex items-start gap-2.5">
             <Clock3
               size={14}
-              className="mt-0.5 shrink-0 text-[#8791a2]"
+              className="mt-0.5 shrink-0 text-[color:var(--portal-muted-foreground,#8791a2)]"
               aria-hidden="true"
             />
             <div>
               <time
                 dateTime={meeting.startsAt}
-                className="block font-semibold text-[#182235]"
+                className="block font-semibold text-[color:var(--portal-foreground,#182235)]"
               >
                 {formatDate(meeting.startsAt)}
               </time>
@@ -412,20 +412,20 @@ export function ConversationMeetingCard({
             {meetingUrl ? (
               <Link2
                 size={14}
-                className="shrink-0 text-[#203f8c]"
+                className="shrink-0 text-[color:var(--portal-selected-text,#203f8c)]"
                 aria-hidden="true"
               />
             ) : (
               <MapPin size={14} className="shrink-0" aria-hidden="true" />
             )}
-            <span className="min-w-0 flex-1 break-all text-[#203f8c]">
+            <span className="min-w-0 flex-1 break-all text-[color:var(--portal-selected-text,#203f8c)]">
               {meeting.location}
             </span>
             {meetingUrl && (
               <Button
                 type="button"
                 variant="ghost"
-                className="h-8 gap-1 px-1 text-[10px] text-[#52627a]"
+                className="h-8 gap-1 px-1 text-[10px] text-[color:var(--portal-secondary-text,#52627a)]"
                 onClick={async () => {
                   try {
                     await navigator.clipboard.writeText(meetingUrl)
@@ -446,14 +446,14 @@ export function ConversationMeetingCard({
             href={meetingUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="flex min-h-9 items-center justify-center gap-2 rounded-lg bg-[#203f8c] px-3 py-2 font-semibold text-white no-underline hover:bg-[#193576]"
+            className="flex min-h-9 items-center justify-center gap-2 rounded-lg bg-[var(--portal-brand,#203f8c)] px-3 py-2 font-semibold text-white no-underline hover:bg-[#193576]"
           >
             <Video size={15} aria-hidden="true" />
             Join meeting
           </a>
         )}
         {scheduled && meeting.proposedStartsAt && (
-          <div className="space-y-2 rounded-lg bg-[#f1f4fa] p-3">
+          <div className="space-y-2 rounded-lg bg-[var(--portal-hover,#f1f4fa)] p-3">
             <p className="m-0 font-medium">
               Reschedule requested: {formatDateTime(meeting.proposedStartsAt)}
             </p>
@@ -521,7 +521,7 @@ export function ConversationMeetingCard({
           }}
         >
           <DialogContent
-            className="max-h-[85dvh] w-[calc(100%-32px)] max-w-md overflow-y-auto rounded-xl border-[#dce3ee] bg-white text-[#182235]"
+            className="max-h-[85dvh] w-[calc(100%-32px)] max-w-md overflow-y-auto rounded-xl border-[color:var(--portal-border,#dce3ee)] bg-[var(--portal-elevated,white)] text-[color:var(--portal-foreground,#182235)]"
             overlayClassName="bg-[#14213d]/35"
             showCloseButton={!busy}
             onEscapeKeyDown={(event) => {

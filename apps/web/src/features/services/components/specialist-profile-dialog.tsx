@@ -51,7 +51,7 @@ function ProjectThumbnail({
   return (
     <div
       className={cn(
-        "relative w-full overflow-hidden rounded-lg bg-[#edf2f8]",
+        "relative w-full overflow-hidden rounded-lg bg-[var(--portal-elevated,#edf2f8)]",
         detail ? "h-[clamp(180px,40vh,420px)]" : "aspect-[16/10]",
       )}
     >
@@ -68,7 +68,7 @@ function ProjectThumbnail({
         />
       ) : (
         <div
-          className="grid size-full place-items-center text-[#8191aa]"
+          className="grid size-full place-items-center text-[color:var(--portal-muted-foreground,#8191aa)]"
           aria-hidden="true"
         >
           <FileImage size={28} strokeWidth={1.5} />
@@ -151,10 +151,10 @@ export function SpecialistProfileDialog({
       <DetailDialogContent
         open={open}
         overlayClassName="z-[110] bg-[rgb(13_28_57_/_58%)]"
-        className="z-[110] flex max-h-[calc(100dvh-32px)] w-[min(1000px,calc(100vw-32px))] max-w-[1000px] flex-col gap-0 overflow-hidden rounded-2xl border border-[#dce3ee] bg-white p-0 text-[#17243a] shadow-[0_24px_80px_rgb(7_20_48_/_28%)] max-[560px]:max-h-[calc(100dvh-20px)] max-[560px]:w-[calc(100vw-20px)]"
+        className="z-[110] flex max-h-[calc(100dvh-32px)] w-[min(1000px,calc(100vw-32px))] max-w-[1000px] flex-col gap-0 overflow-hidden rounded-2xl border border-[color:var(--portal-border,#dce3ee)] bg-[var(--portal-elevated,white)] p-0 text-[color:var(--portal-foreground,#17243a)] shadow-[0_24px_80px_rgb(7_20_48_/_28%)] max-[560px]:max-h-[calc(100dvh-20px)] max-[560px]:w-[calc(100vw-20px)]"
         onCloseAutoFocus={restoreFocus.onCloseAutoFocus}
       >
-        <header className="relative flex h-36 shrink-0 items-end gap-4 bg-[#203f80] px-6 py-4 text-white sm:h-44 max-[560px]:px-4">
+        <header className="relative flex h-36 shrink-0 items-end gap-4 bg-[var(--portal-brand,#203f80)] px-6 py-4 text-white sm:h-44 max-[560px]:px-4">
           {bannerUrl && (
             <div
               className="absolute inset-0 overflow-hidden rounded-t-2xl"
@@ -170,7 +170,7 @@ export function SpecialistProfileDialog({
               <div className="absolute inset-0 bg-black/30" />
             </div>
           )}
-          <div className="relative -mb-14 grid size-[100px] shrink-0 place-items-center overflow-hidden rounded-full border-4 border-white bg-[#eaf0fa] text-2xl font-bold text-[#294c96] shadow-sm">
+          <div className="relative -mb-14 grid size-[100px] shrink-0 place-items-center overflow-hidden rounded-full border-4 border-white bg-[var(--portal-selected,#eaf0fa)] text-2xl font-bold text-[color:var(--portal-selected-text,#294c96)] shadow-sm">
             {imageUrl && !avatarFailed ? (
               <Image
                 src={imageUrl}
@@ -217,7 +217,7 @@ export function SpecialistProfileDialog({
                 type="button"
                 onClick={() => setActiveProject(null)}
                 className={cn(
-                  "mb-5 inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-lg px-2 text-sm font-semibold text-[#294c96] hover:bg-[#eef3ff]",
+                  "mb-5 inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-lg px-2 text-sm font-semibold text-[color:var(--portal-selected-text,#294c96)] hover:bg-[var(--portal-selected,#eef3ff)]",
                   focusRing,
                 )}
               >
@@ -228,19 +228,19 @@ export function SpecialistProfileDialog({
                 ref={projectHeadingRef}
                 id="specialist-project-detail-title"
                 tabIndex={-1}
-                className="mt-5 mb-0 text-2xl font-bold tracking-[-0.03em] text-[#17243a] [overflow-wrap:anywhere]"
+                className="mt-5 mb-0 text-2xl font-bold tracking-[-0.03em] text-[color:var(--portal-foreground,#17243a)] [overflow-wrap:anywhere]"
               >
                 {activeProject.title}
               </h2>
-              <p className="mt-3 mb-0 whitespace-pre-wrap text-sm leading-6 text-[#40516b] [overflow-wrap:anywhere]">
+              <p className="mt-3 mb-0 whitespace-pre-wrap text-sm leading-6 text-[color:var(--portal-secondary-text,#40516b)] [overflow-wrap:anywhere]">
                 {activeProject.summary || "No project summary provided."}
               </p>
               {activeProject.contribution && (
-                <div className="mt-5 rounded-xl bg-[#f5f8fd] p-4">
-                  <h3 className="m-0 text-xs font-bold tracking-[0.12em] text-[#526584] uppercase">
+                <div className="mt-5 rounded-xl bg-[var(--portal-elevated,#f5f8fd)] p-4">
+                  <h3 className="m-0 text-xs font-bold tracking-[0.12em] text-[color:var(--portal-muted-foreground,#526584)] uppercase">
                     Contribution
                   </h3>
-                  <p className="mt-2 mb-0 whitespace-pre-wrap text-sm leading-6 text-[#40516b] [overflow-wrap:anywhere]">
+                  <p className="mt-2 mb-0 whitespace-pre-wrap text-sm leading-6 text-[color:var(--portal-secondary-text,#40516b)] [overflow-wrap:anywhere]">
                     {activeProject.contribution}
                   </p>
                 </div>
@@ -252,7 +252,7 @@ export function SpecialistProfileDialog({
                   rel="noopener noreferrer"
                   aria-label={`View project: ${activeProject.title}`}
                   className={cn(
-                    "mt-5 inline-flex min-h-11 items-center gap-2 rounded-lg border border-[#dce3ee] px-4 text-sm font-semibold text-[#294c96] hover:bg-[#f5f8fd]",
+                    "mt-5 inline-flex min-h-11 items-center gap-2 rounded-lg border border-[color:var(--portal-border,#dce3ee)] px-4 text-sm font-semibold text-[color:var(--portal-selected-text,#294c96)] hover:bg-[var(--portal-hover,#f5f8fd)]",
                     focusRing,
                   )}
                 >
@@ -264,20 +264,20 @@ export function SpecialistProfileDialog({
             <>
               <div className="flex flex-wrap items-start justify-between gap-4">
                 <div className="min-w-0">
-                  <h2 className="m-0 text-[clamp(24px,4vw,32px)] leading-tight font-bold tracking-[-0.04em] text-[#17243a] [overflow-wrap:anywhere]">
+                  <h2 className="m-0 text-[clamp(24px,4vw,32px)] leading-tight font-bold tracking-[-0.04em] text-[color:var(--portal-foreground,#17243a)] [overflow-wrap:anywhere]">
                     {displayName}
                   </h2>
-                  <p className="mt-1 mb-0 text-sm font-semibold text-[#40516b]">
+                  <p className="mt-1 mb-0 text-sm font-semibold text-[color:var(--portal-secondary-text,#40516b)]">
                     {profile?.position || specialist.position || "Specialist"}
                   </p>
                   {departmentName && (
-                    <p className="mt-2 mb-0 inline-flex rounded-full bg-[#eaf0fa] px-3 py-1 text-xs font-semibold text-[#294c96]">
+                    <p className="mt-2 mb-0 inline-flex rounded-full bg-[var(--portal-selected,#eaf0fa)] px-3 py-1 text-xs font-semibold text-[color:var(--portal-selected-text,#294c96)]">
                       {departmentName}
                     </p>
                   )}
                   {socialLinks.length > 0 && (
                     <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
-                      <span className="text-xs font-semibold text-[#687e9e]">
+                      <span className="text-xs font-semibold text-[color:var(--portal-muted-foreground,#687e9e)]">
                         Socials:
                       </span>
                       {socialLinks.map((link) => (
@@ -288,13 +288,13 @@ export function SpecialistProfileDialog({
                           rel="noopener noreferrer"
                           aria-label={`Open ${link.platform} profile for ${displayName}`}
                           className={cn(
-                            "inline-flex min-h-11 items-center gap-1.5 rounded-md px-1 text-sm font-semibold text-[#294c96] underline-offset-4 hover:underline",
+                            "inline-flex min-h-11 items-center gap-1.5 rounded-md px-1 text-sm font-semibold text-[color:var(--portal-selected-text,#294c96)] underline-offset-4 hover:underline",
                             focusRing,
                           )}
                         >
                           {link.platform.toLowerCase() === "linkedin" && (
                             <span
-                              className="inline-grid size-4 place-items-center rounded-[3px] bg-[#294c96] text-[10px] leading-none font-extrabold text-white"
+                              className="inline-grid size-4 place-items-center rounded-[3px] bg-[var(--portal-brand,#294c96)] text-[10px] leading-none font-extrabold text-white"
                               aria-hidden="true"
                             >
                               in
@@ -310,7 +310,7 @@ export function SpecialistProfileDialog({
               </div>
               {loading ? (
                 <div className="grid min-h-48 place-items-center" role="status">
-                  <span className="inline-flex items-center gap-3 text-sm font-medium text-[#526584]">
+                  <span className="inline-flex items-center gap-3 text-sm font-medium text-[color:var(--portal-muted-foreground,#526584)]">
                     <LoaderCircle
                       className="animate-spin motion-reduce:animate-none"
                       size={19}
@@ -321,10 +321,10 @@ export function SpecialistProfileDialog({
                 </div>
               ) : error ? (
                 <div
-                  className="mt-8 rounded-xl border border-[#efd1d9] bg-[#fff8f9] p-5"
+                  className="mt-8 rounded-xl border border-[color:var(--portal-danger-border,#efd1d9)] bg-[var(--portal-danger-hover,#fff8f9)] p-5"
                   role="alert"
                 >
-                  <p className="m-0 text-sm leading-6 text-[#87223d]">
+                  <p className="m-0 text-sm leading-6 text-[color:var(--portal-danger,#87223d)]">
                     We couldn’t load this profile. Try again to review their
                     background and projects.
                   </p>
@@ -332,7 +332,7 @@ export function SpecialistProfileDialog({
                     type="button"
                     onClick={retry}
                     className={cn(
-                      "mt-3 inline-flex min-h-11 cursor-pointer items-center rounded-lg border border-[#dce3ee] bg-white px-4 text-sm font-semibold text-[#294c96] hover:bg-[#f5f8fd]",
+                      "mt-3 inline-flex min-h-11 cursor-pointer items-center rounded-lg border border-[color:var(--portal-border,#dce3ee)] bg-[var(--portal-elevated,white)] px-4 text-sm font-semibold text-[color:var(--portal-selected-text,#294c96)] hover:bg-[var(--portal-hover,#f5f8fd)]",
                       focusRing,
                     )}
                   >
@@ -347,11 +347,11 @@ export function SpecialistProfileDialog({
                   >
                     <h2
                       id="specialist-about-title"
-                      className="m-0 text-xs font-bold tracking-[0.14em] text-[#687e9e] uppercase"
+                      className="m-0 text-xs font-bold tracking-[0.14em] text-[color:var(--portal-muted-foreground,#687e9e)] uppercase"
                     >
                       About
                     </h2>
-                    <p className="mt-2 mb-0 whitespace-pre-wrap text-sm leading-6 text-[#40516b] [overflow-wrap:anywhere]">
+                    <p className="mt-2 mb-0 whitespace-pre-wrap text-sm leading-6 text-[color:var(--portal-secondary-text,#40516b)] [overflow-wrap:anywhere]">
                       {profile.bio?.trim() ||
                         "No biography has been added yet."}
                     </p>
@@ -363,7 +363,7 @@ export function SpecialistProfileDialog({
                   >
                     <h2
                       id="specialist-specialties-title"
-                      className="m-0 text-xs font-bold tracking-[0.14em] text-[#687e9e] uppercase"
+                      className="m-0 text-xs font-bold tracking-[0.14em] text-[color:var(--portal-muted-foreground,#687e9e)] uppercase"
                     >
                       Specialties
                     </h2>
@@ -372,14 +372,14 @@ export function SpecialistProfileDialog({
                         {profile.specialties.map((specialty, index) => (
                           <li
                             key={`${specialty}-${index}`}
-                            className="rounded-full border border-[#dce3ee] bg-[#f8faff] px-3 py-1.5 text-sm font-medium text-[#344b70]"
+                            className="rounded-full border border-[color:var(--portal-border,#dce3ee)] bg-[var(--portal-elevated,#f8faff)] px-3 py-1.5 text-sm font-medium text-[color:var(--portal-selected-text,#344b70)]"
                           >
                             {specialty}
                           </li>
                         ))}
                       </ul>
                     ) : (
-                      <p className="mt-2 mb-0 text-sm leading-6 text-[#687e9e]">
+                      <p className="mt-2 mb-0 text-sm leading-6 text-[color:var(--portal-muted-foreground,#687e9e)]">
                         No specialties listed.
                       </p>
                     )}
@@ -391,7 +391,7 @@ export function SpecialistProfileDialog({
                   >
                     <h2
                       id="specialist-featured-title"
-                      className="m-0 text-base font-bold tracking-[-0.02em] text-[#17243a]"
+                      className="m-0 text-base font-bold tracking-[-0.02em] text-[color:var(--portal-foreground,#17243a)]"
                     >
                       Featured projects
                     </h2>
@@ -400,13 +400,13 @@ export function SpecialistProfileDialog({
                         {profile.projects.map((project) => (
                           <article
                             key={project.id}
-                            className="min-w-0 overflow-hidden rounded-xl border border-[#dce3ee] bg-white p-1.5"
+                            className="min-w-0 overflow-hidden rounded-xl border border-[color:var(--portal-border,#dce3ee)] bg-[var(--portal-elevated,white)] p-1.5"
                           >
                             <ProjectThumbnail project={project} />
-                            <h3 className="mt-2 mb-0 line-clamp-2 px-1.5 text-sm leading-5 font-bold text-[#243c69] [overflow-wrap:anywhere]">
+                            <h3 className="mt-2 mb-0 line-clamp-2 px-1.5 text-sm leading-5 font-bold text-[color:var(--portal-selected-text,#243c69)] [overflow-wrap:anywhere]">
                               {project.title}
                             </h3>
-                            <p className="mt-0.5 mb-0 line-clamp-2 px-1.5 text-xs leading-5 text-[#687e9e] [overflow-wrap:anywhere]">
+                            <p className="mt-0.5 mb-0 line-clamp-2 px-1.5 text-xs leading-5 text-[color:var(--portal-muted-foreground,#687e9e)] [overflow-wrap:anywhere]">
                               {project.summary ||
                                 "Project details available in the full view."}
                             </p>
@@ -422,7 +422,7 @@ export function SpecialistProfileDialog({
                               onClick={() => showProject(project)}
                               aria-label={`View project: ${project.title}`}
                               className={cn(
-                                "mt-2 inline-flex min-h-11 w-full cursor-pointer items-center justify-start gap-1.5 border-t border-[#e6eaf0] px-1.5 pt-1 text-sm font-semibold text-[#294c96] hover:underline",
+                                "mt-2 inline-flex min-h-11 w-full cursor-pointer items-center justify-start gap-1.5 border-t border-[color:var(--portal-border,#e6eaf0)] px-1.5 pt-1 text-sm font-semibold text-[color:var(--portal-selected-text,#294c96)] hover:underline",
                                 focusRing,
                               )}
                             >
@@ -433,7 +433,7 @@ export function SpecialistProfileDialog({
                         ))}
                       </div>
                     ) : (
-                      <p className="mt-3 mb-0 rounded-xl bg-[#f5f8fd] p-4 text-sm leading-6 text-[#687e9e]">
+                      <p className="mt-3 mb-0 rounded-xl bg-[var(--portal-elevated,#f5f8fd)] p-4 text-sm leading-6 text-[color:var(--portal-muted-foreground,#687e9e)]">
                         No featured projects have been added yet.
                       </p>
                     )}
@@ -444,8 +444,8 @@ export function SpecialistProfileDialog({
           )}
         </div>
 
-        <footer className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-[#e6eaf0] bg-white px-6 py-4 max-[560px]:px-4">
-          <p className="m-0 max-w-[390px] text-xs leading-5 text-[#687e9e]">
+        <footer className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-[color:var(--portal-border,#e6eaf0)] bg-[var(--portal-elevated,white)] px-6 py-4 max-[560px]:px-4">
+          <p className="m-0 max-w-[390px] text-xs leading-5 text-[color:var(--portal-muted-foreground,#687e9e)]">
             {allowSelection
               ? "Availability and project fit are reviewed by the department before a specialist is confirmed."
               : "View the specialist’s background and featured work from your request conversation."}
@@ -455,7 +455,7 @@ export function SpecialistProfileDialog({
               type="button"
               onClick={() => closeAfterTransition()}
               className={cn(
-                "inline-flex min-h-11 cursor-pointer items-center justify-center rounded-lg border border-[#dce3ee] bg-white px-4 text-sm font-semibold text-[#294c96] hover:bg-[#f5f8fd]",
+                "inline-flex min-h-11 cursor-pointer items-center justify-center rounded-lg border border-[color:var(--portal-border,#dce3ee)] bg-[var(--portal-elevated,white)] px-4 text-sm font-semibold text-[color:var(--portal-selected-text,#294c96)] hover:bg-[var(--portal-hover,#f5f8fd)]",
                 focusRing,
               )}
             >

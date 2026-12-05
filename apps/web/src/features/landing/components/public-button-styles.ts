@@ -1,6 +1,6 @@
 export const publicPrimaryHoverClass = [
-  "border-[#203f8c] bg-[#203f8c] text-white [transition:background_500ms_ease-in-out,color_500ms_ease-in-out]",
-  "hover:bg-transparent hover:text-[#203f8c] focus-visible:bg-transparent focus-visible:text-[#203f8c]",
+  "border-(--landing-action) bg-(--landing-action) text-white [transition:background_500ms_ease-in-out,color_500ms_ease-in-out]",
+  "hover:bg-transparent hover:text-(color:--landing-action) focus-visible:bg-transparent focus-visible:text-(color:--landing-action)",
   "[&_svg]:shrink-0 [&_svg]:[transition:transform_500ms_ease-in-out]",
   "[&:hover_svg]:[transform:translateX(5px)] [&:focus-visible_svg]:[transform:translateX(5px)]",
   "motion-reduce:transition-none motion-reduce:[&_svg]:transition-none",

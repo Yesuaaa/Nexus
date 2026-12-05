@@ -14,7 +14,7 @@ import {
 type WorkloadAction = "view" | "edit" | "assign" | "reassign" | "unassign"
 
 const dangerItem =
-  "text-[#c33945] hover:bg-[#fff0f1] focus:bg-[#fff0f1] focus:text-[#c33945] focus-visible:bg-[#fff0f1] data-[disabled]:text-[#9aa8bb] data-[disabled]:opacity-60"
+  "text-[color:var(--portal-danger,#c33945)] hover:bg-[var(--portal-danger-hover,#fff0f1)] focus:bg-[var(--portal-danger-hover,#fff0f1)] focus:text-[color:var(--portal-danger,#c33945)] focus-visible:bg-[var(--portal-danger-hover,#fff0f1)] data-[disabled]:text-[color:var(--portal-muted-foreground,#9aa8bb)] data-[disabled]:opacity-60"
 
 export function WorkloadRowActions({
   staffId,

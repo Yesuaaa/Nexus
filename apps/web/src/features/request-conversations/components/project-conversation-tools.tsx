@@ -43,12 +43,12 @@ export function ProjectConversationTools({
           </Button>
         </DropdownMenuTrigger>
         <ConversationToolsContent open={menuOpen}>
-          <DropdownMenuLabel className="px-2.5 py-2 text-[10px] text-[#52627a]">
+          <DropdownMenuLabel className="px-2.5 py-2 text-[10px] text-[color:var(--portal-secondary-text,#52627a)]">
             Conversation tools
           </DropdownMenuLabel>
           <DropdownMenuItem
             asChild
-            className="min-h-9 cursor-pointer gap-2.5 rounded-md px-2.5 py-2 text-xs font-medium focus:bg-[#f1f4fa] focus:text-[#203f8c]"
+            className="min-h-9 cursor-pointer gap-2.5 rounded-md px-2.5 py-2 text-xs font-medium focus:bg-[var(--portal-elevated,#f1f4fa)] focus:text-[color:var(--portal-selected-text,#203f8c)]"
           >
             <Link
               href={
@@ -64,7 +64,7 @@ export function ProjectConversationTools({
           {history.canSubmitDeliverables && (
             <DropdownMenuItem
               onSelect={() => setSubmitting(true)}
-              className="min-h-9 cursor-pointer gap-2.5 rounded-md px-2.5 py-2 text-xs font-medium focus:bg-[#f1f4fa] focus:text-[#203f8c]"
+              className="min-h-9 cursor-pointer gap-2.5 rounded-md px-2.5 py-2 text-xs font-medium focus:bg-[var(--portal-elevated,#f1f4fa)] focus:text-[color:var(--portal-selected-text,#203f8c)]"
             >
               <Upload aria-hidden="true" />
               Submit deliverable

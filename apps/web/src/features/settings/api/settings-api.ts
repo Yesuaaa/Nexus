@@ -13,7 +13,11 @@ export type Session = {
   lastActiveAt: string | null
   current: boolean
 }
-export type Settings = { preferences: Preferences; sessions: Session[] }
+export type Appearance = "light" | "dark"
+export type Settings = {
+  preferences: Preferences & { appearance?: Appearance }
+  sessions: Session[]
+}
 export const defaultPreferences: Preferences = {
   timeZone: "Asia/Manila",
   dateFormat: "MM/DD/YYYY",
@@ -25,7 +29,17 @@ export const getSettings = (signal?: AbortSignal) =>
 export const savePreferences = (preferences: Preferences) =>
   apiRequest<Preferences>("/api/auth/settings", {
     method: "PATCH",
-    body: JSON.stringify(preferences),
+    body: JSON.stringify({
+      timeZone: preferences.timeZone,
+      dateFormat: preferences.dateFormat,
+      timeFormat: preferences.timeFormat,
+      workflowNotifications: preferences.workflowNotifications,
+    }),
+  })
+export const saveAppearance = (appearance: Appearance) =>
+  apiRequest<{ appearance: Appearance }>("/api/auth/settings", {
+    method: "PATCH",
+    body: JSON.stringify({ appearance }),
   })
 export const revokeSession = (id: string) =>
   apiRequest<void>("/api/auth/sessions/" + encodeURIComponent(id), {

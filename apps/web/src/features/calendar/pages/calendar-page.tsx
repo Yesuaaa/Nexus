@@ -37,11 +37,23 @@ import { errorMessage } from "@/lib/error-message"
 import { cn } from "@/lib/utils"
 
 const eventTypes = {
-  consultation: { label: "Consultation", color: "#203f8c" },
-  meeting: { label: "Meeting", color: "#0d9488" },
-  milestone: { label: "Milestone", color: "#d97706" },
-  task: { label: "Task deadline", color: "#7c3aed" },
-  leave: { label: "Approved leave", color: "#b45309" },
+  consultation: {
+    label: "Consultation",
+    color: "var(--portal-chart-series, #203f8c)",
+  },
+  meeting: { label: "Meeting", color: "var(--portal-chart-success, #0d9488)" },
+  milestone: {
+    label: "Milestone",
+    color: "var(--portal-chart-warning, #d97706)",
+  },
+  task: {
+    label: "Task deadline",
+    color: "var(--portal-chart-purple, #7c3aed)",
+  },
+  leave: {
+    label: "Approved leave",
+    color: "var(--portal-chart-leave, #b45309)",
+  },
 }
 
 const timezone = calendarTimeZone
@@ -58,8 +70,9 @@ const monthLabel = new Intl.DateTimeFormat("en-US", {
 })
 // Agenda rows: borderless, a soft hover wash, and a stretched link overlay.
 const eventRowClass =
-  "group relative -mx-2 flex gap-3 rounded-lg px-2 py-2.5 transition-colors hover:bg-[#f6f8fb] focus-within:bg-[#f6f8fb] motion-reduce:transition-none"
-const mutedText = "text-xs leading-5 text-[#8a94a6]"
+  "group relative -mx-2 flex gap-3 rounded-lg px-2 py-2.5 transition-colors hover:bg-[var(--portal-hover,#f6f8fb)] focus-within:bg-[var(--portal-hover,#f6f8fb)] motion-reduce:transition-none"
+const mutedText =
+  "text-xs leading-5 text-[color:var(--portal-muted-foreground,#8a94a6)]"
 const tag = "inline-flex rounded-full px-1.5 text-[10px] leading-4 font-medium"
 
 function meetingLink(event: CalendarEvent) {
@@ -110,7 +123,7 @@ function EventRowLink({
     <Link
       href={event.href}
       aria-label={`View ${event.title}`}
-      className="grid size-7 shrink-0 place-items-center self-center text-[#9aa4b5] transition-colors group-hover:text-[#203f8c] after:absolute after:inset-0 after:rounded-lg focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-[#294a9b] motion-reduce:transition-none"
+      className="grid size-7 shrink-0 place-items-center self-center text-[color:var(--portal-muted-foreground,#9aa4b5)] transition-colors group-hover:text-[color:var(--portal-selected-text,#203f8c)] after:absolute after:inset-0 after:rounded-lg focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-[color:var(--portal-ring,#294a9b)] motion-reduce:transition-none"
     >
       {showChevron && <ChevronRight size={16} aria-hidden="true" />}
     </Link>
@@ -243,28 +256,28 @@ export function CalendarPage() {
         ? "Visible organization events"
         : "Events on your schedule",
       icon: CalendarDays,
-      iconClassName: "text-[#2058d4]",
+      iconClassName: "text-[color:var(--portal-selected-text,#2058d4)]",
     },
     {
       label: "Overdue tasks",
       value: overdue,
       description: "Unfinished past deadlines",
       icon: ListTodo,
-      iconClassName: "text-[#d97706]",
+      iconClassName: "text-[color:var(--portal-warning,#d97706)]",
     },
     {
       label: "Overlapping appointments",
       value: conflictCount,
       description: "Events sharing staff",
       icon: TriangleAlert,
-      iconClassName: "text-[#b78112]",
+      iconClassName: "text-[color:var(--portal-warning,#b78112)]",
     },
     {
       label: "Unassigned consultations",
       value: unassigned,
       description: "Upcoming consultations",
       icon: UsersRound,
-      iconClassName: "text-[#159447]",
+      iconClassName: "text-[color:var(--portal-success,#159447)]",
     },
   ]
 
@@ -418,7 +431,7 @@ export function CalendarPage() {
               <button
                 type="button"
                 className={cn(
-                  "h-[34px] cursor-pointer rounded-lg px-2.5 text-xs font-medium text-[#52627a] transition-colors hover:bg-[#f3f5f8] hover:text-[#182235] motion-reduce:transition-none max-[560px]:h-11",
+                  "h-[34px] cursor-pointer rounded-lg px-2.5 text-xs font-medium text-[color:var(--portal-secondary-text,#52627a)] transition-colors hover:bg-[var(--portal-hover,#f3f5f8)] hover:text-[color:var(--portal-foreground,#182235)] motion-reduce:transition-none max-[560px]:h-11",
                   focusRing,
                 )}
                 onClick={() => {
@@ -438,6 +451,7 @@ export function CalendarPage() {
             pending={loading && allEvents.length === 0}
             unavailable={Boolean(error) && allEvents.length === 0}
             showCharts={false}
+            wrapLabels
             className="grid-cols-4 gap-3 max-[1200px]:grid-cols-2 max-[560px]:gap-2"
           />
           {organization && (
@@ -469,7 +483,7 @@ export function CalendarPage() {
               .map(([, { color, label }]) => (
                 <span
                   key={label}
-                  className="flex items-center gap-1.5 text-[11px] text-[#738096]"
+                  className="flex items-center gap-1.5 text-[11px] text-[color:var(--portal-muted-foreground,#738096)]"
                 >
                   <span
                     className="size-1.5 rounded-full"
@@ -486,7 +500,7 @@ export function CalendarPage() {
             <div className="flex items-baseline justify-between gap-3">
               <h2
                 id="calendar-day"
-                className="m-0 text-base font-semibold tracking-[-0.01em] text-[#101d35]"
+                className="m-0 text-base font-semibold tracking-[-0.01em] text-[color:var(--portal-foreground,#101d35)]"
                 aria-live="polite"
               >
                 {dayLabel.format(calendarDate(selected))}
@@ -524,10 +538,10 @@ export function CalendarPage() {
                         aria-hidden="true"
                       />
                       <div className="min-w-0 flex-1">
-                        <p className="m-0 text-[11px] leading-4 text-[#8a94a6] tabular-nums">
+                        <p className="m-0 text-[11px] leading-4 text-[color:var(--portal-muted-foreground,#8a94a6)] tabular-nums">
                           {time} · {label}
                         </p>
-                        <p className="m-0 mt-0.5 text-sm leading-5 font-medium break-words text-[#182235]">
+                        <p className="m-0 mt-0.5 text-sm leading-5 font-medium break-words text-[color:var(--portal-foreground,#182235)]">
                           {title}
                         </p>
                         {details.length > 0 && (
@@ -565,8 +579,8 @@ export function CalendarPage() {
             ) : emptyMessage ? (
               <p className={cn(mutedText, "mt-4 mb-0")}>{emptyMessage}</p>
             ) : (
-              <div className="mt-4 rounded-xl border border-dashed border-[#e3e7ed] px-4 py-7 text-center">
-                <h3 className="m-0 text-sm font-medium text-[#3b4658]">
+              <div className="mt-4 rounded-xl border border-dashed border-[color:var(--portal-border,#e3e7ed)] px-4 py-7 text-center">
+                <h3 className="m-0 text-sm font-medium text-[color:var(--portal-secondary-text,#3b4658)]">
                   No events on this day
                 </h3>
                 <p className={cn(mutedText, "mt-1 mb-0")}>
@@ -577,11 +591,11 @@ export function CalendarPage() {
           </section>
           <section
             aria-labelledby="calendar-upcoming"
-            className="border-t border-[#eceef2] pt-6"
+            className="border-t border-[color:var(--portal-border,#eceef2)] pt-6"
           >
             <h2
               id="calendar-upcoming"
-              className="m-0 text-sm font-semibold text-[#101d35]"
+              className="m-0 text-sm font-semibold text-[color:var(--portal-foreground,#101d35)]"
             >
               Coming up next
             </h2>
@@ -595,15 +609,15 @@ export function CalendarPage() {
                         dateTime={event.startsAt}
                         className="w-9 shrink-0 pt-0.5 text-center leading-none"
                       >
-                        <span className="block text-[10px] font-medium tracking-wide text-[#8a94a6] uppercase">
+                        <span className="block text-[10px] font-medium tracking-wide text-[color:var(--portal-muted-foreground,#8a94a6)] uppercase">
                           {monthLabel.format(date)}
                         </span>
-                        <span className="mt-1 block text-base font-semibold tabular-nums text-[#182235]">
+                        <span className="mt-1 block text-base font-semibold tabular-nums text-[color:var(--portal-foreground,#182235)]">
                           {date.getUTCDate()}
                         </span>
                       </time>
                       <div className="min-w-0 flex-1">
-                        <p className="m-0 text-sm leading-5 font-medium break-words text-[#182235]">
+                        <p className="m-0 text-sm leading-5 font-medium break-words text-[color:var(--portal-foreground,#182235)]">
                           {event.title}
                         </p>
                         <p className={cn(mutedText, "m-0 break-words")}>

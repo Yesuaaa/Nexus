@@ -266,7 +266,7 @@ export function ApprovedRunDetailsSidebar({
                                 {item.employeeName}
                               </span>
                               <span
-                                className="block min-w-0 truncate text-[10px] text-[#738096]"
+                                className="block min-w-0 truncate text-[10px] text-[color:var(--portal-muted-foreground,#738096)]"
                                 title={item.employeeNumber}
                               >
                                 {item.employeeNumber}

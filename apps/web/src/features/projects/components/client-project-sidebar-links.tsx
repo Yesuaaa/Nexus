@@ -17,7 +17,7 @@ import { cn } from "@/lib/utils"
 import { focusRing } from "@/components/layout/styles"
 import { SidebarLink } from "@/components/layout/sidebar-link"
 
-const projectNavLinkClass = `group relative flex min-h-10 w-full items-center gap-[13px] rounded-md border-0 bg-transparent px-[13px] text-left font-semibold text-foreground no-underline whitespace-nowrap cursor-pointer transition-colors duration-150 hover:bg-[#e1e3e5] motion-reduce:transition-none ${focusRing}`
+const projectNavLinkClass = `group relative flex min-h-10 w-full items-center gap-[13px] rounded-md border-0 bg-transparent px-[13px] text-left font-semibold text-foreground no-underline whitespace-nowrap cursor-pointer transition-colors duration-150 hover:bg-[var(--portal-hover,#e1e3e5)] motion-reduce:transition-none ${focusRing}`
 
 function ProjectNavLink({
   href,
@@ -43,7 +43,7 @@ function ProjectNavLink({
         projectNavLinkClass,
         collapsed &&
           "aspect-square min-h-0 w-11 justify-self-center justify-center gap-0 p-0",
-        active && "bg-[#e1e3e5]",
+        active && "bg-[var(--portal-elevated,#e1e3e5)]",
       )}
       onClick={onNavigate}
     >
@@ -90,7 +90,7 @@ export function ClientProjectSidebarLinks({
           title={collapsed ? "Back to projects" : undefined}
           className={cn(
             projectNavLinkClass,
-            "mb-2 text-[#203f8c] hover:text-[#172f70]",
+            "mb-2 text-[color:var(--portal-selected-text,#203f8c)] hover:text-[color:var(--portal-selected-text,#172f70)]",
             collapsed &&
               "aspect-square min-h-0 w-11 justify-self-center justify-center gap-0 p-0",
           )}

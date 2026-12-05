@@ -126,4 +126,4 @@ export const staffRequestGrid =
   "grid grid-cols-[minmax(0,1.2fr)_minmax(0,.8fr)_minmax(0,1fr)_minmax(0,1fr)] items-center gap-3"
 
 export const staffTableRow =
-  "min-h-[58px] border-b border-[#eceef1] bg-background px-4 py-3 text-xs text-foreground last:border-b-0 @max-[900px]:grid-cols-2 @max-[900px]:[&>*:last-child]:col-span-2"
+  "min-h-[58px] border-b border-[color:var(--portal-border,#eceef1)] bg-background px-4 py-3 text-xs text-foreground last:border-b-0 @max-[900px]:grid-cols-2 @max-[900px]:[&>*:last-child]:col-span-2"

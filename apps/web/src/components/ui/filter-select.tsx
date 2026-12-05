@@ -39,7 +39,7 @@ export const filterGridClass =
 
 /** Toolbar filter/sort trigger: 34px tall (44px on phones), full width on phones. */
 export const filterSelectTriggerClass =
-  "h-[34px] border-[#e1e4ea] text-xs max-[560px]:h-11 max-[560px]:w-full"
+  "h-[34px] border-[color:var(--portal-border,#e1e4ea)] text-xs max-[560px]:h-11 max-[560px]:w-full"
 
 export const filterSelectLabelWrapClass =
   "h-auto min-h-[34px] whitespace-normal max-[560px]:h-auto max-[560px]:min-h-11 [&>span]:line-clamp-none [&>span]:[overflow-wrap:anywhere]"

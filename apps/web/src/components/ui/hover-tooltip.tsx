@@ -11,7 +11,7 @@ import { createPortal } from "react-dom"
 import { cn } from "@/lib/utils"
 
 export const hoverTooltipClass =
-  "pointer-events-none rounded-md border border-[#242d3d] bg-[#070f1f] px-2.5 py-1.5 text-center text-[11px] leading-snug font-medium tracking-[0.01em] text-[#fafafa] shadow-[0_6px_18px_rgb(7_15_31_/_18%)]"
+  "pointer-events-none rounded-md border border-[color:var(--portal-border,#242d3d)] bg-[var(--portal-tooltip-surface,#070f1f)] px-2.5 py-1.5 text-center text-[11px] leading-snug font-medium tracking-[0.01em] text-[#fafafa] shadow-[0_6px_18px_rgb(7_15_31_/_18%)]"
 
 type TooltipSide = "top" | "bottom" | "right"
 

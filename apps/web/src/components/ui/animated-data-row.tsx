@@ -449,7 +449,7 @@ export function AnimatedSlotGridBody<T>({
       {visibleRowCount === 0 && (!animateRows || !isAnimating) && (
         <div
           role="row"
-          className="grid h-full place-content-center p-6 text-center text-xs text-[#7183a2]"
+          className="grid h-full place-content-center p-6 text-center text-xs text-[color:var(--portal-muted-foreground,#7183a2)]"
         >
           <div role="cell">
             {ariaBusy ? <span role="status">Searching…</span> : emptyContent}

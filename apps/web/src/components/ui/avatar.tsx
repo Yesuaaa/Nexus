@@ -34,7 +34,7 @@ export function Avatar({
     <span
       aria-hidden="true"
       className={cn(
-        "relative grid aspect-square shrink-0 place-items-center overflow-hidden rounded-full bg-[#e9edf6] font-semibold text-[#294a9b]",
+        "relative grid aspect-square shrink-0 place-items-center overflow-hidden rounded-full bg-[var(--portal-selected,#e9edf6)] font-semibold text-[color:var(--portal-selected-text,#294a9b)]",
         size === "sm" ? "size-6 text-[9px]" : "size-9 text-[11px]",
         className,
       )}

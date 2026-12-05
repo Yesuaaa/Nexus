@@ -104,21 +104,21 @@ export function ClientProjectsPage() {
       value: activeCount,
       description: "Currently underway",
       icon: FolderKanban,
-      iconClassName: "text-[#2058d4]",
+      iconClassName: "text-[color:var(--portal-selected-text,#2058d4)]",
     },
     {
       label: "Completed",
       value: completedCount,
       description: "Finished projects",
       icon: CheckCircle2,
-      iconClassName: "text-[#159447]",
+      iconClassName: "text-[color:var(--portal-success,#159447)]",
     },
     {
       label: "Shared deliverables",
       value: deliverableCount,
       description: "Ready for your review",
       icon: FileCheck2,
-      iconClassName: "text-[#2058d4]",
+      iconClassName: "text-[color:var(--portal-selected-text,#2058d4)]",
     },
   ]
 
@@ -202,7 +202,7 @@ export function ClientProjectsPage() {
               {...table.footer}
               label="My Projects pages"
               onPageChange={table.setPage}
-              className="text-[#52627a]"
+              className="text-[color:var(--portal-secondary-text,#52627a)]"
             />
           </>
         )}

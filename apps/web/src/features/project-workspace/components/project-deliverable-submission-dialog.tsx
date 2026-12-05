@@ -98,17 +98,17 @@ export function ProjectDeliverableSubmissionDialog({
     >
       <DialogContent
         showCloseButton={!busy}
-        overlayClassName="bg-[#14213d]/35"
-        className="max-h-[85dvh] w-[calc(100%-32px)] max-w-lg overflow-y-auto rounded-2xl border-[#dce3ee] bg-white text-[#182235]"
+        overlayClassName="bg-[var(--portal-backdrop,rgb(20_33_61_/_35%))]"
+        className="max-h-[85dvh] w-[calc(100%-32px)] max-w-lg overflow-y-auto rounded-2xl border-[color:var(--portal-border,#dce3ee)] bg-[var(--portal-elevated,white)] text-[color:var(--portal-foreground,#182235)]"
       >
         <DialogTitle className="pr-5 text-base">Submit deliverable</DialogTitle>
-        <DialogDescription className="text-xs leading-5 text-[#52627a]">
+        <DialogDescription className="text-xs leading-5 text-[color:var(--portal-secondary-text,#52627a)]">
           Save an attachment to an existing workspace deliverable. It stays
           private to staff until the department head approves and shares it with
           the client.
         </DialogDescription>
         {!eligible.length ? (
-          <p className="text-xs text-[#52627a]">
+          <p className="text-xs text-[color:var(--portal-secondary-text,#52627a)]">
             No deliverables are available for submission. Items awaiting review
             or already approved are locked.
           </p>
@@ -141,7 +141,7 @@ export function ProjectDeliverableSubmissionDialog({
                 </SelectContent>
               </Select>
               {selected && (
-                <p className="text-xs leading-5 text-[#52627a]">
+                <p className="text-xs leading-5 text-[color:var(--portal-secondary-text,#52627a)]">
                   {selected.description}
                   {selected.expectedFileType
                     ? ` · Expected: ${selected.expectedFileType}`
@@ -185,7 +185,7 @@ export function ProjectDeliverableSubmissionDialog({
                 }}
               />
             </label>
-            <p className="text-[11px] text-[#52627a]">
+            <p className="text-[11px] text-[color:var(--portal-secondary-text,#52627a)]">
               PDF, Word, PNG, JPEG or plain text · Up to 5 MB
             </p>
             {error && <Alert variant="text">{error}</Alert>}

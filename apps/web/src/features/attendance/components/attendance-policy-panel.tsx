@@ -243,7 +243,7 @@ export function AttendancePolicyPanel({
     policyChoices.loading || policyChoices.error ? (
       <ResourceStatus {...policyChoices} />
     ) : availablePolicies.length === 0 && replacement ? (
-      <p className="text-xs text-[#738096]">
+      <p className="text-xs text-[color:var(--portal-muted-foreground,#738096)]">
         Create or restore another policy to replace this assignment.
       </p>
     ) : (
@@ -324,7 +324,7 @@ export function AttendancePolicyPanel({
                     onChange={(event) => setZone(event.target.value)}
                   />
                   {editing && Boolean(template?._count?.assignments) && (
-                    <span className="text-[11px] font-normal text-[#738096]">
+                    <span className="text-[11px] font-normal text-[color:var(--portal-muted-foreground,#738096)]">
                       Assigned policies keep their timezone. Create a policy to
                       use a different timezone.
                     </span>
@@ -374,13 +374,13 @@ export function AttendancePolicyPanel({
                 }
               >
                 {fixed && (
-                  <p className="m-0 text-xs leading-5 text-[#738096]">
+                  <p className="m-0 text-xs leading-5 text-[color:var(--portal-muted-foreground,#738096)]">
                     An end time earlier than the start time falls on the next
                     day. Required hours are calculated from the shift and its
                     scheduled unpaid breaks.
                   </p>
                 )}
-                <div className="divide-y divide-[#eceef1] rounded-lg border border-[#e8ebef] px-3.5">
+                <div className="divide-y divide-[color:var(--portal-border,#eceef1)] rounded-lg border border-[color:var(--portal-border,#e8ebef)] px-3.5">
                   {days.map((day) => (
                     <div
                       key={day.weekday}

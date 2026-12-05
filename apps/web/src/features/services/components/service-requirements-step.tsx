@@ -146,16 +146,16 @@ export function ServiceRequirementsStep({
         onSubmit={handleSubmit}
         className="grid grid-cols-[minmax(0,3fr)_minmax(0,1fr)] items-start gap-5 max-[900px]:grid-cols-1"
       >
-        <div className="min-w-0 rounded-2xl border border-[#dce3ee] bg-white p-6 max-[560px]:p-5">
+        <div className="min-w-0 rounded-2xl border border-[color:var(--portal-border,#dce3ee)] bg-white p-6 max-[560px]:p-5">
           <h2
             ref={headingRef}
             id="project-requirements-heading"
             tabIndex={-1}
-            className="m-0 rounded text-lg font-bold tracking-[-0.025em] text-[#101d35] outline-none"
+            className="m-0 rounded text-lg font-bold tracking-[-0.025em] text-[color:var(--portal-foreground,#101d35)] outline-none"
           >
             Tell us about your project
           </h2>
-          <p className="mt-2 mb-6 text-sm leading-6 text-[#587095]">
+          <p className="mt-2 mb-6 text-sm leading-6 text-[color:var(--portal-muted-foreground,#587095)]">
             Fields marked with an asterisk are required.
           </p>
 
@@ -181,22 +181,25 @@ export function ServiceRequirementsStep({
                 <div key={field.name} className="min-w-0">
                   <label
                     htmlFor={id}
-                    className="text-sm font-semibold text-[#243c69]"
+                    className="text-sm font-semibold text-[color:var(--portal-selected-text,#243c69)]"
                   >
                     {field.label}{" "}
                     {field.required ? (
-                      <span aria-hidden="true" className="text-[#b4234d]">
+                      <span
+                        aria-hidden="true"
+                        className="text-[color:var(--portal-danger,#b4234d)]"
+                      >
                         *
                       </span>
                     ) : (
-                      <span className="text-xs font-normal text-[#738096]">
+                      <span className="text-xs font-normal text-[color:var(--portal-muted-foreground,#738096)]">
                         (optional)
                       </span>
                     )}
                   </label>
                   <p
                     id={`${id}-hint`}
-                    className="mt-1 mb-2 text-sm leading-6 text-[#687e9e]"
+                    className="mt-1 mb-2 text-sm leading-6 text-[color:var(--portal-muted-foreground,#687e9e)]"
                   >
                     {field.hint}
                   </p>
@@ -216,7 +219,7 @@ export function ServiceRequirementsStep({
                       </Alert>
                     )}
                     <span
-                      className="ml-auto shrink-0 text-xs leading-5 text-[#687e9e]"
+                      className="ml-auto shrink-0 text-xs leading-5 text-[color:var(--portal-muted-foreground,#687e9e)]"
                       aria-hidden="true"
                     >
                       {value[field.name].length.toLocaleString("en")} /{" "}
@@ -231,13 +234,13 @@ export function ServiceRequirementsStep({
           </div>
 
           <div className="mt-6">
-            <p className="mt-0 mb-2 text-sm font-semibold text-[#243c69]">
+            <p className="mt-0 mb-2 text-sm font-semibold text-[color:var(--portal-selected-text,#243c69)]">
               Preferred specialist{" "}
-              <span className="text-xs font-normal text-[#738096]">
+              <span className="text-xs font-normal text-[color:var(--portal-muted-foreground,#738096)]">
                 (optional)
               </span>
             </p>
-            <p className="mt-0 mb-3 text-sm leading-6 text-[#587095]">
+            <p className="mt-0 mb-3 text-sm leading-6 text-[color:var(--portal-muted-foreground,#587095)]">
               The department confirms who will work on your request during
               review.
             </p>
@@ -261,8 +264,8 @@ export function ServiceRequirementsStep({
         </div>
 
         <aside className="grid min-w-0 gap-4" aria-label="Project context">
-          <div className="rounded-2xl border border-[#dce3ee] bg-white p-5">
-            <h3 className="m-0 mb-4 text-lg font-bold text-[#101d35]">
+          <div className="rounded-2xl border border-[color:var(--portal-border,#dce3ee)] bg-white p-5">
+            <h3 className="m-0 mb-4 text-lg font-bold text-[color:var(--portal-foreground,#101d35)]">
               Request summary
             </h3>
             <ServicePackageCard
@@ -319,8 +322,10 @@ export function ServiceRequirementsStep({
                   key={label}
                   className="grid grid-cols-2 gap-3 border-b border-[#e3e9f2] py-3"
                 >
-                  <dt className="text-[#587095]">{label}</dt>
-                  <dd className="m-0 text-right font-semibold text-[#101d35] [overflow-wrap:anywhere]">
+                  <dt className="text-[color:var(--portal-muted-foreground,#587095)]">
+                    {label}
+                  </dt>
+                  <dd className="m-0 text-right font-semibold text-[color:var(--portal-foreground,#101d35)] [overflow-wrap:anywhere]">
                     {detail}
                   </dd>
                 </div>
@@ -390,15 +395,15 @@ export function ServiceRequirementsStep({
             )}
           </div>
           {service.clientRequirements.length > 0 && (
-            <div className="rounded-2xl border border-[#dce3ee] bg-[#f5f8fd] p-5">
-              <h3 className="m-0 flex items-center gap-2 text-sm font-bold text-[#243c69]">
+            <div className="rounded-2xl border border-[color:var(--portal-border,#dce3ee)] bg-[var(--portal-elevated,#f5f8fd)] p-5">
+              <h3 className="m-0 flex items-center gap-2 text-sm font-bold text-[color:var(--portal-selected-text,#243c69)]">
                 <ClipboardList size={18} aria-hidden="true" /> What we’ll need
               </h3>
-              <p className="mt-2 mb-3 text-sm leading-6 text-[#587095]">
+              <p className="mt-2 mb-3 text-sm leading-6 text-[color:var(--portal-muted-foreground,#587095)]">
                 Keep these service requirements in mind when describing your
                 project.
               </p>
-              <ul className="m-0 list-disc space-y-2 pl-4 text-sm leading-6 text-[#405b80]">
+              <ul className="m-0 list-disc space-y-2 pl-4 text-sm leading-6 text-[color:var(--portal-secondary-text,#405b80)]">
                 {service.clientRequirements.map((requirement, index) => (
                   <li key={`${requirement}-${index}`}>{requirement}</li>
                 ))}

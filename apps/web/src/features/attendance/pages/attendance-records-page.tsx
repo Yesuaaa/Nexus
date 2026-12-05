@@ -269,8 +269,10 @@ export function AttendanceRecordsPage() {
           <div className="mb-4 flex flex-wrap items-center gap-[10px]">
             {selected
               ? departmentId && (
-                  <div className="flex min-h-[34px] min-w-0 items-center gap-2 rounded-md border border-[#e1e4ea] px-3 text-xs">
-                    <span className="text-[#65718a]">Department</span>
+                  <div className="flex min-h-[34px] min-w-0 items-center gap-2 rounded-md border border-[color:var(--portal-border,#e1e4ea)] px-3 text-xs">
+                    <span className="text-[color:var(--portal-muted-foreground,#65718a)]">
+                      Department
+                    </span>
                     <span className="min-w-0 font-medium break-words">
                       {selectedDepartment?.name ?? "Department unavailable"}
                     </span>

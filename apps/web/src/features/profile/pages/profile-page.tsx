@@ -47,7 +47,7 @@ function Field({
       {label}
       {children}
       {hint && (
-        <span className="text-[11px] font-normal leading-5 text-[#738096]">
+        <span className="text-[11px] font-normal leading-5 text-[color:var(--portal-muted-foreground,#738096)]">
           {hint}
         </span>
       )}
@@ -68,11 +68,13 @@ function Section({
   return (
     <section
       id={id}
-      className="scroll-mt-6 rounded-xl border border-[#e1e6ee] bg-background p-5 sm:p-6"
+      className="scroll-mt-6 rounded-xl border border-[color:var(--portal-border,#e1e6ee)] bg-background p-5 sm:p-6"
     >
       <header className="mb-6 pr-8">
-        <h2 className="m-0 text-base font-semibold text-[#182235]">{title}</h2>
-        <p className="mt-2 mb-0 text-xs leading-5 text-[#738096]">
+        <h2 className="m-0 text-base font-semibold text-[color:var(--portal-foreground,#182235)]">
+          {title}
+        </h2>
+        <p className="mt-2 mb-0 text-xs leading-5 text-[color:var(--portal-muted-foreground,#738096)]">
           {description}
         </p>
       </header>
@@ -160,7 +162,7 @@ function PersonalDetails({
           </Field>
         </fieldset>
         <ErrorMessage message={error} />
-        <div className="flex justify-end border-t border-[#eceef1] pt-4">
+        <div className="flex justify-end border-t border-[color:var(--portal-border,#eceef1)] pt-4">
           <Button variant="brand" size="touch" disabled={busy}>
             {busy ? "Saving…" : "Save personal details"}
           </Button>
@@ -260,17 +262,17 @@ function SpecialistEditor({
               placeholder="Web development, UI design, Project management"
             />
           </Field>
-          <div className="grid gap-4 border-t border-[#eceef1] pt-6">
+          <div className="grid gap-4 border-t border-[color:var(--portal-border,#eceef1)] pt-6">
             <div>
               <h3 className="m-0 text-sm font-semibold">Social links</h3>
-              <p className="mt-1 mb-0 text-xs leading-5 text-[#738096]">
+              <p className="mt-1 mb-0 text-xs leading-5 text-[color:var(--portal-muted-foreground,#738096)]">
                 Add LinkedIn, your website, or other professional accounts.
               </p>
             </div>
             {draft.socialLinks.map((link, index) => (
               <div
                 key={`${id}-social-${index}`}
-                className="grid gap-3 rounded-lg border border-[#e1e6ee] p-4 sm:grid-cols-[1fr_2fr_auto]"
+                className="grid gap-3 rounded-lg border border-[color:var(--portal-border,#e1e6ee)] p-4 sm:grid-cols-[1fr_2fr_auto]"
               >
                 <Field label="Platform">
                   <FormInput
@@ -312,7 +314,7 @@ function SpecialistEditor({
                 <Button
                   type="button"
                   variant="outline"
-                  className="min-h-11 self-end text-[#bc3649]"
+                  className="min-h-11 self-end text-[color:var(--portal-danger,#bc3649)]"
                   aria-label={`Remove social link ${index + 1}`}
                   onClick={() =>
                     setDraft({
@@ -346,10 +348,10 @@ function SpecialistEditor({
               Add social link
             </Button>
           </div>
-          <div className="grid gap-4 border-t border-[#eceef1] pt-6">
+          <div className="grid gap-4 border-t border-[color:var(--portal-border,#eceef1)] pt-6">
             <div>
               <h3 className="m-0 text-sm font-semibold">Featured projects</h3>
-              <p className="mt-1 mb-0 text-xs leading-5 text-[#738096]">
+              <p className="mt-1 mb-0 text-xs leading-5 text-[color:var(--portal-muted-foreground,#738096)]">
                 Show your best work. Only projects marked Published are visible
                 to clients.
               </p>
@@ -357,7 +359,7 @@ function SpecialistEditor({
             {draft.projects.map((item, index) => (
               <section
                 key={`${id}-project-${index}`}
-                className="grid gap-4 rounded-xl border border-[#e1e6ee] p-4"
+                className="grid gap-4 rounded-xl border border-[color:var(--portal-border,#e1e6ee)] p-4"
               >
                 <div className="flex items-center justify-between gap-3">
                   <h4 className="m-0 text-sm font-medium">
@@ -366,7 +368,7 @@ function SpecialistEditor({
                   <Button
                     type="button"
                     variant="outline"
-                    className="min-h-11 text-[#bc3649]"
+                    className="min-h-11 text-[color:var(--portal-danger,#bc3649)]"
                     aria-label={`Remove project ${index + 1}`}
                     onClick={() =>
                       setDraft({
@@ -456,7 +458,7 @@ function SpecialistEditor({
                     onChange={(event) =>
                       project(index, { isPublished: event.target.checked })
                     }
-                    className="size-4 accent-[#203f8c]"
+                    className="size-4 accent-[var(--portal-brand,#203f8c)]"
                   />
                   Published · visible to clients
                 </label>
@@ -490,7 +492,7 @@ function SpecialistEditor({
           </div>
         </fieldset>
         <ErrorMessage message={error} />
-        <div className="flex justify-end border-t border-[#eceef1] pt-4">
+        <div className="flex justify-end border-t border-[color:var(--portal-border,#eceef1)] pt-4">
           <Button
             variant="brand"
             size="touch"

@@ -22,13 +22,13 @@ export function PageHeaderPlusIcon() {
 
 const descriptionTones = {
   /** Staff and admin pages. */
-  admin: "text-[#738096]",
+  admin: "text-[color:var(--portal-muted-foreground,#738096)]",
   /** Client-portal pages. */
-  client: "text-[#52627a]",
+  client: "text-[color:var(--portal-secondary-text,#52627a)]",
 } as const
 
 const pageHeaderBaseClass =
-  "-mx-[clamp(16px,2.1vw,32px)] flex items-center justify-between gap-6 border-b border-[#eceef1] px-[clamp(16px,2.1vw,32px)] pt-0.5 pb-5"
+  "-mx-[clamp(16px,2.1vw,32px)] flex items-center justify-between gap-6 border-b border-[color:var(--portal-border,#eceef1)] px-[clamp(16px,2.1vw,32px)] pt-0.5 pb-5"
 
 export const pageHeaderFrameClass = cn(
   pageHeaderBaseClass,

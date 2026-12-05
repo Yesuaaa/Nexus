@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test"
-import { accountFor } from "../regression-support"
+import { accountFor, regressionAppearance } from "../regression-support"
 import { defaultPreferences } from "../../src/features/settings/api/settings-api"
 
 const account = {
@@ -89,7 +89,8 @@ test("[P16-WEB-001] workload read failure exposes retry and recovers", async ({
   page,
 }) => {
   await page.clock.setFixedTime(new Date("2026-11-06T08:00:00Z"))
-  let workloadReads = 0
+  let shouldRecover = false
+  let recoveredReads = 0
   await page.addInitScript(() =>
     sessionStorage.setItem("nexus.auth.token", "test-session"),
   )
@@ -99,15 +100,21 @@ test("[P16-WEB-001] workload read failure exposes retry and recovers", async ({
       return route.fulfill({ json: { user: account } })
     if (url.pathname === "/api/auth/settings")
       return route.fulfill({
-        json: { preferences: defaultPreferences, sessions: [] },
+        json: {
+          preferences: {
+            ...defaultPreferences,
+            appearance: regressionAppearance,
+          },
+          sessions: [],
+        },
       })
     if (url.pathname === "/api/workload") {
-      workloadReads += 1
-      if (workloadReads === 1)
+      if (!shouldRecover)
         return route.fulfill({
           status: 503,
           json: { error: "Workload temporarily unavailable." },
         })
+      recoveredReads += 1
       return route.fulfill({
         json: workloadData(url.searchParams.get("week") ?? ""),
       })
@@ -120,9 +127,11 @@ test("[P16-WEB-001] workload read failure exposes retry and recovers", async ({
   await expect(table.getByRole("alert")).toContainText(
     "Workload temporarily unavailable.",
   )
-  await page.getByRole("button", { name: "Retry", exact: true }).click()
+  expect(recoveredReads).toBe(0)
+  shouldRecover = true
+  await table.getByRole("button", { name: "Try again", exact: true }).click()
   await expect(table.getByText("Maria Santos", { exact: true })).toBeVisible()
-  expect(workloadReads).toBe(2)
+  expect(recoveredReads).toBe(1)
 })
 
 test("[P16-WEB-002] rejected capacity write keeps values for retry", async ({

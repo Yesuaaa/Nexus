@@ -14,7 +14,7 @@ export const getServerToastSnapshot = () => false
 
 const defaults: SileoOptions = {
   position: "top-center",
-  fill: "#253f8c",
+  fill: "var(--portal-toast-fill, #253f8c)",
   roundness: 12,
   styles: { title: "exp-toast-title", description: "exp-toast-description" },
 }

@@ -122,11 +122,11 @@ export function TimeLogsOverviewPage() {
         {result.loading ? (
           <RowsSkeleton rows={sessionStatuses.length} />
         ) : result.error ? (
-          <p className="m-0 text-xs leading-5 text-[#65718a]">
+          <p className="m-0 text-xs leading-5 text-[color:var(--portal-muted-foreground,#65718a)]">
             Record summaries unavailable.
           </p>
         ) : totalSessions === 0 ? (
-          <p className="m-0 text-xs text-[#8a94a6]">
+          <p className="m-0 text-xs text-[color:var(--portal-muted-foreground,#8a94a6)]">
             No check-ins in this period.
           </p>
         ) : (
@@ -134,10 +134,10 @@ export function TimeLogsOverviewPage() {
             <thead>
               <tr>
                 <th className={headCellClass}>Status</th>
-                <th className="border-b border-[#e3e7ed] pb-2 text-right text-[11px] font-medium text-[#738096]">
+                <th className="border-b border-[color:var(--portal-border,#e3e7ed)] pb-2 text-right text-[11px] font-medium text-[color:var(--portal-muted-foreground,#738096)]">
                   Sessions
                 </th>
-                <th className="w-[45%] border-b border-[#e3e7ed] pb-2 pl-5 text-left text-[11px] font-medium text-[#738096]">
+                <th className="w-[45%] border-b border-[color:var(--portal-border,#e3e7ed)] pb-2 pl-5 text-left text-[11px] font-medium text-[color:var(--portal-muted-foreground,#738096)]">
                   Share
                 </th>
               </tr>
@@ -145,7 +145,9 @@ export function TimeLogsOverviewPage() {
             <tbody>
               {sessionStatuses.map((status) => (
                 <tr key={status.id}>
-                  <td className={`${cellClass} font-medium text-[#182235]`}>
+                  <td
+                    className={`${cellClass} font-medium text-[color:var(--portal-foreground,#182235)]`}
+                  >
                     {status.label}
                   </td>
                   <td className={`${cellClass} text-right tabular-nums`}>
@@ -159,7 +161,7 @@ export function TimeLogsOverviewPage() {
                         label={`${status.label}: ${status.value} sessions`}
                         className="min-w-12 flex-1"
                       />
-                      <span className="w-8 text-right text-[#8a94a6] tabular-nums">
+                      <span className="w-8 text-right text-[color:var(--portal-muted-foreground,#8a94a6)] tabular-nums">
                         {Math.round((status.value / totalSessions) * 100)}%
                       </span>
                     </span>
@@ -178,34 +180,34 @@ export function TimeLogsOverviewPage() {
           ) : (
             <dl className="m-0 grid gap-2 text-xs">
               <div className="flex gap-4 max-[560px]:flex-col max-[560px]:gap-0.5">
-                <dt className="w-40 shrink-0 text-[#738096]">
+                <dt className="w-40 shrink-0 text-[color:var(--portal-muted-foreground,#738096)]">
                   Employees recorded
                 </dt>
-                <dd className="m-0 text-[#182235]">
+                <dd className="m-0 text-[color:var(--portal-foreground,#182235)]">
                   {result.error ? "—" : (sessions?.employees ?? 0)}
                 </dd>
               </div>
               <div className="flex gap-4 max-[560px]:flex-col max-[560px]:gap-0.5">
-                <dt className="w-40 shrink-0 text-[#738096]">
+                <dt className="w-40 shrink-0 text-[color:var(--portal-muted-foreground,#738096)]">
                   Attendance days
                 </dt>
-                <dd className="m-0 text-[#182235]">
+                <dd className="m-0 text-[color:var(--portal-foreground,#182235)]">
                   {result.error ? "—" : (data?.recordedDays ?? 0)}
                 </dd>
               </div>
               <div className="flex gap-4 max-[560px]:flex-col max-[560px]:gap-0.5">
-                <dt className="w-40 shrink-0 text-[#738096]">
+                <dt className="w-40 shrink-0 text-[color:var(--portal-muted-foreground,#738096)]">
                   Approved leave days
                 </dt>
-                <dd className="m-0 text-[#182235]">
+                <dd className="m-0 text-[color:var(--portal-foreground,#182235)]">
                   {result.error ? "—" : (data?.approvedLeaveDays ?? 0)}
                 </dd>
               </div>
               <div className="flex gap-4 max-[560px]:flex-col max-[560px]:gap-0.5">
-                <dt className="w-40 shrink-0 text-[#738096]">
+                <dt className="w-40 shrink-0 text-[color:var(--portal-muted-foreground,#738096)]">
                   Sessions per employee
                 </dt>
-                <dd className="m-0 text-[#182235]">
+                <dd className="m-0 text-[color:var(--portal-foreground,#182235)]">
                   {sessions?.employees
                     ? (sessions.total / sessions.employees).toFixed(1)
                     : "—"}

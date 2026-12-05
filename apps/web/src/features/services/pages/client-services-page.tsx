@@ -68,7 +68,7 @@ const ServiceRequestConfirmation = dynamic(() =>
 function ServiceCardSkeleton() {
   return (
     <div
-      className="aspect-square w-full animate-pulse rounded-2xl bg-[#e9eef7] motion-reduce:animate-none"
+      className="aspect-square w-full animate-pulse rounded-2xl bg-[var(--portal-elevated,#e9eef7)] motion-reduce:animate-none"
       aria-hidden="true"
     />
   )
@@ -393,15 +393,24 @@ export function ClientServicesPage({
           "flex flex-col",
       )}
       aria-label="Services catalog"
+      data-request-submitted={submittedRequest ? "" : undefined}
     >
       <PageHeader
-        eyebrow="Services"
+        eyebrow={
+          submittedRequest ? (
+            <span className="text-[color:var(--portal-selected-text,#203f8c)]">
+              Services
+            </span>
+          ) : (
+            "Services"
+          )
+        }
         headingId={submittedRequest ? "request-submitted-heading" : undefined}
         tone="client"
         mobileActions="stack"
         actions={
           submittedRequest ? (
-            <Pill className="rounded-lg bg-[#fff4d6] px-3 py-1 text-sm font-semibold text-[#755400]">
+            <Pill className="rounded-lg bg-[var(--portal-warning-surface,#fff4d6)] px-3 py-1 text-sm font-semibold text-[color:var(--portal-warning,#755400)]">
               {serviceRequestStatuses.SUBMITTED.label}
             </Pill>
           ) : currentStep === 2 && packageService ? (
@@ -420,10 +429,10 @@ export function ClientServicesPage({
         }
         title={
           submittedRequest ? (
-            <span className="flex items-center gap-3 text-black">
+            <span className="flex items-center gap-3 text-[color:var(--portal-foreground,black)]">
               <CheckCircle2
                 size={32}
-                className="shrink-0 text-[#19703a]"
+                className="shrink-0 text-[color:var(--portal-success,#19703a)]"
                 aria-hidden="true"
               />
               Request submitted
@@ -438,7 +447,7 @@ export function ClientServicesPage({
         }
         description={
           submittedRequest ? (
-            <span className="text-[#52627a]">
+            <span className="text-[color:var(--portal-secondary-text,#52627a)]">
               Your request is with the department for review.
             </span>
           ) : currentStep === 3 ? (
@@ -456,13 +465,19 @@ export function ClientServicesPage({
               value={currentStep}
               max={3}
               label="Service request progress"
-              colorClass={submittedRequest ? "bg-[#203f8c]" : "bg-[#294c96]"}
+              colorClass={
+                submittedRequest
+                  ? "bg-[var(--portal-brand,#203f8c)]"
+                  : "bg-[var(--portal-brand,#294c96)]"
+              }
             />
           </div>
           <span
             className={cn(
               "flex-none text-xs font-bold tracking-[0.04em] uppercase",
-              submittedRequest ? "text-[#203f8c]" : "text-[#173d8d]",
+              submittedRequest
+                ? "text-[color:var(--portal-selected-text,#203f8c)]"
+                : "text-[color:var(--portal-selected-text,#173d8d)]",
             )}
           >
             Step {currentStep} of 3
@@ -472,7 +487,7 @@ export function ClientServicesPage({
 
       {detailState && (
         <div
-          className="mt-4 flex flex-wrap items-center gap-3 rounded-lg border border-[#dce3ee] p-3 text-xs text-[#52627a]"
+          className="mt-4 flex flex-wrap items-center gap-3 rounded-lg border border-[color:var(--portal-border,#dce3ee)] p-3 text-xs text-[color:var(--portal-secondary-text,#52627a)]"
           role="alert"
         >
           {detailState.error}
@@ -520,14 +535,14 @@ export function ClientServicesPage({
       {draftNotice && !submittedRequest && (
         <p
           role="status"
-          className="mt-4 flex items-center justify-between gap-3 rounded-lg border border-[#dce3ee] bg-white px-4 py-3 text-sm leading-6 text-[#405b80]"
+          className="mt-4 flex items-center justify-between gap-3 rounded-lg border border-[color:var(--portal-border,#dce3ee)] bg-[var(--portal-elevated,white)] px-4 py-3 text-sm leading-6 text-[color:var(--portal-secondary-text,#405b80)]"
         >
           <span>{draftNotice}</span>
           <button
             type="button"
             onClick={() => setDraftNotice("")}
             className={cn(
-              "min-h-9 shrink-0 cursor-pointer rounded-md px-2 text-sm font-semibold text-[#294c96]",
+              "min-h-9 shrink-0 cursor-pointer rounded-md px-2 text-sm font-semibold text-[color:var(--portal-selected-text,#294c96)]",
               focusRing,
             )}
             aria-label="Dismiss draft message"
@@ -617,7 +632,7 @@ export function ClientServicesPage({
             <Select value={category} onValueChange={updateCategory}>
               <SelectTrigger
                 className={cn(
-                  "h-12 rounded-xl border-[#dce3ee] bg-background px-4 text-sm font-semibold text-[#17233a] shadow-[0_1px_2px_rgb(31_55_94_/_4%)]",
+                  "h-12 rounded-xl border-[color:var(--portal-border,#dce3ee)] bg-background px-4 text-sm font-semibold text-[color:var(--portal-foreground,#17233a)] shadow-[0_1px_2px_rgb(31_55_94_/_4%)]",
                   focusRing,
                 )}
                 aria-label="Filter services by category"
@@ -643,7 +658,7 @@ export function ClientServicesPage({
                 <button
                   type="button"
                   className={cn(
-                    "min-h-10 cursor-pointer rounded-lg border border-[#294c96] bg-background px-4 text-xs font-semibold text-[#294c96] hover:bg-[#eef3ff]",
+                    "min-h-10 cursor-pointer rounded-lg border border-[color:var(--portal-ring,#294c96)] bg-background px-4 text-xs font-semibold text-[color:var(--portal-selected-text,#294c96)] hover:bg-[var(--portal-selected,#eef3ff)]",
                     focusRing,
                   )}
                   onClick={() => {
@@ -655,7 +670,7 @@ export function ClientServicesPage({
                 </button>
               }
             >
-              <p className="m-0 text-sm font-semibold text-[#243c69]">
+              <p className="m-0 text-sm font-semibold text-[color:var(--portal-selected-text,#243c69)]">
                 {error}
               </p>
             </EmptyState>

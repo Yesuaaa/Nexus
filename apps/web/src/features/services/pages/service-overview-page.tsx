@@ -51,7 +51,13 @@ const wideOnly = "max-[640px]:hidden"
 
 function Mark({ on }: { on: boolean }) {
   return (
-    <span className={on ? "font-semibold text-[#203f8c]" : "text-[#c3cad5]"}>
+    <span
+      className={
+        on
+          ? "font-semibold text-[color:var(--portal-selected-text,#203f8c)]"
+          : "text-[color:var(--portal-muted-foreground,#c3cad5)]"
+      }
+    >
       <span aria-hidden="true">{on ? "✓" : "–"}</span>
       <span className="sr-only">{on ? "Required" : "Not required"}</span>
     </span>
@@ -167,8 +173,8 @@ export function ServiceOverviewPage() {
     ...metric,
     iconClassName:
       metric.label === "Priced Services" && priced < count
-        ? "text-[#a45b12]"
-        : "text-[#274b9d]",
+        ? "text-[color:var(--portal-warning,#a45b12)]"
+        : "text-[color:var(--portal-selected-text,#274b9d)]",
   }))
 
   return (
@@ -221,26 +227,28 @@ export function ServiceOverviewPage() {
           ) : (
             <div className="grid gap-3">
               <div>
-                <p className="m-0 text-xs text-[#65718a]">
+                <p className="m-0 text-xs text-[color:var(--portal-muted-foreground,#65718a)]">
                   Pricing configuration
                 </p>
-                <p className="mt-1 mb-2 text-2xl font-semibold tabular-nums text-[#101d35]">
+                <p className="mt-1 mb-2 text-2xl font-semibold tabular-nums text-[color:var(--portal-foreground,#101d35)]">
                   {percent}%
                 </p>
                 <ProgressMeter
                   value={priced}
                   max={Math.max(count, 1)}
                   label="Services with pricing configured"
-                  colorClass="bg-[#284f9e]"
+                  colorClass="bg-[var(--portal-brand,#284f9e)]"
                 />
-                <p className="mt-2 mb-0 text-xs text-[#65718a]">
+                <p className="mt-2 mb-0 text-xs text-[color:var(--portal-muted-foreground,#65718a)]">
                   {priced} configured · {count - priced} remaining
                 </p>
               </div>
               <p
                 className={cn(
-                  "m-0 border-t border-[#eceef1] pt-3 text-xs",
-                  count > priced ? "text-[#a45b12]" : "text-[#65718a]",
+                  "m-0 border-t border-[color:var(--portal-border,#eceef1)] pt-3 text-xs",
+                  count > priced
+                    ? "text-[color:var(--portal-warning,#a45b12)]"
+                    : "text-[color:var(--portal-muted-foreground,#65718a)]",
                 )}
               >
                 Pricing not configured:{" "}
@@ -354,25 +362,27 @@ export function ServiceOverviewPage() {
                     <TableRow
                       key={service.id}
                       className={
-                        service.isActive ? undefined : "text-[#8a94a6]"
+                        service.isActive
+                          ? undefined
+                          : "text-[color:var(--portal-muted-foreground,#8a94a6)]"
                       }
                     >
                       <TableCell className="min-w-36">
                         <span
                           className={
                             service.isActive
-                              ? "font-medium text-[#182235]"
+                              ? "font-medium text-[color:var(--portal-foreground,#182235)]"
                               : "font-medium"
                           }
                         >
                           {service.name}
                         </span>
                         {!service.isActive && (
-                          <span className="ml-2 text-[11px] text-[#b4234d]">
+                          <span className="ml-2 text-[11px] text-[color:var(--portal-danger,#b4234d)]">
                             inactive
                           </span>
                         )}
-                        <span className="mt-0.5 hidden text-[11px] text-[#65718a] max-[640px]:block">
+                        <span className="mt-0.5 hidden text-[11px] text-[color:var(--portal-muted-foreground,#65718a)] max-[640px]:block">
                           {service.packages.length}{" "}
                           {service.packages.length === 1
                             ? "package"
@@ -399,7 +409,9 @@ export function ServiceOverviewPage() {
                         {hasPricing(service) ? (
                           pricingLabel(service)
                         ) : (
-                          <span className="text-[#a45b12]">Not configured</span>
+                          <span className="text-[color:var(--portal-warning,#a45b12)]">
+                            Not configured
+                          </span>
                         )}
                       </TableCell>
                       <TableCell className={wideOnly}>
@@ -408,7 +420,9 @@ export function ServiceOverviewPage() {
                             .map((item) => item.name)
                             .join(", ")
                         ) : (
-                          <span className="text-[#65718a]">None</span>
+                          <span className="text-[color:var(--portal-muted-foreground,#65718a)]">
+                            None
+                          </span>
                         )}
                       </TableCell>
                     </TableRow>
@@ -417,7 +431,7 @@ export function ServiceOverviewPage() {
               )}
               {!loading && !unavailable && count > 0 && (
                 <tfoot>
-                  <TableRow className="text-[#65718a]">
+                  <TableRow className="text-[color:var(--portal-muted-foreground,#65718a)]">
                     <TableCell>Catalog total</TableCell>
                     {requirements.map((column) => (
                       <TableCell

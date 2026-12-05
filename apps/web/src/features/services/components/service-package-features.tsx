@@ -29,7 +29,9 @@ export function ServicePackageFeatures({
             variant === "comparison" &&
               cn(
                 "flex items-start gap-2 text-xs leading-5",
-                onDark ? "text-white" : "text-[#243c69]",
+                onDark
+                  ? "text-white"
+                  : "text-[color:var(--portal-selected-text,#243c69)]",
               ),
           )}
         >
@@ -45,7 +47,9 @@ export function ServicePackageFeatures({
               size={15}
               className={cn(
                 "mt-0.5 shrink-0",
-                onDark ? "text-white" : "text-[#294c96]",
+                onDark
+                  ? "text-white"
+                  : "text-[color:var(--portal-selected-text,#294c96)]",
               )}
               aria-hidden="true"
             />

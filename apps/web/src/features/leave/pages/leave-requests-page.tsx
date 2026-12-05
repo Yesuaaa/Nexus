@@ -255,7 +255,7 @@ export function LeaveRequestsPage({ linkedId }: { linkedId?: string } = {}) {
           />
         )}
       </div>
-      <p className="mb-4 text-xs leading-5 text-[#738096]">
+      <p className="mb-4 text-xs leading-5 text-[color:var(--portal-muted-foreground,#738096)]">
         Department Heads verify requests before HR approval. Approved whole-day
         leave reduces attendance requirements for the covered working dates.
       </p>

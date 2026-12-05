@@ -24,7 +24,7 @@ export function PayrollItemBreakdown({ item }: { item: PayrollRunItem }) {
         <Pill tone={itemStatusTone(item.status)}>
           {itemStatusLabel(item.status)}
         </Pill>
-        <span className="text-[10px] text-[#738096]">
+        <span className="text-[10px] text-[color:var(--portal-muted-foreground,#738096)]">
           {item.employeeNumber} · {item.employmentType.replaceAll("_", " ")}
         </span>
       </div>
@@ -44,7 +44,7 @@ export function PayrollItemBreakdown({ item }: { item: PayrollRunItem }) {
       </DetailList>
       {item.blocks.length > 0 && (
         <div className="grid gap-2">
-          <h4 className="m-0 text-xs font-semibold text-[#a02d42]">
+          <h4 className="m-0 text-xs font-semibold text-[color:var(--portal-danger,#a02d42)]">
             Calculation blocked
           </h4>
           {item.blocks.map((block, index) => (
@@ -60,7 +60,7 @@ export function PayrollItemBreakdown({ item }: { item: PayrollRunItem }) {
           {item.warnings.map((warning, index) => (
             <Alert
               key={`${warning.code}-${warning.reference ?? index}`}
-              className="border-[#e3e8ef] bg-[#f8fafc] text-[#52627a]"
+              className="border-[color:var(--portal-border,#e3e8ef)] bg-[var(--portal-elevated,#f8fafc)] text-[color:var(--portal-secondary-text,#52627a)]"
             >
               {warning.message}
             </Alert>
@@ -77,7 +77,7 @@ export function PayrollItemBreakdown({ item }: { item: PayrollRunItem }) {
               {item.compensationSnapshot.map((version) => (
                 <li
                   key={version.id}
-                  className="rounded-lg border border-[#e8ebef] p-3 text-[11px]"
+                  className="rounded-lg border border-[color:var(--portal-border,#e8ebef)] p-3 text-[11px]"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="font-semibold">
@@ -86,7 +86,7 @@ export function PayrollItemBreakdown({ item }: { item: PayrollRunItem }) {
                     </span>
                     <Pill tone="neutral">{version.id}</Pill>
                   </div>
-                  <p className="mb-0 mt-1 text-[10px] text-[#738096]">
+                  <p className="mb-0 mt-1 text-[10px] text-[color:var(--portal-muted-foreground,#738096)]">
                     {formatPayrollDate(version.effectiveFrom)} –{" "}
                     {version.effectiveTo
                       ? formatPayrollDate(version.effectiveTo)
@@ -96,7 +96,7 @@ export function PayrollItemBreakdown({ item }: { item: PayrollRunItem }) {
               ))}
             </ul>
           ) : (
-            <p className="m-0 text-xs text-[#738096]">
+            <p className="m-0 text-xs text-[color:var(--portal-muted-foreground,#738096)]">
               No compensation version was recorded.
             </p>
           )}
@@ -104,7 +104,7 @@ export function PayrollItemBreakdown({ item }: { item: PayrollRunItem }) {
         <div>
           <h4 className="mb-2 mt-0 text-xs font-semibold">Calculation lines</h4>
           {item.components.length ? (
-            <ul className="m-0 grid list-none divide-y divide-[#eceef1] rounded-lg border border-[#e8ebef] px-3 p-0">
+            <ul className="m-0 grid list-none divide-y divide-[color:var(--portal-border,#eceef1)] rounded-lg border border-[color:var(--portal-border,#e8ebef)] px-3 p-0">
               {item.components.map((component) => (
                 <li
                   key={component.id}
@@ -112,7 +112,7 @@ export function PayrollItemBreakdown({ item }: { item: PayrollRunItem }) {
                 >
                   <span className="min-w-0">
                     <span className="block font-medium">{component.name}</span>
-                    <span className="text-[10px] text-[#738096]">
+                    <span className="text-[10px] text-[color:var(--portal-muted-foreground,#738096)]">
                       {component.componentType.replaceAll("_", " ")}
                       {component.sourceId
                         ? ` · source ${component.sourceId}`
@@ -128,7 +128,7 @@ export function PayrollItemBreakdown({ item }: { item: PayrollRunItem }) {
               ))}
             </ul>
           ) : (
-            <p className="m-0 text-xs text-[#738096]">
+            <p className="m-0 text-xs text-[color:var(--portal-muted-foreground,#738096)]">
               No calculation lines were produced.
             </p>
           )}
@@ -140,13 +140,13 @@ export function PayrollItemBreakdown({ item }: { item: PayrollRunItem }) {
               {item.attendanceSnapshot.workdays.map((day) => (
                 <li
                   key={day.id}
-                  className="rounded-lg border border-[#e8ebef] p-3 text-[11px]"
+                  className="rounded-lg border border-[color:var(--portal-border,#e8ebef)] p-3 text-[11px]"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="font-medium">
                       {formatPayrollDate(day.workDate)}
                     </span>
-                    <span className="text-[10px] text-[#738096]">
+                    <span className="text-[10px] text-[color:var(--portal-muted-foreground,#738096)]">
                       {day.sessions.length} session
                       {day.sessions.length === 1 ? "" : "s"} ·{" "}
                       {day.requiredMinutes} scheduled minutes
@@ -155,7 +155,7 @@ export function PayrollItemBreakdown({ item }: { item: PayrollRunItem }) {
                   {day.sessions.map((session) => (
                     <p
                       key={session.id}
-                      className="m-0 mt-1 break-all text-[10px] text-[#738096]"
+                      className="m-0 mt-1 break-all text-[10px] text-[color:var(--portal-muted-foreground,#738096)]"
                     >
                       {session.startedAt} – {session.endedAt ?? "Still open"}
                     </p>
@@ -164,12 +164,12 @@ export function PayrollItemBreakdown({ item }: { item: PayrollRunItem }) {
               ))}
             </ul>
           ) : (
-            <p className="m-0 text-xs text-[#738096]">
+            <p className="m-0 text-xs text-[color:var(--portal-muted-foreground,#738096)]">
               No attendance workdays were recorded.
             </p>
           )}
           {item.attendanceSnapshot.overtimeAdjustments.length > 0 && (
-            <p className="mb-0 mt-2 text-[10px] text-[#738096]">
+            <p className="mb-0 mt-2 text-[10px] text-[color:var(--portal-muted-foreground,#738096)]">
               {item.attendanceSnapshot.overtimeAdjustments.length} overtime
               adjustment
               {item.attendanceSnapshot.overtimeAdjustments.length === 1

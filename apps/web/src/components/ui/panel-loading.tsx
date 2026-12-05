@@ -35,26 +35,26 @@ function LoadingStatus() {
 function PanelBodySkeleton() {
   return (
     <>
-      <header className="flex flex-none items-start justify-between gap-4 border-b border-[#eceef1] px-6 pt-6 pb-5">
+      <header className="flex flex-none items-start justify-between gap-4 border-b border-[color:var(--portal-border,#eceef1)] px-6 pt-6 pb-5">
         <div className="grid gap-2">
           <Skeleton className="h-3 w-24" />
           <Skeleton className="h-6 w-48" />
         </div>
         <Skeleton className="size-8 rounded-[7px]" />
       </header>
-      <div className="flex gap-5 border-b border-[#eceef1] px-6 py-3.5">
+      <div className="flex gap-5 border-b border-[color:var(--portal-border,#eceef1)] px-6 py-3.5">
         <Skeleton className="h-3.5 w-16" />
         <Skeleton className="h-3.5 w-12" />
       </div>
       <div className="grid flex-1 content-start gap-3 overflow-hidden px-6 py-5">
         <Skeleton className="h-9 w-full rounded-lg" />
-        <div className="divide-y divide-[#eceef1] rounded-lg border border-[#e8ebef]">
+        <div className="divide-y divide-[color:var(--portal-border,#eceef1)] rounded-lg border border-[color:var(--portal-border,#e8ebef)]">
           {Array.from({ length: 5 }, (_, index) => (
             <MemberRowSkeleton key={index} trailing={1} className="px-4 py-3" />
           ))}
         </div>
       </div>
-      <footer className="flex flex-none justify-end border-t border-[#eceef1] px-6 py-4">
+      <footer className="flex flex-none justify-end border-t border-[color:var(--portal-border,#eceef1)] px-6 py-4">
         <Skeleton className="h-[34px] w-20 rounded-lg" />
       </footer>
     </>
@@ -68,8 +68,8 @@ function PanelBodySkeleton() {
 export function SidePanelLoading() {
   return (
     <div className="fixed inset-0 z-50">
-      <div className="absolute inset-0 bg-[rgb(13_28_57_/_18%)]" />
-      <div className="absolute inset-y-0 right-0 flex w-[min(600px,100vw)] flex-col overflow-hidden border-l border-[#dedede] bg-background shadow-[-12px_0_40px_rgb(18_36_73_/_12%)] max-[560px]:border-l-0">
+      <div className="absolute inset-0 bg-[var(--portal-backdrop,rgb(13_28_57_/_18%))]" />
+      <div className="absolute inset-y-0 right-0 flex w-[min(600px,100vw)] flex-col overflow-hidden border-l border-[color:var(--portal-border,#dedede)] bg-[var(--portal-elevated,var(--background))] shadow-[-12px_0_40px_rgb(18_36_73_/_12%)] max-[560px]:border-l-0">
         <LoadingStatus />
         <PanelBodySkeleton />
       </div>
@@ -80,10 +80,10 @@ export function SidePanelLoading() {
 /** Placeholder shown while a lazily loaded centered dialog downloads. */
 export function PanelLoading() {
   return (
-    <div className="fixed inset-0 z-50 grid place-items-center bg-[rgb(13_28_57_/_48%)] p-[14px]">
-      <div className="w-[min(560px,calc(100vw-28px))] overflow-hidden rounded-[13px] border border-[#dedede] bg-background shadow-[0_22px_75px_rgb(18_36_73_/_22%)]">
+    <div className="fixed inset-0 z-50 grid place-items-center bg-[var(--portal-backdrop,rgb(13_28_57_/_48%))] p-[14px]">
+      <div className="w-[min(560px,calc(100vw-28px))] overflow-hidden rounded-[13px] border border-[color:var(--portal-border,#dedede)] bg-[var(--portal-elevated,var(--background))] shadow-[0_22px_75px_rgb(18_36_73_/_22%)]">
         <LoadingStatus />
-        <div className="flex items-start justify-between gap-4 border-b border-[#eceef1] p-5">
+        <div className="flex items-start justify-between gap-4 border-b border-[color:var(--portal-border,#eceef1)] p-5">
           <div className="grid gap-2">
             <Skeleton className="h-5 w-40" />
             <Skeleton className="h-3 w-64 max-w-full" />
@@ -98,7 +98,7 @@ export function PanelLoading() {
             </div>
           ))}
         </div>
-        <div className="flex justify-end gap-2 border-t border-[#eceef1] px-5 py-4">
+        <div className="flex justify-end gap-2 border-t border-[color:var(--portal-border,#eceef1)] px-5 py-4">
           <Skeleton className="h-[38px] w-20 rounded-[9px]" />
           <Skeleton className="h-[38px] w-28 rounded-[9px]" />
         </div>

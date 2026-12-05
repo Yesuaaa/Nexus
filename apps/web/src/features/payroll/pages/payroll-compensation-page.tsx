@@ -294,7 +294,10 @@ export function PayrollCompensationPage() {
         ) : (
           <>
             {!list.loading && allEmployeesAreUnconfigured && !hasFilters && (
-              <p role="status" className="mb-3 text-xs text-[#65718a]">
+              <p
+                role="status"
+                className="mb-3 text-xs text-[color:var(--portal-muted-foreground,#65718a)]"
+              >
                 No compensation configurations yet. Select an employee to add
                 the first version.
               </p>
@@ -361,7 +364,7 @@ export function PayrollCompensationPage() {
                         <div className="truncate text-xs font-semibold">
                           {row.employee.fullName}
                         </div>
-                        <div className="mt-0.5 truncate text-[10px] text-[#738096]">
+                        <div className="mt-0.5 truncate text-[10px] text-[color:var(--portal-muted-foreground,#738096)]">
                           {row.employee.employeeId}
                         </div>
                       </ResponsiveDataTableCell>
@@ -374,25 +377,25 @@ export function PayrollCompensationPage() {
                           .toLowerCase()}
                       </ResponsiveDataTableCell>
                       <ResponsiveDataTableCell className="text-xs @max-[820px]:col-start-1 @max-[820px]:row-start-2">
-                        <span className="mr-1.5 hidden text-[#65718a] @max-[820px]:inline">
+                        <span className="mr-1.5 hidden text-[color:var(--portal-muted-foreground,#65718a)] @max-[820px]:inline">
                           Pay type
                         </span>
                         {payTypeLabel(row.compensation?.payType)}
                       </ResponsiveDataTableCell>
                       <ResponsiveDataTableCell className="text-xs font-semibold @max-[820px]:col-start-2 @max-[820px]:row-start-1 @max-[820px]:text-right">
-                        <span className="mr-1.5 hidden font-normal text-[#65718a] @max-[820px]:inline">
+                        <span className="mr-1.5 hidden font-normal text-[color:var(--portal-muted-foreground,#65718a)] @max-[820px]:inline">
                           Rate
                         </span>
                         {formatPayrollMoney(row.compensation?.baseRate)}
                       </ResponsiveDataTableCell>
                       <ResponsiveDataTableCell className="text-xs @max-[820px]:col-start-2 @max-[820px]:row-start-2 @max-[820px]:text-right">
-                        <span className="mr-1.5 hidden text-[#65718a] @max-[820px]:inline">
+                        <span className="mr-1.5 hidden text-[color:var(--portal-muted-foreground,#65718a)] @max-[820px]:inline">
                           From
                         </span>
                         {formatDate(row.compensation?.effectiveFrom)}
                       </ResponsiveDataTableCell>
                       <ResponsiveDataTableCell className="@max-[820px]:col-start-1 @max-[820px]:row-start-3">
-                        <span className="mr-1.5 hidden text-[#65718a] @max-[820px]:inline">
+                        <span className="mr-1.5 hidden text-[color:var(--portal-muted-foreground,#65718a)] @max-[820px]:inline">
                           Status
                         </span>
                         <Pill tone={statusTone(row.configurationStatus)}>
@@ -648,7 +651,7 @@ function CompensationPanel({
         ) : editing && employee ? (
           <Form className="flex min-h-0 flex-1 flex-col" onSubmit={submit}>
             <SidePanelBody>
-              <p className="m-0 text-xs leading-5 text-[#65718a]">
+              <p className="m-0 text-xs leading-5 text-[color:var(--portal-muted-foreground,#65718a)]">
                 This adds a new effective-dated version. Existing compensation
                 history remains available.
               </p>
@@ -729,7 +732,7 @@ function CompensationPanel({
                 {components.map((component, index) => (
                   <div
                     key={component.key}
-                    className="grid gap-2 rounded-lg border border-[#e8ebef] p-3 sm:col-span-2 sm:grid-cols-[minmax(0,1fr)_minmax(100px,.8fr)_36px]"
+                    className="grid gap-2 rounded-lg border border-[color:var(--portal-border,#e8ebef)] p-3 sm:col-span-2 sm:grid-cols-[minmax(0,1fr)_minmax(100px,.8fr)_36px]"
                   >
                     <label
                       className="grid gap-1 text-[11px] font-medium"
@@ -890,7 +893,7 @@ function CompensationPanel({
                         </DetailItem>
                       </DetailList>
                     ) : (
-                      <p className="m-0 text-xs text-[#738096]">
+                      <p className="m-0 text-xs text-[color:var(--portal-muted-foreground,#738096)]">
                         No compensation is effective today.
                       </p>
                     )}
@@ -914,7 +917,7 @@ function CompensationPanel({
                 <TabsContent value="history" className="mt-0 min-w-0">
                   <SidePanelSection title="Compensation history">
                     {history.length === 0 ? (
-                      <p className="m-0 text-xs text-[#738096]">
+                      <p className="m-0 text-xs text-[color:var(--portal-muted-foreground,#738096)]">
                         No compensation versions yet.
                       </p>
                     ) : (
@@ -975,7 +978,7 @@ function CompensationHistoryItem({
   version: CompensationVersion
 }) {
   return (
-    <li className="rounded-lg border border-[#e8ebef] p-3">
+    <li className="rounded-lg border border-[color:var(--portal-border,#e8ebef)] p-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="text-xs font-semibold">
           {payTypeLabel(version.payType)} ·{" "}
@@ -989,12 +992,12 @@ function CompensationHistoryItem({
         </Pill>
       </div>
       {version.changeReason && (
-        <p className="mt-2 mb-0 text-[11px] text-[#65718a]">
+        <p className="mt-2 mb-0 text-[11px] text-[color:var(--portal-muted-foreground,#65718a)]">
           {version.changeReason}
         </p>
       )}
       {version.components.length > 0 && (
-        <ul className="mt-2 mb-0 grid gap-1 pl-4 text-[11px] text-[#65718a]">
+        <ul className="mt-2 mb-0 grid gap-1 pl-4 text-[11px] text-[color:var(--portal-muted-foreground,#65718a)]">
           {version.components.map((component) => (
             <li key={component.id ?? `${component.type}-${component.name}`}>
               {component.type === "ALLOWANCE" ? "Allowance" : "Deduction"}:{" "}

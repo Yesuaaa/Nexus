@@ -68,10 +68,11 @@ import { roleLabels } from "@/features/auth/model/roles"
 import { errorMessage } from "@/lib/error-message"
 import { useAsyncResource } from "@/lib/use-async-resource"
 
-const fieldErrorClass = "m-0 text-[11px] leading-4 font-normal text-[#bc3649]"
+const fieldErrorClass =
+  "m-0 text-[11px] leading-4 font-normal text-[color:var(--portal-danger,#bc3649)]"
 
 const nameBadge =
-  "flex-none rounded bg-[#e8eef8] px-1.5 py-px text-[10px] leading-4 font-semibold text-[#294a9b]"
+  "flex-none rounded bg-[var(--portal-elevated,#e8eef8)] px-1.5 py-px text-[10px] leading-4 font-semibold text-[color:var(--portal-selected-text,#294a9b)]"
 
 export function ManageMembersDrawer({
   departmentId,
@@ -732,7 +733,7 @@ export function ManageMembersDrawer({
         className="flex min-h-0 flex-1 flex-col"
       >
         <TabsList
-          className="flex h-auto flex-none justify-start gap-5 rounded-none border-b border-[#eceef1] bg-transparent px-6 py-0 max-[560px]:px-5"
+          className="flex h-auto flex-none justify-start gap-5 rounded-none border-b border-[color:var(--portal-border,#eceef1)] bg-transparent px-6 py-0 max-[560px]:px-5"
           aria-label="Department sections"
         >
           {(["members", "teams"] as const).map((tab) => (
@@ -740,7 +741,7 @@ export function ManageMembersDrawer({
               key={tab}
               value={tab}
               className={cn(
-                "flex min-h-[46px] cursor-pointer items-center gap-2 rounded-none border-0 border-b-2 border-transparent bg-transparent px-0 text-xs font-medium text-[#738096] shadow-none hover:text-foreground data-[state=active]:border-b-[#0b0b0c] data-[state=active]:bg-transparent data-[state=active]:shadow-none",
+                "flex min-h-[46px] cursor-pointer items-center gap-2 rounded-none border-0 border-b-2 border-transparent bg-transparent px-0 text-xs font-medium text-[color:var(--portal-muted-foreground,#738096)] shadow-none hover:text-foreground data-[state=active]:border-b-[color:var(--portal-ring,#0b0b0c)] data-[state=active]:bg-transparent data-[state=active]:shadow-none",
                 focusRing,
               )}
             >
@@ -765,7 +766,7 @@ export function ManageMembersDrawer({
                     <Skeleton className="h-[34px] w-20 rounded-lg" />
                   </div>
                   <Skeleton className="h-9 w-full rounded-lg" />
-                  <div className="divide-y divide-[#eceef1] rounded-lg border border-[#e8ebef]">
+                  <div className="divide-y divide-[color:var(--portal-border,#eceef1)] rounded-lg border border-[color:var(--portal-border,#e8ebef)]">
                     {Array.from({ length: 5 }, (_, index) => (
                       <MemberRowSkeleton
                         key={index}
@@ -784,16 +785,16 @@ export function ManageMembersDrawer({
                   {Array.from({ length: 2 }, (_, index) => (
                     <div
                       key={index}
-                      className="overflow-hidden rounded-lg border border-[#e8ebef]"
+                      className="overflow-hidden rounded-lg border border-[color:var(--portal-border,#e8ebef)]"
                     >
-                      <div className="flex items-start justify-between gap-3 border-b border-[#eceef1] bg-[#f3f6f8] px-4 py-3">
+                      <div className="flex items-start justify-between gap-3 border-b border-[color:var(--portal-border,#eceef1)] bg-[var(--portal-elevated,#f3f6f8)] px-4 py-3">
                         <div className="grid gap-1.5">
                           <Skeleton className="h-4 w-36" />
                           <Skeleton className="h-2.5 w-16" />
                         </div>
                         <Skeleton className="h-8 w-28 rounded-[7px]" />
                       </div>
-                      <div className="divide-y divide-[#eceef1]">
+                      <div className="divide-y divide-[color:var(--portal-border,#eceef1)]">
                         {Array.from({ length: 2 }, (_, row) => (
                           <MemberRowSkeleton key={row} className="px-4 py-3" />
                         ))}
@@ -848,7 +849,7 @@ export function ManageMembersDrawer({
                       containerClassName="mb-3 w-full max-[1050px]:w-full max-[1050px]:flex-none"
                     />
                   )}
-                  <div className="overflow-hidden rounded-lg border border-[#e8ebef]">
+                  <div className="overflow-hidden rounded-lg border border-[color:var(--portal-border,#e8ebef)]">
                     {detail?.members.length === 0 ? (
                       <p className={`${panelEmpty} m-0`}>
                         No members assigned to this department yet.
@@ -858,7 +859,7 @@ export function ManageMembersDrawer({
                         No members match your search.
                       </p>
                     ) : (
-                      <ul className="m-0 list-none divide-y divide-[#eceef1] p-0">
+                      <ul className="m-0 list-none divide-y divide-[color:var(--portal-border,#eceef1)] p-0">
                         {[...visibleMembers]
                           .sort((a, b) => {
                             if (
@@ -923,7 +924,7 @@ export function ManageMembersDrawer({
                                     />
                                   }
                                 >
-                                  <div className="flex min-w-0 flex-wrap items-center justify-between gap-3 px-4 py-3 hover:bg-[#fafbfc]">
+                                  <div className="flex min-w-0 flex-wrap items-center justify-between gap-3 px-4 py-3 hover:bg-[var(--portal-hover,#fafbfc)]">
                                     <div className="min-w-0 flex-1 basis-[180px]">
                                       <MemberIdentity
                                         member={member}
@@ -1030,7 +1031,7 @@ export function ManageMembersDrawer({
                     )}
                   </div>
                   {detail?.teams.length === 0 ? (
-                    <div className="rounded-lg border border-[#e8ebef]">
+                    <div className="rounded-lg border border-[color:var(--portal-border,#e8ebef)]">
                       <p className={`${panelEmpty} m-0`}>
                         No teams created in this department yet.
                       </p>
@@ -1046,7 +1047,7 @@ export function ManageMembersDrawer({
                       return (
                         <section
                           key={team.id}
-                          className="min-w-0 overflow-visible rounded-lg border border-[#e8ebef]"
+                          className="min-w-0 overflow-visible rounded-lg border border-[color:var(--portal-border,#e8ebef)]"
                           aria-label={`${team.name} team`}
                         >
                           <ConfirmSwap
@@ -1055,7 +1056,7 @@ export function ManageMembersDrawer({
                               confirmation.id === team.id
                             }
                             confirm={
-                              <div className="overflow-hidden rounded-t-lg border-b border-[#eceef1]">
+                              <div className="overflow-hidden rounded-t-lg border-b border-[color:var(--portal-border,#eceef1)]">
                                 <InlineConfirm
                                   message={`Delete the ${team.name} team?`}
                                   detail="Members stay in the department; only the team is removed."
@@ -1069,7 +1070,7 @@ export function ManageMembersDrawer({
                               </div>
                             }
                           >
-                            <header className="flex items-start justify-between gap-3 rounded-t-lg border-b border-[#eceef1] bg-[#e8eef2] px-4 py-3">
+                            <header className="flex items-start justify-between gap-3 rounded-t-lg border-b border-[color:var(--portal-border,#eceef1)] bg-[var(--portal-elevated,#e8eef2)] px-4 py-3">
                               <div className="min-w-0">
                                 <div className="flex min-w-0 items-center gap-1">
                                   <h4 className="m-0 min-w-0 text-[15px] leading-tight font-[650] tracking-[-0.01em] break-words">
@@ -1155,7 +1156,7 @@ export function ManageMembersDrawer({
                                         </span>
                                       ),
                                       className:
-                                        "text-[#c33945] hover:bg-[#fff0f1] focus:bg-[#fff0f1] focus:text-[#c33945] focus-visible:bg-[#fff0f1]",
+                                        "text-[color:var(--portal-danger,#c33945)] hover:bg-[var(--portal-danger-hover,#fff0f1)] focus:bg-[var(--portal-danger-hover,#fff0f1)] focus:text-[color:var(--portal-danger,#c33945)] focus-visible:bg-[var(--portal-danger-hover,#fff0f1)]",
                                     },
                                   ]}
                                   onAction={(action) => {
@@ -1179,12 +1180,12 @@ export function ManageMembersDrawer({
                             </header>
                           </ConfirmSwap>
                           {teamMembers.length === 0 ? (
-                            <p className="m-0 px-4 py-5 text-xs text-[#738096]">
+                            <p className="m-0 px-4 py-5 text-xs text-[color:var(--portal-muted-foreground,#738096)]">
                               No members assigned to this team yet.
                             </p>
                           ) : (
                             <ul
-                              className="m-0 list-none divide-y divide-[#eceef1] p-0"
+                              className="m-0 list-none divide-y divide-[color:var(--portal-border,#eceef1)] p-0"
                               aria-label={`${team.name} members`}
                             >
                               {teamMembers.map((member) => (
@@ -1254,7 +1255,7 @@ export function ManageMembersDrawer({
       >
         {removeTeam && (
           <div className="flex min-h-0 flex-1 flex-col">
-            <div className="flex flex-none flex-col gap-3 border-b border-[#eceef1] px-6 py-4 max-[560px]:px-5">
+            <div className="flex flex-none flex-col gap-3 border-b border-[color:var(--portal-border,#eceef1)] px-6 py-4 max-[560px]:px-5">
               <SearchField
                 id="remove-team-member-search"
                 label={`Search ${removeTeam.name} members`}
@@ -1268,7 +1269,7 @@ export function ManageMembersDrawer({
                 <button
                   type="button"
                   className={cn(
-                    "cursor-pointer rounded border-0 bg-transparent p-0 text-xs font-semibold text-[#294a9b] hover:underline disabled:cursor-not-allowed disabled:opacity-50",
+                    "cursor-pointer rounded border-0 bg-transparent p-0 text-xs font-semibold text-[color:var(--portal-selected-text,#294a9b)] hover:underline disabled:cursor-not-allowed disabled:opacity-50",
                     focusRing,
                   )}
                   disabled={submitting || filteredRemoveMembers.length === 0}
@@ -1320,8 +1321,8 @@ export function ManageMembersDrawer({
                           className={cn(
                             "group/pick flex min-w-0 cursor-pointer items-center justify-between gap-3 rounded-lg border px-3 py-2.5 transition-colors duration-150 motion-reduce:transition-none",
                             selected
-                              ? "border-[#efc0c8] bg-[#fff5f6]"
-                              : "border-[#e8ebef] bg-background hover:border-[#d9dee6] hover:bg-[#fafbfc]",
+                              ? "border-[color:var(--portal-danger-border,#efc0c8)] bg-[var(--portal-danger-hover,#fff5f6)]"
+                              : "border-[color:var(--portal-border,#e8ebef)] bg-background hover:border-[color:var(--portal-border,#d9dee6)] hover:bg-[var(--portal-hover,#fafbfc)]",
                             submitting && "cursor-not-allowed opacity-60",
                           )}
                         >
@@ -1339,10 +1340,10 @@ export function ManageMembersDrawer({
                           <span
                             aria-hidden="true"
                             className={cn(
-                              "grid size-5 flex-none place-items-center rounded-full border transition-colors duration-150 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-[#294a9b] motion-reduce:transition-none",
+                              "grid size-5 flex-none place-items-center rounded-full border transition-colors duration-150 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-[color:var(--portal-ring,#294a9b)] motion-reduce:transition-none",
                               selected
-                                ? "border-[#bc3649] bg-[#bc3649] text-white"
-                                : "border-[#c9d1dd] bg-background text-transparent group-hover/pick:border-[#a9b4c4]",
+                                ? "border-[color:var(--portal-danger-border,#bc3649)] bg-[var(--portal-danger-action,#bc3649)] text-white"
+                                : "border-[color:var(--portal-border,#c9d1dd)] bg-background text-transparent group-hover/pick:border-[color:var(--portal-border,#a9b4c4)]",
                             )}
                           >
                             <Check size={12} strokeWidth={3} />
@@ -1355,7 +1356,7 @@ export function ManageMembersDrawer({
               )}
             </div>
             <SidePanelFooter className="justify-between">
-              <span className="text-xs font-medium text-[#52627a]">
+              <span className="text-xs font-medium text-[color:var(--portal-secondary-text,#52627a)]">
                 {removeSelection.length === 0
                   ? "No one selected"
                   : `${removeSelection.length} selected`}
@@ -1416,7 +1417,7 @@ export function ManageMembersDrawer({
                     {filteredAssignTeamCandidates.map((member) => (
                       <li
                         key={member.id}
-                        className="flex min-w-0 items-center justify-between gap-3 rounded-lg border border-[#e8ebef] p-2.5"
+                        className="flex min-w-0 items-center justify-between gap-3 rounded-lg border border-[color:var(--portal-border,#e8ebef)] p-2.5"
                       >
                         <MemberIdentity member={member} />
                         <Button
@@ -1480,7 +1481,7 @@ export function ManageMembersDrawer({
               {Array.from({ length: 4 }, (_, index) => (
                 <div
                   key={index}
-                  className="flex items-center gap-3 rounded-lg border border-[#e8ebef] p-2.5"
+                  className="flex items-center gap-3 rounded-lg border border-[color:var(--portal-border,#e8ebef)] p-2.5"
                 >
                   <MemberRowSkeleton className="flex-1" />
                   <Skeleton className="h-[34px] w-16 flex-none rounded-lg" />
@@ -1514,7 +1515,7 @@ export function ManageMembersDrawer({
               {displayedCandidates.map((employee) => (
                 <li
                   key={employee.id}
-                  className="flex min-w-0 items-center justify-between gap-3 rounded-lg border border-[#e8ebef] p-2.5"
+                  className="flex min-w-0 items-center justify-between gap-3 rounded-lg border border-[color:var(--portal-border,#e8ebef)] p-2.5"
                 >
                   <MemberIdentity member={employee} />
                   <Button
@@ -1546,7 +1547,7 @@ export function ManageMembersDrawer({
             !isSearching &&
             !candidateError &&
             candidateTotal > candidatePageSize && (
-              <div className="flex items-center justify-between text-[11px] text-[#65718a]">
+              <div className="flex items-center justify-between text-[11px] text-[color:var(--portal-muted-foreground,#65718a)]">
                 <span>
                   Page {candidatePage} of{" "}
                   {Math.max(1, Math.ceil(candidateTotal / candidatePageSize))}
@@ -1555,7 +1556,7 @@ export function ManageMembersDrawer({
                   <button
                     type="button"
                     className={cn(
-                      "cursor-pointer rounded border border-[#e1e4ea] bg-white px-2 py-1",
+                      "cursor-pointer rounded border border-[color:var(--portal-border,#e1e4ea)] bg-[var(--portal-elevated,white)] px-2 py-1",
                       focusRing,
                     )}
                     disabled={candidatePage <= 1 || submitting}
@@ -1566,7 +1567,7 @@ export function ManageMembersDrawer({
                   <button
                     type="button"
                     className={cn(
-                      "cursor-pointer rounded border border-[#e1e4ea] bg-white px-2 py-1",
+                      "cursor-pointer rounded border border-[color:var(--portal-border,#e1e4ea)] bg-[var(--portal-elevated,white)] px-2 py-1",
                       focusRing,
                     )}
                     disabled={

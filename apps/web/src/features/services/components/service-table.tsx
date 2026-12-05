@@ -264,7 +264,7 @@ export function ServiceTable({
             rowClassName={(_item, _index, isLast) =>
               cn(
                 serviceGrid,
-                "min-h-[58px] border-b border-[#eceef1] px-4 py-[8px] text-xs  hover:bg-[#f3f6f8] @max-[920px]:gap-x-4 @max-[920px]:gap-y-2 @max-[920px]:py-3.5",
+                "min-h-[58px] border-b border-[color:var(--portal-border,#eceef1)] px-4 py-[8px] text-xs  hover:bg-[var(--portal-hover,#f3f6f8)] @max-[920px]:gap-x-4 @max-[920px]:gap-y-2 @max-[920px]:py-3.5",
                 isLast && "rounded-b-[7px] border-b-0",
               )
             }
@@ -301,7 +301,7 @@ export function ServiceTable({
                 </div>
                 <div
                   role="cell"
-                  className="min-w-0 truncate text-[#526686] @max-[920px]:col-span-2 @max-[920px]:row-start-2 @max-[920px]:whitespace-normal"
+                  className="min-w-0 truncate text-[color:var(--portal-muted-foreground,#526686)] @max-[920px]:col-span-2 @max-[920px]:row-start-2 @max-[920px]:whitespace-normal"
                 >
                   {service.description}
                 </div>
@@ -309,7 +309,7 @@ export function ServiceTable({
                   role="cell"
                   className="min-w-0 @max-[920px]:col-start-1 @max-[920px]:row-start-3"
                 >
-                  <span className="mr-1.5 hidden text-[#738096] @max-[920px]:inline">
+                  <span className="mr-1.5 hidden text-[color:var(--portal-muted-foreground,#738096)] @max-[920px]:inline">
                     Departments
                   </span>
                   <DepartmentPills service={service} />
@@ -324,9 +324,9 @@ export function ServiceTable({
                 </div>
                 <div
                   role="cell"
-                  className="text-[#526686] tabular-nums @max-[920px]:col-start-1 @max-[920px]:row-start-4"
+                  className="text-[color:var(--portal-muted-foreground,#526686)] tabular-nums @max-[920px]:col-start-1 @max-[920px]:row-start-4"
                 >
-                  <span className="mr-1.5 hidden text-[#738096] @max-[920px]:inline">
+                  <span className="mr-1.5 hidden text-[color:var(--portal-muted-foreground,#738096)] @max-[920px]:inline">
                     Created
                   </span>
                   {formatDate(service.createdAt)}

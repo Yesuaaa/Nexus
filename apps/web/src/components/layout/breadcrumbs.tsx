@@ -190,10 +190,10 @@ export function Breadcrumbs() {
       aria-label="Breadcrumb"
     >
       <ol className="flex min-w-0 list-none gap-[7px] p-0 whitespace-nowrap">
-        <li className="flex min-w-0 items-center gap-[7px] text-[#8a9ab3]">
+        <li className="flex min-w-0 items-center gap-[7px] text-[color:var(--portal-muted-foreground,#8a9ab3)]">
           <Link
             href={account.role === "USER" ? "/dashboard" : "/module"}
-            className={`flex items-center gap-[5px] text-[#647a9c] no-underline hover:text-[#203a78] ${focusRing}`}
+            className={`flex items-center gap-[5px] text-[color:var(--portal-secondary-text,#647a9c)] no-underline hover:text-[color:var(--portal-selected-text,#203a78)] ${focusRing}`}
           >
             <HomeIcon className="size-[18px]" strokeWidth={1.75} />
             <span className="max-[560px]:sr-only">Home</span>
@@ -245,7 +245,7 @@ export function Breadcrumbs() {
               key={`${index}-${segment}`}
               // Phones show Home › current page only; middle levels would
               // otherwise squeeze into each other.
-              className={`flex min-w-0 items-center gap-[7px] text-[#8a9ab3] ${isCurrent ? "" : "max-[560px]:hidden"}`}
+              className={`flex min-w-0 items-center gap-[7px] text-[color:var(--portal-muted-foreground,#8a9ab3)] ${isCurrent ? "" : "max-[560px]:hidden"}`}
             >
               <ChevronRightIcon
                 className="size-[18px] flex-none"
@@ -254,18 +254,18 @@ export function Breadcrumbs() {
               {isCurrent ? (
                 <span
                   aria-current="page"
-                  className="min-w-0 truncate font-semibold text-[#253f8c]"
+                  className="min-w-0 truncate font-semibold text-[color:var(--portal-selected-text,#253f8c)]"
                 >
                   {label}
                 </span>
               ) : isDepartmentContext ? (
-                <span className="block min-w-0 truncate text-[#647a9c]">
+                <span className="block min-w-0 truncate text-[color:var(--portal-secondary-text,#647a9c)]">
                   {label}
                 </span>
               ) : (
                 <Link
                   href={href}
-                  className={`block min-w-0 truncate text-[#647a9c] no-underline hover:text-[#203a78] ${focusRing}`}
+                  className={`block min-w-0 truncate text-[color:var(--portal-secondary-text,#647a9c)] no-underline hover:text-[color:var(--portal-selected-text,#203a78)] ${focusRing}`}
                 >
                   {label}
                 </Link>
@@ -274,14 +274,14 @@ export function Breadcrumbs() {
           )
         })}
         {isManagementPage && (
-          <li className="flex min-w-0 items-center gap-[7px] text-[#8a9ab3]">
+          <li className="flex min-w-0 items-center gap-[7px] text-[color:var(--portal-muted-foreground,#8a9ab3)]">
             <ChevronRightIcon
               className="size-[18px] flex-none"
               strokeWidth={1.75}
             />
             <span
               aria-current="page"
-              className="min-w-0 truncate font-semibold text-[#253f8c]"
+              className="min-w-0 truncate font-semibold text-[color:var(--portal-selected-text,#253f8c)]"
             >
               {managementRoute?.title}
             </span>

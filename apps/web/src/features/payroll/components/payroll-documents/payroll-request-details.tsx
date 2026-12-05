@@ -81,7 +81,7 @@ export function PayrollRequestDetails({
             <SidePanelSection title="Responses">
               {requestConversation.map((entry) => (
                 <div
-                  className="grid gap-1 border-b border-[#eceef1] pb-3 last:border-b-0"
+                  className="grid gap-1 border-b border-[color:var(--portal-border,#eceef1)] pb-3 last:border-b-0"
                   key={entry.id}
                 >
                   <p className="text-xs">
@@ -116,13 +116,13 @@ export function PayrollRequestDetails({
                 ].filter(Boolean)
                 return (
                   <div
-                    className="grid gap-1 border-b border-[#eceef1] pb-3 text-xs last:border-b-0"
+                    className="grid gap-1 border-b border-[color:var(--portal-border,#eceef1)] pb-3 text-xs last:border-b-0"
                     key={entry.id}
                   >
                     <p className="font-medium">
                       {labels[activityName ?? ""] ?? humanizeEnum(entry.action)}
                     </p>
-                    <p className="text-[#738096]">
+                    <p className="text-[color:var(--portal-muted-foreground,#738096)]">
                       {humanizeEnum(entry.actorRoleAtTime)} ·{" "}
                       {timestamp(entry.createdAt)}
                     </p>

@@ -11,7 +11,7 @@ type HistoryBackLinkProps = Omit<
 >
 
 export function HistoryBackLink({
-  className = "inline-flex items-center gap-2.5 text-xs text-(color:--landing-muted) hover:text-[#203f8c]",
+  className = "inline-flex items-center gap-2.5 text-xs text-(color:--landing-muted) hover:text-[color:var(--portal-selected-text,#203f8c)]",
   ...props
 }: HistoryBackLinkProps) {
   const router = useRouter()

@@ -50,7 +50,7 @@ export function AssistantLauncher() {
         aria-expanded={open}
         aria-controls={open ? assistantChatId : undefined}
         onClick={() => (open ? close() : setOpen(true))}
-        className="fixed right-5 bottom-5 z-40 grid size-14 place-items-center rounded-full border-0 bg-[#203f8c] text-white shadow-[0_12px_32px_rgba(24,48,78,0.32)] transition-[transform,background-color] duration-150 hover:scale-105 hover:bg-[#1a3276] focus-visible:ring-2 focus-visible:ring-[#203f8c] focus-visible:ring-offset-2 focus-visible:outline-none motion-reduce:transition-none motion-reduce:hover:scale-100 max-[480px]:right-4 max-[480px]:bottom-4"
+        className="fixed right-5 bottom-5 z-40 grid size-14 place-items-center rounded-full border-0 bg-[var(--portal-brand,#203f8c)] text-white shadow-[0_12px_32px_rgba(24,48,78,0.32)] transition-[transform,background-color] duration-150 hover:scale-105 hover:bg-[var(--portal-brand-hover,#1a3276)] focus-visible:ring-2 focus-visible:ring-[color:var(--portal-ring,#203f8c)] focus-visible:ring-offset-2 focus-visible:outline-none motion-reduce:transition-none motion-reduce:hover:scale-100 max-[480px]:right-4 max-[480px]:bottom-4"
       >
         {open ? (
           <X size={24} aria-hidden="true" />

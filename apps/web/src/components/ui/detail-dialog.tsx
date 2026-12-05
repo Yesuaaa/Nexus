@@ -35,7 +35,10 @@ export const DetailDialogContent = React.forwardRef<
         <DialogPrimitive.Portal forceMount>
           <DialogPrimitive.Overlay asChild forceMount>
             <motion.div
-              className={cn("fixed inset-0 z-50 bg-black/80", overlayClassName)}
+              className={cn(
+                "fixed inset-0 z-50 bg-[var(--portal-backdrop,rgb(0_0_0_/_80%))]",
+                overlayClassName,
+              )}
               initial={{ opacity: 0 }}
               animate={{ opacity: 1, transition: overlayEnter }}
               exit={{ opacity: 0, transition: overlayExit }}
@@ -45,7 +48,7 @@ export const DetailDialogContent = React.forwardRef<
             <motion.div
               ref={ref}
               className={cn(
-                "fixed top-[50%] left-[50%] z-50 grid w-full max-w-lg translate-x-[-50%] translate-y-[-50%] gap-4 border bg-background p-6 shadow-lg outline-none sm:rounded-lg",
+                "fixed top-[50%] left-[50%] z-50 grid w-full max-w-lg translate-x-[-50%] translate-y-[-50%] gap-4 border border-[color:var(--portal-border,currentColor)] bg-[var(--portal-elevated,var(--background))] p-6 shadow-lg outline-none sm:rounded-lg",
                 className,
               )}
               initial={{ opacity: 0, scale: 0.985 }}

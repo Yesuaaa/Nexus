@@ -33,7 +33,7 @@ export function CompositionBar({
         className="flex h-2 w-full gap-[2px]"
       >
         {total === 0 ? (
-          <span className="h-full w-full rounded-full bg-[#e8ecf1]" />
+          <span className="h-full w-full rounded-full bg-[var(--portal-skeleton,#e8ecf1)]" />
         ) : (
           visible.map((segment) => (
             <span
@@ -56,11 +56,13 @@ export function CompositionBar({
               style={{ backgroundColor: segment.color }}
               aria-hidden="true"
             />
-            <span className="text-[#3b4658]">{segment.label}</span>
-            <span className="font-medium text-[#182235] tabular-nums">
+            <span className="text-[color:var(--portal-secondary-text,#3b4658)]">
+              {segment.label}
+            </span>
+            <span className="font-medium text-[color:var(--portal-foreground,#182235)] tabular-nums">
               {segment.value}
             </span>
-            <span className="text-[#8a94a6] tabular-nums">
+            <span className="text-[color:var(--portal-muted-foreground,#8a94a6)] tabular-nums">
               {share(segment.value, total)}%
             </span>
           </li>
@@ -81,16 +83,19 @@ export function MonthlyComparison({
   const max = Math.max(1, ...rows.flatMap((row) => [row.first, row.second]))
   return (
     <div>
-      <div className="mb-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-[#65718a]">
+      <div className="mb-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-[color:var(--portal-muted-foreground,#65718a)]">
         <span className="flex items-center gap-1.5">
-          <span aria-hidden="true" className="size-2 rounded-sm bg-[#284f9e]" />
+          <span
+            aria-hidden="true"
+            className="size-2 rounded-sm bg-[var(--portal-brand,#284f9e)]"
+          />
           {series[0]}
         </span>
         {series[1] && (
           <span className="flex items-center gap-1.5">
             <span
               aria-hidden="true"
-              className="size-2 rounded-sm bg-[#a7bcdf]"
+              className="size-2 rounded-sm bg-[var(--portal-chart-secondary,#a7bcdf)]"
             />
             {series[1]}
           </span>
@@ -108,7 +113,7 @@ export function MonthlyComparison({
       >
         <div
           aria-hidden="true"
-          className="flex h-[calc(100%-20px)] flex-col justify-between text-[10px] tabular-nums text-[#65718a]"
+          className="flex h-[calc(100%-20px)] flex-col justify-between text-[10px] tabular-nums text-[color:var(--portal-muted-foreground,#65718a)]"
         >
           <span>
             {new Intl.NumberFormat("en-PH", {
@@ -122,9 +127,9 @@ export function MonthlyComparison({
           aria-hidden="true"
           className="pointer-events-none absolute inset-x-6 top-0 bottom-5 flex flex-col justify-between"
         >
-          <span className="border-t border-[#edf1f6]" />
-          <span className="border-t border-dashed border-[#edf1f6]" />
-          <span className="border-t border-[#dfe6eb]" />
+          <span className="border-t border-[color:var(--portal-border,#edf1f6)]" />
+          <span className="border-t border-dashed border-[color:var(--portal-border,#edf1f6)]" />
+          <span className="border-t border-[color:var(--portal-border,#dfe6eb)]" />
         </div>
         {rows.map((row) => (
           <div
@@ -133,17 +138,17 @@ export function MonthlyComparison({
           >
             <div className="flex h-full items-end justify-center gap-1">
               <span
-                className="w-3 rounded-t bg-[#284f9e]"
+                className="w-3 rounded-t bg-[var(--portal-brand,#284f9e)]"
                 style={{ height: `${(row.first / max) * 100}%` }}
               />
               <span
-                className="w-3 rounded-t bg-[#a7bcdf]"
+                className="w-3 rounded-t bg-[var(--portal-chart-secondary,#a7bcdf)]"
                 style={{ height: `${(row.second / max) * 100}%` }}
               />
             </div>
             <span
               title={row.label}
-              className="truncate text-center text-[10px] text-[#65718a]"
+              className="truncate text-center text-[10px] text-[color:var(--portal-muted-foreground,#65718a)]"
             >
               {row.label}
             </span>

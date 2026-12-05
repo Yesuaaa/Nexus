@@ -2,13 +2,25 @@
 
 import Link from "next/link"
 import { useId, useState } from "react"
-import { ChevronDown, LogOut, Receipt, UserRound, Settings } from "lucide-react"
+import {
+  ChevronDown,
+  LogOut,
+  Moon,
+  Receipt,
+  Sun,
+  UserRound,
+  Settings,
+} from "lucide-react"
 import { focusRing } from "@/components/layout/styles"
 import { Avatar } from "@/components/ui/avatar"
+import { sileo } from "@/lib/toast"
+import { usePreferences } from "@/features/settings/providers/preferences-provider"
 import {
   DropdownMenu,
   DropdownMenuItem,
   DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
@@ -18,6 +30,7 @@ import { usePortalAccount } from "../providers/account-context"
 
 export function AccountMenu({ onSignOut }: { onSignOut: () => void }) {
   const account = usePortalAccount()
+  const { appearance, savingAppearance, updateAppearance } = usePreferences()
   const [open, setOpen] = useState(false)
   const departmentId = useId()
   const department =
@@ -30,14 +43,14 @@ export function AccountMenu({ onSignOut }: { onSignOut: () => void }) {
       <DropdownMenuTrigger asChild>
         <button
           type="button"
-          className={`flex h-10 max-w-[180px] cursor-pointer items-center gap-2 rounded-full border-0 bg-[#f5f5f5] py-1 pr-3 pl-1 text-xs font-medium text-[#1b1b1b] transition-colors hover:bg-[#ebedf1] data-[state=open]:bg-[#ebedf1] max-[767px]:max-w-[150px] ${focusRing}`}
+          className={`flex h-10 max-w-[180px] cursor-pointer items-center gap-2 rounded-full border-0 bg-[var(--portal-elevated,#f5f5f5)] py-1 pr-3 pl-1 text-xs font-medium text-[color:var(--portal-foreground,#1b1b1b)] transition-colors hover:bg-[var(--portal-hover,#ebedf1)] data-[state=open]:bg-[var(--portal-hover,#ebedf1)] max-[767px]:max-w-[150px] ${focusRing}`}
           aria-label="Account menu"
           aria-describedby={department ? departmentId : undefined}
         >
           <Avatar
             name={account.fullName}
             imageUrl={account.imageUrl}
-            className="size-8 bg-[#294a9b] text-[10px] text-white"
+            className="size-8 bg-[var(--portal-brand,#294a9b)] text-[10px] text-white"
           />
           <span className="min-w-0 flex-1 text-left">
             <span className="block truncate leading-4">
@@ -54,7 +67,7 @@ export function AccountMenu({ onSignOut }: { onSignOut: () => void }) {
           </span>
           <ChevronDown
             size={14}
-            className="shrink-0 text-[#555]"
+            className="shrink-0 text-[color:var(--portal-secondary-text,#555)]"
             aria-hidden="true"
           />
         </button>
@@ -110,8 +123,34 @@ export function AccountMenu({ onSignOut }: { onSignOut: () => void }) {
           </Link>
         </DropdownMenuItem>
         <DropdownMenuSeparator />
+        <DropdownMenuRadioGroup
+          aria-label="Appearance"
+          value={appearance}
+          onValueChange={(value) => {
+            if (value === "light" || value === "dark")
+              void updateAppearance(value).catch(() => {
+                sileo.error({ title: "Couldn’t save appearance" })
+              })
+          }}
+        >
+          <DropdownMenuRadioItem
+            value="light"
+            disabled={savingAppearance}
+            className="min-h-[38px] gap-2 text-xs"
+          >
+            <Sun size={16} aria-hidden="true" /> Light Mode
+          </DropdownMenuRadioItem>
+          <DropdownMenuRadioItem
+            value="dark"
+            disabled={savingAppearance}
+            className="min-h-[38px] gap-2 text-xs"
+          >
+            <Moon size={16} aria-hidden="true" /> Dark Mode
+          </DropdownMenuRadioItem>
+        </DropdownMenuRadioGroup>
+        <DropdownMenuSeparator />
         <DropdownMenuItem
-          className="min-h-[38px] cursor-pointer rounded-md px-3 text-xs text-[#f35b61] focus:bg-[#fff0f1] focus:text-[#f35b61]"
+          className="min-h-[38px] cursor-pointer rounded-md px-3 text-xs text-[var(--portal-danger,#f35b61)] focus:bg-[var(--portal-danger-hover,#fff0f1)] focus:text-[var(--portal-danger,#f35b61)]"
           onSelect={onSignOut}
         >
           <LogOut aria-hidden="true" />

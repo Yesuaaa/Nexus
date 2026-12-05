@@ -15,11 +15,11 @@ export function ClientTableSkeleton({
   return (
     <div role="status" aria-label={`Loading ${label}`} className="min-w-0">
       <span className="sr-only">Loading {label}…</span>
-      <div className="overflow-x-auto rounded-xl bg-[#e7edf3] p-1.5 max-[900px]:hidden">
+      <div className="overflow-x-auto rounded-xl bg-[var(--portal-skeleton,#e7edf3)] p-1.5 max-[900px]:hidden">
         <div
           className={cn(
             gridClassName,
-            "min-h-[39px] rounded-t-[7px] border-b border-[#dfe6eb] bg-[#e8eef2] px-4 py-2",
+            "min-h-[39px] rounded-t-[7px] border-b border-[color:var(--portal-border,#dfe6eb)] bg-[var(--portal-skeleton,#e8eef2)] px-4 py-2",
           )}
           aria-hidden="true"
         >
@@ -35,7 +35,7 @@ export function ClientTableSkeleton({
             key={`row-${rowIndex}`}
             className={cn(
               gridClassName,
-              "min-h-[66px] border-b border-[#eceef1] bg-background px-4 py-2 last:rounded-b-[7px] last:border-b-0",
+              "min-h-[66px] border-b border-[color:var(--portal-border,#eceef1)] bg-background px-4 py-2 last:rounded-b-[7px] last:border-b-0",
             )}
             aria-hidden="true"
           >
@@ -62,7 +62,7 @@ export function ClientTableSkeleton({
         {Array.from({ length: Math.min(rows, 4) }, (_, index) => (
           <article
             key={`mobile-${index}`}
-            className="min-w-0 rounded-lg border border-[#e8ebef] bg-background p-4"
+            className="min-w-0 rounded-lg border border-[color:var(--portal-border,#e8ebef)] bg-background p-4"
           >
             <div className="flex items-start justify-between gap-3">
               <div className="flex min-w-0 items-center gap-3">
@@ -80,7 +80,7 @@ export function ClientTableSkeleton({
               <Skeleton className="h-3 w-16" />
               <Skeleton className="h-3 w-24" />
             </div>
-            <div className="mt-4 flex items-center justify-between border-t border-[#eceef1] pt-3">
+            <div className="mt-4 flex items-center justify-between border-t border-[color:var(--portal-border,#eceef1)] pt-3">
               <Skeleton className="h-3 w-28" />
               <Skeleton className="size-8 rounded-[7px]" />
             </div>

@@ -4,9 +4,9 @@ import { cn } from "@/lib/utils"
 const alertVariants = {
   /** Tinted, bordered box, e.g. a failed save at the top of a form. */
   banner:
-    "m-0 rounded-lg border border-[#f4d6db] bg-[#fff6f7] p-3 text-xs text-[#bc3649]",
+    "m-0 rounded-lg border border-[color:var(--portal-danger-border,#f4d6db)] bg-[var(--portal-danger-hover,#fff6f7)] p-3 text-xs text-[color:var(--portal-danger,#bc3649)]",
   /** Plain error text, e.g. under a control or beside an action. */
-  text: "m-0 text-xs text-[#bc3649]",
+  text: "m-0 text-xs text-[color:var(--portal-danger,#bc3649)]",
   info: "m-0 text-xs text-muted-foreground",
 } as const
 

@@ -90,7 +90,7 @@ export function ApprovedRunsTable({
                 <span className="block font-medium">
                   {run.period.cutoffLabel}
                 </span>
-                <span className="mt-1 block text-[10px] leading-4 text-[#738096]">
+                <span className="mt-1 block text-[10px] leading-4 text-[color:var(--portal-muted-foreground,#738096)]">
                   {formatPayrollDate(run.period.startDate)} –{" "}
                   {formatPayrollDate(run.period.endDate)}
                 </span>

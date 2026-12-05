@@ -90,7 +90,9 @@ export function ServicePackagesStep({
                         <Pill
                           tone="info"
                           className={
-                            !isSelected ? "bg-[#294c96] text-white" : undefined
+                            !isSelected
+                              ? "bg-[var(--portal-brand,#294c96)] text-white"
+                              : undefined
                           }
                         >
                           Recommended
@@ -106,7 +108,9 @@ export function ServicePackagesStep({
                         <p
                           className={cn(
                             "m-0 text-[clamp(24px,2.5vw,36px)] leading-tight font-bold tracking-[-0.04em] [overflow-wrap:anywhere]",
-                            isSelected ? "text-white" : "text-[#101d35]",
+                            isSelected
+                              ? "text-white"
+                              : "text-[color:var(--portal-foreground,#101d35)]",
                           )}
                         >
                           {option.price.label === "Custom quotation" ? (
@@ -117,7 +121,7 @@ export function ServicePackagesStep({
                                   "ml-1 text-[11px] font-semibold tracking-normal",
                                   isSelected
                                     ? "text-white/90"
-                                    : "text-[#526686]",
+                                    : "text-[color:var(--portal-muted-foreground,#526686)]",
                                 )}
                               >
                                 /quote
@@ -133,7 +137,7 @@ export function ServicePackagesStep({
                                   "text-xs font-medium tracking-normal",
                                   isSelected
                                     ? "text-white/85"
-                                    : "text-[#587095]",
+                                    : "text-[color:var(--portal-muted-foreground,#587095)]",
                                 )}
                               >
                                 {option.price.suffix}
@@ -152,7 +156,9 @@ export function ServicePackagesStep({
                           <p
                             className={cn(
                               "m-0 text-[11px] font-semibold",
-                              isSelected ? "text-white" : "text-[#243c69]",
+                              isSelected
+                                ? "text-white"
+                                : "text-[color:var(--portal-selected-text,#243c69)]",
                             )}
                           >
                             Priced to your requirements
@@ -273,11 +279,11 @@ export function ServicePackagesStep({
         <aside
           aria-label="Request summary"
           className={cn(
-            "flex flex-col rounded-2xl border border-[#dce3ee] bg-white p-5",
+            "flex flex-col rounded-2xl border border-[color:var(--portal-border,#dce3ee)] bg-white p-5",
             "min-h-[420px]",
           )}
         >
-          <h3 className="m-0 text-lg font-bold text-[#101d35]">
+          <h3 className="m-0 text-lg font-bold text-[color:var(--portal-foreground,#101d35)]">
             Request summary
           </h3>
           <dl className="mt-4 mb-5 grid text-sm">
@@ -296,8 +302,10 @@ export function ServicePackagesStep({
                 key={label}
                 className="grid grid-cols-[minmax(90px,1fr)_minmax(0,1.5fr)] gap-3 border-b border-[#e3e9f2] py-3"
               >
-                <dt className="text-[#587095]">{label}</dt>
-                <dd className="m-0 text-right font-semibold text-[#101d35] [overflow-wrap:anywhere]">
+                <dt className="text-[color:var(--portal-muted-foreground,#587095)]">
+                  {label}
+                </dt>
+                <dd className="m-0 text-right font-semibold text-[color:var(--portal-foreground,#101d35)] [overflow-wrap:anywhere]">
                   {label === "Service" ? (
                     <h2
                       ref={headingRef}
@@ -317,11 +325,11 @@ export function ServicePackagesStep({
           <div
             role="status"
             aria-atomic="true"
-            className="flex gap-3 rounded-xl bg-[#eff3fa] p-4 text-[#243c69]"
+            className="flex gap-3 rounded-xl bg-[#eff3fa] p-4 text-[color:var(--portal-selected-text,#243c69)]"
           >
             <Tag
               size={20}
-              className="mt-0.5 shrink-0 text-[#294c96]"
+              className="mt-0.5 shrink-0 text-[color:var(--portal-selected-text,#294c96)]"
               aria-hidden="true"
             />
             <div>
@@ -362,7 +370,7 @@ export function ServicePackagesStep({
               Continue to requirements{" "}
               <ArrowRight size={17} aria-hidden="true" />
             </Button>
-            <p className="mt-3 mb-0 text-center text-sm text-[#587095]">
+            <p className="mt-3 mb-0 text-center text-sm text-[color:var(--portal-muted-foreground,#587095)]">
               Next: Share your project requirements.
             </p>
           </div>

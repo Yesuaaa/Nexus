@@ -775,21 +775,21 @@ function ConversationPanel({
                     <TabsTrigger
                       value="conversation"
                       variant="underline"
-                      className="relative -mb-px min-w-0 flex-1 shrink justify-center border-b-4 px-1 text-center whitespace-normal data-[state=active]:border-b-[#203f8c] data-[state=active]:text-[#203f8c]"
+                      className="relative -mb-px min-w-0 flex-1 shrink justify-center border-b-4 px-1 text-center whitespace-normal data-[state=active]:border-b-[#203f8c] data-[state=active]:text-[color:var(--portal-selected-text,#203f8c)]"
                     >
                       Conversation info
                     </TabsTrigger>
                     <TabsTrigger
                       value="bookings"
                       variant="underline"
-                      className="relative -mb-px min-w-0 flex-1 shrink justify-center border-b-4 px-1 text-center whitespace-normal data-[state=active]:border-b-[#203f8c] data-[state=active]:text-[#203f8c]"
+                      className="relative -mb-px min-w-0 flex-1 shrink justify-center border-b-4 px-1 text-center whitespace-normal data-[state=active]:border-b-[#203f8c] data-[state=active]:text-[color:var(--portal-selected-text,#203f8c)]"
                     >
                       Booked services
                     </TabsTrigger>
                     <TabsTrigger
                       value="files"
                       variant="underline"
-                      className="relative -mb-px min-w-0 flex-1 shrink justify-center border-b-4 px-1 text-center whitespace-normal data-[state=active]:border-b-[#203f8c] data-[state=active]:text-[#203f8c]"
+                      className="relative -mb-px min-w-0 flex-1 shrink justify-center border-b-4 px-1 text-center whitespace-normal data-[state=active]:border-b-[#203f8c] data-[state=active]:text-[color:var(--portal-selected-text,#203f8c)]"
                     >
                       Files and media
                     </TabsTrigger>
@@ -810,7 +810,7 @@ function ConversationPanel({
                               : "Specialist profile unavailable"
                         }
                         className={cn(
-                          "grid size-11 shrink-0 cursor-pointer place-items-center rounded-md border-0 bg-transparent p-0 text-[#294a9b] transition-colors duration-150 hover:bg-[#f1f1ee] disabled:cursor-not-allowed disabled:opacity-40",
+                          "grid size-11 shrink-0 cursor-pointer place-items-center rounded-md border-0 bg-transparent p-0 text-[color:var(--portal-selected-text,#294a9b)] transition-colors duration-150 hover:bg-[var(--portal-hover,#f1f1ee)] disabled:cursor-not-allowed disabled:opacity-40",
                           focusRing,
                         )}
                         disabled={
@@ -1095,7 +1095,7 @@ function ConversationPanel({
                     </AnimatePresence>
                     {!history.canSend && (
                       <div className="mx-4 my-3 flex flex-wrap items-center justify-between gap-2">
-                        <p className="m-0 min-w-0 flex-1 basis-48 text-xs leading-5 text-[#52627a]">
+                        <p className="m-0 min-w-0 flex-1 basis-48 text-xs leading-5 text-[color:var(--portal-secondary-text,#52627a)]">
                           Messaging is paused while this conversation has no
                           active department head. Your message history is still
                           available.
@@ -1123,7 +1123,7 @@ function ConversationPanel({
                               }}
                             />
                             {attachmentBooking && (
-                              <p className="m-0 text-xs text-[#52627a]">
+                              <p className="m-0 text-xs text-[color:var(--portal-secondary-text,#52627a)]">
                                 For {attachmentBooking.serviceName} (
                                 {attachmentBooking.referenceNumber ||
                                   attachmentBooking.id}
@@ -1138,7 +1138,7 @@ function ConversationPanel({
                               </p>
                             )}
                             {!attachmentBooking && (
-                              <p className="m-0 text-xs text-[#52627a]">
+                              <p className="m-0 text-xs text-[color:var(--portal-secondary-text,#52627a)]">
                                 The booking for this file is no longer
                                 available.
                               </p>

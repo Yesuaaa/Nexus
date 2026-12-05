@@ -57,8 +57,9 @@ const fieldOrder: DepartmentField[] = ["name", "code", "description"]
 
 const fieldClass = formFieldClass
 const labelClass = "text-xs font-semibold"
-const fieldErrorClass = "m-0 text-[11px] leading-4 text-[#bc3649]"
-const inputClass = `w-full min-w-0 rounded-lg border border-[#d6dfec] bg-background px-3 text-sm text-foreground placeholder:text-[#9aa8bb] ${focusRing}`
+const fieldErrorClass =
+  "m-0 text-[11px] leading-4 text-[color:var(--portal-danger,#bc3649)]"
+const inputClass = `w-full min-w-0 rounded-lg border border-[color:var(--portal-control-border,#d6dfec)] bg-background px-3 text-sm text-foreground placeholder:text-[color:var(--portal-muted-foreground,#9aa8bb)] ${focusRing}`
 
 export function DepartmentFormPanel({
   department,
@@ -230,7 +231,7 @@ export function DepartmentFormPanel({
                   </SelectTrigger>
                   <SelectContent
                     collisionPadding={24}
-                    className="z-[120] border-[#cbd5e1] bg-white shadow-[0_12px_32px_rgb(20_45_97_/_13%)]"
+                    className="z-[120] border-[color:var(--portal-border,#cbd5e1)] bg-[var(--portal-elevated,white)] shadow-[0_12px_32px_rgb(20_45_97_/_13%)]"
                   >
                     {COMPANY_DEPARTMENT_PRESETS.map((preset) => (
                       <SelectItem key={preset.code} value={preset.name}>
@@ -315,7 +316,7 @@ export function DepartmentFormPanel({
                 }}
                 disabled={submitting}
               />
-              <div className="mt-1 flex items-center gap-2 text-xs text-[#738096]">
+              <div className="mt-1 flex items-center gap-2 text-xs text-[color:var(--portal-muted-foreground,#738096)]">
                 <span>Table preview:</span>
                 <Pill className={previewColor.pill}>
                   {name.trim() || "Department"}
@@ -350,7 +351,7 @@ export function DepartmentFormPanel({
                   </SelectTrigger>
                   <SelectContent
                     collisionPadding={24}
-                    className="z-[120] border-[#cbd5e1] bg-white shadow-[0_12px_32px_rgb(20_45_97_/_13%)]"
+                    className="z-[120] border-[color:var(--portal-border,#cbd5e1)] bg-[var(--portal-elevated,white)] shadow-[0_12px_32px_rgb(20_45_97_/_13%)]"
                   >
                     <SelectItem value="unassigned">
                       No Department Head Assigned

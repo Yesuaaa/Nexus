@@ -102,7 +102,7 @@ export function ModuleCarousel({ modules }: { modules: WorkspaceModule[] }) {
             direction < 0 ? activeIndex === 0 : activeIndex === moduleCount - 1
           }
           onClick={() => move(direction)}
-          className="absolute z-50 size-11 -translate-y-1/2 rounded-full !border-0 p-0 text-[#294c96] hover:!border-0 disabled:opacity-0"
+          className="absolute z-50 size-11 -translate-y-1/2 rounded-full !border-0 p-0 text-[var(--portal-selected-text,#294c96)] hover:!border-0 disabled:opacity-0"
           style={{
             // Exclude half of the title's 16px gap + 65px height.
             top: "calc(50% - 40.5px)",

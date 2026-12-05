@@ -79,13 +79,14 @@ import { isValidCurrency } from "../model/pricing-validation"
 
 const fieldClass = formFieldClass
 const labelClass = "text-xs font-semibold"
-const inputClass = `w-full min-w-0 rounded-lg border border-[#d6dfec] bg-background px-3 text-sm font-normal text-foreground placeholder:text-[#9aa8bb] ${focusRing}`
-const secondaryButtonClass = `inline-flex h-[34px] flex-none cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-[#e1e4ea] bg-background px-3 text-xs font-semibold whitespace-nowrap text-foreground transition-colors hover:bg-[#f1f5fc] disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none ${focusRing}`
-const removeButtonClass = `inline-flex cursor-pointer items-center gap-1 rounded-sm border-0 bg-transparent p-0 text-xs font-semibold text-[#b4234d] ${focusRing}`
-const cardClass = "grid gap-3 rounded-lg border border-[#e8ebef] p-3.5"
+const inputClass = `w-full min-w-0 rounded-lg border border-[color:var(--portal-control-border,#d6dfec)] bg-background px-3 text-sm font-normal text-foreground placeholder:text-[color:var(--portal-muted-foreground,#9aa8bb)] ${focusRing}`
+const secondaryButtonClass = `inline-flex h-[34px] flex-none cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-[color:var(--portal-border,#e1e4ea)] bg-background px-3 text-xs font-semibold whitespace-nowrap text-foreground transition-colors hover:bg-[var(--portal-hover,#f1f5fc)] disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none ${focusRing}`
+const removeButtonClass = `inline-flex cursor-pointer items-center gap-1 rounded-sm border-0 bg-transparent p-0 text-xs font-semibold text-[color:var(--portal-danger,#b4234d)] ${focusRing}`
+const cardClass =
+  "grid gap-3 rounded-lg border border-[color:var(--portal-border,#e8ebef)] p-3.5"
 // Shared popup style: no border/ring, soft navy-tinted shadow
 const menuContentClass =
-  "z-[130] border-0 bg-white p-1 ring-0 shadow-[0_8px_24px_rgb(18_36_73_/_14%)]"
+  "z-[130] border-0 bg-[var(--portal-elevated,white)] p-1 ring-0 shadow-[0_8px_24px_rgb(18_36_73_/_14%)]"
 const imageTypes = ["image/jpeg", "image/png", "image/webp"]
 const maxImageBytes = 2 * 1024 * 1024
 const formSteps = [
@@ -236,7 +237,7 @@ function StepIntro({
           {title}
         </p>
         {description && (
-          <p className="mt-0.5 mb-0 text-[11px] leading-relaxed text-[#738096]">
+          <p className="mt-0.5 mb-0 text-[11px] leading-relaxed text-[color:var(--portal-muted-foreground,#738096)]">
             {description}
           </p>
         )}
@@ -627,7 +628,7 @@ export function ServiceFormDialog({
       />
 
       <nav
-        className="@container flex-none border-b border-[#eceef1] px-6 pt-4 pb-3.5 max-[560px]:px-5"
+        className="@container flex-none border-b border-[color:var(--portal-border,#eceef1)] px-6 pt-4 pb-3.5 max-[560px]:px-5"
         aria-label="Service form progress"
       >
         <ol className="m-0 grid list-none grid-cols-4 gap-1.5 p-0">
@@ -644,7 +645,9 @@ export function ServiceFormDialog({
                   <span
                     className={cn(
                       "absolute top-[13px] right-1/2 h-px w-full -translate-y-1/2",
-                      index <= currentStep ? "bg-[#203f8c]" : "bg-[#dce3ed]",
+                      index <= currentStep
+                        ? "bg-[var(--portal-brand,#203f8c)]"
+                        : "bg-[var(--portal-skeleton,#dce3ed)]",
                     )}
                     aria-hidden="true"
                   />
@@ -654,7 +657,7 @@ export function ServiceFormDialog({
                   className={cn(
                     "relative z-10 flex w-full min-w-0 flex-col items-center gap-1.5 rounded-lg border-0 bg-transparent px-0.5 py-0 disabled:cursor-default",
                     isEditing &&
-                      "cursor-pointer hover:enabled:bg-[#f1f5fc] disabled:opacity-60",
+                      "cursor-pointer hover:enabled:bg-[var(--portal-hover,#f1f5fc)] disabled:opacity-60",
                     focusRing,
                   )}
                   onClick={() => goToStep(index)}
@@ -664,12 +667,13 @@ export function ServiceFormDialog({
                   <span
                     className={cn(
                       "relative z-10 grid size-7 place-items-center rounded-full border text-[11px] font-bold transition-colors motion-reduce:transition-none",
-                      isComplete && "border-[#203f8c] bg-[#203f8c] text-white",
+                      isComplete &&
+                        "border-[color:var(--portal-brand,#203f8c)] bg-[var(--portal-brand,#203f8c)] text-white",
                       isCurrent &&
-                        "border-[#203f8c] bg-white text-[#203f8c] ring-2 ring-[#dce6fb]",
+                        "border-[color:var(--portal-brand,#203f8c)] bg-[var(--portal-control-surface,white)] text-[color:var(--portal-selected-text,#203f8c)] ring-2 ring-[color:var(--portal-ring,#dce6fb)]",
                       !isComplete &&
                         !isCurrent &&
-                        "border-[#d4dce8] bg-white text-[#8290a5]",
+                        "border-[color:var(--portal-border,#d4dce8)] bg-[var(--portal-control-surface,white)] text-[color:var(--portal-muted-foreground,#8290a5)]",
                     )}
                   >
                     {isComplete ? (
@@ -682,8 +686,8 @@ export function ServiceFormDialog({
                     className={cn(
                       "block w-full truncate text-[10px] font-semibold @min-[480px]:text-[11px]",
                       isCurrent || isComplete
-                        ? "text-[#203f8c]"
-                        : "text-[#8290a5]",
+                        ? "text-[color:var(--portal-selected-text,#203f8c)]"
+                        : "text-[color:var(--portal-muted-foreground,#8290a5)]",
                     )}
                   >
                     {step.label}
@@ -711,7 +715,7 @@ export function ServiceFormDialog({
                 <StepIntro id="service-step-details" title="Service details" />
                 <div className="grid grid-cols-[150px_minmax(0,1fr)] gap-4 @max-[440px]:grid-cols-1">
                   <div className="grid content-start gap-2">
-                    <div className="relative grid aspect-[4/3] place-items-center overflow-hidden rounded-lg border border-dashed border-[#c9d4e5] bg-[#f5f7fb] text-[#738096]">
+                    <div className="relative grid aspect-[4/3] place-items-center overflow-hidden rounded-lg border border-dashed border-[color:var(--portal-border,#c9d4e5)] bg-[var(--portal-canvas,#f5f7fb)] text-[color:var(--portal-muted-foreground,#738096)]">
                       {imagePreviewUrl ? (
                         <Image
                           src={imagePreviewUrl}
@@ -738,7 +742,7 @@ export function ServiceFormDialog({
                       className={cn(
                         secondaryButtonClass,
                         "peer-disabled:pointer-events-none peer-disabled:opacity-50",
-                        "peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-[#294a9b]",
+                        "peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-[color:var(--portal-ring,#294a9b)]",
                       )}
                     >
                       Choose Image
@@ -760,7 +764,7 @@ export function ServiceFormDialog({
                         Remove image
                       </button>
                     )}
-                    <p className="m-0 text-[10px] leading-relaxed text-[#8290a5]">
+                    <p className="m-0 text-[10px] leading-relaxed text-[color:var(--portal-muted-foreground,#8290a5)]">
                       JPEG, PNG, or WebP up to 2 MB. JPEG and PNG are converted
                       to WebP.
                     </p>
@@ -789,7 +793,7 @@ export function ServiceFormDialog({
                       {name.trim() && nameError(name, "Service name") && (
                         <p
                           id="service-name-hint"
-                          className="m-0 text-[11px] text-[#738096]"
+                          className="m-0 text-[11px] text-[color:var(--portal-muted-foreground,#738096)]"
                         >
                           Use letters and spaces only for service, package, and
                           pricing template names.
@@ -879,7 +883,8 @@ export function ServiceFormDialog({
                           <span
                             className={cn(
                               "truncate",
-                              departmentIds.length === 0 && "text-[#9aa8bb]",
+                              departmentIds.length === 0 &&
+                                "text-[color:var(--portal-muted-foreground,#9aa8bb)]",
                             )}
                           >
                             {departmentIds.length === 0
@@ -918,7 +923,7 @@ export function ServiceFormDialog({
                       </DropdownMenuContent>
                     </DropdownMenu>
                     {departments.length === 0 && (
-                      <p className="m-0 text-[11px] text-[#bc3649]">
+                      <p className="m-0 text-[11px] text-[color:var(--portal-danger,#bc3649)]">
                         Create a department before creating a service.
                       </p>
                     )}
@@ -1031,7 +1036,7 @@ export function ServiceFormDialog({
                 <div className={fieldClass}>
                   <label className={labelClass} htmlFor="client-requirements">
                     Client Requirements{" "}
-                    <span className="font-normal text-[#8290a5]">
+                    <span className="font-normal text-[color:var(--portal-muted-foreground,#8290a5)]">
                       (one per line)
                     </span>
                   </label>
@@ -1070,12 +1075,12 @@ export function ServiceFormDialog({
                     />
                   </div>
                 )}
-                <fieldset className="m-0 grid min-w-0 gap-3 rounded-lg border border-[#e8ebef] p-4">
+                <fieldset className="m-0 grid min-w-0 gap-3 rounded-lg border border-[color:var(--portal-border,#e8ebef)] p-4">
                   <legend className="float-left w-full p-0">
                     <span className="block text-xs font-semibold text-foreground">
                       Commencement requirements
                     </span>
-                    <span className="mt-1 block text-[11px] leading-5 font-normal text-[#738096]">
+                    <span className="mt-1 block text-[11px] leading-5 font-normal text-[color:var(--portal-muted-foreground,#738096)]">
                       These rules apply to newly accepted requests. Existing
                       conversations retain their agreed requirements.
                     </span>

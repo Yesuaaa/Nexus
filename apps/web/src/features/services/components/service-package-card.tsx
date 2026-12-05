@@ -43,8 +43,8 @@ export function ServicePackageCard({
           "bg-[linear-gradient(145deg,#416dbb_0%,#294c96_55%,#172f68_100%)] shadow-[0_12px_30px_rgb(26_58_128_/_28%)]",
         comparison &&
           (featured
-            ? "bg-[#294c96] text-white"
-            : "bg-[#e4ecfa] text-[#101d35]"),
+            ? "bg-[var(--portal-brand,#294c96)] text-white"
+            : "bg-[#e4ecfa] text-[color:var(--portal-foreground,#101d35)]"),
         comparison &&
           selected &&
           !featured &&
@@ -78,7 +78,9 @@ export function ServicePackageCard({
                     : comparison
                       ? cn(
                           "text-lg font-bold",
-                          featured ? "text-white" : "text-[#101d35]",
+                          featured
+                            ? "text-white"
+                            : "text-[color:var(--portal-foreground,#101d35)]",
                         )
                       : "text-lg font-bold text-white",
                 )}

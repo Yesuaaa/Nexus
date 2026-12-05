@@ -29,7 +29,7 @@ function bookingRowClass(
 ) {
   return cn(
     bookingGrid,
-    "h-[68px] border-b border-[#eceef1] bg-background px-4 py-2 text-xs text-foreground hover:bg-[#e8eef2] @max-[950px]:h-[200px] @max-[950px]:gap-x-3 @max-[950px]:gap-y-2 @max-[950px]:py-3",
+    "h-[68px] border-b border-[color:var(--portal-border,#eceef1)] bg-background px-4 py-2 text-xs text-foreground hover:bg-[var(--portal-hover,#e8eef2)] @max-[950px]:h-[200px] @max-[950px]:gap-x-3 @max-[950px]:gap-y-2 @max-[950px]:py-3",
     isLast && "rounded-b-[7px] border-b-0",
   )
 }
@@ -128,15 +128,15 @@ export function BookedServicesTable({
                 <p className="m-0 truncate font-semibold">
                   {booking.service.name}
                 </p>
-                <p className="mt-1 mb-0 truncate text-[11px] text-[#738096]">
+                <p className="mt-1 mb-0 truncate text-[11px] text-[color:var(--portal-muted-foreground,#738096)]">
                   {booking.id}
                 </p>
               </div>
               <div
                 role="cell"
-                className="min-w-0 truncate text-[#52627a] @max-[950px]:col-span-2 @max-[950px]:row-start-3"
+                className="min-w-0 truncate text-[color:var(--portal-secondary-text,#52627a)] @max-[950px]:col-span-2 @max-[950px]:row-start-3"
               >
-                <span className="mr-1.5 hidden text-[#738096] @max-[950px]:inline">
+                <span className="mr-1.5 hidden text-[color:var(--portal-muted-foreground,#738096)] @max-[950px]:inline">
                   Package
                 </span>
                 {booking.packageName || "Standard service"}
@@ -149,9 +149,9 @@ export function BookedServicesTable({
               </div>
               <div
                 role="cell"
-                className="min-w-0 text-[#52627a] @max-[950px]:col-span-2 @max-[950px]:row-start-4"
+                className="min-w-0 text-[color:var(--portal-secondary-text,#52627a)] @max-[950px]:col-span-2 @max-[950px]:row-start-4"
               >
-                <span className="mr-1.5 hidden text-[#738096] @max-[950px]:inline">
+                <span className="mr-1.5 hidden text-[color:var(--portal-muted-foreground,#738096)] @max-[950px]:inline">
                   Requested
                 </span>
                 <time dateTime={booking.createdAt}>
@@ -160,9 +160,9 @@ export function BookedServicesTable({
               </div>
               <div
                 role="cell"
-                className="min-w-0 text-[#52627a] @max-[950px]:col-span-2 @max-[950px]:row-start-5"
+                className="min-w-0 text-[color:var(--portal-secondary-text,#52627a)] @max-[950px]:col-span-2 @max-[950px]:row-start-5"
               >
-                <span className="mr-1.5 hidden text-[#738096] @max-[950px]:inline">
+                <span className="mr-1.5 hidden text-[color:var(--portal-muted-foreground,#738096)] @max-[950px]:inline">
                   Timeline
                 </span>
                 <span className="line-clamp-2">
@@ -179,7 +179,7 @@ export function BookedServicesTable({
                   aria-label={`View booking ${booking.id}`}
                   className={cn(
                     rowActionButton,
-                    "text-[#203f8c] max-[560px]:size-11",
+                    "text-[color:var(--portal-selected-text,#203f8c)] max-[560px]:size-11",
                   )}
                   onClick={() => onView(booking)}
                 >

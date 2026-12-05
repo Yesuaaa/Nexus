@@ -113,7 +113,10 @@ export function RequestDetailsDrawer<T extends object>({
       />
       <SidePanelBody>
         {loading ? (
-          <p role="status" className="py-8 text-center text-xs text-[#52627a]">
+          <p
+            role="status"
+            className="py-8 text-center text-xs text-[color:var(--portal-secondary-text,#52627a)]"
+          >
             {loadingLabel}
           </p>
         ) : error ? (

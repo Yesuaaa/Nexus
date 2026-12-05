@@ -169,7 +169,7 @@ function FieldError({
       // the form's live region announces newly reported errors.
       aria-hidden="true"
       data-field-error
-      className="col-span-full block w-full text-[11px] leading-5 font-normal text-[#bc3649] [overflow-wrap:anywhere]"
+      className="col-span-full block w-full text-[11px] leading-5 font-normal text-[color:var(--portal-danger,#bc3649)] [overflow-wrap:anywhere]"
     >
       {message}
     </span>,
@@ -203,7 +203,7 @@ export const Form = forwardRef<HTMLFormElement, ComponentProps<"form">>(
         ref={ref}
         noValidate
         className={cn(
-          "[&_[data-validation-invalid=true]]:border-[#d64557]",
+          "[&_[data-validation-invalid=true]]:border-[color:var(--portal-danger-border,#d64557)]",
           className,
         )}
         onInvalidCapture={(event) => {

@@ -39,39 +39,50 @@ export function ServiceSpecialistPreference({
       .includes(normalizedQuery),
   )
   const optionClass =
-    "flex cursor-pointer items-center gap-3 rounded-xl border p-4 transition-colors has-[:checked]:border-[#294c96] has-[:checked]:bg-[#eef3ff] motion-reduce:transition-none"
+    "flex cursor-pointer items-center gap-3 rounded-xl border p-4 transition-colors has-[:checked]:border-[color:var(--portal-ring,#294c96)] has-[:checked]:bg-[var(--portal-selected,#eef3ff)] motion-reduce:transition-none"
 
   return (
     <>
       <fieldset disabled={submitting} className="m-0 min-w-0 border-0 p-0">
         <legend className="sr-only">Specialist options</legend>
-        <label className={cn(optionClass, "border-[#dce3ee]")}>
+        <label
+          className={cn(
+            optionClass,
+            "border-[color:var(--portal-border,#dce3ee)]",
+          )}
+        >
           <input
             type="radio"
             name="specialist"
             value="automatic"
             checked={value === null}
             onChange={() => onChange(null)}
-            className={cn("mt-1 size-4 shrink-0 accent-[#294c96]", focusRing)}
+            className={cn(
+              "mt-1 size-4 shrink-0 accent-[var(--portal-brand,#294c96)]",
+              focusRing,
+            )}
           />
-          <span className="grid size-10 shrink-0 place-items-center rounded-full bg-[#294c96] text-white">
+          <span className="grid size-10 shrink-0 place-items-center rounded-full bg-[var(--portal-brand,#294c96)] text-white">
             <UsersRound size={20} aria-hidden="true" />
           </span>
           <span className="min-w-0">
-            <span className="block text-sm font-bold text-[#243c69]">
+            <span className="block text-sm font-bold text-[color:var(--portal-selected-text,#243c69)]">
               Let the department assign a specialist
             </span>
-            <span className="mt-1 block text-sm leading-6 text-[#587095]">
+            <span className="mt-1 block text-sm leading-6 text-[color:var(--portal-muted-foreground,#587095)]">
               No preference
             </span>
           </span>
         </label>
         {loading ? (
-          <p role="status" className="mt-5 text-sm text-[#587095]">
+          <p
+            role="status"
+            className="mt-5 text-sm text-[color:var(--portal-muted-foreground,#587095)]"
+          >
             Loading specialists…
           </p>
         ) : loadError ? (
-          <div className="mt-5 rounded-xl border border-[#efd1d9] p-4">
+          <div className="mt-5 rounded-xl border border-[color:var(--portal-danger-border,#efd1d9)] p-4">
             <Alert variant="text" className="text-sm leading-6">
               We couldn’t load the specialists. Try again, or let the department
               assign one.
@@ -80,7 +91,7 @@ export function ServiceSpecialistPreference({
               type="button"
               onClick={retry}
               className={cn(
-                "mt-2 min-h-10 cursor-pointer rounded-lg border border-[#dce3ee] bg-white px-4 text-sm font-semibold text-[#294c96]",
+                "mt-2 min-h-10 cursor-pointer rounded-lg border border-[color:var(--portal-border,#dce3ee)] bg-white px-4 text-sm font-semibold text-[color:var(--portal-selected-text,#294c96)]",
                 focusRing,
               )}
             >
@@ -88,7 +99,7 @@ export function ServiceSpecialistPreference({
             </button>
           </div>
         ) : specialists.length === 0 ? (
-          <p className="mt-5 rounded-xl bg-[#f5f8fd] p-4 text-sm leading-6 text-[#587095]">
+          <p className="mt-5 rounded-xl bg-[var(--portal-elevated,#f5f8fd)] p-4 text-sm leading-6 text-[color:var(--portal-muted-foreground,#587095)]">
             No specialists are currently listed for this service. The Department
             Manager can assign a suitable staff member after reviewing your
             requirements.
@@ -96,10 +107,10 @@ export function ServiceSpecialistPreference({
         ) : (
           <div className="@container mt-4">
             <div className="mb-2 flex items-center justify-between gap-3">
-              <p className="m-0 text-sm font-semibold text-[#243c69]">
+              <p className="m-0 text-sm font-semibold text-[color:var(--portal-selected-text,#243c69)]">
                 Or choose a specialist
               </p>
-              <span className="text-xs text-[#687e9e]">
+              <span className="text-xs text-[color:var(--portal-muted-foreground,#687e9e)]">
                 {specialists.length}{" "}
                 {specialists.length === 1 ? "specialist" : "specialists"}
               </span>
@@ -113,7 +124,7 @@ export function ServiceSpecialistPreference({
               containerClassName="mb-3 bg-[#f5f8fb]"
             />
             {filteredSpecialists.length === 0 && (
-              <p className="text-sm text-[#587095]">
+              <p className="text-sm text-[color:var(--portal-muted-foreground,#587095)]">
                 No specialists match your search.
               </p>
             )}
@@ -121,7 +132,7 @@ export function ServiceSpecialistPreference({
               {filteredSpecialists.map((specialist) => (
                 <div
                   key={specialist.id}
-                  className="flex min-w-0 items-center rounded-xl border border-[#dce3ee] bg-white has-[:checked]:border-[#294c96] has-[:checked]:bg-[#eef3ff]"
+                  className="flex min-w-0 items-center rounded-xl border border-[color:var(--portal-border,#dce3ee)] bg-white has-[:checked]:border-[color:var(--portal-ring,#294c96)] has-[:checked]:bg-[var(--portal-selected,#eef3ff)]"
                 >
                   <label
                     className={cn(
@@ -137,7 +148,7 @@ export function ServiceSpecialistPreference({
                       checked={value === specialist.id}
                       onChange={() => onChange(specialist.id)}
                       className={cn(
-                        "mt-1 size-4 shrink-0 accent-[#294c96]",
+                        "mt-1 size-4 shrink-0 accent-[var(--portal-brand,#294c96)]",
                         focusRing,
                       )}
                     />
@@ -147,10 +158,10 @@ export function ServiceSpecialistPreference({
                       className="size-10 text-xs font-bold"
                     />
                     <span className="min-w-0 [overflow-wrap:anywhere]">
-                      <span className="block text-sm font-bold text-[#243c69]">
+                      <span className="block text-sm font-bold text-[color:var(--portal-selected-text,#243c69)]">
                         {specialist.fullName}
                       </span>
-                      <span className="mt-1 block text-sm leading-6 text-[#587095]">
+                      <span className="mt-1 block text-sm leading-6 text-[color:var(--portal-muted-foreground,#587095)]">
                         {specialist.position || "Specialist"}
                       </span>
                     </span>
@@ -161,7 +172,7 @@ export function ServiceSpecialistPreference({
                     onClick={() => setViewedSpecialist(specialist)}
                     aria-label={`View profile for ${specialist.fullName}`}
                     className={cn(
-                      "mr-1 ml-auto inline-flex min-h-11 shrink-0 cursor-pointer items-center rounded-lg px-2 text-xs font-semibold text-[#294c96] hover:bg-[#eef3ff] disabled:cursor-not-allowed disabled:opacity-50",
+                      "mr-1 ml-auto inline-flex min-h-11 shrink-0 cursor-pointer items-center rounded-lg px-2 text-xs font-semibold text-[color:var(--portal-selected-text,#294c96)] hover:bg-[var(--portal-selected,#eef3ff)] disabled:cursor-not-allowed disabled:opacity-50",
                       focusRing,
                     )}
                   >

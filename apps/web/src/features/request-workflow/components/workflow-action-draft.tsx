@@ -133,12 +133,12 @@ export function WorkflowActionDraft({
               placeholder="e.g. Please provide site address, access instructions, and any induction requirements."
             />
           </WorkflowField>
-          <label className="flex min-h-8 items-center gap-2 text-[11px] font-medium text-[#203047]">
+          <label className="flex min-h-8 items-center gap-2 text-[11px] font-medium text-[color:var(--portal-foreground,#203047)]">
             <input
               name="mandatory"
               type="checkbox"
               defaultChecked
-              className="size-4 accent-[#203f8c]"
+              className="size-4 accent-[var(--portal-brand,#203f8c)]"
             />
             Required before activation
           </label>
@@ -174,7 +174,7 @@ export function WorkflowActionDraft({
         >
           <div className="space-y-3">
             {!canPrepare && (
-              <p className="m-0 rounded-lg bg-[#f6f8fc] px-3 py-2 text-[11px] leading-5 text-[#52627a]">
+              <p className="m-0 rounded-lg bg-[var(--portal-elevated,#f6f8fc)] px-3 py-2 text-[11px] leading-5 text-[color:var(--portal-secondary-text,#52627a)]">
                 {pendingRequirements > 0 &&
                   `${pendingRequirements} required ${pendingRequirements === 1 ? "item is" : "items are"} still incomplete. `}
                 {consultationIncomplete &&
@@ -295,12 +295,12 @@ export function WorkflowActionDraft({
               placeholder="Add context for staff working on this request…"
             />
           </WorkflowField>
-          <p className="m-0 text-[10px] leading-5 text-[#52627a]">
+          <p className="m-0 text-[10px] leading-5 text-[color:var(--portal-secondary-text,#52627a)]">
             Visible to staff only. The client will not see this note.
           </p>
         </DraftForm>
       ) : (
-        <p className="m-0 rounded-lg bg-[#f6f8fc] px-3 py-2 text-[11px] text-[#52627a]">
+        <p className="m-0 rounded-lg bg-[var(--portal-elevated,#f6f8fc)] px-3 py-2 text-[11px] text-[color:var(--portal-secondary-text,#52627a)]">
           Notes can’t be added after this request is closed.
         </p>
       )}

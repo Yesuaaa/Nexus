@@ -7,6 +7,7 @@ import type {
   ConversationMeeting,
 } from "../../src/features/request-conversations/api/request-conversations-api"
 import type { Workflow } from "../../src/features/request-workflow/model/workflow"
+import { regressionAppearance } from "../regression-support"
 import { defaultPreferences } from "../../src/features/settings/api/settings-api"
 
 let server: Server
@@ -124,7 +125,13 @@ async function mock(
       })
     if (url.pathname === "/api/auth/settings")
       return route.fulfill({
-        json: { preferences: defaultPreferences, sessions: [] },
+        json: {
+          preferences: {
+            ...defaultPreferences,
+            appearance: regressionAppearance,
+          },
+          sessions: [],
+        },
       })
     if (url.pathname === "/api/request-conversations") {
       state.listReads++
@@ -133,7 +140,8 @@ async function mock(
           status: 503,
           json: { error: "Couldn't load conversations." },
         })
-      const isVisible = () => true
+      const isVisible = (conversation: ConversationSummary) =>
+        !state.deletedConversations.has(conversation.id)
       const more = state.moreConversations.filter(isVisible)
       return route.fulfill({
         json: {
@@ -428,7 +436,7 @@ async function mock(
         url.pathname.startsWith(`/api/request-conversations/${row.id}/`),
     )
     if (thread) {
-      const archived = false
+      const archived = thread.status === "ARCHIVED"
       if (
         request.method() === "DELETE" &&
         url.pathname === `/api/request-conversations/${thread.id}`
@@ -474,7 +482,7 @@ async function mock(
       if (url.pathname === `/api/request-conversations/${thread.id}`)
         return route.fulfill({
           json: {
-            archived: false,
+            archived,
             selectedBookingId: thread.bookings?.[0]?.id ?? null,
             conversation: {
               id: thread.id,
@@ -489,7 +497,7 @@ async function mock(
               bookings: thread.bookings,
               bookingCount: thread.bookings?.length ?? 1,
             },
-            canSend: true,
+            canSend: !archived,
             messages: state.threadMessages.get(thread.id) ?? [],
             meetings: state.meetings.get(thread.id) ?? [],
             nextCursor: null,
@@ -526,6 +534,7 @@ async function openBooking(page: Page, role: "USER" | "STAFF") {
   await expect(
     page.getByRole("dialog", {
       name: role === "STAFF" ? "Website Development" : "Booking details",
+      exact: true,
     }),
   ).toBeVisible()
   await expect(
@@ -901,6 +910,7 @@ for (const width of [1440, 390]) {
       rail.getByRole("link", { name: "Back to dashboard", exact: true }),
     ).toHaveAttribute("href", "/request-inbox/overview")
     await link.click()
+    await page.waitForURL(threadHref)
     await expect(
       page.getByRole("region", { name: "Request conversation" }),
     ).toBeVisible()
@@ -910,6 +920,29 @@ for (const width of [1440, 390]) {
       page.getByRole("region", { name: "Request conversation" }),
     ).toBeVisible()
     await expect(page.locator("#app-sidebar")).toHaveCount(0)
+    const dashboardBack = page.getByRole("link", {
+      name: "Back to dashboard",
+      exact: true,
+    })
+    if (width === 390) {
+      await expect(rail).toBeHidden()
+      const conversationsBack = page.getByRole("link", {
+        name: "All conversations",
+        exact: true,
+      })
+      await expect(conversationsBack).toHaveAttribute(
+        "href",
+        "/messages?scope=service",
+      )
+      await conversationsBack.click()
+      await expect(page).toHaveURL("/messages?scope=service")
+      await expect(rail).toBeVisible()
+    }
+    await expect(dashboardBack).toBeVisible()
+    await expect(dashboardBack).toHaveAttribute(
+      "href",
+      /^\/module(?:\/service-operations)?$/,
+    )
     await expect(
       page.getByRole("button", { name: "Open navigation menu" }),
     ).toHaveCount(0)
@@ -2850,13 +2883,17 @@ for (const role of ["USER", "STAFF"] as const) {
     }) => {
       await page.setViewportSize({ width, height: 920 })
       const state = sharedFixture()
-      for (const booking of state.conversations![0]!.bookings!)
-        booking.status = "CANCELLED"
+      for (const [
+        index,
+        booking,
+      ] of state.conversations![0]!.bookings!.entries())
+        booking.status = index % 2 ? "CANCELLED" : "CLOSED"
       await mock(page, state, role)
       await page.goto("/messages?request=shared-design")
       const chat = page.getByRole("region", { name: "Request conversation" })
+      const history = chat.getByRole("log", { name: "Conversation messages" })
       await expect(
-        chat.getByText("SEO discussion for SR-102", { exact: true }),
+        history.getByText("SEO discussion for SR-102", { exact: true }),
       ).toBeVisible()
       await expect(chat.getByLabel("Message", { exact: true })).toBeEditable()
       await expect(
@@ -2865,6 +2902,12 @@ for (const role of ["USER", "STAFF"] as const) {
       await expect(await showBookingInfo(page)).toContainText(
         "No current booked services.",
       )
+      await page.reload()
+      await expect(
+        history.getByText("SEO discussion for SR-102", { exact: true }),
+      ).toBeVisible()
+      await expect(chat.getByLabel("Message", { exact: true })).toBeEditable()
+      expect(state.deletedConversations.size).toBe(0)
     })
   }
 }
@@ -3007,7 +3050,7 @@ for (const role of ["USER", "STAFF"] as const) {
   })
 }
 
-test("archive filtering remains keyboard operable when its pointer target is overlapped", async ({
+test("archive filtering remains operable by keyboard and pointer", async ({
   page,
 }) => {
   await mock(page, sharedFixture(), "USER")
@@ -3022,6 +3065,13 @@ test("archive filtering remains keyboard operable when its pointer target is ove
   await expect(archive).toBeFocused()
   await page.keyboard.press("Enter")
   await expect(page).toHaveURL(/\/messages\?view=archived$/)
+  await page
+    .getByRole("button", { name: "Active conversations", exact: true })
+    .click()
+  await expect(page).toHaveURL(/\/messages\?view=active$/)
+  await expect(
+    page.locator('[data-conversation-id="shared-design"]'),
+  ).toBeVisible()
 })
 
 for (const width of [1440, 390]) {

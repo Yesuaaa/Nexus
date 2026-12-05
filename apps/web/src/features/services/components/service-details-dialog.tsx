@@ -72,7 +72,7 @@ export function ServiceDetailsDialog({
       <SidePanelHeader
         leading={
           <span
-            className="grid size-11 flex-none place-items-center rounded-xl bg-[#e5edff] text-[#2058d4]"
+            className="grid size-11 flex-none place-items-center rounded-xl bg-[var(--portal-selected,#e5edff)] text-[color:var(--portal-selected-text,#2058d4)]"
             aria-hidden="true"
           >
             <ServiceIcon iconKey={service.iconKey} size={20} />
@@ -88,7 +88,7 @@ export function ServiceDetailsDialog({
       />
       <SidePanelBody>
         {service.imageUrl && (
-          <div className="relative aspect-[16/7] overflow-hidden rounded-xl bg-[#eef2f8]">
+          <div className="relative aspect-[16/7] overflow-hidden rounded-xl bg-[var(--portal-elevated,#eef2f8)]">
             <Image
               src={service.imageUrl}
               alt={service.imageAltText ?? service.name}
@@ -97,7 +97,7 @@ export function ServiceDetailsDialog({
             />
           </div>
         )}
-        <p className="m-0 text-xs leading-relaxed break-words text-[#526686]">
+        <p className="m-0 text-xs leading-relaxed break-words text-[color:var(--portal-muted-foreground,#526686)]">
           {service.description}
         </p>
         <SidePanelSection title="Service information">
@@ -166,7 +166,7 @@ export function ServiceDetailsDialog({
                   <ServicePackageFeatures
                     features={servicePackage.includedFeatures}
                   />
-                  <p className="mt-2.5 mb-0 border-t border-[#eceef1] pt-2.5 text-xs font-semibold text-[#203f8c]">
+                  <p className="mt-2.5 mb-0 border-t border-[color:var(--portal-border,#eceef1)] pt-2.5 text-xs font-semibold text-[color:var(--portal-selected-text,#203f8c)]">
                     {pricingLabels[servicePackage.pricingModel]} ·{" "}
                     {formatPrice(
                       servicePackage.amount,
