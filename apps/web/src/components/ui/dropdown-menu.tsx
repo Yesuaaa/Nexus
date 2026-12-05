@@ -7,6 +7,7 @@ import * as DropdownMenuPrimitive from "@radix-ui/react-dropdown-menu"
 import { Check, ChevronRight, Circle } from "lucide-react"
 
 import { cn } from "@/lib/utils"
+import { MenuMotion } from "./menu-motion"
 
 const DropdownMenu = DropdownMenuPrimitive.Root
 
@@ -47,7 +48,7 @@ DropdownMenuSubTrigger.displayName =
 const DropdownMenuSubContent = React.forwardRef<
   React.ElementRef<typeof DropdownMenuPrimitive.SubContent>,
   React.ComponentPropsWithoutRef<typeof DropdownMenuPrimitive.SubContent>
->(({ className, ...props }, ref) => (
+>(({ className, children, asChild, ...props }, ref) => (
   <DropdownMenuPrimitive.SubContent
     ref={ref}
     collisionPadding={8}
@@ -57,7 +58,10 @@ const DropdownMenuSubContent = React.forwardRef<
       className,
     )}
     {...props}
-  />
+    asChild
+  >
+    {asChild ? children : <MenuMotion>{children}</MenuMotion>}
+  </DropdownMenuPrimitive.SubContent>
 ))
 DropdownMenuSubContent.displayName =
   DropdownMenuPrimitive.SubContent.displayName
@@ -67,24 +71,32 @@ const DropdownMenuContent = React.forwardRef<
   React.ComponentPropsWithoutRef<typeof DropdownMenuPrimitive.Content> & {
     variant?: "compact"
   }
->(({ className, sideOffset = 4, variant, ...props }, ref) => (
-  <DropdownMenuPrimitive.Portal forceMount={props.forceMount}>
-    <DropdownMenuPrimitive.Content
-      ref={ref}
-      sideOffset={sideOffset}
-      collisionPadding={8}
-      hideWhenDetached
-      className={cn(
-        "z-[130] max-h-[var(--radix-dropdown-menu-content-available-height)] min-w-[8rem] max-w-[calc(100vw-16px)] overflow-y-auto overflow-x-hidden rounded-md border border-[color:var(--portal-border,currentColor)] bg-[var(--portal-elevated,var(--background))] p-1 text-foreground shadow-md",
-        "origin-[var(--radix-dropdown-menu-content-transform-origin)]",
-        variant === "compact" &&
-          "w-[var(--radix-dropdown-menu-trigger-width)] min-w-0 rounded-lg border-[color:var(--portal-border,#e1e4ea)]",
-        className,
-      )}
-      {...props}
-    />
-  </DropdownMenuPrimitive.Portal>
-))
+>(
+  (
+    { className, sideOffset = 4, variant, children, asChild, ...props },
+    ref,
+  ) => (
+    <DropdownMenuPrimitive.Portal forceMount={props.forceMount}>
+      <DropdownMenuPrimitive.Content
+        ref={ref}
+        sideOffset={sideOffset}
+        collisionPadding={8}
+        hideWhenDetached
+        className={cn(
+          "z-[130] max-h-[var(--radix-dropdown-menu-content-available-height)] min-w-[8rem] max-w-[calc(100vw-16px)] overflow-y-auto overflow-x-hidden rounded-md border border-[color:var(--portal-border,currentColor)] bg-[var(--portal-elevated,var(--background))] p-1 text-foreground shadow-md",
+          "origin-[var(--radix-dropdown-menu-content-transform-origin)]",
+          variant === "compact" &&
+            "w-[var(--radix-dropdown-menu-trigger-width)] min-w-0 rounded-lg border-[color:var(--portal-border,#e1e4ea)]",
+          className,
+        )}
+        {...props}
+        asChild
+      >
+        {asChild ? children : <MenuMotion>{children}</MenuMotion>}
+      </DropdownMenuPrimitive.Content>
+    </DropdownMenuPrimitive.Portal>
+  ),
+)
 DropdownMenuContent.displayName = DropdownMenuPrimitive.Content.displayName
 
 const DropdownMenuItem = React.forwardRef<
