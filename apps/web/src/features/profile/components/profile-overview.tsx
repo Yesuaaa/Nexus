@@ -95,6 +95,8 @@ export function ProfileOverview({
   error,
   onRetry,
   onEditPersonal,
+  onEditContact,
+  onEditAbout,
   onEditSpecialist,
   onEditSecurity,
   onEditImages,
@@ -104,6 +106,8 @@ export function ProfileOverview({
   error: string
   onRetry: () => void
   onEditPersonal: () => void
+  onEditContact: () => void
+  onEditAbout: () => void
   onEditSpecialist: () => void
   onEditSecurity: () => void
   onEditImages: () => void
@@ -274,10 +278,7 @@ export function ProfileOverview({
       ) : (
         <div className="grid min-w-0 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_280px]">
           <div className="grid min-w-0 gap-5">
-            <Card
-              title="About"
-              onEdit={specialist ? onEditSpecialist : onEditPersonal}
-            >
+            <Card title="About" onEdit={specialist ? onEditAbout : undefined}>
               <p className="m-0 text-sm leading-7 whitespace-pre-wrap text-[color:var(--portal-secondary-text,#52627a)] [overflow-wrap:anywhere]">
                 {specialist?.bio ||
                   (user.role === "STAFF"
@@ -384,7 +385,7 @@ export function ProfileOverview({
           <aside className="grid min-w-0 gap-5">
             <Card
               title="Contact information"
-              onEdit={onEditPersonal}
+              onEdit={onEditContact}
               actionLabel="Edit contact information"
             >
               <dl className="m-0 grid gap-5 text-xs">

@@ -22,6 +22,10 @@ import {
   getModuleLogsLabel,
   moduleRegistry,
 } from "@/features/workspaces/model/module-registry"
+import {
+  getNavigationBreadcrumbs,
+  type NavigationBreadcrumb,
+} from "@/features/workspaces/model/navigation-breadcrumbs"
 import { ChevronRightIcon, HomeIcon } from "./icons"
 import { focusRing } from "./styles"
 
@@ -90,6 +94,7 @@ const routeLabels: Record<string, string> = {
   "staff-workload": "Staff Workload",
   "request-inbox": "Request Inbox",
   "service-requests": "Booked Requests",
+  "service-inquiries": "Guest Inquiries",
   help: "Help & Support",
   clients: "Client Management",
 }
@@ -184,6 +189,51 @@ export function Breadcrumbs() {
       )
     : ""
 
+  const breadcrumbItems =
+    getNavigationBreadcrumbs(pathname, account.role) ??
+    segments.flatMap((segment, index): NavigationBreadcrumb[] => {
+      if (isManagementOverviewPage && index === 0) return []
+      const decodedSegment = decodedSegments[index]
+      const projectManagementLabel =
+        isProjectManagementDepartmentProjects && index === 1
+          ? "Management"
+          : isProjectManagementDepartmentProjects && index === 3
+            ? "Project Workspaces"
+            : undefined
+      const label =
+        (isManagementPage ? "Overview" : undefined) ??
+        (index === 0 ? payrollWorkspace?.title : undefined) ??
+        (isServiceRequestOverviewPage
+          ? index === 0
+            ? "Service"
+            : "Request"
+          : undefined) ??
+        projectManagementLabel ??
+        labels[segment] ??
+        labels[decodedSegment] ??
+        (index === 1 && (isWorkspaceDetail || segments[0] === "projects")
+          ? "Project"
+          : labelFor(segment, segments[index - 1]))
+      const isDepartmentContext =
+        isProjectManagementDepartmentProjects && index === 2
+      const baseHref = `/${segments.slice(0, index + 1).join("/")}`
+      const href =
+        isManagementPage && managementRoute
+          ? managementRoute.href
+          : isServiceRequestOverviewPage && index === 0
+            ? "/services"
+            : index === 0 && payrollWorkspace?.href
+              ? payrollWorkspace.href
+              : isProjectManagementDepartmentProjects
+                ? index === 0
+                  ? "/project-management/overview"
+                  : "/project-management"
+                : index === 0 && directoryQuery
+                  ? `${baseHref}?${directoryQuery}`
+                  : baseHref
+      return [{ label, href: isDepartmentContext ? undefined : href }]
+    })
+
   return (
     <nav
       className="min-w-0 overflow-hidden text-[13px]"
@@ -199,50 +249,12 @@ export function Breadcrumbs() {
             <span className="max-[560px]:sr-only">Home</span>
           </Link>
         </li>
-        {segments.map((segment, index) => {
-          if (isManagementOverviewPage && index === 0) return null
-          const decodedSegment = decodedSegments[index]
-          const projectManagementLabel =
-            isProjectManagementDepartmentProjects && index === 1
-              ? "Management"
-              : isProjectManagementDepartmentProjects && index === 3
-                ? "Project Workspaces"
-                : undefined
-          const label =
-            (isManagementPage ? "Overview" : undefined) ??
-            (index === 0 ? payrollWorkspace?.title : undefined) ??
-            (isServiceRequestOverviewPage
-              ? index === 0
-                ? "Service"
-                : "Request"
-              : undefined) ??
-            projectManagementLabel ??
-            labels[segment] ??
-            labels[decodedSegment] ??
-            (index === 1 && (isWorkspaceDetail || segments[0] === "projects")
-              ? "Project"
-              : labelFor(segment, segments[index - 1]))
-          const isCurrent = index === segments.length - 1 && !isManagementPage
-          const isDepartmentContext =
-            isProjectManagementDepartmentProjects && index === 2
-          const baseHref = `/${segments.slice(0, index + 1).join("/")}`
-          const href =
-            isManagementPage && managementRoute
-              ? managementRoute.href
-              : isServiceRequestOverviewPage && index === 0
-                ? "/services"
-                : index === 0 && payrollWorkspace?.href
-                  ? payrollWorkspace.href
-                  : isProjectManagementDepartmentProjects
-                    ? index === 0
-                      ? "/project-management/overview"
-                      : "/project-management"
-                    : index === 0 && directoryQuery
-                      ? `${baseHref}?${directoryQuery}`
-                      : baseHref
+        {breadcrumbItems.map(({ label, href }, index) => {
+          const isCurrent =
+            index === breadcrumbItems.length - 1 && !isManagementPage
           return (
             <li
-              key={`${index}-${segment}`}
+              key={`${index}-${href ?? label}`}
               // Phones show Home › current page only; middle levels would
               // otherwise squeeze into each other.
               className={`flex min-w-0 items-center gap-[7px] text-[color:var(--portal-muted-foreground,#8a9ab3)] ${isCurrent ? "" : "max-[560px]:hidden"}`}
@@ -258,7 +270,7 @@ export function Breadcrumbs() {
                 >
                   {label}
                 </span>
-              ) : isDepartmentContext ? (
+              ) : !href ? (
                 <span className="block min-w-0 truncate text-[color:var(--portal-secondary-text,#647a9c)]">
                   {label}
                 </span>
