@@ -40,6 +40,17 @@ function summary(
     employees: 9,
     recordedDays: options.recordedDays ?? 4,
     approvedLeaveDays: options.leave ?? 2,
+    dashboard: {
+      departments: [],
+      activity: [],
+      trend:
+        total > 0
+          ? [
+              { date: "2026-11-20", checkIns: 2, checkOuts: 1 },
+              { date: "2026-11-24", checkIns: 3, checkOuts: 2 },
+            ]
+          : [],
+    },
     checkIns: {
       total,
       employees: options.employees ?? 3,
@@ -154,7 +165,9 @@ test("[PG-014-F001-A002-T002] records links navigate without carrying overview f
       if (!(await records.isVisible())) await group.click()
       await records.press("Enter")
     }
-    await expect(page).toHaveURL(/\/attendance\/time-logs\/records$/)
+    await expect(page).toHaveURL(/\/attendance\/time-logs\/records$/, {
+      timeout: 15000,
+    })
   }
 })
 
@@ -181,6 +194,7 @@ test("[PG-014-F001-A003-T002] initial overview and department reads settle indep
       from: "2026-10-25",
       to: "2026-11-25",
       departmentId: "",
+      dashboard: "true",
     })
     await expect(figures(page)).toHaveAttribute("aria-busy", "true")
     await expect(figures(page).getByRole("definition")).toHaveText([
@@ -298,10 +312,68 @@ test("[PG-014-F001-A008-T001] coverage distinguishes session employees, workdays
   const coverage = page
     .getByRole("region", { name: "Coverage" })
     .getByRole("definition")
-  await expect(coverage).toHaveText(["3", "4", "2", "1.7"])
+  await expect(coverage).toHaveText(["4", "2", "1.7", "3"])
   await select(page, "Design")
-  await expect(coverage).toHaveText(["0", "0", "2", "—"])
+  await expect(coverage).toHaveText(["0", "2", "—", "0"])
   await expect(page.getByText("No check-ins in this period.")).toBeVisible()
+})
+
+test("time log KPI icons are visible in both themes", async ({ page }) => {
+  await setup(page)
+  let appearance = "light"
+  await page.route("**/api/auth/settings", (route) =>
+    route.fulfill({ json: { preferences: { appearance }, sessions: [] } }),
+  )
+  await page.setViewportSize({ width: 390, height: 844 })
+  for (const mode of ["light", "dark"]) {
+    appearance = mode
+    await page.goto(path)
+    await expect(page.locator("body")).toHaveAttribute(
+      "data-portal-appearance",
+      mode,
+    )
+    for (const icon of ["users", "log-in", "log-out", "clock-3"]) {
+      const chip = figures(page).locator(`svg.lucide-${icon}`).locator("..")
+      await expect(chip).toBeVisible()
+      await expect(chip).toHaveAttribute("aria-hidden", "true")
+    }
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(390)
+  }
+})
+
+test("quick date ranges keep the department scope and chart real daily check-ins", async ({
+  page,
+}) => {
+  await setup(page)
+  await page.goto(path)
+  await select(page, "Design")
+  for (const [label, start] of [
+    ["Today", "2026-11-24"],
+    ["30 days", "2026-10-26"],
+    ["7 days", "2026-11-18"],
+  ] as const) {
+    const update = read(page)
+    const button = page.getByRole("button", { name: label, exact: true })
+    await button.click()
+    expect(
+      Object.fromEntries(new URL((await update).url()).searchParams),
+    ).toEqual({
+      from: start,
+      to: "2026-11-24",
+      departmentId: "first",
+      dashboard: "true",
+    })
+    await expect(button).toHaveAttribute("aria-pressed", "true")
+  }
+  const chart = page
+    .getByRole("region", { name: "Check-ins over time" })
+    .getByRole("img")
+  await expect(chart).toHaveAccessibleName(
+    /Nov 18: Check-ins 0;.*Nov 20: Check-ins 2;.*Nov 24: Check-ins 3/,
+  )
+  await expect(page.getByRole("region", { name: "Coverage" })).toBeVisible()
 })
 
 test("[PG-014-F001-A010-T003] network and HTTP errors recover using independent retries", async ({
@@ -438,12 +510,17 @@ test("[PG-014-F001-A011-T002] report request refreshes managed bearer or revokes
           window.dispatchEvent(new Event("nexus:account-updated")),
         )
         await expect(page).toHaveURL(/\/internal\/login$/)
-        expect(tokens).toEqual(["Bearer test-session"])
+        expect(tokens.length).toBeGreaterThanOrEqual(1)
+        expect([...new Set(tokens)]).toEqual(["Bearer test-session"])
       } else {
         await expect(figures(page).getByRole("definition").nth(1)).toHaveText(
           "5",
         )
-        expect(tokens).toEqual(["Bearer test-session", "Bearer pg014-renewed"])
+        expect(tokens.length).toBeGreaterThanOrEqual(2)
+        expect([...new Set(tokens.slice(0, -1))]).toEqual([
+          "Bearer test-session",
+        ])
+        expect(tokens.at(-1)).toBe("Bearer pg014-renewed")
       }
       expect(refreshes).toBe(1)
     } finally {

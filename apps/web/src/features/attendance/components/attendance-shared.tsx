@@ -4,6 +4,7 @@ import { Alert } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { DateInput } from "@/components/ui/date-input"
+import { cn } from "@/lib/utils"
 import {
   TablePaginationFooter,
   pageRange,
@@ -90,31 +91,41 @@ export function RangeFields({
   from,
   to,
   onChange,
+  compact = false,
 }: {
   from: string
   to: string
   onChange: (from: string, to: string) => void
+  compact?: boolean
 }) {
+  const dateClass = compact
+    ? "h-[34px] w-[128px] text-xs max-[560px]:w-full"
+    : "h-[34px] w-[140px] text-xs max-[560px]:w-full"
   return (
-    <div className="flex min-w-0 flex-wrap items-center gap-[10px] max-[560px]:w-full">
+    <div
+      className={cn(
+        "flex min-w-0 flex-wrap items-center gap-[10px] max-[560px]:w-full",
+        compact && "gap-2",
+      )}
+    >
       <label className="flex min-w-0 items-center gap-2 text-[11px] text-[color:var(--portal-muted-foreground,#738096)] max-[560px]:flex-1">
-        From
+        <span className={compact ? "sr-only" : undefined}>From</span>
         <DateInput
           aria-label="Attendance from date"
           value={from}
           max={to}
           onChange={(event) => onChange(event.target.value, to)}
-          className="h-[34px] w-[140px] text-xs max-[560px]:w-full"
+          className={dateClass}
         />
       </label>
       <label className="flex min-w-0 items-center gap-2 text-[11px] text-[color:var(--portal-muted-foreground,#738096)] max-[560px]:flex-1">
-        Through
+        <span className={compact ? "sr-only" : undefined}>Through</span>
         <DateInput
           aria-label="Attendance through date"
           value={to}
           min={from}
           onChange={(event) => onChange(from, event.target.value)}
-          className="h-[34px] w-[140px] text-xs max-[560px]:w-full"
+          className={dateClass}
         />
       </label>
     </div>

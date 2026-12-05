@@ -1,9 +1,10 @@
 import { useId, type ReactNode } from "react"
-import { ArrowRight } from "lucide-react"
+import { ArrowRight, type LucideIcon } from "lucide-react"
 import Link from "next/link"
 import { focusRing } from "@/components/layout/styles"
 import { Skeleton } from "@/components/ui/skeleton"
 import { ProgressMeter } from "@/components/ui/stat-strip"
+import { KpiIcon } from "@/components/ui/kpi-cards"
 import { cn } from "@/lib/utils"
 
 /**
@@ -359,6 +360,8 @@ export function MiniStats({
 export type Figure = {
   label: string
   value: string
+  icon?: LucideIcon
+  description?: string
   /** Short qualifier under the value, e.g. "2 without a head". */
   note?: string
   /** Colors the value and note (e.g. something needs action). */
@@ -380,29 +383,67 @@ export function FiguresRow({
   items,
   loading,
   label,
+  variant = "strip",
+  columns = 4,
+  iconPosition = "value",
+  tileSurface = "card",
 }: {
   /** Designed for a compact three- or four-figure summary. */
   items: [Figure, Figure, Figure] | [Figure, Figure, Figure, Figure]
   loading: boolean
   label: string
+  variant?: "strip" | "tiles"
+  columns?: 2 | 4
+  iconPosition?: "value" | "label"
+  tileSurface?: "card" | "background"
 }) {
+  const tiles = variant === "tiles"
   return (
     <dl
       aria-label={label}
       aria-busy={loading}
       className={cn(
-        "m-0 mt-5 grid divide-x divide-[color:var(--portal-border,#eceef1)] overflow-hidden rounded-xl border border-[color:var(--portal-border,#eceef1)] max-[560px]:mt-4",
-        items.length === 3
-          ? "grid-cols-3 max-[560px]:grid-cols-1 max-[560px]:divide-x-0 max-[560px]:divide-y"
-          : "grid-cols-4",
+        "m-0 grid",
+        tiles
+          ? "gap-3"
+          : "mt-5 divide-x divide-[color:var(--portal-border,#eceef1)] overflow-hidden rounded-xl border border-[color:var(--portal-border,#eceef1)] max-[560px]:mt-4",
+        tiles
+          ? columns === 2
+            ? "grid-cols-2"
+            : "grid-cols-2 sm:grid-cols-4"
+          : items.length === 3
+            ? "grid-cols-3 max-[560px]:grid-cols-1 max-[560px]:divide-x-0 max-[560px]:divide-y"
+            : "grid-cols-4",
       )}
     >
       {items.map((item) => (
         <div
           key={item.label}
-          className="min-w-0 px-4 py-3.5 max-[560px]:px-2.5 max-[560px]:py-3"
+          className={cn(
+            "min-w-0 px-4 py-3.5 max-[560px]:px-2.5 max-[560px]:py-3",
+            tiles && "flex flex-col gap-1.5 rounded-xl border border-border",
+            tiles && (tileSurface === "card" ? "bg-card" : "bg-background"),
+            tiles &&
+              item.icon &&
+              iconPosition === "value" &&
+              "grid grid-cols-[minmax(0,1fr)_auto] items-start",
+          )}
         >
-          <dt className="truncate text-xs text-[color:var(--portal-muted-foreground,#738096)] max-[560px]:text-[11px]">
+          <dt
+            className={cn(
+              "text-xs text-[color:var(--portal-muted-foreground,#738096)] max-[560px]:text-[11px]",
+              tiles ? "break-words" : "truncate",
+              tiles && iconPosition === "value" && "order-last",
+              tiles && item.icon && iconPosition === "value" && "col-span-2",
+              tiles &&
+                item.icon &&
+                iconPosition === "label" &&
+                "flex min-w-0 items-center gap-2.5",
+            )}
+          >
+            {tiles && item.icon && iconPosition === "label" && (
+              <KpiIcon icon={item.icon} />
+            )}
             {item.label}
           </dt>
           <dd className="m-0 mt-0.5 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
@@ -413,6 +454,8 @@ export function FiguresRow({
                 <span
                   className={cn(
                     "text-2xl leading-tight font-semibold tracking-[-0.02em] text-[color:var(--portal-foreground,#101d35)] tabular-nums max-[560px]:text-xl",
+                    tiles && "font-medium wrap-break-word",
+                    tiles && columns !== 2 && "sm:text-3xl",
                     item.tone && figureTones[item.tone],
                   )}
                 >
@@ -431,6 +474,20 @@ export function FiguresRow({
               </>
             )}
           </dd>
+          {tiles && item.icon && iconPosition === "value" && (
+            <KpiIcon icon={item.icon} />
+          )}
+          {tiles && !loading && item.description && (
+            <dd
+              className={cn(
+                "m-0 text-xs leading-5 text-[color:var(--portal-muted-foreground,#738096)]",
+                iconPosition === "value" && "order-last",
+                item.icon && iconPosition === "value" && "col-span-2",
+              )}
+            >
+              {item.description}
+            </dd>
+          )}
         </div>
       ))}
     </dl>
@@ -483,11 +540,13 @@ export function InlineBar({
   max,
   label,
   className,
+  tone = "brand",
 }: {
   value: number
   max: number
   label: string
   className?: string
+  tone?: "brand" | "secondary" | "warning" | "danger"
 }) {
   const percent = max > 0 ? Math.min((value / max) * 100, 100) : 0
   return (
@@ -500,7 +559,15 @@ export function InlineBar({
       )}
     >
       <span
-        className="block h-full rounded-full bg-[var(--portal-brand,#284f9e)]"
+        className={cn(
+          "block h-full rounded-full",
+          {
+            brand: "bg-[var(--portal-brand,#284f9e)]",
+            secondary: "bg-[var(--portal-chart-secondary,#789bda)]",
+            warning: "bg-amber-500",
+            danger: "bg-rose-500",
+          }[tone],
+        )}
         style={{ width: `${percent}%` }}
       />
     </span>
