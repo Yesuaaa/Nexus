@@ -1555,3 +1555,27 @@ Source baseline 491990958ee2227b78981ad2bba4903471dc1207. All 19 new primary dec
 T020 failed exact focus restoration at five widths. Actual Next rewrite and both native PostgreSQL 16 selections executed and passed at runner level. Native and remaining mandatory evidence limitations are recorded. PG-052-C001 through C003, earlier findings and OPEN PG-028 retained. Completed reporting cycles 52/63 (82.54%). Awaiting review for PG-053. Phase 3 has not started.
 
 [Implementation](phase-2/PG-052/PG-052_TEST_IMPLEMENTATION_REPORT.md), [execution results](phase-2/PG-052/PG-052_TEST_EXECUTION_RESULTS.md), [regression preservation](phase-2/PG-052/PG-052_REGRESSION_PRESERVATION.md), [final verification](phase-2/PG-052/PG-052_FINAL_VERIFICATION.md), and [adversarial addendum](phase-2/PG-052/PG-052_ADVERSARIAL_AND_ABUSE_CASE_ASSESSMENT.md#phase-22-execution-addendum).
+
+## PG-053 Phase 2.1 - Project Workspace static design
+
+Baseline df81fed7360e22eb6cd37f32c9f84f11d5996f2f. /project-workspace renders assignment-scoped Staff list and a Head directory with a distinct server scope. Design records 31 cases, 28 implementable, 24 planned new and four retained primary selections, 191 scored assertions (176 mandatory primary, nine mandatory supporting, six deferred), 32 trace aliases, 168 variants, 310 coverage rows, 31 edge rows and 31 adversarial hypotheses. PG-053-C001 through C003 remain deferred. Runtime commands are planned.
+
+Completed page cycles remain 52/63 (82.54%). PG-028 remains OPEN. Earlier findings and limitations are preserved. PG-053 Phase 2.2, PG-054 and Phase 3 have not started.
+
+[Functional discovery](phase-2/PG-053/PG-053_FUNCTIONAL_DISCOVERY.md), [atomic inventory](phase-2/PG-053/PG-053_ATOMIC_FEATURE_INVENTORY.md), [existing baseline](phase-2/PG-053/PG-053_EXISTING_TEST_BASELINE.md), [case specification](phase-2/PG-053/PG-053_TEST_CASE_SPECIFICATION.md), [edge matrix](phase-2/PG-053/PG-053_EDGE_CASE_MATRIX.md), [runner plan](phase-2/PG-053/PG-053_UNIT_API_E2E_PLAN.md), [gaps and dependencies](phase-2/PG-053/PG-053_GAPS_AND_DEPENDENCIES.md), and [adversarial assessment](phase-2/PG-053/PG-053_ADVERSARIAL_AND_ABUSE_CASE_ASSESSMENT.md).
+
+## PG-053 Phase 2.2 — implementation in progress
+
+Three unit selections passed and all 11 API declarations now have partial implementation. Browser discovery, actual rewrite, native execution and comprehensive mandatory evidence remain incomplete. Completed page cycles remain 52/63 (82.54%). PG-028 remains OPEN. PG-054 and Phase 3 have not started.
+
+PG-053 continuation ran all 28 selections. Twenty-six passed and two mocked Chromium selections failed. The actual rewrite archived durable correlation receipts. Three native selections passed with partial mandatory coverage. PG-053 remains in progress, and the completed-cycle count remains 52/63.
+
+PG-053 evidence closure added passing targeted native setup and cancellation contention lanes within T028, plus direct API disabled, deleted and expired-session checks within T004. Mandatory residual verification remains open. Completed cycles remain 52/63 and PG-028 remains OPEN.
+
+PG-053 systematic coverage added targeted paging and cap evidence, real native setup and cancellation rollback contention, and eight independently measured Chromium keyboard viewport failures. PG-053 remains in progress at 52/63 completed cycles. PG-028 remains OPEN.
+
+PG-053 targeted continuation verified foreign Head and ADMIN actual rewrite denials with durable receipts, portal role variants, additional synthetic API scope and ranking checks, and expanded native reader state comparisons. Mandatory evidence remains open. Completed cycles remain 52/63. PG-028 remains OPEN.
+
+PG-053 targeted mutation, empty-state and native progress evidence raised verified counts to 106 assertions and 73 variants. PG-053 remains in progress at 52/63 completed cycles. PG-028 remains OPEN.
+
+PG-053 Phase 2.2 closed with retained findings. 26 PASS and two FAIL among 28 implementable cases, with three contract-deferred cases. The register records 179 verified, four partial, two failed and six contract-deferred scored assertions, 32 trace aliases, and 158 verified, nine failed and one intermittent required variants. Completed cycles are 53/63. PG-028 remains OPEN. Awaiting review for PG-054.
