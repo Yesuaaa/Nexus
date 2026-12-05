@@ -13,7 +13,18 @@ import {
 import { actOnWorkflow } from "./workflow.service.js"
 import { getWorkflow } from "./workflow.snapshot.js"
 import { listClientBillingPayments } from "./workflow.billing.js"
-import { listClientInvoices } from "../billing/client-invoices.js"
+import {
+  listClientInvoices,
+  readIssuedInvoice,
+} from "../billing/client-invoices.js"
+import { readInvoiceDocument } from "../billing/invoice-document.js"
+import { renderInvoicePdf } from "../billing/invoice-pdf.js"
+
+import {
+  actOnInvoiceCheckout,
+  clientInvoiceCheckouts,
+  invoiceSimulatorEnabled,
+} from "../billing/invoice-checkout.js"
 import {
   checkXenditCheckout,
   processXenditWebhook,
@@ -68,6 +79,65 @@ requestWorkflowRouter.get("/billing/invoices", async (request, response) => {
   response.set("Cache-Control", "private, no-store")
   return response.json(await listClientInvoices(request.auth!.user.id))
 })
+requestWorkflowRouter.get(
+  "/billing/invoices/:id{/:format}",
+  async (request, response) => {
+    const user = request.auth!.user
+    if (user.role !== "USER")
+      return response
+        .status(403)
+        .json({ error: "Billing Logs are available to clients" })
+    if (request.params.format && request.params.format !== "pdf")
+      return response.status(404).json({ error: "Invoice format not found" })
+    response.set("Cache-Control", "private, no-store")
+    if (request.params.format === "pdf") {
+      const invoice = await readInvoiceDocument(
+        String(request.params.id),
+        user.id,
+      )
+      return response
+        .attachment(invoice.invoiceNumber + ".pdf")
+        .type("application/pdf")
+        .send(Buffer.from(renderInvoicePdf(invoice)))
+    }
+    const invoice = await readIssuedInvoice(String(request.params.id), user.id)
+    const checkoutEnabled = invoiceSimulatorEnabled()
+    return response.json({
+      ...invoice,
+      checkoutEnabled,
+      checkouts: checkoutEnabled
+        ? await clientInvoiceCheckouts(invoice.id)
+        : [],
+    })
+  },
+)
+requestWorkflowRouter.post(
+  "/billing/invoices/:id/checkout",
+  json({ limit: "2kb" }),
+  async (request, response) => {
+    const user = request.auth!.user
+    if (user.role !== "USER")
+      return response.status(403).json({ error: "Client access required" })
+    const { action, reference } = request.body ?? {}
+    if (
+      !["start", "succeed", "fail"].includes(action) ||
+      (action !== "start" &&
+        (typeof reference !== "string" || reference.length > 64))
+    )
+      return response
+        .status(400)
+        .json({ error: "Invalid sandbox checkout action" })
+    response.set("Cache-Control", "private, no-store")
+    return response.json(
+      await actOnInvoiceCheckout(
+        String(request.params.id),
+        user.id,
+        action,
+        reference,
+      ),
+    )
+  },
+)
 requestWorkflowRouter.get("/notifications", async (request, response) => {
   response.json(await listWorkflowNotifications(request.auth!.user.id))
 })

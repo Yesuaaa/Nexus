@@ -176,10 +176,6 @@ test("submitted service request is reachable from confirmation in client history
     .getByRole("button", { name: "Explore Conversion Support", exact: true })
     .click()
   await page
-    .getByRole("dialog")
-    .getByRole("button", { name: "EXPlore", exact: true })
-    .click()
-  await page
     .getByRole("button", { name: "Select Standard service", exact: true })
     .click()
   await page.getByRole("button", { name: "Continue", exact: true }).click()

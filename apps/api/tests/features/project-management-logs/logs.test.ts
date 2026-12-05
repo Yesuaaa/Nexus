@@ -66,8 +66,19 @@ test(
       "outcome=DENIED",
       "projectId[]=one",
       "from=not-a-date",
-    ])
-      assert.equal((await call(`${reader}?${filter}`)).status, 400)
+    ]) {
+      const response = await call(`${reader}?${filter}`)
+      assert.equal(response.status, 400)
+      const errors: Record<string, string> = {
+        "page=0": "Invalid log date range or page",
+        "event=unknown": "Invalid event",
+        "correlationId=bad": "Invalid correlation ID",
+        "outcome=DENIED": "Invalid outcome",
+        "projectId[]=one": "Invalid log filters",
+        "from=not-a-date": "Invalid log date range or page",
+      }
+      assert.deepEqual(await response.json(), { error: errors[filter] })
+    }
 
     const input = {
       name: "Updated Project",

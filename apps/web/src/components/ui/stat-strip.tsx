@@ -37,6 +37,7 @@ export function StatStrip({
   wrapCaption = false,
   hoverEffects = true,
   wrapLabels = false,
+  layout = "strip",
   className,
 }: {
   items: StatStripItem[]
@@ -48,6 +49,7 @@ export function StatStrip({
   wrapCaption?: boolean
   hoverEffects?: boolean
   wrapLabels?: boolean
+  layout?: "strip" | "cards"
   className?: string
 }) {
   return (
@@ -55,10 +57,14 @@ export function StatStrip({
       aria-label={label}
       aria-busy={pending}
       className={cn(
-        "grid min-w-0 gap-px overflow-hidden rounded-xl border border-[color:var(--portal-border,#dfe6eb)] bg-[var(--portal-skeleton,#eceef1)] shadow-[0_1px_2px_rgb(30_55_80_/_4%)]",
+        "grid min-w-0",
+        layout === "strip"
+          ? "gap-px overflow-hidden rounded-xl border border-[color:var(--portal-border,#dfe6eb)] bg-[var(--portal-skeleton,#eceef1)] shadow-[0_1px_2px_rgb(30_55_80_/_4%)]"
+          : "gap-3",
         columns === 2
           ? "grid-cols-2 max-[1050px]:grid-cols-2 max-[560px]:grid-cols-1"
           : "grid-cols-4 max-[1050px]:grid-cols-2 max-[560px]:grid-cols-1",
+        layout === "cards" && "max-[560px]:grid-cols-2",
         className,
       )}
     >
@@ -68,7 +74,12 @@ export function StatStrip({
         const href = !pending && !itemUnavailable ? item.href : undefined
         const content = (
           <>
-            <div className="flex min-w-0 items-center gap-2.5">
+            <div
+              className={cn(
+                "flex min-w-0 items-center gap-2.5",
+                layout === "cards" && "flex-row-reverse justify-between",
+              )}
+            >
               <span
                 className={cn(
                   "grid size-7 flex-none place-items-center rounded-lg",
@@ -128,6 +139,7 @@ export function StatStrip({
         const surfaceClass = cn(
           "flex min-h-full min-w-0 flex-col bg-background",
           compact ? "gap-2.5 px-4 py-3.5" : "gap-3 px-5 py-4",
+          layout === "cards" && "rounded-xl border border-border",
         )
         return (
           <article key={item.label}>
@@ -193,14 +205,21 @@ export function ProgressMeter({
 export function SegmentMeter({
   segments,
   label,
+  size = "default",
 }: {
   segments: { label: string; value: number; colorClass: string }[]
   label: string
+  size?: "default" | "large"
 }) {
   const total = segments.reduce((sum, segment) => sum + segment.value, 0)
   return (
     <div
-      className="mt-1 flex h-1.5 gap-0.5 overflow-hidden rounded-full bg-[var(--portal-control-disabled,#eef1f4)]"
+      className={cn(
+        "mt-1 flex overflow-hidden bg-[var(--portal-control-disabled,#eef1f4)]",
+        size === "large"
+          ? "h-7 gap-1 rounded-md"
+          : "h-1.5 gap-0.5 rounded-full",
+      )}
       role="img"
       aria-label={`${label}: ${segments.map((segment) => `${segment.label} ${segment.value}`).join(", ")}`}
     >

@@ -8,6 +8,10 @@ const eventDescriptions: Record<
   Exclude<ServiceLogEvent, "WORKFLOW_ACTION_COMPLETED">,
   string
 > = {
+  RECURRING_SCHEDULE_UPDATED: "Updated a recurring invoice schedule.",
+  INVOICE_DELIVERY_CAPTURED: "Recorded a simulated invoice delivery.",
+  INVOICE_CHECKOUT_STARTED: "Started a sandbox invoice checkout.",
+  INVOICE_CHECKOUT_FINISHED: "Finished a sandbox invoice checkout.",
   INVOICE_PAYMENT_RECORDED: "Recorded an invoice payment.",
   INVOICE_PAYMENT_ALLOCATED: "Allocated a commencement payment to an invoice.",
   INVOICE_CANCELLED: "Cancelled an invoice.",

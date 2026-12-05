@@ -1139,7 +1139,7 @@ const writes: LegacyTool[] = [
         "Departments that deliver it.",
       ),
       ...serviceFlags,
-      packages: nullable(list(packageSchema, "Up to 20 packages.")),
+      packages: nullable(list(packageSchema, "Up to 3 packages.")),
     }),
     build: (value) => {
       const input = args(value)

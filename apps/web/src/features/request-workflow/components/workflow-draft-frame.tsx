@@ -54,7 +54,8 @@ export function WorkflowDraftFrame({
             <h2
               className={cn(
                 "m-0 text-sm font-semibold text-[color:var(--portal-foreground,#182235)]",
-                meetingLayout && "text-sm text-[color:var(--portal-foreground,#203047)]",
+                meetingLayout &&
+                  "text-sm text-[color:var(--portal-foreground,#203047)]",
               )}
             >
               {title}
@@ -68,7 +69,9 @@ export function WorkflowDraftFrame({
               (meetingLayout ? (
                 <Pill tone="warning">{status}</Pill>
               ) : (
-                <span className="text-[10px] text-[color:var(--portal-muted-foreground,#8791a2)]">{status}</span>
+                <span className="text-[10px] text-[color:var(--portal-muted-foreground,#8791a2)]">
+                  {status}
+                </span>
               ))
             )}
           </div>

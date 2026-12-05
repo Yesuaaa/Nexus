@@ -120,6 +120,18 @@ export function createApp(
   )
   app.use((request, response, next) => {
     const path = request.originalUrl
+    if (
+      /^\/api\/billing\/expenses(?:\/[^/?]+)?(?:\?.*)?$/.test(path) &&
+      ["POST", "PATCH"].includes(request.method)
+    )
+      return requireAuth(request, response, (error?: unknown) => {
+        if (error) return next(error)
+        if (request.auth?.user.role !== "ADMIN")
+          return response
+            .status(403)
+            .json({ error: "Billing management access is required" })
+        return express.json({ limit: "7mb" })(request, response, next)
+      })
     const isDeliverableUpload =
       request.method === "POST" &&
       /^\/api\/project-workspace\/[^/]+\/projects\/[^/]+\/deliverables\/[^/]+\/attachment(?:\?.*)?$/.test(

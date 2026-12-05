@@ -88,7 +88,10 @@ test("service editing submits and retains a client requirement rejected by the A
       request.method() === "PUT" &&
       new URL(request.url()).pathname === "/api/services/service-1",
   )
-  await selectStep("Pricing")
+  await selectStep("Packages")
+  await dialog
+    .getByLabel("Included feature 1 for Standard service")
+    .fill("Consulting support")
   await dialog.getByRole("button", { name: "Save Changes" }).click()
   expect((await update).postDataJSON()).toMatchObject({
     clientRequirements: [requirement],

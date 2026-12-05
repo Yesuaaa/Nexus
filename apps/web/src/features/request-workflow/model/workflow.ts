@@ -88,7 +88,8 @@ export type Workflow = {
   consultationComplete?: boolean
   quotationApprovalRequired: boolean
   paymentRequired?: boolean
-  checkoutMode?: "xendit-test" | null
+  checkoutMode?: "xendit-test" | "xendit-live" | "local-simulator" | null
+  checkoutLimits?: { min: number; max: number }
   permissions: {
     manage: boolean
     isClient: boolean
@@ -124,6 +125,7 @@ export type Workflow = {
     id: string
     mandatory: boolean
     amount: string
+    refundedAmount?: string
     currency: string
     status: "PENDING" | "SUBMITTED" | "VERIFIED"
     proofFileId: string | null
@@ -222,15 +224,25 @@ export type WorkflowAction =
   | { type: "ATTACH_AGREEMENT"; fileId: string }
   | { type: "SIGN_AGREEMENT"; fileId: string }
   | { type: "REVIEW_AGREEMENT"; approve: boolean; note: string }
+  | { type: "COMPLETE_SANDBOX_PAYMENT" }
   | {
       type: "ASSIGN_APPROVERS"
       quotationApproverId: string | null
-      paymentVerifierId: string | null
+      paymentVerifierId?: string | null
     }
   | { type: "STAFF_PROJECT"; employeeIds: string[] }
   | { type: "ACTIVATE_PROJECT"; projectName?: string }
   | { type: "HOLD" | "RESUME" | "CANCEL"; note: string }
   | { type: "INTERNAL_NOTE"; note: string }
+
+export function paymentRefundLabel(payment: {
+  amount: string
+  refundedAmount?: string
+}) {
+  const refunded = Number(payment.refundedAmount ?? 0)
+  if (refunded <= 0) return null
+  return refunded >= Number(payment.amount) ? "Refunded" : "Partially refunded"
+}
 
 export function canRespondToQuotation(
   workflow: Workflow,

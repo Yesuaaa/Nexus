@@ -66,10 +66,12 @@ export function ClientProjectSidebarLinks({
   projectId,
   collapsed,
   onNavigate,
+  showBackLink = true,
 }: {
   projectId: string
   collapsed: boolean
   onNavigate: () => void
+  showBackLink?: boolean
 }) {
   const pathname = usePathname()
   const searchParams = useSearchParams()
@@ -81,20 +83,22 @@ export function ClientProjectSidebarLinks({
 
   return (
     <>
-      <Link
-        href="/projects"
-        aria-label="Back to all projects"
-        title={collapsed ? "Back to projects" : undefined}
-        className={cn(
-          projectNavLinkClass,
-          "mb-2 text-[color:var(--portal-selected-text,#203f8c)] hover:text-[color:var(--portal-selected-text,#172f70)]",
-          collapsed &&
-            "aspect-square min-h-0 w-11 justify-self-center justify-center gap-0 p-0",
-        )}
-        onClick={onNavigate}
-      >
-        <ArrowLeft size={20} strokeWidth={1.7} aria-hidden="true" />
-      </Link>
+      {showBackLink && (
+        <Link
+          href="/projects"
+          aria-label="Back to all projects"
+          title={collapsed ? "Back to projects" : undefined}
+          className={cn(
+            projectNavLinkClass,
+            "mb-2 text-[color:var(--portal-selected-text,#203f8c)] hover:text-[color:var(--portal-selected-text,#172f70)]",
+            collapsed &&
+              "aspect-square min-h-0 w-11 justify-self-center justify-center gap-0 p-0",
+          )}
+          onClick={onNavigate}
+        >
+          <ArrowLeft size={20} strokeWidth={1.7} aria-hidden="true" />
+        </Link>
+      )}
       <ProjectNavLink
         href={basePath}
         label="Overview"
@@ -108,7 +112,7 @@ export function ClientProjectSidebarLinks({
       </ProjectNavLink>
       <ProjectNavLink
         href={`${basePath}?tab=deliverables`}
-        label="Deliverables (1)"
+        label="Deliverables"
         active={isDeliverables}
         collapsed={collapsed}
         onNavigate={onNavigate}
@@ -118,7 +122,7 @@ export function ClientProjectSidebarLinks({
       <ProjectNavLink
         href={`${basePath}?tab=notes`}
         label="Notes"
-        active={selectedTab === "notes"}
+        active={!isDeliverables && selectedTab === "notes"}
         collapsed={collapsed}
         onNavigate={onNavigate}
       >
@@ -127,7 +131,7 @@ export function ClientProjectSidebarLinks({
       <ProjectNavLink
         href={`${basePath}?tab=team`}
         label="Team"
-        active={selectedTab === "team"}
+        active={!isDeliverables && selectedTab === "team"}
         collapsed={collapsed}
         onNavigate={onNavigate}
       >

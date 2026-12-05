@@ -12,12 +12,6 @@
 }
 
 [data-variant="management"]:has([data-request-submitted]) {
-  & [data-request-submitted],
-  & #app-sidebar,
-  & [data-portal-topbar] {
-    background-color: var(--portal-submission-surface, white);
-  }
-
   & [data-portal-access-label],
   & #app-sidebar button[aria-controls="app-sidebar"],
   & [data-portal-topbar] > button,
@@ -68,7 +62,6 @@ body[data-portal-appearance="dark"] {
   --portal-warning-surface: #453821;
   --portal-brand: #3159d8;
   --portal-brand-hover: #284ec7;
-  --portal-submission-surface: var(--background);
   --portal-submission-text: var(--foreground);
   --portal-backdrop: rgb(3 7 17 / 70%);
   --portal-control-surface: var(--background);

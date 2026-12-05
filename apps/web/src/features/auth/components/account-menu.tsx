@@ -2,7 +2,15 @@
 
 import Link from "next/link"
 import { useId, useState } from "react"
-import { ChevronDown, LogOut, Moon, Receipt, Sun, UserRound, Settings } from "lucide-react"
+import {
+  ChevronDown,
+  LogOut,
+  Moon,
+  Receipt,
+  Sun,
+  UserRound,
+  Settings,
+} from "lucide-react"
 import { focusRing } from "@/components/layout/styles"
 import { Avatar } from "@/components/ui/avatar"
 import { sileo } from "@/lib/toast"

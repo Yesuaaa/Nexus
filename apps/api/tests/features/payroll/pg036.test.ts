@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import { test } from "node:test"
+import { before, test } from "node:test"
 import {
   account,
   concernPath,
@@ -8,6 +8,7 @@ import {
   json,
   payroll,
   pg036App,
+  pg036EmbeddedSentinel,
   request,
   seedConcern,
   seedRun,
@@ -16,6 +17,15 @@ import {
   windowIds,
   type PageOf,
 } from "../../support/pg036-payroll-documents.js"
+
+before(() => {
+  Object.assign(process.env, {
+    NODE_ENV: "test",
+    PAYROLL_LOCAL_SIMULATOR: "false",
+    DATABASE_URL: pg036EmbeddedSentinel,
+    DIRECT_URL: pg036EmbeddedSentinel,
+  })
+})
 
 const options = { timeout: 90000 }
 const list = payroll + "/payslips"

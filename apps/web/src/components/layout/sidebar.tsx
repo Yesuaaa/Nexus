@@ -53,6 +53,7 @@ import {
 import { attendanceNavigation } from "@/features/attendance/model/navigation"
 import { useWorkspaceModuleId } from "@/features/workspaces/providers/workspace-provider"
 import {
+  ClientProjectSidebarLinks,
   ProjectWorkspaceSidebarLinks,
   StaffProjectSidebarLinks,
 } from "@/features/projects/components/client-project-sidebar-links"
@@ -159,8 +160,9 @@ type NavGroup = {
   kind: "group"
   overviewHref?: string
   label: string
-  icon: NavIcon
+  icon?: NavIcon
   visible: (account: Account) => boolean
+  subgroup?: NavGroup
   links: {
     href: string
     label: string
@@ -172,6 +174,10 @@ type NavGroup = {
 
 function isGroupLinkActive(link: NavGroup["links"][number], pathname: string) {
   return link.match?.(pathname) ?? link.href === pathname
+}
+
+function groupLinks(group: NavGroup) {
+  return [...group.links, ...(group.subgroup?.links ?? [])]
 }
 
 /**
@@ -294,7 +300,9 @@ function groupTransition(
   href: string,
   pathname: string,
 ): string[] | undefined {
-  const inGroup = group.links.some((link) => isGroupLinkActive(link, pathname))
+  const inGroup = groupLinks(group).some((link) =>
+    isGroupLinkActive(link, pathname),
+  )
   const currentPolicy = findRoutePolicy(pathname)
   const isServiceOperationsGroup =
     (group.label === "Services" || group.label === "Request") &&
@@ -317,7 +325,16 @@ function GroupDisclosure({
   onToggle: () => void
 }) {
   const panelId = useId()
-  const groupActive = group.links.some((link) =>
+  const [nested, setNested] = useState<{ pathname: string; open: boolean }>()
+  const nestedOpen =
+    nested?.pathname === pathname
+      ? nested.open
+      : Boolean(
+          group.subgroup?.links.some((link) =>
+            isGroupLinkActive(link, pathname),
+          ),
+        )
+  const groupActive = groupLinks(group).some((link) =>
     isGroupLinkActive(link, pathname),
   )
   return (
@@ -339,7 +356,7 @@ function GroupDisclosure({
               groupActive && "text-[color:var(--portal-selected-text,#203f8c)]",
             )}
           >
-            <RowIcon icon={group.icon} active={groupActive} />
+            {group.icon && <RowIcon icon={group.icon} active={groupActive} />}
             <span className="min-w-0 flex-1 truncate">{group.label}</span>
           </Link>
           <button
@@ -375,7 +392,7 @@ function GroupDisclosure({
               "text-[color:var(--portal-selected-text,#203f8c)] hover:text-[color:var(--portal-selected-text,#203f8c)]",
           )}
         >
-          <RowIcon icon={group.icon} active={groupActive} />
+          {group.icon && <RowIcon icon={group.icon} active={groupActive} />}
           <span className="min-w-0 flex-1 truncate">{group.label}</span>
           <ChevronDown
             className={cn(
@@ -432,6 +449,15 @@ function GroupDisclosure({
                 </Link>
               )
             })}
+            {group.subgroup && (
+              <GroupDisclosure
+                group={group.subgroup}
+                pathname={pathname}
+                open={nestedOpen}
+                onToggle={() => setNested({ pathname, open: !nestedOpen })}
+                onNavigate={onNavigate}
+              />
+            )}
           </div>
         </div>
       </div>
@@ -445,7 +471,7 @@ function GroupFlyout({
   pathname,
   onNavigate,
 }: Omit<RowProps, "collapsed"> & { group: NavGroup }) {
-  const groupActive = group.links.some((link) =>
+  const groupActive = groupLinks(group).some((link) =>
     isGroupLinkActive(link, pathname),
   )
   if (group.overviewHref) {
@@ -462,7 +488,7 @@ function GroupFlyout({
           groupActive && activeRowClass,
         )}
       >
-        <RowIcon icon={group.icon} active={groupActive} />
+        {group.icon && <RowIcon icon={group.icon} active={groupActive} />}
         <CollapsedTooltip>{group.label}</CollapsedTooltip>
       </Link>
     )
@@ -482,7 +508,7 @@ function GroupFlyout({
             groupActive && activeRowClass,
           )}
         >
-          <RowIcon icon={group.icon} active={groupActive} />
+          {group.icon && <RowIcon icon={group.icon} active={groupActive} />}
           <CollapsedTooltip>{group.label}</CollapsedTooltip>
         </button>
       </DropdownMenuTrigger>
@@ -495,7 +521,7 @@ function GroupFlyout({
         <DropdownMenuLabel className="px-2 pt-1.5 pb-1 text-[11px] font-semibold text-[color:var(--portal-muted-foreground,#8a94a6)]">
           {group.label}
         </DropdownMenuLabel>
-        {group.links.map((link) => {
+        {groupLinks(group).map((link) => {
           const active = isGroupLinkActive(link, pathname)
           if (link.disabled)
             return (
@@ -569,7 +595,7 @@ export function Sidebar({
   function renderGroup(group: NavGroup) {
     const open =
       openGroup === undefined
-        ? group.links.some((link) => isGroupLinkActive(link, pathname))
+        ? groupLinks(group).some((link) => isGroupLinkActive(link, pathname))
         : openGroup === group.label
     const disclosure = (
       <GroupDisclosure
@@ -619,15 +645,17 @@ export function Sidebar({
           label: "Billing & Finance",
           icon: ClipboardList,
           visible: policy.canAccess,
-          links: [
-            link("overview", "Overview"),
-            {
-              ...link("management", "Management"),
-              match: (path: string) =>
-                path === `${root}/management` ||
-                path.startsWith(`${root}/management/`),
-            },
-          ],
+          links: [link("overview", "Overview")],
+          subgroup: {
+            kind: "group",
+            label: "Management",
+            visible: policy.canAccess,
+            links: [
+              link("management/invoices", "Invoices"),
+              link("management/payments", "Payments"),
+              link("management/recurring-billing", "Recurring Billing"),
+            ],
+          },
         },
         {
           kind: "group",
@@ -646,23 +674,18 @@ export function Sidebar({
             link("reports/receivables", "Receivables"),
           ],
         },
-        {
-          kind: "group",
-          label: "Settings",
-          icon: Settings,
-          visible: policy.canAccess,
-          links: [
-            link("settings/billing-configuration", "Billing Configuration"),
-            link("settings/payment-methods", "Payment Methods"),
-            link("settings/invoice-numbering", "Invoice Numbering"),
-          ],
-        },
       ]
       return (
         <div key={policy.id}>
-          {renderGroup(groups[0])}
-          {renderGroup(groups[1])}
-          {renderGroup(groups[2])}
+          {groups.map(renderGroup)}
+          <SidebarLink
+            href={root + "/settings"}
+            label="Settings"
+            icon={Settings}
+            active={pathname === root + "/settings"}
+            collapsed={collapsed}
+            onNavigate={onCloseDrawer}
+          />
         </div>
       )
     }
@@ -777,6 +800,12 @@ export function Sidebar({
   const searchParams = useSearchParams()
   const mainNavigation = getNavigationPolicies(account, "main")
   const isClient = account.role === "USER"
+  const clientProjectSegment = isClient
+    ? pathname.match(/^\/projects\/([^/]+)(?:\/deliverables\/[^/]+)?$/)?.[1]
+    : undefined
+  const clientProjectId = clientProjectSegment
+    ? decodeURIComponent(clientProjectSegment)
+    : null
   const staffWorkspaceMatch =
     account.role === "STAFF" &&
     pathname !== "/project-workspace/overview" &&
@@ -796,7 +825,9 @@ export function Sidebar({
     ? `/project-workspace${projectBackQuery.size ? `?${projectBackQuery}` : ""}`
     : administrativeProjectId
       ? "/module/project-management"
-      : null
+      : clientProjectId
+        ? "/projects"
+        : null
   const activeModuleId = useWorkspaceModuleId()
   const dashboardPolicy = mainNavigation.find(
     (policy) => policy.id === "dashboard",
@@ -811,7 +842,8 @@ export function Sidebar({
     : []
   const sharedNavigation = mainNavigation.filter(
     (policy) =>
-      policy.id !== "dashboard" && (isClient || policy.moduleId === null),
+      policy.id !== "dashboard" &&
+      (isClient ? !clientProjectId : policy.moduleId === null),
   )
   const clientSections = [
     {
@@ -961,7 +993,14 @@ export function Sidebar({
               {workspaceModuleLabels[activeModuleId]}
             </p>
           )}
-          {staffProjectId ? (
+          {clientProjectId ? (
+            <ClientProjectSidebarLinks
+              projectId={clientProjectId}
+              collapsed={collapsed}
+              onNavigate={onCloseDrawer}
+              showBackLink={false}
+            />
+          ) : staffProjectId ? (
             <StaffProjectSidebarLinks
               projectId={staffProjectId}
               collapsed={collapsed}

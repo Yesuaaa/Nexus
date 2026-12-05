@@ -57,7 +57,8 @@ export function QuotationForm({
   const [nextKey, setNextKey] = useState(rows.length)
   const [step, setStep] = useState(0)
   const [review, setReview] = useState<FormData | null>(null)
-  const [currency, setCurrency] = useState(latest?.currency || "PHP")
+  const [quoteCurrency, setCurrency] = useState(latest?.currency || "PHP")
+  const currency = workflow.paymentRequired ? "PHP" : quoteCurrency
   const [validUntil, setValidUntil] = useState(
     latest ? localDateTime(new Date(latest.validUntil)) : "",
   )
@@ -89,9 +90,14 @@ export function QuotationForm({
         input.value
       ) {
         const amount = Number(input.value.replace(/,/g, ""))
-        if (amount < Number(input.dataset.moneyMin) || amount > 999999999)
+        const minimum = Number(input.dataset.moneyMin)
+        const maximum = Number(input.dataset.moneyMax)
+        const display = new Intl.NumberFormat("en-PH", {
+          minimumFractionDigits: 2,
+        })
+        if (amount < minimum || amount > maximum)
           input.setCustomValidity(
-            `Enter an amount between ${input.dataset.moneyMin} and 999,999,999.00.`,
+            `Enter an amount between ${display.format(minimum)} and ${display.format(maximum)}.`,
           )
       }
       if (input.name === "paymentDueDisplay" && input.value) {
@@ -154,7 +160,7 @@ export function QuotationForm({
               quantity: Number(data.get(`quantity-${key}`)),
               unitPrice: String(data.get(`price-${key}`)),
             })),
-            currency: String(data.get("currency")),
+            currency,
             timeline: String(data.get("timeline")),
             paymentTerms: String(data.get("paymentTerms")),
             paymentDue: String(data.get("paymentDue")),
@@ -275,6 +281,7 @@ export function QuotationForm({
               name="currency"
               value={currency}
               onValueChange={setCurrency}
+              disabled={workflow.paymentRequired}
             >
               <SelectTrigger
                 aria-label="Currency"
@@ -402,7 +409,16 @@ export function QuotationForm({
               name="paymentDue"
               label="Amount due before commencement"
               currency={currency}
-              min={workflow.paymentRequired ? 0.01 : 0}
+              min={
+                workflow.paymentRequired
+                  ? (workflow.checkoutLimits?.min ?? 0.01)
+                  : 0
+              }
+              max={
+                workflow.paymentRequired
+                  ? workflow.checkoutLimits?.max
+                  : undefined
+              }
               defaultValue={latest?.paymentDue}
               showCurrency={false}
             />
@@ -443,7 +459,7 @@ export function QuotationForm({
                     {String(review.get(`quantity-${key}`))} ×{" "}
                     {workflowMoney(
                       String(review.get(`price-${key}`)),
-                      String(review.get("currency")),
+                      currency,
                     )}
                   </span>
                 </li>
@@ -462,16 +478,13 @@ export function QuotationForm({
                       0,
                     ),
                   ),
-                  String(review.get("currency")),
+                  currency,
                 )}
               </p>
               <p className="m-0 mt-2 flex flex-wrap justify-between gap-2 border-t border-[#d6dfec] pt-2">
                 <span>Due before commencement:</span>
                 <strong>
-                  {workflowMoney(
-                    String(review.get("paymentDue")),
-                    String(review.get("currency")),
-                  )}
+                  {workflowMoney(String(review.get("paymentDue")), currency)}
                 </strong>
               </p>
             </div>

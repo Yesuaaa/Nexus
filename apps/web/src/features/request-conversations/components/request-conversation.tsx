@@ -14,6 +14,8 @@ import {
 import { Info, UserRound } from "lucide-react"
 import { AnimatePresence } from "motion/react"
 import { Button } from "@/components/ui/button"
+import { DetailList, DetailItem } from "@/components/ui/side-panel"
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { ApiError } from "@/features/auth/api/auth-api"
 import { usePortalAccount } from "@/features/auth/providers/account-context"
 import { cn } from "@/lib/utils"
@@ -26,7 +28,10 @@ import {
   hasConversationWorkflowCard,
   WorkflowEventCard,
 } from "@/features/request-workflow/components/workflow-cards"
-import { WorkflowContextPanel } from "@/features/request-workflow/components/workflow-context-panel"
+import {
+  WorkflowContextPanel,
+  WorkflowDisclosure,
+} from "@/features/request-workflow/components/workflow-context-panel"
 import { ProjectStaffingDialog } from "@/features/request-workflow/components/project-staffing-dialog"
 import {
   AttachmentPreview,
@@ -81,8 +86,6 @@ import { useConversationThread } from "../hooks/use-conversation-thread"
 import { errorMessage } from "@/lib/error-message"
 import { watchVisibleRefresh } from "@/lib/visible-refresh"
 import { TypingBubble, useTypingIndicator } from "../hooks/use-typing-indicator"
-
-const contextPanelStorageKey = "nexus.messages.context-panel-open"
 
 function messageVersion(message: RequestMessage) {
   return message.deletedAt ?? message.editedAt ?? message.createdAt
@@ -153,14 +156,8 @@ function ConversationPanel({
   const account = usePortalAccount()
   const inputId = useId()
   const [replyTargetId, setReplyTargetId] = useState<string>()
-  const [contextPanelOpen, setContextPanelOpen] = useState(() => {
-    if (typeof window === "undefined") return true
-    try {
-      return window.sessionStorage.getItem(contextPanelStorageKey) !== "false"
-    } catch {
-      return true
-    }
-  })
+  const [contextPanelOpen, setContextPanelOpen] = useState(false)
+  const [informationTab, setInformationTab] = useState("conversation")
   const [activeWorkflowDraft, setActiveWorkflowDraft] =
     useState<WorkflowDraftAction | null>(null)
   const [schedulingMeeting, setSchedulingMeeting] = useState(false)
@@ -186,7 +183,11 @@ function ConversationPanel({
   const [workflowRevision, setWorkflowRevision] = useState(0)
   const sheetContainer = useRef<HTMLDivElement>(null)
   const fileInput = useRef<HTMLInputElement>(null)
-  const [attachmentDraft, setAttachmentDraft] = useState<File | null>(null)
+  const filePickerBookingId = useRef<string | null>(null)
+  const [attachmentDraft, setAttachmentDraft] = useState<{
+    file: File
+    bookingId: string
+  } | null>(null)
   const isClient = account.role === "USER"
   const isStaff = account.role === "STAFF"
   const isParticipant = isClient || isStaff
@@ -256,10 +257,12 @@ function ConversationPanel({
     requestId,
     Boolean(history?.canSend && history.conversation),
   )
-  const conversationBookings = visibleConversationBookings(
-    history?.conversation?.bookings,
-  )
+  const allBookings = history?.conversation?.bookings ?? []
+  const showInformation = contextPanelOpen && Boolean(history?.conversation)
+  const conversationBookings = visibleConversationBookings(allBookings)
   const bookingIds = conversationBookings.map((booking) => booking.id)
+  const currentBookingIds = new Set(bookingIds)
+  const timelineBookingIds = new Set(allBookings.map((booking) => booking.id))
   const selectedBookingId =
     (selectedBookingOverride && bookingIds.includes(selectedBookingOverride)
       ? selectedBookingOverride
@@ -290,7 +293,9 @@ function ConversationPanel({
     [],
   )
   const currentBookingControls = Object.fromEntries(
-    Object.entries(bookingControls).filter(([id]) => bookingIds.includes(id)),
+    Object.entries(bookingControls).filter(([id]) =>
+      timelineBookingIds.has(id),
+    ),
   )
   if (workflow) {
     const cached = currentBookingControls[workflow.request.id]?.workflow
@@ -433,21 +438,28 @@ function ConversationPanel({
         )
           ? cached
           : null
-        const olderIds =
+        const olderMessages =
           overlappingHistory && result.nextCursor
-            ? overlappingHistory.messages
-                .filter((row) => !incomingIds.has(row.id))
-                .map((row) => row.id)
+            ? overlappingHistory.messages.filter(
+                (row) => !incomingIds.has(row.id),
+              )
             : []
         const refreshed = [...result.messages]
-        for (let start = 0; start < olderIds.length; start += 50) {
-          refreshed.push(
-            ...(await getConversationMessages(
-              requestId,
-              olderIds.slice(start, start + 50),
-              controller.signal,
-            )),
-          )
+        if (
+          result.messageHistoryVersion !== undefined &&
+          result.messageHistoryVersion === cached?.messageHistoryVersion
+        ) {
+          refreshed.push(...olderMessages)
+        } else {
+          for (let start = 0; start < olderMessages.length; start += 50) {
+            refreshed.push(
+              ...(await getConversationMessages(
+                requestId,
+                olderMessages.slice(start, start + 50).map((row) => row.id),
+                controller.signal,
+              )),
+            )
+          }
         }
         if (controller.signal.aborted) return
         const checkedIds = new Set(cached?.messages.map((row) => row.id))
@@ -466,7 +478,7 @@ function ConversationPanel({
           if (oldest && hasOlder) {
             if (previous?.messages[0]?.id === oldest.id)
               hasOlder = Boolean(previous.nextCursor)
-            else if (overlappingHistory && olderIds.length)
+            else if (overlappingHistory && olderMessages.length)
               hasOlder = Boolean(overlappingHistory.nextCursor)
           }
           return {
@@ -626,20 +638,33 @@ function ConversationPanel({
     })) || []),
     ...Object.values(currentBookingControls).flatMap((bookingControl) => {
       const bookingWorkflow = bookingControl.workflow
-      return bookingWorkflow
-        ? bookingWorkflow.events
-            .filter((event) =>
-              hasConversationWorkflowCard(event, bookingWorkflow),
+      if (!bookingWorkflow) return []
+      const latestQuotation = bookingWorkflow.quotations.at(-1)
+      const pendingReview =
+        bookingWorkflow.permissions.manage &&
+        latestQuotation?.status === "PENDING_INTERNAL"
+          ? bookingWorkflow.internal?.events.find(
+              (event) =>
+                event.type === "QUOTATION_INTERNAL_REVIEW" &&
+                event.entityId === latestQuotation.id,
             )
-            .map((event) => ({
-              kind: "event" as const,
-              id: event.id,
-              createdAt: event.createdAt,
-              event,
-              workflow: bookingWorkflow,
-              controls: bookingControl,
-            }))
-        : []
+          : undefined
+      const cardWorkflow = pendingReview
+        ? {
+            ...bookingWorkflow,
+            events: [...bookingWorkflow.events, pendingReview],
+          }
+        : bookingWorkflow
+      return cardWorkflow.events
+        .filter((event) => hasConversationWorkflowCard(event, cardWorkflow))
+        .map((event) => ({
+          kind: "event" as const,
+          id: event.id,
+          createdAt: event.createdAt,
+          event,
+          workflow: cardWorkflow,
+          controls: bookingControl,
+        }))
     }),
   ].sort(
     (left, right) =>
@@ -652,15 +677,11 @@ function ConversationPanel({
       workflow.state,
     ),
   )
-
-  function setContextPanel(open: boolean) {
-    setContextPanelOpen(open)
-    try {
-      window.sessionStorage.setItem(contextPanelStorageKey, String(open))
-    } catch {
-      // Keep the control functional when storage is unavailable.
-    }
-  }
+  const attachmentBooking =
+    attachmentDraft &&
+    allBookings.find((booking) => booking.id === attachmentDraft.bookingId)
+  const canSendAttachment =
+    canAttach && workflow?.request.id === attachmentDraft?.bookingId
 
   function openProjectSetup(mode: "activation" | "staffing") {
     if (!workflow) return
@@ -705,607 +726,735 @@ function ConversationPanel({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-      {bookingIds
-        .filter((id) => id !== selectedBookingId)
-        .map((id) => (
-          <ConversationBookingWorkflow
-            key={id}
-            bookingId={id}
-            revision={workflowRevision}
-            onChange={updateBookingControls}
-          />
-        ))}
-      <div
-        className={cn(
-          "flex min-h-0 flex-1 max-[1023px]:flex-col-reverse",
-          (workflow || history?.conversation) &&
-            (!isParticipant || contextPanelOpen) &&
-            "gap-3",
-        )}
-      >
+      {allBookings
+        .filter(({ id }) => id !== selectedBookingId)
+        .map(({ id, updatedAt }) => {
+          const live = currentBookingIds.has(id)
+          return (
+            <ConversationBookingWorkflow
+              key={id}
+              bookingId={id}
+              live={live}
+              refreshKey={live ? workflowRevision : updatedAt}
+              onChange={updateBookingControls}
+            />
+          )
+        })}
+      <div className="flex min-h-0 flex-1">
         <ConversationSurface
           label="Request conversation"
           className="m-0 max-[767px]:m-0"
         >
-          <ConversationHeader
-            listHref={listHref}
-            name={participantName}
-            imageUrl={
-              isClient
-                ? history?.conversation?.head?.imageUrl
-                : history?.conversation?.client?.imageUrl
-            }
-            subtitle={
-              <>
-                {history?.conversation
-                  ? `${history.conversation.department.name} · ${conversationBookings.length} ${conversationBookings.length === 1 ? "booking" : "bookings"}`
-                  : requestTitle || "Service conversation"}
-              </>
-            }
-            actions={
-              isParticipant && (
-                <div className="flex shrink-0 items-center gap-1.5">
-                  {isClient && (
-                    <button
-                      type="button"
-                      aria-label={
-                        specialistProfileLoading
-                          ? "Loading specialist profile"
-                          : specialistProfileTarget
-                            ? `View ${specialistProfileTarget.specialist.fullName}'s profile`
-                            : "Specialist profile unavailable"
-                      }
-                      className={cn(
-                        "grid size-11 shrink-0 cursor-pointer place-items-center rounded-md border-0 bg-transparent p-0 text-[color:var(--portal-selected-text,#294a9b)] transition-colors duration-150 hover:bg-[var(--portal-hover,#f1f1ee)] disabled:cursor-not-allowed disabled:opacity-40",
-                        focusRing,
-                      )}
-                      disabled={
-                        !specialistProfileTarget || specialistProfileLoading
-                      }
-                      onClick={() =>
-                        specialistProfileKey &&
-                        setSpecialistProfileOpenFor(specialistProfileKey)
-                      }
-                    >
-                      <UserRound size={16} aria-hidden="true" />
-                    </button>
-                  )}
-                  {isStaff && clientProfile && clientProfileKey && (
-                    <button
-                      type="button"
-                      aria-label={`View ${clientProfile.fullName || "client"}'s profile`}
-                      className={cn(
-                        "grid size-11 shrink-0 cursor-pointer place-items-center rounded-md border-0 bg-transparent p-0 text-[color:var(--portal-selected-text,#294a9b)] transition-colors duration-150 hover:bg-[var(--portal-hover,#f1f1ee)]",
-                        focusRing,
-                      )}
-                      onClick={() => setClientProfileOpenFor(clientProfileKey)}
-                    >
-                      <UserRound size={16} aria-hidden="true" />
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    aria-label={
-                      contextPanelOpen
-                        ? "Hide service details"
-                        : "Show service details"
-                    }
-                    aria-expanded={contextPanelOpen}
-                    aria-controls={`request-context-${requestId}`}
-                    className={cn(
-                      "grid size-11 shrink-0 cursor-pointer place-items-center rounded-md border-0 bg-transparent p-0 transition-colors duration-150",
-                      contextPanelOpen
-                        ? "text-[color:var(--portal-selected-text,#294a9b)] hover:text-[color:var(--portal-selected-text,#203f8c)]"
-                        : "text-[color:var(--portal-muted-foreground,#7c8ba5)] hover:text-[color:var(--portal-selected-text,#294a9b)]",
-                      "focus-visible:outline-none focus-visible:drop-shadow-[0_0_2px_currentColor] focus-visible:[&>svg]:scale-110",
-                    )}
-                    onClick={() => setContextPanel(!contextPanelOpen)}
+          <Tabs
+            value={informationTab}
+            onValueChange={setInformationTab}
+            className="flex min-h-0 flex-1 flex-col"
+          >
+            <ConversationHeader
+              listHref={listHref}
+              name={participantName}
+              imageUrl={
+                isClient
+                  ? history?.conversation?.head?.imageUrl
+                  : history?.conversation?.client?.imageUrl
+              }
+              subtitle={
+                <>
+                  {history?.conversation
+                    ? `${history.conversation.department.name} · ${conversationBookings.length} ${conversationBookings.length === 1 ? "booking" : "bookings"}`
+                    : requestTitle || "Service conversation"}
+                </>
+              }
+              tabs={
+                showInformation ? (
+                  <TabsList
+                    aria-label="Conversation information sections"
+                    variant="underline"
+                    className="items-end gap-2 overflow-hidden border-[#cbd5e1] px-4"
                   >
-                    <Info size={17} aria-hidden="true" />
-                  </button>
-                </div>
-              )
-            }
-          />
-          {!history ? (
-            <p className="p-4 text-xs text-[color:var(--portal-secondary-text,#52627a)]">
-              {error
-                ? "Refresh to try loading this conversation again."
-                : "Loading messages…"}
-            </p>
-          ) : !history.conversation ? (
-            <p className="p-4 text-xs leading-5 text-[color:var(--portal-secondary-text,#52627a)]">
-              Messaging opens when a department head accepts your request. You
-              can return to this page to read and send messages.
-            </p>
-          ) : (
-            <>
-              {history.nextCursor && (
-                <Button
-                  variant="outline"
-                  className="mx-4 mt-3 text-xs"
-                  onClick={() => void loadOlder()}
-                  disabled={olderLoading}
-                >
-                  {olderLoading ? "Loading…" : "Load earlier messages"}
-                </Button>
-              )}
-              <div
-                ref={logRef}
-                role="log"
-                aria-label="Conversation messages"
-                aria-live="polite"
-                aria-relevant="additions"
-                tabIndex={0}
-                onScroll={onLogScroll}
-                className="min-h-0 flex-1 overflow-y-auto px-7 py-5 focus-visible:outline-none max-[767px]:px-4"
-              >
-                {!timeline.length && (
-                  <p className="my-3 text-center text-xs text-[color:var(--portal-secondary-text,#52627a)]">
-                    No messages yet. Start the conversation below.
-                  </p>
-                )}
-                {timeline.map((entry, index) => {
-                  const date = new Date(entry.createdAt)
-                  const previousEntry = timeline[index - 1]
-                  const newDay =
-                    !previousEntry ||
-                    formatDate(date) !== formatDate(previousEntry.createdAt)
-                  const daySeparator = newDay ? (
-                    <p className="mt-3 mb-5 text-center text-[11px] text-[color:var(--portal-muted-foreground,#8791a2)]">
-                      {formatDate(date)}
-                    </p>
-                  ) : null
-                  if (entry.kind === "meeting")
-                    return (
-                      <div
-                        key={`meeting-${entry.id}`}
-                        id={`meeting-${entry.id}`}
+                    <TabsTrigger
+                      value="conversation"
+                      variant="underline"
+                      className="relative -mb-px min-w-0 flex-1 shrink justify-center border-b-4 px-1 text-center whitespace-normal data-[state=active]:border-b-[#203f8c] data-[state=active]:text-[color:var(--portal-selected-text,#203f8c)]"
+                    >
+                      Conversation info
+                    </TabsTrigger>
+                    <TabsTrigger
+                      value="bookings"
+                      variant="underline"
+                      className="relative -mb-px min-w-0 flex-1 shrink justify-center border-b-4 px-1 text-center whitespace-normal data-[state=active]:border-b-[#203f8c] data-[state=active]:text-[color:var(--portal-selected-text,#203f8c)]"
+                    >
+                      Booked services
+                    </TabsTrigger>
+                    <TabsTrigger
+                      value="files"
+                      variant="underline"
+                      className="relative -mb-px min-w-0 flex-1 shrink justify-center border-b-4 px-1 text-center whitespace-normal data-[state=active]:border-b-[#203f8c] data-[state=active]:text-[color:var(--portal-selected-text,#203f8c)]"
+                    >
+                      Files and media
+                    </TabsTrigger>
+                  </TabsList>
+                ) : null
+              }
+              actions={
+                isParticipant && (
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    {isClient && (
+                      <button
+                        type="button"
+                        aria-label={
+                          specialistProfileLoading
+                            ? "Loading specialist profile"
+                            : specialistProfileTarget
+                              ? `View ${specialistProfileTarget.specialist.fullName}'s profile`
+                              : "Specialist profile unavailable"
+                        }
+                        className={cn(
+                          "grid size-11 shrink-0 cursor-pointer place-items-center rounded-md border-0 bg-transparent p-0 text-[color:var(--portal-selected-text,#294a9b)] transition-colors duration-150 hover:bg-[var(--portal-hover,#f1f1ee)] disabled:cursor-not-allowed disabled:opacity-40",
+                          focusRing,
+                        )}
+                        disabled={
+                          !specialistProfileTarget || specialistProfileLoading
+                        }
+                        onClick={() =>
+                          specialistProfileKey &&
+                          setSpecialistProfileOpenFor(specialistProfileKey)
+                        }
                       >
-                        {daySeparator}
-                        <div
+                        <UserRound size={16} aria-hidden="true" />
+                      </button>
+                    )}
+                    {isStaff && clientProfile && clientProfileKey && (
+                      <button
+                        type="button"
+                        aria-label={`View ${clientProfile.fullName || "client"}'s profile`}
+                        className={cn(
+                          "grid size-11 shrink-0 cursor-pointer place-items-center rounded-md border-0 bg-transparent p-0 text-[#294a9b] transition-colors duration-150 hover:bg-[#f1f1ee]",
+                          focusRing,
+                        )}
+                        onClick={() =>
+                          setClientProfileOpenFor(clientProfileKey)
+                        }
+                      >
+                        <UserRound size={16} aria-hidden="true" />
+                      </button>
+                    )}
+                    {history?.conversation && (
+                      <button
+                        type="button"
+                        aria-label={
+                          showInformation
+                            ? "Show messages"
+                            : "Show conversation information"
+                        }
+                        aria-expanded={showInformation}
+                        aria-controls={`request-context-${requestId}`}
+                        className={cn(
+                          "grid size-11 shrink-0 cursor-pointer place-items-center rounded-md border-0 bg-transparent p-0 transition-colors duration-150",
+                          showInformation
+                            ? "text-[#294a9b] hover:text-[#203f8c]"
+                            : "text-[#7c8ba5] hover:text-[#294a9b]",
+                          "focus-visible:outline-none focus-visible:drop-shadow-[0_0_2px_currentColor] focus-visible:[&>svg]:scale-110",
+                        )}
+                        onClick={() => setContextPanelOpen(!contextPanelOpen)}
+                      >
+                        <Info size={17} aria-hidden="true" />
+                      </button>
+                    )}
+                  </div>
+                )
+              }
+            />
+            <div
+              className={cn(
+                "min-h-0 flex-1 flex-col",
+                showInformation ? "hidden" : "flex",
+              )}
+            >
+              {!history ? (
+                <p className="p-4 text-xs text-[#52627a]">
+                  {error
+                    ? "Refresh to try loading this conversation again."
+                    : "Loading messages…"}
+                </p>
+              ) : !history.conversation ? (
+                <p className="p-4 text-xs leading-5 text-[#52627a]">
+                  Messaging opens when a department head accepts your request.
+                  You can return to this page to read and send messages.
+                </p>
+              ) : (
+                <>
+                  {history.nextCursor && (
+                    <Button
+                      variant="outline"
+                      className="mx-4 mt-3 text-xs"
+                      onClick={() => void loadOlder()}
+                      disabled={olderLoading}
+                    >
+                      {olderLoading ? "Loading…" : "Load earlier messages"}
+                    </Button>
+                  )}
+                  <div
+                    ref={logRef}
+                    role="log"
+                    aria-label="Conversation messages"
+                    aria-live="polite"
+                    aria-relevant="additions"
+                    tabIndex={0}
+                    onScroll={onLogScroll}
+                    className="min-h-0 flex-1 overflow-y-auto px-7 py-5 focus-visible:outline-none max-[767px]:px-4"
+                  >
+                    {!timeline.length && (
+                      <p className="my-3 text-center text-xs text-[#52627a]">
+                        No messages yet. Start the conversation below.
+                      </p>
+                    )}
+                    {timeline.map((entry, index) => {
+                      const date = new Date(entry.createdAt)
+                      const previousEntry = timeline[index - 1]
+                      const newDay =
+                        !previousEntry ||
+                        formatDate(date) !== formatDate(previousEntry.createdAt)
+                      const daySeparator = newDay ? (
+                        <p className="mt-3 mb-5 text-center text-[11px] text-[#8791a2]">
+                          {formatDate(date)}
+                        </p>
+                      ) : null
+                      if (entry.kind === "meeting")
+                        return (
+                          <div
+                            key={`meeting-${entry.id}`}
+                            id={`meeting-${entry.id}`}
+                          >
+                            {daySeparator}
+                            <div
+                              className={cn(
+                                "w-full max-w-[390px]",
+                                entry.meeting.senderId === account.id
+                                  ? "ml-auto"
+                                  : "mr-auto",
+                              )}
+                            >
+                              <ConversationMeetingCard
+                                meeting={entry.meeting}
+                                conversationId={
+                                  history.conversation?.id ?? requestId
+                                }
+                                isManager={
+                                  isStaff &&
+                                  history.conversation?.head?.id === account.id
+                                }
+                                canAct={history.canSend}
+                                onSaved={applyMeetingUpdate}
+                                onRefresh={reload}
+                              />
+                            </div>
+                          </div>
+                        )
+                      if (entry.kind === "event") {
+                        const eventWorkflow = entry.workflow
+                        return (
+                          <div
+                            id={
+                              entry.event.entityId &&
+                              eventWorkflow.events
+                                .filter(
+                                  (item) =>
+                                    item.entityId === entry.event.entityId,
+                                )
+                                .at(-1)?.id === entry.event.id
+                                ? `workflow-${entry.event.entityId}`
+                                : undefined
+                            }
+                            key={`event-${entry.id}`}
+                            data-booking-event={eventWorkflow.request.id}
+                            className="scroll-mt-4"
+                          >
+                            {daySeparator}
+                            <WorkflowEventCard
+                              onPrepareQuotation={() => {
+                                setSchedulingMeeting(false)
+                                setSelectedBookingId(eventWorkflow.request.id)
+                                setActiveWorkflowDraft("quotation")
+                              }}
+                              event={entry.event}
+                              workflow={eventWorkflow}
+                              readOnly={
+                                !currentBookingIds.has(eventWorkflow.request.id)
+                              }
+                              controls={entry.controls}
+                              currentUserId={account.id}
+                              fileClassName={
+                                eventWorkflow.files.find(
+                                  (file) => file.id === entry.event.entityId,
+                                )?.uploaderId === account.id
+                                  ? "ml-auto"
+                                  : undefined
+                              }
+                            />
+                          </div>
+                        )
+                      }
+                      const message = entry.message
+                      const own = message.sender.id === account.id
+                      const previous =
+                        previousEntry?.kind === "message"
+                          ? previousEntry.message
+                          : undefined
+                      const nextEntry = timeline[index + 1]
+                      const grouped =
+                        !newDay && previous?.sender.id === message.sender.id
+                      const groupedWithNext = Boolean(
+                        nextEntry?.kind === "message" &&
+                        date.toDateString() ===
+                          new Date(nextEntry.createdAt).toDateString() &&
+                        nextEntry.message.sender.id === message.sender.id,
+                      )
+                      return (
+                        <div key={message.id}>
+                          {daySeparator}
+                          <ConversationMessage
+                            messageId={message.id}
+                            own={own}
+                            name={message.sender.fullName || participantName}
+                            imageUrl={conversationParticipantImageUrl}
+                            grouped={grouped}
+                            groupedWithNext={groupedWithNext}
+                            {...messageActions.forMessage(
+                              message,
+                              message.sender.fullName || participantName,
+                            )}
+                          />
+                        </div>
+                      )
+                    })}
+                    {typingIndicator.typing && <TypingBubble />}
+                  </div>
+                  <div ref={sheetContainer} className="relative shrink-0">
+                    <AnimatePresence>
+                      {workflow &&
+                        projectSetup?.mode === "activation" &&
+                        projectSetup.requestId === workflow.request.id &&
+                        workflow.permissions.manage &&
+                        workflow.internal &&
+                        workflow.approval && (
+                          <ConversationToolsSheet className="absolute right-5 bottom-full left-5 z-10 max-w-[560px] after:pointer-events-none after:absolute after:bottom-[3px] after:left-[14px] after:size-2.5 after:rotate-45 after:border-r after:border-b after:border-[#d8e1ef] after:bg-white max-[767px]:right-3 max-[767px]:left-3">
+                            <ProjectStaffingDialog
+                              key={projectSetup.requestId}
+                              workflow={workflow}
+                              controls={controls}
+                              mode="activation"
+                              sheet
+                              onClose={() => setProjectSetup(null)}
+                              onReturnFocus={() =>
+                                messageInputRef.current?.focus()
+                              }
+                            />
+                          </ConversationToolsSheet>
+                        )}
+                    </AnimatePresence>
+                    <AnimatePresence>
+                      {schedulingMeeting &&
+                        history.canSend &&
+                        history.conversation &&
+                        isStaff &&
+                        history.conversation.head?.id === account.id && (
+                          <ConversationToolsSheet className="absolute right-5 bottom-full left-5 z-10 max-w-[560px] after:pointer-events-none after:absolute after:bottom-[3px] after:left-[14px] after:size-2.5 after:rotate-45 after:border-r after:border-b after:border-[#d8e1ef] after:bg-white max-[767px]:right-3 max-[767px]:left-3">
+                            <ScheduleConversationMeeting
+                              conversationId={history.conversation.id}
+                              bookings={conversationBookings}
+                              onClose={() => setSchedulingMeeting(false)}
+                              onSaved={applyMeetingUpdate}
+                            />
+                          </ConversationToolsSheet>
+                        )}
+                    </AnimatePresence>
+                    <AnimatePresence>
+                      {workflow && activeWorkflowDraft && (
+                        <ConversationToolsSheet
                           className={cn(
-                            "w-full max-w-[390px]",
-                            entry.meeting.senderId === account.id
-                              ? "ml-auto"
-                              : "mr-auto",
+                            "absolute right-0 bottom-full left-0 z-10",
+                            (activeWorkflowDraft === "request-information" ||
+                              activeWorkflowDraft === "quotation") &&
+                              "right-5 left-5 after:pointer-events-none after:absolute after:bottom-[3px] after:left-[14px] after:size-2.5 after:rotate-45 after:border-r after:border-b after:border-[#d8e1ef] after:bg-white max-[767px]:right-3 max-[767px]:left-3",
+                            activeWorkflowDraft === "request-information" &&
+                              "max-w-[400px]",
+                            activeWorkflowDraft === "quotation" &&
+                              "max-w-[560px]",
                           )}
                         >
-                          <ConversationMeetingCard
-                            meeting={entry.meeting}
-                            conversationId={
-                              history.conversation?.id ?? requestId
-                            }
-                            isManager={
-                              isStaff &&
-                              history.conversation?.head?.id === account.id
-                            }
-                            canAct={history.canSend}
-                            onSaved={applyMeetingUpdate}
-                            onRefresh={reload}
-                          />
-                        </div>
-                      </div>
-                    )
-                  if (entry.kind === "event") {
-                    const eventWorkflow = entry.workflow
-                    return (
-                      <div
-                        id={
-                          entry.event.entityId &&
-                          eventWorkflow.events
-                            .filter(
-                              (item) => item.entityId === entry.event.entityId,
-                            )
-                            .at(-1)?.id === entry.event.id
-                            ? `workflow-${entry.event.entityId}`
-                            : undefined
-                        }
-                        key={`event-${entry.id}`}
-                        data-booking-event={eventWorkflow.request.id}
-                        className="scroll-mt-4"
-                      >
-                        {daySeparator}
-                        <WorkflowEventCard
-                          onPrepareQuotation={() => {
-                            setSchedulingMeeting(false)
-                            setSelectedBookingId(eventWorkflow.request.id)
-                            setActiveWorkflowDraft("quotation")
-                          }}
-                          event={entry.event}
-                          workflow={eventWorkflow}
-                          controls={entry.controls}
-                          currentUserId={account.id}
-                          fileClassName={
-                            eventWorkflow.files.find(
-                              (file) => file.id === entry.event.entityId,
-                            )?.uploaderId === account.id
-                              ? "ml-auto"
-                              : undefined
-                          }
-                        />
-                      </div>
-                    )
-                  }
-                  const message = entry.message
-                  const own = message.sender.id === account.id
-                  const previous =
-                    previousEntry?.kind === "message"
-                      ? previousEntry.message
-                      : undefined
-                  const nextEntry = timeline[index + 1]
-                  const grouped =
-                    !newDay && previous?.sender.id === message.sender.id
-                  const groupedWithNext = Boolean(
-                    nextEntry?.kind === "message" &&
-                    date.toDateString() ===
-                      new Date(nextEntry.createdAt).toDateString() &&
-                    nextEntry.message.sender.id === message.sender.id,
-                  )
-                  return (
-                    <div key={message.id}>
-                      {daySeparator}
-                      <ConversationMessage
-                        messageId={message.id}
-                        own={own}
-                        name={message.sender.fullName || participantName}
-                        imageUrl={conversationParticipantImageUrl}
-                        grouped={grouped}
-                        groupedWithNext={groupedWithNext}
-                        {...messageActions.forMessage(
-                          message,
-                          message.sender.fullName || participantName,
-                        )}
-                      />
-                    </div>
-                  )
-                })}
-                {typingIndicator.typing && <TypingBubble />}
-              </div>
-              <div ref={sheetContainer} className="relative shrink-0">
-                <AnimatePresence>
-                  {workflow &&
-                    projectSetup?.mode === "activation" &&
-                    projectSetup.requestId === workflow.request.id &&
-                    workflow.permissions.manage &&
-                    workflow.internal &&
-                    workflow.approval && (
-                      <ConversationToolsSheet className="absolute right-5 bottom-full left-5 z-10 max-w-[560px] after:pointer-events-none after:absolute after:bottom-[3px] after:left-[14px] after:size-2.5 after:rotate-45 after:border-r after:border-b after:border-[color:var(--portal-border,#d8e1ef)] after:bg-[var(--portal-elevated,white)] max-[767px]:right-3 max-[767px]:left-3">
-                        <ProjectStaffingDialog
-                          key={projectSetup.requestId}
-                          workflow={workflow}
-                          controls={controls}
-                          mode="activation"
-                          sheet
-                          onClose={() => setProjectSetup(null)}
-                          onReturnFocus={() => messageInputRef.current?.focus()}
-                        />
-                      </ConversationToolsSheet>
-                    )}
-                </AnimatePresence>
-                <AnimatePresence>
-                  {schedulingMeeting &&
-                    history.canSend &&
-                    history.conversation &&
-                    isStaff &&
-                    history.conversation.head?.id === account.id && (
-                      <ConversationToolsSheet className="absolute right-5 bottom-full left-5 z-10 max-w-[560px] after:pointer-events-none after:absolute after:bottom-[3px] after:left-[14px] after:size-2.5 after:rotate-45 after:border-r after:border-b after:border-[color:var(--portal-border,#d8e1ef)] after:bg-[var(--portal-elevated,white)] max-[767px]:right-3 max-[767px]:left-3">
-                        <ScheduleConversationMeeting
-                          conversationId={history.conversation.id}
-                          onClose={() => setSchedulingMeeting(false)}
-                          onSaved={applyMeetingUpdate}
-                        />
-                      </ConversationToolsSheet>
-                    )}
-                </AnimatePresence>
-                <AnimatePresence>
-                  {workflow && activeWorkflowDraft && (
-                    <ConversationToolsSheet
-                      className={cn(
-                        "absolute right-0 bottom-full left-0 z-10",
-                        (activeWorkflowDraft === "request-information" ||
-                          activeWorkflowDraft === "quotation") &&
-                          "right-5 left-5 after:pointer-events-none after:absolute after:bottom-[3px] after:left-[14px] after:size-2.5 after:rotate-45 after:border-r after:border-b after:border-[color:var(--portal-border,#d8e1ef)] after:bg-[var(--portal-elevated,white)] max-[767px]:right-3 max-[767px]:left-3",
-                        activeWorkflowDraft === "request-information" &&
-                          "max-w-[400px]",
-                        activeWorkflowDraft === "quotation" && "max-w-[560px]",
-                      )}
-                    >
-                      <WorkflowActionDraft
-                        key={`${workflow.request.id}:${activeWorkflowDraft}`}
-                        action={activeWorkflowDraft}
-                        workflow={workflow}
-                        controls={controls}
-                        onClose={() => setActiveWorkflowDraft(null)}
-                      />
-                    </ConversationToolsSheet>
-                  )}
-                </AnimatePresence>
-                {!history.canSend && (
-                  <div className="mx-4 my-3 flex flex-wrap items-center justify-between gap-2">
-                    <p className="m-0 min-w-0 flex-1 basis-48 text-xs leading-5 text-[color:var(--portal-secondary-text,#52627a)]">
-                      Messaging is paused while this conversation has no active
-                      department head. Your message history is still available.
-                    </p>
-                  </div>
-                )}
-                {history.canSend && (
-                  <Form
-                    aria-label="Send a message"
-                    onSubmit={(event) => {
-                      if (replyUnavailable) event.preventDefault()
-                      else void submit(event)
-                    }}
-                    className="border-t border-[#cbd5e1] px-5 py-3 max-[767px]:px-3"
-                  >
-                    {attachmentDraft && (
-                      <div className="mb-3 space-y-2">
-                        <AttachmentPreview
-                          file={attachmentDraft}
-                          disabled={controls.busy}
-                          onRemove={() => {
-                            setAttachmentDraft(null)
-                            if (fileInput.current) fileInput.current.value = ""
-                          }}
-                        />
-                        <Button
-                          type="button"
-                          variant="brand"
-                          className="ml-auto flex text-xs"
-                          disabled={controls.busy || !history.canSend}
-                          onClick={async () => {
-                            if (await controls.attach(attachmentDraft)) {
-                              setAttachmentDraft(null)
-                              if (fileInput.current)
-                                fileInput.current.value = ""
-                            }
-                          }}
-                        >
-                          {controls.busy ? "Sending file…" : "Send file"}
-                        </Button>
-                      </div>
-                    )}
-                    {messageActions.composerPreview}
-                    <ConversationComposer
-                      id={inputId}
-                      inputRef={messageInputRef}
-                      draft={draft}
-                      onDraftChange={(value) => {
-                        setDraft(value)
-                        typingIndicator.updateTyping(value)
-                      }}
-                      sending={sending}
-                      canSend={history.canSend && !replyUnavailable}
-                      sendError={sendError}
-                      hint={workflow ? "Attachments up to 5 MB" : undefined}
-                      tools={
-                        <>
-                          <input
-                            ref={fileInput}
-                            type="file"
-                            accept={attachmentAccept}
-                            className="sr-only"
-                            aria-label="Attach a file"
-                            disabled={
-                              controls.busy || !history.canSend || !canAttach
-                            }
-                            onChange={(event) => {
-                              const file = event.currentTarget.files?.[0]
-                              if (file) setAttachmentDraft(file)
-                            }}
-                          />
-                          <ConversationTools
-                            sheetContainer={sheetContainer}
-                            onOpenSheet={() => {
-                              setSchedulingMeeting(false)
-                              setActiveWorkflowDraft(null)
-                              setProjectSetup(null)
-                            }}
+                          <WorkflowActionDraft
+                            key={`${workflow.request.id}:${activeWorkflowDraft}`}
+                            action={activeWorkflowDraft}
                             workflow={workflow}
-                            bookings={conversationBookings}
-                            workflows={Object.values(bookingControls)
-                              .map((booking) => booking.workflow)
-                              .filter(
-                                (booking): booking is Workflow =>
-                                  booking !== null,
-                              )}
-                            isClient={isClient}
-                            isManager={
-                              isStaff &&
-                              (history.conversation.head?.id === account.id ||
-                                Boolean(workflow?.permissions.manage))
-                            }
-                            canSend={history.canSend}
-                            loading={
-                              controls.loading || (!workflow && !controls.error)
-                            }
-                            busy={controls.busy}
-                            error={controls.error}
-                            onSelectBooking={(id) => {
-                              setSelectedBookingId(id)
-                              setActiveWorkflowDraft(null)
-                              setAttachmentDraft(null)
-                              if (fileInput.current)
-                                fileInput.current.value = ""
-                            }}
-                            onDraft={(action) => {
-                              setSchedulingMeeting(false)
-                              setActiveWorkflowDraft(action)
-                            }}
-                            onScheduleMeeting={() => {
-                              setActiveWorkflowDraft(null)
-                              setProjectSetup(null)
-                              setSchedulingMeeting(true)
-                            }}
-                            onActivate={() => openProjectSetup("activation")}
-                            onAttach={() => fileInput.current?.click()}
-                            onRetry={() => void refreshWorkflow()}
+                            controls={controls}
+                            onClose={() => setActiveWorkflowDraft(null)}
                           />
-                        </>
-                      }
-                    />
-                  </Form>
-                )}
-              </div>
-            </>
-          )}
-        </ConversationSurface>
-        {(workflow || history?.conversation) && (
-          <WorkflowContextPanel
-            id={`request-context-${requestId}`}
-            hidden={isParticipant && !contextPanelOpen}
-            workflow={workflow}
-            hasSelectedBooking={Boolean(selectedBookingId)}
-            controls={controls}
-            className="m-0"
-            onProjectSetup={openProjectSetup}
-            onDraft={(action) => {
-              setSchedulingMeeting(false)
-              setActiveWorkflowDraft(action)
-            }}
-            conversationOverview={
-              history?.conversation ? (
-                <>
-                  <section className="border-b border-[color:var(--portal-border,#e8ebef)] py-3">
-                    <h3 className="m-0 text-xs font-semibold text-[color:var(--portal-foreground,#182235)]">
-                      Conversation details
-                    </h3>
-                    <div className="mt-3 flex items-center gap-3">
-                      <Avatar
-                        name={participantName}
-                        imageUrl={
-                          isClient
-                            ? history.conversation.head?.imageUrl
-                            : history.conversation.client?.imageUrl
-                        }
-                        className="size-10"
-                      />
-                      <div className="min-w-0">
-                        <p className="m-0 truncate text-xs font-semibold text-[color:var(--portal-foreground,#182235)]">
-                          {participantName}
-                        </p>
-                        <p className="mt-0.5 mb-0 text-[10px] text-[color:var(--portal-muted-foreground,#8791a2)]">
-                          {isClient ? "Department head" : "Client"}
+                        </ConversationToolsSheet>
+                      )}
+                    </AnimatePresence>
+                    {!history.canSend && (
+                      <div className="mx-4 my-3 flex flex-wrap items-center justify-between gap-2">
+                        <p className="m-0 min-w-0 flex-1 basis-48 text-xs leading-5 text-[color:var(--portal-secondary-text,#52627a)]">
+                          Messaging is paused while this conversation has no
+                          active department head. Your message history is still
+                          available.
                         </p>
                       </div>
-                    </div>
-                    <dl className="mt-3 mb-0 grid gap-2 text-[11px]">
-                      {[
-                        [
-                          "Client",
-                          isClient
-                            ? "You"
-                            : history.conversation.client?.fullName ||
-                              clientName ||
-                              "Client",
-                        ],
-                        ["Department", history.conversation.department.name],
-                        [
-                          "Status",
-                          humanizeEnum(history.conversation.status || "ACTIVE"),
-                        ],
-                        [
-                          "Manager",
-                          history.conversation.head?.fullName ||
-                            "No active manager",
-                        ],
-                        ["Bookings", String(conversationBookings.length)],
-                      ].map(([label, value]) => (
-                        <div
-                          key={label}
-                          className="flex items-start justify-between gap-3"
-                        >
-                          <dt className="text-[color:var(--portal-muted-foreground,#8791a2)]">
-                            {label}
-                          </dt>
-                          <dd className="m-0 text-right font-medium text-[color:var(--portal-foreground,#182235)]">
-                            {value}
-                          </dd>
-                        </div>
-                      ))}
-                    </dl>
-                  </section>
-                  <section className="border-b border-[color:var(--portal-border,#e8ebef)] py-3">
-                    <h3 className="m-0 text-xs font-semibold text-[color:var(--portal-foreground,#182235)]">
-                      Booked services
-                    </h3>
-                    <p className="mt-1 mb-0 text-[10px] leading-4 text-[color:var(--portal-secondary-text,#52627a)]">
-                      {conversationBookings.length
-                        ? "Use + to choose a tool, then choose the service it applies to."
-                        : "No current booked services."}
-                    </p>
-                    <div className="mt-3 space-y-2">
-                      {conversationBookings.map((booking) => {
-                        const selected = booking.id === selectedBookingId
-                        return (
-                          <button
-                            key={booking.id}
-                            type="button"
-                            aria-pressed={selected}
-                            onClick={() => {
-                              setSelectedBookingId(booking.id)
-                              setActiveWorkflowDraft(null)
-                            }}
-                            className={cn(
-                              "w-full rounded-xl border p-3 text-left transition-colors",
-                              selected
-                                ? "border-[color:var(--portal-ring,#294a9b)] bg-[var(--portal-selected,#edf1f8)]"
-                                : "border-[color:var(--portal-border,#e1e6ee)] bg-[var(--portal-elevated,white)] hover:bg-[var(--portal-hover,#f7f9fc)]",
+                    )}
+                    {history.canSend && (
+                      <Form
+                        aria-label="Send a message"
+                        onSubmit={(event) => {
+                          if (replyUnavailable) event.preventDefault()
+                          else void submit(event)
+                        }}
+                        className="border-t border-[#cbd5e1] px-5 py-3 max-[767px]:px-3"
+                      >
+                        {attachmentDraft && (
+                          <div className="mb-3 space-y-2">
+                            <AttachmentPreview
+                              file={attachmentDraft.file}
+                              disabled={controls.busy}
+                              onRemove={() => {
+                                setAttachmentDraft(null)
+                                if (fileInput.current)
+                                  fileInput.current.value = ""
+                              }}
+                            />
+                            {attachmentBooking && (
+                              <p className="m-0 text-xs text-[color:var(--portal-secondary-text,#52627a)]">
+                                For {attachmentBooking.serviceName} (
+                                {attachmentBooking.referenceNumber ||
+                                  attachmentBooking.id}
+                                ).
+                                {!currentBookingIds.has(
+                                  attachmentDraft.bookingId,
+                                )
+                                  ? " This booking has ended."
+                                  : selectedBookingId !==
+                                      attachmentDraft.bookingId &&
+                                    " Select this booking to send the file."}
+                              </p>
                             )}
-                          >
-                            <span className="block truncate text-[11px] font-semibold text-[color:var(--portal-foreground,#182235)]">
-                              {booking.serviceName}
-                            </span>
-                            <span className="mt-0.5 block truncate text-[9px] text-[color:var(--portal-secondary-text,#52627a)]">
-                              {booking.referenceNumber || booking.id}
-                            </span>
-                            <span className="mt-2 flex items-center justify-between gap-2 text-[9px] text-[color:var(--portal-secondary-text,#52627a)]">
-                              <span>{humanizeEnum(booking.workflowState)}</span>
-                              <span>{humanizeEnum(booking.status)}</span>
-                            </span>
-                            <span className="mt-2 block h-1 overflow-hidden rounded-full bg-[var(--portal-elevated,#dce3ef)]">
-                              <span
-                                className="block h-full rounded-full bg-[var(--portal-brand,#294a9b)]"
-                                style={{
-                                  width: `${bookingProgress(
-                                    booking.workflowState,
-                                    booking.previousWorkflowState,
-                                  )}%`,
+                            {!attachmentBooking && (
+                              <p className="m-0 text-xs text-[color:var(--portal-secondary-text,#52627a)]">
+                                The booking for this file is no longer
+                                available.
+                              </p>
+                            )}
+                            <Button
+                              type="button"
+                              variant="brand"
+                              className="ml-auto flex text-xs"
+                              disabled={
+                                controls.busy ||
+                                !history.canSend ||
+                                !canSendAttachment
+                              }
+                              onClick={async () => {
+                                if (
+                                  canSendAttachment &&
+                                  (await controls.attach(attachmentDraft.file))
+                                ) {
+                                  setAttachmentDraft((current) =>
+                                    current === attachmentDraft
+                                      ? null
+                                      : current,
+                                  )
+                                  if (fileInput.current)
+                                    fileInput.current.value = ""
+                                }
+                              }}
+                            >
+                              {controls.busy ? "Sending file…" : "Send file"}
+                            </Button>
+                          </div>
+                        )}
+                        {messageActions.composerPreview}
+                        <ConversationComposer
+                          id={inputId}
+                          inputRef={messageInputRef}
+                          draft={draft}
+                          onDraftChange={(value) => {
+                            setDraft(value)
+                            typingIndicator.updateTyping(value)
+                          }}
+                          sending={sending}
+                          canSend={history.canSend && !replyUnavailable}
+                          sendError={sendError}
+                          hint={workflow ? "Attachments up to 5 MB" : undefined}
+                          tools={
+                            <>
+                              <input
+                                ref={fileInput}
+                                type="file"
+                                accept={attachmentAccept}
+                                className="sr-only"
+                                aria-label="Attach a file"
+                                disabled={
+                                  controls.busy ||
+                                  !history.canSend ||
+                                  !canAttach
+                                }
+                                onClick={(event) => {
+                                  filePickerBookingId.current =
+                                    selectedBookingId
+                                  event.currentTarget.value = ""
+                                }}
+                                onChange={(event) => {
+                                  const file = event.currentTarget.files?.[0]
+                                  const bookingId = filePickerBookingId.current
+                                  filePickerBookingId.current = null
+                                  if (file && bookingId)
+                                    setAttachmentDraft({
+                                      file,
+                                      bookingId,
+                                    })
                                 }}
                               />
-                            </span>
-                          </button>
-                        )
-                      })}
-                    </div>
-                  </section>
-                  {/*
-                      {workflow.request.serviceName} ·{" "}
-                      {workflow.request.referenceNumber || workflow.request.id}
-                    </p>
-                    */}
+                              <ConversationTools
+                                sheetContainer={sheetContainer}
+                                onOpenSheet={() => {
+                                  setSchedulingMeeting(false)
+                                  setActiveWorkflowDraft(null)
+                                  setProjectSetup(null)
+                                }}
+                                workflow={workflow}
+                                bookings={conversationBookings}
+                                workflows={Object.values(bookingControls)
+                                  .map((booking) => booking.workflow)
+                                  .filter(
+                                    (booking): booking is Workflow =>
+                                      booking !== null,
+                                  )}
+                                isClient={isClient}
+                                isManager={
+                                  isStaff &&
+                                  (history.conversation.head?.id ===
+                                    account.id ||
+                                    Boolean(workflow?.permissions.manage))
+                                }
+                                canSend={history.canSend}
+                                loading={
+                                  controls.loading ||
+                                  (!workflow && !controls.error)
+                                }
+                                busy={controls.busy}
+                                error={controls.error}
+                                onSelectBooking={(id) => {
+                                  setSelectedBookingId(id)
+                                  setActiveWorkflowDraft(null)
+                                }}
+                                onDraft={(action) => {
+                                  setSchedulingMeeting(false)
+                                  setActiveWorkflowDraft(action)
+                                }}
+                                onScheduleMeeting={() => {
+                                  setActiveWorkflowDraft(null)
+                                  setProjectSetup(null)
+                                  setSchedulingMeeting(true)
+                                }}
+                                onActivate={() =>
+                                  openProjectSetup("activation")
+                                }
+                                onAttach={() => fileInput.current?.click()}
+                                onRetry={() => void refreshWorkflow()}
+                              />
+                            </>
+                          }
+                        />
+                      </Form>
+                    )}
+                  </div>
                 </>
-              ) : null
-            }
-            onViewEvent={(entityId) => {
-              const log = logRef.current
-              const target = document.getElementById(`workflow-${entityId}`)
-              if (!log || !target || !log.contains(target)) return
-              followLatestRef.current = false
-              log.scrollTo({
-                top:
-                  log.scrollTop +
-                  target.getBoundingClientRect().top -
-                  log.getBoundingClientRect().top -
-                  16,
-                behavior: window.matchMedia("(prefers-reduced-motion: reduce)")
-                  .matches
-                  ? "auto"
-                  : "smooth",
-              })
-            }}
-          />
-        )}
+              )}
+            </div>
+            {history?.conversation && (
+              <WorkflowContextPanel
+                id={`request-context-${requestId}`}
+                hidden={!showInformation}
+                informationView
+                activeTab={informationTab}
+                workflow={workflow}
+                hasSelectedBooking={Boolean(selectedBookingId)}
+                controls={controls}
+                className={showInformation ? "" : "hidden"}
+                bookingSummary={
+                  workflow ? (
+                    <section className="rounded-xl border border-[#e8ebef] bg-transparent p-4">
+                      <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <h3 className="m-0 text-sm font-semibold text-[#182235]">
+                            {workflow.request.serviceName}
+                          </h3>
+                          <p className="mt-1 mb-0 text-[10px] text-[#738096] [overflow-wrap:anywhere]">
+                            {workflow.request.referenceNumber ||
+                              workflow.request.id}
+                          </p>
+                        </div>
+                        <span className="rounded-full bg-[#edf1f8] px-2 py-1 text-[10px] font-medium text-[#203f8c]">
+                          {humanizeEnum(workflow.state)}
+                        </span>
+                      </div>
+                      <div
+                        className="mt-4 h-1.5 overflow-hidden rounded-full bg-[#e1e6ee]"
+                        aria-label="Workflow progress"
+                      >
+                        <div
+                          className="h-full rounded-full bg-[#294a9b]"
+                          style={{
+                            width: `${bookingProgress(workflow.state, workflow.previousState)}%`,
+                          }}
+                        />
+                      </div>
+                    </section>
+                  ) : null
+                }
+                conversationOverview={
+                  history?.conversation ? (
+                    <>
+                      <section className="flex flex-col items-center rounded-xl border border-[#e8ebef] px-3 py-5 text-center">
+                        <div className="flex flex-col items-center gap-2">
+                          <Avatar
+                            name={participantName}
+                            imageUrl={
+                              isClient
+                                ? history.conversation.head?.imageUrl
+                                : history.conversation.client?.imageUrl
+                            }
+                            className="size-16"
+                          />
+                          <div className="min-w-0">
+                            <p className="m-0 truncate text-sm font-semibold text-[#182235]">
+                              {participantName}
+                            </p>
+                            <p className="mt-0.5 mb-0 text-[10px] text-[#8791a2]">
+                              {isClient ? "Department head" : "Client"} ·{" "}
+                              {history.conversation.department.name} ·{" "}
+                              {humanizeEnum(
+                                history.conversation.status || "ACTIVE",
+                              )}
+                            </p>
+                          </div>
+                        </div>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          className="mt-4 text-xs"
+                          onClick={() => setContextPanelOpen(false)}
+                        >
+                          Messages
+                        </Button>
+                      </section>
+                    </>
+                  ) : null
+                }
+                bookingSelector={
+                  <>
+                    {" "}
+                    <WorkflowDisclosure
+                      title={`Booked services · ${conversationBookings.length}`}
+                      open
+                    >
+                      {!conversationBookings.length && (
+                        <p className="m-0 text-[11px] text-[#52627a]">
+                          No current booked services.
+                        </p>
+                      )}
+                      <div className="space-y-2">
+                        {conversationBookings.map((booking) => {
+                          const selected = booking.id === selectedBookingId
+                          return (
+                            <button
+                              key={booking.id}
+                              type="button"
+                              aria-pressed={selected}
+                              onClick={() => {
+                                setSelectedBookingId(booking.id)
+                                setActiveWorkflowDraft(null)
+                              }}
+                              className={cn(
+                                "w-full rounded-xl border p-3 text-left transition-colors",
+                                selected
+                                  ? "border-[#294a9b] bg-[#edf1f8]"
+                                  : "border-[#e8ebef] bg-transparent hover:bg-[#e9edf3]",
+                              )}
+                            >
+                              <span className="block truncate text-[11px] font-semibold text-[#182235]">
+                                {booking.serviceName}
+                              </span>
+                              <span className="mt-0.5 block truncate text-[9px] text-[#52627a]">
+                                {booking.referenceNumber || booking.id}
+                              </span>
+                            </button>
+                          )
+                        })}
+                      </div>
+                    </WorkflowDisclosure>
+                  </>
+                }
+                conversationInfo={
+                  history?.conversation ? (
+                    <WorkflowDisclosure title="Conversation info" open>
+                      <DetailList className="border-0 px-0">
+                        {[
+                          [
+                            "Client",
+                            isClient
+                              ? "You"
+                              : history.conversation.client?.fullName ||
+                                clientName ||
+                                "Client",
+                          ],
+                          ["Department", history.conversation.department.name],
+                          [
+                            "Account manager",
+                            history.conversation.head?.fullName ||
+                              "No active manager",
+                          ],
+                          [
+                            "Active bookings",
+                            String(conversationBookings.length),
+                          ],
+                        ].map(([label, value]) => (
+                          <DetailItem key={label} label={label}>
+                            {value}
+                          </DetailItem>
+                        ))}
+                      </DetailList>
+                    </WorkflowDisclosure>
+                  ) : null
+                }
+                onViewEvent={(entityId) => {
+                  const log = logRef.current
+                  const target =
+                    log?.querySelector<HTMLElement>(
+                      `[data-workflow-payment="${CSS.escape(entityId)}"]`,
+                    ) ?? document.getElementById(`workflow-${entityId}`)
+                  if (!log || !target || !log.contains(target)) return
+                  setContextPanelOpen(false)
+                  followLatestRef.current = false
+                  requestAnimationFrame(() => {
+                    if (!log.contains(target)) return
+                    log.scrollTo({
+                      top:
+                        log.scrollTop +
+                        target.getBoundingClientRect().top -
+                        log.getBoundingClientRect().top -
+                        16,
+                      behavior: window.matchMedia(
+                        "(prefers-reduced-motion: reduce)",
+                      ).matches
+                        ? "auto"
+                        : "smooth",
+                    })
+                  })
+                }}
+              />
+            )}
+          </Tabs>
+        </ConversationSurface>
       </div>
       {workflow &&
         projectSetup?.mode === "staffing" &&

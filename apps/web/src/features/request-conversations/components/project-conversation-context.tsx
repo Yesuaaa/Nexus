@@ -2,6 +2,7 @@
 
 import Link from "next/link"
 import { Button } from "@/components/ui/button"
+import { DetailList, DetailItem } from "@/components/ui/side-panel"
 import { humanizeEnum } from "@/lib/format"
 import { useDatePreferences } from "@/features/settings/providers/preferences-provider"
 import type { ProjectConversationDetails } from "../model/project-conversation"
@@ -43,7 +44,7 @@ export function ProjectConversationContext({
             </p>
           </div>
         </div>
-        <dl className="mt-3 mb-0 grid gap-2 text-[11px]">
+        <DetailList className="mt-3 border-[#e8ebef]">
           {[
             ["Status", projectStatus],
             ["Service", project.serviceName || "Not linked to a service"],
@@ -53,16 +54,11 @@ export function ProjectConversationContext({
               project.startDate ? formatDate(project.startDate) : "Not started",
             ],
           ].map(([label, value]) => (
-            <div key={label} className="flex items-start justify-between gap-3">
-              <dt className="text-[color:var(--portal-muted-foreground,#8791a2)]">
-                {label}
-              </dt>
-              <dd className="m-0 text-right font-medium text-[color:var(--portal-foreground,#182235)] capitalize [overflow-wrap:anywhere]">
-                {value}
-              </dd>
-            </div>
+            <DetailItem key={label} label={label}>
+              {value}
+            </DetailItem>
           ))}
-        </dl>
+        </DetailList>
       </section>
       <section className="border-b border-[color:var(--portal-border,#e8ebef)] py-3">
         <h3 className="m-0 text-xs font-semibold text-[color:var(--portal-foreground,#182235)]">

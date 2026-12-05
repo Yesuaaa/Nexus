@@ -2,6 +2,7 @@ import { apiRequest, apiStreamRequest } from "@/features/auth/api/auth-api"
 import type { ServiceRequestStatus } from "@/features/service-operations/model/service-request-contracts"
 import type { WorkflowState } from "@/features/request-workflow/model/workflow"
 import { withUnreadCount } from "../model/unread-messages"
+import { openConversationBookings } from "../model/conversation-bookings"
 
 export type RequestMessage = {
   id: string
@@ -45,9 +46,7 @@ export type ConversationBooking = {
 export function visibleConversationBookings(
   bookings: readonly ConversationBooking[] | undefined,
 ) {
-  return (bookings ?? []).filter(
-    (booking) => booking.status !== "CLOSED" && booking.status !== "CANCELLED",
-  )
+  return openConversationBookings(bookings ?? [])
 }
 
 export type ConversationSummary = {
@@ -107,6 +106,7 @@ export function markConversationRead(id: string, messageId: string) {
 }
 
 export type ConversationHistory = {
+  messageHistoryVersion?: number
   meetings?: ConversationMeeting[]
   selectedBookingId: string | null
   conversation: {

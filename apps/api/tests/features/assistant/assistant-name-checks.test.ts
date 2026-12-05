@@ -535,50 +535,6 @@ test(
       )
     })
 
-    await t.test("delete_service_pricing_template", async () => {
-      const template = (name: string) =>
-        prisma.pricingTemplate.create({
-          data: { name, pricingModel: "FIXED", amount: "1000.00" },
-        })
-      const starter = await template("Name Check Starter")
-      const growth = await template("Name Check Growth")
-
-      const swapped = await run(
-        "delete_service_pricing_template",
-        { templateId: starter.id, templateName: "Name Check Growth" },
-        "ADMIN",
-      )
-      refused(swapped, mismatch)
-      assert.match(swapped.problem ?? "", /Name Check Starter/)
-      assert.equal(
-        await prisma.pricingTemplate.count({ where: { id: starter.id } }),
-        1,
-      )
-
-      refused(
-        await run(
-          "delete_service_pricing_template",
-          { templateId: missingId, templateName: "Name Check Starter" },
-          "SUPERADMIN",
-        ),
-        /no longer exists/,
-      )
-
-      await ok(
-        "delete_service_pricing_template",
-        { templateId: starter.id, templateName: "Name Check Starter" },
-        "ADMIN",
-      )
-      assert.equal(
-        await prisma.pricingTemplate.count({ where: { id: starter.id } }),
-        0,
-      )
-      assert.equal(
-        await prisma.pricingTemplate.count({ where: { id: growth.id } }),
-        1,
-      )
-    })
-
     await t.test("delete_client_account", async () => {
       const client = (fullName: string, email: string) =>
         prisma.user.create({

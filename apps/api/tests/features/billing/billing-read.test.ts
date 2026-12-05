@@ -6,6 +6,81 @@ import { issueSession } from "../../../src/features/auth/auth.service.js"
 import { startPgliteApp } from "../../support/pglite-app.js"
 
 test(
+  "invoice filters use all matching records and preserve summary totals",
+  { timeout: 120_000 },
+  async (t) => {
+    const { prisma, base } = await startPgliteApp(t)
+    const admin = await prisma.user.create({
+      data: {
+        email: "invoice-filter-admin@example.test",
+        passwordHash: "test-only",
+        role: Role.ADMIN,
+      },
+    })
+    const client = await prisma.user.create({
+      data: {
+        email: "invoice-filter-client@example.test",
+        passwordHash: "test-only",
+        role: Role.USER,
+      },
+    })
+    const service = await prisma.service.create({
+      data: { name: "Invoice filter service", description: "Test" },
+    })
+    const request = await prisma.serviceRequest.create({
+      data: { clientId: client.id, serviceId: service.id, title: "Request" },
+    })
+    await prisma.invoice.create({
+      data: {
+        invoiceNumber: "FILTER-1",
+        clientId: client.id,
+        requestId: request.id,
+        description: "Test",
+        total: "100.00",
+        issueDate: new Date("2020-01-01"),
+        dueDate: new Date("2020-02-01"),
+        createdById: admin.id,
+        status: "ISSUED",
+      },
+    })
+    await prisma.invoice.create({
+      data: {
+        invoiceNumber: "FILTER-2",
+        clientId: client.id,
+        requestId: request.id,
+        description: "Draft",
+        total: "30.00",
+        issueDate: new Date("2020-01-01"),
+        dueDate: new Date("2020-02-01"),
+        createdById: admin.id,
+        status: "DRAFT",
+      },
+    })
+    const { token } = await issueSession(admin)
+    const headers = { Authorization: `Bearer ${token}` }
+    const rows = await fetch(
+      `${base}/billing/invoices?status=OVERDUE&clientId=${client.id}&due=PAST`,
+      { headers },
+    )
+    assert.equal(rows.status, 200)
+    const result = (await rows.json()) as {
+      total: number
+      rows: { invoiceNumber: string }[]
+    }
+    assert.equal(result.total, 1)
+    assert.equal(result.rows[0]?.invoiceNumber, "FILTER-1")
+    const overview = await fetch(`${base}/billing/overview`, { headers })
+    const data = (await overview.json()) as {
+      totals: { invoiced: string; outstanding: string; overdue: string }
+    }
+    assert.deepEqual(
+      [data.totals.invoiced, data.totals.outstanding, data.totals.overdue],
+      ["100.00", "100.00", "100.00"],
+    )
+  },
+)
+
+test(
   "billing invoice list is restricted to Admin and Superadmin",
   { timeout: 120_000 },
   async (t) => {
@@ -36,6 +111,10 @@ test(
         { headers: { Authorization: `Bearer ${token}` } },
       )
       assert.equal(report.status, expected, `report ${role}`)
+      const csv = await fetch(`${base}/billing/reports/revenue/export`, {
+        headers: { Authorization: `Bearer ${token}` },
+      })
+      assert.equal(csv.status, expected, `export ${role}`)
       if (expected === 200)
         assert.deepEqual(await response.json(), {
           rows: [],
@@ -207,6 +286,126 @@ test(
       ["CLIENT-ISSUED"],
     )
     assert.equal(data[0].outstanding, "100.00")
+    const issued = await prisma.invoice.findUniqueOrThrow({
+      where: { invoiceNumber: "CLIENT-ISSUED" },
+    })
+    await prisma.invoice.update({
+      where: { id: issued.id },
+      data: {
+        issuedSnapshot: {
+          description: "Original work",
+          paymentTerms: "Pay within 30 days",
+        },
+      },
+    })
+    const path = `${base}/request-workflows/billing/invoices`
+    const headers = { Authorization: `Bearer ${token}` }
+    const beforePayment = await fetch(`${path}/${issued.id}/pdf`, { headers })
+    assert.equal(beforePayment.status, 200)
+    const issuedBytes = await beforePayment.text()
+    await prisma.invoicePayment.create({
+      data: {
+        invoiceId: issued.id,
+        amount: "25.50",
+        paidAt: new Date("2026-01-05"),
+        methodLabel: "Bank transfer",
+        reference: "REF-1",
+        createdById: admin.id,
+        idempotencyKey: "b941aa04-d492-4fc2-a110-d8a5461368dd",
+      },
+    })
+    const detail = await fetch(`${path}/${issued.id}`, { headers })
+    assert.equal(detail.status, 200)
+    const invoice = (await detail.json()) as {
+      description: string
+      outstanding: string
+      payments: unknown[]
+    }
+    assert.equal(invoice.description, "Original work")
+    assert.equal(invoice.outstanding, "74.50")
+    assert.deepEqual(invoice.payments, [
+      {
+        amount: "25.50",
+        paidAt: "2026-01-05",
+        source: "Invoice payment",
+        method: "Bank transfer",
+        reference: "REF-1",
+      },
+    ])
+    const pdf = await fetch(`${path}/${issued.id}/pdf`, { headers })
+    assert.equal(pdf.status, 200)
+    assert.match(pdf.headers.get("content-type") ?? "", /application\/pdf/)
+    assert.match(
+      pdf.headers.get("content-disposition") ?? "",
+      /CLIENT-ISSUED\.pdf/,
+    )
+    const content = await pdf.text()
+    assert.match(content, /^%PDF-/)
+    assert.match(content, /Original work/)
+    assert.match(content, /Pay within 30 days/)
+    assert.equal(content, issuedBytes)
+    assert.match(content, /Balance due at issue/)
+    assert.match(content, /PHP 100\.00/)
+    assert.doesNotMatch(content, /REF-1|PHP 74\.50/)
+    await prisma.invoicePayment.create({
+      data: {
+        invoiceId: issued.id,
+        amount: "74.50",
+        paidAt: new Date("2026-01-06"),
+        createdById: admin.id,
+        idempotencyKey: "a941aa04-d492-4fc2-a110-d8a5461368dd",
+      },
+    })
+    assert.equal(
+      await (await fetch(`${path}/${issued.id}/pdf`, { headers })).text(),
+      issuedBytes,
+    )
+    for (const invoiceNumber of ["CLIENT-DRAFT", "OTHER-ISSUED"]) {
+      const hidden = await prisma.invoice.findUniqueOrThrow({
+        where: { invoiceNumber },
+      })
+      assert.equal(
+        (await fetch(`${path}/${hidden.id}`, { headers })).status,
+        404,
+      )
+      assert.equal(
+        (await fetch(`${path}/${hidden.id}/pdf`, { headers })).status,
+        404,
+      )
+    }
+    assert.equal(
+      (await fetch(`${base}/billing/invoices/${issued.id}/pdf`, { headers }))
+        .status,
+      403,
+    )
+    const adminSession = await issueSession(admin)
+    assert.equal(
+      (
+        await fetch(`${base}/billing/invoices/${issued.id}/pdf`, {
+          headers: { Authorization: `Bearer ${adminSession.token}` },
+        })
+      ).status,
+      200,
+    )
+    await prisma.user.update({
+      where: { id: admin.id },
+      data: { role: Role.SUPERADMIN },
+    })
+    const superSession = await issueSession({ ...admin, role: Role.SUPERADMIN })
+    const superHeaders = { Authorization: `Bearer ${superSession.token}` }
+    const superPdf = await fetch(`${base}/billing/invoices/${issued.id}/pdf`, {
+      headers: superHeaders,
+    })
+    assert.equal(superPdf.status, 200)
+    assert.equal(await superPdf.text(), issuedBytes)
+    const draft = await prisma.invoice.findUniqueOrThrow({
+      where: { invoiceNumber: "CLIENT-DRAFT" },
+    })
+    const draftPdf = await fetch(`${base}/billing/invoices/${draft.id}/pdf`, {
+      headers: superHeaders,
+    })
+    assert.equal(draftPdf.status, 200)
+    assert.match(await draftPdf.text(), /DRAFT INVOICE/)
   },
 )
 
@@ -296,6 +495,31 @@ test(
     )
     const filtered = await fetchPayments("?source=COMMENCEMENT")
     assert.equal(((await filtered.json()) as { total: number }).total, 1)
+    assert.equal(
+      (
+        (await (
+          await fetchPayments("?allocation=ALLOCATED&status=RECORDED")
+        ).json()) as { total: number }
+      ).total,
+      1,
+    )
+    assert.equal(
+      (
+        (await (await fetchPayments("?allocation=UNALLOCATED")).json()) as {
+          total: number
+        }
+      ).total,
+      0,
+    )
+    assert.equal((await fetchPayments("?status=INVALID")).status, 400)
+    const summary = await fetch(`${base}/billing/payments/summary`, {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+    assert.deepEqual(await summary.json(), {
+      collected: "55.00",
+      allocated: "55.00",
+      unallocated: "0.00",
+    })
   },
 )
 
@@ -345,7 +569,7 @@ test(
         workflow: { create: {} },
       },
     })
-    await prisma.workflowPayment.create({
+    const sandbox = await prisma.workflowPayment.create({
       data: {
         requestId: sandboxRequest.id,
         amount: "500.00",
@@ -389,6 +613,16 @@ test(
         total: "100.00",
         status: "ISSUED",
         workflowPaymentId: workflow.id,
+      },
+    })
+    await prisma.invoice.create({
+      data: {
+        ...baseData,
+        requestId: sandboxRequest.id,
+        invoiceNumber: "OV-SANDBOX",
+        total: "50.00",
+        status: "ISSUED",
+        workflowPaymentId: sandbox.id,
       },
     })
     await prisma.invoice.create({
@@ -438,18 +672,30 @@ test(
       performance: { collections: string; expenses: string }[]
     }
     assert.deepEqual(data.totals, {
-      invoiced: "100.00",
+      invoiced: "150.00",
       collected: "45.00",
-      outstanding: "70.00",
-      overdue: "70.00",
+      outstanding: "120.00",
+      overdue: "120.00",
       current: "0.00",
       unallocated: "15.00",
       expenses: "5.25",
       netCollections: "39.75",
       monthlyExpenses: "5.25",
     })
+    const paymentSummary = await fetch(`${base}/billing/payments/summary`, {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+    assert.deepEqual(await paymentSummary.json(), {
+      collected: "45.00",
+      allocated: "30.00",
+      unallocated: "15.00",
+    })
+    const testPayments = await fetch(`${base}/billing/payments?status=TEST`, {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+    assert.equal(((await testPayments.json()) as { total: number }).total, 1)
     assert.equal(data.unallocated.length, 1)
-    assert.deepEqual(data.aging, ["0.00", "0.00", "0.00", "70.00"])
+    assert.deepEqual(data.aging, ["0.00", "0.00", "0.00", "120.00"])
     assert.ok(data.activity.some((row) => row.type === "Expense"))
     assert.ok(data.activity.some((row) => row.type === "Invoice"))
     assert.ok(data.activity.some((row) => row.type === "Payment"))
@@ -576,6 +822,7 @@ test(
       assert.equal(response.status, 200)
       return response.json() as Promise<{
         metrics: { label: string; value: string }[]
+        total: number
         rows: { cells: string[] }[]
         chart: { first: string; second: string }[]
         breakdown: { label: string; value: string }[]
@@ -599,6 +846,163 @@ test(
     assert.equal(expense.metrics[0].value, "10.00")
     assert.deepEqual(expense.breakdown, [{ label: "Software", value: "10.00" }])
     assert.equal(expense.rows.length, 1)
+    const filteredRevenue = await dashboard(
+      "revenue",
+      "clientId=" + client.id + "&status=PARTIALLY_PAID",
+    )
+    assert.equal(filteredRevenue.total, 1)
+    assert.equal(
+      (await dashboard("revenue", "status=PAID")).metrics[0].value,
+      "100.00",
+    )
+    const commencement = await dashboard(
+      "collections",
+      "source=Commencement&allocation=Unallocated",
+    )
+    assert.equal(commencement.total, 1)
+    assert.equal(commencement.rows[0].cells[4], "5.00")
+    assert.equal((await dashboard("receivables", "status=OVERDUE")).total, 0)
+    assert.equal(
+      (await dashboard("expense-summary", "projectId=missing")).total,
+      0,
+    )
+    await prisma.expense.createMany({
+      data: Array.from({ length: 12 }, (_, index) => ({
+        description: index === 0 ? "=SUM(1,2)" : "Export row " + index,
+        category: "Export",
+        amount: "1.00",
+        expenseDate: new Date("2026-11-10"),
+        createdById: admin.id,
+      })),
+    })
+    const first = await dashboard("expense-summary", "category=Export")
+    const second = await dashboard("expense-summary", "category=Export&page=2")
+    assert.equal(first.total, 12)
+    assert.equal(first.rows.length, 10)
+    assert.equal(second.rows.length, 2)
+    assert.equal(
+      new Set([...first.rows, ...second.rows].map((row) => row.cells[1])).size,
+      12,
+    )
+    assert.equal(first.metrics[0].value, "22.00")
+    const exportReport = (kind: string, query: string) =>
+      fetch(`${base}/billing/reports/${kind}/export?${query}`, {
+        headers: { Authorization: `Bearer ${token}` },
+      })
+    const csv = await exportReport("expense-summary", "category=Export&page=2")
+    assert.equal(csv.status, 200)
+    assert.match(
+      csv.headers.get("content-disposition") ?? "",
+      /converyn-expense-summary.csv/,
+    )
+    const content = await csv.text()
+    assert.equal(content.trimEnd().split("\r\n").length, 13)
+    assert.ok(content.includes(`"'=SUM(1,2)"`))
+    assert.ok(!content.includes("Service fee"))
+    const numericAmounts = [
+      "2.00",
+      "10.00",
+      "3.00",
+      "100.00",
+      "4.00",
+      "20.00",
+      "5.00",
+      "30.00",
+      "6.00",
+      "40.00",
+      "7.00",
+      "50.00",
+    ]
+    await prisma.invoice.createMany({
+      data: numericAmounts.map((total, index) => ({
+        clientId: client.id,
+        requestId: request.id,
+        invoiceNumber: "SORT-" + (index + 1),
+        description: "Sorting fixture",
+        status: "ISSUED",
+        total,
+        issueDate: new Date(Date.UTC(2026, 10, index + 1)),
+        dueDate: new Date("2099-02-01"),
+        createdById: admin.id,
+      })),
+    })
+    const criteria =
+      "from=2026-11-01&to=2026-11-30&search=SORT-&status=ISSUED&clientId=" +
+      client.id
+    const ordered = await dashboard(
+      "revenue",
+      criteria + "&sortBy=billed&sortOrder=asc",
+    )
+    const nextPage = await dashboard(
+      "revenue",
+      criteria + "&sortBy=billed&sortOrder=asc&page=2",
+    )
+    const expected = [
+      "2.00",
+      "3.00",
+      "4.00",
+      "5.00",
+      "6.00",
+      "7.00",
+      "10.00",
+      "20.00",
+      "30.00",
+      "40.00",
+      "50.00",
+      "100.00",
+    ]
+    assert.equal(ordered.total, 12)
+    assert.deepEqual(
+      [...ordered.rows, ...nextPage.rows].map((row) => row.cells[4]),
+      expected,
+    )
+    const descending = await dashboard(
+      "revenue",
+      criteria + "&sortBy=billed&sortOrder=desc",
+    )
+    assert.deepEqual(
+      descending.rows.map((row) => row.cells[4]),
+      [...expected].reverse().slice(0, 10),
+    )
+    const byDate = await dashboard(
+      "revenue",
+      criteria + "&sortBy=issueDate&sortOrder=asc",
+    )
+    const defaultOrder = await dashboard("revenue", criteria)
+    assert.equal(byDate.rows[0].cells[0], "SORT-1")
+    assert.equal(defaultOrder.rows[0].cells[0], "SORT-12")
+    const byStatus = await dashboard("revenue", "sortBy=status&sortOrder=desc")
+    assert.equal(byStatus.rows[0].cells[7], "PARTIALLY_PAID")
+    const sortedCsv = await exportReport(
+      "revenue",
+      criteria + "&sortBy=billed&sortOrder=asc&page=2",
+    )
+    assert.equal(sortedCsv.status, 200)
+    const sortedLines = (await sortedCsv.text())
+      .trimEnd()
+      .split("\r\n")
+      .slice(1)
+    assert.deepEqual(
+      sortedLines.map((line) => line.split(",")[4]),
+      expected.map((value) => JSON.stringify(value)),
+    )
+    assert.equal(
+      (await exportReport("revenue", "sortBy=unknown&sortOrder=asc")).status,
+      400,
+    )
+    const collectionCsv = await (
+      await exportReport("collections", "source=Commencement")
+    ).text()
+    assert.ok(collectionCsv.includes('"5.00"'))
+    assert.ok(!collectionCsv.includes("SANDBOX"))
+    assert.equal(
+      (await exportReport("collections", "source=bogus")).status,
+      400,
+    )
+    assert.equal(
+      (await fetch(`${base}/billing/reports/revenue/export`)).status,
+      401,
+    )
     const receivables = await dashboard(
       "receivables",
       "from=2099-01-01&to=2099-01-31",
@@ -616,6 +1020,7 @@ test(
 test("invoice stays current through its due calendar day in Manila", () => {
   const invoice = {
     total: new Prisma.Decimal("100.00"),
+    currency: "PHP",
     status: "ISSUED" as const,
     dueDate: new Date("2026-11-24T00:00:00Z"),
     payments: [],

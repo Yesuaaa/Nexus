@@ -13,8 +13,9 @@ import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { EmptyState } from "@/components/ui/empty-state"
 import { SearchField } from "@/components/ui/search-field"
-import { FilterSelect } from "@/components/ui/filter-select"
+import { ClearFiltersButton, FilterSelect } from "@/components/ui/filter-select"
 import { Pill } from "@/components/ui/pill"
+import { day, money } from "../model/format"
 import {
   Table,
   TableBody,
@@ -58,15 +59,6 @@ type Overview = {
     status: string
   }[]
 }
-const money = (value: string) =>
-  `₱${Number(value).toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-const day = (value: string, timeZone = "UTC") =>
-  new Date(value).toLocaleDateString("en-PH", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-    timeZone,
-  })
 function Navigation({
   href,
   children,
@@ -191,6 +183,7 @@ export function BillingOverview() {
           </dl>
         </OverviewPanel>
         <KpiCards
+          valueWeight="medium"
           label="Billing performance"
           metrics={metrics}
           pending={false}
@@ -294,6 +287,7 @@ export function BillingOverview() {
               onChange={(event) => setSearch(event.target.value)}
             />
             <FilterSelect
+              adaptiveWidth
               label="Filter activity"
               value={type}
               onChange={setType}
@@ -304,10 +298,18 @@ export function BillingOverview() {
                 ),
               ]}
             />
+            {(search.trim() || type) && (
+              <ClearFiltersButton
+                onClear={() => {
+                  setSearch("")
+                  setType("")
+                }}
+              />
+            )}
           </div>
           {rows.length ? (
-            <Table density="compact">
-              <TableHeader>
+            <Table density="directory">
+              <TableHeader tinted>
                 <TableRow>
                   {[
                     "Reference",
@@ -317,7 +319,16 @@ export function BillingOverview() {
                     "Status",
                     "Date",
                   ].map((label) => (
-                    <TableHead key={label}>{label}</TableHead>
+                    <TableHead
+                      key={label}
+                      className={
+                        ["Amount", "Total", "Outstanding"].includes(label)
+                          ? "text-right"
+                          : undefined
+                      }
+                    >
+                      {label}
+                    </TableHead>
                   ))}
                 </TableRow>
               </TableHeader>
@@ -327,7 +338,7 @@ export function BillingOverview() {
                     <TableCell>{row.reference}</TableCell>
                     <TableCell>{row.description}</TableCell>
                     <TableCell>{row.type}</TableCell>
-                    <TableCell className="font-semibold tabular-nums">
+                    <TableCell className="text-right tabular-nums">
                       {money(row.amount)}
                     </TableCell>
                     <TableCell>
@@ -361,8 +372,8 @@ export function BillingOverview() {
         }
       >
         {data.outstandingInvoices.length ? (
-          <Table density="compact">
-            <TableHeader>
+          <Table density="directory">
+            <TableHeader tinted>
               <TableRow>
                 {[
                   "Invoice #",
@@ -372,7 +383,16 @@ export function BillingOverview() {
                   "Outstanding",
                   "Status",
                 ].map((label) => (
-                  <TableHead key={label}>{label}</TableHead>
+                  <TableHead
+                    key={label}
+                    className={
+                      ["Amount", "Total", "Outstanding"].includes(label)
+                        ? "text-right"
+                        : undefined
+                    }
+                  >
+                    {label}
+                  </TableHead>
                 ))}
               </TableRow>
             </TableHeader>
@@ -382,8 +402,10 @@ export function BillingOverview() {
                   <TableCell>{row.invoiceNumber}</TableCell>
                   <TableCell>{row.clientName}</TableCell>
                   <TableCell>{day(row.dueDate)}</TableCell>
-                  <TableCell>{money(row.total)}</TableCell>
-                  <TableCell className="font-semibold tabular-nums">
+                  <TableCell className="text-right tabular-nums">
+                    {money(row.total)}
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums">
                     {money(row.outstanding)}
                   </TableCell>
                   <TableCell>

@@ -11,9 +11,11 @@ import type { WorkflowControls } from "../hooks/use-request-workflow"
 export function XenditCheckout({
   requestId,
   controls,
+  isTest,
 }: {
   requestId: string
   controls: WorkflowControls
+  isTest: boolean
 }) {
   const params = useSearchParams()
   const result =
@@ -66,10 +68,14 @@ export function XenditCheckout({
     <div className="grid gap-2">
       <p className="m-0 text-xs" role="status">
         {confirming
-          ? "Confirming your test payment with Xendit."
+          ? isTest
+            ? "Confirming your test payment with Xendit."
+            : "Confirming your payment with Xendit."
           : result === "cancelled"
             ? "You left checkout. You can return to Xendit to try again."
-            : "Use a Xendit test card at checkout."}
+            : isTest
+              ? "Use a Xendit test card at checkout."
+              : "Complete your payment on Xendit’s secure checkout page."}
       </p>
       {confirming && (
         <Button

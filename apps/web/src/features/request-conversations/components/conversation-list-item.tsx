@@ -177,7 +177,9 @@ export function ConversationRow({
                 dateTime={updatedAt}
                 className={cn(
                   "shrink-0 text-[10px]",
-                  selected ? "text-white/70" : "text-[color:var(--portal-secondary-text,#52627a)]",
+                  selected
+                    ? "text-white/70"
+                    : "text-[color:var(--portal-secondary-text,#52627a)]",
                 )}
               >
                 {timeLabel ?? formatDate(updatedAt)}

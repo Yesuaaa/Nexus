@@ -295,7 +295,10 @@ export function ConversationTools({
           </label>
         ))}
         {checkingOptions && (
-          <p role="status" className="text-xs text-[color:var(--portal-secondary-text,#52627a)]">
+          <p
+            role="status"
+            className="text-xs text-[color:var(--portal-secondary-text,#52627a)]"
+          >
             Checking eligible services…
           </p>
         )}
@@ -305,7 +308,10 @@ export function ConversationTools({
           </p>
         )}
         {!checkingOptions && options.data?.failed && (
-          <div role="status" className="text-xs text-[color:var(--portal-secondary-text,#52627a)]">
+          <div
+            role="status"
+            className="text-xs text-[color:var(--portal-secondary-text,#52627a)]"
+          >
             <p>Some services could not be checked.</p>
             <Button
               variant="outline"
@@ -318,12 +324,18 @@ export function ConversationTools({
         )}
       </fieldset>
       {targetId && (loading || (!targetWorkflow && !error)) && (
-        <p role="status" className="m-0 text-xs text-[color:var(--portal-secondary-text,#52627a)]">
+        <p
+          role="status"
+          className="m-0 text-xs text-[color:var(--portal-secondary-text,#52627a)]"
+        >
           Loading booking tools…
         </p>
       )}
       {targetId && !loading && error && (
-        <div role="status" className="text-xs text-[color:var(--portal-secondary-text,#52627a)]">
+        <div
+          role="status"
+          className="text-xs text-[color:var(--portal-secondary-text,#52627a)]"
+        >
           <p>Couldn't load tools for this booking. {error}</p>
           <Button variant="outline" onClick={onRetry} className="text-xs">
             Retry booking tools
@@ -387,7 +399,11 @@ export function ConversationTools({
               aria-hidden="true"
             >
               <path d="M0 0H14L7 7Z" fill="var(--portal-elevated, white)" />
-              <path d="M0 0L7 7L14 0" fill="none" stroke="var(--portal-border, #dce3ee)" />
+              <path
+                d="M0 0L7 7L14 0"
+                fill="none"
+                stroke="var(--portal-border, #dce3ee)"
+              />
             </svg>
           </DropdownMenuArrow>
           <div className="max-h-[calc(var(--radix-dropdown-menu-content-available-height)-1rem)] overflow-y-auto">

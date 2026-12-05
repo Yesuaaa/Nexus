@@ -35,7 +35,7 @@ export function ProjectStaffingDialog({
   mode: "activation" | "staffing"
   onClose: () => void
   onMutationSuccess?: () => void
-  /** Moves focus back when the element that opened the dialog is gone. */
+  /** Moves focus back to the workspace after a sheet closes or a dialog loses its opener. */
   onReturnFocus: () => void
   sheet?: boolean
 }) {
@@ -77,6 +77,11 @@ export function ProjectStaffingDialog({
       .toLowerCase()
       .includes(search.toLowerCase().trim()),
   )
+  function close() {
+    onClose()
+    if (sheet) onReturnFocus()
+  }
+
   async function submit() {
     if (controls.busy || !mutable || !selected.length) return
     setActionError("")
@@ -87,7 +92,7 @@ export function ProjectStaffingDialog({
         return
       }
       if (await controls.act({ type: "ACTIVATE_PROJECT", projectName: name }))
-        onClose()
+        close()
       else setActionError("Couldn't activate the project. Please try again.")
     } else {
       if (
@@ -98,7 +103,7 @@ export function ProjectStaffingDialog({
       ) {
         if (!activation) {
           onMutationSuccess?.()
-          onClose()
+          close()
         }
       } else
         setActionError(
@@ -345,7 +350,7 @@ export function ProjectStaffingDialog({
             type="button"
             variant="outline"
             disabled={controls.busy}
-            onClick={onClose}
+            onClick={close}
             className={draftSecondaryButton}
           >
             Cancel
@@ -379,7 +384,7 @@ export function ProjectStaffingDialog({
             type="button"
             variant="outline"
             disabled={controls.busy}
-            onClick={onClose}
+            onClick={close}
             className="h-10 text-xs"
           >
             Cancel
@@ -416,7 +421,7 @@ export function ProjectStaffingDialog({
         title="Activate project"
         booking={workflow.request}
         description={`${workflow.request.serviceName} · ${workflow.request.department?.name || "Your department"}`}
-        onClose={onClose}
+        onClose={close}
         closeDisabled={controls.busy}
         meetingLayout
         hideScrollbar

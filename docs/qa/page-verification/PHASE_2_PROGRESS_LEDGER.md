@@ -1339,3 +1339,155 @@ Latest PG-040 browser update: 13 of 18 new declarations and one additive group. 
 ### PG-040 final Phase 2.2 reconciliation
 
 18 PASS, 1 FAIL across 19 implementable cases. T006 held a stale draft after HTTP 409 and Save remained enabled. Approved reload, retry and obsolete delivery assertions passed. No unauthorized persisted overwrite was established. All 18 new declarations and one additive group are present. Actual rewrite, six guarded API selections and native PostgreSQL 16.16 verification completed. All 114 coverage rows, 23 edge rows, ten categories and Q1–Q6 are mapped in [Final Verification](phase-2/PG-040/PG-040_FINAL_VERIFICATION.md). Hypotheses: 18 verified in tested scope, one confirmed UI defect and four blocked contracts. C001–C004 and PG-028 OPEN remain. Owned runtime resources were removed. See [Execution Results](phase-2/PG-040/PG-040_TEST_EXECUTION_RESULTS.md) for attempts, quality gates and custody limitations. Awaiting review for PG-041.
+
+## PG-041 Phase 2.1 — People & HR Logs
+
+Static design reports are available for the verified route `/module/people-hr/logs`. Entry was clean on `293-test-full-system-audit-for-verifying-recent-changes` at `fde7ef78f625157e50c372c1128818f98348bd2c` with an empty index. 181 atomic assertions in 29 behavior families and 29 unique cases: 16 NEW, 1 ADDITIONAL ASSERTION, 8 EXISTING SUFFICIENT, 4 CONTRACT BLOCKED. Implementable denominator 25. Primary layers (all / implementable): Unit 2/2, API/PGlite 13/11, Mocked browser 12/10, Actual rewrite 1/1, Native PostgreSQL 1/1. 76 coverage rows across ten categories; 13 boundary rows.
+
+The design maps 16 new declaration sites and slots, one additive group in the retained API declaration, and four selected legacy slots across three declaration sites. The browser fixture retains 390px and 1440px selections. Q1–Q6 map to 29 hypotheses, with eight existing assertion scopes, 17 requiring verification and four blocked by product decisions. PG-041-C001–C004 cover event filters outside the reader catalog, malformed successful envelopes, authorized identity fields and idle revocation. Actual rewrite and native Repeatable Read observation require future isolated harnesses and separate authorization.
+
+[Discovery](phase-2/PG-041/PG-041_FUNCTIONAL_DISCOVERY.md), [inventory](phase-2/PG-041/PG-041_ATOMIC_FEATURE_INVENTORY.md), [baseline](phase-2/PG-041/PG-041_EXISTING_TEST_BASELINE.md), [cases and coverage](phase-2/PG-041/PG-041_TEST_CASE_SPECIFICATION.md), [edge cases](phase-2/PG-041/PG-041_EDGE_CASE_MATRIX.md), [layer plan](phase-2/PG-041/PG-041_UNIT_API_E2E_PLAN.md), [gaps and custody](phase-2/PG-041/PG-041_GAPS_AND_DEPENDENCIES.md), [adversarial assessment](phase-2/PG-041/PG-041_ADVERSARIAL_AND_ABUSE_CASE_ASSESSMENT.md).
+
+Static design is complete. The assertion register and provenance audit reconcile the retained cases. Exact future rewrite and native selections are documented as planned and unexecuted. Root ESLint and Prettier script bodies passed in the initial checkpoint; continuation scoped Markdown and tracked/cached whitespace checks passed. Root formatting and typecheck were withheld because recoverable custody for their complete write footprints was not established. PG-028 remains OPEN. Completed page cycles remain 40/63 (63.49%). Phase 2.2 awaits separate authorization.
+
+## PG-041 Phase 2.2 — Implementation and verification
+
+All 25 implementable cases ran in their agreed primary layers and passed the final relevant selections. 16 new case declarations, one additive group, and all four retained slots were reached. The actual rewrite verified the three-effect employee producer, receipt and independent read-only evidence plus ADMIN denial. The native reader verified one Repeatable Read transaction and deterministic independent commit and rollback, with prior harness failures retained. Of 181 assertion IDs, 172 were verified in scope, four remain partial, one interaction was unavailable behind the modal drawer, and four are contract-deferred. The 76 coverage rows, 13 edge rows and 29 hypotheses are reconciled: 22 scoped verified, three partial, four deferred. PG-041-C001 through C004 and PG-028 OPEN remain. Completed page cycles: 41/63 (65.08%). Awaiting review for PG-042.
+
+[Implementation](phase-2/PG-041/PG-041_TEST_IMPLEMENTATION_REPORT.md), [execution](phase-2/PG-041/PG-041_TEST_EXECUTION_RESULTS.md), [preservation](phase-2/PG-041/PG-041_REGRESSION_PRESERVATION.md), [final verification](phase-2/PG-041/PG-041_FINAL_VERIFICATION.md), [adversarial addendum](phase-2/PG-041/PG-041_ADVERSARIAL_AND_ABUSE_CASE_ASSESSMENT.md#phase-22-execution-addendum).
+
+## PG-041 Phase 2.2 outcome-accounting audit
+
+The 25/25 passing primary selections reconcile to **22 PASS, 0 FAIL, 3 PARTIAL, 0 INTERMITTENT and 4 BLOCKED** unique cases across the 29 approved cases. T016, T021 and T025 are PARTIAL; T026-T029 remain BLOCKED on C001-C004. No tests were changed or rerun in the audit. The assertion register retains 172 verified, four partial, one unavailable and four deferred. H016, H021 and H025 remain partial. PG-041 is complete with retained limitations. Page progress remains 41/63 (65.08%). PG-028 remains OPEN. [Audit crosswalk](phase-2/PG-041/PG-041_FINAL_VERIFICATION.md#final-outcome-accounting-audit).
+
+## PG-042 Phase 2.1 — Project Logs
+
+Verified PG-042-F001 at `/module/project-management/logs`, implemented by `ProjectLogsPage`. Entry ca60f38c45861a02f156d87c9769a01c94822c2b on 293-test-full-system-audit-for-verifying-recent-changes, clean visible tree and empty index. 31 families, 76 atomic assertion entries and 31 unique cases. 18 new, 1 additive, 9 existing sufficient and 3 contract-blocked. Implementable denominator 28. 82 coverage rows across ten categories and 17 edge-case rows. Primary implementable layers: Unit 2, Mock Chromium 10, API/PGlite 14, Actual rewrite 1, Native PostgreSQL 1.
+
+18 new cases/declarations/slots, one additive assertion group, three retained declaration sites/four slots, one future rewrite fixture lifecycle declaration and test-only native adapter observation. Q1–Q6 map to 31 hypotheses, 28 not verified including nine existing assertion scopes and three blocked by product contracts. C001–C003 are diagnostic search scope, malformed success handling and cross-request paging semantics. Actual Next rewrite and native PostgreSQL runner selections are planned only. PG-041 incomplete assertions and all inherited limitations remain preserved. PG-028 remains OPEN.
+
+[Functional discovery](phase-2/PG-042/PG-042_FUNCTIONAL_DISCOVERY.md), [atomic inventory](phase-2/PG-042/PG-042_ATOMIC_FEATURE_INVENTORY.md), [existing baseline](phase-2/PG-042/PG-042_EXISTING_TEST_BASELINE.md), [case specification](phase-2/PG-042/PG-042_TEST_CASE_SPECIFICATION.md), [edge-case matrix](phase-2/PG-042/PG-042_EDGE_CASE_MATRIX.md), [layer plan](phase-2/PG-042/PG-042_UNIT_API_E2E_PLAN.md), [gaps and custody](phase-2/PG-042/PG-042_GAPS_AND_DEPENDENCIES.md) and [adversarial assessment](phase-2/PG-042/PG-042_ADVERSARIAL_AND_ABUSE_CASE_ASSESSMENT.md).
+
+Root format/typecheck remain NOT RUN for write-footprint custody. Phase 2.2 requires separate authorization. Completed page cycles remain 41/63 (65.08%). Phase 3 remains not started.
+
+## PG-042 Phase 2.2 — Implementation and verification
+
+28 PASS, 0 FAIL, 0 PARTIAL, 0 INTERMITTENT and 3 BLOCKED — CONTRACT across 31 unique cases. The 18 new case declarations and slots, one additive group, and all four retained slots executed. 72 verified assertion entries and four deferred entries across 76. 82 coverage rows, 17 edge-case rows, ten categories and 31 hypotheses reconcile to 28 verified in tested scope and three contract-blocked. Actual Next rewrite and native Repeatable Read completed. Native held and fresh response arrays were compared in production order. All four keyboard widths, transport cancellation, and positive obsolete response delivery were verified. PG-042-C001–C003 remain deferred, historical findings and gate/custody limitations remain, and PG-028 remains OPEN. Root format/typecheck NOT RUN. Completed page cycles: 42/63 (66.67%). Awaiting review for PG-043.
+
+[Implementation](phase-2/PG-042/PG-042_TEST_IMPLEMENTATION_REPORT.md), [execution](phase-2/PG-042/PG-042_TEST_EXECUTION_RESULTS.md), [preservation](phase-2/PG-042/PG-042_REGRESSION_PRESERVATION.md), [final verification](phase-2/PG-042/PG-042_FINAL_VERIFICATION.md), and [adversarial execution](phase-2/PG-042/PG-042_ADVERSARIAL_AND_ABUSE_CASE_ASSESSMENT.md#phase-22-execution-addendum).
+
+## PG-043 Phase 2.1 - Service Logs
+
+PG-043-F001 is `/module/service-operations/logs` under Service Operations, rendered by `ServiceLogsPage`. Entry f439698b487a0aba1451d9f6f43dcc3ffcb3e8f5 on 293-test-full-system-audit-for-verifying-recent-changes, clean visible tree and empty index. 35 behavior families and cases, 102 assertion entries, 18 new, 1 additive, 12 existing sufficient, 4 contract-blocked. 31 implementable. 91 coverage rows in ten categories, 16 edge rows. Primary implementable layers: Unit 4, API/PGlite 16, Mock Chromium 9, Actual rewrite 1, Native PostgreSQL 1.
+
+18 planned new declaration sites/slots, one additive group, six retained sites/seven selected top-level slots and eight retained nested API subtests. Q1–Q6, 35 hypotheses (31 NOT VERIFIED and four contract-blocked), rewrite and native observer are mapped. C001 request-link destination, C002 future upper date, C003 billing viewer scope and C004 cross-request window are deferred. PG-042 completion, PG-041 partial assertions, earlier custody limitations and PG-028 OPEN are preserved. Completed cycles remain 42/63 (66.67%).
+
+[Discovery](phase-2/PG-043/PG-043_FUNCTIONAL_DISCOVERY.md), [inventory](phase-2/PG-043/PG-043_ATOMIC_FEATURE_INVENTORY.md), [baseline](phase-2/PG-043/PG-043_EXISTING_TEST_BASELINE.md), [specification](phase-2/PG-043/PG-043_TEST_CASE_SPECIFICATION.md), [edge matrix](phase-2/PG-043/PG-043_EDGE_CASE_MATRIX.md), [layer plan](phase-2/PG-043/PG-043_UNIT_API_E2E_PLAN.md), [custody](phase-2/PG-043/PG-043_GAPS_AND_DEPENDENCIES.md) and [adversarial assessment](phase-2/PG-043/PG-043_ADVERSARIAL_AND_ABUSE_CASE_ASSESSMENT.md).
+
+Root format/typecheck NOT RUN for write-footprint custody. Phase 2.2 awaits separate authorization.
+
+## PG-043 Phase 2.2 - implementation incomplete
+
+12 PASS, 3 PARTIAL, 0 final FAIL, 0 INTERMITTENT and 16 BLOCKED — UNEXECUTED across 31 implementable cases. Four contracts remain blocked. 42 verified, 3 partial, 50 unexecuted and 7 deferred atomic entries. Four of 18 new declarations and the additive group delivered. Five retained slots and eight nested subtests executed. Mocked browser, actual rewrite and native PostgreSQL remain unexecuted. Completed cycles remain 42/63. Historical limitations and PG-028 OPEN remain.
+
+[Implementation](phase-2/PG-043/PG-043_TEST_IMPLEMENTATION_REPORT.md), [execution](phase-2/PG-043/PG-043_TEST_EXECUTION_RESULTS.md), [preservation](phase-2/PG-043/PG-043_REGRESSION_PRESERVATION.md), [final verification](phase-2/PG-043/PG-043_FINAL_VERIFICATION.md) and [adversarial addendum](phase-2/PG-043/PG-043_ADVERSARIAL_AND_ABUSE_CASE_ASSESSMENT.md#phase-22-execution-addendum).
+
+## PG-043 Phase 2.2 - continuation complete
+
+2026-12-04. 31 PASS, 0 FAIL, 0 PARTIAL, 0 INTERMITTENT and 0 environment-blocked across 31 implementable cases. Four additional cases are contract-blocked. 95 verified and seven contract-deferred atomic assertions across 102, 82 verified and nine contract-deferred coverage rows across 91, 15 verified and one contract-deferred edge-case row across 16, and 31 verified-in-scope and four contract-blocked hypotheses across 35. 18 new declarations and slots, one approved additive group, six retained declarations/seven slots, and eight retained nested API subtests reconciled. The checkpoint's three retained oracle gaps were completed.
+
+The actual Chromium/Next/Express/PGlite rewrite and four native Repeatable Read lanes passed. Initial failures, corrected reruns, original gate/custody findings, PG-043-C001 through C004 and PG-028 OPEN are retained. Root package wrappers NOT RUN. Completed page cycles: 43/63 (68.25%). Awaiting review for PG-044.
+
+[Implementation](phase-2/PG-043/PG-043_TEST_IMPLEMENTATION_REPORT.md), [execution](phase-2/PG-043/PG-043_TEST_EXECUTION_RESULTS.md), [preservation](phase-2/PG-043/PG-043_REGRESSION_PRESERVATION.md), [final verification](phase-2/PG-043/PG-043_FINAL_VERIFICATION.md) and [adversarial continuation](phase-2/PG-043/PG-043_ADVERSARIAL_AND_ABUSE_CASE_ASSESSMENT.md#phase-22-continuation-outcomes).
+
+## PG-044 Phase 2.1 - Staff Workload
+
+PG-044-F001 is the Service Operations route `/module/service-operations/workload`, WorkloadPage administrative mode with GET /api/administrative-workload. Static design complete at 8ea0b9fbd6075ebdc197ebba4176dfa1f5f437d1 on 293-test-full-system-audit-for-verifying-recent-changes. Entry visible worktree clean, index empty, intervening PG-043 and shared source preserved. 27 behavior families/cases, 79 atomic assertions, 24 implementable, 14 new, one additive and nine existing-sufficient static, three contract-blocked. Four Unit, ten API/PGlite, eight mocked Chromium, one actual rewrite, one native PostgreSQL. Seven retained declarations/ten slots, zero nested primary subtests, one planned supporting fixture lifecycle, one native test-only adapter, 21 required keyboard viewport iterations in the new slot plus retained two widths and three role registrations.
+
+75 coverage rows across all ten categories, 16 edge rows, 27 hypotheses (24 not verified and three contract-blocked). Q1–Q6 hypothesis counts 12/8/13/19/8/7. C001 Sunday allocation interval, C002 revocation freshness, C003 stable ties remain deferred. Proposed rewrite uses a real Head capacity producer, and native design observes Repeatable Read across an independently committed/rolled-back capacity change. No runtime was performed. Direct root lint/read-only format check and scoped formatting/whitespace checks passed; root wrappers NOT RUN due to write custody or direct equivalent. Recoverable exact ledger backup is recorded. PG-028 remains OPEN. Completed cycles 43/63 (68.25%). Awaiting separate Phase 2.2 authorization.
+
+[Discovery](phase-2/PG-044/PG-044_FUNCTIONAL_DISCOVERY.md), [inventory](phase-2/PG-044/PG-044_ATOMIC_FEATURE_INVENTORY.md), [baseline](phase-2/PG-044/PG-044_EXISTING_TEST_BASELINE.md), [case specification](phase-2/PG-044/PG-044_TEST_CASE_SPECIFICATION.md), [edge matrix](phase-2/PG-044/PG-044_EDGE_CASE_MATRIX.md), [layer plan](phase-2/PG-044/PG-044_UNIT_API_E2E_PLAN.md), [gaps and custody](phase-2/PG-044/PG-044_GAPS_AND_DEPENDENCIES.md) and [adversarial assessment](phase-2/PG-044/PG-044_ADVERSARIAL_AND_ABUSE_CASE_ASSESSMENT.md).
+
+## PG-044 Phase 2.2 - Staff Workload complete with retained findings
+
+24 implementable unique cases: 22 PASS, 2 FAIL, zero PARTIAL, INTERMITTENT or environment-blocked. Three additional contracts deferred. 22/24 distinct runner slots passed. 79 atomic assertions: 73 verified, two failed, one partial and three contract-deferred. 75 coverage rows, 16 edge rows, ten categories, Q1-Q6 and 27 adversarial hypotheses reconciled. 14 new slots and one additive group, seven retained declarations and ten retained slots.
+
+The actual Chromium/Next/Express/PGlite rewrite verified the Head writer, audit and before/after organization values (36/32, 113%; 36/48, 75%) and separate denial. Native Repeatable Read held/fresh rollback and commit passed. T004 retains the 17.9/20 utilization boundary failure. T021 retains the hidden keyboard-operated workload menu at 20 widths, with full keyboard sequence at 1440px and independent supplemental dismissal observations. Total Staff caption discrepancy, C001-C003, historical findings and OPEN PG-028 retained. Root package wrappers NOT RUN. Completed page cycles: 44/63 (69.84%). Awaiting review for PG-045.
+
+[Implementation](phase-2/PG-044/PG-044_TEST_IMPLEMENTATION_REPORT.md), [execution](phase-2/PG-044/PG-044_TEST_EXECUTION_RESULTS.md), [preservation](phase-2/PG-044/PG-044_REGRESSION_PRESERVATION.md), [final verification](phase-2/PG-044/PG-044_FINAL_VERIFICATION.md) and [adversarial execution](phase-2/PG-044/PG-044_ADVERSARIAL_AND_ABUSE_CASE_ASSESSMENT.md#phase-22-execution-addendum).
+
+## PG-045 Phase 2.1 - My Payroll
+
+Static discovery and design complete for /my-payroll, PayrollDocumentsPage staff mode, at 0f5c4323c8b4e075823c49f0556218e0fcfa31c0 on 293-test-full-system-audit-for-verifying-recent-changes. Entry clean, index empty and one intervening PG-044 commit preserved. 32 families/cases, 78 atomic entries, 28 implementable, 19 new and nine existing-sufficient static, four contracts, zero additive groups. Primary layers 3 Unit, 13 API/PGlite, 9 mocked Chromium, 1 actual rewrite and 2 native. Six retained declarations and slots, zero nested primary subtests, one planned supporting fixture lifecycle. 86 comprehensive rows across all ten categories, 24 edge rows, 32 hypotheses (28 not verified, four contract-blocked), Q1–Q6 tag totals 14/9/17/21/17/12.
+
+C001 authorized DTO scope, C002 cross-resource consistency, C003 acknowledged-write recovery/idempotency, C004 malformed success policy deferred. Actual rewrite and native fixtures planned only, with disabled external provider traffic and no real financial operation. Completed cycles remain 44/63 (69.84%), PG-028 OPEN and historical evidence retained. Gates and custody in the linked report. Awaiting separate Phase 2.2 authorization.
+
+[Discovery](phase-2/PG-045/PG-045_FUNCTIONAL_DISCOVERY.md), [inventory](phase-2/PG-045/PG-045_ATOMIC_FEATURE_INVENTORY.md), [baseline](phase-2/PG-045/PG-045_EXISTING_TEST_BASELINE.md), [case specification](phase-2/PG-045/PG-045_TEST_CASE_SPECIFICATION.md), [edge matrix](phase-2/PG-045/PG-045_EDGE_CASE_MATRIX.md), [layer plan](phase-2/PG-045/PG-045_UNIT_API_E2E_PLAN.md), [gaps and custody](phase-2/PG-045/PG-045_GAPS_AND_DEPENDENCIES.md), and [adversarial assessment](phase-2/PG-045/PG-045_ADVERSARIAL_AND_ABUSE_CASE_ASSESSMENT.md).
+
+## PG-045 Phase 2.2 - My Payroll complete with retained findings
+
+23 PASS, 3 FAIL, 2 PARTIAL, 0 INTERMITTENT and 0 environment-blocked across 28 implementable unique cases. 22/25 distinct primary runner slots passed. 78 atomic assertions reconciled: 68 verified, three failed, three partial and four contract-deferred. 86 comprehensive rows, 24 edge rows, all ten categories, Q1-Q6 and 32 hypotheses were reconciled. Nineteen new declarations and slots, six original declarations and slots, no additive groups, no retained nested primary subtests.
+
+T013 retains the null-to-null edit history discrepancy, T020 retains the original empty-state regression and T025 retains the hidden keyboard menu at all fifteen measured viewport/container variants. T021 and T024 retain the precise incomplete browser checks in the assertion register. Actual Chromium/Next/Express/PGlite publication, owner read, PDF and linked concern passed with independent persistence and separate denials. Native list snapshot and advisory-lock commit/rollback lanes passed. C001-C004, historical gate limitations, PG-044 T004/T021 and OPEN PG-028 retain their previous status. Completed cycles: 45/63 (71.43%). Awaiting review for PG-046.
+
+[Implementation](phase-2/PG-045/PG-045_TEST_IMPLEMENTATION_REPORT.md), [execution](phase-2/PG-045/PG-045_TEST_EXECUTION_RESULTS.md), [preservation](phase-2/PG-045/PG-045_REGRESSION_PRESERVATION.md), [final verification](phase-2/PG-045/PG-045_FINAL_VERIFICATION.md) and [adversarial execution](phase-2/PG-045/PG-045_ADVERSARIAL_AND_ABUSE_CASE_ASSESSMENT.md#phase-22-execution-addendum).
+
+## PG-046 Phase 2.1 - Profile
+
+Phase 1 registry and current source confirm /profile and ProfilePage. Entry HEAD 8a46a0bcb8afea1027110bfd6687f1274048a3ab on 293-test-full-system-audit-for-verifying-recent-changes. Index empty, visible working tree clean at entry. The single intervening PG-045 commit is inherited and preserved.
+
+30 behavior families and unique cases, 55 atomic assertions, 26 implementable and four deferred. 14 new declarations/runner slots, zero additive groups, 12 existing-sufficient cases across eight retained declarations and slots and seven retained nested API subtests. Primary layers 15 API/PGlite, 8 mocked Chromium, 1 actual rewrite and 2 native PostgreSQL. 76 coverage rows, 30 edge rows and 30 hypotheses across ten categories. Q1?Q6 tag totals 11/14/6/18/11/16. Twenty-six hypotheses NOT VERIFIED and four BLOCKED by contract. Independent lanes cover authorization, persistence, transport and stale response, keyboard/responsive behavior, provider lifecycle, real rewrite and native specialist/avatar compare-and-set.
+
+Contracts C001?C004 cover credentials/session policy, media lifecycle, recovery behavior and authorized projection/freshness. No runtime or implementation occurred, and prior findings, PG-045 outcomes and OPEN PG-028 are retained. Completed cycles remain 45/63 (71.43%). Root package wrappers NOT RUN. See gate outcomes and recoverable ledger custody in the gaps report. Awaiting separate Phase 2.2 authorization.
+
+[Discovery](phase-2/PG-046/PG-046_FUNCTIONAL_DISCOVERY.md), [inventory](phase-2/PG-046/PG-046_ATOMIC_FEATURE_INVENTORY.md), [baseline](phase-2/PG-046/PG-046_EXISTING_TEST_BASELINE.md), [case specification](phase-2/PG-046/PG-046_TEST_CASE_SPECIFICATION.md), [edge matrix](phase-2/PG-046/PG-046_EDGE_CASE_MATRIX.md), [layer plan](phase-2/PG-046/PG-046_UNIT_API_E2E_PLAN.md), [gaps and custody](phase-2/PG-046/PG-046_GAPS_AND_DEPENDENCIES.md), and [adversarial assessment](phase-2/PG-046/PG-046_ADVERSARIAL_AND_ABUSE_CASE_ASSESSMENT.md).
+
+## PG-046 Phase 2.2 - Profile complete with retained findings
+
+22 PASS, 4 FAIL, zero PARTIAL, INTERMITTENT or environment-blocked across 26 implementable cases. Four additional policy decisions deferred. 18/22 distinct primary runner slots passed. 55 atomic assertions: 44 verified, four failed, two partial, one unexecuted and four contract-deferred. 76 coverage rows, 30 edge rows, ten categories, Q1-Q6 and 30 hypotheses reconciled. Fourteen new declarations/slots, eight retained slots, seven retained nested API subtests, zero additive groups.
+
+Retained cases T011 and T012 stopped at the original initial alert and strict name predicates. New T021 and T022 retain keyboard focus-return failures. Actual Next rewrite owner update and both native concurrency lanes passed. PG-046-C001?C004, root gate limitations, PG-045 findings and OPEN PG-028 retained. Completed cycles: 46/63 (73.02%). Awaiting review for PG-047.
+
+[Implementation](phase-2/PG-046/PG-046_TEST_IMPLEMENTATION_REPORT.md), [execution](phase-2/PG-046/PG-046_TEST_EXECUTION_RESULTS.md), [preservation](phase-2/PG-046/PG-046_REGRESSION_PRESERVATION.md), [final verification](phase-2/PG-046/PG-046_FINAL_VERIFICATION.md), and [adversarial execution](phase-2/PG-046/PG-046_ADVERSARIAL_AND_ABUSE_CASE_ASSESSMENT.md#phase-22-execution-addendum).
+
+## PG-047 Phase 2.1 - Project Management
+
+Static design confirms /project-management and ProjectManagementDepartmentsPage at 2ac7ea4fc9c7c1aa7da6ad9b98ecdf2913bbaeab on 293-test-full-system-audit-for-verifying-recent-changes. Entry clean, index empty, one intervening PG-046 commit preserved. The page owns two company-scoped read endpoints, local URL/search/sort/page, a department drawer and the scoped workspace handoff.
+
+26 families and cases, 48 atomic entries, 23 implementable and three deferred. 16 new slots, seven existing-sufficient cases mapped to seven retained runner slots, zero additive or nested primary groups. Primary layers 4 Unit, 7 API/PGlite, 10 mocked Chromium, 1 actual rewrite and 1 native. 63 coverage rows across all ten categories, 26 edge rows and 26 hypotheses. Q1–Q6 totals 11/9/5/13/9/8. Twenty-three hypotheses NOT VERIFIED and three contract-blocked.
+
+Independent real rewrite and native fresh/held count characterization are planned only. C001–C003 cover snapshot coherence, authorized DTO scope and equivalent-name ordering. PG-046 and historical findings retained. OPEN PG-028 remains. Completed cycles 46/63 (73.02%), Phase 3 not started. Awaiting PG-047 Phase 2.2 authorization.
+
+[Discovery](phase-2/PG-047/PG-047_FUNCTIONAL_DISCOVERY.md), [inventory](phase-2/PG-047/PG-047_ATOMIC_FEATURE_INVENTORY.md), [baseline](phase-2/PG-047/PG-047_EXISTING_TEST_BASELINE.md), [specification](phase-2/PG-047/PG-047_TEST_CASE_SPECIFICATION.md), [edges](phase-2/PG-047/PG-047_EDGE_CASE_MATRIX.md), [runner plan](phase-2/PG-047/PG-047_UNIT_API_E2E_PLAN.md), [gaps and custody](phase-2/PG-047/PG-047_GAPS_AND_DEPENDENCIES.md), and [adversarial assessment](phase-2/PG-047/PG-047_ADVERSARIAL_AND_ABUSE_CASE_ASSESSMENT.md).
+
+## PG-047 Phase 2.2 - Project Management complete with retained finding
+
+22 PASS, one FAIL, zero PARTIAL, INTERMITTENT or environment-blocked across 23 implementable cases. Three additional deferred contracts. 22/23 passing primary selections. 48 atomic entries: 44 verified, one failed and three deferred. 63 coverage rows, 26 edge rows, ten categories, Q1?Q6 and 26 hypotheses reconciled. Sixteen new slots, seven retained slots, zero additive groups and zero nested primary subtests.
+
+T020 keyboard menus were visually hidden for both actions at nine measured variants, with both actions usable at five. Dependent activations remained unreached at the affected sizes. Independent T021 drawer focus and keyboard dismissal passed. Actual rewrite verified Design 4, Marketing 2 and Ops 0 with scoped detail, persistence and separate denials. Native held and fresh observations reflected the independent writer commit/rollback without a shared-snapshot guarantee. C001?C003, previous findings and gate limitations, and OPEN PG-028 retained. Completed cycles: 47/63 (74.60%). Awaiting review for PG-048.
+
+[Implementation](phase-2/PG-047/PG-047_TEST_IMPLEMENTATION_REPORT.md), [execution](phase-2/PG-047/PG-047_TEST_EXECUTION_RESULTS.md), [preservation](phase-2/PG-047/PG-047_REGRESSION_PRESERVATION.md), [final verification](phase-2/PG-047/PG-047_FINAL_VERIFICATION.md), and [adversarial execution](phase-2/PG-047/PG-047_ADVERSARIAL_AND_ABUSE_CASE_ASSESSMENT.md#phase-22-execution-addendum).
+
+## PG-048 Phase 2.1 - Department Project Workspaces
+
+Static trace at 5ca6c5af9639424dc9261a335ba058d5d0617d6f covers scoped list and detail, separate metadata, dynamic admission and independent department authorization.
+
+32 cases, 64 assertion entries, 29 implementable cases, 27 new slots, two retained slots and three deferred contracts. Planned layers 2 Unit, 13 API/PGlite, 11 mocked Chromium, one actual rewrite and two native. 87 coverage rows, 24 edge rows and 32 hypotheses. No runtime work. Completed cycles remain 47/63 (74.60%). PG-028 remains OPEN. Awaiting separate PG-048 Phase 2.2 authorization.
+
+[Discovery](phase-2/PG-048/PG-048_FUNCTIONAL_DISCOVERY.md), [inventory](phase-2/PG-048/PG-048_ATOMIC_FEATURE_INVENTORY.md), [baseline](phase-2/PG-048/PG-048_EXISTING_TEST_BASELINE.md), [specification](phase-2/PG-048/PG-048_TEST_CASE_SPECIFICATION.md), [edge cases](phase-2/PG-048/PG-048_EDGE_CASE_MATRIX.md), [runner plan](phase-2/PG-048/PG-048_UNIT_API_E2E_PLAN.md), [gaps and custody](phase-2/PG-048/PG-048_GAPS_AND_DEPENDENCIES.md), and [adversarial assessment](phase-2/PG-048/PG-048_ADVERSARIAL_AND_ABUSE_CASE_ASSESSMENT.md).
+
+## PG-048 Phase 2.1 - Atomic outcome reconciliation
+
+62 of the 64 original entries are compound. 337 distinct atomic assertions = 329 mandatory (325 primary and 4 supporting), 4 supplemental and 4 contract-deferred. 2 cross-reference rows reuse existing mandatory outcomes. There are 281 individually identified case-local variant rows. Variants can apply to several outcomes and never add declarations or unique cases.
+
+32 cases: 27 new, two existing-sufficient and three contract-blocked. 29 implementable selections (2 Unit, 13 API/PGlite, 11 mocked Chromium, 1 actual rewrite, 2 native). All 87 comprehensive rows, 24 edge rows, 32 hypotheses, ten categories and Q1-Q6 reconcile by child ID. Three deferred contracts retained. Completed page cycles remain 47/63 (74.60%). OPEN PG-028 and inherited findings and gate limits retained. Static design only; awaiting separate Phase 2.2 authorization.
+
+[Atomic outcome register](phase-2/PG-048/PG-048_ATOMIC_FEATURE_INVENTORY.md).
+
+## PG-048 Phase 2.2 - Department Project Workspaces complete with retained findings
+
+29 implementable cases (1 FAIL, 28 PASS); three contract-deferred product cases. Runner outcomes 1 FAIL, 28 PASS. 27 new primary declarations and slots, two retained declarations and slots, zero additive groups and zero nested primary declarations. 337 atomic outcomes (4 CONTRACT-DEFERRED, 1 FAILED, 1 PARTIAL, 5 UNREACHED, 326 VERIFIED), of which 329 mandatory (1 FAILED, 1 PARTIAL, 5 UNREACHED, 322 VERIFIED) and four supplemental (4 VERIFIED). 281 registered variants (4 CONTRACT-DEFERRED, 40 FAILED, 237 VERIFIED). All 87 coverage rows, 24 edge rows, ten testing categories, Q1–Q6 and 32 hypotheses reconciled.
+
+T025 reproduced a mounted but visually hidden keyboard menu across 40 measured interactions, with dependent activations unreached. Independent drawer, recovery, actual rewrite and separate native directory and detail snapshot lanes are reported with their own evidence. PG-048-C001 through C003, PG-045 inherited formatting and previous findings remain. PG-028 external-datasource incident remains OPEN. Completed page cycles 48/63 (76.19%). Awaiting review for PG-049. Phase 3 not started.
+
+[Implementation](phase-2/PG-048/PG-048_TEST_IMPLEMENTATION_REPORT.md), [execution](phase-2/PG-048/PG-048_TEST_EXECUTION_RESULTS.md), [regression and custody](phase-2/PG-048/PG-048_REGRESSION_PRESERVATION.md), [final verification](phase-2/PG-048/PG-048_FINAL_VERIFICATION.md), and [adversarial addendum](phase-2/PG-048/PG-048_ADVERSARIAL_AND_ABUSE_CASE_ASSESSMENT.md#phase-22-execution-addendum).

@@ -25,6 +25,9 @@ export const conversationRowTones = {
 // Hover uses plain `hover:` (not `hover:enabled:`) so it also works on links;
 // the `disabled:hover:` reset keeps disabled raw <button>s from darkening.
 
+const outlineButton =
+  "border border-input bg-background hover:bg-accent hover:text-accent-foreground"
+
 // Shared by interactive buttons and server-rendered navigation links.
 export const buttonVariants = cva(
   "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50",
@@ -32,8 +35,10 @@ export const buttonVariants = cva(
     variants: {
       variant: {
         default: "bg-primary text-primary-foreground hover:bg-primary/90",
-        outline:
-          "border border-input bg-background hover:bg-accent hover:text-accent-foreground",
+        outline: outlineButton,
+        filterClear:
+          outlineButton +
+          " h-[34px] px-4 text-xs text-[color:var(--portal-selected-text,#244993)]",
         ghost: "bg-transparent hover:bg-accent hover:text-accent-foreground",
         conversation: conversationRowTones.idle,
         conversationSelected: conversationRowTones.selected,

@@ -23,6 +23,7 @@ type DateInputProps = Omit<ComponentProps<"input">, "type"> & {
   selectionMode?: "date" | "week"
   iconOnly?: boolean
   triggerLabel?: string
+  triggerSize?: "default" | "toolbar"
   triggerClassName?: string
   onDateSelect?: (value: string) => void
 }
@@ -35,6 +36,7 @@ export const DateInput = forwardRef<HTMLInputElement, DateInputProps>(
       selectionMode = "date",
       iconOnly = false,
       triggerLabel,
+      triggerSize = "default",
       triggerClassName,
       onDateSelect,
       onChange,
@@ -187,7 +189,10 @@ export const DateInput = forwardRef<HTMLInputElement, DateInputProps>(
               className={cn(
                 "grid cursor-pointer place-items-center text-[color:var(--portal-muted-foreground,#667b9e)] hover:text-[color:var(--portal-selected-text,#203f8c)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--portal-ring,#294a9b)] disabled:pointer-events-none disabled:opacity-40",
                 triggerLabel
-                  ? "flex h-[38px] w-full min-w-0 items-center gap-2 rounded-lg border border-[color:var(--portal-border,#dfe5ee)] bg-background px-3 text-left text-xs hover:bg-[var(--portal-hover,#eaf0fb)]"
+                  ? cn(
+                      "flex h-[38px] w-full min-w-0 items-center gap-2 rounded-lg border border-[color:var(--portal-border,#dfe5ee)] bg-background px-3 text-left text-xs hover:bg-[var(--portal-hover,#eaf0fb)]",
+                      triggerSize === "toolbar" && "h-[34px] max-[560px]:h-11",
+                    )
                   : iconOnly
                     ? "size-[34px] rounded-lg border border-[color:var(--portal-border,#dfe5ee)] bg-background hover:bg-[var(--portal-hover,#eaf0fb)]"
                     : "absolute inset-y-0 right-0 w-9 rounded-r-lg",

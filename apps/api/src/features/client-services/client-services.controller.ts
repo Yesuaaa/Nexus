@@ -7,6 +7,7 @@ import { requireAuth, requireRole } from "../auth/auth.middleware.js"
 import { clientServicesService } from "./client-services.service.js"
 import { parseClientRequestFilters } from "./client-services.schema.js"
 import { submitServiceRequest } from "../service-requests/service-requests.service.js"
+import { requireCancellablePayments } from "../request-workflow/workflow-cancellation.js"
 
 export const clientServicesRouter = Router()
 
@@ -45,7 +46,9 @@ clientServicesRouter.post(
         },
         data: { status: "CANCELLED" },
       })
-      if (result.count)
+      if (result.count) {
+        // The conditional update holds the booking row lock until commit or rollback.
+        await requireCancellablePayments(tx, [String(request.params.id)])
         await writeServiceLog(
           tx,
           "REQUEST_CANCELLED",
@@ -66,6 +69,7 @@ clientServicesRouter.post(
             ],
           },
         )
+      }
       return result
     })
     if (!result.count)

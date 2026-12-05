@@ -466,7 +466,9 @@ function ActionCard({
       aria-label={`${verb}: ${action.title}`}
       className={cn(
         "rounded-2xl border bg-[var(--portal-elevated,white)] shadow-[0_1px_3px_rgba(24,48,78,0.08)]",
-        destructive ? "border-[color:var(--portal-danger-border,#f3c4cf)]" : "border-[color:var(--portal-border,#dce4ee)]",
+        destructive
+          ? "border-[color:var(--portal-danger-border,#f3c4cf)]"
+          : "border-[color:var(--portal-border,#dce4ee)]",
         state === "cancelled" && "opacity-75",
       )}
     >

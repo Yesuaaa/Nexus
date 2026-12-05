@@ -104,7 +104,6 @@ const requestSorts = [
 ] as const
 const sortDirections = ["asc", "desc"] as const
 const conversationKinds = ["service", "project"] as const
-const templateActions = ["ASSIGN_EXISTING", "CREATE_NEW", "REMOVE"] as const
 const logOutcomes = ["SUCCESS", "FAILURE"] as const
 const logSources = ["catalog", "requests", "workflow", "workload"] as const
 const logEvents = [
@@ -413,7 +412,7 @@ const reads: Tool[] = [
     kind: "read",
     roles: bothRoles,
     description:
-      "One service by id (from list_services): departments, icon, client requirements, workflow flags, consultation notes, key benefits, pricing template and every package with id, price and flags. Read it before update_service_packages, update_service_details or set_service_pricing_template.",
+      "One service by id (from list_services): departments, icon, client requirements, workflow flags, consultation notes, key benefits, pricing template and every package with id, price and flags. Read it before update_service_packages or update_service_details.",
     parameters: object({ serviceId: text("Service id from list_services.") }),
     build: (value) => ({ method: "GET", path: servicePath(args(value)) }),
     title: () => "View service",
@@ -535,33 +534,6 @@ const reads: Tool[] = [
         },
       }
     },
-  },
-  {
-    name: "list_service_pricing_templates",
-    kind: "read",
-    roles: bothRoles,
-    description:
-      "Shared pricing templates (id, name, pricing model, amount as decimal string, billing interval, public flag) and the services using each. Ids feed update_service_pricing_template, delete_service_pricing_template and set_service_pricing_template.",
-    parameters: object({}),
-    build: () => ({ method: "GET", path: "/api/services/pricing-templates" }),
-    title: () => "List pricing templates",
-    activity: "Looking up pricing templates",
-    summarize: (body) => ({
-      pricingTemplates: rowsOf(body, "pricingTemplates").map((template) => ({
-        ...pick(template, [
-          "id",
-          "name",
-          "pricingModel",
-          "amount",
-          "currency",
-          "billingInterval",
-          "isPublic",
-        ]),
-        services: rowsOf(template, "services").map((service) =>
-          pick(service, ["id", "name"]),
-        ),
-      })),
-    }),
   },
   {
     name: "get_client_account",
@@ -980,86 +952,6 @@ const reads: Tool[] = [
 
 const writes: Tool[] = [
   {
-    name: "update_service_pricing_template",
-    kind: "write",
-    roles: bothRoles,
-    description:
-      "Edit a shared pricing template. This replaces it: resend unchanged values from list_service_pricing_templates. The new price shows on every service using the template. Names are unique, 2-100 characters.",
-    parameters: object({
-      templateId: text(
-        "Pricing template id from list_service_pricing_templates.",
-      ),
-      name: text("Template name (current or new), 2-100 characters."),
-      ...pricingFields,
-      isPublic: boolean("Show the price publicly."),
-    }),
-    build: (value) => {
-      const input = args(value)
-      return {
-        method: "PUT",
-        path: `/api/services/pricing-templates/${segment(id(input, "templateId"))}`,
-        body: {
-          name: str(input, "name"),
-          ...pricingBody(input),
-          isPublic: bool(input, "isPublic"),
-        },
-      }
-    },
-    title: (value) =>
-      safeTitle(
-        value,
-        "Update pricing template",
-        (input) =>
-          `Update pricing template "${label(input, "name")}" to ${priceLabel(input)}${input.isPublic === false ? " (price hidden)" : ""}`,
-      ),
-    sample: {
-      templateId: "atlas-catalog-missing-id",
-      name: "Atlas sample template",
-      pricingModel: "FIXED",
-      amount: 15000,
-      billingInterval: null,
-      isPublic: true,
-    },
-  },
-  {
-    name: "delete_service_pricing_template",
-    kind: "write",
-    roles: bothRoles,
-    description:
-      "Delete a shared pricing template. Fails (409) while any service still uses it; detach it first with set_service_pricing_template (REMOVE).",
-    parameters: object({
-      templateId: text(
-        "Pricing template id from list_service_pricing_templates.",
-      ),
-      templateName: text("Template name, for the confirmation."),
-    }),
-    build: (value) => ({
-      method: "DELETE",
-      path: `/api/services/pricing-templates/${segment(id(args(value), "templateId"))}`,
-    }),
-    title: (value) =>
-      `Delete pricing template "${label(value, "templateName")}"`,
-    // A template still in use is left to the API, which refuses it (409).
-    verify: async (value, read) => {
-      const input = args(value)
-      const templateId = id(input, "templateId")
-      const result = await read("/api/services/pricing-templates")
-      if (result.status !== 200)
-        return "Couldn't re-check the pricing template. Look it up again with list_service_pricing_templates."
-      const template = rowsOf(result.body, "pricingTemplates").find(
-        (row) => row.id === templateId,
-      )
-      if (!template)
-        return "That pricing template no longer exists. Look it up again with list_service_pricing_templates."
-      return nameMismatch(
-        "pricing template",
-        template.name,
-        str(input, "templateName"),
-        "list_service_pricing_templates",
-      )
-    },
-  },
-  {
     name: "update_service_packages",
     kind: "write",
     roles: bothRoles,
@@ -1069,15 +961,15 @@ const writes: Tool[] = [
       ...currentServiceFields,
       packages: list(
         packageItem,
-        "The complete new package list, 0-20 packages, in display order.",
+        "The complete new package list, 0-3 packages, in display order.",
       ),
     }),
     build: (value) => {
       const input = args(value)
       const items = arrayArg(input, "packages").map(args)
       const packages = items.map(packageBody)
-      if (packages.length > 20)
-        throw new Error("a service can have up to 20 packages")
+      if (packages.length > 3)
+        throw new Error("a service can have up to 3 packages")
       const names = items.map((item) => str(item, "name").toLowerCase())
       if (new Set(names).size !== names.length)
         throw new Error("package names must be unique within the service")
@@ -1207,89 +1099,6 @@ const writes: Tool[] = [
       keyBenefits: [
         { title: "Fast launch", description: "Live within four weeks." },
       ],
-    },
-  },
-  {
-    name: "set_service_pricing_template",
-    kind: "write",
-    roles: bothRoles,
-    description:
-      "Give a service an existing pricing template (ASSIGN_EXISTING), create a new template and give it (CREATE_NEW), or detach its template (REMOVE). Resend the current name, description, departmentIds and isActive from get_service_details.",
-    parameters: object({
-      ...currentServiceFields,
-      action: choice(
-        templateActions,
-        "What to do with the service's template.",
-      ),
-      pricingTemplateId: nullable(
-        text(
-          "ASSIGN_EXISTING only: template id from list_service_pricing_templates.",
-        ),
-      ),
-      templateName: nullable(
-        text(
-          "Template name: the existing one's name (ASSIGN_EXISTING, REMOVE) or the new unique name, 2-100 characters (CREATE_NEW).",
-        ),
-      ),
-      pricingModel: nullable(
-        choice(pricingModels, "CREATE_NEW only: how it is priced."),
-      ),
-      amount: nullable(
-        number(
-          "CREATE_NEW only: price in pesos as a number; null for CUSTOM_QUOTE.",
-        ),
-      ),
-      billingInterval: nullable(
-        choice(billingIntervals, "CREATE_NEW only: required for RECURRING."),
-      ),
-      isPublic: nullable(boolean("CREATE_NEW only: show the price publicly.")),
-    }),
-    build: (value) => {
-      const input = args(value)
-      const action = oneOf(input, "action", templateActions)
-      const pricing =
-        action === "ASSIGN_EXISTING"
-          ? { pricingTemplateId: id(input, "pricingTemplateId") }
-          : action === "REMOVE"
-            ? { pricingTemplateId: null }
-            : {
-                pricingTemplate: {
-                  name: str(input, "templateName"),
-                  ...pricingBody(input),
-                  isPublic: bool(input, "isPublic"),
-                },
-              }
-      return {
-        method: "PUT",
-        path: servicePath(input),
-        body: { ...currentServiceBody(input), ...pricing },
-      }
-    },
-    title: (value) =>
-      safeTitle(value, "Change the service's pricing template", (input) => {
-        const service = label(input, "serviceName")
-        const template = optStr(input, "templateName")
-        const action = optOneOf(input, "action", templateActions)
-        if (action === "REMOVE")
-          return `Remove the pricing template${template ? ` "${template}"` : ""} from service "${service}"`
-        if (action === "CREATE_NEW")
-          return `Create pricing template "${template ?? "new"}" (${priceLabel(input)}) for service "${service}"`
-        return `Use pricing template "${template ?? label(input, "pricingTemplateId")}" for service "${service}"`
-      }),
-    verify: currentServiceProblem,
-    sample: {
-      serviceId: "atlas-catalog-missing-id",
-      serviceName: "Website Design",
-      serviceDescription: "Existing catalog entry",
-      departmentIds: ["existing-department"],
-      isActive: true,
-      action: "CREATE_NEW",
-      pricingTemplateId: null,
-      templateName: "Atlas sample pricing",
-      pricingModel: "RECURRING",
-      amount: 8000,
-      billingInterval: "MONTHLY",
-      isPublic: true,
     },
   },
   {

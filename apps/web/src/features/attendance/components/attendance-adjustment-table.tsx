@@ -21,7 +21,7 @@ import type { AttendanceAdjustment } from "../api/attendance-api"
 import { AttendanceTableEmpty } from "./attendance-shared"
 
 const grid =
-  "grid grid-cols-[minmax(150px,1.2fr)_minmax(80px,.6fr)_minmax(130px,1fr)_minmax(130px,1fr)_minmax(160px,1.3fr)_minmax(90px,.7fr)_56px] items-center gap-3.5 @max-[1000px]:grid-cols-[minmax(0,1fr)_auto]"
+  "grid grid-cols-[minmax(150px,1.2fr)_minmax(80px,.6fr)_minmax(130px,1fr)_minmax(130px,1fr)_minmax(160px,1.3fr)_minmax(155px,1fr)_56px] items-center gap-3.5 @max-[1000px]:grid-cols-[minmax(0,1fr)_auto]"
 
 const rowClass = `${grid} min-h-[58px] border-b border-[color:var(--portal-border,#eceef1)] bg-background px-4 py-[7px] text-xs text-foreground hover:bg-[var(--portal-hover,#e8eef2)] last:border-b-0 @max-[1000px]:gap-x-4 @max-[1000px]:gap-y-[10px] @max-[1000px]:py-[14px]`
 
@@ -133,7 +133,7 @@ export function AttendanceAdjustmentTable({
         <ResponsiveDataTableColumnHeader>
           Status
         </ResponsiveDataTableColumnHeader>
-        <ResponsiveDataTableColumnHeader>
+        <ResponsiveDataTableColumnHeader className="text-right">
           Actions
         </ResponsiveDataTableColumnHeader>
       </ResponsiveDataTableHeader>
@@ -150,7 +150,7 @@ export function AttendanceAdjustmentTable({
               "@max-[1000px]:col-start-2 @max-[1000px]:row-start-2",
               "@max-[1000px]:col-span-2 @max-[1000px]:col-start-1 @max-[1000px]:row-start-3",
               "@max-[1000px]:col-start-1 @max-[1000px]:row-start-4",
-              "@max-[1000px]:col-start-2 @max-[1000px]:row-start-4 @max-[1000px]:justify-self-end",
+              "justify-self-end @max-[1000px]:col-start-2 @max-[1000px]:row-start-4",
             ]}
             cellSkeletonClassNames={[
               "h-8 w-4/5",
@@ -159,7 +159,7 @@ export function AttendanceAdjustmentTable({
               "h-3 w-4/5",
               "h-3 w-11/12",
               "h-5 w-16 rounded",
-              "h-8 w-32",
+              "size-8",
             ]}
           />
         ) : error ? (
@@ -213,7 +213,7 @@ export function AttendanceAdjustmentTable({
                   {item.reason}
                 </p>
               </ResponsiveDataTableCell>
-              <ResponsiveDataTableCell className="@max-[1000px]:col-start-1 @max-[1000px]:row-start-4">
+              <ResponsiveDataTableCell className="min-w-0 @max-[1000px]:col-start-1 @max-[1000px]:row-start-4">
                 <span className="mr-1.5 hidden text-[color:var(--portal-muted-foreground,#738096)] @max-[1000px]:inline">
                   Status
                 </span>
@@ -230,8 +230,19 @@ export function AttendanceAdjustmentTable({
                 >
                   {adjustmentStatusLabels[item.status]}
                 </Pill>
+                {item.requestedById === actorId &&
+                  item.status === "PENDING" && (
+                    <p className="mt-1 text-[11px] text-muted-foreground">
+                      Awaiting another authorized reviewer.
+                    </p>
+                  )}
+                {item.status === "VERIFIED" && !isHR && (
+                  <p className="mt-1 text-[11px] text-muted-foreground">
+                    Awaiting HR approval
+                  </p>
+                )}
               </ResponsiveDataTableCell>
-              <ResponsiveDataTableCell className="flex min-w-0 flex-wrap gap-2 @max-[1000px]:col-start-2 @max-[1000px]:row-start-4 @max-[1000px]:justify-self-end">
+              <ResponsiveDataTableCell className="justify-self-end @max-[1000px]:col-start-2 @max-[1000px]:row-start-4">
                 {adjustmentActions(item, canReview).length > 0 && (
                   <RowActionsMenu
                     triggerId={`attendance-adjustment-actions-${item.id}`}
@@ -247,17 +258,6 @@ export function AttendanceAdjustmentTable({
                         )
                     }}
                   />
-                )}
-                {item.requestedById === actorId &&
-                  item.status === "PENDING" && (
-                    <span className="text-[11px] text-[color:var(--portal-muted-foreground,#738096)]">
-                      Awaiting another authorized reviewer.
-                    </span>
-                  )}
-                {item.status === "VERIFIED" && !isHR && (
-                  <span className="text-[11px] text-[color:var(--portal-muted-foreground,#738096)]">
-                    Awaiting HR approval
-                  </span>
                 )}
               </ResponsiveDataTableCell>
             </ResponsiveDataTableRow>

@@ -53,6 +53,10 @@ test("Service Operations descriptions cover every logged workflow action", () =>
     "Failed while verifying a submitted payment.",
   )
   assert.equal(
+    describeServiceLog("UNKNOWN_EVENT", null, "catalog", null),
+    "Recorded a Service Operations activity.",
+  )
+  assert.equal(
     serviceIncidentOperations["PATCH /api/services/:id/status"],
     "changing a service offering's availability",
   )
@@ -156,6 +160,7 @@ test(
         const log = await prisma.serviceOperationLog.findFirstOrThrow({
           where: { event: "SERVICE_STATUS_CHANGED" },
         })
+        assert.equal(log.subjectId, service.id)
         assert.equal(log.actorId, admin.user.id)
         assert.equal(log.actorName, "ADMIN Log Actor")
         assert.equal(log.actorRole, Role.ADMIN)
@@ -203,11 +208,12 @@ test(
           }),
           1,
         )
-        assert.equal(
-          (await call(`/request-inbox/${requestId}/accept`, head, "POST"))
-            .status,
-          200,
+        const accepted = await call(
+          `/request-inbox/${requestId}/accept`,
+          head,
+          "POST",
         )
+        assert.equal(accepted.status, 200)
         assert.equal(
           await prisma.serviceOperationLog.count({
             where: { event: "REQUEST_ACCEPTED", requestId },
@@ -217,6 +223,23 @@ test(
         const acceptedLog = await prisma.serviceOperationLog.findFirstOrThrow({
           where: { event: "REQUEST_ACCEPTED", requestId },
         })
+        const submittedLog = await prisma.serviceOperationLog.findFirstOrThrow({
+          where: { event: "REQUEST_SUBMITTED", requestId },
+        })
+        assert.equal(submittedLog.actorId, client.user.id)
+        assert.equal(submittedLog.actorName, client.user.fullName)
+        assert.equal(submittedLog.actorRole, Role.USER)
+        assert.equal(
+          submittedLog.correlationId,
+          response.headers.get("X-Correlation-ID"),
+        )
+        assert.equal(acceptedLog.actorId, head.user.id)
+        assert.equal(acceptedLog.actorName, head.user.fullName)
+        assert.equal(acceptedLog.actorRole, Role.STAFF)
+        assert.equal(
+          acceptedLog.correlationId,
+          accepted.headers.get("X-Correlation-ID"),
+        )
         assert.match(acceptedLog.targetLabel ?? "", /^Log service \(SR-/)
         assert.deepEqual(acceptedLog.changes, [
           { field: "Status", before: "Submitted", after: "Under Review" },
@@ -272,6 +295,13 @@ test(
             action: "REQUEST_REQUIREMENT",
           },
         })
+        assert.equal(workflowLog.actorId, head.user.id)
+        assert.equal(workflowLog.actorName, head.user.fullName)
+        assert.equal(workflowLog.actorRole, Role.STAFF)
+        assert.equal(
+          workflowLog.correlationId,
+          action.headers.get("X-Correlation-ID"),
+        )
         assert.deepEqual(workflowLog.changes, [
           {
             field: "Workflow action",
@@ -551,12 +581,24 @@ test(
         "correlationId=invalid",
         "unknown=1",
         `search=${"x".repeat(81)}`,
-      ])
-        assert.equal(
-          (await call(`/service-operation-logs?${query}`)).status,
-          400,
+      ]) {
+        const response = await call(`/service-operation-logs?${query}`)
+        assert.equal(response.status, 400, query)
+        const expectedErrors: Record<string, string> = {
+          "from=invalid": "Invalid log date range or page",
+          "page=-1": "Invalid log date range or page",
+          "page=1.5": "Invalid log date range or page",
+          "event=PRIVATE-RAW": "Invalid event",
+          "source=attendance": "Invalid source",
+          "outcome=unknown": "Invalid outcome",
+          "correlationId=invalid": "Invalid correlation ID",
+        }
+        assert.deepEqual(
+          await response.json(),
+          { error: expectedErrors[query] ?? "Invalid log filters" },
           query,
         )
+      }
     })
     await t.test(
       "30-day expiry is hidden on reads and pruned with an exact boundary",
