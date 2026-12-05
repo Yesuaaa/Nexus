@@ -1,5 +1,7 @@
 "use client"
 
+import { Checkbox } from "@/components/ui/checkbox"
+
 import { FormInput } from "@/components/ui/form-input"
 
 import { useEffect, useMemo, useState } from "react"
@@ -342,9 +344,8 @@ function BookingStep({
               key={booking.requestId}
               className={`flex cursor-pointer items-start gap-3 rounded-lg border px-4 py-3.5 text-xs transition-colors ${checked ? "border-[color:var(--portal-ring,#294c96)] bg-[var(--portal-brand,#294c96)] text-white" : "border-[color:var(--portal-border,#dfe4ec)] bg-background hover:border-[color:var(--portal-border,#aebcce)]"} ${differentClient || atLimit ? "cursor-not-allowed opacity-45" : ""}`}
             >
-              <input
-                type="checkbox"
-                className="mt-0.5 size-4 shrink-0 accent-[var(--portal-brand,#294c96)]"
+              <Checkbox
+                className="mt-0.5"
                 checked={checked}
                 disabled={!checked && (differentClient || atLimit)}
                 onChange={(event) =>

@@ -64,6 +64,12 @@ test("legacy service pricing remains available when editing the package", async 
   )
   await expect(dialog.getByLabel("Currency")).toHaveValue("USD")
   await expect(dialog.getByLabel("Amount (USD)")).toHaveValue("1500.50")
+  const amount = dialog.getByLabel("Amount (USD)")
+  const steppers = amount.locator("..").locator("button")
+  await steppers.first().click()
+  await expect(amount).toHaveValue("1500.51")
+  await steppers.last().click()
+  await expect(amount).toHaveValue("1500.5")
   await expect(dialog.getByLabel("Billing Interval")).toContainText("Monthly")
   await expect(dialog.getByLabel("Display pricing publicly")).not.toBeChecked()
   await dialog

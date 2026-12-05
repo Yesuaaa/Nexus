@@ -22,16 +22,12 @@ export function AuthLayout({
   if (centered) {
     return (
       <main
-        className="relative min-h-svh overflow-hidden bg-[#f3f6fa] text-foreground"
+        className="flex min-h-svh flex-col bg-[var(--portal-canvas)] text-foreground"
         lang={language}
       >
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 z-0 bg-[radial-gradient(circle,_rgba(57,92,132,0.18)_1px,_transparent_1px)] bg-[length:18px_18px] opacity-70"
-        />
-        <div className="relative z-10 flex min-h-svh flex-col">
+        <div className="flex min-h-svh min-w-0 flex-col">
           {header}
-          <section className="flex flex-1 items-center justify-center px-5 pt-4 pb-16 sm:px-6">
+          <section className="flex flex-1 items-center justify-center px-6 py-8 sm:px-9">
             {children}
           </section>
           {footer}
@@ -42,11 +38,11 @@ export function AuthLayout({
   if (clientSplit) {
     return (
       <main
-        className="grid h-screen min-h-0 grid-cols-[minmax(0,60%)_minmax(400px,40%)] overflow-hidden bg-background text-foreground max-[850px]:block"
+        className="grid min-h-svh grid-cols-[minmax(0,60%)_minmax(400px,40%)] bg-background text-foreground max-[850px]:block"
         lang={language}
       >
         {visual}
-        <section className="flex h-full min-h-0 min-w-0 flex-col overflow-y-auto bg-background">
+        <section className="flex min-h-svh min-w-0 flex-col bg-background">
           {header}
           {children}
           {footer}

@@ -1,5 +1,7 @@
 "use client"
 
+import { Checkbox } from "@/components/ui/checkbox"
+
 import { FormInput, FormTextarea } from "@/components/ui/form-input"
 import { formFieldClass } from "@/components/ui/form-control-styles"
 
@@ -651,13 +653,11 @@ function SpecialistEditor({
                   </Field>
                 </div>
                 <label className="flex min-h-11 items-center gap-3 text-xs">
-                  <input
-                    type="checkbox"
+                  <Checkbox
                     checked={item.isPublished}
                     onChange={(event) =>
                       project(index, { isPublished: event.target.checked })
                     }
-                    className="size-4 accent-[var(--portal-brand,#203f8c)]"
                   />
                   Published · visible to clients
                 </label>

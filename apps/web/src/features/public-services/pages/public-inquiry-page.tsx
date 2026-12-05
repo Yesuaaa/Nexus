@@ -1,5 +1,7 @@
 "use client"
 
+import { Checkbox } from "@/components/ui/checkbox"
+
 import Link from "next/link"
 import { ArrowLeft, Copy } from "lucide-react"
 import { useEffect, useRef, useState, type FormEvent } from "react"
@@ -337,7 +339,7 @@ export function PublicInquiryPage({
                 className="public-services-consent"
                 htmlFor="inquiry-termsAccepted"
               >
-                <input {...fieldProps("termsAccepted")} type="checkbox" />
+                <Checkbox {...fieldProps("termsAccepted")} />
                 <span>
                   I agree to the{" "}
                   <Link href="/terms-of-use" target="_blank" rel="noopener">
@@ -355,7 +357,7 @@ export function PublicInquiryPage({
                 className="public-services-consent public-services-consent-booking"
                 htmlFor="inquiry-agreed"
               >
-                <input {...fieldProps("agreed")} type="checkbox" />
+                <Checkbox {...fieldProps("agreed")} />
                 <span>
                   I understand that an inquiry does not confirm a booking.
                 </span>

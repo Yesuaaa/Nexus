@@ -1,5 +1,7 @@
 "use client"
 
+import { Checkbox } from "@/components/ui/checkbox"
+
 import { FormInput, FormTextarea } from "@/components/ui/form-input"
 
 import { useWorkflowFilePreview } from "@/features/request-workflow/hooks/use-workflow-file-preview"
@@ -1010,13 +1012,12 @@ export function QuotationProposalCard({
               <FormTextarea name="note" rows={2} maxLength={2000} />
             </WorkflowField>
             <label className="flex items-start gap-2 text-[11px]">
-              <input
-                type="checkbox"
+              <Checkbox
                 name="confirmation"
                 required
                 checked={confirmed}
                 onChange={(event) => setConfirmed(event.target.checked)}
-                className="mt-1 accent-[var(--portal-brand,#203f8c)]"
+                className="mt-1"
               />
               <span>
                 I have reviewed this quotation and confirm my selected decision.

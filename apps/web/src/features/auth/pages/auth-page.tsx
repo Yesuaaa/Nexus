@@ -178,14 +178,14 @@ function AuthFormPage({
       clientSplit={portal === "client"}
       language={language}
       visual={
-        portal === "client" && (
+        portal === "client" ? (
           <PhotoPanel
             mode={mode}
             portal={portal}
             copy={copy}
             language={language}
           />
-        )
+        ) : null
       }
       header={
         <AuthHeader
@@ -199,7 +199,11 @@ function AuthFormPage({
         <LegalFooter
           privacyLabel={copy.privacy}
           termsLabel={copy.terms}
-          className={portal === "workforce" ? "px-6 pb-5 sm:px-8" : "px-5 py-4"}
+          className={
+            portal === "workforce"
+              ? "px-6 pb-5 sm:px-10 [&>div]:flex-row-reverse [&>div]:justify-between [&>div]:gap-4 [&>div]:flex-wrap"
+              : "mx-6 border-t border-[#e8ebf1] py-7 sm:mx-9 [&>div]:flex-row-reverse [&>div]:justify-between [&>div]:gap-4 [&>div]:flex-wrap"
+          }
         />
       }
     >
