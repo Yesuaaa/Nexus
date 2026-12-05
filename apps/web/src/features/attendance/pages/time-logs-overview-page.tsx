@@ -151,6 +151,7 @@ export function TimeLogsOverviewPage() {
             ))}
           </div>
           <FilterSelect
+            surface="card"
             label="Time logs department"
             value={departmentId}
             onChange={setDepartmentId}

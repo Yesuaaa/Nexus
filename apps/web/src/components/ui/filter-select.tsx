@@ -66,6 +66,7 @@ export function FilterSelect<T extends string>({
   menuClassName,
   fitOptions = false,
   adaptiveWidth = false,
+  surface = "transparent",
 }: {
   value: T
   options: FilterSelectOption<T>[]
@@ -87,6 +88,7 @@ export function FilterSelect<T extends string>({
   fitOptions?: boolean
   /** Size to the available option labels and wrap when the container is narrower. */
   adaptiveWidth?: boolean
+  surface?: "transparent" | "card"
 }) {
   const selectedIndex = options.findIndex((option) => option.value === value)
   const selected = options[selectedIndex]
@@ -124,6 +126,7 @@ export function FilterSelect<T extends string>({
         <SelectTrigger
           className={cn(
             filterSelectTriggerClass,
+            surface === "card" && "bg-card",
             triggerClassName,
             wrapLabels && filterSelectLabelWrapClass,
             adaptiveWidth && "[&>span]:text-left",

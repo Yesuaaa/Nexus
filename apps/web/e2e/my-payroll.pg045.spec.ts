@@ -1,4 +1,4 @@
-﻿import {
+import {
   expect,
   test,
   type Page,
@@ -471,13 +471,32 @@ function latch() {
   return { ready, release }
 }
 
+test("Admin can open all personal payroll views in Workforce Compliance", async ({
+  page,
+}) => {
+  await restoreSession(page, "ADMIN")
+  await page.route(api, defaults)
+  await page.goto("/my-payroll")
+  await expect(
+    page.getByRole("heading", { name: "My Payroll Overview" }),
+  ).toBeVisible()
+  await openPayrollSection(page, "History")
+  await expect(page).toHaveURL(/\/my-payroll\/payslips$/)
+  await expect(payslips(page)).toBeVisible()
+  await openPayrollSection(page, "Concerns")
+  await expect(page).toHaveURL(/\/my-payroll\/concerns$/)
+  await expect(concerns(page)).toBeVisible()
+  await openPayrollSection(page, "Overview")
+  await expect(page).toHaveURL(/\/my-payroll$/)
+})
+
 test("PG-045-T021 staff route admission and linked, empty and independent denied states", async ({
   page,
   browser,
   baseURL,
 }) => {
   test.setTimeout(120000)
-  for (const role of ["USER", "ADMIN", "SUPERADMIN", "ANONYMOUS"] as const) {
+  for (const role of ["USER", "SUPERADMIN", "ANONYMOUS"] as const) {
     const context = await browser.newContext({ baseURL })
     try {
       const candidate = await context.newPage()
@@ -534,7 +553,7 @@ test("PG-045-T021 staff route admission and linked, empty and independent denied
     return defaults(route)
   })
   await expect(
-    page.getByText("Your Staff account has no linked employee record."),
+    page.getByText("Your account has no linked employee record."),
   ).toBeVisible()
   await expect(
     page.getByRole("button", { name: "Raise a concern" }),

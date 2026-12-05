@@ -82,11 +82,11 @@ export function requirePermission(permission: Permission): RequestHandler {
   }
 }
 
-export function requireRole(role: Role): RequestHandler {
+export function requireRole(...roles: [Role, ...Role[]]): RequestHandler {
   return (request, response, next) => {
     if (!request.auth) {
       response.status(401).json({ error: "Authentication required" })
-    } else if (request.auth.user.role !== role) {
+    } else if (!roles.includes(request.auth.user.role)) {
       response.status(403).json({ error: "Insufficient permissions" })
     } else {
       next()

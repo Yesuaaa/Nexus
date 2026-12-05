@@ -241,6 +241,7 @@ export function AttendanceAdjustmentsPage({
           />
           {!requestType && (
             <FilterSelect
+              surface="card"
               label="Request type filter"
               value={type}
               triggerClassName="w-[140px]"
@@ -256,6 +257,7 @@ export function AttendanceAdjustmentsPage({
             />
           )}
           <FilterSelect
+            surface="card"
             label="Request status filter"
             value={status}
             onChange={(value) => {

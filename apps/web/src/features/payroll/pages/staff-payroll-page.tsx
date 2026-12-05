@@ -225,7 +225,7 @@ export function StaffPayrollPage({
           </Alert>
         )}
         {overview.data && !overview.data.linked && (
-          <Alert>Your Staff account has no linked employee record.</Alert>
+          <Alert>Your account has no linked employee record.</Alert>
         )}
         {view === "overview" && (
           <>

@@ -69,7 +69,9 @@ export function canAccessEmployeeManagement(account: Account): boolean {
 
 export function canAccessMyPayroll(account: Account): boolean {
   return Boolean(
-    account.isActive && !account.accountDeletedAt && account.role === "STAFF",
+    account.isActive &&
+    !account.accountDeletedAt &&
+    (account.role === "STAFF" || account.role === "ADMIN"),
   )
 }
 
