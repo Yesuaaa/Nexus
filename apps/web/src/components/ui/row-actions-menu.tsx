@@ -145,8 +145,11 @@ export function RowActionsMenu<Action extends string>({
           <span
             aria-hidden="true"
             tabIndex={-1}
-            className="pointer-events-none absolute size-0"
-            style={{ left: anchor?.x ?? "100%", top: anchor?.y ?? "100%" }}
+            className={cn(
+              "pointer-events-none absolute",
+              anchor ? "size-0" : "inset-0",
+            )}
+            style={anchor ? { left: anchor.x, top: anchor.y } : undefined}
           />
         </DropdownMenuTrigger>
       </span>

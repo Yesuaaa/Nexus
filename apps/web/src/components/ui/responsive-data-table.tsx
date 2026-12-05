@@ -6,6 +6,7 @@ export const dataTableFrame =
   "rounded-lg border border-[color:var(--portal-border,#e8ebef)] bg-background"
 export const dataTableHeading =
   "border-b border-[color:var(--portal-border,#dfe6eb)] bg-[var(--portal-skeleton,#e8eef2)] text-xs font-semibold text-foreground"
+export const managementTableGridClass = "grid items-center gap-x-5 gap-y-3"
 
 type ResponsiveDataTableProps = Omit<
   React.ComponentPropsWithoutRef<"div">,

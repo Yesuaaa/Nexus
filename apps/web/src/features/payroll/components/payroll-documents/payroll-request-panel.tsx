@@ -37,6 +37,7 @@ export function PayrollRequestPanel({
       {(create || selected) && (
         <PayrollRecordDetail
           sidePanel={!create}
+          compact={staff}
           title={
             create
               ? editing
@@ -93,7 +94,7 @@ export function PayrollRequestPanel({
                       : "Submit concern"}
                 </Button>
               </ModalFooter>
-            ) : !staff && manage && selected && !create && openRequest ? (
+            ) : selected && !create && openRequest && (staff || manage) ? (
               <SidePanelFooter>
                 <SidePanelButton
                   type="submit"
@@ -113,8 +114,8 @@ export function PayrollRequestPanel({
           <div
             className={
               staff && !create
-                ? "grid gap-3"
-                : staff && create
+                ? "grid gap-4"
+                : staff
                   ? "grid gap-3"
                   : "grid gap-3 p-4"
             }

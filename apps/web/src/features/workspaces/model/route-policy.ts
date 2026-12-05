@@ -1,4 +1,5 @@
 import { attendanceNavigation } from "../../attendance/model/navigation.ts"
+import { staffPayrollNavigation } from "../../payroll/model/staff-payroll-navigation.ts"
 import {
   hasPermission,
   Permissions,
@@ -54,6 +55,8 @@ export type RoutePolicyId =
   | "payroll-reports"
   | "payroll-payslips"
   | "staff-my-payroll"
+  | "staff-my-payroll-payslips"
+  | "staff-my-payroll-concerns"
   | "staff-my-payroll-legacy"
   | "staff-my-payroll-attendance-legacy"
   | "payroll-settings"
@@ -305,15 +308,27 @@ export const routePolicies: readonly RoutePolicy[] = [
   },
   {
     id: "staff-my-payroll",
-    match: { kind: "exact", path: "/my-payroll" },
+    match: { kind: "exact", path: staffPayrollNavigation.overview.href },
     moduleId: staffPayrollWorkspaceModuleId,
     canAccess: canAccessMyPayroll,
     navigation: {
       label: "My Payroll",
-      href: "/my-payroll",
+      href: staffPayrollNavigation.overview.href,
       location: "main",
       order: 55,
     },
+  },
+  {
+    id: "staff-my-payroll-payslips",
+    match: { kind: "exact", path: staffPayrollNavigation.payslips.href },
+    moduleId: staffPayrollWorkspaceModuleId,
+    canAccess: canAccessMyPayroll,
+  },
+  {
+    id: "staff-my-payroll-concerns",
+    match: { kind: "exact", path: staffPayrollNavigation.concerns.href },
+    moduleId: staffPayrollWorkspaceModuleId,
+    canAccess: canAccessMyPayroll,
   },
   {
     id: "staff-my-payroll-legacy",
