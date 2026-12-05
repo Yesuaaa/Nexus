@@ -27,6 +27,12 @@ export function RequirementResponseForm({
   const uploads = useRef(new Map<File, string>())
   const inFlight = useRef(false)
   const busy = submitting || controls.busy
+  const retainedFileIds = requirement.fileIds?.length
+    ? requirement.fileIds
+    : requirement.fileId
+      ? [requirement.fileId]
+      : []
+  const fileCount = retainedFileIds.length + files.length
 
   return (
     <Form
@@ -36,14 +42,14 @@ export function RequirementResponseForm({
         if (inFlight.current || controls.busy) return
         const form = event.currentTarget
         const submission = String(new FormData(form).get("submission") || "")
-        if (!submission.trim() && !files.length) {
+        if (!submission.trim() && !fileCount) {
           sileo.error({ title: "Enter a response or attach 1–5 files" })
           return
         }
         inFlight.current = true
         setSubmitting(true)
         try {
-          const fileIds: string[] = []
+          const fileIds: string[] = [...retainedFileIds]
           for (const file of files) {
             let id = uploads.current.get(file)
             if (!id) {
@@ -87,7 +93,7 @@ export function RequirementResponseForm({
         label={
           <span className="flex items-center justify-between gap-2">
             <span>Supporting documents (1–5 files)</span>
-            <Pill tone="info">{files.length}/5</Pill>
+            <Pill tone="info">{fileCount}/5</Pill>
           </span>
         }
         asGroup
@@ -99,7 +105,7 @@ export function RequirementResponseForm({
             multiple
             aria-label="Upload documents"
             accept={attachmentAccept}
-            disabled={busy || files.length === 5}
+            disabled={busy || fileCount >= 5}
             className="sr-only"
             onChange={(event) => {
               const selected = Array.from(event.currentTarget.files || [])
@@ -113,8 +119,11 @@ export function RequirementResponseForm({
                       existing.lastModified === file.lastModified,
                   ),
               )
-              if (files.length + additions.length > 5) {
-                sileo.error({ title: "Attach up to 5 files per response" })
+              if (fileCount + additions.length > 5) {
+                sileo.error({
+                  title:
+                    "Attach up to 5 files in total, including previously submitted files",
+                })
                 return
               }
               if (
@@ -155,7 +164,7 @@ export function RequirementResponseForm({
             <Button
               type="button"
               variant="outline"
-              disabled={busy || files.length === 5}
+              disabled={busy || fileCount >= 5}
               className="h-9 w-fit gap-2 border-[color:var(--portal-border,#d8e1ef)] bg-[var(--portal-elevated,white)] px-3 text-xs text-[color:var(--portal-selected-text,#203f8c)]"
               onClick={() => inputRef.current?.click()}
             >
@@ -169,9 +178,11 @@ export function RequirementResponseForm({
           >
             {busy
               ? "Uploading or saving…"
-              : files.length
-                ? `${files.length}/5 files · Ready to submit. Up to 5 MB each.`
-                : "PDF, Word, PNG, JPEG or text. Up to 5 files, 5 MB each. Enter a response or attach files."}
+              : retainedFileIds.length
+                ? `${retainedFileIds.length} previously submitted files will be kept. ${fileCount}/5 files total. Up to 5 MB each.`
+                : files.length
+                  ? `${fileCount}/5 files · Ready to submit. Up to 5 MB each.`
+                  : "PDF, Word, PNG, JPEG or text. Up to 5 files, 5 MB each. Enter a response or attach files."}
           </span>
         </div>
       </WorkflowField>

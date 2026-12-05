@@ -13,6 +13,7 @@ import { CheckIcon } from "@/components/ui/check-icon"
 import { dropdownItemClass, dropdownMenuClass } from "./dropdown-styles"
 import { cn } from "@/lib/utils"
 import { focusRing } from "@/components/layout/styles"
+import { MenuMotion } from "./menu-motion"
 
 const OPEN_EVENT = "exclusive-menu-open"
 
@@ -123,6 +124,7 @@ export function Dropdown<T extends string>({
 
       menu.style.top = `${top}px`
       menu.style.left = `${left}px`
+      menu.style.transformOrigin = `${align} ${openAbove ? "bottom" : "top"}`
       menu.style.visibility =
         t.bottom > viewportTop && t.top < viewportTop + viewportHeight
           ? "visible"
@@ -226,7 +228,7 @@ export function Dropdown<T extends string>({
       </button>
       {open &&
         createPortal(
-          <div
+          <MenuMotion
             ref={menuRef}
             className={cn(
               "fixed z-[130] min-w-0 overflow-x-hidden overflow-y-auto overscroll-contain",
@@ -265,7 +267,7 @@ export function Dropdown<T extends string>({
                 {option.value === value && <CheckIcon />}
               </button>
             ))}
-          </div>,
+          </MenuMotion>,
           document.body,
         )}
     </div>
