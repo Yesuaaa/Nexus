@@ -279,7 +279,10 @@ export function PayrollRunsPage({
                   aria-colspan={7}
                   className="grid min-h-32 place-content-center text-center text-xs"
                 >
-                  <p className="m-0 text-[#a02d42]" role="alert">
+                  <p
+                    className="m-0 text-[color:var(--portal-danger,#a02d42)]"
+                    role="alert"
+                  >
                     {list.error}
                   </p>
                   <Button
@@ -326,13 +329,13 @@ export function PayrollRunsPage({
                   <ResponsiveDataTableRow
                     key={run.id}
                     variant={approvals ? undefined : "directory"}
-                    className={`${runColumns} text-xs ${approvals ? "min-h-[58px] border-b border-[#eceef1] px-4 py-2.5 last:border-0" : ""}`}
+                    className={`${runColumns} text-xs ${approvals ? "min-h-[58px] border-b border-[color:var(--portal-border,#eceef1)] px-4 py-2.5 last:border-0" : ""}`}
                   >
                     <ResponsiveDataTableCell className="min-w-0">
                       <span className="block truncate font-semibold">
                         {run.period.cutoffLabel}
                       </span>
-                      <span className="mt-1 block text-[10px] text-[#738096]">
+                      <span className="mt-1 block text-[10px] text-[color:var(--portal-muted-foreground,#738096)]">
                         {formatPayrollDate(run.period.startDate)} –{" "}
                         {formatPayrollDate(run.period.endDate)}
                       </span>
@@ -359,13 +362,15 @@ export function PayrollRunsPage({
                           <Pill tone={calculationTone(calculation.status)}>
                             {calculationStatusLabel(calculation.status)}
                           </Pill>
-                          <span className="text-[10px] text-[#738096]">
+                          <span className="text-[10px] text-[color:var(--portal-muted-foreground,#738096)]">
                             {calculation.reviewItemCount} review Â·{" "}
                             {calculation.blockedItemCount} blocked
                           </span>
                         </div>
                       ) : (
-                        <span className="text-[#738096]">Not calculated</span>
+                        <span className="text-[color:var(--portal-muted-foreground,#738096)]">
+                          Not calculated
+                        </span>
                       )}
                     </ResponsiveDataTableCell>
                     <ResponsiveDataTableCell

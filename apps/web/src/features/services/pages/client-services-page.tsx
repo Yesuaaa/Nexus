@@ -1,10 +1,9 @@
 "use client"
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import dynamic from "next/dynamic"
-import { PanelLoading } from "@/components/ui/panel-loading"
 import { sileo } from "@/lib/toast"
-import { CheckCircle2 } from "lucide-react"
+import { ArrowLeft, CheckCircle2 } from "lucide-react"
 import { ServicePagination } from "../components/service-pagination"
 import { ConfirmationDialog } from "@/components/ui/confirmation-dialog"
 import { EmptyState } from "@/components/ui/empty-state"
@@ -13,7 +12,7 @@ import { ProgressMeter } from "@/components/ui/stat-strip"
 import { serviceRequestStatuses } from "../model/service-request-status"
 import { usePortalAccount } from "@/features/auth/providers/account-context"
 import { contentClass, focusRing } from "@/components/layout/styles"
-import { ClientPageHeader } from "@/components/layout/client-page-header"
+import { PageHeader, PageHeaderButton } from "@/components/layout/page-header"
 import {
   Select,
   SelectContent,
@@ -29,7 +28,6 @@ import {
 } from "../api/services-api"
 import {
   getClientService,
-  getClientServiceSpecialists,
   listClientServices,
   submitClientServiceRequest,
 } from "../api/client-services-api"
@@ -51,13 +49,6 @@ import { errorMessage } from "@/lib/error-message"
 
 const pageSize = 8
 
-const ServiceShowcaseDialog = dynamic(
-  () =>
-    import("../components/service-showcase-dialog").then(
-      (module) => module.ServiceShowcaseDialog,
-    ),
-  { loading: PanelLoading },
-)
 const ServicePackagesStep = dynamic(() =>
   import("../components/service-packages-step").then(
     (module) => module.ServicePackagesStep,
@@ -66,11 +57,6 @@ const ServicePackagesStep = dynamic(() =>
 const ServiceRequirementsStep = dynamic(() =>
   import("../components/service-requirements-step").then(
     (module) => module.ServiceRequirementsStep,
-  ),
-)
-const ServiceSpecialistStep = dynamic(() =>
-  import("../components/service-specialist-step").then(
-    (module) => module.ServiceSpecialistStep,
   ),
 )
 const ServiceRequestConfirmation = dynamic(() =>
@@ -82,7 +68,7 @@ const ServiceRequestConfirmation = dynamic(() =>
 function ServiceCardSkeleton() {
   return (
     <div
-      className="aspect-square w-full animate-pulse rounded-2xl bg-[#e9eef7] motion-reduce:animate-none"
+      className="aspect-square w-full animate-pulse rounded-2xl bg-[var(--portal-elevated,#e9eef7)] motion-reduce:animate-none"
       aria-hidden="true"
     />
   )
@@ -93,12 +79,6 @@ export function ClientServicesPage({
 }: {
   inquiryService?: string
 }) {
-  const focusConfirmation = useCallback(
-    (element: HTMLHeadingElement | null) => {
-      element?.focus()
-    },
-    [],
-  )
   const account = usePortalAccount()
   const [services, setServices] = useState<Service[]>([])
   const [loading, setLoading] = useState(true)
@@ -106,7 +86,6 @@ export function ClientServicesPage({
   const [search, setSearch] = useState("")
   const [category, setCategory] = useState("all")
   const [page, setPage] = useState(1)
-  const [selectedService, setSelectedService] = useState<Service | null>(null)
   const [detailState, setDetailState] = useState<{
     id: string
     error: string
@@ -114,13 +93,20 @@ export function ClientServicesPage({
   const detailRequest = useRef(0)
   const [packageService, setPackageService] = useState<Service | null>(null)
   const [revision, setRevision] = useState(0)
-  const [currentStep, setCurrentStep] = useState<1 | 2 | 3 | 4>(1)
-  const [preferredSpecialist, setPreferredSpecialist] =
-    useState<ServiceSpecialist | null>(null)
+  const [currentStep, setCurrentStep] = useState<1 | 2 | 3>(1)
+  const [preferredSpecialistId, setPreferredSpecialistId] = useState<
+    string | null
+  >(null)
   const [submitting, setSubmitting] = useState(false)
   const [submissionError, setSubmissionError] = useState("")
-  const [submittedRequest, setSubmittedRequest] =
-    useState<ServiceRequestReceipt | null>(null)
+  const [submittedRequest, setSubmittedRequest] = useState<{
+    receipt: ServiceRequestReceipt
+    specialistName: string | null
+  } | null>(null)
+  useEffect(() => {
+    if (submittedRequest)
+      document.getElementById("request-submitted-heading")?.focus()
+  }, [submittedRequest])
   const submissionKey = useRef<string | null>(null)
   const submittingRef = useRef(false)
   const submissionErrorToast = useRef<string | null>(null)
@@ -160,7 +146,7 @@ export function ClientServicesPage({
       }
     }
     catalogRequest.current.promise
-      .then(async (availableServices) => {
+      .then((availableServices) => {
         if (!active) return
         setServices(availableServices)
         setError("")
@@ -193,33 +179,13 @@ export function ClientServicesPage({
                 Object.keys(validateProjectRequirements(draft.requirements))
                   .length === 0
               setRequirementsSaved(validRequirements)
-              setCurrentStep(
-                !packageExists
-                  ? 2
-                  : draft.step === 4 && !validRequirements
-                    ? 3
-                    : draft.step,
-              )
+              setCurrentStep(packageExists ? draft.step : 2)
               setDraftNotice(
                 packageExists
                   ? "Your draft was restored from this browser tab."
                   : "Your package is no longer available. Choose another package; your project details are still here.",
               )
-              if (draft.specialistId) {
-                try {
-                  const specialists = await getClientServiceSpecialists(
-                    service.id,
-                  )
-                  if (active)
-                    setPreferredSpecialist(
-                      specialists.find(
-                        (item) => item.id === draft.specialistId,
-                      ) ?? null,
-                    )
-                } catch {
-                  /* The department assignment option remains available. */
-                }
-              }
+              setPreferredSpecialistId(draft.specialistId)
             } else {
               clearServiceDraft(sessionStorage, account.id)
               if (!requested)
@@ -253,7 +219,7 @@ export function ClientServicesPage({
       packageId: selectedPackageId,
       step: currentStep,
       requirements: requirementsDraft,
-      specialistId: preferredSpecialist?.id ?? null,
+      specialistId: preferredSpecialistId,
       submissionKey: submissionKey.current,
     })
     if (!saved) {
@@ -270,7 +236,7 @@ export function ClientServicesPage({
     selectedPackageId,
     currentStep,
     requirementsDraft,
-    preferredSpecialist,
+    preferredSpecialistId,
     account.id,
     submittedRequest,
   ])
@@ -315,10 +281,14 @@ export function ClientServicesPage({
 
   function applyService(service: Service) {
     if (packageService?.id !== service.id) {
-      setSelectedPackageId(null)
+      const options = getServicePricingOptions(service)
+      setSelectedPackageId(
+        (options.find((option) => option.isRecommended) ?? options[0])?.id ??
+          null,
+      )
       setRequirementsDraft(createProjectRequirementsDraft())
       setRequirementsSaved(false)
-      setPreferredSpecialist(null)
+      setPreferredSpecialistId(null)
       setSubmissionError("")
       submissionKey.current = null
     }
@@ -345,7 +315,7 @@ export function ClientServicesPage({
     try {
       const current = await getClientService(service.id)
       if (request !== detailRequest.current) return
-      setSelectedService(current)
+      exploreService(current)
       setDetailState(null)
     } catch (reason) {
       if (request !== detailRequest.current) return
@@ -356,7 +326,7 @@ export function ClientServicesPage({
     }
   }
 
-  async function handleSubmitRequest() {
+  async function handleSubmitRequest(specialist: ServiceSpecialist | null) {
     if (
       submittingRef.current ||
       submittedRequest ||
@@ -376,9 +346,9 @@ export function ClientServicesPage({
       writeServiceDraft(sessionStorage, account.id, {
         serviceId: packageService.id,
         packageId: selectedPackageId,
-        step: 4,
+        step: 3,
         requirements: requirementsDraft,
-        specialistId: preferredSpecialist?.id ?? null,
+        specialistId: preferredSpecialistId,
         submissionKey: submissionKey.current,
       })
       const receipt = await submitClientServiceRequest({
@@ -386,10 +356,13 @@ export function ClientServicesPage({
         serviceId: packageService.id,
         packageId:
           selectedPackage.id === "standard-service" ? null : selectedPackage.id,
-        preferredSpecialistId: preferredSpecialist?.id ?? null,
+        preferredSpecialistId,
         submissionKey: submissionKey.current,
       })
-      setSubmittedRequest(receipt)
+      setSubmittedRequest({
+        receipt,
+        specialistName: specialist?.fullName ?? null,
+      })
       clearServiceDraft(sessionStorage, account.id)
       setDraftNotice("")
       sileo.success({ title: "Service request submitted for review" })
@@ -411,40 +384,61 @@ export function ClientServicesPage({
 
   return (
     <main
-      className={cn(contentClass, "p-[clamp(20px,2.1vw,32px)]")}
+      className={cn(
+        contentClass,
+        "p-[clamp(20px,2.1vw,32px)]",
+        currentStep === 2 &&
+          packageService &&
+          !submittedRequest &&
+          "flex flex-col",
+      )}
       aria-label="Services catalog"
       data-request-submitted={submittedRequest ? "" : undefined}
     >
-      <ClientPageHeader
-        headingRef={submittedRequest ? focusConfirmation : undefined}
+      <PageHeader
         eyebrow={
           submittedRequest ? (
-            <span className="text-[#203f8c]">Services</span>
+            <span className="text-[color:var(--portal-selected-text,#203f8c)]">
+              Services
+            </span>
           ) : (
             "Services"
           )
         }
+        headingId={submittedRequest ? "request-submitted-heading" : undefined}
+        tone="client"
+        mobileActions="stack"
         actions={
           submittedRequest ? (
-            <Pill className="rounded-lg bg-[#fff4d6] px-3 py-1 text-sm font-semibold text-[#755400]">
+            <Pill className="rounded-lg bg-[var(--portal-warning-surface,#fff4d6)] px-3 py-1 text-sm font-semibold text-[color:var(--portal-warning,#755400)]">
               {serviceRequestStatuses.SUBMITTED.label}
             </Pill>
+          ) : currentStep === 2 && packageService ? (
+            <PageHeaderButton type="button" onClick={() => setCurrentStep(1)}>
+              <ArrowLeft size={17} aria-hidden="true" /> Back to services
+            </PageHeaderButton>
+          ) : currentStep === 3 && packageService ? (
+            <PageHeaderButton
+              type="button"
+              disabled={submitting}
+              onClick={() => setCurrentStep(2)}
+            >
+              <ArrowLeft size={17} aria-hidden="true" /> Back to packages
+            </PageHeaderButton>
           ) : undefined
         }
         title={
           submittedRequest ? (
-            <span className="flex items-center gap-3 text-black">
+            <span className="flex items-center gap-3 text-[color:var(--portal-foreground,black)]">
               <CheckCircle2
                 size={32}
-                className="shrink-0 text-[#19703a]"
+                className="shrink-0 text-[color:var(--portal-success,#19703a)]"
                 aria-hidden="true"
               />
               Request submitted
             </span>
-          ) : currentStep === 4 ? (
-            "Preferred Specialist"
           ) : currentStep === 3 ? (
-            "Project Requirements"
+            "Share Your Requirements"
           ) : currentStep === 2 ? (
             "Choose Your Package"
           ) : (
@@ -453,24 +447,47 @@ export function ClientServicesPage({
         }
         description={
           submittedRequest ? (
-            <span className="text-[#52627a]">
+            <span className="text-[color:var(--portal-secondary-text,#52627a)]">
               Your request is with the department for review.
             </span>
-          ) : currentStep === 4 ? (
-            "Let us know who you’d prefer to work with, subject to availability and Department Manager approval."
           ) : currentStep === 3 ? (
-            "Share your goals, requirements, and expected timeline so we can understand your project."
+            "Help us understand what you need so we can shape the right solution."
           ) : currentStep === 2 ? (
             "Find the right package for your goals, with clear pricing and everything you need to get started."
           ) : (
             "Discover powerful digital services crafted to amplify your presence, connect with your audience, and turn ideas into real business impact."
           )
         }
-      />
+      >
+        <div className="flex items-center gap-4">
+          <div className="min-w-0 flex-1">
+            <ProgressMeter
+              value={currentStep}
+              max={3}
+              label="Service request progress"
+              colorClass={
+                submittedRequest
+                  ? "bg-[var(--portal-brand,#203f8c)]"
+                  : "bg-[var(--portal-brand,#294c96)]"
+              }
+            />
+          </div>
+          <span
+            className={cn(
+              "flex-none text-xs font-bold tracking-[0.04em] uppercase",
+              submittedRequest
+                ? "text-[color:var(--portal-selected-text,#203f8c)]"
+                : "text-[color:var(--portal-selected-text,#173d8d)]",
+            )}
+          >
+            Step {currentStep} of 3
+          </span>
+        </div>
+      </PageHeader>
 
       {detailState && (
         <div
-          className="mt-4 flex flex-wrap items-center gap-3 rounded-lg border border-[#dce3ee] p-3 text-xs text-[#52627a]"
+          className="mt-4 flex flex-wrap items-center gap-3 rounded-lg border border-[color:var(--portal-border,#dce3ee)] p-3 text-xs text-[color:var(--portal-secondary-text,#52627a)]"
           role="alert"
         >
           {detailState.error}
@@ -489,24 +506,6 @@ export function ClientServicesPage({
         </div>
       )}
 
-      <div className="mt-[clamp(30px,4vw,52px)] flex items-center gap-4">
-        <div className="-mt-1 min-w-0 flex-1">
-          <ProgressMeter
-            value={currentStep}
-            max={4}
-            label="Service request progress"
-            colorClass={submittedRequest ? "bg-[#203f8c]" : "bg-[#294c96]"}
-          />
-        </div>
-        <span
-          className={cn(
-            "flex-none text-xs font-bold tracking-[0.04em] uppercase",
-            submittedRequest ? "text-[#203f8c]" : "text-[#173d8d]",
-          )}
-        >
-          Step {currentStep} of 4
-        </span>
-      </div>
       {inquiryService &&
         !loading &&
         !error &&
@@ -517,6 +516,7 @@ export function ClientServicesPage({
               type="button"
               variant="outline"
               className="mt-4"
+              disabled={submitting}
               onClick={() =>
                 packageService
                   ? setPendingService(requestedService)
@@ -535,14 +535,14 @@ export function ClientServicesPage({
       {draftNotice && !submittedRequest && (
         <p
           role="status"
-          className="mt-4 flex items-center justify-between gap-3 rounded-lg border border-[#dce3ee] bg-white px-4 py-3 text-sm leading-6 text-[#405b80]"
+          className="mt-4 flex items-center justify-between gap-3 rounded-lg border border-[color:var(--portal-border,#dce3ee)] bg-[var(--portal-elevated,white)] px-4 py-3 text-sm leading-6 text-[color:var(--portal-secondary-text,#405b80)]"
         >
           <span>{draftNotice}</span>
           <button
             type="button"
             onClick={() => setDraftNotice("")}
             className={cn(
-              "min-h-9 shrink-0 cursor-pointer rounded-md px-2 text-sm font-semibold text-[#294c96]",
+              "min-h-9 shrink-0 cursor-pointer rounded-md px-2 text-sm font-semibold text-[color:var(--portal-selected-text,#294c96)]",
               focusRing,
             )}
             aria-label="Dismiss draft message"
@@ -554,48 +554,39 @@ export function ClientServicesPage({
 
       {submittedRequest && packageService && selectedPackage ? (
         <ServiceRequestConfirmation
-          receipt={submittedRequest}
+          receipt={submittedRequest.receipt}
           serviceName={packageService.name}
           packageName={selectedPackage.name}
-          specialistName={preferredSpecialist?.fullName ?? null}
+          specialistName={submittedRequest.specialistName}
           onBackToServices={() => {
             setSubmittedRequest(null)
             setPackageService(null)
             setSelectedPackageId(null)
             setRequirementsDraft(createProjectRequirementsDraft())
             setRequirementsSaved(false)
-            setPreferredSpecialist(null)
+            setPreferredSpecialistId(null)
             submissionKey.current = null
             setCurrentStep(1)
           }}
         />
-      ) : currentStep === 4 && packageService && selectedPackage ? (
-        <ServiceSpecialistStep
-          key={packageService.id}
-          service={packageService}
-          selectedPackage={selectedPackage}
-          timeline={requirementsDraft.expectedTimeline}
-          requirements={requirementsDraft}
-          onEditPackage={() => setCurrentStep(2)}
-          value={preferredSpecialist}
-          submitting={submitting}
-          submissionError={submissionError}
-          onChange={(specialist) => {
-            setPreferredSpecialist(specialist)
-            setSubmissionError("")
-          }}
-          onSubmit={handleSubmitRequest}
-          onBack={() => setCurrentStep(3)}
-        />
       ) : currentStep === 3 && packageService && selectedPackage ? (
         <ServiceRequirementsStep
+          key={packageService.id}
           service={packageService}
           selectedPackage={selectedPackage}
           value={requirementsDraft}
           saved={requirementsSaved}
+          specialistId={preferredSpecialistId}
+          submitting={submitting}
+          submissionError={submissionError}
+          onSpecialistChange={(id) => {
+            setPreferredSpecialistId(id)
+            setSubmissionError("")
+          }}
           onChange={(draft) => {
             setRequirementsDraft(draft)
             setRequirementsSaved(false)
+            setSubmissionError("")
           }}
           onSave={() => {
             if (!packageService) return
@@ -604,7 +595,7 @@ export function ClientServicesPage({
               packageId: selectedPackageId,
               step: currentStep,
               requirements: requirementsDraft,
-              specialistId: preferredSpecialist?.id ?? null,
+              specialistId: preferredSpecialistId,
               submissionKey: submissionKey.current,
             })
             setRequirementsSaved(saved)
@@ -615,15 +606,12 @@ export function ClientServicesPage({
                   "Keep this tab open until you submit your request.",
               })
           }}
-          onContinue={() => setCurrentStep(4)}
-          onBack={() => setCurrentStep(2)}
+          onSubmit={handleSubmitRequest}
         />
       ) : currentStep === 2 && packageService ? (
         <ServicePackagesStep
           key={packageService.id}
           service={packageService}
-          onBack={() => setCurrentStep(1)}
-          onViewDetails={() => setSelectedService(packageService)}
           selectedId={selectedPackageId}
           onSelect={setSelectedPackageId}
           onContinue={() => {
@@ -644,7 +632,7 @@ export function ClientServicesPage({
             <Select value={category} onValueChange={updateCategory}>
               <SelectTrigger
                 className={cn(
-                  "h-12 rounded-xl border-[#dce3ee] bg-background px-4 text-sm font-semibold text-[#17233a] shadow-[0_1px_2px_rgb(31_55_94_/_4%)]",
+                  "h-12 rounded-xl border-[color:var(--portal-border,#dce3ee)] bg-background px-4 text-sm font-semibold text-[color:var(--portal-foreground,#17233a)] shadow-[0_1px_2px_rgb(31_55_94_/_4%)]",
                   focusRing,
                 )}
                 aria-label="Filter services by category"
@@ -670,7 +658,7 @@ export function ClientServicesPage({
                 <button
                   type="button"
                   className={cn(
-                    "min-h-10 cursor-pointer rounded-lg border border-[#294c96] bg-background px-4 text-xs font-semibold text-[#294c96] hover:bg-[#eef3ff]",
+                    "min-h-10 cursor-pointer rounded-lg border border-[color:var(--portal-ring,#294c96)] bg-background px-4 text-xs font-semibold text-[color:var(--portal-selected-text,#294c96)] hover:bg-[var(--portal-selected,#eef3ff)]",
                     focusRing,
                   )}
                   onClick={() => {
@@ -682,7 +670,7 @@ export function ClientServicesPage({
                 </button>
               }
             >
-              <p className="m-0 text-sm font-semibold text-[#243c69]">
+              <p className="m-0 text-sm font-semibold text-[color:var(--portal-selected-text,#243c69)]">
                 {error}
               </p>
             </EmptyState>
@@ -725,13 +713,6 @@ export function ClientServicesPage({
         </section>
       )}
 
-      {selectedService && (
-        <ServiceShowcaseDialog
-          service={selectedService}
-          onClose={() => setSelectedService(null)}
-          onExplore={exploreService}
-        />
-      )}
       {pendingService && (
         <ConfirmationDialog
           title="Start with a different service?"

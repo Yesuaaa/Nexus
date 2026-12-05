@@ -229,7 +229,7 @@ export function EmployeeManagementPage() {
               <button
                 type="button"
                 className={cn(
-                  "inline-flex min-h-[34px] flex-none cursor-pointer items-center gap-1.5 rounded-lg border-0 bg-transparent px-2 text-xs font-semibold text-[#294a9b] hover:bg-[#eef2fa]",
+                  "inline-flex min-h-[34px] flex-none cursor-pointer items-center gap-1.5 rounded-lg border-0 bg-transparent px-2 text-xs font-semibold text-[color:var(--portal-selected-text,#294a9b)] hover:bg-[var(--portal-hover,#eef2fa)]",
                   focusRing,
                 )}
                 onClick={clearFilters}
@@ -249,7 +249,7 @@ export function EmployeeManagementPage() {
               <Button
                 type="button"
                 variant="outline"
-                className="h-auto min-h-0 border-0 bg-transparent p-0 font-semibold text-[#244993] shadow-none hover:bg-transparent"
+                className="h-auto min-h-0 border-0 bg-transparent p-0 font-semibold text-[color:var(--portal-selected-text,#244993)] shadow-none hover:bg-transparent"
                 onClick={departmentList.retry}
               >
                 Retry

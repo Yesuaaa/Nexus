@@ -62,13 +62,13 @@ function RelatedTable({
   const label = requests ? "service requests" : "projects"
   return (
     <>
-      <div className="hidden min-h-40 overflow-hidden rounded-lg border border-[#e8ebef] min-[801px]:block">
+      <div className="hidden min-h-40 overflow-hidden rounded-lg border border-[color:var(--portal-border,#e8ebef)] min-[801px]:block">
         <table
           aria-label={requests ? "Service requests" : "Projects"}
           aria-busy={loading}
           className="w-full table-fixed border-collapse text-left text-xs"
         >
-          <thead className="bg-[#e8eef2] text-[#52627a]">
+          <thead className="bg-[var(--portal-elevated,#e8eef2)] text-[color:var(--portal-secondary-text,#52627a)]">
             <tr>
               <th scope="col" className="px-3 py-2.5 font-medium">
                 {requests ? "Request" : "Project"}
@@ -93,7 +93,7 @@ function RelatedTable({
               animateRows={false}
               onRowsSettled={onRowsSettled}
               columns={requests ? 4 : 3}
-              rowClassName="border-t border-[#eceef1] align-top"
+              rowClassName="border-t border-[color:var(--portal-border,#eceef1)] align-top"
               emptyContent="No related records."
               renderRow={(row) => (
                 <>
@@ -103,14 +103,14 @@ function RelatedTable({
                       : (row as ClientProject).name}
                   </td>
                   {requests && (
-                    <td className="max-w-[150px] break-all px-3 py-3 text-[#52627a]">
+                    <td className="max-w-[150px] break-all px-3 py-3 text-[color:var(--portal-secondary-text,#52627a)]">
                       {(row as ClientServiceRequest).service.name}
                     </td>
                   )}
                   <td className="px-3 py-3">
                     <Pill>{humanizeEnum(row.status)}</Pill>
                   </td>
-                  <td className="whitespace-nowrap px-3 py-3 text-[#52627a]">
+                  <td className="whitespace-nowrap px-3 py-3 text-[color:var(--portal-secondary-text,#52627a)]">
                     <time
                       dateTime={
                         requests
@@ -153,7 +153,7 @@ function RelatedTable({
             bodyRole="presentation"
             rowRole="listitem"
             rowClassName={() =>
-              "grid gap-2 rounded-lg border border-[#e8ebef] p-3 mb-2 text-xs"
+              "grid gap-2 rounded-lg border border-[color:var(--portal-border,#e8ebef)] p-3 mb-2 text-xs"
             }
             emptyContent="No related records."
             renderRow={(row) => {
@@ -174,28 +174,36 @@ function RelatedTable({
                   <dl className="m-0 grid gap-2">
                     {requests && (
                       <div className="flex justify-between gap-3">
-                        <dt className="text-[#52627a]">{detailLabel}</dt>
+                        <dt className="text-[color:var(--portal-secondary-text,#52627a)]">
+                          {detailLabel}
+                        </dt>
                         <dd className="m-0 min-w-0 break-all text-right">
                           {detail}
                         </dd>
                       </div>
                     )}
                     <div className="flex justify-between gap-3">
-                      <dt className="text-[#52627a]">Status</dt>
+                      <dt className="text-[color:var(--portal-secondary-text,#52627a)]">
+                        Status
+                      </dt>
                       <dd className="m-0">
                         <Pill>{humanizeEnum(row.status)}</Pill>
                       </dd>
                     </div>
                     <div className="flex justify-between gap-3">
-                      <dt className="text-[#52627a]">Created</dt>
-                      <dd className="m-0 text-right text-[#52627a]">
+                      <dt className="text-[color:var(--portal-secondary-text,#52627a)]">
+                        Created
+                      </dt>
+                      <dd className="m-0 text-right text-[color:var(--portal-secondary-text,#52627a)]">
                         <time dateTime={date}>{dateLabel(date)}</time>
                       </dd>
                     </div>
                     {!requests && (
                       <div className="flex justify-between gap-3">
-                        <dt className="text-[#52627a]">Start date</dt>
-                        <dd className="m-0 text-right text-[#52627a]">
+                        <dt className="text-[color:var(--portal-secondary-text,#52627a)]">
+                          Start date
+                        </dt>
+                        <dd className="m-0 text-right text-[color:var(--portal-secondary-text,#52627a)]">
                           {detail}
                         </dd>
                       </div>
@@ -213,7 +221,7 @@ function RelatedTable({
             <article
               role="listitem"
               aria-hidden="true"
-              className="grid min-h-[132px] gap-3 rounded-lg border border-[#e8ebef] p-3 text-xs"
+              className="grid min-h-[132px] gap-3 rounded-lg border border-[color:var(--portal-border,#e8ebef)] p-3 text-xs"
             >
               <Skeleton className="h-3 w-3/4" />
               {requests && <Skeleton className="h-3 w-1/2" />}
@@ -243,7 +251,7 @@ type RelatedKind = Exclude<ClientDetailsTab, "overview">
 type RelatedPage = ClientPage<ClientServiceRequest> | ClientPage<ClientProject>
 
 const triggerClass =
-  "h-10 rounded-none border-b-2 border-transparent px-3 text-xs data-[state=active]:border-[#203f8c] data-[state=active]:bg-transparent data-[state=active]:shadow-none"
+  "h-10 rounded-none border-b-2 border-transparent px-3 text-xs data-[state=active]:border-[color:var(--portal-ring,#203f8c)] data-[state=active]:bg-transparent data-[state=active]:shadow-none"
 
 export function ClientDetailsDrawer({
   client,
@@ -329,7 +337,7 @@ export function ClientDetailsDrawer({
         onValueChange={changeTab}
         className="flex min-h-0 flex-1 flex-col"
       >
-        <div className="flex-none border-b border-[#eceef1] px-6 pt-3 max-[560px]:px-4">
+        <div className="flex-none border-b border-[color:var(--portal-border,#eceef1)] px-6 pt-3 max-[560px]:px-4">
           <TabsList
             aria-label="Client detail sections"
             className="h-10 max-w-full gap-1 rounded-none bg-transparent p-0"
@@ -347,7 +355,7 @@ export function ClientDetailsDrawer({
               className={triggerClass}
             >
               Service requests{" "}
-              <span className="ml-1 text-[#52627a]">
+              <span className="ml-1 text-[color:var(--portal-secondary-text,#52627a)]">
                 {profile ? counts.serviceRequests : ""}
               </span>
             </TabsTrigger>
@@ -357,7 +365,7 @@ export function ClientDetailsDrawer({
               className={triggerClass}
             >
               Projects{" "}
-              <span className="ml-1 text-[#52627a]">
+              <span className="ml-1 text-[color:var(--portal-secondary-text,#52627a)]">
                 {profile ? counts.projects : ""}
               </span>
             </TabsTrigger>
@@ -371,7 +379,7 @@ export function ClientDetailsDrawer({
             {details.loading ? (
               <div
                 role="status"
-                className="grid min-h-40 place-content-center text-xs text-[#52627a]"
+                className="grid min-h-40 place-content-center text-xs text-[color:var(--portal-secondary-text,#52627a)]"
               >
                 Loading client details…
               </div>
@@ -406,13 +414,13 @@ export function ClientDetailsDrawer({
                   </DetailList>
                 </SidePanelSection>
                 <SidePanelSection title="Related records">
-                  <div className="divide-y divide-[#eceef1] rounded-lg border border-[#e8ebef] px-3">
+                  <div className="divide-y divide-[color:var(--portal-border,#eceef1)] rounded-lg border border-[color:var(--portal-border,#e8ebef)] px-3">
                     <div className="flex items-center justify-between gap-3 py-3">
                       <div>
                         <p className="m-0 text-xs font-medium">
                           Service requests
                         </p>
-                        <p className="mt-1 mb-0 text-[11px] text-[#52627a]">
+                        <p className="mt-1 mb-0 text-[11px] text-[color:var(--portal-secondary-text,#52627a)]">
                           {counts.serviceRequests}{" "}
                           {counts.serviceRequests === 1
                             ? "request"
@@ -431,7 +439,7 @@ export function ClientDetailsDrawer({
                     <div className="flex items-center justify-between gap-3 py-3">
                       <div>
                         <p className="m-0 text-xs font-medium">Projects</p>
-                        <p className="mt-1 mb-0 text-[11px] text-[#52627a]">
+                        <p className="mt-1 mb-0 text-[11px] text-[color:var(--portal-secondary-text,#52627a)]">
                           {counts.projects}{" "}
                           {counts.projects === 1 ? "project" : "projects"}
                         </p>
@@ -512,7 +520,7 @@ function RelatedPanel({
     return (
       <p
         role="status"
-        className="grid min-h-40 place-content-center text-center text-xs text-[#52627a]"
+        className="grid min-h-40 place-content-center text-center text-xs text-[color:var(--portal-secondary-text,#52627a)]"
       >
         No {label} are linked to this client yet.
       </p>
@@ -530,7 +538,7 @@ function RelatedPanel({
         loading={loading}
         onRowsSettled={onRowsSettled}
       />
-      <div className="flex flex-wrap items-center justify-between gap-3 text-[11px] text-[#52627a]">
+      <div className="flex flex-wrap items-center justify-between gap-3 text-[11px] text-[color:var(--portal-secondary-text,#52627a)]">
         <span role="status" aria-live="polite">
           Showing {first}–{last} of {summary.total}
         </span>

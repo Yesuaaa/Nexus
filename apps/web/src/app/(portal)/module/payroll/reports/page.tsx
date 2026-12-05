@@ -430,7 +430,8 @@ export default function PayrollReportsPage() {
                     ? formatPayrollMoney(metric.value)
                     : undefined,
                   icon: metric.money ? Banknote : ClipboardList,
-                  iconClassName: "text-[#274b9d]",
+                  iconClassName:
+                    "text-[color:var(--portal-selected-text,#274b9d)]",
                   description:
                     metric.money && !metric.value
                       ? "Unavailable in this scope"

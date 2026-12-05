@@ -24,37 +24,6 @@ servicesRouter.get(
 )
 
 servicesRouter.get(
-  "/pricing-templates",
-  requirePermission(Permission.SERVICES_READ),
-  async (_request, response) => {
-    const pricingTemplates = await servicesService.getPricingTemplates()
-    response.json({ pricingTemplates })
-  },
-)
-
-servicesRouter.put(
-  "/pricing-templates/:id",
-  requirePermission(Permission.SERVICES_MANAGE),
-  async (request, response) => {
-    const pricingTemplate = await servicesService.updatePricingTemplate(
-      String(request.params.id),
-      request.body,
-    )
-    return response.json({ pricingTemplate })
-  },
-)
-
-servicesRouter.delete(
-  "/pricing-templates/:id",
-  requirePermission(Permission.SERVICES_MANAGE),
-  async (request, response) => {
-    return response.json(
-      await servicesService.deletePricingTemplate(String(request.params.id)),
-    )
-  },
-)
-
-servicesRouter.get(
   "/:id/specialists/:specialistId",
   async (request, response) => {
     const specialist = await servicesService.getSpecialistProfile(

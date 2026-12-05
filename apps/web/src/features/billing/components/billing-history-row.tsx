@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button"
 import { Pill, type PillTone } from "@/components/ui/pill"
 
 export const billingHistoryListClass =
-  "@container divide-y divide-[#eceef1] rounded-xl border border-[#e2e8f0]"
+  "@container divide-y divide-[color:var(--portal-border,#eceef1)] rounded-xl border border-[color:var(--portal-border,#e2e8f0)]"
 export const billingHistoryRowClass =
   "grid grid-cols-2 items-center gap-x-4 gap-y-2 px-4 py-3 text-xs text-foreground @min-[640px]:grid-cols-[minmax(0,2fr)_minmax(8rem,1fr)_minmax(9rem,1fr)_9.5rem]"
 
@@ -31,7 +31,7 @@ export function BillingHistoryRow({
     >
       <div className="col-span-2 min-w-0 @min-[640px]:col-span-1">
         <p className="break-words font-semibold">{title}</p>
-        <p className="mt-1 break-words text-[11px] text-[#52627a]">
+        <p className="mt-1 break-words text-[11px] text-[color:var(--portal-secondary-text,#52627a)]">
           {subtitle}
         </p>
       </div>

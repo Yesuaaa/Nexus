@@ -49,19 +49,19 @@ import {
 } from "../api/project-management-api"
 
 const projectStatusColors: Record<ProjectStatus, string> = {
-  PLANNED: "#7088b5",
-  IN_PROGRESS: "#29906b",
-  ON_HOLD: "#c27625",
-  COMPLETED: "#4169bd",
-  CANCELLED: "#d81758",
+  PLANNED: "var(--portal-chart-neutral, #7088b5)",
+  IN_PROGRESS: "var(--portal-chart-success, #29906b)",
+  ON_HOLD: "var(--portal-chart-warning, #c27625)",
+  COMPLETED: "var(--portal-chart-series, #4169bd)",
+  CANCELLED: "var(--portal-chart-danger, #d81758)",
 }
 
 const projectStatusBarClasses: Record<ProjectStatus, string> = {
-  PLANNED: "bg-[#7088b5]",
-  IN_PROGRESS: "bg-[#29906b]",
-  ON_HOLD: "bg-[#c27625]",
-  COMPLETED: "bg-[#4169bd]",
-  CANCELLED: "bg-[#d81758]",
+  PLANNED: "bg-[var(--portal-chart-neutral,#7088b5)]",
+  IN_PROGRESS: "bg-[var(--portal-chart-success,#29906b)]",
+  ON_HOLD: "bg-[var(--portal-chart-warning,#c27625)]",
+  COMPLETED: "bg-[var(--portal-chart-series,#4169bd)]",
+  CANCELLED: "bg-[var(--portal-chart-danger,#d81758)]",
 }
 
 const projectUpdatesGridClass =
@@ -153,7 +153,7 @@ function DepartmentBreakdown({
           <div
             key={row}
             aria-hidden="true"
-            className="grid gap-3 border-b border-[#eceef1] py-4 last:border-b-0"
+            className="grid gap-3 border-b border-[color:var(--portal-border,#eceef1)] py-4 last:border-b-0"
           >
             <div className="flex items-center justify-between gap-4">
               <Skeleton className="h-4 w-2/5" />
@@ -177,7 +177,7 @@ function DepartmentBreakdown({
 
   if (departments.length === 0)
     return (
-      <p className="m-0 py-4 text-xs text-[#65718a]">
+      <p className="m-0 py-4 text-xs text-[color:var(--portal-muted-foreground,#65718a)]">
         No projects have been assigned to a department yet.
       </p>
     )
@@ -186,12 +186,12 @@ function DepartmentBreakdown({
     <div>
       <ul
         aria-label="Project status legend"
-        className="m-0 mb-2 flex list-none flex-wrap gap-x-4 gap-y-2 border-b border-[#eceef1] pb-3 pl-0"
+        className="m-0 mb-2 flex list-none flex-wrap gap-x-4 gap-y-2 border-b border-[color:var(--portal-border,#eceef1)] pb-3 pl-0"
       >
         {projectStatusValues.map((status) => (
           <li
             key={status}
-            className="flex items-center gap-1.5 text-[10px] text-[#65718a]"
+            className="flex items-center gap-1.5 text-[10px] text-[color:var(--portal-muted-foreground,#65718a)]"
           >
             <span
               aria-hidden="true"
@@ -212,22 +212,22 @@ function DepartmentBreakdown({
           return (
             <li
               key={department.departmentId ?? "unassigned"}
-              className="border-b border-[#eceef1] py-4 last:border-b-0 last:pb-0"
+              className="border-b border-[color:var(--portal-border,#eceef1)] py-4 last:border-b-0 last:pb-0"
             >
               <div className="flex min-w-0 items-baseline justify-between gap-4">
                 {department.departmentId ? (
                   <Link
                     href={departmentHref(department.departmentId)}
-                    className="min-w-0 break-words font-medium text-[#203f8c] underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#203f8c]"
+                    className="min-w-0 break-words font-medium text-[color:var(--portal-selected-text,#203f8c)] underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--portal-ring,#203f8c)]"
                   >
                     {department.departmentName}
                   </Link>
                 ) : (
-                  <span className="min-w-0 break-words font-medium text-[#182235]">
+                  <span className="min-w-0 break-words font-medium text-[color:var(--portal-foreground,#182235)]">
                     {department.departmentName}
                   </span>
                 )}
-                <span className="shrink-0 text-xs text-[#65718a] tabular-nums">
+                <span className="shrink-0 text-xs text-[color:var(--portal-muted-foreground,#65718a)] tabular-nums">
                   {department.projectCount.toLocaleString("en-US")}{" "}
                   {department.projectCount === 1 ? "project" : "projects"}
                 </span>
@@ -235,24 +235,24 @@ function DepartmentBreakdown({
 
               <div className="mt-3 grid gap-4 lg:grid-cols-[minmax(0,1.2fr)_minmax(220px,0.8fr)]">
                 <div className="min-w-0">
-                  <p className="m-0 text-[10px] font-medium text-[#65718a]">
+                  <p className="m-0 text-[10px] font-medium text-[color:var(--portal-muted-foreground,#65718a)]">
                     Project status mix
                   </p>
                   <SegmentMeter
                     segments={departmentStatusSegments(department)}
                     label={`Project status mix for ${department.departmentName}`}
                   />
-                  <p className="mt-1.5 mb-0 text-[10px] leading-4 text-[#65718a]">
+                  <p className="mt-1.5 mb-0 text-[10px] leading-4 text-[color:var(--portal-muted-foreground,#65718a)]">
                     {departmentStatusSummary(department) || "No projects"}
                   </p>
                 </div>
                 <div className="min-w-0">
                   <div className="flex items-baseline justify-between gap-3">
-                    <p className="m-0 text-[10px] font-medium text-[#65718a]">
+                    <p className="m-0 text-[10px] font-medium text-[color:var(--portal-muted-foreground,#65718a)]">
                       Task completion
                     </p>
                     {department.totalTasks > 0 && (
-                      <span className="text-[11px] font-medium text-[#4169bd] tabular-nums">
+                      <span className="text-[11px] font-medium text-[color:var(--portal-selected-text,#4169bd)] tabular-nums">
                         {taskPercent}%
                       </span>
                     )}
@@ -263,16 +263,16 @@ function DepartmentBreakdown({
                         value={department.completedTasks}
                         max={department.totalTasks}
                         label={`${department.departmentName} task completion`}
-                        colorClass="bg-[#4169bd]"
+                        colorClass="bg-[var(--portal-chart-series,#4169bd)]"
                       />
-                      <p className="mt-1.5 mb-0 text-[10px] text-[#65718a] tabular-nums">
+                      <p className="mt-1.5 mb-0 text-[10px] text-[color:var(--portal-muted-foreground,#65718a)] tabular-nums">
                         {department.completedTasks.toLocaleString("en-US")} of{" "}
                         {department.totalTasks.toLocaleString("en-US")} tasks
                         complete
                       </p>
                     </>
                   ) : (
-                    <p className="mt-1.5 mb-0 text-[10px] text-[#65718a]">
+                    <p className="mt-1.5 mb-0 text-[10px] text-[color:var(--portal-muted-foreground,#65718a)]">
                       No planned tasks
                     </p>
                   )}
@@ -337,7 +337,7 @@ function RecentProjectUpdates({
           <ResponsiveDataTableRow>
             <ResponsiveDataTableCell
               aria-colspan={3}
-              className="px-4 py-6 text-center text-xs text-[#65718a]"
+              className="px-4 py-6 text-center text-xs text-[color:var(--portal-muted-foreground,#65718a)]"
             >
               No projects have been updated yet.
             </ResponsiveDataTableCell>
@@ -348,17 +348,17 @@ function RecentProjectUpdates({
               key={project.id}
               className={cn(
                 projectUpdatesGridClass,
-                "min-h-[54px] border-b border-[#eceef1] bg-background px-4 py-2.5 last:border-b-0",
+                "min-h-[54px] border-b border-[color:var(--portal-border,#eceef1)] bg-background px-4 py-2.5 last:border-b-0",
               )}
             >
               <ResponsiveDataTableCell className="min-w-0">
                 <span
-                  className="block break-words text-xs font-medium text-[#182235]"
+                  className="block break-words text-xs font-medium text-[color:var(--portal-foreground,#182235)]"
                   title={project.name}
                 >
                   {project.name}
                 </span>
-                <span className="mt-1 block text-[10px] text-[#65718a] min-[701px]:hidden">
+                <span className="mt-1 block text-[10px] text-[color:var(--portal-muted-foreground,#65718a)] min-[701px]:hidden">
                   {formatDate(project.updatedAt)}
                 </span>
               </ResponsiveDataTableCell>
@@ -367,7 +367,7 @@ function RecentProjectUpdates({
                   {statusLabel(project.status)}
                 </Pill>
               </ResponsiveDataTableCell>
-              <ResponsiveDataTableCell className="text-right text-[11px] text-[#65718a] tabular-nums max-[700px]:hidden">
+              <ResponsiveDataTableCell className="text-right text-[11px] text-[color:var(--portal-muted-foreground,#65718a)] tabular-nums max-[700px]:hidden">
                 {formatDate(project.updatedAt)}
               </ResponsiveDataTableCell>
             </ResponsiveDataTableRow>
@@ -491,14 +491,17 @@ export function ProjectManagementOverviewPage() {
             description="Current status across individual project records."
           >
             {unavailable ? (
-              <p className="m-0 text-xs leading-5 text-[#65718a]" role="status">
+              <p
+                className="m-0 text-xs leading-5 text-[color:var(--portal-muted-foreground,#65718a)]"
+                role="status"
+              >
                 Project status data unavailable. Retry the overview to load the
                 counts.
               </p>
             ) : loading ? (
               <RowsSkeleton rows={5} />
             ) : totals.totalProjects === 0 ? (
-              <p className="m-0 text-xs text-[#65718a]">
+              <p className="m-0 text-xs text-[color:var(--portal-muted-foreground,#65718a)]">
                 No project records yet.
               </p>
             ) : (
@@ -523,7 +526,7 @@ export function ProjectManagementOverviewPage() {
                         <td
                           className={cn(
                             cellClass,
-                            "font-medium text-[#182235]",
+                            "font-medium text-[color:var(--portal-foreground,#182235)]",
                           )}
                         >
                           {statusLabel(status)}
@@ -541,7 +544,7 @@ export function ProjectManagementOverviewPage() {
                               label={`${statusLabel(status)}: ${count} projects`}
                               className="min-w-12 flex-1"
                             />
-                            <span className="w-8 text-right text-[#8a94a6] tabular-nums">
+                            <span className="w-8 text-right text-[color:var(--portal-muted-foreground,#8a94a6)] tabular-nums">
                               {Math.round((count / totals.totalProjects) * 100)}
                               %
                             </span>
@@ -560,7 +563,7 @@ export function ProjectManagementOverviewPage() {
             description="Completion across valid work-plan tasks from projects in every status. Projects without tasks are excluded from the task denominator."
           >
             {unavailable ? (
-              <p className="m-0 text-xs leading-5 text-[#65718a]">
+              <p className="m-0 text-xs leading-5 text-[color:var(--portal-muted-foreground,#65718a)]">
                 Work-plan progress is unavailable.
               </p>
             ) : loading ? (
@@ -589,16 +592,16 @@ export function ProjectManagementOverviewPage() {
                 <div>
                   <div className="flex items-end justify-between gap-3">
                     <div className="min-w-0">
-                      <p className="m-0 text-xs font-medium text-[#65718a]">
+                      <p className="m-0 text-xs font-medium text-[color:var(--portal-muted-foreground,#65718a)]">
                         Overall task completion
                       </p>
-                      <p className="mt-1 mb-0 text-[11px] text-[#65718a] tabular-nums">
+                      <p className="mt-1 mb-0 text-[11px] text-[color:var(--portal-muted-foreground,#65718a)] tabular-nums">
                         {totalTasks > 0
                           ? `${totals.completedTasks.toLocaleString("en-US")} of ${totalTasks.toLocaleString("en-US")} tasks complete`
                           : "No valid work-plan tasks are recorded yet."}
                       </p>
                     </div>
-                    <span className="shrink-0 text-3xl leading-none font-semibold tracking-[-0.03em] text-[#182235] tabular-nums">
+                    <span className="shrink-0 text-3xl leading-none font-semibold tracking-[-0.03em] text-[color:var(--portal-foreground,#182235)] tabular-nums">
                       {totalTasks > 0 ? `${completionPercent}%` : "—"}
                     </span>
                   </div>
@@ -607,7 +610,7 @@ export function ProjectManagementOverviewPage() {
                       value={totals.completedTasks}
                       max={totalTasks}
                       label="Company-wide task completion"
-                      colorClass="bg-[#29906b]"
+                      colorClass="bg-[var(--portal-chart-success,#29906b)]"
                     />
                   )}
                 </div>
@@ -658,7 +661,7 @@ export function ProjectManagementOverviewPage() {
             description="Active includes planned, in progress, and on hold. Assignment bars compare counts among the staff shown, not utilization."
           >
             {unavailable ? (
-              <p className="m-0 text-xs leading-5 text-[#65718a]">
+              <p className="m-0 text-xs leading-5 text-[color:var(--portal-muted-foreground,#65718a)]">
                 Assignment figures are unavailable.
               </p>
             ) : (
@@ -700,11 +703,11 @@ export function ProjectManagementOverviewPage() {
                     },
                   ]}
                 />
-                <div className="border-t border-[#eceef1] pt-4">
-                  <h3 className="m-0 text-xs font-semibold text-[#182235]">
+                <div className="border-t border-[color:var(--portal-border,#eceef1)] pt-4">
+                  <h3 className="m-0 text-xs font-semibold text-[color:var(--portal-foreground,#182235)]">
                     Assignment distribution
                   </h3>
-                  <p className="mt-1 mb-3 text-[11px] leading-4 text-[#65718a]">
+                  <p className="mt-1 mb-3 text-[11px] leading-4 text-[color:var(--portal-muted-foreground,#65718a)]">
                     Bars compare active project assignments among the staff
                     shown.
                   </p>
@@ -732,7 +735,7 @@ export function ProjectManagementOverviewPage() {
                                 }
                               />
                             </div>
-                            <span className="shrink-0 text-xs text-[#65718a] tabular-nums">
+                            <span className="shrink-0 text-xs text-[color:var(--portal-muted-foreground,#65718a)] tabular-nums">
                               {staff.activeProjects.toLocaleString("en-US")}{" "}
                               {staff.activeProjects === 1
                                 ? "project"
@@ -744,7 +747,7 @@ export function ProjectManagementOverviewPage() {
                               value={staff.activeProjects}
                               max={maxDisplayedStaffAssignments}
                               label={`Relative active project assignments for ${staff.fullName}; compared with the highest count shown`}
-                              colorClass="bg-[#4169bd]"
+                              colorClass="bg-[var(--portal-chart-series,#4169bd)]"
                             />
                           )}
                         </li>

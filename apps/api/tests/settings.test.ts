@@ -47,6 +47,7 @@ test(
       preferences: Record<string, unknown>
       sessions: { id: string; current: boolean }[]
     }
+    assert.equal(initial.preferences.appearance, "light")
     assert.equal(initial.sessions.length, 1)
     assert.equal(initial.sessions[0]!.current, true)
     const prefs = {
@@ -62,7 +63,35 @@ test(
     const saved = (await (await request(actor.token, "/settings")).json()) as {
       preferences: unknown
     }
-    assert.deepEqual(saved.preferences, prefs)
+    assert.deepEqual(saved.preferences, { ...prefs, appearance: "light" })
+    const appearance = (token = actor.token) =>
+      request(token, "/settings").then(
+        async (response) =>
+          ((await response.json()) as { preferences: Record<string, unknown> })
+            .preferences,
+      )
+    const setAppearance = (value: string) =>
+      request(actor.token, "/settings", "PATCH", { appearance: value })
+    assert.equal((await setAppearance("dark")).status, 200)
+    assert.deepEqual(await appearance(), { ...prefs, appearance: "dark" })
+    const changed = { ...prefs, timeFormat: "12h" }
+    assert.equal(
+      (await request(actor.token, "/settings", "PATCH", changed)).status,
+      200,
+    )
+    assert.deepEqual(await appearance(), { ...changed, appearance: "dark" })
+    const concurrent = await Promise.all([
+      request(actor.token, "/settings", "PATCH", prefs),
+      setAppearance("light"),
+    ])
+    assert.deepEqual(
+      concurrent.map((response) => response.status),
+      [200, 200],
+    )
+    assert.deepEqual(await appearance(), { ...prefs, appearance: "light" })
+    assert.equal((await setAppearance("dark")).status, 200)
+    assert.equal((await appearance(other.token)).appearance, "light")
+    assert.equal((await setAppearance("system")).status, 400)
     for (const invalid of [
       { ...prefs, timeZone: "invalid" },
       { ...prefs, dateFormat: "bad" },
@@ -72,6 +101,7 @@ test(
       { ...prefs, toString: "bad" },
       { ...prefs, workflowNotifications: "false" },
       { ...prefs, role: "ADMIN" },
+      { ...prefs, appearance: "light" },
       {},
       [],
     ])

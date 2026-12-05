@@ -173,11 +173,11 @@ export function FileSubmissionCard({
             : "flex min-w-0 items-center gap-3"
         }
       >
-        <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-[#dfe7f5] text-[#203f8c]">
+        <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-[#dfe7f5] text-[color:var(--portal-selected-text,#203f8c)]">
           <FileText size={20} aria-hidden="true" />
         </span>
         <div className="min-w-0 flex-1">
-          <p className="m-0 truncate text-xs font-semibold text-[#182235]">
+          <p className="m-0 truncate text-xs font-semibold text-[color:var(--portal-foreground,#182235)]">
             {file.name}
           </p>
           <p className="mt-0.5 mb-0 text-[11px] text-[#6d7b91]">
@@ -188,7 +188,7 @@ export function FileSubmissionCard({
         <Button
           aria-label={`Download ${file.name}`}
           variant="outline"
-          className="size-9 shrink-0 rounded-full border-0 bg-transparent p-0 text-[#52627a] hover:bg-[#dfe7f5] hover:text-[#203f8c]"
+          className="size-9 shrink-0 rounded-full border-0 bg-transparent p-0 text-[color:var(--portal-secondary-text,#52627a)] hover:bg-[#dfe7f5] hover:text-[color:var(--portal-selected-text,#203f8c)]"
           disabled={downloading}
           onClick={async () => {
             setDownloading(true)
@@ -298,17 +298,17 @@ export function WorkflowFileSelect({
           }}
         />
         {uploaded ? (
-          <span className="flex min-w-0 items-center gap-3 rounded-lg border border-[#d8e1ef] bg-[#f6f8fc] px-3 py-2">
+          <span className="flex min-w-0 items-center gap-3 rounded-lg border border-[color:var(--portal-border,#d8e1ef)] bg-[var(--portal-canvas,#f6f8fc)] px-3 py-2">
             <FileText
               size={20}
-              className="shrink-0 text-[#203f8c]"
+              className="shrink-0 text-[color:var(--portal-selected-text,#203f8c)]"
               aria-hidden="true"
             />
             <span className="min-w-0 flex-1">
-              <span className="block truncate text-xs font-medium text-[#182235]">
+              <span className="block truncate text-xs font-medium text-[color:var(--portal-foreground,#182235)]">
                 {uploaded.name}
               </span>
-              <span className="block text-[11px] text-[#52627a]">
+              <span className="block text-[11px] text-[color:var(--portal-secondary-text,#52627a)]">
                 {Math.max(1, Math.ceil(uploaded.size / 1024))} KB · Ready to
                 submit
               </span>
@@ -333,14 +333,17 @@ export function WorkflowFileSelect({
             type="button"
             variant="outline"
             disabled={controls.busy}
-            className="h-11 w-fit gap-2 border-[#d8e1ef] px-4 text-xs text-[#203f8c]"
+            className="h-11 w-fit gap-2 border-[color:var(--portal-border,#d8e1ef)] px-4 text-xs text-[color:var(--portal-selected-text,#203f8c)]"
             onClick={() => uploadInput.current?.click()}
           >
             <Upload size={16} aria-hidden="true" />
             {controls.busy ? "Uploading…" : "Upload document"}
           </Button>
         )}
-        <span role="status" className="text-[11px] font-normal text-[#52627a]">
+        <span
+          role="status"
+          className="text-[11px] font-normal text-[color:var(--portal-secondary-text,#52627a)]"
+        >
           {controls.busy
             ? "Uploading or saving…"
             : "PDF, Word, PNG, JPEG or text. Up to 5 MB."}
@@ -381,8 +384,8 @@ export function RequirementRequestCard({
       workflow.state,
     )
   return (
-    <section className="my-3 w-full max-w-[390px] overflow-hidden rounded-2xl border border-[#dce3ee] bg-white shadow-[0_3px_12px_rgb(18_36_73_/_8%)]">
-      <header className="flex items-center justify-between gap-3 bg-[#203f8c] px-4 py-3 text-white">
+    <section className="my-3 w-full max-w-[390px] overflow-hidden rounded-2xl border border-[color:var(--portal-border,#dce3ee)] bg-[var(--portal-elevated,white)] shadow-[0_3px_12px_rgb(18_36_73_/_8%)]">
+      <header className="flex items-center justify-between gap-3 bg-[var(--portal-brand,#203f8c)] px-4 py-3 text-white">
         <h3 className="m-0 flex items-center gap-2 text-xs font-semibold">
           <ClipboardCheck size={15} aria-hidden="true" />
           Additional information
@@ -399,12 +402,12 @@ export function RequirementRequestCard({
           {humanizeEnum(requirement.status)}
         </Pill>
       </header>
-      <div className="space-y-3 p-4 text-xs leading-5 text-[#52627a]">
+      <div className="space-y-3 p-4 text-xs leading-5 text-[color:var(--portal-secondary-text,#52627a)]">
         <BookingReference
           serviceName={workflow.request.serviceName}
           reference={workflow.request.referenceNumber || workflow.request.id}
         />
-        <h4 className="m-0 text-sm font-semibold text-[#182235]">
+        <h4 className="m-0 text-sm font-semibold text-[color:var(--portal-foreground,#182235)]">
           {requirement.title}
         </h4>
         {requirement.status === "REQUESTED" && (
@@ -425,7 +428,7 @@ export function RequirementRequestCard({
             <div className="flex items-start gap-2 rounded-lg border border-[#e0e6ef] bg-[#f5f6f9] p-3 text-[#203047]">
               <Clock3
                 size={14}
-                className="mt-0.5 shrink-0 text-[#203f8c]"
+                className="mt-0.5 shrink-0 text-[color:var(--portal-selected-text,#203f8c)]"
                 aria-hidden="true"
               />
               <span>
@@ -506,7 +509,7 @@ export function RequirementRequestCard({
           requirement.status === "SUBMITTED" && (
             <p
               role="status"
-              className="m-0 rounded-lg bg-[#edf2fb] p-3 text-xs text-[#294a9b]"
+              className="m-0 rounded-lg bg-[var(--portal-selected,#edf2fb)] p-3 text-xs text-[color:var(--portal-selected-text,#294a9b)]"
             >
               Your response is awaiting department review. You can submit
               changes if it is returned.
@@ -563,7 +566,7 @@ export function ConsultationSchedulingCard({
         reference={workflow.request.referenceNumber || workflow.request.id}
         className="mx-0 px-0 pr-[72px]"
       />
-      <p className="m-0 font-medium text-[#182235]">
+      <p className="m-0 font-medium text-[color:var(--portal-foreground,#182235)]">
         {formatDateTime(consultation.startsAt)}
       </p>
       <p className="m-0">
@@ -574,8 +577,8 @@ export function ConsultationSchedulingCard({
         <p className="m-0 whitespace-pre-wrap">{consultation.notes}</p>
       )}
       {pendingReschedule && consultation.status === "SCHEDULED" && (
-        <div className="flex flex-col gap-5 rounded-xl border border-[#d8e1ef] bg-[#edf2fb] p-5">
-          <p className="m-0 text-xs font-semibold text-[#294a9b]">
+        <div className="flex flex-col gap-5 rounded-xl border border-[color:var(--portal-border,#d8e1ef)] bg-[var(--portal-selected,#edf2fb)] p-5">
+          <p className="m-0 text-xs font-semibold text-[color:var(--portal-selected-text,#294a9b)]">
             Reschedule requested · Awaiting department response
           </p>
           <div className="space-y-2 text-xs leading-6">
@@ -610,7 +613,7 @@ export function ConsultationSchedulingCard({
             ].includes(workflow.state) && (
               <Form
                 key={pendingReschedule.id}
-                className="grid gap-5 border-t border-[#d8e1ef] pt-5"
+                className="grid gap-5 border-t border-[color:var(--portal-border,#d8e1ef)] pt-5"
                 onSubmit={async (event) => {
                   event.preventDefault()
                   const data = new FormData(event.currentTarget)
@@ -751,7 +754,7 @@ export function ConsultationSchedulingCard({
                 variant="outline"
                 disabled={controls.busy}
                 onClick={() => setRescheduling(false)}
-                className={`${workflowButton} text-[#294a9b]`}
+                className={`${workflowButton} text-[color:var(--portal-selected-text,#294a9b)]`}
               >
                 Keep schedule
               </Button>
@@ -776,7 +779,7 @@ export function ConsultationSchedulingCard({
           "CLIENT_APPROVAL",
           "REVISION_REQUESTED",
         ].includes(workflow.state) && (
-          <div className="flex flex-wrap gap-2 border-t border-[#e1e6ee] pt-4">
+          <div className="flex flex-wrap gap-2 border-t border-[color:var(--portal-border,#e1e6ee)] pt-4">
             <Button
               variant="brand"
               className={workflowButton}
@@ -849,8 +852,8 @@ export function QuotationProposalCard({
     valid &&
     internal?.approvers.length
   return (
-    <section className="my-3 w-full max-w-[400px] overflow-hidden rounded-2xl border border-[#dce3ee] bg-white shadow-[0_3px_12px_rgb(18_36_73_/_8%)]">
-      <header className="flex items-center justify-between gap-3 bg-[#203f8c] px-4 py-3 text-white">
+    <section className="my-3 w-full max-w-[400px] overflow-hidden rounded-2xl border border-[color:var(--portal-border,#dce3ee)] bg-[var(--portal-elevated,white)] shadow-[0_3px_12px_rgb(18_36_73_/_8%)]">
+      <header className="flex items-center justify-between gap-3 bg-[var(--portal-brand,#203f8c)] px-4 py-3 text-white">
         <h3
           aria-label={`Quotation · version ${quotation.version}`}
           className="m-0 flex items-center gap-2 text-xs font-semibold"
@@ -872,22 +875,22 @@ export function QuotationProposalCard({
           {respond ? "Action required" : humanizeEnum(quotation.status)}
         </Pill>
       </header>
-      <div className="space-y-3 p-4 text-xs leading-5 text-[#52627a]">
+      <div className="space-y-3 p-4 text-xs leading-5 text-[color:var(--portal-secondary-text,#52627a)]">
         <BookingReference
           label="Quotation reference"
           serviceName={workflow.request.serviceName}
           reference={workflow.request.referenceNumber || workflow.request.id}
         />
         <div>
-          <p className="m-0 text-[10px] font-semibold tracking-wide text-[#8791a2]">
+          <p className="m-0 text-[10px] font-semibold tracking-wide text-[color:var(--portal-muted-foreground,#8791a2)]">
             SCOPE
           </p>
-          <p className="m-0 whitespace-pre-wrap text-[#182235]">
+          <p className="m-0 whitespace-pre-wrap text-[color:var(--portal-foreground,#182235)]">
             {quotation.scope}
           </p>
         </div>
         <div>
-          <p className="m-0 text-[10px] font-semibold tracking-wide text-[#8791a2]">
+          <p className="m-0 text-[10px] font-semibold tracking-wide text-[color:var(--portal-muted-foreground,#8791a2)]">
             DELIVERABLES
           </p>
           <ul className="my-0 pl-4">
@@ -900,7 +903,7 @@ export function QuotationProposalCard({
           <table className="w-full min-w-[230px] border-collapse text-[11px]">
             <caption className="sr-only">Pricing breakdown</caption>
             <thead>
-              <tr className="border-b border-[#e1e6ee] text-left">
+              <tr className="border-b border-[color:var(--portal-border,#e1e6ee)] text-left">
                 <th className="pb-2 font-medium">Item</th>
                 <th className="px-2 pb-2 text-right font-medium">Qty</th>
                 <th className="pb-2 text-right font-medium">Unit price</th>
@@ -919,8 +922,8 @@ export function QuotationProposalCard({
             </tbody>
           </table>
         </div>
-        <div className="rounded-xl bg-[#edf2fb] p-3">
-          <p className="m-0 flex justify-between gap-3 font-semibold text-[#203f8c]">
+        <div className="rounded-xl bg-[var(--portal-selected,#edf2fb)] p-3">
+          <p className="m-0 flex justify-between gap-3 font-semibold text-[color:var(--portal-selected-text,#203f8c)]">
             <span>Total</span>
             <span>{workflowMoney(quotation.total, quotation.currency)}</span>
           </p>
@@ -934,20 +937,20 @@ export function QuotationProposalCard({
         <dl className="m-0 grid grid-cols-2 gap-3 rounded-xl border border-[#e0e6ef] bg-[#f5f6f9] p-3">
           <div>
             <dt className="text-[10px]">Estimated timeline</dt>
-            <dd className="m-0 whitespace-pre-wrap text-[#182235]">
+            <dd className="m-0 whitespace-pre-wrap text-[color:var(--portal-foreground,#182235)]">
               {quotation.timeline}
             </dd>
           </div>
           <div>
             <dt className="text-[10px]">Valid until</dt>
-            <dd className="m-0 text-[#182235]">
+            <dd className="m-0 text-[color:var(--portal-foreground,#182235)]">
               {formatDateTime(quotation.validUntil)}
               {!valid && quotation.status === "SENT" ? " · Expired" : ""}
             </dd>
           </div>
-          <div className="col-span-2 border-t border-[#dce3ee] pt-2">
+          <div className="col-span-2 border-t border-[color:var(--portal-border,#dce3ee)] pt-2">
             <dt className="text-[10px]">Payment terms</dt>
-            <dd className="m-0 whitespace-pre-wrap text-[#182235]">
+            <dd className="m-0 whitespace-pre-wrap text-[color:var(--portal-foreground,#182235)]">
               {quotation.paymentTerms}
             </dd>
           </div>
@@ -958,8 +961,8 @@ export function QuotationProposalCard({
           </p>
         )}
         {!readOnly && latest && quotation.status === "REVISION_REQUESTED" && (
-          <div className="!mt-4 flex flex-col gap-3 rounded-lg border border-[#d8e1ef] bg-[#edf2fb] p-4">
-            <p className="m-0 font-medium text-[#294a9b]">
+          <div className="!mt-4 flex flex-col gap-3 rounded-lg border border-[color:var(--portal-border,#d8e1ef)] bg-[var(--portal-selected,#edf2fb)] p-4">
+            <p className="m-0 font-medium text-[color:var(--portal-selected-text,#294a9b)]">
               {workflow.permissions.manage
                 ? "The client requested changes. Prepare a revised quotation for review."
                 : "Your revision request is awaiting a revised quotation from the department."}
@@ -979,7 +982,7 @@ export function QuotationProposalCard({
         )}
         {respond && (
           <Form
-            className="-mx-4 !mt-5 space-y-3 border-t border-[#e1e6ee] px-4 pt-3"
+            className="-mx-4 !mt-5 space-y-3 border-t border-[color:var(--portal-border,#e1e6ee)] px-4 pt-3"
             onSubmit={async (event) => {
               event.preventDefault()
               const data = new FormData(event.currentTarget)
@@ -1010,7 +1013,7 @@ export function QuotationProposalCard({
                 required
                 checked={confirmed}
                 onChange={(event) => setConfirmed(event.target.checked)}
-                className="mt-1 accent-[#203f8c]"
+                className="mt-1 accent-[var(--portal-brand,#203f8c)]"
               />
               <span>
                 I have reviewed this quotation and confirm my selected decision.
@@ -1100,7 +1103,7 @@ export function QuotationProposalCard({
           quotation.status === "SENT" &&
           valid &&
           onPrepareQuotation && (
-            <div className="-mx-4 !mt-5 border-t border-[#e1e6ee] px-4 pt-3">
+            <div className="-mx-4 !mt-5 border-t border-[color:var(--portal-border,#e1e6ee)] px-4 pt-3">
               <Button
                 type="button"
                 variant="outline"
@@ -1196,7 +1199,7 @@ export function ApprovalConfirmationCard({ workflow }: { workflow: Workflow }) {
         <ShieldCheck
           size={22}
           aria-hidden="true"
-          className="shrink-0 text-[#203f8c]"
+          className="shrink-0 text-[color:var(--portal-selected-text,#203f8c)]"
         />
         <div>
           <p className="m-0">
@@ -1278,7 +1281,7 @@ export function AgreementCard({ workflow, controls, readOnly }: CardProps) {
       {workflow.permissions.isClient && agreement.status === "SUBMITTED" && (
         <p
           role="status"
-          className="m-0 rounded-lg bg-[#edf2fb] p-3 text-xs text-[#294a9b]"
+          className="m-0 rounded-lg bg-[var(--portal-selected,#edf2fb)] p-3 text-xs text-[color:var(--portal-selected-text,#294a9b)]"
         >
           Your signed agreement is awaiting department review.
         </p>
@@ -1387,8 +1390,8 @@ export function PaymentVerificationCard({
   const pending = payment.status !== "VERIFIED"
   const refundLabel = paymentRefundLabel(payment)
   return (
-    <section className="my-3 w-full max-w-[400px] overflow-hidden rounded-2xl border border-[#dce3ee] bg-white shadow-[0_3px_12px_rgb(18_36_73_/_8%)]">
-      <header className="flex items-center justify-between gap-3 bg-[#203f8c] px-4 py-3 text-white">
+    <section className="my-3 w-full max-w-[400px] overflow-hidden rounded-2xl border border-[color:var(--portal-border,#dce3ee)] bg-[var(--portal-elevated,white)] shadow-[0_3px_12px_rgb(18_36_73_/_8%)]">
+      <header className="flex items-center justify-between gap-3 bg-[var(--portal-brand,#203f8c)] px-4 py-3 text-white">
         <h3 className="m-0 flex items-center gap-2 text-xs font-semibold">
           <CreditCard size={15} aria-hidden="true" />
           Payment requirement
@@ -1397,13 +1400,13 @@ export function PaymentVerificationCard({
           {refundLabel ?? (pending ? "Pending" : "Paid")}
         </Pill>
       </header>
-      <div className="space-y-3 p-4 text-xs leading-5 text-[#52627a]">
+      <div className="space-y-3 p-4 text-xs leading-5 text-[color:var(--portal-secondary-text,#52627a)]">
         <BookingReference
           serviceName={workflow.request.serviceName}
           reference={workflow.request.referenceNumber || workflow.request.id}
         />
-        <div className="rounded-xl bg-[#edf2fb] p-3">
-          <p className="m-0 flex items-center justify-between gap-3 font-semibold text-[#203f8c]">
+        <div className="rounded-xl bg-[var(--portal-selected,#edf2fb)] p-3">
+          <p className="m-0 flex items-center justify-between gap-3 font-semibold text-[color:var(--portal-selected-text,#203f8c)]">
             <span>Amount</span>
             <span>{workflowMoney(payment.amount, payment.currency)}</span>
           </p>
@@ -1426,7 +1429,7 @@ export function PaymentVerificationCard({
         {!pending && !refundLabel && payment.sandbox && (
           <p
             role="status"
-            className="m-0 rounded-lg bg-[#ecfdf3] p-3 text-xs text-[#067647]"
+            className="m-0 rounded-lg bg-[var(--portal-success-surface,#ecfdf3)] p-3 text-xs text-[color:var(--portal-success,#067647)]"
           >
             Test payment completed.
           </p>
@@ -1516,7 +1519,7 @@ export function SystemStatusUpdate({
   booking?: Workflow["request"]
 }) {
   return (
-    <div className="mx-auto my-3 w-fit max-w-full rounded-xl bg-[#edf2fb] px-3 py-1.5 text-center text-[11px] leading-5 text-[#294a9b]">
+    <div className="mx-auto my-3 w-fit max-w-full rounded-xl bg-[var(--portal-selected,#edf2fb)] px-3 py-1.5 text-center text-[11px] leading-5 text-[color:var(--portal-selected-text,#294a9b)]">
       <div className="relative min-w-0">
         {booking && (
           <p className="my-0 font-semibold [overflow-wrap:anywhere]">

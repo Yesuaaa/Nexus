@@ -181,7 +181,9 @@ export function QuotationForm({
               aria-current={step === index ? "step" : undefined}
               className={cn(
                 "flex min-w-0 flex-col items-center justify-center gap-1 text-[10px] font-semibold @[260px]:flex-row @[260px]:gap-1.5",
-                index <= step ? "text-[#203f8c]" : "text-[#52627a]",
+                index <= step
+                  ? "text-[color:var(--portal-selected-text,#203f8c)]"
+                  : "text-[color:var(--portal-secondary-text,#52627a)]",
               )}
             >
               <span
@@ -189,10 +191,10 @@ export function QuotationForm({
                 className={cn(
                   "grid size-5 shrink-0 place-items-center rounded-full text-[10px]",
                   index === step
-                    ? "bg-[#203f8c] text-white"
+                    ? "bg-[var(--portal-brand,#203f8c)] text-white"
                     : index < step
-                      ? "bg-[#edf2fb] text-[#203f8c]"
-                      : "bg-[#f5f7fa] text-[#8791a2]",
+                      ? "bg-[var(--portal-selected,#edf2fb)] text-[color:var(--portal-selected-text,#203f8c)]"
+                      : "bg-[var(--portal-canvas,#f5f7fa)] text-[color:var(--portal-muted-foreground,#8791a2)]",
                 )}
               >
                 {index < step ? <Check size={12} /> : index + 1}
@@ -218,7 +220,7 @@ export function QuotationForm({
           className="h-[3px] overflow-hidden rounded-full bg-[#e8edf5]"
         >
           <div
-            className="h-full rounded-full bg-[#203f8c] transition-[width] duration-200 ease-out motion-reduce:transition-none"
+            className="h-full rounded-full bg-[var(--portal-brand,#203f8c)] transition-[width] duration-200 ease-out motion-reduce:transition-none"
             style={{ width: `${((step + 1) / steps.length) * 100}%` }}
           />
         </div>
@@ -228,7 +230,7 @@ export function QuotationForm({
           <p className="sr-only">
             Step {step + 1} of {steps.length}
           </p>
-          <h3 className="m-0 text-xs font-semibold text-[#182235]">
+          <h3 className="m-0 text-xs font-semibold text-[color:var(--portal-foreground,#182235)]">
             {
               [
                 "Define the scope",
@@ -238,7 +240,7 @@ export function QuotationForm({
               ][step]
             }
           </h3>
-          <p className="m-0 text-[11px] leading-5 text-[#52627a]">
+          <p className="m-0 text-[11px] leading-5 text-[color:var(--portal-secondary-text,#52627a)]">
             {
               [
                 "Describe the work and what the client will receive.",
@@ -308,7 +310,7 @@ export function QuotationForm({
             {rows.map(({ key }, index) => (
               <div
                 key={key}
-                className="space-y-3 rounded-lg border border-[#d8e1ef] bg-white p-3"
+                className="space-y-3 rounded-lg border border-[color:var(--portal-border,#d8e1ef)] bg-[var(--portal-elevated,white)] p-3"
               >
                 <WorkflowField label={`Item ${index + 1}`}>
                   <FormInput
@@ -345,7 +347,7 @@ export function QuotationForm({
                     type="button"
                     variant="outline"
                     aria-label={`Remove item ${index + 1}`}
-                    className="h-8 gap-1.5 border-0 bg-transparent px-0 text-[11px] text-[#738096] shadow-none hover:bg-transparent hover:text-[#b42318]"
+                    className="h-8 gap-1.5 border-0 bg-transparent px-0 text-[11px] text-[color:var(--portal-muted-foreground,#738096)] shadow-none hover:bg-transparent hover:text-[color:var(--portal-danger,#b42318)]"
                     onClick={() =>
                       setRows((items) =>
                         items.filter((item) => item.key !== key),
@@ -434,7 +436,7 @@ export function QuotationForm({
         {step === 3 && review && (
           <section
             aria-label="Quotation review"
-            className="space-y-4 text-xs leading-5 text-[#203047]"
+            className="space-y-4 text-xs leading-5 text-[color:var(--portal-foreground,#203047)]"
           >
             <p className="whitespace-pre-wrap">
               <strong>Scope</strong>
@@ -463,8 +465,8 @@ export function QuotationForm({
                 </li>
               ))}
             </ul>
-            <div className="rounded-lg bg-[#edf2fb] px-3 py-2.5">
-              <p className="m-0 flex flex-wrap items-center justify-between gap-2 font-semibold text-[#203f8c]">
+            <div className="rounded-lg bg-[var(--portal-selected,#edf2fb)] px-3 py-2.5">
+              <p className="m-0 flex flex-wrap items-center justify-between gap-2 font-semibold text-[color:var(--portal-selected-text,#203f8c)]">
                 <strong>Total:</strong>
                 {workflowMoney(
                   String(
@@ -506,7 +508,7 @@ export function QuotationForm({
           </section>
         )}
         {workflow.quotationApprovalRequired && (
-          <p className="mt-5 mb-0 rounded-lg bg-[#edf2fb] p-3 text-xs leading-5 text-[#52627a]">
+          <p className="mt-5 mb-0 rounded-lg bg-[var(--portal-selected,#edf2fb)] p-3 text-xs leading-5 text-[color:var(--portal-secondary-text,#52627a)]">
             The assigned quotation approver must authorize this version before
             the client can accept it.
           </p>

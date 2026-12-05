@@ -180,28 +180,40 @@ async function projectFixture(page: Page, role: "USER" | "STAFF" = "USER") {
 test("[NEX-017] client filters and searches projects from page two and opens a project directly", async ({
   page,
 }) => {
-  const state = await projectFixture(page)
+  await projectFixture(page)
   await page.goto("/projects")
   const main = page.getByRole("main", { name: "My projects" })
   await expect(
-    main.getByRole("link", { name: "View Website launch", exact: true }),
+    main.getByRole("button", {
+      name: "More actions for Website launch",
+      exact: true,
+    }),
   ).toBeVisible()
   await main
     .getByRole("navigation", { name: "My Projects pages" })
     .getByRole("button", { name: "Page 2", exact: true })
     .click()
   await expect(
-    main.getByRole("link", { name: "View Project 11", exact: true }),
+    main.getByRole("button", {
+      name: "More actions for Project 11",
+      exact: true,
+    }),
   ).toBeVisible()
   await main
     .getByRole("combobox", { name: "Filter projects by status" })
     .click()
   await page.getByRole("option", { name: "Completed", exact: true }).click()
   await expect(
-    main.getByRole("link", { name: "View Project 11", exact: true }),
+    main.getByRole("button", {
+      name: "More actions for Project 11",
+      exact: true,
+    }),
   ).toBeVisible()
   await expect(
-    main.getByRole("link", { name: "View Website launch", exact: true }),
+    main.getByRole("button", {
+      name: "More actions for Website launch",
+      exact: true,
+    }),
   ).toHaveCount(0)
   await main.getByRole("searchbox", { name: "Search projects" }).fill("missing")
   await expect(
@@ -216,15 +228,18 @@ test("[NEX-017] client filters and searches projects from page two and opens a p
     .getByRole("combobox", { name: "Filter projects by status" })
     .click()
   await page.getByRole("option", { name: "All Statuses", exact: true }).click()
-  const projectLink = main.getByRole("link", {
-    name: "View Website launch",
+  const projectLink = main.getByRole("button", {
+    name: "More actions for Website launch",
     exact: true,
   })
   await expect(projectLink).toBeVisible()
   const pagination = main.getByRole("navigation", { name: "My Projects pages" })
   await pagination.getByRole("button", { name: "Page 2", exact: true }).click()
   await expect(
-    main.getByRole("link", { name: "View Project 11", exact: true }),
+    main.getByRole("button", {
+      name: "More actions for Project 11",
+      exact: true,
+    }),
   ).toBeVisible()
   await main
     .getByRole("searchbox", { name: "Search projects" })
@@ -234,11 +249,8 @@ test("[NEX-017] client filters and searches projects from page two and opens a p
   await expect(
     pagination.getByRole("button", { name: "Page 1", exact: true }),
   ).toHaveAttribute("aria-current", "page")
-  await expect(projectLink).toHaveAttribute(
-    "href",
-    `/projects/${state.project.id}`,
-  )
   await projectLink.click()
+  await page.getByRole("menuitem", { name: "View project" }).click()
   await expect(page).toHaveURL(/\/projects\/nex017-project$/)
   await expect(
     page.getByRole("progressbar", { name: "Task progress", exact: true }),
@@ -472,7 +484,10 @@ test("[NEX-017] project list and deliverable routes expose loading empty and err
   state.listMode = "ready"
   await page.reload()
   await expect(
-    page.getByRole("link", { name: "View Website launch", exact: true }),
+    page.getByRole("button", {
+      name: "More actions for Website launch",
+      exact: true,
+    }),
   ).toBeVisible()
   state.failDetail = true
   await page.goto(`/projects/${state.project.id}/deliverables/delivery-0`)

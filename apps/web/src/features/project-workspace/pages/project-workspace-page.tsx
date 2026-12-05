@@ -238,7 +238,7 @@ function StaffProjectWorkspacePage() {
           {
             label: "Other services",
             value: remainingServiceCount,
-            color: "#8a9ab1",
+            color: "var(--portal-chart-neutral, #8a9ab1)",
           },
         ]
       : []),
@@ -247,38 +247,42 @@ function StaffProjectWorkspacePage() {
     {
       label: "Planned",
       value: projectCounts.byStatus.PLANNED,
-      color: "#7088b5",
+      color: "var(--portal-chart-neutral, #7088b5)",
     },
     {
       label: "In progress",
       value: activeCount,
-      color: "#29906b",
+      color: "var(--portal-chart-success, #29906b)",
     },
     {
       label: "On hold",
       value: projectCounts.byStatus.ON_HOLD,
-      color: "#c27625",
+      color: "var(--portal-chart-warning, #c27625)",
     },
     {
       label: "Completed",
       value: projectCounts.byStatus.COMPLETED,
-      color: "#4169bd",
+      color: "var(--portal-chart-series, #4169bd)",
     },
     {
       label: "Cancelled",
       value: projectCounts.byStatus.CANCELLED,
-      color: "#d81758",
+      color: "var(--portal-chart-danger, #d81758)",
     },
   ]
   const activeProjectStatusSegments = projectStatusSegments.filter(
     ({ label }) => !["Completed", "Cancelled"].includes(label),
   )
   const taskSegments = [
-    { label: "Completed", value: activeTasks, color: "#29906b" },
+    {
+      label: "Completed",
+      value: activeTasks,
+      color: "var(--portal-chart-success, #29906b)",
+    },
     {
       label: "Remaining",
       value: Math.max(totalTaskCount - activeTasks, 0),
-      color: "#e3e9ef",
+      color: "var(--portal-skeleton, #e3e9ef)",
     },
   ]
 
@@ -303,7 +307,7 @@ function StaffProjectWorkspacePage() {
             value: projectCounts.total,
             description: "Across projects assigned to you",
             icon: FolderKanban,
-            iconClassName: "text-[#3153a5]",
+            iconClassName: "text-[color:var(--portal-selected-text,#3153a5)]",
             chart: (
               <KpiDistributionChart
                 label={`Project status distribution: ${projectStatusSegments.map((segment) => `${segment.label}: ${segment.value}`).join("; ")}`}
@@ -316,7 +320,7 @@ function StaffProjectWorkspacePage() {
             value: activeCount,
             description: `${openCount} active, planned, or on hold`,
             icon: Activity,
-            iconClassName: "text-[#138447]",
+            iconClassName: "text-[color:var(--portal-success,#138447)]",
             chart: (
               <KpiPieChart
                 label={`Active project status distribution: ${activeProjectStatusSegments.map((segment) => `${segment.label}: ${segment.value}`).join("; ")}`}
@@ -331,7 +335,8 @@ function StaffProjectWorkspacePage() {
               ? "In loaded project plans"
               : "Services in project plans",
             icon: Layers3,
-            iconClassName: "text-[#526b95]",
+            iconClassName:
+              "text-[color:var(--portal-muted-foreground,#526b95)]",
             chart: (
               <KpiDistributionChart
                 label={`Service distribution in ${resultsTruncated ? "loaded " : ""}project plans: ${serviceSegments.map((segment) => `${segment.label}: ${segment.value}`).join("; ") || "No services"}`}
@@ -346,7 +351,7 @@ function StaffProjectWorkspacePage() {
               ? "Across loaded project plans"
               : "Across saved work plans",
             icon: CheckCircle2,
-            iconClassName: "text-[#138447]",
+            iconClassName: "text-[color:var(--portal-success,#138447)]",
             chart: (
               <KpiDonutChart
                 label={`Task completion${resultsTruncated ? " in loaded projects" : ""}: ${activeTasks} completed of ${totalTaskCount} total`}
@@ -421,7 +426,10 @@ function StaffProjectWorkspacePage() {
           </div>
         </div>
         {resultsTruncated && (
-          <p role="status" className="mb-3 text-xs text-[#65718a]">
+          <p
+            role="status"
+            className="mb-3 text-xs text-[color:var(--portal-muted-foreground,#65718a)]"
+          >
             Search, filters, and activity sorting use the first 200 assigned
             projects, so some results may be missing.
           </p>

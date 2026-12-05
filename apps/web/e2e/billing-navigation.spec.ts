@@ -959,7 +959,7 @@ test("finance overview keeps monetary hierarchy and fits small screens", async (
     path: testInfo.outputPath("finance-desktop.png"),
     fullPage: true,
   })
-  for (const width of [1024, 390, 320]) {
+  for (const width of [1440, 820, 390, 320]) {
     await page.setViewportSize({ width, height: 850 })
     await expect
       .poll(() =>
@@ -977,6 +977,17 @@ test("finance overview keeps monetary hierarchy and fits small screens", async (
           ),
       )
       .toBe(true)
+    await expect
+      .poll(() =>
+        kpis
+          .getByText("₱1,234,567,890.00", { exact: true })
+          .evaluate((amount) => {
+            const range = document.createRange()
+            range.selectNodeContents(amount)
+            return range.getClientRects().length
+          }),
+      )
+      .toBe(1)
   }
   await page.screenshot({
     path: testInfo.outputPath("finance-mobile.png"),

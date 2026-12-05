@@ -296,7 +296,7 @@ export function AttendanceAdjustmentsPage({
           />
         )}
       </div>
-      <p className="mb-4 text-xs text-[#738096]">
+      <p className="mb-4 text-xs text-[color:var(--portal-muted-foreground,#738096)]">
         Overtime is submitted automatically at clock-out for Department Head
         verification and HR approval. Corrections follow the same review stages
         and update attendance only after final approval. Superadmin can approve

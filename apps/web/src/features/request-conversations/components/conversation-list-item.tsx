@@ -17,12 +17,14 @@ export function ConversationListItem({
   requestId,
   railCollapsed,
   listHref = "/messages",
+  view,
 }: {
   conversation: ConversationSummary
   isClient: boolean
   requestId: string | null
   railCollapsed: boolean
   listHref?: string
+  view?: "active" | "archived"
 }) {
   const selected =
     requestId === conversation.id ||
@@ -40,7 +42,7 @@ export function ConversationListItem({
   return (
     <ConversationRow
       id={conversation.id}
-      href={`${listHref}${listHref.includes("?") ? "&" : "?"}request=${encodeURIComponent(conversation.id)}`}
+      href={`${listHref}${listHref.includes("?") ? "&" : "?"}request=${encodeURIComponent(conversation.id)}${view === "archived" ? "&view=archived" : ""}`}
       name={name}
       subtitle={`${department} · ${bookingsLabel}`}
       imageUrl={participant?.imageUrl}
@@ -134,11 +136,13 @@ export function ConversationRow({
         className={cn(
           "flex min-w-0 items-center gap-3 overflow-hidden rounded-2xl px-3 py-3 no-underline transition-colors",
           compact && "rounded-lg border border-border px-3 py-2.5",
-          compact && unreadCount > 0 && "border-[#dce5fa] bg-[#f4f7fd]",
+          compact &&
+            unreadCount > 0 &&
+            "border-[color:var(--portal-border,#dce5fa)] bg-[var(--portal-elevated,#f4f7fd)]",
           focusRing,
           selected
-            ? "bg-[#203f8c] text-white hover:bg-[#172f70] hover:text-white"
-            : "text-[#182235] hover:bg-[#e9eef5] hover:text-[#203a78]",
+            ? "bg-[var(--portal-brand,#203f8c)] text-white hover:bg-[var(--portal-brand-hover,#172f70)] hover:text-white"
+            : "text-[color:var(--portal-foreground,#182235)] hover:bg-[var(--portal-hover,#e9eef5)] hover:text-[color:var(--portal-selected-text,#203a78)]",
           railCollapsed &&
             "mx-auto size-14 justify-center gap-0 px-2.5 max-[767px]:h-auto max-[767px]:w-full max-[767px]:justify-start max-[767px]:gap-3 max-[767px]:px-3",
         )}
@@ -152,7 +156,7 @@ export function ConversationRow({
           {Boolean(unreadCount) && railCollapsed && (
             <span
               aria-hidden="true"
-              className="absolute -top-1 -right-1 grid size-4 place-items-center rounded-full bg-[#203f8c] text-[10px] leading-none text-white max-[767px]:hidden"
+              className="absolute -top-1 -right-1 grid size-4 place-items-center rounded-full bg-[var(--portal-brand,#203f8c)] text-[10px] leading-none text-white max-[767px]:hidden"
             >
               {unreadCount > 99 ? "99+" : unreadCount}
             </span>
@@ -173,7 +177,9 @@ export function ConversationRow({
                 dateTime={updatedAt}
                 className={cn(
                   "shrink-0 text-[10px]",
-                  selected ? "text-white/70" : "text-[#52627a]",
+                  selected
+                    ? "text-white/70"
+                    : "text-[color:var(--portal-secondary-text,#52627a)]",
                 )}
               >
                 {timeLabel ?? formatDate(updatedAt)}
@@ -183,7 +189,9 @@ export function ConversationRow({
           <span
             className={cn(
               "block truncate text-[11px] leading-4",
-              selected ? "text-white/80" : "text-[#52627a]",
+              selected
+                ? "text-white/80"
+                : "text-[color:var(--portal-secondary-text,#52627a)]",
             )}
           >
             {subtitle}
@@ -195,8 +203,8 @@ export function ConversationRow({
                 selected
                   ? "text-white/70"
                   : compact
-                    ? "text-[#52627a]"
-                    : "text-[#8791a2]",
+                    ? "text-[color:var(--portal-secondary-text,#52627a)]"
+                    : "text-[color:var(--portal-muted-foreground,#8791a2)]",
               )}
             >
               {preview}
@@ -207,8 +215,8 @@ export function ConversationRow({
                 className={cn(
                   "grid h-4 min-w-4 place-items-center rounded-full px-1 text-[10px] leading-none",
                   selected
-                    ? "bg-white text-[#203f8c]"
-                    : "bg-[#203f8c] text-white",
+                    ? "bg-[var(--portal-elevated,white)] text-[color:var(--portal-selected-text,#203f8c)]"
+                    : "bg-[var(--portal-brand,#203f8c)] text-white",
                 )}
               >
                 {unreadCount > 99 ? "99+" : unreadCount}
@@ -219,7 +227,7 @@ export function ConversationRow({
         {compact && (
           <ChevronRight
             size={14}
-            className="shrink-0 text-[#203f8c]"
+            className="shrink-0 text-[color:var(--portal-selected-text,#203f8c)]"
             aria-hidden="true"
           />
         )}

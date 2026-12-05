@@ -37,12 +37,12 @@ export function OverviewPanel({
         "min-w-0 border",
         variant === "table" ? "rounded-lg" : "rounded-xl",
         variant === "table"
-          ? "overflow-hidden border-[#e8ebef] bg-background"
-          : "border-[#eceef1] p-5 max-[560px]:p-4",
+          ? "overflow-hidden border-[color:var(--portal-border,#e8ebef)] bg-background"
+          : "border-[color:var(--portal-border,#eceef1)] p-5 max-[560px]:p-4",
         variant === "compact" &&
           "bg-background p-4 shadow-[0_1px_3px_rgb(30_55_80_/_4%)]",
         variant === "highlight" &&
-          "border-[#cfdbed] bg-[#f2f6fc] p-4 shadow-[0_2px_8px_rgb(30_55_80_/_5%)]",
+          "border-[color:var(--portal-border,#cfdbed)] bg-[var(--portal-elevated,#f2f6fc)] p-4 shadow-[0_2px_8px_rgb(30_55_80_/_5%)]",
         className,
       )}
     >
@@ -50,7 +50,7 @@ export function OverviewPanel({
         className={cn(
           "flex justify-between gap-3",
           variant === "table"
-            ? "min-h-[39px] items-center border-b border-[#dfe6eb] bg-[#e8eef2] px-4"
+            ? "min-h-[39px] items-center border-b border-[color:var(--portal-border,#dfe6eb)] bg-[var(--portal-skeleton,#e8eef2)] px-4"
             : "items-start",
         )}
       >
@@ -61,14 +61,14 @@ export function OverviewPanel({
               "m-0 font-semibold",
               variant === "table"
                 ? "text-xs text-foreground"
-                : "text-sm text-[#101d35]",
+                : "text-sm text-[color:var(--portal-foreground,#101d35)]",
               titleClassName,
             )}
           >
             {title}
           </h2>
           {description && (
-            <p className="mt-0.5 mb-0 text-xs leading-5 text-[#65718a]">
+            <p className="mt-0.5 mb-0 text-xs leading-5 text-[color:var(--portal-muted-foreground,#65718a)]">
               {description}
             </p>
           )}
@@ -100,7 +100,11 @@ function ListRowsSkeleton({ meters = true }: { meters?: boolean }) {
 }
 
 function EmptyText({ children }: { children: ReactNode }) {
-  return <p className="m-0 text-xs leading-5 text-[#65718a]">{children}</p>
+  return (
+    <p className="m-0 text-xs leading-5 text-[color:var(--portal-muted-foreground,#65718a)]">
+      {children}
+    </p>
+  )
 }
 
 export type BreakdownRow = {
@@ -121,7 +125,7 @@ export function BreakdownList({
   unit,
   empty,
   total,
-  colorClass = "bg-[#284f9e]",
+  colorClass = "bg-[var(--portal-brand,#284f9e)]",
 }: {
   rows: BreakdownRow[]
   loading: boolean
@@ -142,14 +146,16 @@ export function BreakdownList({
         return (
           <li key={row.id} className="min-w-0">
             <div className="flex items-baseline justify-between gap-3 text-xs">
-              <span className="min-w-0 truncate font-medium text-[#182235]">
+              <span className="min-w-0 truncate font-medium text-[color:var(--portal-foreground,#182235)]">
                 {row.label}
               </span>
-              <span className="shrink-0 text-[#65718a] tabular-nums">
+              <span className="shrink-0 text-[color:var(--portal-muted-foreground,#65718a)] tabular-nums">
                 {row.value.toLocaleString("en-US")}
                 <span className="sr-only"> {unit}</span>
                 {share !== null && (
-                  <span className="ml-1.5 text-[#65718a]">{share}%</span>
+                  <span className="ml-1.5 text-[color:var(--portal-muted-foreground,#65718a)]">
+                    {share}%
+                  </span>
                 )}
               </span>
             </div>
@@ -175,9 +181,9 @@ export type ItemRow = {
 }
 
 const noteTones = {
-  warning: "text-[#a45b12]",
-  danger: "text-[#b4234d]",
-  muted: "text-[#65718a]",
+  warning: "text-[color:var(--portal-warning,#a45b12)]",
+  danger: "text-[color:var(--portal-danger,#b4234d)]",
+  muted: "text-[color:var(--portal-muted-foreground,#65718a)]",
 }
 
 /** Named items with a short status note, e.g. departments needing a head. */
@@ -200,7 +206,9 @@ export function ItemList({
       <p
         className={cn(
           "m-0 text-xs leading-5",
-          emptyTone === "success" ? "text-[#25745b]" : "text-[#65718a]",
+          emptyTone === "success"
+            ? "text-[color:var(--portal-success,#25745b)]"
+            : "text-[color:var(--portal-muted-foreground,#65718a)]",
         )}
       >
         {empty}
@@ -219,7 +227,7 @@ export function ItemList({
               <Link
                 href={row.href}
                 className={cn(
-                  "flex min-h-8 min-w-0 flex-1 items-center justify-between gap-3 rounded-md font-medium text-[#203f8c] underline-offset-2 hover:underline",
+                  "flex min-h-8 min-w-0 flex-1 items-center justify-between gap-3 rounded-md font-medium text-[color:var(--portal-selected-text,#203f8c)] underline-offset-2 hover:underline",
                   focusRing,
                 )}
               >
@@ -229,7 +237,7 @@ export function ItemList({
                 <ArrowRight size={14} className="shrink-0" aria-hidden="true" />
               </Link>
             ) : (
-              <span className="min-w-0 truncate font-medium text-[#182235]">
+              <span className="min-w-0 truncate font-medium text-[color:var(--portal-foreground,#182235)]">
                 {row.label}
               </span>
             )}
@@ -242,7 +250,7 @@ export function ItemList({
         ))}
       </ul>
       {rows.length > shown.length && (
-        <p className="mt-3 mb-0 text-[11px] text-[#65718a]">
+        <p className="mt-3 mb-0 text-[11px] text-[color:var(--portal-muted-foreground,#65718a)]">
           +{rows.length - shown.length} more
         </p>
       )}
@@ -281,7 +289,7 @@ export function MiniStats({
       className={cn(
         "m-0 grid",
         boxed &&
-          "gap-px overflow-hidden rounded-xl border border-[#eceef1] bg-[#eceef1]",
+          "gap-px overflow-hidden rounded-xl border border-[color:var(--portal-border,#eceef1)] bg-[var(--portal-skeleton,#eceef1)]",
         !boxed && "gap-x-6 gap-y-3",
         columns === 2
           ? "grid-cols-2 max-[480px]:grid-cols-1"
@@ -295,13 +303,18 @@ export function MiniStats({
             key={item.label}
             className={cn(
               boxed ? "min-w-0 px-4 py-3" : "min-w-0",
-              boxed && (attention ? "bg-[#fffaf0]" : "bg-background"),
+              boxed &&
+                (attention
+                  ? "bg-[var(--portal-warning-surface,#fffaf0)]"
+                  : "bg-background"),
             )}
           >
             <dt
               className={cn(
                 "truncate text-[11px]",
-                attention ? "text-[#805316]" : "text-[#65718a]",
+                attention
+                  ? "text-[color:var(--portal-warning,#805316)]"
+                  : "text-[color:var(--portal-muted-foreground,#65718a)]",
               )}
             >
               {item.label}
@@ -310,13 +323,15 @@ export function MiniStats({
               className={cn(
                 "m-0 mt-1 text-base font-semibold tabular-nums",
                 wrapValues ? "[overflow-wrap:anywhere]" : "truncate",
-                attention ? "text-[#805316]" : "text-[#101d35]",
+                attention
+                  ? "text-[color:var(--portal-warning,#805316)]"
+                  : "text-[color:var(--portal-foreground,#101d35)]",
               )}
             >
               {loading ? <Skeleton className="mt-1 h-4 w-12" /> : item.value}
             </dd>
             {item.hint && !loading && (
-              <dd className="m-0 mt-0.5 truncate text-[11px] text-[#65718a]">
+              <dd className="m-0 mt-0.5 truncate text-[11px] text-[color:var(--portal-muted-foreground,#65718a)]">
                 {item.hint}
               </dd>
             )}
@@ -337,8 +352,8 @@ export type Figure = {
 }
 
 const figureTones = {
-  warning: "text-[#a45b12]",
-  danger: "text-[#b4234d]",
+  warning: "text-[color:var(--portal-warning,#a45b12)]",
+  danger: "text-[color:var(--portal-danger,#b4234d)]",
 }
 
 /**
@@ -362,7 +377,7 @@ export function FiguresRow({
       aria-label={label}
       aria-busy={loading}
       className={cn(
-        "m-0 mt-5 grid divide-x divide-[#eceef1] overflow-hidden rounded-xl border border-[#eceef1] max-[560px]:mt-4",
+        "m-0 mt-5 grid divide-x divide-[color:var(--portal-border,#eceef1)] overflow-hidden rounded-xl border border-[color:var(--portal-border,#eceef1)] max-[560px]:mt-4",
         items.length === 3
           ? "grid-cols-3 max-[560px]:grid-cols-1 max-[560px]:divide-x-0 max-[560px]:divide-y"
           : "grid-cols-4",
@@ -373,7 +388,7 @@ export function FiguresRow({
           key={item.label}
           className="min-w-0 px-4 py-3.5 max-[560px]:px-2.5 max-[560px]:py-3"
         >
-          <dt className="truncate text-xs text-[#738096] max-[560px]:text-[11px]">
+          <dt className="truncate text-xs text-[color:var(--portal-muted-foreground,#738096)] max-[560px]:text-[11px]">
             {item.label}
           </dt>
           <dd className="m-0 mt-0.5 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
@@ -383,7 +398,7 @@ export function FiguresRow({
               <>
                 <span
                   className={cn(
-                    "text-2xl leading-tight font-semibold tracking-[-0.02em] text-[#101d35] tabular-nums max-[560px]:text-xl",
+                    "text-2xl leading-tight font-semibold tracking-[-0.02em] text-[color:var(--portal-foreground,#101d35)] tabular-nums max-[560px]:text-xl",
                     item.tone && figureTones[item.tone],
                   )}
                 >
@@ -392,7 +407,7 @@ export function FiguresRow({
                 {item.note && (
                   <span
                     className={cn(
-                      "min-w-0 text-[11px] leading-tight text-[#8a94a6] max-[560px]:hidden",
+                      "min-w-0 text-[11px] leading-tight text-[color:var(--portal-muted-foreground,#8a94a6)] max-[560px]:hidden",
                       item.tone && figureTones[item.tone],
                     )}
                   >
@@ -426,13 +441,20 @@ export function Section({
   return (
     <section aria-labelledby={headingId} className={cn("min-w-0", className)}>
       <div className="mb-2.5 flex items-baseline justify-between gap-3">
-        <h2 id={headingId} className="m-0 text-sm font-semibold text-[#101d35]">
+        <h2
+          id={headingId}
+          className="m-0 text-sm font-semibold text-[color:var(--portal-foreground,#101d35)]"
+        >
           {title}
         </h2>
-        {aside && <span className="text-xs text-[#8a94a6]">{aside}</span>}
+        {aside && (
+          <span className="text-xs text-[color:var(--portal-muted-foreground,#8a94a6)]">
+            {aside}
+          </span>
+        )}
       </div>
       {description && (
-        <p className="mt-0.5 mb-0 text-xs leading-5 text-[#65718a]">
+        <p className="mt-0.5 mb-0 text-xs leading-5 text-[color:var(--portal-muted-foreground,#65718a)]">
           {description}
         </p>
       )}
@@ -459,12 +481,12 @@ export function InlineBar({
       role="img"
       aria-label={label}
       className={cn(
-        "block h-1 w-full overflow-hidden rounded-full bg-[#e8ecf1]",
+        "block h-1 w-full overflow-hidden rounded-full bg-[var(--portal-skeleton,#e8ecf1)]",
         className,
       )}
     >
       <span
-        className="block h-full rounded-full bg-[#284f9e]"
+        className="block h-full rounded-full bg-[var(--portal-brand,#284f9e)]"
         style={{ width: `${percent}%` }}
       />
     </span>
@@ -484,5 +506,6 @@ export function RowsSkeleton({ rows = 4 }: { rows?: number }) {
 
 export const tableClass = "w-full border-collapse text-xs"
 export const headCellClass =
-  "border-b border-[#e3e7ed] pb-2 text-left text-[11px] font-medium text-[#738096]"
-export const cellClass = "border-b border-[#f0f2f5] py-2.5"
+  "border-b border-[color:var(--portal-border,#e3e7ed)] pb-2 text-left text-[11px] font-medium text-muted-foreground"
+export const cellClass =
+  "border-b border-[color:var(--portal-border,#f0f2f5)] py-2.5"

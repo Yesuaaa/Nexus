@@ -25,7 +25,6 @@ const serviceOperationsTools = [
   "get_service_details",
   "list_service_specialists",
   "get_service_specialist_profile",
-  "list_service_pricing_templates",
   "get_client_account",
   "list_client_account_requests",
   "list_client_account_projects",
@@ -42,11 +41,8 @@ const serviceOperationsTools = [
   "set_service_status",
   "delete_service",
   "update_inquiry",
-  "update_service_pricing_template",
-  "delete_service_pricing_template",
   "update_service_packages",
   "update_service_details",
-  "set_service_pricing_template",
   "update_client_account",
   "delete_client_account",
   "approve_service_quotation",
@@ -183,7 +179,6 @@ test(
     let brandServiceId = ""
     let starterPackageId = ""
     let promoServiceId = ""
-    let templateId = ""
     let requestId = ""
     let referenceNumber = ""
     let projectId = ""
@@ -520,96 +515,7 @@ test(
       )
     })
 
-    await t.test("share a pricing template between services", async () => {
-      const resend = {
-        serviceId: brandServiceId,
-        serviceName: "Atlas Brand Refresh",
-        serviceDescription:
-          "A brand identity refresh for growing businesses: logo, palette and guidelines.",
-        departmentIds: [departmentId],
-        isActive: true,
-      }
-      const createNew = {
-        action: "CREATE_NEW",
-        pricingTemplateId: null,
-        templateName: "Brand retainer",
-        pricingModel: "RECURRING",
-        amount: 8000,
-        billingInterval: "MONTHLY",
-        isPublic: true,
-      }
-      // The description from before update_service is no longer current.
-      const outdated = await run(
-        "set_service_pricing_template",
-        {
-          ...resend,
-          serviceDescription:
-            "A brand identity refresh: logo, colour palette and usage guidelines.",
-          ...createNew,
-        },
-        "SUPERADMIN",
-      )
-      assert.match(String(outdated.problem), /differ from its current values/)
-      assert.equal(
-        await prisma.pricingTemplate.count({
-          where: { name: "Brand retainer" },
-        }),
-        0,
-      )
-      const created = await ok(
-        "set_service_pricing_template",
-        { ...resend, ...createNew },
-        "SUPERADMIN",
-      )
-      assert.equal(
-        created.title,
-        'Create pricing template "Brand retainer" (₱8,000.00 monthly) for service "Atlas Brand Refresh"',
-      )
-      const template = await prisma.pricingTemplate.findUniqueOrThrow({
-        where: { name: "Brand retainer" },
-        include: { services: true },
-      })
-      templateId = template.id
-      assert.equal(template.pricingModel, "RECURRING")
-      assert.equal(template.amount?.toFixed(2), "8000.00")
-      assert.equal(template.billingInterval, "MONTHLY")
-      assert.deepEqual(
-        template.services.map((service) => service.id),
-        [brandServiceId],
-      )
-
-      const templates = await ok("list_service_pricing_templates", {}, "ADMIN")
-      sees(
-        templates,
-        `"id":"${templateId}"`,
-        "Brand retainer",
-        '"amount":"8000"',
-        `{"id":"${brandServiceId}","name":"Atlas Brand Refresh"}`,
-      )
-
-      const repriced = await ok(
-        "update_service_pricing_template",
-        {
-          templateId,
-          name: "Brand retainer",
-          pricingModel: "RECURRING",
-          amount: 9500,
-          billingInterval: "MONTHLY",
-          isPublic: false,
-        },
-        "ADMIN",
-      )
-      assert.equal(
-        repriced.title,
-        'Update pricing template "Brand retainer" to ₱9,500.00 monthly (price hidden)',
-      )
-      const repricedRow = await prisma.pricingTemplate.findUniqueOrThrow({
-        where: { id: templateId },
-      })
-      assert.equal(repricedRow.amount?.toFixed(2), "9500.00")
-      assert.equal(repricedRow.isPublic, false)
-
-      // A second, short-lived service shares the template.
+    await t.test("create a service to retire", async () => {
       const promo = await ok(
         "create_service",
         {
@@ -626,76 +532,9 @@ test(
         "SUPERADMIN",
       )
       promoServiceId = (promo.body as { service: { id: string } }).service.id
-      const assigned = await ok(
-        "set_service_pricing_template",
-        {
-          serviceId: promoServiceId,
-          serviceName: "Atlas Pop-up Promo",
-          serviceDescription: "A one-off pop-up store promotion kit.",
-          departmentIds: [departmentId],
-          isActive: true,
-          action: "ASSIGN_EXISTING",
-          pricingTemplateId: templateId,
-          templateName: "Brand retainer",
-          pricingModel: null,
-          amount: null,
-          billingInterval: null,
-          isPublic: null,
-        },
-        "ADMIN",
-      )
-      assert.equal(
-        assigned.title,
-        'Use pricing template "Brand retainer" for service "Atlas Pop-up Promo"',
-      )
-      assert.equal(
-        (
-          await prisma.service.findUniqueOrThrow({
-            where: { id: promoServiceId },
-          })
-        ).pricingTemplateId,
-        templateId,
-      )
-
-      // Still in use: the API refuses to delete it.
-      const inUse = await run(
-        "delete_service_pricing_template",
-        { templateId, templateName: "Brand retainer" },
-        "ADMIN",
-      )
-      assert.equal(inUse.status, 409)
-      assert.ok(
-        await prisma.pricingTemplate.findUnique({ where: { id: templateId } }),
-      )
-
-      const removed = await ok(
-        "set_service_pricing_template",
-        {
-          ...resend,
-          action: "REMOVE",
-          pricingTemplateId: null,
-          templateName: "Brand retainer",
-          pricingModel: null,
-          amount: null,
-          billingInterval: null,
-          isPublic: null,
-        },
-        "SUPERADMIN",
-      )
-      assert.equal(
-        removed.title,
-        'Remove the pricing template "Brand retainer" from service "Atlas Brand Refresh"',
-      )
-      const detached = await prisma.service.findUniqueOrThrow({
-        where: { id: brandServiceId },
-        include: { packages: true, keyBenefits: true },
-      })
-      assert.equal(detached.pricingTemplateId, null)
-      assert.equal(detached.packages.length, 2) // untouched
-      assert.equal(detached.keyBenefits.length, 2) // untouched
     })
 
-    await t.test("retire a service and its pricing template", async () => {
+    await t.test("retire a service", async () => {
       // An active service can't be deleted.
       const active = await run(
         "delete_service",
@@ -731,20 +570,6 @@ test(
       assert.equal(deleted.title, 'Delete service "Atlas Pop-up Promo"')
       assert.equal(
         await prisma.service.findUnique({ where: { id: promoServiceId } }),
-        null,
-      )
-
-      const templateGone = await ok(
-        "delete_service_pricing_template",
-        { templateId, templateName: "Brand retainer" },
-        "SUPERADMIN",
-      )
-      assert.equal(
-        templateGone.title,
-        'Delete pricing template "Brand retainer"',
-      )
-      assert.equal(
-        await prisma.pricingTemplate.findUnique({ where: { id: templateId } }),
         null,
       )
     })

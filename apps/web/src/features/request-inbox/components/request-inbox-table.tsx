@@ -26,7 +26,7 @@ const grid =
 function rowClass(_request: InboxRequest, _index: number, isLast: boolean) {
   return cn(
     grid,
-    "h-[58px] border-b border-[#eceef1] bg-background px-4 py-[7px] text-xs text-foreground transition-colors hover:bg-[#e8eef2] @max-[800px]:h-[210px] @max-[800px]:gap-y-2",
+    "h-[58px] border-b border-[color:var(--portal-border,#eceef1)] bg-background px-4 py-[7px] text-xs text-foreground transition-colors hover:bg-[var(--portal-hover,#e8eef2)] @max-[800px]:h-[210px] @max-[800px]:gap-y-2",
     isLast && "rounded-b-[7px] border-b-0",
   )
 }
@@ -51,7 +51,7 @@ function canDeleteRequest(request: InboxRequest) {
 }
 
 const dangerItem =
-  "text-[#c33945] hover:bg-[#fff0f1] focus:bg-[#fff0f1] focus:text-[#c33945] focus-visible:bg-[#fff0f1]"
+  "text-[color:var(--portal-danger,#c33945)] hover:bg-[var(--portal-danger-hover,#fff0f1)] focus:bg-[var(--portal-danger-hover,#fff0f1)] focus:text-[color:var(--portal-danger,#c33945)] focus-visible:bg-[var(--portal-danger-hover,#fff0f1)]"
 
 function RequestInboxRowActions({
   request,
@@ -143,7 +143,7 @@ export function RequestInboxTable({
       aria-busy={loading}
     >
       <ResponsiveDataTableHeader
-        style={{ color: "#070f1f" }}
+        style={{ color: "var(--portal-foreground, #070f1f)" }}
         rowClassName={cn(
           grid,
           "!text-foreground @max-[800px]:flex @max-[800px]:flex-wrap @max-[800px]:gap-x-4 @max-[800px]:gap-y-0",
@@ -160,8 +160,8 @@ export function RequestInboxTable({
         ).map(([column, label]) => (
           <ResponsiveDataTableColumnHeader
             key={column}
-            className="!text-[#070f1f]"
-            style={{ color: "#070f1f" }}
+            className="!text-[color:var(--portal-foreground,#070f1f)]"
+            style={{ color: "var(--portal-foreground, #070f1f)" }}
             aria-sort={
               sortBy === column
                 ? sortDir === "asc"
@@ -173,15 +173,15 @@ export function RequestInboxTable({
             <TableSortButton
               label={label}
               direction={sortBy === column ? sortDir : null}
-              className="min-h-9 whitespace-nowrap !text-[#070f1f] @max-[800px]:min-h-11"
+              className="min-h-9 whitespace-nowrap !text-[color:var(--portal-foreground,#070f1f)] @max-[800px]:min-h-11"
               ariaLabel={`Sort by ${label.toLowerCase()}${sortBy === column ? `, ${sortDir === "asc" ? "ascending" : "descending"}` : ""}`}
               onClick={() => onSort(column)}
             />
           </ResponsiveDataTableColumnHeader>
         ))}
         <ResponsiveDataTableColumnHeader
-          className="flex items-center justify-end !text-[#070f1f] @max-[800px]:hidden"
-          style={{ color: "#070f1f" }}
+          className="flex items-center justify-end !text-[color:var(--portal-foreground,#070f1f)] @max-[800px]:hidden"
+          style={{ color: "var(--portal-foreground, #070f1f)" }}
         >
           Actions
         </ResponsiveDataTableColumnHeader>
@@ -228,7 +228,7 @@ export function RequestInboxTable({
                 className="min-w-0 @max-[800px]:col-start-1 @max-[800px]:row-start-1"
               >
                 <p className="m-0 truncate font-semibold">
-                  <span className="mr-1.5 hidden text-[#738096] @max-[800px]:inline">
+                  <span className="mr-1.5 hidden text-[color:var(--portal-muted-foreground,#738096)] @max-[800px]:inline">
                     Service
                   </span>
                   {request.service.name}
@@ -238,8 +238,8 @@ export function RequestInboxTable({
                 role="cell"
                 className="min-w-0 @max-[800px]:col-span-2 @max-[800px]:row-start-2"
               >
-                <p className="m-0 truncate text-[11px] text-[#52627a]">
-                  <span className="mr-1.5 hidden text-[#738096] @max-[800px]:inline">
+                <p className="m-0 truncate text-[11px] text-[color:var(--portal-secondary-text,#52627a)]">
+                  <span className="mr-1.5 hidden text-[color:var(--portal-muted-foreground,#738096)] @max-[800px]:inline">
                     Reference
                   </span>
                   <span>{request.referenceNumber || request.id}</span>
@@ -250,12 +250,12 @@ export function RequestInboxTable({
                 className="min-w-0 @max-[800px]:col-span-2 @max-[800px]:row-start-3"
               >
                 <p className="m-0 truncate font-medium">
-                  <span className="mr-1.5 hidden text-[#738096] @max-[800px]:inline">
+                  <span className="mr-1.5 hidden text-[color:var(--portal-muted-foreground,#738096)] @max-[800px]:inline">
                     Client
                   </span>
                   {request.client.fullName || "Client"}
                 </p>
-                <p className="mt-1 mb-0 truncate text-[11px] text-[#738096]">
+                <p className="mt-1 mb-0 truncate text-[11px] text-[color:var(--portal-muted-foreground,#738096)]">
                   {request.client.email}
                 </p>
               </div>
@@ -267,9 +267,9 @@ export function RequestInboxTable({
               </div>
               <div
                 role="cell"
-                className="text-[#52627a] @max-[800px]:col-span-2 @max-[800px]:row-start-5"
+                className="text-[color:var(--portal-secondary-text,#52627a)] @max-[800px]:col-span-2 @max-[800px]:row-start-5"
               >
-                <span className="mr-2 hidden text-[#738096] @max-[800px]:inline">
+                <span className="mr-2 hidden text-[color:var(--portal-muted-foreground,#738096)] @max-[800px]:inline">
                   Requested
                 </span>
                 <time dateTime={request.createdAt}>

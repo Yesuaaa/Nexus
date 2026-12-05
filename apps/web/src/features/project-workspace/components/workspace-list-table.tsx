@@ -45,7 +45,7 @@ function workspaceKey(workspace: WorkspaceRow, readOnly: boolean) {
 function rowClass(_workspace: WorkspaceRow, _index: number, isLast: boolean) {
   return cn(
     grid,
-    "h-[58px] border-b border-[#eceef1] bg-background px-4 py-[7px] text-xs text-foreground transition-colors hover:bg-[#e8eef2] @max-[900px]:h-[210px] @max-[900px]:gap-y-2",
+    "h-[58px] border-b border-[color:var(--portal-border,#eceef1)] bg-background px-4 py-[7px] text-xs text-foreground transition-colors hover:bg-[var(--portal-hover,#e8eef2)] @max-[900px]:h-[210px] @max-[900px]:gap-y-2",
     isLast && "rounded-b-[7px] border-b-0",
   )
 }
@@ -189,9 +189,12 @@ export function WorkspaceListTable({
                   )}
                 </ResponsiveDataTableCell>
                 <ResponsiveDataTableCell
-                  className={cn(cells[1], "truncate text-[#52627a]")}
+                  className={cn(
+                    cells[1],
+                    "truncate text-[color:var(--portal-secondary-text,#52627a)]",
+                  )}
                 >
-                  <span className="mr-2 hidden text-[#65718a] @max-[900px]:inline">
+                  <span className="mr-2 hidden text-[color:var(--portal-muted-foreground,#65718a)] @max-[900px]:inline">
                     Client
                   </span>
                   {("clientName" in workspace
@@ -200,7 +203,7 @@ export function WorkspaceListTable({
                 </ResponsiveDataTableCell>
                 <ResponsiveDataTableCell className={cells[2]}>
                   <div className="flex min-w-0 items-center gap-1.5 overflow-hidden">
-                    <span className="hidden shrink-0 text-[#65718a] @max-[900px]:inline">
+                    <span className="hidden shrink-0 text-[color:var(--portal-muted-foreground,#65718a)] @max-[900px]:inline">
                       {directory ? "Progress" : "Services"}
                     </span>
                     {"projectCount" in workspace ? (
@@ -210,21 +213,21 @@ export function WorkspaceListTable({
                             value={workspace.progress.completed}
                             max={workspace.progress.total}
                             label={`${workspace.name} task progress`}
-                            colorClass="bg-[#244993]"
+                            colorClass="bg-[var(--portal-brand,#244993)]"
                           />
                         </div>
                       ) : departmentScopedDirectory ? (
-                        <span className="shrink-0 text-[#65718a]">
+                        <span className="shrink-0 text-[color:var(--portal-muted-foreground,#65718a)]">
                           Unplanned
                         </span>
                       ) : workspace.progress ? (
-                        <span className="shrink-0 tabular-nums text-[#52627a]">
+                        <span className="shrink-0 tabular-nums text-[color:var(--portal-secondary-text,#52627a)]">
                           {workspace.progress.total > 0
                             ? `${Math.round((workspace.progress.completed / workspace.progress.total) * 100)}%`
                             : "0%"}
                         </span>
                       ) : (
-                        <span className="shrink-0 text-[#65718a]">
+                        <span className="shrink-0 text-[color:var(--portal-muted-foreground,#65718a)]">
                           Unplanned
                         </span>
                       )
@@ -239,12 +242,14 @@ export function WorkspaceListTable({
                         </Pill>
                       ))
                     ) : (
-                      <span className="text-[#65718a]">No services</span>
+                      <span className="text-[color:var(--portal-muted-foreground,#65718a)]">
+                        No services
+                      </span>
                     )}
                   </div>
                 </ResponsiveDataTableCell>
                 <ResponsiveDataTableCell className={cells[3]}>
-                  <span className="mr-2 hidden text-[#65718a] @max-[900px]:inline">
+                  <span className="mr-2 hidden text-[color:var(--portal-muted-foreground,#65718a)] @max-[900px]:inline">
                     Status
                   </span>
                   {"statuses" in workspace && workspace.statuses.length > 1 ? (
@@ -274,9 +279,12 @@ export function WorkspaceListTable({
                   )}
                 </ResponsiveDataTableCell>
                 <ResponsiveDataTableCell
-                  className={cn(cells[4], "text-[#52627a]")}
+                  className={cn(
+                    cells[4],
+                    "text-[color:var(--portal-secondary-text,#52627a)]",
+                  )}
                 >
-                  <span className="mr-2 hidden text-[#65718a] @max-[900px]:inline">
+                  <span className="mr-2 hidden text-[color:var(--portal-muted-foreground,#65718a)] @max-[900px]:inline">
                     Updated
                   </span>
                   <time dateTime={workspace.updatedAt}>
@@ -331,7 +339,10 @@ export function WorkspaceListTable({
         )}
       </ResponsiveDataTable>
       {loading && !initialLoading && (
-        <p role="status" className="mt-3 text-[11px] text-[#65718a]">
+        <p
+          role="status"
+          className="mt-3 text-[11px] text-[color:var(--portal-muted-foreground,#65718a)]"
+        >
           Refreshing project workspaces…
         </p>
       )}

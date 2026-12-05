@@ -203,11 +203,11 @@ function RequestSummaries({ scope }: { scope: "mine" | "team" }) {
         {loading ? (
           <RowsSkeleton rows={statusRows.length} />
         ) : !complete ? (
-          <p className="m-0 text-xs leading-5 text-[#65718a]">
+          <p className="m-0 text-xs leading-5 text-[color:var(--portal-muted-foreground,#65718a)]">
             Request summaries unavailable.
           </p>
         ) : total === 0 ? (
-          <p className="m-0 text-xs text-[#8a94a6]">
+          <p className="m-0 text-xs text-[color:var(--portal-muted-foreground,#8a94a6)]">
             No requests in this scope.
           </p>
         ) : (
@@ -215,10 +215,10 @@ function RequestSummaries({ scope }: { scope: "mine" | "team" }) {
             <thead>
               <tr>
                 <th className={headCellClass}>Status</th>
-                <th className="border-b border-[#e3e7ed] pb-2 text-right text-[11px] font-medium text-[#738096]">
+                <th className="border-b border-[color:var(--portal-border,#e3e7ed)] pb-2 text-right text-[11px] font-medium text-[color:var(--portal-muted-foreground,#738096)]">
                   Requests
                 </th>
-                <th className="w-[45%] border-b border-[#e3e7ed] pb-2 pl-5 text-left text-[11px] font-medium text-[#738096]">
+                <th className="w-[45%] border-b border-[color:var(--portal-border,#e3e7ed)] pb-2 pl-5 text-left text-[11px] font-medium text-[color:var(--portal-muted-foreground,#738096)]">
                   Share
                 </th>
               </tr>
@@ -226,7 +226,9 @@ function RequestSummaries({ scope }: { scope: "mine" | "team" }) {
             <tbody>
               {statusRows.map(([status, count]) => (
                 <tr key={status}>
-                  <td className={`${cellClass} font-medium text-[#182235]`}>
+                  <td
+                    className={`${cellClass} font-medium text-[color:var(--portal-foreground,#182235)]`}
+                  >
                     {humanizeEnum(status)}
                   </td>
                   <td className={`${cellClass} text-right tabular-nums`}>
@@ -240,7 +242,7 @@ function RequestSummaries({ scope }: { scope: "mine" | "team" }) {
                         label={`${humanizeEnum(status)}: ${count} requests`}
                         className="min-w-12 flex-1"
                       />
-                      <span className="w-8 text-right text-[#8a94a6] tabular-nums">
+                      <span className="w-8 text-right text-[color:var(--portal-muted-foreground,#8a94a6)] tabular-nums">
                         {Math.round((count / total) * 100)}%
                       </span>
                     </span>
@@ -285,7 +287,7 @@ function RequestSummaries({ scope }: { scope: "mine" | "team" }) {
               title={title}
               aside={data ? `${count} total` : undefined}
             >
-              <p className="m-0 text-xs leading-5 text-[#65718a]">
+              <p className="m-0 text-xs leading-5 text-[color:var(--portal-muted-foreground,#65718a)]">
                 {description}
               </p>
               <Button
@@ -301,11 +303,11 @@ function RequestSummaries({ scope }: { scope: "mine" | "team" }) {
                   <RowsSkeleton rows={3} />
                 </div>
               ) : !data ? (
-                <p className="mt-4 mb-0 text-xs leading-5 text-[#65718a]">
+                <p className="mt-4 mb-0 text-xs leading-5 text-[color:var(--portal-muted-foreground,#65718a)]">
                   Request summaries unavailable.
                 </p>
               ) : count === 0 ? (
-                <p className="mt-4 mb-0 text-xs text-[#8a94a6]">
+                <p className="mt-4 mb-0 text-xs text-[color:var(--portal-muted-foreground,#8a94a6)]">
                   No requests in this scope.
                 </p>
               ) : (
@@ -313,7 +315,7 @@ function RequestSummaries({ scope }: { scope: "mine" | "team" }) {
                   <thead>
                     <tr>
                       <th className={headCellClass}>Status</th>
-                      <th className="border-b border-[#e3e7ed] pb-2 text-right text-[11px] font-medium text-[#738096]">
+                      <th className="border-b border-[color:var(--portal-border,#e3e7ed)] pb-2 text-right text-[11px] font-medium text-[color:var(--portal-muted-foreground,#738096)]">
                         Requests
                       </th>
                     </tr>
@@ -323,7 +325,9 @@ function RequestSummaries({ scope }: { scope: "mine" | "team" }) {
                       .filter((row) => row.count > 0)
                       .map((row) => (
                         <tr key={row.status}>
-                          <td className={`${cellClass} text-[#182235]`}>
+                          <td
+                            className={`${cellClass} text-[color:var(--portal-foreground,#182235)]`}
+                          >
                             {humanizeEnum(row.status)}
                           </td>
                           <td
@@ -346,7 +350,7 @@ function RequestSummaries({ scope }: { scope: "mine" | "team" }) {
         aside={leaveData ? `${leaveCount} total` : undefined}
         className="mt-9"
       >
-        <p className="m-0 text-xs leading-5 text-[#65718a]">
+        <p className="m-0 text-xs leading-5 text-[color:var(--portal-muted-foreground,#65718a)]">
           Whole-day leave verified by the department and finalized by HR.
         </p>
         <Button asChild variant="brandOutline" size="panel" className="mt-3">
@@ -357,11 +361,11 @@ function RequestSummaries({ scope }: { scope: "mine" | "team" }) {
             <RowsSkeleton rows={3} />
           </div>
         ) : !leaveData ? (
-          <p className="mt-4 mb-0 text-xs text-[#65718a]">
+          <p className="mt-4 mb-0 text-xs text-[color:var(--portal-muted-foreground,#65718a)]">
             Leave request summaries unavailable.
           </p>
         ) : leaveCount === 0 ? (
-          <p className="mt-4 mb-0 text-xs text-[#8a94a6]">
+          <p className="mt-4 mb-0 text-xs text-[color:var(--portal-muted-foreground,#8a94a6)]">
             No leave requests in this scope.
           </p>
         ) : (
@@ -369,7 +373,7 @@ function RequestSummaries({ scope }: { scope: "mine" | "team" }) {
             <thead>
               <tr>
                 <th className={headCellClass}>Status</th>
-                <th className="border-b border-[#e3e7ed] pb-2 text-right text-[11px] font-medium text-[#738096]">
+                <th className="border-b border-[color:var(--portal-border,#e3e7ed)] pb-2 text-right text-[11px] font-medium text-[color:var(--portal-muted-foreground,#738096)]">
                   Requests
                 </th>
               </tr>
@@ -377,7 +381,9 @@ function RequestSummaries({ scope }: { scope: "mine" | "team" }) {
             <tbody>
               {leaveRows.map(([status, count]) => (
                 <tr key={status}>
-                  <td className={`${cellClass} text-[#182235]`}>
+                  <td
+                    className={`${cellClass} text-[color:var(--portal-foreground,#182235)]`}
+                  >
                     {humanizeEnum(status)}
                   </td>
                   <td className={`${cellClass} text-right tabular-nums`}>
@@ -399,11 +405,11 @@ function RequestSummaries({ scope }: { scope: "mine" | "team" }) {
         {loading ? (
           <RowsSkeleton rows={2} />
         ) : !complete ? (
-          <p className="m-0 text-xs leading-5 text-[#65718a]">
+          <p className="m-0 text-xs leading-5 text-[color:var(--portal-muted-foreground,#65718a)]">
             Request summaries unavailable.
           </p>
         ) : attention.length === 0 ? (
-          <p className="m-0 text-xs text-[#25745b]">
+          <p className="m-0 text-xs text-[color:var(--portal-success,#25745b)]">
             No requests are awaiting a decision in this scope.
           </p>
         ) : (
@@ -413,10 +419,10 @@ function RequestSummaries({ scope }: { scope: "mine" | "team" }) {
                 key={`${group.type}-${group.status}`}
                 className="flex gap-4 max-[560px]:flex-col max-[560px]:gap-0.5"
               >
-                <dt className="w-32 shrink-0 text-[#805316]">
+                <dt className="w-32 shrink-0 text-[color:var(--portal-warning,#805316)]">
                   {humanizeEnum(group.type)}
                 </dt>
-                <dd className="m-0 text-[#182235]">
+                <dd className="m-0 text-[color:var(--portal-foreground,#182235)]">
                   {group.count}{" "}
                   {group.status === "VERIFIED" ? "awaiting HR" : "pending"}
                 </dd>

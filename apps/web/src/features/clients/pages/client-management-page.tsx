@@ -168,7 +168,7 @@ export function ClientManagementPage() {
             <Button
               variant="outline"
               onClick={clearFilters}
-              className="h-[34px] text-xs text-[#244993]"
+              className="h-[34px] text-xs text-[color:var(--portal-selected-text,#244993)]"
             >
               Clear filters
             </Button>

@@ -384,7 +384,7 @@ export function DepartmentTable({
             rowClassName={(_item, _index, isLast) =>
               cn(
                 rowGrid,
-                "min-h-[58px] border-b border-[#eceef1] px-4 py-[7px] text-xs text-foreground  hover:bg-[#e8eef2] @max-[820px]:gap-x-4 @max-[820px]:gap-y-[10px] @max-[820px]:py-[14px]",
+                "min-h-[58px] border-b border-[color:var(--portal-border,#eceef1)] px-4 py-[7px] text-xs text-foreground  hover:bg-[var(--portal-hover,#e8eef2)] @max-[820px]:gap-x-4 @max-[820px]:gap-y-[10px] @max-[820px]:py-[14px]",
                 isLast && "rounded-b-[7px] border-b-0",
               )
             }
@@ -425,7 +425,7 @@ export function DepartmentTable({
                     )}
                   </span>
                   {department.code && (
-                    <span className="mt-0.5 block truncate text-[11px] text-[#65718a]">
+                    <span className="mt-0.5 block truncate text-[11px] text-[color:var(--portal-muted-foreground,#65718a)]">
                       {department.code}
                     </span>
                   )}
@@ -434,13 +434,15 @@ export function DepartmentTable({
                   role="cell"
                   className="min-w-0 break-words @max-[820px]:col-span-2 @max-[820px]:col-start-1 @max-[820px]:row-start-2"
                 >
-                  <span className="mr-1.5 hidden text-[#65718a] @max-[820px]:inline">
+                  <span className="mr-1.5 hidden text-[color:var(--portal-muted-foreground,#65718a)] @max-[820px]:inline">
                     {projectManagement ? "Department Head" : "Head"}
                   </span>
                   {department.head ? (
                     department.head.fullName || department.head.email
                   ) : (
-                    <span className="text-[#65718a]">Unassigned</span>
+                    <span className="text-[color:var(--portal-muted-foreground,#65718a)]">
+                      Unassigned
+                    </span>
                   )}
                 </div>
                 {projectManagement ? (
@@ -449,7 +451,7 @@ export function DepartmentTable({
                       role="cell"
                       className="tabular-nums @max-[820px]:col-start-1 @max-[820px]:row-start-3"
                     >
-                      <span className="mr-1.5 hidden text-[#65718a] @max-[820px]:inline">
+                      <span className="mr-1.5 hidden text-[color:var(--portal-muted-foreground,#65718a)] @max-[820px]:inline">
                         Members
                       </span>
                       {department.memberCount}
@@ -458,7 +460,7 @@ export function DepartmentTable({
                       role="cell"
                       className="tabular-nums @max-[820px]:col-start-2 @max-[820px]:row-start-3"
                     >
-                      <span className="mr-1.5 hidden text-[#65718a] @max-[820px]:inline">
+                      <span className="mr-1.5 hidden text-[color:var(--portal-muted-foreground,#65718a)] @max-[820px]:inline">
                         No. of Projects
                       </span>
                       {department.projectCount ?? 0}
@@ -470,7 +472,7 @@ export function DepartmentTable({
                       role="cell"
                       className="tabular-nums @max-[820px]:col-start-1 @max-[820px]:row-start-3"
                     >
-                      <span className="mr-1.5 hidden text-[#65718a] @max-[820px]:inline">
+                      <span className="mr-1.5 hidden text-[color:var(--portal-muted-foreground,#65718a)] @max-[820px]:inline">
                         Teams
                       </span>
                       {department.teamCount ?? 0}
@@ -479,7 +481,7 @@ export function DepartmentTable({
                       role="cell"
                       className="tabular-nums @max-[820px]:col-start-2 @max-[820px]:row-start-3"
                     >
-                      <span className="mr-1.5 hidden text-[#65718a] @max-[820px]:inline">
+                      <span className="mr-1.5 hidden text-[color:var(--portal-muted-foreground,#65718a)] @max-[820px]:inline">
                         Employees
                       </span>
                       {department.memberCount}
@@ -488,7 +490,7 @@ export function DepartmentTable({
                       role="cell"
                       className="tabular-nums @max-[820px]:col-span-2 @max-[820px]:col-start-1 @max-[820px]:row-start-4"
                     >
-                      <span className="mr-1.5 hidden text-[#65718a] @max-[820px]:inline">
+                      <span className="mr-1.5 hidden text-[color:var(--portal-muted-foreground,#65718a)] @max-[820px]:inline">
                         Services
                       </span>
                       {department.serviceCount ?? 0}

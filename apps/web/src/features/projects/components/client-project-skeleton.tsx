@@ -13,8 +13,8 @@ export function ClientProjectSkeleton() {
         <Skeleton className="h-6 w-24 rounded-full" />
       </div>
       <div className="mt-5 grid gap-4">
-        <div className="rounded-xl border border-[#dce3eb] bg-white p-5 md:p-6">
-          <div className="grid gap-5 border-b border-[#e5e9ee] pb-5 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.6fr)]">
+        <div className="rounded-xl border border-[color:var(--portal-border,#dce3eb)] bg-[var(--portal-elevated,white)] p-5 md:p-6">
+          <div className="grid gap-5 border-b border-[color:var(--portal-border,#e5e9ee)] pb-5 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.6fr)]">
             {[0, 1, 2].map((column) => (
               <div key={column} className="space-y-2">
                 <Skeleton className="h-3 w-20" />
@@ -22,7 +22,7 @@ export function ClientProjectSkeleton() {
               </div>
             ))}
           </div>
-          <div className="mt-5 flex flex-wrap items-center gap-4 rounded-lg bg-[#eaeff1] p-4 md:p-5">
+          <div className="mt-5 flex flex-wrap items-center gap-4 rounded-lg bg-[var(--portal-elevated,#eaeff1)] p-4 md:p-5">
             <Skeleton className="size-10 rounded-xl" />
             <div className="min-w-[145px] space-y-2">
               <Skeleton className="h-3 w-36" />
@@ -34,9 +34,9 @@ export function ClientProjectSkeleton() {
         {["Project brief", "Project requests"].map((title) => (
           <div
             key={title}
-            className="rounded-xl border border-[#dce3eb] bg-white p-5 md:p-6"
+            className="rounded-xl border border-[color:var(--portal-border,#dce3eb)] bg-[var(--portal-elevated,white)] p-5 md:p-6"
           >
-            <div className="flex items-center justify-between gap-3 border-b border-[#e5e9ee] pb-3">
+            <div className="flex items-center justify-between gap-3 border-b border-[color:var(--portal-border,#e5e9ee)] pb-3">
               <h2 className="m-0 text-base font-semibold">{title}</h2>
               <Skeleton className="h-9 w-28" />
             </div>
@@ -50,9 +50,9 @@ export function ClientProjectSkeleton() {
           {["Latest notes", "Project team"].map((title) => (
             <div
               key={title}
-              className="rounded-xl border border-[#dce3eb] bg-white p-5 md:p-6"
+              className="rounded-xl border border-[color:var(--portal-border,#dce3eb)] bg-[var(--portal-elevated,white)] p-5 md:p-6"
             >
-              <h2 className="m-0 border-b border-[#e5e9ee] pb-3 text-base font-semibold">
+              <h2 className="m-0 border-b border-[color:var(--portal-border,#e5e9ee)] pb-3 text-base font-semibold">
                 {title}
               </h2>
               <Skeleton className="mt-4 h-16 w-full rounded-lg" />

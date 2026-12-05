@@ -156,7 +156,7 @@ export function RequirementResponseForm({
               type="button"
               variant="outline"
               disabled={busy || files.length === 5}
-              className="h-9 w-fit gap-2 border-[#d8e1ef] bg-white px-3 text-xs text-[#203f8c]"
+              className="h-9 w-fit gap-2 border-[color:var(--portal-border,#d8e1ef)] bg-[var(--portal-elevated,white)] px-3 text-xs text-[color:var(--portal-selected-text,#203f8c)]"
               onClick={() => inputRef.current?.click()}
             >
               <Upload size={16} aria-hidden="true" />
@@ -165,7 +165,7 @@ export function RequirementResponseForm({
           </div>
           <span
             role="status"
-            className="text-[11px] font-normal text-[#52627a]"
+            className="text-[11px] font-normal text-[color:var(--portal-secondary-text,#52627a)]"
           >
             {busy
               ? "Uploading or saving…"

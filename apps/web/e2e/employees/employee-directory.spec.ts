@@ -1,6 +1,10 @@
 import { expect, test } from "@playwright/test"
 import type { Employee } from "../../src/features/employees/api/employees-api"
-import { configureRegressionTest, restoreSession } from "../regression-support"
+import {
+  configureRegressionTest,
+  regressionAppearance,
+  restoreSession,
+} from "../regression-support"
 
 configureRegressionTest()
 
@@ -10,22 +14,27 @@ test("employee directory applies filters and resets pagination to the first page
   const employees: Employee[] = Array.from({ length: 12 }, (_, index) => {
     const first = index === 0
     const number = String(index + 1).padStart(2, "0")
+    const departmentId = index === 1 ? "dept-other" : "dept-1"
     return {
       id: `employee-${number}`,
       employeeId: `EXP-DIR-${number}`,
-      fullName: first ? "Jordan Reyes" : `Directory Person ${number}`,
+      fullName: first
+        ? "Jordan Reyes"
+        : index < 4
+          ? `Jordan ${number}`
+          : `Directory Person ${number}`,
       email: first ? "jordan@example.com" : `person${number}@example.com`,
       contactNumber: "09123456789",
       position: "Designer",
-      employmentType: first ? "CONTRACT" : "FULL_TIME",
-      status: first ? "ON_LEAVE" : "ACTIVE",
+      employmentType: index < 5 && index !== 2 ? "CONTRACT" : "FULL_TIME",
+      status: index < 5 && index !== 3 ? "ON_LEAVE" : "ACTIVE",
       startDate: "2026-01-15",
-      departmentId: "dept-1",
+      departmentId,
       teamId: null,
       department: {
-        id: "dept-1",
-        name: "Engineering",
-        code: "ENG",
+        id: departmentId,
+        name: index === 1 ? "Design" : "Engineering",
+        code: index === 1 ? "DES" : "ENG",
         color: "teal",
       },
       team: null,
@@ -35,7 +44,7 @@ test("employee directory applies filters and resets pagination to the first page
       updatedAt: "2026-01-15T00:00:00Z",
     }
   })
-  let lastQuery = ""
+  const requests: URLSearchParams[] = []
   await restoreSession(page, "ADMIN", { initialEmployees: employees })
   await page.route("**/api/employees*", async (route) => {
     const request = route.request()
@@ -45,37 +54,32 @@ test("employee directory applies filters and resets pagination to the first page
       return
     }
 
-    lastQuery = url.search
-    const search = url.searchParams.get("search")?.toLowerCase() ?? ""
-    const departmentId = url.searchParams.get("departmentId") ?? ""
-    const employmentType = url.searchParams.get("employmentType") ?? ""
-    const status = url.searchParams.get("status") ?? ""
-    const filtered = employees.filter(
-      (employee) =>
-        (!search ||
-          employee.fullName.toLowerCase().includes(search) ||
-          employee.employeeId.toLowerCase().includes(search) ||
-          employee.email?.toLowerCase().includes(search)) &&
-        (!departmentId || employee.departmentId === departmentId) &&
-        (!employmentType || employee.employmentType === employmentType) &&
-        (!status || employee.status === status),
-    )
+    requests.push(url.searchParams)
     const requestedPage = Number(url.searchParams.get("page") ?? "1")
     const pageSize = 10
     await route.fulfill({
       json: {
-        employees: filtered.slice(
+        employees: employees.slice(
           (requestedPage - 1) * pageSize,
           requestedPage * pageSize,
         ),
-        total: filtered.length,
+        total: employees.length,
         page: requestedPage,
         pageSize,
       },
     })
   })
 
+  await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto("/employees")
+  const sort = page
+    .getByRole("columnheader")
+    .getByRole("button", { name: "Sort by employee name" })
+  await expect(sort).toBeVisible()
+  await expect(sort).toHaveCSS(
+    "color",
+    regressionAppearance === "dark" ? "rgb(237, 243, 255)" : "rgb(7, 15, 31)",
+  )
   await expect(
     page.getByText("Showing 1–10 of 12", { exact: true }),
   ).toBeVisible()
@@ -86,7 +90,11 @@ test("employee directory applies filters and resets pagination to the first page
   await expect(
     page.getByText("Showing 11–12 of 12", { exact: true }),
   ).toBeVisible()
-  expect(new URLSearchParams(lastQuery).get("page")).toBe("2")
+  expect([...new Set(requests.map((query) => query.get("page")))]).toEqual([
+    "1",
+    "2",
+  ])
+  const loadRequestCount = requests.length
 
   await page.getByRole("combobox", { name: "Filter by department" }).click()
   await page.getByRole("option", { name: "Engineering" }).click()
@@ -98,30 +106,15 @@ test("employee directory applies filters and resets pagination to the first page
     .getByRole("combobox", { name: "Filter by employee status" })
     .click()
   await page.getByRole("option", { name: "On Leave" }).click()
-  const searchRequest = page.waitForRequest((request) => {
-    const url = new URL(request.url())
-    return (
-      request.method() === "GET" &&
-      url.pathname === "/api/employees" &&
-      url.searchParams.get("search") === "Jordan" &&
-      url.searchParams.get("departmentId") === "dept-1" &&
-      url.searchParams.get("employmentType") === "CONTRACT" &&
-      url.searchParams.get("status") === "ON_LEAVE"
-    )
-  })
+  await expect(
+    page.getByText("Showing 1–2 of 2", { exact: true }),
+  ).toBeVisible()
   await page
     .getByRole("searchbox", { name: "Search employees" })
     .fill(" Jordan ")
-  const finalRequest = await searchRequest
-
   await expect(page.getByRole("row", { name: /Jordan Reyes/ })).toBeVisible()
   await expect(
     page.getByText("Showing 1–1 of 1", { exact: true }),
   ).toBeVisible()
-  const finalQuery = new URL(finalRequest.url()).searchParams
-  expect(finalQuery.get("page")).toBe("1")
-  expect(finalQuery.get("search")).toBe("Jordan")
-  expect(finalQuery.get("departmentId")).toBe("dept-1")
-  expect(finalQuery.get("employmentType")).toBe("CONTRACT")
-  expect(finalQuery.get("status")).toBe("ON_LEAVE")
+  expect(requests).toHaveLength(loadRequestCount)
 })

@@ -124,6 +124,9 @@ export function accountFor(
   }
 }
 
+export const regressionAppearance =
+  process.env.NEXUS_E2E_APPEARANCE === "dark" ? "dark" : "light"
+
 export type MockApiOptions = {
   accessToken?: () => string
   pricingTemplates?: PricingTemplate[]
@@ -549,7 +552,13 @@ export async function mockApi(
 
     if (pathname === "/api/auth/settings" && method === "GET") {
       await route.fulfill({
-        json: { preferences: defaultPreferences, sessions: [] },
+        json: {
+          preferences: {
+            ...defaultPreferences,
+            appearance: regressionAppearance,
+          },
+          sessions: [],
+        },
       })
       return
     }

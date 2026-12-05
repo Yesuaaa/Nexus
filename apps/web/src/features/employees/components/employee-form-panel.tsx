@@ -44,10 +44,10 @@ import { errorMessage } from "@/lib/error-message"
 import { useAsyncResource } from "@/lib/use-async-resource"
 
 const fieldClass = `${formFieldClass} content-start grid-rows-[16px_40px_minmax(16px,auto)]`
-const inputClass = `h-10 min-w-0 rounded-lg border-[#d6dfec] bg-background px-[11px] text-sm placeholder:text-[#9aa8bb] ${focusRing}`
-const selectClass = `h-10 min-w-0 rounded-lg border-[#d6dfec] bg-background px-[11px] text-sm ${focusRing}`
+const inputClass = `h-10 min-w-0 rounded-lg border-[color:var(--portal-control-border,#d6dfec)] bg-background px-[11px] text-sm placeholder:text-[color:var(--portal-muted-foreground,#9aa8bb)] ${focusRing}`
+const selectClass = `h-10 min-w-0 rounded-lg border-[color:var(--portal-control-border,#d6dfec)] bg-background px-[11px] text-sm ${focusRing}`
 /** Retry action on its own line inside a SidePanelAlert. */
-const retryButtonClass = `mt-2 block cursor-pointer rounded border-0 bg-transparent p-0 font-semibold text-[#244993] underline-offset-4 hover:underline disabled:cursor-not-allowed disabled:opacity-50 ${focusRing}`
+const retryButtonClass = `mt-2 block cursor-pointer rounded border-0 bg-transparent p-0 font-semibold text-[color:var(--portal-selected-text,#244993)] underline-offset-4 hover:underline disabled:cursor-not-allowed disabled:opacity-50 ${focusRing}`
 
 function RequiredFieldLabel({ children }: { children: React.ReactNode }) {
   return (
@@ -62,7 +62,7 @@ function FieldError({ id, message }: { id: string; message?: string }) {
   return (
     <p
       id={id}
-      className="m-0 min-h-4 text-[11px] leading-4 font-normal break-words text-[#bc3649]"
+      className="m-0 min-h-4 text-[11px] leading-4 font-normal break-words text-[color:var(--portal-danger,#bc3649)]"
       aria-live="polite"
       aria-atomic="true"
     >
@@ -172,7 +172,7 @@ export function EmployeeFormPanel({
     return cn(
       inputClass,
       fieldError(field) &&
-        "border-[#d64557] focus-visible:border-[#d64557] focus-visible:ring-0",
+        "border-[color:var(--portal-danger-border,#d64557)] focus-visible:border-[color:var(--portal-danger-border,#d64557)] focus-visible:ring-0",
     )
   }
 
@@ -180,7 +180,7 @@ export function EmployeeFormPanel({
     return cn(
       selectClass,
       fieldError(field) &&
-        "border-[#d64557] focus-visible:border-[#d64557] focus-visible:ring-0",
+        "border-[color:var(--portal-danger-border,#d64557)] focus-visible:border-[color:var(--portal-danger-border,#d64557)] focus-visible:ring-0",
     )
   }
 
@@ -299,7 +299,7 @@ export function EmployeeFormPanel({
             <label className={fieldClass}>
               <RequiredFieldLabel>Employee ID</RequiredFieldLabel>
               <div className="flex min-w-0">
-                <span className="flex h-10 items-center rounded-l-lg border border-r-0 border-[#d6dfec] bg-[#eef1f8] px-3 text-sm text-[#52627a]">
+                <span className="flex h-10 items-center rounded-l-lg border border-r-0 border-[color:var(--portal-control-border,#d6dfec)] bg-[var(--portal-elevated,#eef1f8)] px-3 text-sm text-[color:var(--portal-secondary-text,#52627a)]">
                   EXP-
                 </span>{" "}
                 <FormInput

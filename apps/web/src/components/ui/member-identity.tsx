@@ -25,7 +25,7 @@ export function MemberIdentity({
   return (
     <div className="flex min-w-0 items-center gap-2.5">
       <span
-        className="grid size-8 flex-none place-items-center rounded-full bg-[#eef0f3] text-xs font-medium text-[#65718a]"
+        className="grid size-8 flex-none place-items-center rounded-full bg-[var(--portal-skeleton,#eef0f3)] text-xs font-medium text-[color:var(--portal-muted-foreground,#65718a)]"
         aria-hidden="true"
       >
         {getInitials(name) || "E"}
@@ -36,7 +36,7 @@ export function MemberIdentity({
           {nameAdornment}
         </p>
         {secondary && (
-          <p className="mt-0.5 mb-0 truncate text-[11px] leading-[1.5] text-[#738096]">
+          <p className="mt-0.5 mb-0 truncate text-[11px] leading-[1.5] text-[color:var(--portal-muted-foreground,#738096)]">
             {secondary}
           </p>
         )}

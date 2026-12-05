@@ -70,7 +70,7 @@ function clientKey(client: Client) {
 function clientRowClass(_client: Client, _index: number, isLast: boolean) {
   return cn(
     clientGrid,
-    "h-[58px] border-b border-[#eceef1] bg-background px-4 py-[7px] text-xs text-foreground hover:bg-[#e8eef2] @max-[1000px]:h-[154px] @max-[1000px]:gap-x-4 @max-[1000px]:gap-y-1.5 @max-[1000px]:py-3",
+    "h-[58px] border-b border-[color:var(--portal-border,#eceef1)] bg-background px-4 py-[7px] text-xs text-foreground hover:bg-[var(--portal-hover,#e8eef2)] @max-[1000px]:h-[154px] @max-[1000px]:gap-x-4 @max-[1000px]:gap-y-1.5 @max-[1000px]:py-3",
     isLast && "rounded-b-[7px] border-b-0",
   )
 }
@@ -197,10 +197,10 @@ export function ClientTable({
                   </span>
                 </div>
               </ResponsiveDataTableCell>
-              <ResponsiveDataTableCell className="min-w-0 truncate text-[#52627a] @max-[1000px]:col-span-2 @max-[1000px]:row-start-2 @max-[1000px]:break-all @max-[1000px]:whitespace-normal">
+              <ResponsiveDataTableCell className="min-w-0 truncate text-[color:var(--portal-secondary-text,#52627a)] @max-[1000px]:col-span-2 @max-[1000px]:row-start-2 @max-[1000px]:break-all @max-[1000px]:whitespace-normal">
                 {client.email}
               </ResponsiveDataTableCell>
-              <ResponsiveDataTableCell className="min-w-0 truncate text-[#52627a] @max-[1000px]:col-span-2 @max-[1000px]:row-start-3 @max-[1000px]:whitespace-normal">
+              <ResponsiveDataTableCell className="min-w-0 truncate text-[color:var(--portal-secondary-text,#52627a)] @max-[1000px]:col-span-2 @max-[1000px]:row-start-3 @max-[1000px]:whitespace-normal">
                 <span className="hidden @max-[1000px]:inline">Contact: </span>
                 <span className="break-all">
                   {client.contactNumber?.trim() || "Not provided"}
@@ -211,7 +211,7 @@ export function ClientTable({
                   {client.isActive ? "Active" : "Inactive"}
                 </Pill>
               </ResponsiveDataTableCell>
-              <ResponsiveDataTableCell className="min-w-0 truncate text-[#52627a] @max-[1000px]:col-start-1 @max-[1000px]:row-start-4 @max-[1000px]:whitespace-normal">
+              <ResponsiveDataTableCell className="min-w-0 truncate text-[color:var(--portal-secondary-text,#52627a)] @max-[1000px]:col-start-1 @max-[1000px]:row-start-4 @max-[1000px]:whitespace-normal">
                 <span className="hidden @max-[1000px]:inline">
                   Registered:{" "}
                 </span>

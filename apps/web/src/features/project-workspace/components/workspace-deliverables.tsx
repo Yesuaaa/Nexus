@@ -99,7 +99,7 @@ const deliverableGrid =
   "grid grid-cols-[minmax(0,1.2fr)_minmax(0,1.2fr)_minmax(0,.9fr)_minmax(95px,.65fr)_minmax(100px,1fr)] items-center gap-3 @max-[730px]:grid-cols-[minmax(0,1fr)_auto]"
 const deliverableRowClass = cn(
   deliverableGrid,
-  "min-h-[58px] px-4 py-3 text-xs hover:bg-[#f8fafd]",
+  "min-h-[58px] px-4 py-3 text-xs hover:bg-[var(--portal-hover,#f8fafd)]",
 )
 const deliverableCells = [
   "min-w-0 @max-[730px]:col-span-2",
@@ -255,7 +255,7 @@ function EditDeliverableDialog({
                 setExpectedFileType(value === "any" ? "" : value)
               }
             >
-              <SelectTrigger className="h-10 bg-[#f8fafc] text-xs">
+              <SelectTrigger className="h-10 bg-[var(--portal-elevated,#f8fafc)] text-xs">
                 <SelectValue placeholder="Any supported file" />
               </SelectTrigger>
               <SelectContent>
@@ -332,7 +332,7 @@ function RejectDeliverableDialog({
           >
             Reason for rejection <span className="text-red-600">*</span>
           </label>
-          <p className="m-0 text-xs leading-5 text-[#52627a]">
+          <p className="m-0 text-xs leading-5 text-[color:var(--portal-secondary-text,#52627a)]">
             Staff will see this note and can submit a revised attachment.
           </p>
           <FormTextarea
@@ -451,24 +451,24 @@ function DeliverableDetailsPanel({
           </DetailItem>
         </DetailList>
         <SidePanelSection title="Description">
-          <p className="m-0 text-xs leading-6 whitespace-pre-wrap text-[#52627a] [overflow-wrap:anywhere]">
+          <p className="m-0 text-xs leading-6 whitespace-pre-wrap text-[color:var(--portal-secondary-text,#52627a)] [overflow-wrap:anywhere]">
             {row.deliverable.description ||
               "No description has been added yet."}
           </p>
         </SidePanelSection>
         {row.deliverable.rejectionReason && (
-          <section className="rounded-lg border border-[#f3c8cb] bg-[#fff5f5] p-3">
-            <h3 className="m-0 text-xs font-semibold text-[#9f2d35]">
+          <section className="rounded-lg border border-[color:var(--portal-danger-border,#f3c8cb)] bg-[var(--portal-danger-hover,#fff5f5)] p-3">
+            <h3 className="m-0 text-xs font-semibold text-[color:var(--portal-danger,#9f2d35)]">
               Reason for rejection
             </h3>
-            <p className="mt-2 mb-0 text-xs leading-5 whitespace-pre-wrap text-[#80313a]">
+            <p className="mt-2 mb-0 text-xs leading-5 whitespace-pre-wrap text-[color:var(--portal-danger,#80313a)]">
               {row.deliverable.rejectionReason}
             </p>
           </section>
         )}
         <SidePanelSection title="Attachment">
           {administrativeReadOnly ? (
-            <p className="m-0 text-xs text-[#65718a]">
+            <p className="m-0 text-xs text-[color:var(--portal-muted-foreground,#65718a)]">
               Attachment details are not included in organization-wide project
               inspection.
             </p>
@@ -480,29 +480,29 @@ function DeliverableDetailsPanel({
               size="sm"
               disabled={busy}
               onClick={onDownload}
-              className="h-auto w-full justify-start gap-3 rounded-lg border-[#dfe4ec] bg-[#f8fafd] px-3 py-3 text-left text-[#182235] hover:bg-[#f1f5fa]"
+              className="h-auto w-full justify-start gap-3 rounded-lg border-[color:var(--portal-border,#dfe4ec)] bg-[var(--portal-elevated,#f8fafd)] px-3 py-3 text-left text-[color:var(--portal-foreground,#182235)] hover:bg-[var(--portal-hover,#f1f5fa)]"
             >
               <FileText
                 size={18}
-                className="shrink-0 text-[#294c96]"
+                className="shrink-0 text-[color:var(--portal-selected-text,#294c96)]"
                 aria-hidden="true"
               />
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-xs font-medium text-[#203f8c]">
+                <span className="block truncate text-xs font-medium text-[color:var(--portal-selected-text,#203f8c)]">
                   {row.deliverable.workflowFile.name}
                 </span>
-                <span className="mt-1 block text-[11px] text-[#65718a]">
+                <span className="mt-1 block text-[11px] text-[color:var(--portal-muted-foreground,#65718a)]">
                   {formatBytes(row.deliverable.workflowFile.size)}
                 </span>
               </span>
               <Download
                 size={15}
-                className="shrink-0 text-[#52627a]"
+                className="shrink-0 text-[color:var(--portal-secondary-text,#52627a)]"
                 aria-hidden="true"
               />
             </Button>
           ) : row.deliverable.workflowFile ? (
-            <p className="m-0 rounded-lg border border-[#dfe4ec] bg-[#f8fafd] px-3 py-3 text-xs text-[#52627a]">
+            <p className="m-0 rounded-lg border border-[color:var(--portal-border,#dfe4ec)] bg-[var(--portal-elevated,#f8fafd)] px-3 py-3 text-xs text-[color:var(--portal-secondary-text,#52627a)]">
               {row.deliverable.workflowFile.name} ·{" "}
               {formatBytes(row.deliverable.workflowFile.size)}
             </p>
@@ -512,7 +512,7 @@ function DeliverableDetailsPanel({
         </SidePanelSection>
         <SidePanelSection title="Submission history">
           {administrativeReadOnly ? (
-            <p className="m-0 text-xs text-[#65718a]">
+            <p className="m-0 text-xs text-[color:var(--portal-muted-foreground,#65718a)]">
               Submission versions and approval history are not included in
               organization-wide project inspection.
             </p>
@@ -521,7 +521,7 @@ function DeliverableDetailsPanel({
               {submissions.map((submission) => (
                 <li
                   key={submission.id}
-                  className="min-w-0 rounded-lg border border-[#e6eaf0] bg-[#fbfcfe] p-3"
+                  className="min-w-0 rounded-lg border border-[color:var(--portal-border,#e6eaf0)] bg-[var(--portal-elevated,#fbfcfe)] p-3"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-2">
@@ -530,25 +530,25 @@ function DeliverableDetailsPanel({
                         {submissionStatusLabel(submission.status)}
                       </Pill>
                     </div>
-                    <span className="text-[11px] text-[#738096]">
+                    <span className="text-[11px] text-[color:var(--portal-muted-foreground,#738096)]">
                       {submission.submittedBy.fullName || "Project staff"} ·{" "}
                       {formatDate(submission.submittedAt)}
                     </span>
                   </div>
                   {submission.note && (
-                    <p className="mt-2 mb-0 whitespace-pre-wrap text-xs leading-5 text-[#52627a]">
+                    <p className="mt-2 mb-0 whitespace-pre-wrap text-xs leading-5 text-[color:var(--portal-secondary-text,#52627a)]">
                       {submission.note}
                     </p>
                   )}
                   {submission.reviewedBy && (
-                    <p className="mt-2 mb-0 text-[11px] text-[#738096]">
+                    <p className="mt-2 mb-0 text-[11px] text-[color:var(--portal-muted-foreground,#738096)]">
                       Reviewed by {submission.reviewedBy.fullName || "reviewer"}
                       {submission.reviewedAt &&
                         ` · ${formatDate(submission.reviewedAt)}`}
                     </p>
                   )}
                   {submission.feedback && (
-                    <p className="mt-2 mb-0 whitespace-pre-wrap rounded-md bg-white p-2 text-xs leading-5 text-[#52627a]">
+                    <p className="mt-2 mb-0 whitespace-pre-wrap rounded-md bg-[var(--portal-elevated,white)] p-2 text-xs leading-5 text-[color:var(--portal-secondary-text,#52627a)]">
                       {submission.feedback}
                     </p>
                   )}
@@ -557,7 +557,7 @@ function DeliverableDetailsPanel({
                     variant="ghost"
                     size="sm"
                     disabled={busy}
-                    className="mt-2 h-auto max-w-full justify-start p-0 text-left text-[#203f8c] hover:bg-transparent hover:underline"
+                    className="mt-2 h-auto max-w-full justify-start p-0 text-left text-[color:var(--portal-selected-text,#203f8c)] hover:bg-transparent hover:underline"
                     onClick={() =>
                       onDownloadVersion(
                         submission.id,
@@ -581,7 +581,7 @@ function DeliverableDetailsPanel({
       </SidePanelBody>
       <SidePanelFooter className="flex-wrap justify-between gap-3">
         {administrativeReadOnly ? (
-          <span className="mr-auto text-[11px] text-[#65718a]">
+          <span className="mr-auto text-[11px] text-[color:var(--portal-muted-foreground,#65718a)]">
             Read-only project inspection.
           </span>
         ) : canReview ? (
@@ -631,7 +631,7 @@ function DeliverableDetailsPanel({
             )}
           </div>
         ) : (
-          <span className="mr-auto text-[11px] text-[#65718a]">
+          <span className="mr-auto text-[11px] text-[color:var(--portal-muted-foreground,#65718a)]">
             {row.deliverable.deliveryStatus === "SENT_TO_CLIENT"
               ? "Shared with the client"
               : "Review the details and attachment above."}
@@ -898,7 +898,7 @@ export function WorkspaceDeliverables({
       <header className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="m-0 text-sm font-semibold">
           Project deliverables{" "}
-          <span className="font-normal text-[#65718a]">
+          <span className="font-normal text-[color:var(--portal-muted-foreground,#65718a)]">
             {rows.length} deliverables
           </span>
         </h2>
@@ -971,7 +971,11 @@ export function WorkspaceDeliverables({
             autoRowHeight
             getKey={deliverableRowKey}
             rowClassName={(_row, _index, isLast) =>
-              cn(deliverableRowClass, !isLast && "border-b border-[#eceef1]")
+              cn(
+                deliverableRowClass,
+                !isLast &&
+                  "border-b border-[color:var(--portal-border,#eceef1)]",
+              )
             }
             emptyContent="No deliverables match those filters."
             className="relative overflow-x-clip"
@@ -1086,7 +1090,7 @@ export function WorkspaceDeliverables({
                     </span>
                     {deliverable.description && (
                       <span
-                        className="mt-1 block truncate text-[11px] text-[#738096]"
+                        className="mt-1 block truncate text-[11px] text-[color:var(--portal-muted-foreground,#738096)]"
                         title={deliverable.description}
                       >
                         {deliverable.description}
@@ -1096,7 +1100,7 @@ export function WorkspaceDeliverables({
                   <ResponsiveDataTableCell
                     className={cn(deliverableCells[1], "min-w-0 break-words")}
                   >
-                    <span className="hidden font-medium text-[#65718a] @max-[730px]:inline">
+                    <span className="hidden font-medium text-[color:var(--portal-muted-foreground,#65718a)] @max-[730px]:inline">
                       Attachment:{" "}
                     </span>
                     {deliverable.workflowFile && (canReview || canUpload) ? (
@@ -1105,7 +1109,7 @@ export function WorkspaceDeliverables({
                         variant="ghost"
                         size="sm"
                         disabled={busy}
-                        className="h-auto max-w-full justify-start p-0 text-left text-[#294c96] hover:bg-transparent hover:underline"
+                        className="h-auto max-w-full justify-start p-0 text-left text-[color:var(--portal-selected-text,#294c96)] hover:bg-transparent hover:underline"
                         onClick={() => void handleDownload(row)}
                       >
                         <span className="truncate">
@@ -1113,17 +1117,17 @@ export function WorkspaceDeliverables({
                         </span>
                       </Button>
                     ) : administrativeReadOnly ? (
-                      <span className="text-[#738096]">
+                      <span className="text-[color:var(--portal-muted-foreground,#738096)]">
                         Not included in project inspection
                       </span>
                     ) : (
-                      <span className="text-[#738096]">
+                      <span className="text-[color:var(--portal-muted-foreground,#738096)]">
                         {deliverable.workflowFile?.name ?? "No attachment"}
                       </span>
                     )}
                   </ResponsiveDataTableCell>
                   <ResponsiveDataTableCell className={deliverableCells[2]}>
-                    <span className="mr-1 hidden font-medium text-[#65718a] @max-[730px]:inline">
+                    <span className="mr-1 hidden font-medium text-[color:var(--portal-muted-foreground,#65718a)] @max-[730px]:inline">
                       Service:
                     </span>
                     <Pill
@@ -1135,7 +1139,7 @@ export function WorkspaceDeliverables({
                     </Pill>
                   </ResponsiveDataTableCell>
                   <ResponsiveDataTableCell className={deliverableCells[3]}>
-                    <span className="mr-1 hidden font-medium text-[#65718a] @max-[730px]:inline">
+                    <span className="mr-1 hidden font-medium text-[color:var(--portal-muted-foreground,#65718a)] @max-[730px]:inline">
                       Status:
                     </span>
                     <Pill

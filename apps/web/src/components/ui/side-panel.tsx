@@ -108,7 +108,10 @@ export function SidePanel({
     >
       <EdgeSheetContent
         open={open}
-        overlayClassName={cn("bg-[rgb(13_28_57_/_18%)]", overlayClassName)}
+        overlayClassName={cn(
+          "bg-[var(--portal-backdrop,rgb(13_28_57_/_18%))]",
+          overlayClassName,
+        )}
         className={cn("overflow-hidden", className)}
         onEscapeKeyDown={(event) => {
           if (busy) {
@@ -162,7 +165,7 @@ export function SidePanelHeader({
   return (
     <header
       className={cn(
-        "flex flex-none items-start justify-between gap-4 border-b border-[#eceef1] px-6 pt-6 pb-5 max-[560px]:px-5",
+        "flex flex-none items-start justify-between gap-4 border-b border-[color:var(--portal-border,#eceef1)] px-6 pt-6 pb-5 max-[560px]:px-5",
         className,
       )}
       {...props}
@@ -171,7 +174,9 @@ export function SidePanelHeader({
         {leading}
         <div className="min-w-0">
           {eyebrow && (
-            <p className="m-0 text-xs font-medium text-[#738096]">{eyebrow}</p>
+            <p className="m-0 text-xs font-medium text-[color:var(--portal-muted-foreground,#738096)]">
+              {eyebrow}
+            </p>
           )}
           <div
             className={cn(
@@ -191,7 +196,9 @@ export function SidePanelHeader({
           </div>
           <SheetDescription
             className={cn(
-              hideDescription ? "sr-only" : "mt-1 mb-0 text-xs text-[#738096]",
+              hideDescription
+                ? "sr-only"
+                : "mt-1 mb-0 text-xs text-[color:var(--portal-muted-foreground,#738096)]",
               !hideDescription &&
                 (wrapDescription
                   ? "whitespace-normal break-words leading-5"
@@ -255,7 +262,7 @@ export function SidePanelFooter({
   return (
     <footer
       className={cn(
-        "flex flex-none items-center justify-end gap-2 border-t border-[#eceef1] px-6 py-4 max-[560px]:px-5",
+        "flex flex-none items-center justify-end gap-2 border-t border-[color:var(--portal-border,#eceef1)] px-6 py-4 max-[560px]:px-5",
         className,
       )}
       {...props}
@@ -306,7 +313,7 @@ export function SidePanelFieldset({
   return (
     <fieldset
       className={cn(
-        "m-0 grid min-w-0 gap-x-4 gap-y-1 border-0 border-t border-[#eceef1] p-0 pt-5 first-of-type:border-t-0 first-of-type:pt-0 sm:grid-cols-2",
+        "m-0 grid min-w-0 gap-x-4 gap-y-1 border-0 border-t border-[color:var(--portal-border,#eceef1)] p-0 pt-5 first-of-type:border-t-0 first-of-type:pt-0 sm:grid-cols-2",
         className,
       )}
     >
@@ -315,7 +322,7 @@ export function SidePanelFieldset({
           {title}
         </span>
         {description && (
-          <span className="mt-0.5 block text-[11px] font-normal text-[#738096]">
+          <span className="mt-0.5 block text-[11px] font-normal text-[color:var(--portal-muted-foreground,#738096)]">
             {description}
           </span>
         )}
@@ -373,7 +380,7 @@ export function DetailList({
         className={cn(
           layout === "stacked"
             ? "m-0 grid grid-cols-2 gap-x-5 max-[450px]:grid-cols-1"
-            : "m-0 grid divide-y divide-[#eceef1] rounded-lg border border-[#e8ebef] px-3.5",
+            : "m-0 grid divide-y divide-[color:var(--portal-border,#eceef1)] rounded-lg border border-[color:var(--portal-border,#e8ebef)] px-3.5",
           className,
         )}
         {...props}
@@ -394,14 +401,23 @@ export function DetailItem({
   const layout = useContext(DetailLayoutContext)
   const empty = children === null || children === undefined || children === ""
   const value = empty ? (
-    <span className="font-normal text-[#94a3b8]">Not provided</span>
+    <span className="font-normal text-[color:var(--portal-muted-foreground,#94a3b8)]">
+      Not provided
+    </span>
   ) : (
     children
   )
   if (layout === "stacked") {
     return (
-      <div className={cn("min-w-0 border-b border-[#eceef1] py-3", className)}>
-        <dt className="text-[11px] text-[#52627a]">{label}</dt>
+      <div
+        className={cn(
+          "min-w-0 border-b border-[color:var(--portal-border,#eceef1)] py-3",
+          className,
+        )}
+      >
+        <dt className="text-[11px] text-[color:var(--portal-secondary-text,#52627a)]">
+          {label}
+        </dt>
         <dd className="mt-1.5 ml-0 text-xs font-medium [overflow-wrap:anywhere]">
           {value}
         </dd>
@@ -415,7 +431,7 @@ export function DetailItem({
         className,
       )}
     >
-      <dt className="flex-none text-[11px] font-medium text-[#738096]">
+      <dt className="flex-none text-[11px] font-medium text-[color:var(--portal-muted-foreground,#738096)]">
         {label}
       </dt>
       <dd className="m-0 min-w-0 text-right text-xs font-medium break-words text-foreground">
@@ -436,13 +452,13 @@ export function SidePanelError({
   return (
     <div
       role="alert"
-      className="grid min-h-40 place-content-center gap-3 text-center text-xs text-[#7183a2]"
+      className="grid min-h-40 place-content-center gap-3 text-center text-xs text-[color:var(--portal-muted-foreground,#7183a2)]"
     >
       <p className="m-0">{message}</p>
       <button
         type="button"
         className={cn(
-          "cursor-pointer justify-self-center rounded border-0 bg-transparent p-1 font-semibold text-[#244993] underline-offset-4 hover:underline",
+          "cursor-pointer justify-self-center rounded border-0 bg-transparent p-1 font-semibold text-[color:var(--portal-selected-text,#244993)] underline-offset-4 hover:underline",
           focusRing,
         )}
         onClick={onRetry}

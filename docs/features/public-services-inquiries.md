@@ -1,4 +1,4 @@
-﻿# Public Services and guest inquiries
+# Public Services and guest inquiries
 
 ## Scope and visitor journey
 
@@ -6,12 +6,10 @@ Converyn's public catalog is at `/explore/services`. Search and pagination are p
 
 1. Browse or search active services without signing in.
 2. Open `/explore/services/:slug` for details rendered by the web server. Existing ID-based links redirect to the slug. A missing or inactive service returns 404. A temporary upstream failure offers a retry.
-3. Choose the inquiry action to open `/register?service=:id`. The legacy inquiry URL redirects there, and switching to sign-in preserves the service ID.
-4. After authentication, clients enter the existing request flow for the selected service. If another request draft exists, the client is prompted before switching services. Unavailable services cannot be started.
+3. Choose **Start your Inquiry** to open `/explore/services/:slug/inquire`. Older ID-based inquiry links redirect to the slug. The form shows the selected service and submits anonymously using its database ID.
+4. The confirmation shows the selected service, inquiry reference, and current status. The inquiry enters Service Operations under **Guest Inquiries**.
 
-Opening the request flow does not submit a request. Clients choose a package and enter their requirements in the existing signed-in flow before submitting for review.
-
-The separate guest inquiry POST endpoint and its administrative inbox remain available for existing callers and records. The public pages no longer display a guest inquiry form. The sections below document that API and its data rules.
+Existing clients can use the sign-in link on the inquiry page to open the request flow with the selected service. Clients choose a package and enter their requirements before submitting a service request for review.
 
 ## Public data policy
 
@@ -32,7 +30,7 @@ Browser requests are same-origin through Next's existing `/api` proxy. The serve
 | GET /api/public/services?q=&page=1               | Search active services; returns services, total, page, pageSize.           |
 | GET /api/public/services/:slugOrId               | Public service details by slug or existing ID.                             |
 | POST /api/public/services/:id/inquiries          | Submit an independent guest inquiry.                                       |
-| GET /api/service-inquiries?status=PENDING&page=1 | Authenticated inquiry review inbox, 25/page. Status ALL lists every state. |
+| GET /api/service-inquiries?status=PENDING&page=1 | Authenticated inquiry review inbox, 10/page. Status ALL lists every state. |
 | PATCH /api/service-inquiries/:id                 | Save a review with status, internalNote, version.                          |
 
 Submission JSON: fullName (2–100), email (normalized, <=254), contactNumber (shared generic phone predicate), subject (3–160), message (10–6000), agreed=true, website="" (honeypot), submissionKey (UUID v4). The route's service ID is authoritative. The 32 KiB body cap accommodates Unicode. Server validation is independent of frontend validation.

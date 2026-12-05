@@ -22,13 +22,13 @@ export function PageHeaderPlusIcon() {
 
 const descriptionTones = {
   /** Staff and admin pages. */
-  admin: "text-[#738096]",
+  admin: "text-[color:var(--portal-muted-foreground,#738096)]",
   /** Client-portal pages. */
-  client: "text-[#52627a]",
+  client: "text-[color:var(--portal-secondary-text,#52627a)]",
 } as const
 
 const pageHeaderBaseClass =
-  "-mx-[clamp(16px,2.1vw,32px)] flex items-center justify-between gap-6 border-b border-[#eceef1] px-[clamp(16px,2.1vw,32px)] pt-0.5 pb-5"
+  "-mx-[clamp(16px,2.1vw,32px)] flex items-center justify-between gap-6 border-b border-[color:var(--portal-border,#eceef1)] px-[clamp(16px,2.1vw,32px)] pt-0.5 pb-5"
 
 export const pageHeaderFrameClass = cn(
   pageHeaderBaseClass,
@@ -56,6 +56,8 @@ export const compactHeaderActionClass =
  */
 export function PageHeader({
   title,
+  eyebrow,
+  children,
   meta,
   description,
   actions,
@@ -66,6 +68,8 @@ export function PageHeader({
   className,
 }: {
   title: ReactNode
+  eyebrow?: ReactNode
+  children?: ReactNode
   meta?: ReactNode
   description?: ReactNode
   actions?: ReactNode
@@ -81,6 +85,7 @@ export function PageHeader({
       data-compact={compact || undefined}
       className={cn(
         pageHeaderBaseClass,
+        children && "flex-wrap",
         "group/header max-[560px]:pb-[18px]",
         compact
           ? "max-[560px]:grid max-[560px]:grid-cols-[minmax(0,1fr)_auto] max-[560px]:items-center max-[560px]:gap-x-3 max-[560px]:gap-y-1.5"
@@ -89,6 +94,11 @@ export function PageHeader({
       )}
     >
       <div className={cn("min-w-0", compact && "max-[560px]:contents")}>
+        {eyebrow && (
+          <p className="mb-1 text-[11px] font-bold tracking-[0.16em] text-[#2456b6] uppercase">
+            {eyebrow}
+          </p>
+        )}
         <div
           className={cn(
             "flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2",
@@ -131,6 +141,7 @@ export function PageHeader({
           {actions}
         </div>
       )}
+      {children && <div className="w-full">{children}</div>}
     </header>
   )
 }

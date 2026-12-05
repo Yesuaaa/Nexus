@@ -48,9 +48,9 @@ export function WorkflowDisclosure({
     <details
       id={id}
       open={open}
-      className="group overflow-hidden rounded-xl border border-[#e8ebef] bg-transparent"
+      className="group overflow-hidden rounded-xl border border-[color:var(--portal-border,#e8ebef)] bg-transparent"
     >
-      <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-xs font-semibold text-[#182235] [&::-webkit-details-marker]:hidden">
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-xs font-semibold text-[color:var(--portal-foreground,#182235)] [&::-webkit-details-marker]:hidden">
         {title}
         <ChevronDown
           size={14}
@@ -58,7 +58,7 @@ export function WorkflowDisclosure({
           className="shrink-0 transition-transform group-open:rotate-180"
         />
       </summary>
-      <div className="space-y-3 border-t border-[#eceef1] px-4 py-3 text-xs leading-5 text-[#52627a]">
+      <div className="space-y-3 border-t border-[color:var(--portal-border,#eceef1)] px-4 py-3 text-xs leading-5 text-[color:var(--portal-secondary-text,#52627a)]">
         {children}
       </div>
     </details>
@@ -90,7 +90,7 @@ function ActionForm({
   const submitClass = cn(
     workflowButton,
     destructive &&
-      "border border-[#b42318] bg-background text-[#b42318] hover:bg-[#fef3f2] hover:text-[#912018] disabled:opacity-50",
+      "border border-[color:var(--portal-danger-border,#b42318)] bg-background text-[color:var(--portal-danger,#b42318)] hover:bg-[var(--portal-danger-hover,#fef3f2)] hover:text-[color:var(--portal-danger,#912018)] disabled:opacity-50",
   )
   return (
     <Form
@@ -106,7 +106,7 @@ function ActionForm({
     >
       {children}
       {inline ? (
-        <div className="flex flex-wrap justify-end gap-2 border-t border-[#e8ebef] pt-3">
+        <div className="flex flex-wrap justify-end gap-2 border-t border-[color:var(--portal-border,#e8ebef)] pt-3">
           {onCancel && (
             <Button
               type="button"
@@ -196,7 +196,7 @@ export function WorkflowContextPanel({
       inert={hidden}
       aria-label={contextLabel}
       className={cn(
-        "m-3 shrink-0 overflow-x-hidden overflow-y-auto rounded-[13px] border border-[#dedede] bg-[#f1f3f6] px-3 py-3 transition-[width,max-height,opacity,transform,padding,margin,border-color] duration-[240ms] ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none max-[1023px]:w-auto max-[1023px]:shrink max-[1023px]:overflow-hidden",
+        "m-3 shrink-0 overflow-x-hidden overflow-y-auto rounded-[13px] border border-[color:var(--portal-border,#dedede)] bg-[var(--portal-elevated,#f1f3f6)] px-3 py-3 transition-[width,max-height,opacity,transform,padding,margin,border-color] duration-[240ms] ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none max-[1023px]:w-auto max-[1023px]:shrink max-[1023px]:overflow-hidden",
         informationView
           ? "m-0 min-h-0 w-full flex-1 rounded-none border-0 p-4 max-[1023px]:max-h-none max-[1023px]:overflow-y-auto"
           : hidden
@@ -262,7 +262,7 @@ export function WorkflowContextPanel({
                           >
                             <a
                               href={`#workflow-${item.id}`}
-                              className="text-[11px] text-[#203f8c] underline-offset-2 hover:underline"
+                              className="text-[11px] text-[color:var(--portal-selected-text,#203f8c)] underline-offset-2 hover:underline"
                             >
                               {item.title}
                               {item.mandatory ? " *" : ""}
@@ -279,7 +279,7 @@ export function WorkflowContextPanel({
                     </WorkflowDisclosure>
                     {/* Latest quotation is available in the conversation timeline.
             <WorkflowDisclosure title="Latest quotation">
-              <p className="m-0 text-sm font-semibold text-[#182235]">
+              <p className="m-0 text-sm font-semibold text-[color:var(--portal-foreground,#182235)]">
                 {workflowMoney(latest.total, latest.currency)}
               </p>
               <WorkflowBadge value={latest.status} />
@@ -295,7 +295,7 @@ export function WorkflowContextPanel({
               ) : (
                 <a
                   href={`#workflow-${latest.id}`}
-                  className="text-[11px] text-[#203f8c] hover:underline"
+                  className="text-[11px] text-[color:var(--portal-selected-text,#203f8c)] hover:underline"
                 >
                   View quotation and decision
                 </a>
@@ -318,7 +318,7 @@ export function WorkflowContextPanel({
                             <li className="flex justify-between gap-2 text-[11px]">
                               <a
                                 href={`#workflow-${workflow.payment.id}`}
-                                className="text-[#203f8c]"
+                                className="text-[color:var(--portal-selected-text,#203f8c)]"
                               >
                                 Payment{workflow.payment.mandatory ? " *" : ""}
                               </a>
@@ -339,7 +339,7 @@ export function WorkflowContextPanel({
                             .map((item) => (
                               <li
                                 key={item.id}
-                                className="flex items-start justify-between gap-2 border-t border-[#e8ebef] pt-2 text-[11px]"
+                                className="flex items-start justify-between gap-2 border-t border-[color:var(--portal-border,#e8ebef)] pt-2 text-[11px]"
                               >
                                 <a
                                   href={`#workflow-${item.id}`}
@@ -505,7 +505,7 @@ export function WorkflowContextPanel({
                         name="mandatory"
                         type="checkbox"
                         defaultChecked
-                        className="accent-[#203f8c]"
+                        className="accent-[var(--portal-brand,#203f8c)]"
                       />
                       Required before activation
                     </label>
@@ -577,7 +577,7 @@ export function WorkflowContextPanel({
                     >
                       Continue to quotation
                     </Button>
-                    <p className="mt-2 mb-0 text-[10px] leading-5 text-[#8791a2]">
+                    <p className="mt-2 mb-0 text-[10px] leading-5 text-[color:var(--portal-muted-foreground,#8791a2)]">
                       {workflow.consultationRequired
                         ? "Complete the required consultation and requirements first."
                         : "Review requirements before preparing the proposal."}
@@ -592,7 +592,7 @@ export function WorkflowContextPanel({
             <WorkflowDisclosure title="Create quotation">
               <QuotationForm workflow={workflow} controls={controls} />
               {workflow.request.pricingModel === "FIXED" && (
-                <div className="border-t border-[#e1e6ee] pt-3">
+                <div className="border-t border-[color:var(--portal-border,#e1e6ee)] pt-3">
                   <p className="mt-0 text-[11px]">
                     Use the fixed package price to prepare the quotation for
                     formal client approval.

@@ -43,7 +43,7 @@ export function TablePaginationFooter({
   return (
     <footer
       className={cn(
-        "flex flex-wrap items-center justify-between gap-3 pt-4 text-[11px] text-[#65718a] max-[560px]:pt-[14px]",
+        "flex flex-wrap items-center justify-between gap-3 pt-4 text-[11px] text-[color:var(--portal-muted-foreground,#65718a)] max-[560px]:pt-[14px]",
         className,
       )}
     >

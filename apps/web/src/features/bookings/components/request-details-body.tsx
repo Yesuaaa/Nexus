@@ -45,7 +45,7 @@ export function RequestDetailsBody({
           <h2 className="m-0 text-base font-semibold break-words">{title}</h2>
           <div className="mt-3">{status}</div>
           {statusNote && (
-            <p className="mt-2 mb-0 text-xs leading-5 text-[#52627a]">
+            <p className="mt-2 mb-0 text-xs leading-5 text-[color:var(--portal-secondary-text,#52627a)]">
               {statusNote}
             </p>
           )}
@@ -72,13 +72,13 @@ export function RequestDetailsBody({
       )}
       {sections.map(([sectionTitle, value]) => (
         <SidePanelSection key={sectionTitle} title={sectionTitle}>
-          <p className="m-0 text-xs leading-6 whitespace-pre-wrap text-[#52627a] [overflow-wrap:anywhere]">
+          <p className="m-0 text-xs leading-6 whitespace-pre-wrap text-[color:var(--portal-secondary-text,#52627a)] [overflow-wrap:anywhere]">
             {value || "Not provided"}
           </p>
         </SidePanelSection>
       ))}
       <div>
-        <p className="m-0 rounded-lg bg-[#f8fafd] p-3 text-[11px] leading-relaxed text-[#52627a]">
+        <p className="m-0 rounded-lg bg-[var(--portal-elevated,#f8fafd)] p-3 text-[11px] leading-relaxed text-[color:var(--portal-secondary-text,#52627a)]">
           {note}
         </p>
         {messagesRequestId && (

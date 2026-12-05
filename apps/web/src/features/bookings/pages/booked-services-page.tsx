@@ -146,7 +146,7 @@ export function BookedServicesPage({
             <Button
               variant="outline"
               onClick={clearFilters}
-              className="h-[34px] text-xs text-[#244993] max-[560px]:h-11"
+              className="h-[34px] text-xs text-[color:var(--portal-selected-text,#244993)] max-[560px]:h-11"
             >
               Clear filters
             </Button>
@@ -182,7 +182,7 @@ export function BookedServicesPage({
             {...list.footer}
             label="Booked service pages"
             onPageChange={setPage}
-            className="text-[#52627a]"
+            className="text-[color:var(--portal-secondary-text,#52627a)]"
           />
         )}
       </section>

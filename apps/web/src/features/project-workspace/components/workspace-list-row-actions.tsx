@@ -37,7 +37,7 @@ import { errorMessage } from "@/lib/error-message"
 type WorkspaceAction = "view" | "edit" | "cancel"
 
 const dangerItem =
-  "text-[#c33945] hover:bg-[#fff0f1] focus:bg-[#fff0f1] focus:text-[#c33945] focus-visible:bg-[#fff0f1]"
+  "text-[color:var(--portal-danger,#c33945)] hover:bg-[var(--portal-danger-hover,#fff0f1)] focus:bg-[var(--portal-danger-hover,#fff0f1)] focus:text-[color:var(--portal-danger,#c33945)] focus-visible:bg-[var(--portal-danger-hover,#fff0f1)]"
 
 export function WorkspaceListRowActions({
   workspace,

@@ -365,7 +365,7 @@ export function WorkspaceDetailPage({ id }: { id: string }) {
                           </span>
                         </DropdownMenuItem>
                         {!canComplete && (
-                          <p className="m-0 px-2.5 py-2 text-[11px] leading-4 text-[#65718a]">
+                          <p className="m-0 px-2.5 py-2 text-[11px] leading-4 text-[color:var(--portal-muted-foreground,#65718a)]">
                             {completionBlockReason}
                           </p>
                         )}

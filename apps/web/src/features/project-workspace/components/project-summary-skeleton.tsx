@@ -16,28 +16,28 @@ const pendingStats: StatStripItem[] = [
     value: "",
     caption: "",
     icon: ListChecks,
-    tone: "bg-[#e7eefb] text-[#294c96]",
+    tone: "bg-[var(--portal-selected,#e7eefb)] text-[color:var(--portal-selected-text,#294c96)]",
   },
   {
     label: "Deliverables",
     value: "",
     caption: "",
     icon: ClipboardList,
-    tone: "bg-[#e8f3ed] text-[#267449]",
+    tone: "bg-[var(--portal-success-surface,#e8f3ed)] text-[color:var(--portal-success,#267449)]",
   },
   {
     label: "Project Notes",
     value: "",
     caption: "",
     icon: FileText,
-    tone: "bg-[#f2ecfb] text-[#7044a4]",
+    tone: "bg-[var(--portal-selected,#f2ecfb)] text-[color:var(--portal-chart-purple,#7044a4)]",
   },
   {
     label: "Client Requests",
     value: "",
     caption: "",
     icon: MessageSquareText,
-    tone: "bg-[#fff2e2] text-[#986018]",
+    tone: "bg-[var(--portal-warning-surface,#fff2e2)] text-[color:var(--portal-warning,#986018)]",
   },
 ]
 
@@ -48,7 +48,7 @@ export function ProjectSummarySkeleton() {
       <div aria-hidden="true">
         <PageHeader
           title={
-            <span className="inline-block h-7 w-40 animate-pulse rounded bg-[#e8eef2] align-middle motion-reduce:animate-none max-[560px]:w-28" />
+            <span className="inline-block h-7 w-40 animate-pulse rounded bg-[var(--portal-elevated,#e8eef2)] align-middle motion-reduce:animate-none max-[560px]:w-28" />
           }
           meta={<Skeleton className="h-4 w-12" />}
           actions={
@@ -67,7 +67,7 @@ export function ProjectSummarySkeleton() {
           <div className="grid min-w-0 items-start gap-5 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
             <div className="grid min-w-0 gap-5">
               <OverviewPanel title="Requires Attention" variant="table">
-                <div className="rounded-lg border border-[#e3e9f1] bg-[#f5f7fa] px-4 py-3">
+                <div className="rounded-lg border border-[color:var(--portal-border,#e3e9f1)] bg-[var(--portal-elevated,#f5f7fa)] px-4 py-3">
                   <Skeleton className="my-1 h-3 w-48 max-w-full" />
                 </div>
               </OverviewPanel>
@@ -97,7 +97,7 @@ export function ProjectSummarySkeleton() {
                 action={<Skeleton className="h-8 w-[86px] rounded-md" />}
               >
                 <Skeleton className="mt-1 mb-5 h-3 w-28" />
-                <div className="divide-y divide-[#edf0f4]">
+                <div className="divide-y divide-[color:var(--portal-border,#edf0f4)]">
                   {[0, 1].map((row) => (
                     <MemberRowSkeleton
                       key={row}

@@ -20,10 +20,10 @@ export function Checkbox({ className, ...props }: CheckboxProps) {
       <span
         aria-hidden="true"
         className={cn(
-          "pointer-events-none absolute inset-0 rounded-[5px] border border-[#b8c2d0] bg-white transition-colors",
-          "peer-checked:border-[#294a9b] peer-checked:bg-[#294a9b]",
-          "peer-focus-visible:ring-2 peer-focus-visible:ring-[#294a9b] peer-focus-visible:ring-offset-2",
-          "peer-disabled:border-[#cbd3de] peer-disabled:bg-[#eef1f5] peer-disabled:opacity-70",
+          "pointer-events-none absolute inset-0 rounded-[5px] border border-[color:var(--portal-control-border,#b8c2d0)] bg-[var(--portal-control-surface,white)] transition-colors",
+          "peer-checked:border-[color:var(--portal-brand,#294a9b)] peer-checked:bg-[var(--portal-brand,#294a9b)]",
+          "peer-focus-visible:ring-2 peer-focus-visible:ring-[color:var(--portal-ring,#294a9b)] peer-focus-visible:ring-offset-2",
+          "peer-disabled:border-[color:var(--portal-control-disabled-border,#cbd3de)] peer-disabled:bg-[var(--portal-control-disabled,#eef1f5)] peer-disabled:opacity-70",
         )}
       />
       <CheckIcon className="pointer-events-none absolute inset-0 z-[1] m-auto size-3 text-white opacity-0 transition-opacity peer-checked:opacity-100" />

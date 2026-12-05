@@ -299,7 +299,7 @@ export function RequestInboxPage() {
             {...list.footer}
             label="Request inbox pages"
             onPageChange={setPage}
-            className="text-[#52627a]"
+            className="text-[color:var(--portal-secondary-text,#52627a)]"
           />
         )}
       </section>
@@ -340,7 +340,7 @@ export function RequestInboxPage() {
                 details.status === "UNDER_REVIEW") &&
               !details.acceptedDepartmentId ? (
                 <>
-                  <p className="mt-0 mb-3 text-xs leading-relaxed text-[#52627a]">
+                  <p className="mt-0 mb-3 text-xs leading-relaxed text-[color:var(--portal-secondary-text,#52627a)]">
                     {details.status === "SUBMITTED"
                       ? "Accepting starts a consultation and opens a private request workspace with the client. Service delivery requires a separate quotation approval."
                       : "Start a conversation to claim this previously accepted booking for your department."}
@@ -375,7 +375,7 @@ export function RequestInboxPage() {
                 </>
               ) : (
                 <>
-                  <p className="m-0 text-xs text-[#52627a]">
+                  <p className="m-0 text-xs text-[color:var(--portal-secondary-text,#52627a)]">
                     {details.acceptedDepartmentId === account.headOf?.id
                       ? "Your department accepted this consultation. Open the request workspace to gather requirements and prepare a quotation."
                       : details.acceptedDepartmentId

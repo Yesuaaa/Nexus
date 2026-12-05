@@ -81,8 +81,10 @@ export function ProfileImageUpload({
   }
   const preview = selected?.dataUrl || value
   return (
-    <div className="grid min-w-0 gap-3 rounded-xl border border-[#dce3ee] bg-[#f8faff] p-4">
-      <p className="m-0 text-xs font-semibold text-[#182235]">{label}</p>
+    <div className="grid min-w-0 gap-3 rounded-xl border border-[color:var(--portal-border,#dce3ee)] bg-[var(--portal-elevated,#f8faff)] p-4">
+      <p className="m-0 text-xs font-semibold text-[color:var(--portal-foreground,#182235)]">
+        {label}
+      </p>
       {preview && preview !== failedUrl && (
         <img
           src={preview}
@@ -96,7 +98,7 @@ export function ProfileImageUpload({
         />
       )}
       {selected && (
-        <p className="m-0 break-all text-xs text-[#52627a]">
+        <p className="m-0 break-all text-xs text-[color:var(--portal-secondary-text,#52627a)]">
           {selected.name} · Not uploaded yet
         </p>
       )}
@@ -158,7 +160,7 @@ export function ProfileImageUpload({
           </>
         )}
       </div>
-      <p className="m-0 text-[11px] leading-5 text-[#738096]">
+      <p className="m-0 text-[11px] leading-5 text-[color:var(--portal-muted-foreground,#738096)]">
         JPEG, PNG, or WebP · Up to 2 MB
         {kind === "banner"
           ? " · A wide image works best."

@@ -93,19 +93,19 @@ function AccountRowContents({
           <strong className="min-w-0 truncate font-medium text-foreground">
             {user.fullName || user.email.split("@")[0]}
           </strong>
-          <span className="overflow-hidden text-[11px] text-ellipsis whitespace-nowrap text-[#738096]">
+          <span className="overflow-hidden text-[11px] text-ellipsis whitespace-nowrap text-[color:var(--portal-muted-foreground,#738096)]">
             {user.email}
           </span>
         </div>
       </div>
       <div className="@max-[900px]:col-start-2 @max-[900px]:row-start-1 @max-[530px]:col-start-1 @max-[530px]:row-auto">
-        <span className="mr-1.5 hidden text-[#738096] @max-[530px]:inline">
+        <span className="mr-1.5 hidden text-[color:var(--portal-muted-foreground,#738096)] @max-[530px]:inline">
           Role
         </span>
         <span className="text-xs text-foreground">{roleLabels[user.role]}</span>
       </div>
       <div className="flex min-w-0 items-center gap-2 @max-[900px]:col-start-2 @max-[900px]:row-start-2 @max-[530px]:col-start-1 @max-[530px]:row-auto">
-        <span className="hidden text-[#738096] @max-[900px]:inline">
+        <span className="hidden text-[color:var(--portal-muted-foreground,#738096)] @max-[900px]:inline">
           Status
         </span>
         <Pill
@@ -114,7 +114,7 @@ function AccountRowContents({
           {trashView ? "Deleted" : user.isActive ? "Active" : "Inactive"}
         </Pill>
       </div>
-      <div className="text-[11px] text-[#738096] @max-[900px]:col-start-1 @max-[900px]:row-start-2 @max-[530px]:row-auto">
+      <div className="text-[11px] text-[color:var(--portal-muted-foreground,#738096)] @max-[900px]:col-start-1 @max-[900px]:row-start-2 @max-[530px]:row-auto">
         <span className="mr-1.5 hidden @max-[900px]:inline">
           {trashView ? "Deleted" : "Created"}
         </span>
@@ -125,7 +125,7 @@ function AccountRowContents({
         )}
       </div>
       <div className="flex min-w-0 items-center justify-end gap-2 @max-[900px]:col-start-2 @max-[900px]:row-start-3 @max-[530px]:col-start-1 @max-[530px]:row-auto">
-        <span className="hidden text-[#738096] @max-[530px]:inline">
+        <span className="hidden text-[color:var(--portal-muted-foreground,#738096)] @max-[530px]:inline">
           Actions
         </span>
         {(!trashView && actor.role === "SUPERADMIN") ||
@@ -150,7 +150,9 @@ function AccountRowContents({
             trashView={trashView}
           />
         ) : (
-          <span className="text-[11px] text-[#94a3b8]">—</span>
+          <span className="text-[11px] text-[color:var(--portal-muted-foreground,#94a3b8)]">
+            —
+          </span>
         )}
       </div>
     </>
@@ -169,7 +171,7 @@ const accountKey = (account: Account) => account.id
 
 const accountRowClassName = cn(
   accountGrid,
-  "h-[58px] border-b border-[#eceef1] bg-background px-4 py-[7px] text-xs text-foreground hover:bg-[#e8eef2] @max-[900px]:h-[158px] @max-[900px]:gap-x-4 @max-[900px]:gap-y-[10px] @max-[900px]:py-[14px] @max-[530px]:h-[228px] @max-[530px]:gap-[9px]",
+  "h-[58px] border-b border-[color:var(--portal-border,#eceef1)] bg-background px-4 py-[7px] text-xs text-foreground hover:bg-[var(--portal-hover,#e8eef2)] @max-[900px]:h-[158px] @max-[900px]:gap-x-4 @max-[900px]:gap-y-[10px] @max-[900px]:py-[14px] @max-[530px]:h-[228px] @max-[530px]:gap-[9px]",
 )
 
 function accountRowClass(_account: Account, _index: number, isLast: boolean) {

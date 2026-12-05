@@ -53,7 +53,7 @@ const DropdownMenuSubContent = React.forwardRef<
     collisionPadding={8}
     hideWhenDetached
     className={cn(
-      "z-[130] max-h-[var(--radix-dropdown-menu-content-available-height)] min-w-[8rem] max-w-[calc(100vw-16px)] overflow-y-auto overflow-x-hidden rounded-md border bg-background p-1 text-foreground shadow-lg origin-[var(--radix-dropdown-menu-content-transform-origin)]",
+      "z-[130] max-h-[var(--radix-dropdown-menu-content-available-height)] min-w-[8rem] max-w-[calc(100vw-16px)] overflow-y-auto overflow-x-hidden rounded-md border border-[color:var(--portal-border,currentColor)] bg-[var(--portal-elevated,var(--background))] p-1 text-foreground shadow-lg origin-[var(--radix-dropdown-menu-content-transform-origin)]",
       className,
     )}
     {...props}
@@ -75,10 +75,10 @@ const DropdownMenuContent = React.forwardRef<
       collisionPadding={8}
       hideWhenDetached
       className={cn(
-        "z-[130] max-h-[var(--radix-dropdown-menu-content-available-height)] min-w-[8rem] max-w-[calc(100vw-16px)] overflow-y-auto overflow-x-hidden rounded-md border bg-background p-1 text-foreground shadow-md",
+        "z-[130] max-h-[var(--radix-dropdown-menu-content-available-height)] min-w-[8rem] max-w-[calc(100vw-16px)] overflow-y-auto overflow-x-hidden rounded-md border border-[color:var(--portal-border,currentColor)] bg-[var(--portal-elevated,var(--background))] p-1 text-foreground shadow-md",
         "origin-[var(--radix-dropdown-menu-content-transform-origin)]",
         variant === "compact" &&
-          "w-[var(--radix-dropdown-menu-trigger-width)] min-w-0 rounded-lg border-[#e1e4ea]",
+          "w-[var(--radix-dropdown-menu-trigger-width)] min-w-0 rounded-lg border-[color:var(--portal-border,#e1e4ea)]",
         className,
       )}
       {...props}

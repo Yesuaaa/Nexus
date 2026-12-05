@@ -42,7 +42,7 @@ export const EdgeSheetContent = React.forwardRef<
             <motion.div
               ref={ref}
               className={cn(
-                "fixed inset-y-0 right-0 z-50 flex h-dvh w-[min(600px,100vw)] flex-col border-l border-[#dedede] bg-background text-foreground shadow-[-12px_0_40px_rgb(18_36_73_/_12%)] outline-none max-[560px]:border-l-0",
+                "fixed inset-y-0 right-0 z-50 flex h-dvh w-[min(600px,100vw)] flex-col border-l border-[color:var(--portal-border,#dedede)] bg-[var(--portal-elevated,var(--background))] text-foreground shadow-[-12px_0_40px_rgb(18_36_73_/_12%)] outline-none max-[560px]:border-l-0",
                 className,
               )}
               initial={{ x: "100%" }}

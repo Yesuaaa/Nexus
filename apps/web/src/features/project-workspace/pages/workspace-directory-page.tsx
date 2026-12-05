@@ -254,13 +254,15 @@ export function WorkspaceDirectoryPage({
                 <span
                   role="group"
                   aria-label="Department project summary"
-                  className="mt-1.5 flex flex-wrap items-center text-xs leading-5 text-[#65718a]"
+                  className="mt-1.5 flex flex-wrap items-center text-xs leading-5 text-[color:var(--portal-muted-foreground,#65718a)]"
                 >
                   {departmentMetadata.map(({ icon: Icon, label }, index) => (
                     <span
                       key={label}
                       className={`inline-flex items-center gap-1.5 py-0.5 ${
-                        index > 0 ? "ml-3 border-l border-[#dce3ee] pl-3" : ""
+                        index > 0
+                          ? "ml-3 border-l border-[color:var(--portal-border,#dce3ee)] pl-3"
+                          : ""
                       }`}
                     >
                       <Icon

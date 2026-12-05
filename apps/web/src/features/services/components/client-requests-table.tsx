@@ -1,16 +1,16 @@
-import { HoverTooltip } from "@/components/ui/hover-tooltip"
-import { FloatingIcon } from "@/components/ui/floating-icon"
 import { ClientRowTable } from "@/components/ui/client-row-table"
 import { useDatePreferences } from "@/features/settings/providers/preferences-provider"
-import Link from "next/link"
-import { Eye, MessageSquare } from "lucide-react"
+import { useRouter } from "next/navigation"
+import { Copy, Eye, MessageSquare, XCircle } from "lucide-react"
+import { sileo } from "sileo"
 import { useState, type ReactNode } from "react"
 import { ConfirmationDialog } from "@/components/ui/confirmation-dialog"
 import { cancelClientServiceRequest } from "../api/client-services-api"
-import { Button } from "@/components/ui/button"
 import { Pill } from "@/components/ui/pill"
-import { rowActionButton } from "@/components/ui/row-action-styles"
-import { RowActionsMenu } from "@/components/ui/row-actions-menu"
+import {
+  RowActionLabel,
+  RowActionsMenu,
+} from "@/components/ui/row-actions-menu"
 import type { ServiceRequestSummary } from "../api/client-services-api"
 import { serviceRequestStatuses } from "../model/service-request-status"
 import { ServiceIcon } from "./service-icon"
@@ -30,7 +30,7 @@ function requestRowVisual(serviceName: string): RequestRowVisual {
     normalizedName.includes("social")
   ) {
     return {
-      iconClassName: "text-[#19864a]",
+      iconClassName: "text-[color:var(--portal-success,#19864a)]",
       iconKey: "social",
     }
   }
@@ -41,14 +41,14 @@ function requestRowVisual(serviceName: string): RequestRowVisual {
     normalizedName.includes("campaign")
   ) {
     return {
-      iconClassName: "text-[#6547d7]",
+      iconClassName: "text-[color:var(--portal-chart-purple,#6547d7)]",
       iconKey: "advertising",
     }
   }
 
   if (normalizedName.includes("search") || normalizedName.includes("seo")) {
     return {
-      iconClassName: "text-[#245bc4]",
+      iconClassName: "text-[color:var(--portal-selected-text,#245bc4)]",
       iconKey: "search",
     }
   }
@@ -59,13 +59,13 @@ function requestRowVisual(serviceName: string): RequestRowVisual {
     normalizedName.includes("code")
   ) {
     return {
-      iconClassName: "text-[#245bc4]",
+      iconClassName: "text-[color:var(--portal-selected-text,#245bc4)]",
       iconKey: "code",
     }
   }
 
   return {
-    iconClassName: "text-[#6547d7]",
+    iconClassName: "text-[color:var(--portal-chart-purple,#6547d7)]",
     iconKey: "business",
   }
 }
@@ -73,15 +73,14 @@ function requestRowVisual(serviceName: string): RequestRowVisual {
 function RequestActions({
   request,
   onView,
-  compact = false,
   onCancelled,
 }: {
   request: ServiceRequestSummary
   onView: (request: ServiceRequestSummary) => void
-  compact?: boolean
   onCancelled: () => void
 }) {
   const [confirming, setConfirming] = useState(false)
+  const router = useRouter()
   const [pending, setPending] = useState(false)
   const [error, setError] = useState("")
   async function cancelRequest() {
@@ -97,80 +96,67 @@ function RequestActions({
       setPending(false)
     }
   }
+  async function copyReference() {
+    try {
+      await navigator.clipboard.writeText(request.referenceNumber || request.id)
+      sileo.success({ title: "Reference copied" })
+    } catch {
+      sileo.error({ title: "Could not copy reference" })
+    }
+  }
   const chatAvailable = Boolean(request.acceptedDepartmentId)
   const requestName = request.service.name
-  const chatHint =
-    "Chat becomes available when a department accepts your request."
-  const buttonClass = compact
-    ? rowActionButton
-    : "min-h-11 w-full min-w-0 px-2 text-xs"
   return (
-    <div
-      className={
-        compact
-          ? "flex items-center gap-2"
-          : "grid w-full min-w-0 grid-cols-2 gap-2"
-      }
-    >
-      <Button
-        variant="outline"
-        className={buttonClass}
-        aria-label={`View request: ${requestName}`}
-        onClick={() => onView(request)}
-      >
-        <Eye size={15} aria-hidden="true" />
-        {!compact && "View request"}
-        {compact && <HoverTooltip>View request</HoverTooltip>}
-      </Button>
-      {chatAvailable ? (
-        <Button asChild variant="outline" className={buttonClass}>
-          <Link
-            href={`/messages?request=${encodeURIComponent(request.id)}`}
-            aria-label={`Go to chat: ${requestName}`}
-          >
-            <MessageSquare size={15} aria-hidden="true" />
-            {!compact && "Go to chat"}
-          </Link>
-        </Button>
-      ) : (
-        <span
-          tabIndex={0}
-          className="min-w-0 rounded-md focus-visible:outline-2 focus-visible:outline-[#294a9b]"
-        >
-          <Button
-            disabled
-            variant="outline"
-            className={buttonClass}
-            aria-label={`Go to chat unavailable. ${chatHint}`}
-          >
-            <MessageSquare size={15} aria-hidden="true" />
-            {!compact && "Go to chat"}
-          </Button>
-          <span className="sr-only">{chatHint}</span>
-        </span>
-      )}
-      {!["CLOSED", "CANCELLED", "CONCLUDED"].includes(request.status) && (
-        <RowActionsMenu
-          triggerLabel={`More actions for ${requestName}`}
-          triggerClassName={
-            !compact ? "justify-self-start max-[560px]:size-11" : undefined
+    <>
+      <RowActionsMenu
+        triggerLabel={`More actions for ${requestName}`}
+        items={[
+          {
+            action: "view" as const,
+            label: <RowActionLabel icon={Eye}>View request</RowActionLabel>,
+          },
+          {
+            action: "copy" as const,
+            label: <RowActionLabel icon={Copy}>Copy reference</RowActionLabel>,
+          },
+          {
+            action: "chat" as const,
+            label: (
+              <RowActionLabel icon={MessageSquare}>
+                {chatAvailable
+                  ? "Go to chat"
+                  : "Chat available after acceptance"}
+              </RowActionLabel>
+            ),
+            disabled: !chatAvailable,
+          },
+          ...(!["CLOSED", "CANCELLED", "CONCLUDED"].includes(request.status)
+            ? [
+                {
+                  action: "cancel" as const,
+                  label: (
+                    <RowActionLabel icon={XCircle}>
+                      Cancel request
+                    </RowActionLabel>
+                  ),
+                  separatorBefore: true,
+                  className:
+                    "text-[color:var(--portal-danger,#c33945)] focus:bg-[var(--portal-danger-hover,#fff0f1)] focus:text-[color:var(--portal-danger,#c33945)]",
+                },
+              ]
+            : []),
+        ]}
+        onAction={(action) => {
+          if (action === "view") onView(request)
+          if (action === "copy") void copyReference()
+          if (action === "chat")
+            router.push(`/messages?request=${encodeURIComponent(request.id)}`)
+          if (action === "cancel") {
+            setError("")
+            setConfirming(true)
           }
-          items={[
-            {
-              action: "cancel" as const,
-              label: "Cancel request",
-              className:
-                "text-[#c33945] focus:bg-[#fff0f1] focus:text-[#c33945]",
-            },
-          ]}
-          onAction={(action) => {
-            if (action === "cancel") {
-              setError("")
-              setConfirming(true)
-            }
-          }}
-        />
-      )}
+        }}
+      />
       {confirming && (
         <ConfirmationDialog
           title="Cancel this request?"
@@ -184,7 +170,7 @@ function RequestActions({
           onConfirm={() => void cancelRequest()}
         />
       )}
-    </div>
+    </>
   )
 }
 
@@ -228,13 +214,13 @@ export function ClientRequestsTable({
       quickKey={quickKey}
       caption="Your service requests"
       ariaLabel="Your service requests"
+      variant="flat"
       columns={[
-        { className: "w-[112px]", label: "Service icon" },
-        { className: "w-[31%]", label: "Request" },
-        { className: "w-[28%]", label: "Service and package" },
-        { className: "w-[14%]", label: "Status" },
-        { className: "w-[18%]", label: "Submitted" },
-        { className: "w-[140px]", label: "Actions" },
+        { className: "w-[35%]", label: "Service and package" },
+        { className: "w-[22%]", label: "Reference" },
+        { className: "w-[16%]", label: "Status" },
+        { className: "w-[17%]", label: "Submitted" },
+        { className: "w-[10%]", label: "Actions" },
       ]}
       emptyContent={emptyMessage}
       error={error}
@@ -245,49 +231,41 @@ export function ClientRequestsTable({
         const visual = requestRowVisual(request.service.name)
         return (
           <>
-            <td className="rounded-l-xl border-y border-l border-[#e1e7ef] bg-[#f4f7fb] px-3 py-2 align-middle">
-              <FloatingIcon
-                variant="request"
-                className={`mx-auto grid size-11 place-items-center rounded-2xl border-2 border-current ${visual.iconClassName}`}
-              >
-                <ServiceIcon iconKey={visual.iconKey} size={22} />
-              </FloatingIcon>
+            <td className="border-b border-[color:var(--portal-border,#e1e7ef)] px-4 py-3 align-middle">
+              <div className="flex min-w-0 items-center gap-3">
+                <span
+                  className={`grid size-10 shrink-0 place-items-center rounded-xl bg-[var(--portal-selected,#e8eef9)] ${visual.iconClassName}`}
+                >
+                  <ServiceIcon iconKey={visual.iconKey} size={19} />
+                </span>
+                <div className="min-w-0">
+                  <span className="block break-words font-semibold text-[color:var(--portal-foreground,#17243b)]">
+                    {request.service.name}
+                  </span>
+                  <span className="mt-1 block text-[11px] text-[color:var(--portal-muted-foreground,#738096)]">
+                    {request.packageName ||
+                      request.package?.name ||
+                      "Standard service"}
+                  </span>
+                </div>
+              </div>
             </td>
-            <td className="border-y border-[#e1e7ef] bg-[#f4f7fb] px-4 py-2 align-middle">
-              <button
-                onClick={() => onView(request)}
-                className="cursor-pointer rounded text-left font-semibold text-[#17243b] hover:underline focus-visible:outline-2 focus-visible:outline-[#294c96]"
-              >
-                {request.title || request.service.name}
-              </button>
-              <p className="mt-1 mb-0 break-all text-[10px] text-[#738096]">
-                {request.referenceNumber || request.id}
-              </p>
+            <td className="border-b border-[color:var(--portal-border,#e1e7ef)] px-4 py-3 align-middle break-all text-[color:var(--portal-secondary-text,#52627a)]">
+              {request.referenceNumber || request.id}
             </td>
-            <td className="border-y border-l border-[#e7ebf1] bg-[#f4f7fb] px-4 py-2 align-middle">
-              <span className="block break-words font-medium">
-                {request.service.name}
-              </span>
-              <span className="mt-1 block text-[11px] text-[#738096]">
-                {request.packageName ||
-                  request.package?.name ||
-                  "Standard service"}
-              </span>
-            </td>
-            <td className="border-y border-[#e1e7ef] bg-[#f4f7fb] px-4 py-2 align-middle">
+            <td className="border-b border-[color:var(--portal-border,#e1e7ef)] px-4 py-3 align-middle">
               <RequestStatus status={request.status} />
             </td>
-            <td className="border-y border-[#e1e7ef] bg-[#f4f7fb] px-4 py-2 align-middle text-[#52627a]">
+            <td className="border-b border-[color:var(--portal-border,#e1e7ef)] px-4 py-3 align-middle text-[color:var(--portal-secondary-text,#52627a)]">
               <time dateTime={request.createdAt}>
                 {formatDate(request.createdAt)}
               </time>
             </td>
-            <td className="rounded-r-xl border-y border-r border-[#e1e7ef] bg-[#f4f7fb] px-3 py-2 align-middle">
+            <td className="border-b border-[color:var(--portal-border,#e1e7ef)] px-4 py-3 text-right align-middle">
               <RequestActions
                 request={request}
                 onView={onView}
                 onCancelled={onCancelled}
-                compact
               />
             </td>
           </>

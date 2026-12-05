@@ -13,7 +13,7 @@ export function KpiPieChart({
       role="img"
       aria-label={label}
       tabIndex={0}
-      className="relative h-full w-full rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#203f8c]"
+      className="relative h-full w-full rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--portal-ring,#203f8c)]"
     >
       <div
         className="mx-auto h-8 w-8 rounded-full"

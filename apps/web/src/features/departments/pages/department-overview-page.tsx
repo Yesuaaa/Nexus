@@ -128,27 +128,29 @@ export function DepartmentOverviewPage() {
                 return (
                   <tr key={department.id}>
                     <td className={cn(cellClass, "pr-3")}>
-                      <span className="font-medium text-[#182235]">
+                      <span className="font-medium text-[color:var(--portal-foreground,#182235)]">
                         {department.name}
                       </span>
                       {department.code && (
-                        <span className="ml-2 text-[11px] text-[#8a94a6]">
+                        <span className="ml-2 text-[11px] text-[color:var(--portal-muted-foreground,#8a94a6)]">
                           {department.code}
                         </span>
                       )}
                     </td>
                     <td className={cn(cellClass, "pr-3 max-[640px]:hidden")}>
                       {department.head ? (
-                        <span className="text-[#3b4658]">
+                        <span className="text-[color:var(--portal-secondary-text,#3b4658)]">
                           {department.head.fullName || department.head.email}
                         </span>
                       ) : (
-                        <span className="text-[#a45b12]">No head</span>
+                        <span className="text-[color:var(--portal-warning,#a45b12)]">
+                          No head
+                        </span>
                       )}
                     </td>
                     <td className={cn(cellClass, "pl-4")}>
                       <span className="flex items-center gap-3">
-                        <span className="w-6 text-right font-medium text-[#182235] tabular-nums">
+                        <span className="w-6 text-right font-medium text-[color:var(--portal-foreground,#182235)] tabular-nums">
                           {department.memberCount}
                         </span>
                         <InlineBar
@@ -157,7 +159,7 @@ export function DepartmentOverviewPage() {
                           label={`${department.name}: ${pct}% of employees`}
                           className="min-w-12 flex-1"
                         />
-                        <span className="w-8 text-right text-[#8a94a6] tabular-nums">
+                        <span className="w-8 text-right text-[color:var(--portal-muted-foreground,#8a94a6)] tabular-nums">
                           {pct}%
                         </span>
                       </span>
@@ -165,7 +167,7 @@ export function DepartmentOverviewPage() {
                     <td
                       className={cn(
                         cellClass,
-                        "text-right text-[#3b4658] tabular-nums max-[640px]:hidden",
+                        "text-right text-[color:var(--portal-secondary-text,#3b4658)] tabular-nums max-[640px]:hidden",
                       )}
                     >
                       {department.teamCount ?? 0}
@@ -175,8 +177,8 @@ export function DepartmentOverviewPage() {
                         cellClass,
                         "text-right tabular-nums max-[640px]:hidden",
                         (department.serviceCount ?? 0) === 0
-                          ? "text-[#a45b12]"
-                          : "text-[#3b4658]",
+                          ? "text-[color:var(--portal-warning,#a45b12)]"
+                          : "text-[color:var(--portal-secondary-text,#3b4658)]",
                       )}
                     >
                       {department.serviceCount ?? 0}
@@ -184,7 +186,7 @@ export function DepartmentOverviewPage() {
                     <td
                       className={cn(
                         cellClass,
-                        "pl-6 text-right whitespace-nowrap text-[#8a94a6] max-[1024px]:hidden",
+                        "pl-6 text-right whitespace-nowrap text-[color:var(--portal-muted-foreground,#8a94a6)] max-[1024px]:hidden",
                       )}
                     >
                       {formatDate(department.createdAt)}
@@ -195,7 +197,9 @@ export function DepartmentOverviewPage() {
             </tbody>
           </table>
         ) : (
-          <p className="m-0 py-6 text-xs text-[#8a94a6]">No departments yet.</p>
+          <p className="m-0 py-6 text-xs text-[color:var(--portal-muted-foreground,#8a94a6)]">
+            No departments yet.
+          </p>
         )}
       </Section>
 
@@ -210,13 +214,17 @@ export function DepartmentOverviewPage() {
                     key={label}
                     className="flex gap-4 max-[560px]:flex-col max-[560px]:gap-0.5"
                   >
-                    <dt className="w-32 shrink-0 text-[#738096]">{label}</dt>
-                    <dd className="m-0 text-[#182235]">{names([...items])}</dd>
+                    <dt className="w-32 shrink-0 text-[color:var(--portal-muted-foreground,#738096)]">
+                      {label}
+                    </dt>
+                    <dd className="m-0 text-[color:var(--portal-foreground,#182235)]">
+                      {names([...items])}
+                    </dd>
                   </div>
                 ))}
             </dl>
           ) : (
-            <p className="m-0 text-xs text-[#3b4658]">
+            <p className="m-0 text-xs text-[color:var(--portal-secondary-text,#3b4658)]">
               None. Every department has a head, employees, and services.
             </p>
           )}

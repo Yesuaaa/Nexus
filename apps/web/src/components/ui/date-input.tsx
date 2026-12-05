@@ -149,7 +149,7 @@ export const DateInput = forwardRef<HTMLInputElement, DateInputProps>(
             type={buttonTrigger ? "hidden" : type}
             hidden={buttonTrigger || props.hidden}
             className={cn(
-              "w-full min-w-0 rounded-lg border border-[#dfe5ee] bg-background py-2 pl-3 pr-9 text-xs leading-5 outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60 aria-invalid:border-[#d64557] [&::-webkit-calendar-picker-indicator]:hidden",
+              "w-full min-w-0 rounded-lg border border-[color:var(--portal-border,#dfe5ee)] bg-background py-2 pl-3 pr-9 text-xs leading-5 outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60 aria-invalid:border-[color:var(--portal-danger-border,#d64557)] [&::-webkit-calendar-picker-indicator]:hidden",
               className,
             )}
             onChange={(event) => {
@@ -187,14 +187,14 @@ export const DateInput = forwardRef<HTMLInputElement, DateInputProps>(
               title={buttonTrigger ? props.title : undefined}
               disabled={props.disabled || props.readOnly}
               className={cn(
-                "grid cursor-pointer place-items-center text-[#667b9e] hover:text-[#203f8c] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#294a9b] disabled:pointer-events-none disabled:opacity-40",
+                "grid cursor-pointer place-items-center text-[color:var(--portal-muted-foreground,#667b9e)] hover:text-[color:var(--portal-selected-text,#203f8c)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--portal-ring,#294a9b)] disabled:pointer-events-none disabled:opacity-40",
                 triggerLabel
                   ? cn(
-                      "flex h-[38px] w-full min-w-0 items-center gap-2 rounded-lg border border-[#dfe5ee] bg-background px-3 text-left text-xs hover:bg-[#eaf0fb]",
+                      "flex h-[38px] w-full min-w-0 items-center gap-2 rounded-lg border border-[color:var(--portal-border,#dfe5ee)] bg-background px-3 text-left text-xs hover:bg-[var(--portal-hover,#eaf0fb)]",
                       triggerSize === "toolbar" && "h-[34px] max-[560px]:h-11",
                     )
                   : iconOnly
-                    ? "size-[34px] rounded-lg border border-[#dfe5ee] bg-background hover:bg-[#eaf0fb]"
+                    ? "size-[34px] rounded-lg border border-[color:var(--portal-border,#dfe5ee)] bg-background hover:bg-[var(--portal-hover,#eaf0fb)]"
                     : "absolute inset-y-0 right-0 w-9 rounded-r-lg",
                 triggerClassName,
               )}
@@ -208,7 +208,9 @@ export const DateInput = forwardRef<HTMLInputElement, DateInputProps>(
                 <span
                   className={cn(
                     "min-w-0 truncate",
-                    selected ? "text-foreground" : "text-[#9aa8bb]",
+                    selected
+                      ? "text-foreground"
+                      : "text-[color:var(--portal-muted-foreground,#9aa8bb)]",
                   )}
                 >
                   {triggerLabel}
@@ -223,7 +225,7 @@ export const DateInput = forwardRef<HTMLInputElement, DateInputProps>(
             aria-labelledby={titleId}
             aria-describedby={undefined}
             style={position}
-            className="fixed z-[150] max-h-[calc(100dvh-16px)] w-[280px] max-w-[calc(100vw-16px)] overflow-y-auto rounded-xl border border-[#dfe5ee] bg-white p-4 text-[#182235] shadow-[0_12px_36px_rgb(18_36_73_/_16%)] outline-none"
+            className="fixed z-[150] max-h-[calc(100dvh-16px)] w-[280px] max-w-[calc(100vw-16px)] overflow-y-auto rounded-xl border border-[color:var(--portal-border,#dfe5ee)] bg-[var(--portal-elevated,white)] p-4 text-[color:var(--portal-foreground,#182235)] shadow-[0_12px_36px_rgb(18_36_73_/_16%)] outline-none"
             onOpenAutoFocus={(event) => {
               event.preventDefault()
               popup.current
@@ -263,9 +265,9 @@ export const DateInput = forwardRef<HTMLInputElement, DateInputProps>(
               <>
                 <section
                   aria-label="Expiry time"
-                  className="mt-3 space-y-3 border-t border-[#e8ebef] pt-3"
+                  className="mt-3 space-y-3 border-t border-[color:var(--portal-border,#e8ebef)] pt-3"
                 >
-                  <h3 className="m-0 text-xs font-semibold text-[#182235]">
+                  <h3 className="m-0 text-xs font-semibold text-[color:var(--portal-foreground,#182235)]">
                     Time
                   </h3>
                   <TimeInput
@@ -276,7 +278,7 @@ export const DateInput = forwardRef<HTMLInputElement, DateInputProps>(
                       )
                     }
                   />
-                  <p className="m-0 text-[10px] text-[#8791a2]">
+                  <p className="m-0 text-[10px] text-[color:var(--portal-muted-foreground,#8791a2)]">
                     Time zone:{" "}
                     {Intl.DateTimeFormat().resolvedOptions().timeZone}
                   </p>
@@ -286,7 +288,7 @@ export const DateInput = forwardRef<HTMLInputElement, DateInputProps>(
                     </Alert>
                   )}
                 </section>
-                <div className="mt-3 flex justify-between gap-2 border-t border-[#e8ebef] pt-3">
+                <div className="mt-3 flex justify-between gap-2 border-t border-[color:var(--portal-border,#e8ebef)] pt-3">
                   <Dialog.Close asChild>
                     <Button
                       type="button"

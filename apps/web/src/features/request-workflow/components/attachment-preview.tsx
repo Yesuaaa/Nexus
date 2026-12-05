@@ -121,12 +121,12 @@ export function AttachmentPreview({
     )
   }
   return (
-    <div className="space-y-2 rounded-xl border border-[#d8e1ef] bg-[#f6f8fc] p-3">
+    <div className="space-y-2 rounded-xl border border-[color:var(--portal-border,#d8e1ef)] bg-[var(--portal-elevated,#f6f8fc)] p-3">
       <div className="flex items-center gap-3">
         <FileText size={18} className="shrink-0" aria-hidden="true" />
         <div className="min-w-0 flex-1">
           <p className="m-0 break-all text-xs font-medium">{file.name}</p>
-          <p className="m-0 text-[11px] text-[#52627a]">
+          <p className="m-0 text-[11px] text-[color:var(--portal-secondary-text,#52627a)]">
             {file.name.split(".").at(-1)?.toUpperCase()} ·{" "}
             {(file.size / 1024).toFixed(1)} KB
           </p>

@@ -57,7 +57,7 @@ export function DataTableSkeletonRows({
           role="row"
           className={cn(
             rowClassName,
-            "border-b border-[#eceef1] bg-background last:rounded-b-[7px] last:border-b-0",
+            "border-b border-[color:var(--portal-border,#eceef1)] bg-background last:rounded-b-[7px] last:border-b-0",
           )}
         >
           {cells.map((cellClassName, cellIndex) => (

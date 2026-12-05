@@ -1,13 +1,16 @@
 "use client"
 
-import { useEffect, type ReactNode } from "react"
+import { useEffect, useLayoutEffect, type ReactNode } from "react"
 import { usePathname, useRouter } from "next/navigation"
 import { sileo } from "@/lib/toast"
 import { signOut } from "@/features/auth/api/auth-api"
 import { useAccount } from "@/features/auth/hooks/use-account"
 import { loginPathForRole } from "@/features/auth/model/auth-portal"
 import { AccountContext } from "@/features/auth/providers/account-context"
-import { PreferencesProvider } from "@/features/settings/providers/preferences-provider"
+import {
+  PreferencesProvider,
+  usePreferences,
+} from "@/features/settings/providers/preferences-provider"
 import { isRouteDenied } from "@/features/workspaces/model/route-policy"
 import { BreadcrumbLabelProvider } from "./breadcrumbs"
 import { RoleLayout } from "./role-layout"
@@ -17,6 +20,26 @@ import { AssistantLauncher } from "@/features/assistant/components/assistant-lau
 
 const stateClassName =
   "grid min-h-dvh place-items-center bg-[var(--portal-canvas)] px-6 text-center text-[#5a6f95]"
+
+function PortalAppearance({ children }: { children: ReactNode }) {
+  const { appearance, initialized } = usePreferences()
+  useLayoutEffect(() => {
+    if (!initialized) return
+    // Body scope reaches overlays mounted by Radix and custom portals.
+    document.body.dataset.portalAppearance = appearance
+    return () => {
+      delete document.body.dataset.portalAppearance
+    }
+  }, [appearance, initialized])
+
+  return initialized ? (
+    children
+  ) : (
+    <main className={stateClassName} role="status">
+      Loading your account…
+    </main>
+  )
+}
 
 export function PortalLayout({ children }: { children: ReactNode }) {
   const router = useRouter()
@@ -71,24 +94,27 @@ export function PortalLayout({ children }: { children: ReactNode }) {
   return (
     <AccountContext value={account}>
       <PreferencesProvider key={account.id}>
-        <BreadcrumbLabelProvider>
-          {account.role === "USER" ? (
-            applicationShell
-          ) : (
-            <WorkspaceProvider key={account.id} account={account}>
-              {pathname === "/module" ? (
-                <WorkspaceSelectorShell onSignOut={() => void handleSignOut()}>
-                  {children}
-                </WorkspaceSelectorShell>
-              ) : (
-                applicationShell
-              )}
-              {(account.role === "ADMIN" || account.role === "SUPERADMIN") && (
-                <AssistantLauncher />
-              )}
-            </WorkspaceProvider>
-          )}
-        </BreadcrumbLabelProvider>
+        <PortalAppearance>
+          <BreadcrumbLabelProvider>
+            {account.role === "USER" ? (
+              applicationShell
+            ) : (
+              <WorkspaceProvider key={account.id} account={account}>
+                {pathname === "/module" ? (
+                  <WorkspaceSelectorShell
+                    onSignOut={() => void handleSignOut()}
+                  >
+                    {children}
+                  </WorkspaceSelectorShell>
+                ) : (
+                  applicationShell
+                )}
+                {(account.role === "ADMIN" ||
+                  account.role === "SUPERADMIN") && <AssistantLauncher />}
+              </WorkspaceProvider>
+            )}
+          </BreadcrumbLabelProvider>
+        </PortalAppearance>
       </PreferencesProvider>
     </AccountContext>
   )

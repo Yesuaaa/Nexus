@@ -156,7 +156,7 @@ export function WorkspaceTeam({
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <h2 className="m-0 text-sm font-semibold">
           Project team{" "}
-          <span className="ml-2 font-normal text-[#65718a]">
+          <span className="ml-2 font-normal text-[color:var(--portal-muted-foreground,#65718a)]">
             {new Set(rows.map(({ person }) => person.id)).size} assigned staff
           </span>
         </h2>
@@ -164,7 +164,7 @@ export function WorkspaceTeam({
           {manageable.map((stream) => (
             <div key={stream.id} className="flex items-center gap-2">
               {manageable.length > 1 && (
-                <span className="text-xs text-[#65718a]">
+                <span className="text-xs text-[color:var(--portal-muted-foreground,#65718a)]">
                   {stream.serviceName}
                 </span>
               )}
@@ -231,8 +231,9 @@ export function WorkspaceTeam({
               rowClassName={(_person, _index, isLast) =>
                 cn(
                   teamGrid,
-                  "min-h-[58px] px-4 py-3 text-xs hover:bg-[#f8fafd]",
-                  !isLast && "border-b border-[#eceef1]",
+                  "min-h-[58px] px-4 py-3 text-xs hover:bg-[var(--portal-hover,#f8fafd)]",
+                  !isLast &&
+                    "border-b border-[color:var(--portal-border,#eceef1)]",
                 )
               }
               emptyContent="No staff match these filters."
@@ -248,7 +249,10 @@ export function WorkspaceTeam({
                     />
                   </ResponsiveDataTableCell>
                   <ResponsiveDataTableCell
-                    className={cn(teamCells[1], "break-words text-[#60718c]")}
+                    className={cn(
+                      teamCells[1],
+                      "break-words text-[color:var(--portal-muted-foreground,#60718c)]",
+                    )}
                   >
                     <span className="hidden font-medium @max-[640px]:inline">
                       Position:{" "}
@@ -256,7 +260,7 @@ export function WorkspaceTeam({
                     {person.position || "Staff"}
                   </ResponsiveDataTableCell>
                   <ResponsiveDataTableCell className={teamCells[2]}>
-                    <span className="mr-1 hidden font-medium text-[#60718c] @max-[640px]:inline">
+                    <span className="mr-1 hidden font-medium text-[color:var(--portal-muted-foreground,#60718c)] @max-[640px]:inline">
                       Service:
                     </span>
                     <Pill
@@ -267,7 +271,10 @@ export function WorkspaceTeam({
                     </Pill>
                   </ResponsiveDataTableCell>
                   <ResponsiveDataTableCell
-                    className={cn(teamCells[3], "text-[#60718c]")}
+                    className={cn(
+                      teamCells[3],
+                      "text-[color:var(--portal-muted-foreground,#60718c)]",
+                    )}
                   >
                     <span className="hidden font-medium @max-[640px]:inline">
                       Assigned on:{" "}
@@ -294,7 +301,7 @@ export function WorkspaceTeam({
           )}
         </ResponsiveDataTable>
         {!searchPending && rows.length > 0 && (
-          <p className="m-0 px-1 py-3 text-[11px] text-[#738096]">
+          <p className="m-0 px-1 py-3 text-[11px] text-[color:var(--portal-muted-foreground,#738096)]">
             Showing {visible.length} of {rows.length} assignments
           </p>
         )}
