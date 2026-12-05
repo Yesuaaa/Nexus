@@ -200,8 +200,8 @@ body {
 }
 
 /*
- * Module page transitions (ModuleTransition + Link transitionTypes).
- * Forward (Overview → Management) slides left; back slides right. The old
+ * Portal page transitions (ModuleTransition + Link transitionTypes).
+ * Navigation slides left by default; links tagged as back slide right. The old
  * page leaves fast, the new one fades in after it; sidebar and topbar sit
  * outside the transition and stay put.
  */
