@@ -4,8 +4,8 @@ packages:
 overrides:
   # Remove when Prisma configuration uses a patched Effect release.
   "@prisma/config>effect": "3.22.1"
-  # Keep cross-spawn 7.x consumers on a release that fixes GHSA-ghv9-86vm-4v8m.
-  "cross-spawn@>=7.0.0 <7.1.0": "7.1.0"
+  # Keep cross-spawn 7.x consumers on a release that fixes GHSA-w3gc-668g-rf8f.
+  "cross-spawn@>=7.0.0 <7.1.1": "7.1.1"
   # Keep glob consumers on a release that fixes GHSA-g3hv-75wg-m249.
   "minimatch@>=7.0.0 <11.0.1": "11.0.9"
   # Remove once typescript-estree can use a picomatch release that fixes GHSA-fc5q-39xc-vjpf.

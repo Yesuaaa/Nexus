@@ -1491,3 +1491,51 @@ Static trace at 5ca6c5af9639424dc9261a335ba058d5d0617d6f covers scoped list and 
 T025 reproduced a mounted but visually hidden keyboard menu across 40 measured interactions, with dependent activations unreached. Independent drawer, recovery, actual rewrite and separate native directory and detail snapshot lanes are reported with their own evidence. PG-048-C001 through C003, PG-045 inherited formatting and previous findings remain. PG-028 external-datasource incident remains OPEN. Completed page cycles 48/63 (76.19%). Awaiting review for PG-049. Phase 3 not started.
 
 [Implementation](phase-2/PG-048/PG-048_TEST_IMPLEMENTATION_REPORT.md), [execution](phase-2/PG-048/PG-048_TEST_EXECUTION_RESULTS.md), [regression and custody](phase-2/PG-048/PG-048_REGRESSION_PRESERVATION.md), [final verification](phase-2/PG-048/PG-048_FINAL_VERIFICATION.md), and [adversarial addendum](phase-2/PG-048/PG-048_ADVERSARIAL_AND_ABUSE_CASE_ASSESSMENT.md#phase-22-execution-addendum).
+
+## PG-049 Phase 2.1 - Project Management Overview static design complete
+
+Source baseline 531318925a94a41ac61f1882e95849540ae71ce9. 25 cases, 22 implementable, 19 new slots and three retained slots. 262 atomic predicates (254 mandatory primary, five supplemental and three deferred) and 185 separate variants. 79 coverage rows, 18 edge rows and 25 hypotheses. The three contracts cover cross-resource coherence, authorized roster projection and incomplete-plan policy. The dedicated overview read uses six production operations inside one Repeatable Read transaction. Exact 700px date duplication is a source-derived prediction pending Chromium. No runtime work.
+
+Completed cycles remain 48/63 (76.19%). OPEN PG-028 and all historical findings retained. Awaiting separate Phase 2.2 authorization.
+
+[adversarial and abuse case assessment](phase-2/PG-049/PG-049_ADVERSARIAL_AND_ABUSE_CASE_ASSESSMENT.md), [atomic feature inventory](phase-2/PG-049/PG-049_ATOMIC_FEATURE_INVENTORY.md), [edge case matrix](phase-2/PG-049/PG-049_EDGE_CASE_MATRIX.md), [existing test baseline](phase-2/PG-049/PG-049_EXISTING_TEST_BASELINE.md), [functional discovery](phase-2/PG-049/PG-049_FUNCTIONAL_DISCOVERY.md), [gaps and dependencies](phase-2/PG-049/PG-049_GAPS_AND_DEPENDENCIES.md), [test case specification](phase-2/PG-049/PG-049_TEST_CASE_SPECIFICATION.md), [unit api e2e plan](phase-2/PG-049/PG-049_UNIT_API_E2E_PLAN.md).
+
+## PG-049 Phase 2.2 - Project Management Overview complete with retained findings
+
+22 implementable unique cases: 1 FAIL, 1 PARTIAL, 20 PASS. Primary runner selections: 1 FAIL, 21 PASS. 19 new slots and three retained slots, zero additive groups or nested primary declarations. Atomic outcomes: 3 CONTRACT-DEFERRED, 1 FAILED, 2 PARTIAL, 256 VERIFIED. Mandatory outcomes: 1 FAILED, 2 PARTIAL, 251 VERIFIED. Registered variants: 3 CONTRACT-DEFERRED, 1 FAILED, 1 UNEXECUTED, 180 VERIFIED. All 79 coverage rows, 18 edge rows, ten testing categories, Q1–Q6 and 25 hypotheses reconciled.
+
+T018's unchanged expected overview refresh delta failed twice. T019 retained the overlapping Retry gap after independently verifying actual cross-tab cancellation, obsolete-body delivery and stale rejection. Computed dates both visible at the 700px threshold, matching the approved oracle. Actual Next rewrite and native held/fresh outcomes retained. PG-049-C001 through C003 remain deferred. Historical PG-045 formatting failure and OPEN PG-028 remain. Completed page cycles 49/63 (77.78%). Awaiting review for PG-050. Phase 3 not started.
+
+[Implementation](phase-2/PG-049/PG-049_TEST_IMPLEMENTATION_REPORT.md), [execution](phase-2/PG-049/PG-049_TEST_EXECUTION_RESULTS.md), [regression and custody](phase-2/PG-049/PG-049_REGRESSION_PRESERVATION.md), [final verification](phase-2/PG-049/PG-049_FINAL_VERIFICATION.md), and [adversarial addendum](phase-2/PG-049/PG-049_ADVERSARIAL_AND_ABUSE_CASE_ASSESSMENT.md#phase-22-execution-addendum).
+
+## PG-050 Phase 2.1 - Projects static design
+
+Source baseline fd382f6c3917e022639a1e2e0256ec1932a58f32. 30 unique cases, 27 implementable, 18 new primary runner slots and 10 retained selections across nine retained declaration sites. Zero additive groups or nested primary subtests. 249 atomic predicates (245 mandatory primary and four contract-deferred), 139 separately registered variants, 130 comprehensive coverage rows, 30 edge rows and 30 adversarial hypotheses. The portal admits STAFF but the independent list API is active-USER only. Retain the original P22-WEB-007 mobile-list expectations despite a current-source disagreement. Native PostgreSQL and actual Next rewrite plans await separate authorization. PG-050-C001 through C003 remain deferred.
+
+Completed cycles remain 49/63 (77.78%). PG-028 remains OPEN. Earlier findings, contracts, gate/custody limitations and PG-049 Docker inventory limitation retained. PG-051 and Phase 3 have not started.
+
+[adversarial assessment](phase-2/PG-050/PG-050_ADVERSARIAL_AND_ABUSE_CASE_ASSESSMENT.md), [atomic inventory](phase-2/PG-050/PG-050_ATOMIC_FEATURE_INVENTORY.md), [edge matrix](phase-2/PG-050/PG-050_EDGE_CASE_MATRIX.md), [existing baseline](phase-2/PG-050/PG-050_EXISTING_TEST_BASELINE.md), [functional discovery](phase-2/PG-050/PG-050_FUNCTIONAL_DISCOVERY.md), [gaps and dependencies](phase-2/PG-050/PG-050_GAPS_AND_DEPENDENCIES.md), [case specification](phase-2/PG-050/PG-050_TEST_CASE_SPECIFICATION.md), and [runner plan](phase-2/PG-050/PG-050_UNIT_API_E2E_PLAN.md).
+
+## PG-050 Phase 2.2 - Projects complete with retained findings
+
+27 implementable unique cases, 22 PASS, four FAIL and one BLOCKED. The additional retained role selection yields 23 primary selections passing, four failing and one native selection blocked before dispatch. 18 new declarations, nine retained sites and ten retained selections. The 249 atomic entries reconcile to 216 VERIFIED, seven FAILED, one PARTIAL, five UNREACHED, 16 BLOCKED and four DEFERRED. The 139 variants reconcile to 124 VERIFIED, three FAILED, two UNREACHED, three UNEXECUTED and seven blocked or deferred (three environment-blocked and four contract-deferred).
+
+Retained T010/T013 observed two requests against one; retained T016/T017 preserved the mobile list failures. Independent browser coverage verified current responsive table and empty presentation. Real rewrite and persisted-state observations passed across all 12 widths. The approved native PostgreSQL 16 environment was unavailable. All ten categories, 130 coverage rows, 30 edge rows and Q1–Q6 across 30 hypotheses are reconciled. PG-050-C001 through C003 and OPEN PG-028 remain. Completed cycles 50/63 (79.37%). Awaiting review for PG-051. Phase 3 has not started.
+
+[Implementation](phase-2/PG-050/PG-050_TEST_IMPLEMENTATION_REPORT.md), [execution](phase-2/PG-050/PG-050_TEST_EXECUTION_RESULTS.md), [regression preservation](phase-2/PG-050/PG-050_REGRESSION_PRESERVATION.md), [final verification](phase-2/PG-050/PG-050_FINAL_VERIFICATION.md), and [adversarial addendum](phase-2/PG-050/PG-050_ADVERSARIAL_AND_ABUSE_CASE_ASSESSMENT.md#phase-22-execution-addendum).
+
+## PG-051 Phase 2.1 - Client project details static design
+
+Entry fd382f6c3917e022639a1e2e0256ec1932a58f32, final source baseline 0f1c3debd8e99f46e0ce2bd58214b5b612331d38 (inherited PG-050 and dependency metadata commit, no production diff). 35 unique cases, 31 implementable, 28 new slots and three retained slots. 420 atomic predicates (415 mandatory primary and five contract-deferred), 262 separate variants, 191 coverage rows, 35 edges and 35 adversarial hypotheses. The detail route has separate owner, assigned employee, and accepted Department Head predicates, actor-specific nested data, and six page-owned write endpoints. Planned actual rewrite and native read/write lanes remain unexecuted. PG-051-C001 through C004 deferred.
+
+Completed cycles remain 50/63 (79.37%). OPEN PG-028, PG-050 outcomes and earlier findings and custody limitations retained. Awaiting separate Phase 2.2 authorization.
+
+[adversarial assessment](phase-2/PG-051/PG-051_ADVERSARIAL_AND_ABUSE_CASE_ASSESSMENT.md), [atomic inventory](phase-2/PG-051/PG-051_ATOMIC_FEATURE_INVENTORY.md), [edge matrix](phase-2/PG-051/PG-051_EDGE_CASE_MATRIX.md), [existing baseline](phase-2/PG-051/PG-051_EXISTING_TEST_BASELINE.md), [functional discovery](phase-2/PG-051/PG-051_FUNCTIONAL_DISCOVERY.md), [gaps and dependencies](phase-2/PG-051/PG-051_GAPS_AND_DEPENDENCIES.md), [case specification](phase-2/PG-051/PG-051_TEST_CASE_SPECIFICATION.md), and [runner plan](phase-2/PG-051/PG-051_UNIT_API_E2E_PLAN.md).
+
+## PG-051 Phase 2.2 - Client Project Details complete with retained findings
+
+31 implementable cases: 26 PASS, one PARTIAL (T023), two FAIL (T025 and T027), two native PostgreSQL BLOCKED (T030/T031). Primary selections: 27 pass, two fail, two blocked before dispatch. Preserved three retained declarations and added 28. 420 assertions: 379 VERIFIED, three PARTIAL, three FAILED, two UNREACHED, 28 environment BLOCKED and five CONTRACT-DEFERRED. 262 variants: 235 VERIFIED, three PARTIAL, four FAILED, ten environment BLOCKED and ten CONTRACT-DEFERRED.
+
+T023 browser selection passed through the actual project list. Single-hop A-to-B and incompatible B assertions in same-project/other-route lanes remain partial. T025 recorded 36 opener-focus failures across 12 measured widths; other independent interaction and busy-state checks executed. T027 preserves original Deliverables (1) locator failure. Actual Next rewrite passed independent role, nested projection, owner brief, audited persistence and denial lanes. Both native declarations compiled; PostgreSQL 16 Docker endpoint remained unavailable. PG-051-C001 through C004 and OPEN PG-028 retained. Completed cycles 51/63 (80.95%). Awaiting review for PG-052. Phase 3 has not started.
+
+[Implementation](phase-2/PG-051/PG-051_TEST_IMPLEMENTATION_REPORT.md), [execution results](phase-2/PG-051/PG-051_TEST_EXECUTION_RESULTS.md), [regression preservation](phase-2/PG-051/PG-051_REGRESSION_PRESERVATION.md), [final verification](phase-2/PG-051/PG-051_FINAL_VERIFICATION.md), and [adversarial addendum](phase-2/PG-051/PG-051_ADVERSARIAL_AND_ABUSE_CASE_ASSESSMENT.md#phase-22-execution-addendum).
