@@ -1,16 +1,14 @@
 import { ViewTransition, type ReactNode } from "react"
 
 /**
- * Directional page slide between pages in a workspace. Links tag navigations
- * with `transitionTypes={["nav-forward"]}` or `["nav-back"]`; untagged
- * navigations (other modules, browser back, refreshes) don't animate. Wrap
- * each route's page.tsx, not a layout: layouts persist, so their enter/exit
- * never fire. Keyframes live in src/index.css.
+ * The portal keys this boundary by pathname so it enters and exits on route
+ * changes. Explicitly tagged links can reverse the default forward motion.
+ * Keyframes live in src/index.css.
  */
 const directional = {
   "nav-forward": "nav-forward",
   "nav-back": "nav-back",
-  default: "none",
+  default: "nav-forward",
 }
 
 export function ModuleTransition({ children }: { children: ReactNode }) {

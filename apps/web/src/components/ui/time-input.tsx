@@ -51,13 +51,13 @@ export function TimeInput({
       {fields.map((field) => (
         <label
           key={field.label}
-          className="grid min-w-0 gap-1.5 text-[10px] font-medium text-[color:var(--portal-muted-foreground,#738096)]"
+          className="grid min-w-0 gap-1.5 text-[10px] font-medium text-[color:var(--portal-secondary-text,#52627a)]"
         >
           {field.label}
           <Select value={field.value} onValueChange={field.change}>
             <SelectTrigger
               aria-label={field.label}
-              className="h-8 min-w-0 rounded-lg border-[color:var(--portal-border,#dfe5ee)] bg-[var(--portal-control-surface,white)] px-2 text-xs shadow-none focus:ring-[color:var(--portal-ring,#294a9b)]/20"
+              className="h-8 min-w-0 rounded-lg border-[color:var(--portal-border,#c8d3e3)] bg-[var(--portal-control-surface,white)] px-2 text-xs font-medium text-[color:var(--portal-foreground,#182235)] shadow-none focus:ring-[color:var(--portal-ring,#294a9b)]/20 [&_svg]:opacity-80"
             >
               <SelectValue />
             </SelectTrigger>

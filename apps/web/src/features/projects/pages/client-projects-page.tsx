@@ -3,13 +3,13 @@
 import { useDatePreferences } from "@/features/settings/providers/preferences-provider"
 import Link from "next/link"
 import { useMemo, useState } from "react"
-import { CheckCircle2, FileCheck2, FolderKanban, Plus } from "lucide-react"
-import { Button } from "@/components/ui/button"
+import { CheckCircle2, FileCheck2, FolderKanban } from "lucide-react"
 import { contentClass } from "@/components/layout/styles"
 import {
-  ClientPageHeader,
-  clientPageHeaderActionClass,
-} from "@/components/layout/client-page-header"
+  PageHeader,
+  PageHeaderButton,
+  PageHeaderPlusIcon,
+} from "@/components/layout/page-header"
 import { FilterSelect, filterBarClass } from "@/components/ui/filter-select"
 import { KpiCards } from "@/components/ui/kpi-cards"
 import { ClientTableSkeleton } from "@/components/ui/client-table-skeleton"
@@ -127,17 +127,19 @@ export function ClientProjectsPage() {
       className={cn(contentClass, "p-[clamp(20px,2.1vw,32px)]")}
       aria-label="My projects"
     >
-      <ClientPageHeader
+      <PageHeader
         eyebrow="Projects"
         title="My Projects"
         description="Follow project progress and review work shared with you."
+        tone="client"
+        mobileActions="stack"
         actions={
-          <Button asChild className={clientPageHeaderActionClass}>
+          <PageHeaderButton asChild>
             <Link href="/services">
-              <Plus size={16} aria-hidden="true" />
+              <PageHeaderPlusIcon />
               New Service Request
             </Link>
-          </Button>
+          </PageHeaderButton>
         }
       />
 
@@ -148,64 +150,70 @@ export function ClientProjectsPage() {
           pending={loading}
           unavailable={Boolean(error)}
           showCharts={false}
-          variant="blue"
-          className="grid-cols-3 max-[900px]:grid-cols-2 max-[560px]:grid-cols-1"
+          variant="strip"
+          className="grid-cols-3 max-[900px]:grid-cols-2"
         />
 
-        <div className={`${filterBarClass} pb-1`}>
-          <SearchField
-            label="Search projects"
-            placeholder="Search project, service or reference…"
-            value={query}
-            maxLength={100}
-            onChange={(event) => setQuery(event.target.value)}
-          />
-          <FilterSelect
-            label="Filter projects by status"
-            value={filter}
-            options={filterOptions}
-            triggerClassName="w-[165px]"
-            onChange={setFilter}
-          />
-          <FilterSelect
-            label="Sort projects"
-            value={sort}
-            options={sortOptions}
-            triggerClassName="w-[180px]"
-            onChange={setSort}
-          />
-        </div>
+        <section
+          className="@container min-w-0 overflow-hidden rounded-[13px] border border-[color:var(--portal-border,#dce3ee)] bg-background"
+          aria-label="Project history"
+        >
+          <div className={`${filterBarClass} p-4`}>
+            <SearchField
+              label="Search projects"
+              containerClassName="flex-1 rounded-full bg-[var(--portal-canvas,#f4f7f9)]"
+              placeholder="Search project, service or reference…"
+              value={query}
+              maxLength={100}
+              onChange={(event) => setQuery(event.target.value)}
+            />
+            <FilterSelect
+              label="Filter projects by status"
+              value={filter}
+              options={filterOptions}
+              triggerClassName="w-[165px]"
+              onChange={setFilter}
+            />
+            <FilterSelect
+              label="Sort projects"
+              value={sort}
+              options={sortOptions}
+              triggerClassName="w-[180px]"
+              onChange={setSort}
+            />
+          </div>
 
-        {loading || table.searchPending ? (
-          <ClientTableSkeleton
-            label="your projects"
-            columns={7}
-            gridClassName="grid grid-cols-[76px_minmax(180px,1.25fr)_minmax(180px,1.25fr)_minmax(145px,.9fr)_minmax(100px,.7fr)_minmax(130px,.9fr)_120px] items-center gap-3.5"
-          />
-        ) : (
-          <>
-            <ClientProjectsTable
-              projects={table.visible}
-              emptyMessage={
-                projects.length === 0
-                  ? "No projects yet. Activated services will appear here."
-                  : "No projects match your search or filters."
-              }
-              formatDate={formatDate}
-              viewKey={table.viewKey}
-              quickKey={`${filter}:${sort}:${query}`}
-              onRowsSettled={table.onRowsSettled}
-              error={error}
-              onRetry={retry}
+          {loading || table.searchPending ? (
+            <ClientTableSkeleton
+              label="your projects"
+              columns={6}
+              gridClassName="grid grid-cols-[minmax(180px,1.5fr)_minmax(180px,1.25fr)_minmax(145px,.9fr)_minmax(100px,.7fr)_minmax(130px,.9fr)_70px] items-center gap-3.5"
             />
-            <TablePaginationFooter
-              {...table.footer}
-              label="My Projects pages"
-              onPageChange={table.setPage}
-              className="text-[color:var(--portal-secondary-text,#52627a)]"
-            />
-          </>
-        )}
+          ) : (
+            <>
+              <ClientProjectsTable
+                projects={table.visible}
+                emptyMessage={
+                  projects.length === 0
+                    ? "No projects yet. Activated services will appear here."
+                    : "No projects match your search or filters."
+                }
+                formatDate={formatDate}
+                viewKey={table.viewKey}
+                quickKey={`${filter}:${sort}:${query}`}
+                onRowsSettled={table.onRowsSettled}
+                error={error}
+                onRetry={retry}
+              />
+              <TablePaginationFooter
+                {...table.footer}
+                label="My Projects pages"
+                onPageChange={table.setPage}
+                className="px-4 pb-4 text-[color:var(--portal-secondary-text,#52627a)]"
+              />
+            </>
+          )}
+        </section>
       </div>
     </main>
   )

@@ -59,8 +59,14 @@ export function QuotationForm({
   const [review, setReview] = useState<FormData | null>(null)
   const [quoteCurrency, setCurrency] = useState(latest?.currency || "PHP")
   const currency = workflow.paymentRequired ? "PHP" : quoteCurrency
-  const [validUntil, setValidUntil] = useState(
-    latest ? localDateTime(new Date(latest.validUntil)) : "",
+  const [validUntil, setValidUntil] = useState(() =>
+    localDateTime(
+      new Date(
+        latest && new Date(latest.validUntil).getTime() > Date.now()
+          ? latest.validUntil
+          : Date.now() + 15 * 60_000,
+      ),
+    ),
   )
   const [error, setError] = useState("")
   const steps = ["Scope", "Pricing", "Terms", "Review"]
@@ -321,7 +327,7 @@ export function QuotationForm({
                     placeholder="e.g. Design and development"
                   />
                 </WorkflowField>
-                <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)] items-end gap-3">
+                <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)] items-start gap-3">
                   <WorkflowField label="Quantity">
                     <FormInput
                       name={`quantity-${key}`}
@@ -452,10 +458,12 @@ export function QuotationForm({
               {rows.map(({ key }) => (
                 <li
                   key={key}
-                  className="flex flex-wrap justify-between gap-x-3 gap-y-1"
+                  className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3"
                 >
-                  <span>{String(review.get(`description-${key}`))}</span>
-                  <span>
+                  <span className="min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere]">
+                    {String(review.get(`description-${key}`))}
+                  </span>
+                  <span className="text-right tabular-nums whitespace-nowrap">
                     {String(review.get(`quantity-${key}`))} ×{" "}
                     {workflowMoney(
                       String(review.get(`price-${key}`)),

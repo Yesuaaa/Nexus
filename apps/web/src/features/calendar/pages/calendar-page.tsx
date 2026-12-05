@@ -6,14 +6,14 @@ import {
   CalendarDays,
   ListTodo,
   ChevronRight,
-  Plus,
   TriangleAlert,
   UsersRound,
 } from "lucide-react"
 import {
-  ClientPageHeader,
-  clientPageHeaderActionClass,
-} from "@/components/layout/client-page-header"
+  PageHeader,
+  PageHeaderButton,
+  PageHeaderPlusIcon,
+} from "@/components/layout/page-header"
 import { contentClass, focusRing } from "@/components/layout/styles"
 import { Alert } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
@@ -328,9 +328,11 @@ export function CalendarPage() {
       className={`${contentClass} p-[clamp(20px,2.1vw,32px)]`}
       aria-label="Your calendar"
     >
-      <ClientPageHeader
+      <PageHeader
         eyebrow="Schedule"
         title="Calendar"
+        tone="client"
+        mobileActions="stack"
         description={
           isClient
             ? "See your consultations, meetings, and shared project milestones."
@@ -338,16 +340,17 @@ export function CalendarPage() {
               ? "Follow schedules and deadlines across departments and projects."
               : "Keep track of your assigned work, meetings, and project deadlines."
         }
-      >
-        {isClient && (
-          <Button asChild className={clientPageHeaderActionClass}>
-            <Link href="/services">
-              <Plus size={16} aria-hidden="true" />
-              Book a consultation
-            </Link>
-          </Button>
-        )}
-      </ClientPageHeader>
+        actions={
+          isClient ? (
+            <PageHeaderButton asChild>
+              <Link href="/services">
+                <PageHeaderPlusIcon />
+                Book a consultation
+              </Link>
+            </PageHeaderButton>
+          ) : undefined
+        }
+      />
       {error && (
         <Alert variant="text" className="mt-4 text-sm">
           {error}

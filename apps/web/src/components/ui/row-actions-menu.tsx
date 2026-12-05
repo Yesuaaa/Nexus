@@ -3,7 +3,6 @@ import { MoreHorizontal, type LucideIcon } from "lucide-react"
 import { useExclusiveMenu } from "@/components/ui/dropdown"
 import {
   DropdownMenu,
-  DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
@@ -14,6 +13,7 @@ import {
 } from "@/components/ui/dropdown-styles"
 import { rowActionButton } from "@/components/ui/row-action-styles"
 import { cn } from "@/lib/utils"
+import { AnimatedDropdownContent } from "./animated-dropdown-content"
 
 type AnchorPoint = { x: number; y: number }
 
@@ -153,7 +153,8 @@ export function RowActionsMenu<Action extends string>({
           />
         </DropdownMenuTrigger>
       </span>
-      <DropdownMenuContent
+      <AnimatedDropdownContent
+        open={open}
         align={align}
         sideOffset={align === "start" ? 4 : 6}
         collisionPadding={24}
@@ -200,7 +201,7 @@ export function RowActionsMenu<Action extends string>({
             </DropdownMenuItem>
           </Fragment>
         ))}
-      </DropdownMenuContent>
+      </AnimatedDropdownContent>
     </DropdownMenu>
   )
 }

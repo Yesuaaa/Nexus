@@ -167,7 +167,9 @@ export function ServicePackagesStep({
                         <p
                           className={cn(
                             "mt-1 mb-0 text-xs leading-5",
-                            isSelected ? "text-white/90" : "text-[#405b80]",
+                            isSelected
+                              ? "text-white/90"
+                              : "text-[color:var(--portal-secondary-text,#405b80)]",
                           )}
                         >
                           {option.description || service.description}
@@ -235,17 +237,17 @@ export function ServicePackagesStep({
                     variant="comparison"
                     description=""
                     className={cn(
-                      "min-h-[320px] border border-dashed border-[#b8cbe6] !bg-transparent last:rounded-r-2xl",
+                      "min-h-[320px] border border-dashed border-[color:var(--portal-border,#b8cbe6)] !bg-transparent last:rounded-r-2xl",
                       singleId &&
                         index === 0 &&
                         "@min-[540px]:-order-1 @min-[540px]:rounded-l-2xl",
                     )}
                   >
-                    <div className="flex flex-1 flex-col items-center justify-center gap-2 text-center text-sm text-[#526686]">
-                      <span className="grid size-9 place-items-center rounded-full bg-[#e8eef9] text-[#294c96]">
+                    <div className="flex flex-1 flex-col items-center justify-center gap-2 text-center text-sm text-[color:var(--portal-muted-foreground,#526686)]">
+                      <span className="grid size-9 place-items-center rounded-full bg-[var(--portal-selected,#e8eef9)] text-[color:var(--portal-selected-text,#294c96)]">
                         <Minus size={16} aria-hidden="true" />
                       </span>
-                      <p className="m-0 font-semibold text-[#101d35]">
+                      <p className="m-0 font-semibold text-[color:var(--portal-foreground,#101d35)]">
                         Not offered
                       </p>
                       <p className="m-0">
@@ -258,17 +260,17 @@ export function ServicePackagesStep({
             </div>
           </fieldset>
           {service.requiresConsultation && (
-            <aside className="mt-5 flex gap-3 rounded-xl border border-[#dce3ee] bg-[#f5f8fd] p-4">
+            <aside className="mt-5 flex gap-3 rounded-xl border border-[color:var(--portal-border,#dce3ee)] bg-[var(--portal-elevated,#f5f8fd)] p-4">
               <MessagesSquare
                 size={20}
-                className="shrink-0 text-[#294c96]"
+                className="shrink-0 text-[color:var(--portal-selected-text,#294c96)]"
                 aria-hidden="true"
               />
               <div>
-                <p className="m-0 text-sm font-semibold text-[#243c69]">
+                <p className="m-0 text-sm font-semibold text-[color:var(--portal-foreground,#243c69)]">
                   Consultation required
                 </p>
-                <p className="mt-1 mb-0 text-sm text-[#587095]">
+                <p className="mt-1 mb-0 text-sm text-[color:var(--portal-muted-foreground,#587095)]">
                   {service.consultationNotes ||
                     "This service requires a consultation to confirm your needs and scope."}
                 </p>
@@ -279,7 +281,7 @@ export function ServicePackagesStep({
         <aside
           aria-label="Request summary"
           className={cn(
-            "flex flex-col rounded-2xl border border-[color:var(--portal-border,#dce3ee)] bg-white p-5",
+            "flex flex-col rounded-2xl border border-[color:var(--portal-border,#dce3ee)] bg-[var(--portal-elevated,white)] p-5",
             "min-h-[420px]",
           )}
         >
@@ -300,7 +302,7 @@ export function ServicePackagesStep({
             ].map(([label, value]) => (
               <div
                 key={label}
-                className="grid grid-cols-[minmax(90px,1fr)_minmax(0,1.5fr)] gap-3 border-b border-[#e3e9f2] py-3"
+                className="grid grid-cols-[minmax(90px,1fr)_minmax(0,1.5fr)] gap-3 border-b border-[color:var(--portal-border,#e3e9f2)] py-3"
               >
                 <dt className="text-[color:var(--portal-muted-foreground,#587095)]">
                   {label}
@@ -325,7 +327,7 @@ export function ServicePackagesStep({
           <div
             role="status"
             aria-atomic="true"
-            className="flex gap-3 rounded-xl bg-[#eff3fa] p-4 text-[color:var(--portal-selected-text,#243c69)]"
+            className="flex gap-3 rounded-xl bg-[var(--portal-selected,#eff3fa)] p-4 text-[color:var(--portal-selected-text,#243c69)]"
           >
             <Tag
               size={20}

@@ -196,7 +196,7 @@ export function WorkflowContextPanel({
       inert={hidden}
       aria-label={contextLabel}
       className={cn(
-        "m-3 shrink-0 overflow-x-hidden overflow-y-auto rounded-[13px] border border-[color:var(--portal-border,#dedede)] bg-[#f1f3f6] px-3 py-3 transition-[width,max-height,opacity,transform,padding,margin,border-color] duration-[240ms] ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none max-[1023px]:w-auto max-[1023px]:shrink max-[1023px]:overflow-hidden",
+        "m-3 shrink-0 overflow-x-hidden overflow-y-auto rounded-[13px] border border-[color:var(--portal-border,#dedede)] bg-[var(--portal-elevated,#f1f3f6)] px-3 py-3 transition-[width,max-height,opacity,transform,padding,margin,border-color] duration-[240ms] ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none max-[1023px]:w-auto max-[1023px]:shrink max-[1023px]:overflow-hidden",
         informationView
           ? "m-0 min-h-0 w-full flex-1 rounded-none border-0 p-4 max-[1023px]:max-h-none max-[1023px]:overflow-y-auto"
           : hidden

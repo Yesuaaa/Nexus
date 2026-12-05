@@ -402,7 +402,7 @@ export function RequirementRequestCard({
           {humanizeEnum(requirement.status)}
         </Pill>
       </header>
-      <div className="space-y-3 p-4 text-xs leading-5 text-[color:var(--portal-secondary-text,#52627a)]">
+      <div className="flex flex-col gap-3 p-4 text-xs leading-5 text-[color:var(--portal-secondary-text,#52627a)]">
         <BookingReference
           serviceName={workflow.request.serviceName}
           reference={workflow.request.referenceNumber || workflow.request.id}
@@ -438,7 +438,7 @@ export function RequirementRequestCard({
             </div>
           )}
         {requirement.submission && (
-          <p className="m-0 whitespace-pre-wrap rounded-lg bg-[#f5f7fa] p-3">
+          <p className="m-0 whitespace-pre-wrap rounded-lg bg-[var(--portal-control-surface,#f5f7fa)] p-3">
             {requirement.submission}
           </p>
         )}
@@ -571,7 +571,10 @@ export function ConsultationSchedulingCard({
       </p>
       <p className="m-0">
         Until {formatTime(consultation.endsAt)} ·{" "}
-        <ConsultationLocation location={consultation.location} />
+        <ConsultationLocation
+          location={consultation.location}
+          showJoinButton={consultation.status === "SCHEDULED"}
+        />
       </p>
       {consultation.notes && (
         <p className="m-0 whitespace-pre-wrap">{consultation.notes}</p>
@@ -598,7 +601,7 @@ export function ConsultationSchedulingCard({
                   "",
                 )}
             </p>
-            <p className="m-0 text-[#738096]">
+            <p className="m-0 text-[color:var(--portal-muted-foreground,#738096)]">
               The current schedule stays in place until a replacement is
               confirmed.
             </p>
@@ -688,7 +691,7 @@ export function ConsultationSchedulingCard({
                     formNoValidate
                     variant="outline"
                     disabled={controls.busy}
-                    className={`${workflowButton} text-[#bc3649]`}
+                    className={`${workflowButton} text-[color:var(--portal-danger,#bc3649)]`}
                   >
                     Decline
                   </Button>
@@ -797,7 +800,7 @@ export function ConsultationSchedulingCard({
             </Button>
             <Button
               variant="outline"
-              className={`${workflowButton} text-[#bc3649] hover:text-[#a42f40]`}
+              className={`${workflowButton} text-[color:var(--portal-danger,#bc3649)] hover:text-[#a42f40]`}
               disabled={controls.busy}
               onClick={() =>
                 void controls.act({
@@ -927,7 +930,7 @@ export function QuotationProposalCard({
             <span>Total</span>
             <span>{workflowMoney(quotation.total, quotation.currency)}</span>
           </p>
-          <p className="m-0 mt-2 flex justify-between gap-3 border-t border-[#d6dfec] pt-2 text-[#203047]">
+          <p className="m-0 mt-2 flex justify-between gap-3 border-t border-[color:var(--portal-border,#d6dfec)] pt-2 text-[#203047]">
             <span>Due before commencement</span>
             <strong>
               {workflowMoney(quotation.paymentDue, quotation.currency)}
@@ -956,7 +959,7 @@ export function QuotationProposalCard({
           </div>
         </dl>
         {quotation.decisionNote && (
-          <p className="m-0 rounded-lg bg-[#f5f7fa] p-3 whitespace-pre-wrap">
+          <p className="m-0 rounded-lg bg-[var(--portal-control-surface,#f5f7fa)] p-3 whitespace-pre-wrap">
             {quotation.decisionNote}
           </p>
         )}

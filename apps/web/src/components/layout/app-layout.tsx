@@ -11,6 +11,7 @@ import type { Account } from "@/features/auth/model/types"
 import { canAccessMessages } from "@/features/auth/model/permissions"
 import { Sidebar } from "./sidebar"
 import { Topbar } from "./topbar"
+import { ModuleTransition } from "./module-transition"
 
 const tabletQuery = "(min-width: 768px) and (max-width: 1100px)"
 const sidebarCollapsedStorageKey = "nexus.layout.sidebar-collapsed"
@@ -136,7 +137,7 @@ export function AppLayout({
               onSignOut={onSignOut}
               showNavigationMenu={showWorkspaceNavigation}
             />
-            {children}
+            <ModuleTransition key={pathname}>{children}</ModuleTransition>
           </DashboardConversationsProvider>
         </WorkflowNotificationProvider>
       </div>

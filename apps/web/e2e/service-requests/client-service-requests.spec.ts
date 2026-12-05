@@ -146,11 +146,12 @@ for (const width of [1440, 390]) {
     await expect(page.getByText("Showing 1–1 of 1")).toBeVisible()
     await page
       .getByRole("button", {
-        name: "View request: Web Development",
+        name: "More actions for Web Development",
         exact: true,
       })
       .filter({ visible: true })
       .click()
+    await page.getByRole("menuitem", { name: "View request" }).click()
     const dialog = page.getByRole("dialog")
     await expect(dialog).toContainText("Reach more customers")
     await expect(dialog).toContainText("Alex Santos")
@@ -177,7 +178,7 @@ for (const width of [1440, 390]) {
         .or(page.getByRole("listitem"))
         .filter({ hasText: "SR-20261030-12" })
         .getByRole("button", {
-          name: "View request: Web Development",
+          name: "More actions for Web Development",
           exact: true,
         }),
     ).toBeVisible()
@@ -353,11 +354,12 @@ test("request history refreshes explicitly and keeps details status aligned with
   current = { ...current, status: "UNDER_REVIEW" }
   await page
     .getByRole("button", {
-      name: "View request: Web Development",
+      name: "More actions for Web Development",
       exact: true,
     })
     .filter({ visible: true })
     .click()
+  await page.getByRole("menuitem", { name: "View request" }).click()
   await expect(page.getByRole("dialog")).toContainText("Under Review")
   await page
     .getByRole("dialog")

@@ -10,6 +10,7 @@ import {
   CalendarClock,
   CalendarDays,
   CircleX,
+  CheckCircle2,
   Clock3,
   Copy,
   Link2,
@@ -19,6 +20,7 @@ import {
 import { sileo } from "@/lib/toast"
 import { Alert } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
+import { ConfirmationDialog } from "@/components/ui/confirmation-dialog"
 import { Pill } from "@/components/ui/pill"
 import {
   Dialog,
@@ -215,7 +217,7 @@ export function ScheduleConversationMeeting({
                 <label key={booking.id} className="flex items-start gap-2">
                   <input
                     type="checkbox"
-                    className="mt-0.5 accent-[#203f8c]"
+                    className="mt-0.5 accent-[var(--portal-brand,#203f8c)]"
                     checked={bookingIds.includes(booking.id)}
                     onChange={(event) => {
                       const checked = event.target.checked
@@ -305,13 +307,17 @@ export function ConversationMeetingCard({
   const { formatDate, formatDateTime, formatTime } = useDatePreferences()
 
   const [form, setForm] = useState<"reschedule" | "request" | null>(null)
+  const [confirmComplete, setConfirmComplete] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
   const inFlight = useRef(false)
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 30_000)
-    const remaining = new Date(meeting.endsAt).getTime() - Date.now()
+    const startsAt = new Date(meeting.startsAt).getTime()
+    const remaining =
+      (startsAt > Date.now() ? startsAt : new Date(meeting.endsAt).getTime()) -
+      Date.now()
     const boundary =
       remaining > 0 && remaining < 2_147_483_647
         ? window.setTimeout(() => setNow(Date.now()), remaining + 20)
@@ -320,7 +326,7 @@ export function ConversationMeetingCard({
       window.clearInterval(timer)
       if (boundary !== undefined) window.clearTimeout(boundary)
     }
-  }, [meeting.endsAt])
+  }, [meeting.startsAt, meeting.endsAt, now])
   async function act(action: MeetingAction) {
     if (inFlight.current) return
     inFlight.current = true
@@ -335,6 +341,7 @@ export function ConversationMeetingCard({
       )
       onSaved(result.meeting)
       setForm(null)
+      setConfirmComplete(false)
       sileo.success({ title: "Meeting updated" })
     } catch (reason) {
       const message = errorMessage(
@@ -441,7 +448,7 @@ export function ConversationMeetingCard({
             )}
           </div>
         </div>
-        {meetingUrl && (
+        {meetingUrl && scheduled && canAct && (
           <a
             href={meetingUrl}
             target="_blank"
@@ -453,12 +460,25 @@ export function ConversationMeetingCard({
           </a>
         )}
         {scheduled && meeting.proposedStartsAt && (
-          <div className="space-y-2 rounded-lg bg-[var(--portal-hover,#f1f4fa)] p-3">
-            <p className="m-0 font-medium">
-              Reschedule requested: {formatDateTime(meeting.proposedStartsAt)}
+          <div className="flex flex-col gap-3 rounded-lg border border-[color:var(--portal-border,#dce3ee)] bg-[var(--portal-hover,#f1f4fa)] p-3 text-[color:var(--portal-selected-text,#344b70)]">
+            <p className="m-0 font-semibold text-[color:var(--portal-foreground,#182235)]">
+              Reschedule requested
             </p>
-            <p className="m-0 whitespace-pre-wrap">{meeting.rescheduleNote}</p>
-            <p className="m-0 text-[11px]">
+            <dl className="m-0 grid gap-3">
+              <div className="grid gap-1">
+                <dt className="font-semibold">Requested date and time</dt>
+                <dd className="m-0">
+                  {formatDateTime(meeting.proposedStartsAt)}
+                </dd>
+              </div>
+              <div className="grid gap-1">
+                <dt className="font-semibold">Reason</dt>
+                <dd className="m-0 whitespace-pre-wrap [overflow-wrap:anywhere]">
+                  {meeting.rescheduleNote}
+                </dd>
+              </div>
+            </dl>
+            <p className="m-0 border-t border-[color:var(--portal-border,#dce3ee)] pt-3 text-[11px] leading-5">
               The existing schedule remains until the department head confirms a
               change.
             </p>
@@ -479,6 +499,18 @@ export function ConversationMeetingCard({
             <div className="-mx-4 flex flex-wrap justify-end gap-2 border-t border-[#e8ebef] px-4 pt-3">
               {isManager ? (
                 <>
+                  <Button
+                    type="button"
+                    variant="brand"
+                    className="h-9 gap-1.5 px-3 text-[11px]"
+                    disabled={
+                      busy || new Date(meeting.startsAt).getTime() > now
+                    }
+                    onClick={() => setConfirmComplete(true)}
+                  >
+                    <CheckCircle2 size={14} aria-hidden="true" />
+                    Mark as done
+                  </Button>
                   <Button
                     variant="brand"
                     className="h-9 gap-1.5 px-3 text-[11px]"
@@ -610,7 +642,22 @@ export function ConversationMeetingCard({
             </Form>
           </DialogContent>
         </Dialog>
-        {error && <Alert variant="text">{error}</Alert>}
+        {confirmComplete && scheduled && isManager && canAct && (
+          <ConfirmationDialog
+            title="Mark consultation as done?"
+            description="Confirm that the consultation has finished. Linked bookings can proceed to quotation once all required information is complete."
+            confirmLabel="Mark as done"
+            pendingLabel="Saving…"
+            destructive={false}
+            pending={busy}
+            error={error}
+            onClose={() => {
+              if (!busy) setConfirmComplete(false)
+            }}
+            onConfirm={() => void act({ type: "COMPLETE" })}
+          />
+        )}
+        {error && !confirmComplete && <Alert variant="text">{error}</Alert>}
       </div>
     </section>
   )

@@ -5,7 +5,7 @@ import { focusRing } from "./styles"
 type ManagementView<T extends string | boolean> = {
   value: T
   label: string
-  icon: LucideIcon
+  icon?: LucideIcon
 }
 
 export function ManagementViewToggle<T extends string | boolean>({
@@ -49,7 +49,7 @@ export function ManagementViewToggle<T extends string | boolean>({
               focusRing,
             )}
           >
-            <Icon size={14} aria-hidden="true" />
+            {Icon && <Icon size={14} aria-hidden="true" />}
             {label}
           </button>
         )

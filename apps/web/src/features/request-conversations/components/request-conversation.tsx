@@ -770,7 +770,7 @@ function ConversationPanel({
                   <TabsList
                     aria-label="Conversation information sections"
                     variant="underline"
-                    className="items-end gap-2 overflow-hidden border-[#cbd5e1] px-4"
+                    className="items-end gap-2 overflow-hidden border-[color:var(--portal-border,#cbd5e1)] px-4"
                   >
                     <TabsTrigger
                       value="conversation"
@@ -1109,7 +1109,7 @@ function ConversationPanel({
                           if (replyUnavailable) event.preventDefault()
                           else void submit(event)
                         }}
-                        className="border-t border-[#cbd5e1] px-5 py-3 max-[767px]:px-3"
+                        className="border-t border-[color:var(--portal-border,#cbd5e1)] px-5 py-3 max-[767px]:px-3"
                       >
                         {attachmentDraft && (
                           <div className="mb-3 space-y-2">

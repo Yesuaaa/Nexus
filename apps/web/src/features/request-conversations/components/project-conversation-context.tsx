@@ -44,7 +44,7 @@ export function ProjectConversationContext({
             </p>
           </div>
         </div>
-        <DetailList className="mt-3 border-[#e8ebef]">
+        <DetailList className="mt-3 border-[color:var(--portal-border,#e8ebef)]">
           {[
             ["Status", projectStatus],
             ["Service", project.serviceName || "Not linked to a service"],
