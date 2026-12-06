@@ -41,6 +41,7 @@ export async function withInvoice<T>(
     invoice: LockedInvoice,
   ) => Promise<T>,
   nextRequestId?: string,
+  timeout?: number,
 ): Promise<T> {
   if (!isRecordId(id)) fail(400, "Invalid invoice reference")
   const prisma = getPrisma()!
@@ -49,29 +50,32 @@ export async function withInvoice<T>(
     select: { requestId: true },
   })
   if (!initial) fail(404, "Invoice not found")
-  return prisma.$transaction(async (tx) => {
-    if (nextRequestId && nextRequestId !== initial.requestId) {
-      const requestIds = [initial.requestId, nextRequestId]
-      await lockRows(tx, "ServiceRequest", requestIds)
-      const requests = await tx.serviceRequest.findMany({
-        where: { id: { in: requestIds } },
-        select: { acceptedDepartmentId: true },
-      })
-      await lockRows(
-        tx,
-        "Department",
-        requests.map((request) => request.acceptedDepartmentId),
-        "share",
-      )
-    } else {
-      await lockServiceRequest(tx, initial.requestId)
-    }
-    await lockRows(tx, "Invoice", id)
-    const invoice = await readInvoice(tx, id)
-    if (!invoice || invoice.requestId !== initial.requestId)
-      fail(409, "Invoice changed; refresh and retry")
-    return operation(tx, invoice)
-  })
+  return prisma.$transaction(
+    async (tx) => {
+      if (nextRequestId && nextRequestId !== initial.requestId) {
+        const requestIds = [initial.requestId, nextRequestId]
+        await lockRows(tx, "ServiceRequest", requestIds)
+        const requests = await tx.serviceRequest.findMany({
+          where: { id: { in: requestIds } },
+          select: { acceptedDepartmentId: true },
+        })
+        await lockRows(
+          tx,
+          "Department",
+          requests.map((request) => request.acceptedDepartmentId),
+          "share",
+        )
+      } else {
+        await lockServiceRequest(tx, initial.requestId)
+      }
+      await lockRows(tx, "Invoice", id)
+      const invoice = await readInvoice(tx, id)
+      if (!invoice || invoice.requestId !== initial.requestId)
+        fail(409, "Invoice changed; refresh and retry")
+      return operation(tx, invoice)
+    },
+    { timeout },
+  )
 }
 export function amount(value: unknown): Prisma.Decimal {
   if (
@@ -110,6 +114,58 @@ function requireOutstanding(invoice: LockedInvoice, value: Prisma.Decimal) {
   const remaining = new Prisma.Decimal(totals(invoice).outstanding)
   if (remaining.lte(0) || value.gt(remaining))
     fail(409, "Payment exceeds the outstanding balance")
+}
+
+export async function requireNoLiveInvoiceCheckout(
+  tx: Prisma.TransactionClient,
+  where: { invoiceId: string } | { invoice: { requestId: { in: string[] } } },
+) {
+  const checkout = await tx.invoiceCheckout.findFirst({
+    where: {
+      ...where,
+      isTest: false,
+      status: { in: ["PENDING", "EXCEPTION"] },
+    },
+    select: { id: true },
+  })
+  if (checkout)
+    fail(409, "Resolve the live invoice checkout before making this change")
+}
+
+export async function requireInvoiceCollectionCapacity(
+  tx: Prisma.TransactionClient,
+  invoice: { requestId: string; currency: string },
+  value: Prisma.Decimal,
+) {
+  const request = await tx.serviceRequest.findUniqueOrThrow({
+    where: { id: invoice.requestId },
+    select: {
+      status: true,
+      workflow: { select: { approval: true, payment: true } },
+    },
+  })
+  requireBillableRequest(request.status)
+  const approval = request.workflow?.approval
+  const commencement = request.workflow?.payment
+  if (approval?.currency === invoice.currency) {
+    const reserved =
+      commencement?.status === "VERIFIED" &&
+      !isSandboxWorkflowPayment(commencement)
+        ? remainingCapturedAmount(commencement)
+        : commencement?.status !== "VERIFIED" &&
+            commencement?.mandatory &&
+            (process.env.NODE_ENV === "production" ||
+              (commencement.xenditCheckoutId && !commencement.isTest))
+          ? commencement.amount
+          : new Prisma.Decimal(0)
+    await requireBookingCollectionCapacity(
+      tx,
+      invoice.requestId,
+      invoice.currency,
+      approval.amount,
+      value.plus(reserved),
+    )
+  }
 }
 export async function recordInvoicePayment(
   id: string,
@@ -155,40 +211,9 @@ export async function recordInvoicePayment(
         fail(409, "Idempotency key was already used for a different payment")
       return { created: false, payment: prior, ...totals(invoice) }
     }
-    const request = await tx.serviceRequest.findUniqueOrThrow({
-      where: { id: invoice.requestId },
-      select: {
-        status: true,
-        workflow: { select: { approval: true, payment: true } },
-      },
-    })
-    if (unbillableRequestStatuses.some((status) => status === request.status))
-      fail(
-        409,
-        "Payments cannot be recorded for closed or cancelled service requests",
-      )
     requireOutstanding(invoice, value)
-    const approval = request.workflow?.approval
-    const commencement = request.workflow?.payment
-    if (approval?.currency === invoice.currency) {
-      const reserved =
-        commencement?.status === "VERIFIED" &&
-        !isSandboxWorkflowPayment(commencement)
-          ? remainingCapturedAmount(commencement)
-          : commencement?.status !== "VERIFIED" &&
-              commencement?.mandatory &&
-              (process.env.NODE_ENV === "production" ||
-                (commencement.xenditCheckoutId && !commencement.isTest))
-            ? commencement.amount
-            : new Prisma.Decimal(0)
-      await requireBookingCollectionCapacity(
-        tx,
-        invoice.requestId,
-        invoice.currency,
-        approval.amount,
-        value.plus(reserved),
-      )
-    }
+    await requireNoLiveInvoiceCheckout(tx, { invoiceId: id })
+    await requireInvoiceCollectionCapacity(tx, invoice, value)
     const [payment] = await tx.invoicePayment.createManyAndReturn({
       skipDuplicates: true,
       data: {
@@ -249,6 +274,7 @@ export async function allocateCommencement(
     )
       fail(409, "Commencement payment is not eligible for allocation")
     requireOutstanding(invoice, captured)
+    await requireNoLiveInvoiceCheckout(tx, { invoiceId: id })
     await tx.invoice.update({
       where: { id },
       data: { workflowPaymentId: payment.id, version: { increment: 1 } },
@@ -313,6 +339,7 @@ export async function eligibleCommencement(id: string) {
 }
 export async function cancelInvoice(id: string, actorId: string) {
   return withInvoice(id, async (tx, invoice) => {
+    await requireNoLiveInvoiceCheckout(tx, { invoiceId: id })
     if (
       invoice.status === "CANCELLED" ||
       (invoice.workflowPayment &&

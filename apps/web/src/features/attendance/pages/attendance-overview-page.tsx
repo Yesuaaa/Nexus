@@ -2,7 +2,10 @@
 
 import Link from "next/link"
 import { useState } from "react"
-import { canManageAttendance } from "@/features/auth/model/permissions"
+import {
+  canManageAttendance,
+  canUseAdminPage,
+} from "@/features/auth/model/permissions"
 import { usePortalAccount } from "@/features/auth/providers/account-context"
 import { OrganizationAttendanceOverview } from "./organization-attendance-overview"
 import { Button } from "@/components/ui/button"
@@ -31,7 +34,8 @@ const activityLabels = {
 
 export function AttendanceOverviewPage() {
   const account = usePortalAccount()
-  return canManageAttendance(account) ? (
+  return canManageAttendance(account) &&
+    canUseAdminPage(account, "workforce-logs", "read") ? (
     <OrganizationAttendanceOverview />
   ) : (
     <PersonalAttendanceOverview />

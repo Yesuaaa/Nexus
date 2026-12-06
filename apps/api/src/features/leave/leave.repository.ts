@@ -1,4 +1,9 @@
 import type { Prisma } from "../../generated/prisma/client.js"
+import {
+  Permission,
+  adminPermissionScope,
+  leaveReviewerScope,
+} from "../auth/auth.permissions.js"
 import { activeAccount, activeStaff } from "../../shared/query/accounts.js"
 import { attendanceWorkDate } from "../attendance/attendance.validation.js"
 
@@ -94,7 +99,9 @@ export async function notifyLeaveReviewers(
   const administrators = await tx.user.findMany({
     where: {
       ...activeAccount,
-      role: { in: includeSuperadmins ? ["ADMIN", "SUPERADMIN"] : ["ADMIN"] },
+      ...(includeSuperadmins
+        ? leaveReviewerScope
+        : adminPermissionScope(Permission.WORKFORCE_MANAGE, ["leave:edit"])),
     },
     select: { id: true, role: true },
   })
@@ -197,10 +204,14 @@ export async function approvedLeaveForDate(
   return tx.leaveRequestDay.findFirst({
     where: {
       employeeId,
-      workDate: new Date(`${workDate}T00:00:00Z`),
-      leaveMinutes: { gt: 0 },
-      request: { status: "APPROVED" },
+      ...approvedLeaveDayWhere(new Date(`${workDate}T00:00:00Z`)),
     },
     select: { leaveMinutes: true, requestId: true },
   })
+}
+
+export function approvedLeaveDayWhere(
+  workDate: Date,
+): Prisma.LeaveRequestDayWhereInput {
+  return { workDate, leaveMinutes: { gt: 0 }, request: { status: "APPROVED" } }
 }

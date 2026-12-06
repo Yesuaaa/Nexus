@@ -27,10 +27,15 @@ const permissionsByRole = {
     Permissions.PROFILE_READ,
     Permissions.PROFILE_CHANGE_PASSWORD,
     Permissions.DEPARTMENTS_READ,
+    Permissions.DEPARTMENTS_DETAILS,
     Permissions.DEPARTMENTS_MANAGE,
     Permissions.DEPARTMENTS_DELETE,
     Permissions.EMPLOYEES_READ,
     Permissions.EMPLOYEES_MANAGE,
+    Permissions.WORKFORCE_READ,
+    Permissions.WORKFORCE_MANAGE,
+    Permissions.BILLING_READ,
+    Permissions.BILLING_MANAGE,
     Permissions.SERVICES_READ,
     Permissions.SERVICES_MANAGE,
     Permissions.CLIENTS_READ,
@@ -44,11 +49,15 @@ const permissionsByRole = {
     Permissions.SERVICES_MANAGE,
     Permissions.EMPLOYEES_READ,
     Permissions.EMPLOYEES_MANAGE,
+    Permissions.WORKFORCE_READ,
+    Permissions.WORKFORCE_MANAGE,
+    Permissions.BILLING_READ,
     Permissions.CLIENTS_READ,
     Permissions.DASHBOARD_READ,
     Permissions.PROFILE_READ,
     Permissions.PROFILE_CHANGE_PASSWORD,
     Permissions.DEPARTMENTS_READ,
+    Permissions.DEPARTMENTS_DETAILS,
     Permissions.DEPARTMENTS_MANAGE,
     Permissions.DEPARTMENTS_DELETE,
     Permissions.PAYROLL_READ,
@@ -472,6 +481,7 @@ test("navigation is generated from the same policies without changing role visib
       "Audit Trail",
       "Payroll",
       "Service Management",
+      "My Payroll",
       "Calendar",
       "Client Management",
     ],
@@ -512,7 +522,13 @@ test("navigation is generated from the same policies without changing role visib
         getNavigationLabel(policy, currentAccount),
       ),
       actor === "SUPERADMIN"
-        ? ["Project Logs", "Service Logs", "People & HR Logs", "Workforce Logs"]
+        ? [
+            "Project Logs",
+            "Service Logs",
+            "People & HR Logs",
+            "Workforce Logs",
+            "Administration Logs",
+          ]
         : [],
     )
     assert.deepEqual(
@@ -522,6 +538,43 @@ test("navigation is generated from the same policies without changing role visib
       actor === "USER" ? ["Help & Support"] : [],
     )
   }
+})
+
+test("Admin account sections and Administration Logs require Superadmin account access", () => {
+  const superadmin = account("SUPERADMIN")
+  const admin = account("ADMIN")
+  for (const path of [
+    "/accounts/employees",
+    "/accounts/clients",
+    "/module/administration/logs",
+  ]) {
+    assert.equal(canAccessRoute(superadmin, path), true)
+    assert.equal(getActiveWorkspaceModuleId(superadmin, path), "administration")
+    assert.equal(canAccessRoute(admin, path), false)
+  }
+  assert.equal(canAccessRoute(superadmin, "/accounts/admins"), false)
+  assert.equal(canAccessRoute(superadmin, "/accounts/roles"), false)
+})
+
+test("An Admin's page grants limit navigation within a module", () => {
+  const admin = {
+    ...account("ADMIN"),
+    adminPageAccess: [
+      "billing-expenses:read",
+      "payroll-reports:read",
+      "workforce-policies:read",
+    ],
+  }
+  assert.equal(canAccessRoute(admin, "/billing-finance/expenses"), true)
+  assert.equal(
+    canAccessRoute(admin, "/billing-finance/management/invoices"),
+    false,
+  )
+  assert.equal(canAccessRoute(admin, "/module/payroll/reports"), true)
+  assert.equal(canAccessRoute(admin, "/module/payroll/runs"), false)
+  assert.equal(canAccessRoute(admin, "/attendance/policies/management"), true)
+  assert.equal(canAccessRoute(admin, "/attendance/time-logs/records"), false)
+  assert.equal(canAccessRoute(admin, "/attendance/check-ins"), true)
 })
 
 test("project navigation remains active on current dynamic project routes", () => {

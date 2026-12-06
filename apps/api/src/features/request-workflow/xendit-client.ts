@@ -66,7 +66,12 @@ export function xenditConfig() {
   }
 }
 
-async function requestXendit(apiKey: string, path: string, body?: object) {
+export async function requestXendit(
+  apiKey: string,
+  path: string,
+  body?: object,
+  headers?: Record<string, string>,
+) {
   let payload: unknown
   try {
     const response = await fetch(`https://api.xendit.co${path}`, {
@@ -78,6 +83,7 @@ async function requestXendit(apiKey: string, path: string, body?: object) {
           "api-version": "2024-11-11",
         }),
         ...(body && { "Content-Type": "application/json" }),
+        ...headers,
       },
       body: body ? JSON.stringify(body) : undefined,
       redirect: "error",
@@ -158,11 +164,14 @@ export async function capturedXenditPayment(
     captureMethod: payment.capture_method,
     requestedAmount: payment.request_amount,
     capturedAmount: capture?.capture_amount,
+    capturedAt:
+      typeof capture?.capture_timestamp === "string"
+        ? new Date(capture.capture_timestamp)
+        : null,
   }
 }
 
-export function parseXenditWebhook(
-  body: unknown,
+export function requireXenditWebhookToken(
   token: string | undefined,
   secret: string,
 ) {
@@ -173,6 +182,14 @@ export function parseXenditWebhook(
     !timingSafeEqual(supplied, expected)
   )
     fail("Invalid Xendit webhook token.", 401)
+}
+
+export function parseXenditWebhook(
+  body: unknown,
+  token: string | undefined,
+  secret: string,
+) {
+  requireXenditWebhookToken(token, secret)
   if (!isPlainObject(body) || typeof body.event !== "string")
     fail("Invalid Xendit webhook body.")
   if (body.event === "refund.succeeded") {
@@ -190,14 +207,22 @@ export function parseXenditWebhook(
       paymentId: refund.payment_id,
     }
   }
-  if (body.event !== "payment_session.completed") return null
+  if (
+    body.event !== "payment_session.completed" &&
+    body.event !== "payment_session.expired"
+  )
+    return null
   // The dashboard's Test and save payload uses id instead.
   const sessionId = isPlainObject(body.data)
     ? (body.data.payment_session_id ?? body.data.id)
     : null
   if (!isRecordId(sessionId) || !sessionId.startsWith("ps-"))
     fail("Invalid Xendit webhook checkout session.")
-  return { type: "session" as const, id: sessionId }
+  return {
+    type: "session" as const,
+    id: sessionId,
+    expired: body.event === "payment_session.expired",
+  }
 }
 
 export async function getXenditRefund(

@@ -2,7 +2,7 @@ import { createApp } from "../../src/app.js"
 import { getPrisma } from "../../src/lib/db.js"
 import { authService } from "../../src/features/auth/auth.service.js"
 import { verifyAccessToken } from "../../src/features/auth/auth.jwt.js"
-import { payMongoDisbursements } from "../../src/features/payroll/paymongo-disbursements.js"
+import { livePayrollDisbursements } from "../../src/features/payroll/payroll-xendit-payout.js"
 import { assertPhase2Target } from "./showcase-phase2-foundation.js"
 import { assertShowcaseRealtimeDisabled } from "./showcase-realtime.js"
 import { showcaseId, showcaseUuid } from "./showcase-plan.js"
@@ -23,7 +23,7 @@ export async function seedPayrollDashboard(
   if (
     process.env.NODE_ENV !== "development" ||
     process.env.PAYROLL_LOCAL_SIMULATOR !== "true" ||
-    payMongoDisbursements.enabled
+    livePayrollDisbursements.enabled
   )
     throw new Error("Only the local payroll simulator is permitted")
   const prisma = getPrisma()

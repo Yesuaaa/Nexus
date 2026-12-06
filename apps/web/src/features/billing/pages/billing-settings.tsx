@@ -1,6 +1,10 @@
 "use client"
 import { useState, useSyncExternalStore, type FormEvent } from "react"
 import { usePortalAccount } from "@/features/auth/providers/account-context"
+import {
+  canManageBilling,
+  canUseAdminPage,
+} from "@/features/auth/model/permissions"
 import { apiRequest } from "@/features/auth/api/auth-api"
 import { useAsyncResource } from "@/lib/use-async-resource"
 import { errorMessage } from "@/lib/error-message"
@@ -312,11 +316,13 @@ function ConfigurationForm({
 }
 function PaymentMethods({
   methods,
-  canManage,
+  canCreate,
+  canDelete,
   onSaved,
 }: {
   methods: Method[]
-  canManage: boolean
+  canCreate: boolean
+  canDelete: boolean
   onSaved: () => void
 }) {
   const [label, setLabel] = useState("")
@@ -325,7 +331,7 @@ function PaymentMethods({
   const [pending, setPending] = useState(false)
   const [error, setError] = useState("")
   async function change(path: string, method: string, body?: object) {
-    if (!canManage || pending) return
+    if (pending || (method === "DELETE" ? !canDelete : !canCreate)) return
     setPending(true)
     setError("")
     try {
@@ -343,7 +349,7 @@ function PaymentMethods({
       setPending(false)
     }
   }
-  const addAction = canManage && !adding && (
+  const addAction = canCreate && !adding && (
     <Button variant="brand" onClick={() => setAdding(true)}>
       Add payment method
     </Button>
@@ -365,7 +371,7 @@ function PaymentMethods({
                   <span className="min-w-0 font-medium [overflow-wrap:anywhere]">
                     {method.label}
                   </span>
-                  {canManage && (
+                  {canDelete && (
                     <Button
                       variant="outline"
                       size="sm"
@@ -385,14 +391,14 @@ function PaymentMethods({
             size="sm"
             title="No payment methods configured"
             description={
-              canManage
+              canCreate
                 ? "Add a label such as Bank Transfer, GCash, or Cash."
                 : "Authorized administrators can add labels for manually recorded payments."
             }
             action={addAction}
           />
         )}
-        {canManage && adding && (
+        {canCreate && adding && (
           <Form
             className="mt-4 grid max-w-sm gap-3 text-sm"
             onSubmit={(event) => {
@@ -477,7 +483,15 @@ function activeSettingsTab() {
 
 export function BillingSettings() {
   const account = usePortalAccount()
-  const canManage = account.role === "ADMIN"
+  const canManage =
+    canManageBilling(account) &&
+    canUseAdminPage(account, "billing-settings", "edit")
+  const canCreate =
+    canManageBilling(account) &&
+    canUseAdminPage(account, "billing-settings", "create")
+  const canDelete =
+    canManageBilling(account) &&
+    canUseAdminPage(account, "billing-settings", "delete")
   const result = useAsyncResource(
     (signal) => apiRequest<Settings>("/api/billing/settings", { signal }),
     [],
@@ -507,7 +521,7 @@ export function BillingSettings() {
     )
   return (
     <section className="mt-5 grid gap-4">
-      {!canManage && <ReadOnlyNote />}
+      {!canManage && !canCreate && !canDelete && <ReadOnlyNote />}
       <Tabs
         value={activeTab}
         onValueChange={(value) => {
@@ -541,7 +555,8 @@ export function BillingSettings() {
         >
           <PaymentMethods
             methods={result.data.methods}
-            canManage={canManage}
+            canCreate={canCreate}
+            canDelete={canDelete}
             onSaved={result.retry}
           />
         </TabsContent>

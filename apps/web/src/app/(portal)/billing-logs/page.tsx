@@ -4,7 +4,7 @@ import { useWorkflowFilePreview } from "@/features/request-workflow/hooks/use-wo
 import { paymentRefundLabel } from "@/features/request-workflow/model/workflow"
 import Link from "next/link"
 import Image from "next/image"
-import { useState } from "react"
+import { Suspense, useState } from "react"
 import { Download } from "lucide-react"
 import { contentClass, focusRing } from "@/components/layout/styles"
 import { PageHeader } from "@/components/layout/page-header"
@@ -185,7 +185,9 @@ export default function BillingLogsPage() {
         title="Billing Logs"
         description="See what’s due and review payments for your booked services."
       />
-      <ClientInvoices />
+      <Suspense>
+        <ClientInvoices />
+      </Suspense>
 
       {error ? (
         <Alert variant="text" className="mt-6 text-sm">

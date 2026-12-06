@@ -9,7 +9,11 @@ import {
 
 type Payload = {
   employee: { id: string; hasAccount?: boolean }
-  employees: { id: string }[]
+  employees: {
+    id: string
+    accountIsActive: boolean | null
+    status: string | null
+  }[]
   users: { email: string }[]
   total: number
   pageSize?: number
@@ -637,6 +641,25 @@ test(
     await t.test(
       "create an employee and Staff account together and search/filter the directory",
       async () => {
+        const past = await request("/employees", "POST", {
+          employeeId: "EXP-PAST",
+          fullName: "Past Employee",
+          email: "past.employee@example.com",
+          contactNumber: "09123456789",
+          departmentId: "product",
+          position: "Designer",
+          employmentType: "CONTRACT",
+          startDate: "2000-01-01",
+          teamId: null,
+          password: "ValidPassword1!",
+        })
+        assert.equal(past.status, 400)
+        assert.equal(
+          await prisma.user.findUnique({
+            where: { email: "past.employee@example.com" },
+          }),
+          null,
+        )
         const result = await json(
           "/employees",
           "POST",
@@ -648,7 +671,7 @@ test(
             departmentId: "product",
             position: "Designer",
             employmentType: "CONTRACT",
-            startDate: "2026-01-15T00:00:00.000Z",
+            startDate: "2099-01-15T00:00:00.000Z",
             teamId: null,
             status: "ACTIVE",
             password: "ValidPassword1!",
@@ -707,7 +730,7 @@ test(
             contactNumber: "09123456789",
             position: "Designer",
             employmentType: "FULL_TIME",
-            startDate: "2026-01-15T00:00:00.000Z",
+            startDate: "2099-01-15T00:00:00.000Z",
             departmentId: "product",
             teamId: null,
           },
@@ -723,7 +746,7 @@ test(
             contactNumber: "09123456789",
             position: "Designer",
             employmentType: "FULL_TIME",
-            startDate: "2026-01-15T00:00:00.000Z",
+            startDate: "2099-01-15T00:00:00.000Z",
             departmentId: "product",
             teamId: null,
             password: "ValidPassword1!",
@@ -740,7 +763,7 @@ test(
             contactNumber: "09123456789",
             position: "Designer",
             employmentType: "FULL_TIME",
-            startDate: "2026-01-15T00:00:00.000Z",
+            startDate: "2099-01-15T00:00:00.000Z",
             departmentId: "product",
             teamId: null,
             password: "ValidPassword1!",
@@ -815,7 +838,7 @@ test(
             contactNumber: "09123456789",
             position: "Support Specialist",
             employmentType: "FULL_TIME",
-            startDate: "2026-01-15T00:00:00.000Z",
+            startDate: "2099-01-15T00:00:00.000Z",
             departmentId: "operations",
             teamId: null,
             password: "ValidPassword1!",
@@ -1045,7 +1068,7 @@ test(
       },
     )
     await t.test(
-      "employee profiles and login accounts have separate lifecycles",
+      "employee status controls sign-in and survives login archive and restore",
       async () => {
         const employee = await prisma.employee.create({
           data: {
@@ -1127,11 +1150,41 @@ test(
             expiresAt: new Date(Date.now() + 60000),
           },
         })
+        await json(path, "PUT", { status: "ON_LEAVE" }, 200)
+        assert.equal(
+          (await prisma.user.findUniqueOrThrow({ where: { id: account.id } }))
+            .isActive,
+          true,
+        )
+        assert.equal(
+          await prisma.session.count({ where: { userId: account.id } }),
+          1,
+        )
+        await json(
+          `/users/${account.id}/status`,
+          "PATCH",
+          { isActive: true },
+          200,
+          "superadmin",
+        )
+        assert.equal(
+          (
+            await prisma.employee.findUniqueOrThrow({
+              where: { id: employee.id },
+            })
+          ).status,
+          "ON_LEAVE",
+        )
         await json(`${path}/account/status`, "PATCH", { isActive: false }, 204)
         assert.equal(
           await prisma.session.count({ where: { userId: account.id } }),
           0,
         )
+        const inactive = await json(
+          "/employees?search=login.person@example.com",
+        )
+        assert.equal(inactive.employees[0].accountIsActive, false)
+        assert.equal(inactive.employees[0].status, "INACTIVE")
         await json(`${path}/account/status`, "PATCH", { isActive: true }, 204)
         const reactivated = await prisma.user.findUniqueOrThrow({
           where: { id: account.id },
@@ -1175,6 +1228,15 @@ test(
           { password: "ValidPassword1!" },
           409,
         )
+        await json(`${path}/account/restore`, "POST", undefined, 204)
+        const restored = await prisma.user.findUniqueOrThrow({
+          where: { id: account.id },
+        })
+        assert.equal(restored.accountDeletedAt, null)
+        assert.equal(restored.isActive, false)
+        assert.equal(restored.passwordHash, account.passwordHash)
+        await json(`${path}/account/restore`, "POST", undefined, 409)
+        await json(`${path}/account`, "DELETE", undefined, 204)
         await json(`${path}/account/permanent`, "DELETE", undefined, 204)
         assert.equal(
           await prisma.user.findUnique({ where: { id: account.id } }),
@@ -1267,7 +1329,7 @@ test(
         assert.equal(missing.hasEmployeeRecord, false)
         assert.equal(missing.employeeId, "")
         assert.equal(missing.employmentType, null)
-        assert.equal(missing.status, null)
+        assert.equal(missing.status, "ACTIVE")
         assert.equal(
           rows.find((row) => row.accountId === adminAccount.id)
             ?.accountIsActive,

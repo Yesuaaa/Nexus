@@ -9,6 +9,7 @@ import {
 import {
   canAccessPayroll,
   canManagePayroll,
+  canUseAdminPage,
 } from "@/features/auth/model/permissions"
 import { usePortalAccount } from "@/features/auth/providers/account-context"
 import { errorMessage } from "@/lib/error-message"
@@ -26,9 +27,17 @@ import {
 } from "../model/payroll-documents"
 
 /** State, data and actions shared by the payroll document views. */
-export function usePayrollDocuments({ staff = false }: { staff?: boolean }) {
+export function usePayrollDocuments({
+  staffView,
+}: {
+  staffView?: "overview" | "payslips" | "concerns"
+} = {}) {
+  const staff = staffView !== undefined
   const account = usePortalAccount()
-  const manage = !staff && canManagePayroll(account)
+  const manage =
+    !staff &&
+    canManagePayroll(account) &&
+    canUseAdminPage(account, "payroll-payslips", "edit")
   const preferences = useAsyncResource(getPayrollPreferences, [], {
     enabled: manage,
   })
@@ -80,7 +89,10 @@ export function usePayrollDocuments({ staff = false }: { staff?: boolean }) {
         openConcernCount: number
       }>(base, { signal }),
     [base, refresh],
-    { enabled: staff, fallbackError: "Couldn't load My Payroll." },
+    {
+      enabled: staffView === "overview" || staffView === "concerns",
+      fallbackError: "Couldn't load My Payroll.",
+    },
   )
   const slips = useAsyncResource(
     (signal) =>
@@ -96,7 +108,9 @@ export function usePayrollDocuments({ staff = false }: { staff?: boolean }) {
       ),
     [base, slipPage, payslipQuery, publication, refresh, activeTab],
     {
-      enabled: !payslipSearchPending && (staff || activeTab === "payslips"),
+      enabled:
+        !payslipSearchPending &&
+        (staff ? staffView === "payslips" : activeTab === "payslips"),
       fallbackError: "Couldn't load payslips.",
     },
   )
@@ -148,7 +162,9 @@ export function usePayrollDocuments({ staff = false }: { staff?: boolean }) {
       refresh,
     ],
     {
-      enabled: !requestSearchPending && (staff || activeTab === "requests"),
+      enabled:
+        !requestSearchPending &&
+        (staff ? staffView === "concerns" : activeTab === "requests"),
       fallbackError: staff
         ? "Couldn't load payroll concerns."
         : "Couldn't load payroll requests.",

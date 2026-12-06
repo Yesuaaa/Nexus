@@ -1,6 +1,7 @@
 "use client"
 import { errorMessage } from "@/lib/error-message"
 import { useState } from "react"
+import { useSearchParams } from "next/navigation"
 import {
   SidePanel,
   SidePanelHeader,
@@ -55,11 +56,14 @@ type InvoiceDetail = ClientInvoice & {
   issueDate: string
   paymentTerms: string
   checkoutEnabled?: boolean
+  checkoutMode?: "xendit-test" | "xendit-live" | "local-simulator" | null
   checkouts?: {
     reference: string
     amount: string
     status: string
     exception: string | null
+    hosted?: boolean
+    isTest?: boolean
   }[]
   payments: {
     amount: string
@@ -73,9 +77,11 @@ type InvoiceDetail = ClientInvoice & {
 function ClientInvoiceDetails({
   invoice,
   onClose,
+  refreshInvoices,
 }: {
   invoice: ClientInvoice
   onClose: () => void
+  refreshInvoices: () => void
 }) {
   const panel = useSidePanel(onClose)
   const path = `${invoicePath}/${encodeURIComponent(invoice.id)}`
@@ -87,17 +93,56 @@ function ClientInvoiceDetails({
   const data = result.data
   const [checkoutBusy, setCheckoutBusy] = useState(false)
   const [checkoutError, setCheckoutError] = useState("")
+  const [checkoutMessage, setCheckoutMessage] = useState("")
+  const hosted =
+    data?.checkoutMode === "xendit-test" || data?.checkoutMode === "xendit-live"
   const pending = data?.checkouts?.find(
-    (attempt) => attempt.status === "PENDING",
+    (attempt) =>
+      attempt.status === "PENDING" &&
+      Boolean(attempt.hosted) === hosted &&
+      (!hosted || attempt.isTest === (data?.checkoutMode === "xendit-test")),
   )
-  async function checkout(action: "start" | "succeed" | "fail") {
+  const lastHosted = data?.checkouts?.find(
+    (attempt) =>
+      attempt.hosted &&
+      attempt.isTest === (data.checkoutMode === "xendit-test"),
+  )
+  async function checkout(action: "start" | "succeed" | "fail" | "check") {
     setCheckoutBusy(true)
     setCheckoutError("")
+    setCheckoutMessage("")
     try {
-      await apiRequest(path + "/checkout", {
+      const outcome = await apiRequest<{
+        status: string
+        checkoutUrl?: string
+      }>(path + "/checkout", {
         method: "POST",
         body: JSON.stringify({ action, reference: pending?.reference }),
       })
+      if (
+        hosted &&
+        outcome.status === "checkout" &&
+        action === "start" &&
+        outcome.checkoutUrl
+      ) {
+        window.location.assign(outcome.checkoutUrl)
+        return
+      }
+      if (hosted) {
+        const messages: Record<string, string> = {
+          checkout: "Xendit is still waiting for payment.",
+          confirming:
+            "Xendit is confirming the payment. Check again in a moment.",
+          verified:
+            data?.checkoutMode === "xendit-test"
+              ? "Xendit confirmed your test payment."
+              : "Xendit confirmed your payment.",
+          review: "Your payment is under review.",
+          expired: "This checkout has expired.",
+        }
+        setCheckoutMessage(messages[outcome.status] ?? "")
+        refreshInvoices()
+      }
       result.retry()
     } catch (error) {
       setCheckoutError(errorMessage(error, "Could not update checkout."))
@@ -125,7 +170,52 @@ function ClientInvoiceDetails({
         ) : (
           data && (
             <>
-              {data.checkoutEnabled && (
+              {hosted && (
+                <SidePanelSection title="Xendit checkout">
+                  {data.checkoutMode === "xendit-test" && (
+                    <p className="text-xs">
+                      Use a Xendit test card. Test payments leave your balance
+                      unchanged.
+                    </p>
+                  )}
+                  {checkoutError && <Alert>{checkoutError}</Alert>}
+                  {checkoutMessage && <p role="status">{checkoutMessage}</p>}
+                  {lastHosted?.status === "EXCEPTION" && (
+                    <Alert>Your payment is under review.</Alert>
+                  )}
+                  {data.checkoutMode === "xendit-test" &&
+                    lastHosted?.status === "SUCCEEDED" && (
+                      <p>Xendit confirmed your test payment.</p>
+                    )}
+                  <div className="flex flex-wrap gap-2">
+                    {Number(data.outstanding) > 0 &&
+                      lastHosted?.status !== "EXCEPTION" &&
+                      !(
+                        data.checkoutMode === "xendit-test" &&
+                        lastHosted?.status === "SUCCEEDED"
+                      ) && (
+                        <Button
+                          size="sm"
+                          disabled={checkoutBusy}
+                          onClick={() => checkout("start")}
+                        >
+                          {pending ? "Return to Xendit" : "Pay with Xendit"}
+                        </Button>
+                      )}
+                    {pending && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={checkoutBusy}
+                        onClick={() => checkout("check")}
+                      >
+                        Check payment status
+                      </Button>
+                    )}
+                  </div>
+                </SidePanelSection>
+              )}
+              {data.checkoutEnabled && !hosted && (
                 <SidePanelSection title="Sandbox checkout">
                   <p className="text-xs">
                     Simulated payments leave your invoice balance unchanged.
@@ -267,6 +357,8 @@ function ClientInvoiceDetails({
 }
 
 export function ClientInvoices() {
+  const returnedInvoice = useSearchParams().get("invoice")
+  const [dismissedReturn, setDismissedReturn] = useState(false)
   const [selected, setSelected] = useState<ClientInvoice | null>(null)
   const invoices = useAsyncResource(
     (signal) =>
@@ -276,6 +368,11 @@ export function ClientInvoices() {
     [],
     { fallbackError: "Could not load invoices." },
   )
+  const visibleInvoice =
+    selected ??
+    (!dismissedReturn
+      ? invoices.data?.find((invoice) => invoice.id === returnedInvoice)
+      : undefined)
   return (
     <section className="mt-6" aria-labelledby="issued-invoices-heading">
       <h2 id="issued-invoices-heading" className="mb-3 text-base font-semibold">
@@ -328,10 +425,15 @@ export function ClientInvoices() {
           ))}
         </ul>
       )}
-      {selected && (
+      {visibleInvoice && (
         <ClientInvoiceDetails
-          invoice={selected}
-          onClose={() => setSelected(null)}
+          key={visibleInvoice.id}
+          invoice={visibleInvoice}
+          refreshInvoices={invoices.retry}
+          onClose={() => {
+            setDismissedReturn(true)
+            setSelected(null)
+          }}
         />
       )}
     </section>

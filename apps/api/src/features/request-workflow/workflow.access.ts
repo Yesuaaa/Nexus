@@ -1,4 +1,10 @@
 import type { Prisma } from "../../generated/prisma/client.js"
+import {
+  adminAccessRolePermissionsSelect,
+  allowsAdminPage,
+  hasPermission,
+  Permission,
+} from "../auth/auth.permissions.js"
 import { lockServiceRequest } from "../../shared/db/locks.js"
 import { activeAccount } from "../../shared/query/accounts.js"
 import { fail } from "./workflow.validation.js"
@@ -12,7 +18,13 @@ export async function workflowAccess(
 ) {
   const user = await tx.user.findFirst({
     where: { id: userId, ...activeAccount },
-    select: { id: true, role: true },
+    select: {
+      id: true,
+      role: true,
+      adminAccessProfiles: true,
+      adminPageAccess: true,
+      adminAccessRoles: adminAccessRolePermissionsSelect,
+    },
   })
   const request = await tx.serviceRequest.findUnique({
     where: { id: requestId },
@@ -44,7 +56,10 @@ export async function workflowAccess(
   const isClient = user.role === "USER" && request.clientId === userId
   const manage =
     user.role === "STAFF" && request.acceptedDepartment?.headId === userId
-  const financialRole = user.role === "ADMIN" || user.role === "SUPERADMIN"
+  const financialRole =
+    user.role === "SUPERADMIN" ||
+    (hasPermission(user, Permission.BILLING_MANAGE) &&
+      allowsAdminPage(user, "billing-invoices", "edit"))
   const approveQuotation =
     financialRole && request.workflow?.quotationApproverId === userId
   const verifyPayment =

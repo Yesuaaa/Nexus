@@ -1,4 +1,8 @@
-import { Prisma, Role } from "../../generated/prisma/client.js"
+import {
+  Prisma,
+  Role,
+  type AccountManagementOrigin,
+} from "../../generated/prisma/client.js"
 import { getPrisma } from "../../lib/db.js"
 import { lockRows, lockRowsReturning } from "../../shared/db/locks.js"
 import { HttpError } from "../../shared/http-error.js"
@@ -7,11 +11,13 @@ import {
   deleteAccountPermanently,
   moveAccountToTrash,
   restoreAccountFromTrash,
-  setAccountActive,
+  setAccountActiveWithHistory,
 } from "./account-lifecycle.js"
+import { changeEmployeeAccountStatus } from "../employees/employees.service.js"
 import { publicUserInclude } from "./users.dto.js"
 import type { ManagementOperation } from "../../shared/management-history.js"
 import { writeAccountManagementChange } from "./account-management-history.js"
+import { assignedAdminAccessProfiles } from "../auth/auth.permissions.js"
 import {
   syncAccountWorkforce,
   readAccountDeletionWorkforce,
@@ -67,39 +73,31 @@ export const usersRepository = {
     currentIsActive: boolean,
     nextIsActive: boolean,
     operation: ManagementOperation,
+    origin: AccountManagementOrigin = "ACCOUNT_MANAGEMENT",
   ) {
     return getPrisma()!.$transaction(async (tx) => {
-      const updated = await setAccountActive(
-        tx,
-        id,
-        nextIsActive,
-        {
-          role: currentRole,
-          isActive: currentIsActive,
-          accountDeletedAt: null,
-        },
-        operation,
-      )
+      const account = { id, role: currentRole, isActive: currentIsActive }
+      const updated =
+        currentRole === Role.STAFF || currentRole === Role.ADMIN
+          ? await changeEmployeeAccountStatus(
+              tx,
+              account,
+              nextIsActive,
+              operation,
+              origin,
+            )
+          : await setAccountActiveWithHistory(
+              tx,
+              account,
+              nextIsActive,
+              operation,
+              origin,
+            )
       if (!updated) return null
-      const user = await tx.user.findUniqueOrThrow({
+      return tx.user.findUniqueOrThrow({
         where: { id },
         include: publicUserInclude,
       })
-      if (currentIsActive !== user.isActive || !nextIsActive) {
-        await writeAccountManagementChange(tx, operation, {
-          subjectAccountId: id,
-          action: "STATUS_CHANGED",
-          origin: "ACCOUNT_MANAGEMENT",
-          changedFields: currentIsActive !== user.isActive ? ["isActive"] : [],
-          changes: {
-            ...(currentIsActive !== user.isActive
-              ? { isActive: { before: currentIsActive, after: user.isActive } }
-              : {}),
-            sessionsRevoked: !nextIsActive,
-          },
-        })
-      }
-      return user
     })
   },
 
@@ -107,6 +105,7 @@ export const usersRepository = {
     id: string,
     role: Role,
     operation: ManagementOperation,
+    origin: AccountManagementOrigin = "ACCOUNT_MANAGEMENT",
   ) {
     return getPrisma()!.$transaction(async (tx) => {
       const moved = await moveAccountToTrash(tx, id, {
@@ -120,7 +119,7 @@ export const usersRepository = {
       await writeAccountManagementChange(tx, operation, {
         subjectAccountId: id,
         action: "ARCHIVED",
-        origin: "ACCOUNT_MANAGEMENT",
+        origin,
         changedFields: ["accountDeletedAt"],
         changes: {
           accountDeletedAt: {
@@ -139,32 +138,20 @@ export const usersRepository = {
     role: Role,
     accountDeletedAt: Date,
     operation: ManagementOperation,
+    origin: AccountManagementOrigin = "ACCOUNT_MANAGEMENT",
   ) {
     return getPrisma()!.$transaction(async (tx) => {
-      const restored = await restoreAccountFromTrash(tx, id, {
-        role,
-        isActive: false,
-        accountDeletedAt,
-      })
+      const restored = await restoreAccountFromTrash(
+        tx,
+        { id, role, accountDeletedAt },
+        operation,
+        origin,
+      )
       if (!restored) return null
-      const user = await tx.user.findUniqueOrThrow({
+      return tx.user.findUniqueOrThrow({
         where: { id },
         include: publicUserInclude,
       })
-      await writeAccountManagementChange(tx, operation, {
-        subjectAccountId: id,
-        action: "RESTORED",
-        origin: "ACCOUNT_MANAGEMENT",
-        changedFields: ["accountDeletedAt"],
-        changes: {
-          accountDeletedAt: {
-            before: accountDeletedAt.toISOString(),
-            after: user.accountDeletedAt?.toISOString() ?? null,
-          },
-          sessionsRevoked: true,
-        },
-      })
-      return user
     })
   },
 
@@ -172,20 +159,32 @@ export const usersRepository = {
     id: string,
     role: Role,
     operation: ManagementOperation,
+    {
+      origin = "ACCOUNT_MANAGEMENT",
+      accountDeletedAt,
+      linkedMessage = "This account has related records and cannot be permanently deleted. Keep it in Trash to preserve its history.",
+    }: {
+      origin?: AccountManagementOrigin
+      accountDeletedAt?: Date
+      linkedMessage?: string
+    } = {},
   ) {
     return getPrisma()!.$transaction(
       async (tx) => {
         const workforce = await readAccountDeletionWorkforce(tx, id)
         const deleted = await deleteAccountPermanently(tx, id, {
-          guard: { role, isActive: false, accountDeletedAt: { not: null } },
-          linkedMessage:
-            "This account has related records and cannot be permanently deleted. Keep it in Trash to preserve its history.",
+          guard: {
+            role,
+            isActive: false,
+            accountDeletedAt: accountDeletedAt ?? { not: null },
+          },
+          linkedMessage,
         })
         if (!deleted) return false
         await writeAccountManagementChange(tx, operation, {
           subjectAccountId: id,
           action: "DELETED",
-          origin: "ACCOUNT_MANAGEMENT",
+          origin,
           changedFields: [],
           changes: {},
         })
@@ -242,6 +241,7 @@ export const usersRepository = {
           position: data.position,
           passwordHash: data.passwordHash,
           role: data.role,
+          ...(data.role === Role.ADMIN ? { adminAccessProfiles: [] } : {}),
           departmentId: data.departmentId,
           teamId: data.teamId,
         },
@@ -279,13 +279,14 @@ export const usersRepository = {
     ) => Promise<unknown>,
     operation: ManagementOperation,
     profile?: { fullName: string; email: string; contactNumber: string | null },
+    transaction?: Prisma.TransactionClient,
   ) {
-    const prisma = getPrisma()!
-    return prisma.$transaction(async (tx) => {
+    const changeRole = async (tx: Prisma.TransactionClient) => {
       await lockRowsReturning(tx, "Employee", targetId, "update", "userId")
       await lockRows(tx, "User", targetId)
       const before = await tx.user.findUniqueOrThrow({
         where: { id: targetId },
+        include: { adminAccessRoles: { select: { name: true } } },
       })
       // Department heads and team leads must stay STAFF; otherwise their
       // department's requests become unroutable and the roster goes stale.
@@ -323,7 +324,13 @@ export const usersRepository = {
       }
       const result = await tx.user.updateMany({
         where: { id: targetId, role: currentRole, accountDeletedAt: null },
-        data: { role: nextRole, ...profile },
+        data: {
+          role: nextRole,
+          ...profile,
+          ...(nextRole !== currentRole
+            ? { adminAccessProfiles: [], adminPageAccess: Prisma.DbNull }
+            : {}),
+        },
       })
       if (result.count === 0) {
         throw new HttpError(409, "Role changed; refresh and retry")
@@ -340,6 +347,30 @@ export const usersRepository = {
           changedFields: ["role"],
           changes: { role: { before: currentRole, after: after.role } },
         })
+      if (currentRole === Role.ADMIN && after.role !== Role.ADMIN) {
+        const profiles = assignedAdminAccessProfiles(before.adminAccessProfiles)
+        const roleNames = before.adminAccessRoles.map(({ name }) => name).sort()
+        if (roleNames.length) {
+          await tx.user.update({
+            where: { id: targetId },
+            data: { adminAccessRoles: { set: [] } },
+          })
+          await writeAccountManagementChange(tx, operation, {
+            subjectAccountId: targetId,
+            action: "ACCESS_CHANGED",
+            origin: "ACCOUNT_MANAGEMENT",
+            changedFields: ["adminAccessRoles"],
+            changes: { adminAccessRoles: { before: roleNames, after: [] } },
+          })
+        } else if (profiles.length)
+          await writeAccountManagementChange(tx, operation, {
+            subjectAccountId: targetId,
+            action: "ACCESS_CHANGED",
+            origin: "ACCOUNT_MANAGEMENT",
+            changedFields: ["adminAccessProfiles"],
+            changes: { adminAccessProfiles: { before: profiles, after: [] } },
+          })
+      }
       if (profile) {
         const changedFields = (
           ["fullName", "email", "contactNumber"] as const
@@ -358,6 +389,9 @@ export const usersRepository = {
         where: { id: targetId },
         include: publicUserInclude,
       })
-    })
+    }
+    return transaction
+      ? changeRole(transaction)
+      : getPrisma()!.$transaction(changeRole)
   },
 }

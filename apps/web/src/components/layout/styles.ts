@@ -7,3 +7,7 @@ export const iconButtonClass = `grid size-9 flex-none place-items-center rounded
 // (6px + 58px on phones).
 export const contentClass =
   "mt-2 min-h-[calc(100dvh-84px)] rounded-[13px] border border-[color:var(--portal-border,#dedede)] bg-background max-[767px]:mt-1.5 max-[767px]:min-h-[calc(100dvh-76px)]"
+
+export const dashboardHeroSurface = "bg-[var(--portal-elevated,white)]"
+export const dashboardCardSurface =
+  "bg-[color-mix(in_srgb,var(--background)_50%,var(--portal-canvas)_50%)] [body[data-portal-appearance=dark]_&]:bg-[color-mix(in_srgb,var(--background)_55%,var(--card)_45%)]"

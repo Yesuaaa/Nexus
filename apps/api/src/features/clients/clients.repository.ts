@@ -1,8 +1,5 @@
 import { hashPassword } from "../auth/auth.password.js"
-import {
-  moveAccountToTrash,
-  revokeSessions,
-} from "../users/account-lifecycle.js"
+import { revokeSessions } from "../users/account-lifecycle.js"
 import type { parseClientInput } from "./clients.schema.js"
 import { Role, type Prisma } from "../../generated/prisma/client.js"
 import { getPrisma } from "../../lib/db.js"
@@ -22,52 +19,11 @@ const clientSelect = {
 } satisfies Prisma.UserSelect
 
 export const clientsRepository = {
-  async delete(id: string, operation: ManagementOperation) {
-    const prisma = getPrisma()!
-    return prisma.$transaction(
-      async (tx) => {
-        const target = await tx.user.findFirst({
-          where: { id, role: Role.USER, accountDeletedAt: null },
-          select: { id: true, isActive: true, accountDeletedAt: true },
-        })
-        if (!target) return "missing"
-        if (
-          (await tx.serviceRequest.count({ where: { clientId: id } })) ||
-          (await tx.project.count({ where: { clientId: id } }))
-        )
-          return "linked"
-        // Clients have no separate deactivate step: one write disables the
-        // login, moves it to Trash and revokes its sessions.
-        const moved = await moveAccountToTrash(tx, id, { deactivate: true })
-        if (!moved) return "missing"
-        const after = await tx.user.findUniqueOrThrow({
-          where: { id },
-          select: { isActive: true, accountDeletedAt: true },
-        })
-        const statusChanged = target.isActive !== after.isActive
-        await writeAccountManagementChange(tx, operation, {
-          subjectAccountId: id,
-          action: "ARCHIVED",
-          origin: "CLIENT_MANAGEMENT",
-          changedFields: [
-            "accountDeletedAt",
-            ...(statusChanged ? ["isActive" as const] : []),
-          ],
-          changes: {
-            accountDeletedAt: {
-              before: target.accountDeletedAt?.toISOString() ?? null,
-              after: after.accountDeletedAt!.toISOString(),
-            },
-            ...(statusChanged
-              ? { isActive: { before: target.isActive, after: after.isActive } }
-              : {}),
-            sessionsRevoked: true,
-          },
-        })
-        return "deleted"
-      },
-      { isolationLevel: "Serializable" },
-    )
+  findAccount(id: string) {
+    return getPrisma()!.user.findFirst({
+      where: { id, role: Role.USER },
+      select: { id: true, isActive: true, accountDeletedAt: true },
+    })
   },
   async save(
     input: NonNullable<ReturnType<typeof parseClientInput>>,
@@ -132,11 +88,11 @@ export const clientsRepository = {
           data: profile,
           select: clientSelect,
         })
-        if (!profile.isActive) await revokeSessions(tx, updated.id)
+        if (profile.isActive === false) await revokeSessions(tx, updated.id)
         const changedFields = (
           ["fullName", "email", "contactNumber", "isActive"] as const
         ).filter((field) => before![field] !== updated[field])
-        if (changedFields.length || !profile.isActive) {
+        if (changedFields.length || profile.isActive === false) {
           await writeAccountManagementChange(tx, operation, {
             subjectAccountId: updated.id,
             action: "PROFILE_UPDATED",
@@ -151,7 +107,7 @@ export const clientsRepository = {
                     },
                   }
                 : {}),
-              ...(!profile.isActive ? { sessionsRevoked: true } : {}),
+              ...(profile.isActive === false ? { sessionsRevoked: true } : {}),
             },
           })
         }
@@ -163,7 +119,7 @@ export const clientsRepository = {
   async list(filters: ClientFilters) {
     const where: Prisma.UserWhereInput = {
       role: Role.USER,
-      accountDeletedAt: null,
+      accountDeletedAt: filters.archived ? { not: null } : null,
       ...(filters.status ? { isActive: filters.status === "ACTIVE" } : {}),
       ...insensitive<Prisma.UserWhereInput>(filters.search, [
         "fullName",

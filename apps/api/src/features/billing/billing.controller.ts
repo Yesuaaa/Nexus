@@ -69,7 +69,7 @@ import {
 } from "./recurring-invoices.js"
 
 export const billingRouter = Router()
-billingRouter.use(requireAuth)
+billingRouter.use(requireAuth, guardAdminPages(billingPageGrants))
 billingRouter.use((request, _response, next) => {
   if (!hasBillingCapability(request.auth!.user, BillingCapability.READ))
     fail(403, "Billing access is required")
@@ -255,6 +255,78 @@ billingRouter.get("/payments/summary", async (_request, response) => {
 billingRouter.get("/overview", async (_request, response) => {
   response.set("Cache-Control", "private, no-store")
   response.json(await billingOverview())
+})
+
+billingRouter.get("/overview/export", async (request, response) => {
+  const months = request.query.months ?? "6"
+  if (months !== "3" && months !== "6") fail(400, "Invalid chart period")
+  const { totals, performance, topClients, outstandingInvoices, activity } =
+    await billingOverview()
+  const rows = [
+    ...[
+      ["Total billed", totals.invoiced],
+      ["Total collected", totals.collected],
+      ["Outstanding receivables", totals.outstanding],
+      ["Current receivables", totals.current],
+      ["Overdue receivables", totals.overdue],
+      ["Unallocated collections", totals.unallocated],
+      ["Total expenses", totals.expenses],
+      ["Net collections", totals.netCollections],
+      ["Monthly expenses", totals.monthlyExpenses],
+    ].map(([label, amount]) => ["Overview", "", "", label, "", amount]),
+    ...performance.slice(-Number(months)).flatMap((row) => [
+      [
+        "Financial performance",
+        row.month,
+        "",
+        "Collections",
+        "",
+        row.collections,
+      ],
+      ["Financial performance", row.month, "", "Expenses", "", row.expenses],
+    ]),
+    ...topClients.map((row) => [
+      "Top client balances",
+      "",
+      "",
+      row.clientName,
+      "",
+      row.balance,
+    ]),
+    ...outstandingInvoices.map((row) => [
+      "Outstanding invoices",
+      row.dueDate.toISOString().slice(0, 10),
+      row.invoiceNumber,
+      row.clientName,
+      row.status,
+      row.outstanding,
+    ]),
+    ...activity.map((row) => [
+      "Recent activity",
+      row.date.toISOString(),
+      row.reference,
+      row.description,
+      row.status,
+      row.amount,
+    ]),
+  ]
+  response
+    .set("Cache-Control", "private, no-store")
+    .attachment("converyn-billing-overview.csv")
+    .type("text/csv; charset=utf-8")
+    .send(
+      reportCsv(
+        [
+          "Section",
+          "Date / period",
+          "Reference",
+          "Description",
+          "Status",
+          "Amount (PHP)",
+        ],
+        rows.map((cells) => ({ cells })),
+      ),
+    )
 })
 
 billingRouter.get("/settings", async (_request, response) => {
@@ -765,3 +837,5 @@ billingRouter.post("/invoices/:id/issue", async (request, response) => {
     ),
   })
 })
+import { guardAdminPages } from "../auth/admin-page.middleware.js"
+import { billingPageGrants } from "../auth/finance-page-access.js"

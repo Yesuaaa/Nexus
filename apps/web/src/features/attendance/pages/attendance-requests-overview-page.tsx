@@ -2,23 +2,29 @@
 
 import Link from "next/link"
 import { useState } from "react"
-import { UserRound, UsersRound } from "lucide-react"
+import {
+  CheckCircle2,
+  Clock3,
+  Hourglass,
+  UserRound,
+  UsersRound,
+  XCircle,
+} from "lucide-react"
 import { ManagementViewToggle } from "@/components/layout/management-view-toggle"
 import { Button } from "@/components/ui/button"
 import {
-  cellClass,
   FiguresRow,
-  headCellClass,
   InlineBar,
+  OverviewPanel,
   RowsSkeleton,
-  Section,
-  tableClass,
 } from "@/components/ui/overview-panel"
+import { Pill } from "@/components/ui/pill"
 import { ApiError } from "@/features/auth/api/auth-api"
 import { usePortalAccount } from "@/features/auth/providers/account-context"
 import {
   canAccessPersonalAttendance,
   canManageAttendance,
+  canUseAdminPage,
 } from "@/features/auth/model/permissions"
 import { errorMessage } from "@/lib/error-message"
 import { humanizeEnum } from "@/lib/format"
@@ -27,13 +33,6 @@ import { attendanceRequestSummary } from "../api/attendance-api"
 import { leaveOverview, type LeaveStatus } from "@/features/leave/api/leave-api"
 import { AttendanceShell } from "../components/attendance-shell"
 import { ResourceStatus } from "../components/attendance-shared"
-
-const adjustmentStatuses = [
-  "PENDING",
-  "VERIFIED",
-  "APPROVED",
-  "REJECTED",
-] as const
 
 function useRequestSummary<T>(
   load: (signal: AbortSignal) => Promise<T>,
@@ -61,7 +60,9 @@ function useRequestSummary<T>(
 
 export function AttendanceRequestsOverviewPage() {
   const account = usePortalAccount()
-  const manager = canManageAttendance(account)
+  const manager =
+    canManageAttendance(account) &&
+    canUseAdminPage(account, "workforce-requests", "read")
   const selfService = canAccessPersonalAttendance(account)
   const [mine, setMine] = useState(!manager)
   const scope = manager && (!selfService || !mine) ? "team" : "mine"
@@ -155,8 +156,36 @@ function RequestSummaries({ scope }: { scope: "mine" | "team" }) {
     .filter(({ count }) => count > 0)
   const attention = [...awaiting, ...leaveAwaiting]
   const awaitingCount = attention.reduce((sum, group) => sum + group.count, 0)
-  const pending = complete ? requestCounts.PENDING : 0
-  const rejected = complete ? requestCounts.REJECTED : 0
+
+  const categories = [
+    {
+      type: "CORRECTION",
+      label: "Corrections",
+      description:
+        "Missing or incorrect attendance; approval updates the underlying record.",
+      href: "/attendance/requests/corrections",
+      count: correctionCount,
+      available: Boolean(data),
+    },
+    {
+      type: "OVERTIME",
+      label: "Overtime",
+      description:
+        "Submitted at clock-out, verified by the department, then finalized by HR.",
+      href: "/attendance/requests/overtime",
+      count: overtimeCount,
+      available: Boolean(data),
+    },
+    {
+      type: "LEAVE",
+      label: "Leave",
+      description:
+        "Whole-day leave verified by the department and finalized by HR.",
+      href: "/attendance/requests/leave",
+      count: leaveCount,
+      available: Boolean(leaveData),
+    },
+  ] as const
 
   return (
     <>
@@ -168,269 +197,169 @@ function RequestSummaries({ scope }: { scope: "mine" | "team" }) {
           if (denial || leaveResult.error) leaveResult.retry()
         }}
       />
-
-      <FiguresRow
-        label="Request figures"
-        loading={loading}
-        items={[
-          {
-            label: "Pending",
-            value: complete ? String(pending) : "—",
-            note: pending ? "Needs review" : undefined,
-            tone: pending ? "warning" : undefined,
-          },
-          {
-            label: "Awaiting HR",
-            value: complete ? String(requestCounts.VERIFIED) : "—",
-          },
-          {
-            label: "Approved",
-            value: complete ? String(requestCounts.APPROVED) : "—",
-          },
-          {
-            label: "Rejected",
-            value: complete ? String(rejected) : "—",
-            tone: rejected ? "danger" : undefined,
-          },
-        ]}
-      />
-
-      <Section
-        title="Request status"
-        aside={complete ? `${total} total` : undefined}
-        className="mt-7"
-      >
-        {loading ? (
-          <RowsSkeleton rows={statusRows.length} />
-        ) : !complete ? (
-          <p className="m-0 text-xs leading-5 text-[color:var(--portal-muted-foreground,#65718a)]">
-            Request summaries unavailable.
-          </p>
-        ) : total === 0 ? (
-          <p className="m-0 text-xs text-[color:var(--portal-muted-foreground,#8a94a6)]">
-            No requests in this scope.
-          </p>
-        ) : (
-          <table className={tableClass}>
-            <thead>
-              <tr>
-                <th className={headCellClass}>Status</th>
-                <th className="border-b border-[color:var(--portal-border,#e3e7ed)] pb-2 text-right text-[11px] font-medium text-[color:var(--portal-muted-foreground,#738096)]">
-                  Requests
-                </th>
-                <th className="w-[45%] border-b border-[color:var(--portal-border,#e3e7ed)] pb-2 pl-5 text-left text-[11px] font-medium text-[color:var(--portal-muted-foreground,#738096)]">
-                  Share
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {statusRows.map(([status, count]) => (
-                <tr key={status}>
-                  <td
-                    className={`${cellClass} font-medium text-[color:var(--portal-foreground,#182235)]`}
-                  >
-                    {humanizeEnum(status)}
-                  </td>
-                  <td className={`${cellClass} text-right tabular-nums`}>
-                    {count}
-                  </td>
-                  <td className={`${cellClass} pl-5`}>
-                    <span className="flex items-center gap-3">
+      <div className="grid min-w-0 gap-3">
+        <FiguresRow
+          label="Request figures"
+          variant="tiles"
+          iconPosition="label"
+          loading={loading}
+          items={[
+            {
+              label: "Pending",
+              description: "Waiting for initial review",
+              icon: Clock3,
+              value: complete ? String(requestCounts.PENDING) : "—",
+            },
+            {
+              label: "Awaiting HR",
+              description: "Verified requests awaiting a decision",
+              icon: Hourglass,
+              value: complete ? String(requestCounts.VERIFIED) : "—",
+            },
+            {
+              label: "Approved",
+              description: "Requests approved",
+              icon: CheckCircle2,
+              value: complete ? String(requestCounts.APPROVED) : "—",
+            },
+            {
+              label: "Rejected",
+              description: "Requests declined",
+              icon: XCircle,
+              value: complete ? String(requestCounts.REJECTED) : "—",
+            },
+          ]}
+        />
+        <div className="grid min-w-0 gap-3 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+          <OverviewPanel
+            title="Request status"
+            description="Share of requests in each state"
+            variant="compact"
+          >
+            {loading ? (
+              <RowsSkeleton rows={6} />
+            ) : !complete ? (
+              <p className="m-0 text-xs text-muted-foreground">
+                Request summaries unavailable.
+              </p>
+            ) : total === 0 ? (
+              <p className="m-0 text-xs text-muted-foreground">
+                No requests in this scope.
+              </p>
+            ) : (
+              <dl className="m-0 grid gap-3 text-xs">
+                {statusRows.map(([status, count]) => {
+                  const label =
+                    status === "VERIFIED"
+                      ? "Verified, awaiting HR"
+                      : humanizeEnum(status)
+                  return (
+                    <div
+                      key={status}
+                      className="grid grid-cols-[minmax(0,1fr)_auto_minmax(2rem,1fr)_3rem] items-center gap-2"
+                    >
+                      <dt className="min-w-0 break-words">{label}</dt>
+                      <dd className="m-0 tabular-nums">{count}</dd>
                       <InlineBar
                         value={count}
                         max={total}
-                        label={`${humanizeEnum(status)}: ${count} requests`}
-                        className="min-w-12 flex-1"
+                        label={label + ": " + count + " requests"}
+                        tone={
+                          status === "PENDING"
+                            ? "warning"
+                            : status === "REJECTED"
+                              ? "danger"
+                              : "brand"
+                        }
                       />
-                      <span className="w-8 text-right text-[color:var(--portal-muted-foreground,#8a94a6)] tabular-nums">
+                      <dd className="m-0 text-right tabular-nums text-muted-foreground">
                         {Math.round((count / total) * 100)}%
-                      </span>
-                    </span>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </Section>
+                      </dd>
+                    </div>
+                  )
+                })}
+              </dl>
+            )}
+          </OverviewPanel>
+          <OverviewPanel title="By request type" variant="compact">
+            <FiguresRow
+              label="Request type figures"
+              tileSurface="background"
+              variant="tiles"
+              columns={2}
+              loading={loading}
+              items={[
+                {
+                  label: "Total requests",
+                  value: complete ? String(total) : "—",
+                },
+                {
+                  label: "Overtime",
+                  value: data ? String(overtimeCount) : "—",
+                },
+                {
+                  label: "Corrections",
+                  value: data ? String(correctionCount) : "—",
+                },
+                { label: "Leave", value: leaveData ? String(leaveCount) : "—" },
+              ]}
+            />
+          </OverviewPanel>
+        </div>
+        <OverviewPanel
+          title="Needs attention"
+          description="Requests awaiting department review or a final decision in the selected scope."
+          variant="compact"
 
-      <div className="mt-9 grid gap-x-12 gap-y-9 lg:grid-cols-2">
-        {(
-          [
-            {
-              type: "OVERTIME" as const,
-              title: "Overtime",
-              description:
-                "Submitted at clock-out, verified by the department, then finalized by HR.",
-              href: "/attendance/requests/overtime",
-              count: overtimeCount,
-            },
-            {
-              type: "CORRECTION" as const,
-              title: "Corrections",
-              description:
-                "Missing or incorrect attendance; approval updates the underlying record.",
-              href: "/attendance/requests/corrections",
-              count: correctionCount,
-            },
-          ] as const
-        ).map(({ type, title, description, href, count }) => {
-          const rows = adjustmentStatuses.map((status) => ({
-            status,
-            count: groups
-              .filter((group) => group.type === type && group.status === status)
-              .reduce((sum, group) => sum + group.count, 0),
-          }))
-          return (
-            <Section
-              key={type}
-              title={title}
-              aside={data ? `${count} total` : undefined}
-            >
-              <p className="m-0 text-xs leading-5 text-[color:var(--portal-muted-foreground,#65718a)]">
-                {description}
-              </p>
-              <Button
-                asChild
-                variant="brandOutline"
-                size="panel"
-                className="mt-3"
-              >
-                <Link href={href}>View requests</Link>
-              </Button>
-              {!denial && result.loading ? (
-                <div className="mt-4">
-                  <RowsSkeleton rows={3} />
-                </div>
-              ) : !data ? (
-                <p className="mt-4 mb-0 text-xs leading-5 text-[color:var(--portal-muted-foreground,#65718a)]">
-                  Request summaries unavailable.
-                </p>
-              ) : count === 0 ? (
-                <p className="mt-4 mb-0 text-xs text-[color:var(--portal-muted-foreground,#8a94a6)]">
-                  No requests in this scope.
-                </p>
-              ) : (
-                <table className={`${tableClass} mt-4`}>
-                  <thead>
-                    <tr>
-                      <th className={headCellClass}>Status</th>
-                      <th className="border-b border-[color:var(--portal-border,#e3e7ed)] pb-2 text-right text-[11px] font-medium text-[color:var(--portal-muted-foreground,#738096)]">
-                        Requests
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {rows
-                      .filter((row) => row.count > 0)
-                      .map((row) => (
-                        <tr key={row.status}>
-                          <td
-                            className={`${cellClass} text-[color:var(--portal-foreground,#182235)]`}
-                          >
-                            {humanizeEnum(row.status)}
-                          </td>
-                          <td
-                            className={`${cellClass} text-right tabular-nums`}
-                          >
-                            {row.count}
-                          </td>
-                        </tr>
-                      ))}
-                  </tbody>
-                </table>
-              )}
-            </Section>
-          )
-        })}
-      </div>
-
-      <Section
-        title="Leave"
-        aside={leaveData ? `${leaveCount} total` : undefined}
-        className="mt-9"
-      >
-        <p className="m-0 text-xs leading-5 text-[color:var(--portal-muted-foreground,#65718a)]">
-          Whole-day leave verified by the department and finalized by HR.
-        </p>
-        <Button asChild variant="brandOutline" size="panel" className="mt-3">
-          <Link href="/attendance/requests/leave">View leave requests</Link>
-        </Button>
-        {!denial && leaveResult.loading ? (
-          <div className="mt-4">
+          action={
+            complete ? (
+              <span className="text-xs text-muted-foreground">
+                {awaitingCount} awaiting
+              </span>
+            ) : undefined
+          }
+        >
+          {loading ? (
             <RowsSkeleton rows={3} />
-          </div>
-        ) : !leaveData ? (
-          <p className="mt-4 mb-0 text-xs text-[color:var(--portal-muted-foreground,#65718a)]">
-            Leave request summaries unavailable.
-          </p>
-        ) : leaveCount === 0 ? (
-          <p className="mt-4 mb-0 text-xs text-[color:var(--portal-muted-foreground,#8a94a6)]">
-            No leave requests in this scope.
-          </p>
-        ) : (
-          <table className={`${tableClass} mt-4`}>
-            <thead>
-              <tr>
-                <th className={headCellClass}>Status</th>
-                <th className="border-b border-[color:var(--portal-border,#e3e7ed)] pb-2 text-right text-[11px] font-medium text-[color:var(--portal-muted-foreground,#738096)]">
-                  Requests
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {leaveRows.map(([status, count]) => (
-                <tr key={status}>
-                  <td
-                    className={`${cellClass} text-[color:var(--portal-foreground,#182235)]`}
+          ) : !complete ? (
+            <p className="m-0 text-xs text-muted-foreground">
+              Request summaries unavailable.
+            </p>
+          ) : (
+            <ul className="m-0 grid list-none divide-y divide-border p-0">
+              {categories.map((category) => {
+                const pending = attention
+                  .filter((group) => group.type === category.type)
+                  .reduce((sum, group) => sum + group.count, 0)
+                return (
+                  <li
+                    key={category.type}
+                    className="grid min-w-0 items-center gap-2 py-3 sm:grid-cols-[minmax(6rem,0.8fr)_minmax(0,2fr)_auto_auto]"
                   >
-                    {humanizeEnum(status)}
-                  </td>
-                  <td className={`${cellClass} text-right tabular-nums`}>
-                    {count}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </Section>
-
-      <Section
-        title="Needs attention"
-        aside={complete ? `${awaitingCount} awaiting` : undefined}
-        description="Requests awaiting department review or a final decision within the selected scope."
-        className="mt-9"
-      >
-        {loading ? (
-          <RowsSkeleton rows={2} />
-        ) : !complete ? (
-          <p className="m-0 text-xs leading-5 text-[color:var(--portal-muted-foreground,#65718a)]">
-            Request summaries unavailable.
-          </p>
-        ) : attention.length === 0 ? (
-          <p className="m-0 text-xs text-[color:var(--portal-success,#25745b)]">
-            No requests are awaiting a decision in this scope.
-          </p>
-        ) : (
-          <dl className="m-0 grid gap-2 text-xs">
-            {attention.map((group) => (
-              <div
-                key={`${group.type}-${group.status}`}
-                className="flex gap-4 max-[560px]:flex-col max-[560px]:gap-0.5"
-              >
-                <dt className="w-32 shrink-0 text-[color:var(--portal-warning,#805316)]">
-                  {humanizeEnum(group.type)}
-                </dt>
-                <dd className="m-0 text-[color:var(--portal-foreground,#182235)]">
-                  {group.count}{" "}
-                  {group.status === "VERIFIED" ? "awaiting HR" : "pending"}
-                </dd>
-              </div>
-            ))}
-          </dl>
-        )}
-      </Section>
+                    <span className="text-xs font-medium">
+                      {category.label}
+                    </span>
+                    <span className="text-xs leading-5 text-muted-foreground">
+                      {category.description}
+                    </span>
+                    <Pill tone={pending ? "warning" : "neutral"}>
+                      {pending ? pending + " awaiting" : "None"}
+                    </Pill>
+                    <Button asChild variant="brandOutline" size="sm">
+                      <Link
+                        href={category.href}
+                        aria-label={"Review " + category.label}
+                      >
+                        Review
+                      </Link>
+                    </Button>
+                  </li>
+                )
+              })}
+            </ul>
+          )}
+        </OverviewPanel>
+      </div>
     </>
   )
 }

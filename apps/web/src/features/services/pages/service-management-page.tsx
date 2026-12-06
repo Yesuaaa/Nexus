@@ -10,7 +10,11 @@ import { PlusIcon } from "@/components/layout/icons"
 import { PageHeader, PageHeaderButton } from "@/components/layout/page-header"
 import { contentClass } from "@/components/layout/styles"
 import { Button } from "@/components/ui/button"
-import { hasPermission, Permissions } from "@/features/auth/model/permissions"
+import {
+  canUseAdminPage,
+  hasPermission,
+  Permissions,
+} from "@/features/auth/model/permissions"
 import { usePortalAccount } from "@/features/auth/providers/account-context"
 import {
   listDepartments,
@@ -63,7 +67,13 @@ async function loadCatalog(signal: AbortSignal): Promise<Catalog> {
 
 export function ServiceManagementPage() {
   const actor = usePortalAccount()
-  const canManage = hasPermission(actor, Permissions.SERVICES_MANAGE)
+  const canManage =
+    hasPermission(actor, Permissions.SERVICES_MANAGE) &&
+    canUseAdminPage(actor, "services", "edit")
+  const canDelete =
+    hasPermission(actor, Permissions.SERVICES_MANAGE) &&
+    canUseAdminPage(actor, "services", "delete")
+  const canCreate = hasPermission(actor, Permissions.SERVICES_CREATE)
   const catalog = useAsyncResource(loadCatalog, [], {
     fallbackError: "Couldn't load services. Please try again.",
   })
@@ -130,7 +140,7 @@ export function ServiceManagementPage() {
   }
 
   async function removeService() {
-    if (!deleteTarget || deleteTarget.isActive || deleting || !canManage) return
+    if (!deleteTarget || deleteTarget.isActive || deleting || !canDelete) return
     setDeleting(true)
     setDeleteError("")
     try {
@@ -164,21 +174,21 @@ export function ServiceManagementPage() {
         title="Service Management"
         description="Create and manage company services and assign responsible departments."
         actions={
-          canManage && (
-            <>
-              {hasPermission(actor, Permissions.SERVICE_INQUIRIES_READ) && (
-                <Button asChild variant="brandOutline" size="header">
-                  <Link href="/service-inquiries">Guest Inquiries</Link>
-                </Button>
-              )}
+          <>
+            {hasPermission(actor, Permissions.SERVICE_INQUIRIES_READ) && (
+              <Button asChild variant="brandOutline" size="header">
+                <Link href="/service-inquiries">Guest Inquiries</Link>
+              </Button>
+            )}
+            {canCreate && (
               <PageHeaderButton
                 type="button"
                 onClick={() => setFormTarget("create")}
               >
                 <PlusIcon width="14" height="14" /> Create Service
               </PageHeaderButton>
-            </>
-          )
+            )}
+          </>
         }
       />
 
@@ -193,6 +203,7 @@ export function ServiceManagementPage() {
           initialLoading={loading && !catalog.data}
           error={error}
           canManage={canManage}
+          canDelete={canDelete}
           onView={setDetailsTarget}
           onEdit={setFormTarget}
           onStatus={(service) => {
@@ -208,7 +219,7 @@ export function ServiceManagementPage() {
         />
       </section>
 
-      {formTarget && (
+      {formTarget && (formTarget === "create" ? canCreate : canManage) && (
         <ServiceFormDialog
           service={formTarget === "create" ? null : formTarget}
           departments={departments}

@@ -8,7 +8,7 @@ import { disconnectPrisma, getPrisma } from "../../../src/lib/db.js"
 import { createManagementOperation } from "../../../src/shared/management-history.js"
 import type { Prisma } from "../../../src/generated/prisma/client.js"
 import { createEmployeeWithAttribution } from "../../../src/features/employees/employee-creation.service.js"
-import { createStaffAccount } from "../../../src/features/employees/employees.service.js"
+import { createEmployeeAccount } from "../../../src/features/employees/employees.service.js"
 import { writeWorkforceManagementChange } from "../../../src/features/employees/workforce-management-history.js"
 import {
   account,
@@ -184,7 +184,11 @@ test(
         contactNumber: "09123456789",
         position: "Synthetic Position",
       }
-      const user = await createStaffAccount(tx, fields, "synthetic-test-only")
+      const user = await createEmployeeAccount(
+        tx,
+        fields,
+        "synthetic-test-only",
+      )
       return createEmployeeWithAttribution(
         tx,
         {
@@ -196,7 +200,7 @@ test(
           startDate: new Date("2025-01-01T00:00:00Z"),
         },
         operation,
-        "NEW_STAFF_ACCOUNT",
+        "NEW_ACCOUNT",
       )
     }
     const observedHistory = async (actorId: string) =>

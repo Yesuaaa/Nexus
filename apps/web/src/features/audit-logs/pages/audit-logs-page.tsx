@@ -323,6 +323,7 @@ export function AuditLogsPage({
   searchPlaceholder,
   linkToRecord,
   operationActions,
+  initialSearch = "",
 }: {
   title: string
   description?: string
@@ -331,6 +332,7 @@ export function AuditLogsPage({
   searchPlaceholder: string
   linkToRecord?: (log: AuditLog) => { href: string; label: string } | undefined
   operationActions?: Readonly<Record<string, string>>
+  initialSearch?: string
 }) {
   const sourceOptions = [
     { value: "", label: "All areas" },
@@ -345,7 +347,7 @@ export function AuditLogsPage({
         })),
       ]
     : outcomeOptions
-  const [search, setSearch] = useState("")
+  const [search, setSearch] = useState(initialSearch)
   const query = search.trim()
   const [activity, setActivity] = useState("")
   const [source, setSource] = useState("")

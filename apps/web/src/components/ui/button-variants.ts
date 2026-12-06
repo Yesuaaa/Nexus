@@ -37,9 +37,9 @@ export const buttonVariants = cva(
         default: "bg-primary text-primary-foreground hover:bg-primary/90",
         outline: outlineButton,
         filterClear:
-          outlineButton +
-          " h-[34px] px-4 text-xs text-[color:var(--portal-selected-text,#244993)]",
+          "min-h-[34px] gap-1.5 rounded-lg border-0 bg-transparent px-2 text-xs font-semibold text-[color:var(--portal-selected-text,#294a9b)] hover:bg-[var(--portal-hover,#eef2fa)]",
         ghost: "bg-transparent hover:bg-accent hover:text-accent-foreground",
+        link: "text-sm text-[color:var(--portal-selected-text,#244993)] underline-offset-4 hover:underline",
         conversation: conversationRowTones.idle,
         conversationSelected: conversationRowTones.selected,
         brand: buttonTones.brand,

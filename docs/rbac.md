@@ -1,5 +1,7 @@
 # Role-based access control
 
+Superadmins set per-page permissions for Admin accounts in Employee Management. See [Admin page access](features/admin-access-profiles.md) for the permission matrix, presets, and employee self-service.
+
 Service Operations [Logs](features/service-operation-logs.md) require an active `SUPERADMIN` plus module-access and organization-read capabilities. The viewer grants no workflow mutation, private-message or file access. Logs expire after 30 days.
 
 Superadmin has [Phase 3D.1 business-conversation metadata oversight](features/superadmin-messaging-oversight.md) through the existing organization-read and business-inspection capabilities. Service/project metadata reads grant no message content, files, private DM visibility, participant identity, sending or read-marker authority. Existing personal internal chat participation remains independent.

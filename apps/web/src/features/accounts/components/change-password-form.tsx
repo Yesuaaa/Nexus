@@ -4,28 +4,23 @@ import { Form } from "@/components/ui/form"
 
 import { useRef, useState, type FormEvent } from "react"
 import { useRouter } from "next/navigation"
-import { LoaderCircle } from "lucide-react"
+import { LoaderCircle, TriangleAlert } from "lucide-react"
 import { sileo } from "@/lib/toast"
 import { Alert } from "@/components/ui/alert"
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog"
+  SidePanelBody,
+  SidePanelButton,
+  SidePanelFooter,
+  SidePanelHeader,
+} from "@/components/ui/side-panel"
 import { PasswordInput } from "@/components/ui/password-input"
+import { PasswordRequirements } from "@/components/ui/password-requirements"
+import { RequiredMark } from "@/components/ui/required-mark"
 import { ApiError, clearToken } from "@/features/auth/api/auth-api"
 import type { Account } from "@/features/auth/model/types"
 import { changeAccountPassword } from "../api/accounts-api"
-import { cn } from "@/lib/utils"
 import { passwordIssue } from "@/lib/validation"
-import {
-  accountButton,
-  accountButtonPrimary,
-  accountButtonSecondary,
-  accountField,
-} from "../styles/account-styles"
+import { accountField } from "../styles/account-styles"
 import { errorMessage } from "@/lib/error-message"
 
 const fields = [
@@ -47,11 +42,11 @@ const passwordMessages = {
 type Field = (typeof fields)[number]["name"]
 type Values = Record<Field, string>
 
-export function ChangePasswordDialog({
+export function ChangePasswordForm({
   account,
   onClose,
 }: {
-  account: Account
+  account: Pick<Account, "id" | "email">
   onClose: () => void
 }) {
   const router = useRouter()
@@ -121,32 +116,24 @@ export function ChangePasswordDialog({
   }
 
   return (
-    <Dialog
-      open
-      onOpenChange={(open) => !open && !savingRef.current && onClose()}
-    >
-      <DialogContent
-        className="max-h-[calc(100dvh_-_32px)] w-[calc(100%_-_32px)] overflow-y-auto rounded-xl bg-background p-6 text-foreground sm:rounded-xl"
-        overlayClassName="bg-black/40"
-        showCloseButton={!saving}
-        onEscapeKeyDown={(event) => savingRef.current && event.preventDefault()}
-        onInteractOutside={(event) =>
-          savingRef.current && event.preventDefault()
-        }
+    <>
+      <SidePanelHeader
+        title="Change account password"
+        description={`Set a new password for ${account.email}.`}
+        wrapDescription
+        closeDisabled={saving}
+      />
+      <Form
+        className="flex min-h-0 flex-1 flex-col"
+        noValidate
+        onSubmit={(event) => void handleSubmit(event)}
+        aria-busy={saving}
       >
-        <DialogHeader>
-          <DialogTitle>Change account password</DialogTitle>
-          <DialogDescription className="break-words">
-            Set a new password for {account.email}. This account will be signed
-            out on all devices after saving. Its current password is not
-            required.
-          </DialogDescription>
-        </DialogHeader>
-        <Form
-          noValidate
-          onSubmit={(event) => void handleSubmit(event)}
-          aria-busy={saving}
-        >
+        <SidePanelBody>
+          <p className="m-0 flex items-center gap-2 rounded-lg bg-[var(--portal-warning-surface,#fff3d4)] p-3 text-xs text-[color:var(--portal-warning,#805316)]">
+            <TriangleAlert size={16} aria-hidden="true" />
+            Saving signs this account out on all devices.
+          </p>
           <fieldset
             disabled={saving}
             className="m-0 grid min-w-0 gap-4 border-0 p-0"
@@ -157,9 +144,10 @@ export function ChangePasswordDialog({
                   htmlFor={`change-${name}`}
                   className="text-xs font-semibold"
                 >
-                  {label}
+                  {label} <RequiredMark />
                 </label>
                 <PasswordInput
+                  className="bg-[var(--portal-control-disabled,#f1f5f8)]"
                   toggleLabel={label.toLowerCase()}
                   id={`change-${name}`}
                   name={name}
@@ -188,13 +176,10 @@ export function ChangePasswordDialog({
                   }
                 />
                 {name === "newPassword" && (
-                  <p
+                  <PasswordRequirements
+                    password={values.newPassword}
                     id="change-password-hint"
-                    className="m-0 text-xs text-[color:var(--portal-muted-foreground,#738096)]"
-                  >
-                    Use at least 12 characters with uppercase, lowercase, a
-                    number and a special character, up to 1,024 bytes.
-                  </p>
+                  />
                 )}
                 {errors[name] && (
                   <p
@@ -207,31 +192,28 @@ export function ChangePasswordDialog({
               </div>
             ))}
             {error && <Alert>{error}</Alert>}
-            <div className="mt-2 flex flex-wrap justify-end gap-2">
-              <button
-                type="button"
-                className={cn(accountButton, accountButtonSecondary, "text-xs")}
-                onClick={onClose}
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                className={cn(accountButton, accountButtonPrimary, "text-xs")}
-              >
-                {saving && (
-                  <LoaderCircle
-                    size={14}
-                    className="animate-spin motion-reduce:animate-none"
-                    aria-hidden="true"
-                  />
-                )}
-                {saving ? "Changing password…" : "Change password"}
-              </button>
-            </div>
           </fieldset>
-        </Form>
-      </DialogContent>
-    </Dialog>
+        </SidePanelBody>
+        <SidePanelFooter className="bg-[var(--portal-control-disabled,#f1f5f8)]">
+          <SidePanelButton
+            variant="secondary"
+            disabled={saving}
+            onClick={onClose}
+          >
+            Cancel
+          </SidePanelButton>
+          <SidePanelButton type="submit" disabled={saving}>
+            {saving && (
+              <LoaderCircle
+                size={14}
+                className="animate-spin motion-reduce:animate-none"
+                aria-hidden="true"
+              />
+            )}
+            {saving ? "Changing password..." : "Change password"}
+          </SidePanelButton>
+        </SidePanelFooter>
+      </Form>
+    </>
   )
 }

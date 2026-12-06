@@ -65,7 +65,7 @@ body[data-portal-appearance="dark"] {
   --portal-submission-text: var(--foreground);
   --portal-backdrop: rgb(3 7 17 / 70%);
   --portal-control-surface: var(--background);
-  --portal-control-border: var(--input);
+  --portal-control-border: var(--portal-border);
   --portal-control-disabled: #222b3c;
   --portal-control-disabled-border: var(--border);
   --portal-control-track: #536580;

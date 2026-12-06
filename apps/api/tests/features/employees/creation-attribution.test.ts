@@ -4,6 +4,10 @@ import { test } from "node:test"
 import { Role } from "../../../src/generated/prisma/client.js"
 import { issueSession } from "../../../src/features/auth/auth.service.js"
 import {
+  Permission,
+  permissionsFor,
+} from "../../../src/features/auth/auth.permissions.js"
+import {
   hashPassword,
   verifyPassword,
 } from "../../../src/features/auth/auth.password.js"
@@ -77,7 +81,7 @@ test(
         position: "Private Position Sentinel",
         employmentType: "CONTRACT",
         status: "ON_LEAVE",
-        startDate: "2026-11-01",
+        startDate: "2099-11-01",
         departmentId: department.id,
         teamId: team.id,
       }
@@ -95,9 +99,10 @@ test(
       path: string,
       body: unknown,
       actor: string | null = "admin-a",
+      method = "POST",
     ) {
       return fetch(`${base}/employees${path}`, {
-        method: "POST",
+        method,
         headers: {
           "Content-Type": "application/json",
           ...(actor
@@ -136,23 +141,36 @@ test(
       })
     }
     await t.test(
-      "creation records one Staff account and one Employee with shared trusted operation and actual assignments",
+      "creation records the selected account role and Employee with shared trusted operation and actual assignments",
       async () => {
-        for (const [id, actor] of [
-          ["new-admin", "admin-a"],
-          ["new-root", "root-a"],
+        for (const [id, actor, accountRole] of [
+          ["new-admin", "admin-a", undefined],
+          ["new-root-staff", "root-a", "STAFF"],
+          ["new-root-admin", "root-a", "ADMIN"],
         ] as const) {
           const employee = await createdEmployee(
             await request(
               "",
-              { ...input(id), password, ...forged, isActive: false },
+              {
+                ...input(id),
+                password,
+                ...forged,
+                accountRole,
+                isActive: false,
+              },
               actor,
             ),
           )
           const account = await prisma.user.findUniqueOrThrow({
             where: { id: employee.userId! },
           })
-          assert.equal(account.role, "STAFF")
+          assert.equal(account.role, accountRole ?? "STAFF")
+          if (account.role === "ADMIN") {
+            assert.deepEqual(account.adminAccessProfiles, [])
+            assert.ok(
+              !permissionsFor(account).includes(Permission.EMPLOYEES_MANAGE),
+            )
+          }
           assert.equal(account.isActive, true)
           assert.equal(employee.status, "ON_LEAVE")
           assert.equal(employee.fullName, "Created Private Sentinel")
@@ -172,7 +190,7 @@ test(
           assert.notEqual(event.operationId, forged.operationId)
           assert.notEqual(event.createdAt.toISOString(), forged.createdAt)
           assert.deepEqual(event.changes, {
-            role: { before: null, after: "STAFF" },
+            role: { before: null, after: accountRole ?? "STAFF" },
             isActive: { before: null, after: true },
           })
           const effects = await prisma.workforceManagementChange.findMany({
@@ -231,7 +249,11 @@ test(
           const employee = await createdEmployee(
             await request(
               `/accounts/${id}/profile`,
-              { ...input(id), ...forged },
+              {
+                ...input(id),
+                status: before.isActive ? "ON_LEAVE" : "INACTIVE",
+                ...forged,
+              },
               actor,
             ),
           )
@@ -246,6 +268,10 @@ test(
           assert.equal(after.isActive, before.isActive)
           assert.equal(await prisma.session.count({ where: { userId: id } }), 1)
           assert.equal(employee.userId, id)
+          assert.equal(
+            employee.status,
+            before.isActive ? "ON_LEAVE" : "INACTIVE",
+          )
           assert.equal(after.fullName, employee.fullName)
           assert.equal(after.position, employee.position)
           const creation =
@@ -420,6 +446,28 @@ test(
           400,
         )
         assert.equal(
+          (
+            await request("", {
+              ...input("unauthorized-admin"),
+              password,
+              accountRole: "ADMIN",
+            })
+          ).status,
+          403,
+        )
+        for (const accountRole of ["SUPERADMIN", "USER", null]) {
+          assert.equal(
+            (
+              await request(
+                "",
+                { ...input("bad-role"), password, accountRole },
+                "root-a",
+              )
+            ).status,
+            400,
+          )
+        }
+        assert.equal(
           (await request("", { ...input("new-admin"), password })).status,
           409,
         )
@@ -581,30 +629,70 @@ test(
           "09123456789",
           "forged-secret",
           "@creation-attribution.test",
-          "2026-11-01",
+          "2099-11-01",
           ...tokens.values(),
         ])
           assert.ok(!stored.includes(secret))
         for (const event of events) {
           assert.equal(event.origin, "EMPLOYEE_MANAGEMENT")
           assert.equal(event.action, "CREATED")
+          const { subjectAccountId } = event
+          assert.ok(subjectAccountId)
           assert.ok(
             event.actorAccountId === "admin-a" ||
               event.actorAccountId === "root-a",
           )
           assert.ok(
             await prisma.employee.findUnique({
-              where: { userId: event.subjectAccountId },
+              where: { userId: subjectAccountId },
             }),
           )
         }
-        assert.equal(events.length, 3)
+        assert.equal(events.length, 4)
         assert.ok(
           workforce.every(
             (row) =>
               row.action === "CREATED" || row.action === "ASSIGNMENT_CHANGED",
           ),
         )
+      },
+    )
+    await t.test(
+      "employee edits save Admin role and profile together for Superadmins",
+      async () => {
+        await user("edit-admin", "ADMIN")
+        const employee = await createdEmployee(
+          await request(
+            "/accounts/edit-admin/profile",
+            input("edit-admin"),
+            "root-a",
+          ),
+        )
+        const changes = { fullName: "Updated Admin Name", accountRole: "STAFF" }
+        assert.equal(
+          (await request(`/${employee.id}`, changes, "admin-a", "PUT")).status,
+          403,
+        )
+        assert.equal(
+          (
+            await prisma.employee.findUniqueOrThrow({
+              where: { id: employee.id },
+            })
+          ).fullName,
+          employee.fullName,
+        )
+        const response = await request(
+          `/${employee.id}`,
+          changes,
+          "root-a",
+          "PUT",
+        )
+        assert.equal(response.status, 200, await response.text())
+        const account = await prisma.user.findUniqueOrThrow({
+          where: { id: "edit-admin" },
+        })
+        assert.equal(account.fullName, changes.fullName)
+        assert.equal(account.role, "STAFF")
       },
     )
   },

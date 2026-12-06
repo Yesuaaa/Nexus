@@ -94,6 +94,7 @@ type Batch = {
 }
 type Detail = Batch & {
   simulatorEnabled: boolean
+  xenditSandboxEnabled?: boolean
   itemsPage: {
     page: number
     pageSize: number
@@ -111,6 +112,7 @@ type Detail = Batch & {
     approvedNet: string
     destination: { kind: string; masked: string } | null
     attempt: { outcome: string } | null
+    xenditPayout?: { providerId: string | null; status: string } | null
     reason: string
     status: string
   }[]
@@ -921,7 +923,13 @@ export default function DisbursementsPage() {
                                   batch.simulatorEnabled &&
                                   batch.status !== "CANCELLED" &&
                                   item.status !== "NO_PAYMENT"
-                                const actionItems = actionsEnabled
+                                const xenditActionEnabled =
+                                  manage &&
+                                  batch.xenditSandboxEnabled &&
+                                  item.status !== "NO_PAYMENT" &&
+                                  (Boolean(item.xenditPayout?.providerId) ||
+                                    batch.status === "BLOCKED")
+                                const simulatorActions = actionsEnabled
                                   ? item.attempt
                                     ? [
                                         {
@@ -990,6 +998,25 @@ export default function DisbursementsPage() {
                                         disabled: true,
                                       },
                                     ]
+                                const actionItems = xenditActionEnabled
+                                  ? [
+                                      ...(actionsEnabled
+                                        ? simulatorActions
+                                        : []),
+                                      {
+                                        action: "xendit-test" as const,
+                                        label: (
+                                          <RowActionLabel icon={Clock3}>
+                                            {item.xenditPayout?.providerId
+                                              ? "Check Xendit sandbox payout"
+                                              : item.xenditPayout
+                                                ? "Retry Xendit sandbox payout"
+                                                : "Send Xendit sandbox payout"}
+                                          </RowActionLabel>
+                                        ),
+                                      },
+                                    ]
+                                  : simulatorActions
                                 return (
                                   <ResponsiveDataTableRow
                                     key={item.id}
@@ -1040,6 +1067,14 @@ export default function DisbursementsPage() {
                                       >
                                         {humanizeEnum(item.status)}
                                       </Pill>
+                                      {item.xenditPayout && (
+                                        <span className="mt-1 block text-[10px]">
+                                          Xendit test ·{" "}
+                                          {humanizeEnum(
+                                            item.xenditPayout.status,
+                                          )}
+                                        </span>
+                                      )}
                                     </ResponsiveDataTableCell>
                                     <ResponsiveDataTableCell className="flex justify-center">
                                       <RowActionsMenu
@@ -1049,9 +1084,16 @@ export default function DisbursementsPage() {
                                         disabled={
                                           busy ||
                                           preferences.loading ||
-                                          !actionsEnabled
+                                          (!actionsEnabled &&
+                                            !xenditActionEnabled)
                                         }
                                         onAction={(action) => {
+                                          if (action === "xendit-test") {
+                                            void mutate(
+                                              `/${batch.id}/items/${item.id}/xendit-test`,
+                                            )
+                                            return
+                                          }
                                           if (action === "configure") {
                                             setError("")
                                             setConfigureItem(item.id)

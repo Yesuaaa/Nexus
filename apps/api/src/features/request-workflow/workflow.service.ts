@@ -1,3 +1,4 @@
+import { financialApproverScope } from "../auth/auth.permissions.js"
 import {
   canSubmitAgreement,
   closedRequestStatuses,
@@ -887,7 +888,7 @@ async function runAction(
       const count = await tx.user.count({
         where: {
           id: { in: ids },
-          role: { in: ["ADMIN", "SUPERADMIN"] },
+          ...financialApproverScope,
           isActive: true,
           accountDeletedAt: null,
         },

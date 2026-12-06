@@ -1,5 +1,6 @@
 import type { Prisma } from "../../generated/prisma/client.js"
 import { fail } from "../../shared/http-error.js"
+import { requireNoLiveInvoiceCheckout } from "../billing/billing-writes.js"
 import { remainingCapturedAmount } from "./workflow-payment.js"
 import { xenditConfig, xenditSession } from "./xendit-client.js"
 
@@ -9,6 +10,9 @@ export async function requireCancellablePayments(
   requestIds: string[],
 ) {
   if (!requestIds.length) return
+  await requireNoLiveInvoiceCheckout(tx, {
+    invoice: { requestId: { in: requestIds } },
+  })
   const paidInvoice = await tx.invoice.findFirst({
     where: {
       requestId: { in: requestIds },

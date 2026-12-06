@@ -13,6 +13,7 @@ export function ManagementViewToggle<T extends string | boolean>({
   views,
   ariaLabel,
   disabled = false,
+  surface = "default",
   className,
   onChange,
 }: {
@@ -20,6 +21,7 @@ export function ManagementViewToggle<T extends string | boolean>({
   views: readonly ManagementView<T>[]
   ariaLabel: string
   disabled?: boolean
+  surface?: "default" | "card"
   className?: string
   onChange: (value: T) => void
 }) {
@@ -28,7 +30,10 @@ export function ManagementViewToggle<T extends string | boolean>({
       role="group"
       aria-label={ariaLabel}
       className={cn(
-        "inline-flex flex-none rounded-lg border border-[color:var(--portal-border,#e1e4ea)] bg-[var(--portal-neutral-surface,#f3f5f8)] p-0.5",
+        "inline-flex flex-none rounded-lg border border-[color:var(--portal-border,#e1e4ea)] p-0.5",
+        surface === "card"
+          ? "bg-card"
+          : "bg-[var(--portal-neutral-surface,#f3f5f8)]",
         className,
       )}
     >

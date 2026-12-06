@@ -11,13 +11,15 @@ import { billingSimulatorEnabled } from "./billing-simulator.js"
 export function invoiceSimulatorEnabled() {
   return billingSimulatorEnabled("BILLING_LOCAL_SIMULATOR")
 }
-function displayCheckout<T extends { status: string; expiresAt: Date }>(
-  attempt: T,
-) {
+function displayCheckout<
+  T extends { status: string; expiresAt: Date; xenditSessionId: string | null },
+>(attempt: T) {
   return {
     ...attempt,
     status:
-      attempt.status === "PENDING" && attempt.expiresAt <= new Date()
+      !attempt.xenditSessionId &&
+      attempt.status === "PENDING" &&
+      attempt.expiresAt <= new Date()
         ? "EXPIRED"
         : attempt.status,
   }
@@ -45,7 +47,7 @@ export async function actOnInvoiceCheckout(
     if (action === "start") {
       if (!eligible) fail(409, "Invoice has no payable balance")
       const pending = await tx.invoiceCheckout.findFirst({
-        where: { invoiceId, status: "PENDING" },
+        where: { invoiceId, status: "PENDING", xenditSessionId: null },
       })
       if (
         pending &&
@@ -82,7 +84,7 @@ export async function actOnInvoiceCheckout(
     const attempt = await tx.invoiceCheckout.findUnique({
       where: { reference },
     })
-    if (!attempt || attempt.invoiceId !== invoiceId)
+    if (!attempt || attempt.invoiceId !== invoiceId || attempt.xenditSessionId)
       fail(404, "Checkout not found")
     if (attempt.status !== "PENDING") return attempt
     const expired = attempt.expiresAt <= now
@@ -132,7 +134,18 @@ export async function clientInvoiceCheckouts(invoiceId: string) {
       where: { invoiceId },
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     })
-  ).map(displayCheckout)
+  ).map((entry) => {
+    const { reference, amount, exception, status, isTest } =
+      displayCheckout(entry)
+    return {
+      reference,
+      amount,
+      exception,
+      status,
+      isTest,
+      hosted: Boolean(entry.xenditSessionId),
+    }
+  })
 }
 
 export async function listInvoiceCheckouts(page: number, exceptions: boolean) {

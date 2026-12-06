@@ -72,6 +72,7 @@ export function ServiceTable({
   initialLoading,
   error,
   canManage,
+  canDelete,
   onView,
   onEdit,
   onStatus,
@@ -84,6 +85,7 @@ export function ServiceTable({
   initialLoading: boolean
   error: string
   canManage: boolean
+  canDelete: boolean
   onView: (service: Service) => void
   onEdit: (service: Service) => void
   onStatus: (service: Service) => void
@@ -338,6 +340,7 @@ export function ServiceTable({
                   <ServiceRowActions
                     service={service}
                     canManage={canManage}
+                    canDelete={canDelete}
                     onView={onView}
                     onEdit={onEdit}
                     onStatus={onStatus}

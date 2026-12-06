@@ -14,6 +14,7 @@ import {
 import { useSearchParams } from "next/navigation"
 import { usePortalAccount } from "@/features/auth/providers/account-context"
 import { getWorkspaceModules } from "@/features/dashboard/model/workspace-modules"
+import { staffPayrollNavigation } from "@/features/payroll/model/staff-payroll-navigation"
 import {
   parseWorkspaceDirectoryState,
   serializeWorkspaceDirectoryState,
@@ -73,6 +74,8 @@ export function useBreadcrumbLabel(key: string, label: string | undefined) {
 const routeLabels: Record<string, string> = {
   attendance: "Attendance",
   "my-payroll": "My Payroll",
+  payslips: "Payslips",
+  concerns: "Concerns",
   my: "Check-Ins",
   adjustments: "Requests & Approvals",
   records: "Records",
@@ -100,6 +103,7 @@ const routeLabels: Record<string, string> = {
 }
 
 const contextualRouteLabels: Record<string, Record<string, string>> = {
+  "my-payroll": { payslips: staffPayrollNavigation.payslips.label },
   module: {
     "project-management": moduleRegistry["project-management"].title,
     "people-hr": moduleRegistry["people-hr"].title,
@@ -108,6 +112,7 @@ const contextualRouteLabels: Record<string, Record<string, string>> = {
   "project-management": { logs: getModuleLogsLabel("project-management") },
   "service-operations": { logs: getModuleLogsLabel("service-operations") },
   "people-hr": { logs: getModuleLogsLabel("people-hr") },
+  administration: { logs: "Administration Logs" },
   "attendance-monitoring": {
     logs: getModuleLogsLabel("attendance-monitoring"),
   },

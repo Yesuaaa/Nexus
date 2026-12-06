@@ -2,6 +2,10 @@ import { randomUUID } from "node:crypto"
 import { Prisma, type WorkflowPayment } from "../../generated/prisma/client.js"
 import { getPrisma } from "../../lib/db.js"
 import {
+  reconcileXenditInvoiceRefund,
+  reconcileXenditInvoiceSession,
+} from "../billing/invoice-xendit.js"
+import {
   appendEvent,
   lockRequest,
   workflowAccess,
@@ -268,10 +272,19 @@ export async function checkXenditCheckout(userId: string, requestId: string) {
 }
 
 export async function processXenditWebhook(body: unknown, token?: string) {
-  const { apiKey, webhookToken, isTest } = requireCheckoutConfig()
+  const config = requireCheckoutConfig()
+  const { apiKey, webhookToken, isTest } = config
   const notification = parseXenditWebhook(body, token, webhookToken)
   if (!notification) return
   if (notification.type === "refund") {
+    if (
+      await reconcileXenditInvoiceRefund(
+        notification.id,
+        notification.paymentId,
+        config,
+      )
+    )
+      return
     await recordXenditRefund(
       apiKey,
       isTest,
@@ -281,6 +294,11 @@ export async function processXenditWebhook(body: unknown, token?: string) {
     return
   }
   const sessionId = notification.id
+  if (
+    (await reconcileXenditInvoiceSession(sessionId, config)) ||
+    notification.expired
+  )
+    return
   const payment = await getPrisma()!.workflowPayment.findUnique({
     where: { xenditCheckoutId: sessionId },
     select: { requestId: true, status: true, isTest: true },

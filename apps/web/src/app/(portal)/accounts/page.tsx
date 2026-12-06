@@ -1,5 +1,5 @@
-import { AccountManagementPage } from "@/features/accounts/pages/account-management-page"
+import { redirect } from "next/navigation"
 
 export default function Page() {
-  return <AccountManagementPage />
+  redirect("/accounts/employees")
 }

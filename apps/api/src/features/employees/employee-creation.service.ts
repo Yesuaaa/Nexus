@@ -16,7 +16,7 @@ export async function createEmployeeWithAttribution(
   tx: Prisma.TransactionClient,
   input: EmployeeWriteInput & { userId: string },
   operation: ManagementOperation,
-  mode: "NEW_STAFF_ACCOUNT" | "EXISTING_ACCOUNT_PROFILE",
+  mode: "NEW_ACCOUNT" | "EXISTING_ACCOUNT_PROFILE",
 ) {
   // Account birth is known by the calling backend flow, never request fields.
   // Existing-account snapshots and business writes share its existing transaction.
@@ -33,7 +33,7 @@ export async function createEmployeeWithAttribution(
     where: { id: input.userId },
     select: { role: true, isActive: true, departmentId: true, teamId: true },
   })
-  if (mode === "NEW_STAFF_ACCOUNT") {
+  if (mode === "NEW_ACCOUNT") {
     await writeAccountManagementChange(tx, operation, {
       origin: "EMPLOYEE_MANAGEMENT",
       action: "CREATED",
@@ -74,7 +74,7 @@ export async function createEmployeeWithAttribution(
     },
   })
   const prior =
-    mode === "NEW_STAFF_ACCOUNT" ? { departmentId: null, teamId: null } : before
+    mode === "NEW_ACCOUNT" ? { departmentId: null, teamId: null } : before
   const changedFields = (["departmentId", "teamId"] as const).filter(
     (key) => prior[key] !== after[key],
   )

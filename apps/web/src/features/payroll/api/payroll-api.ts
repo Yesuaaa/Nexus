@@ -82,7 +82,7 @@ export type PayrollSettings = {
   future: PayrollConfiguration | null
   capabilities: {
     simulatorEnabled: boolean
-    payMongoEnabled: boolean
+    liveDisbursementsEnabled: boolean
     sandboxDestinationKinds: ("TEST_BANK" | "TEST_EWALLET")[]
   }
 }

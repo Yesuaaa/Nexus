@@ -22,6 +22,7 @@ import {
   employmentStatusLabels,
   employmentStatusTones,
   employmentTypeLabels,
+  getEmployeeStatus,
 } from "../model/employment"
 import { useAsyncResource } from "@/lib/use-async-resource"
 import { usePortalAccount } from "@/features/auth/providers/account-context"
@@ -74,7 +75,7 @@ export function EmployeeDetailsDrawer({
   const employee = resource.data ?? null
   const { loading, error: loadError } = resource
 
-  const status = employee?.status ?? null
+  const status = employee ? getEmployeeStatus(employee) : null
 
   return (
     <SidePanel
@@ -169,9 +170,6 @@ export function EmployeeDetailsDrawer({
                     {employee.employmentType
                       ? employmentTypeLabels[employee.employmentType]
                       : null}
-                  </DetailItem>
-                  <DetailItem label="Status">
-                    {status && employmentStatusLabels[status]}
                   </DetailItem>
                   <DetailItem label="Start date">
                     {employee.startDate

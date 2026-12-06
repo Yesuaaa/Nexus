@@ -13,13 +13,21 @@ export const Permissions = {
   ACCOUNTS_STATUS_BASIC: "accounts:status-basic",
   ACCOUNTS_STATUS_PRIVILEGED: "accounts:status-privileged",
   DEPARTMENTS_READ: "departments:read",
+  DEPARTMENTS_DETAILS: "departments:details",
+  DEPARTMENTS_CREATE: "departments:create",
   DEPARTMENTS_MANAGE: "departments:manage",
   DEPARTMENTS_DELETE: "departments:delete",
   EMPLOYEES_READ: "employees:read",
+  EMPLOYEES_CREATE: "employees:create",
   EMPLOYEES_MANAGE: "employees:manage",
+  WORKFORCE_READ: "workforce:read",
+  WORKFORCE_MANAGE: "workforce:manage",
+  BILLING_READ: "billing:read",
+  BILLING_MANAGE: "billing:manage",
   PAYROLL_READ: "payroll:read",
   PAYROLL_MANAGE: "payroll:manage",
   SERVICES_READ: "services:read",
+  SERVICES_CREATE: "services:create",
   SERVICES_MANAGE: "services:manage",
   SERVICE_INQUIRIES_READ: "service-inquiries:read",
   SERVICE_INQUIRIES_MANAGE: "service-inquiries:manage",
@@ -46,6 +54,18 @@ export function hasPermission(
   return account.permissions?.includes(permission) ?? false
 }
 
+export function canUseAdminPage(
+  account: Account,
+  page: string,
+  action: "read" | "create" | "edit" | "delete",
+  legacy = true,
+): boolean {
+  if (account.role !== "ADMIN") return true
+  return account.adminPageAccess
+    ? account.adminPageAccess.includes(`${page}:${action}`)
+    : legacy
+}
+
 export function canAccessAccountManagement(account: Account): boolean {
   return (
     account.role === "SUPERADMIN" &&
@@ -56,7 +76,7 @@ export function canAccessAccountManagement(account: Account): boolean {
 export function canAccessDepartmentManagement(account: Account): boolean {
   return (
     isPrivileged(account.role) &&
-    hasPermission(account, Permissions.DEPARTMENTS_READ)
+    hasPermission(account, Permissions.DEPARTMENTS_DETAILS)
   )
 }
 
@@ -69,7 +89,9 @@ export function canAccessEmployeeManagement(account: Account): boolean {
 
 export function canAccessMyPayroll(account: Account): boolean {
   return Boolean(
-    account.isActive && !account.accountDeletedAt && account.role === "STAFF",
+    account.isActive &&
+    !account.accountDeletedAt &&
+    (account.role === "STAFF" || account.role === "ADMIN"),
   )
 }
 
@@ -86,12 +108,15 @@ export function canAccessBilling(account: Account): boolean {
   return Boolean(
     account.isActive &&
     !account.accountDeletedAt &&
-    (account.role === "ADMIN" || account.role === "SUPERADMIN"),
+    hasPermission(account, Permissions.BILLING_READ),
   )
 }
 
 export function canManageBilling(account: Account): boolean {
-  return canAccessBilling(account) && account.role === "ADMIN"
+  return (
+    canAccessBilling(account) &&
+    hasPermission(account, Permissions.BILLING_MANAGE)
+  )
 }
 
 export function canManagePayroll(account: Account): boolean {
@@ -109,7 +134,7 @@ export function canAccessAttendance(account: Account): boolean {
     (account.role === "STAFF" ||
       account.role === "ADMIN" ||
       (account.role === "SUPERADMIN" &&
-        hasPermission(account, Permissions.EMPLOYEES_READ)))
+        hasPermission(account, Permissions.WORKFORCE_READ)))
   )
 }
 
@@ -117,7 +142,7 @@ export function canManageAttendance(account: Account): boolean {
   return (
     canAccessAttendance(account) &&
     ((isPrivileged(account.role) &&
-      hasPermission(account, Permissions.EMPLOYEES_READ)) ||
+      hasPermission(account, Permissions.WORKFORCE_READ)) ||
       (account.role === "STAFF" && Boolean(account.headOf)))
   )
 }
@@ -133,7 +158,7 @@ export function canConfigureAttendance(account: Account): boolean {
   return (
     Boolean(account.isActive) &&
     isPrivileged(account.role) &&
-    hasPermission(account, Permissions.EMPLOYEES_MANAGE)
+    hasPermission(account, Permissions.WORKFORCE_MANAGE)
   )
 }
 

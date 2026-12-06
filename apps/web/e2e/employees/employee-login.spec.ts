@@ -33,7 +33,7 @@ for (const width of [1440, 390]) {
     }
     let accountDeleted = false
     let accountArchived = false
-    const loginStatusWrites: boolean[] = []
+    const statusWrites: string[] = []
     await page.addInitScript(() =>
       sessionStorage.setItem("nexus.auth.token", "test-session"),
     )
@@ -61,6 +61,7 @@ for (const width of [1440, 390]) {
               isActive: true,
               permissions: [
                 "employees:read",
+                "employees:create",
                 "employees:manage",
                 "departments:read",
                 "dashboard:read",
@@ -127,6 +128,10 @@ for (const width of [1440, 390]) {
         if (input.employeeId !== undefined)
           expect(input.employeeId).toBe("EXP-000001")
         employee = { ...employee, ...input }
+        if (input.status) {
+          statusWrites.push(input.status)
+          employee.accountIsActive = input.status !== "INACTIVE"
+        }
         return route.fulfill({ json: { employee } })
       }
       if (
@@ -137,15 +142,6 @@ for (const width of [1440, 390]) {
         employee = { ...employee, hasAccount: true, accountIsActive: true }
         return route.fulfill({ status: 201, json: { employee } })
       }
-      if (path === "/api/employees/employee-1/account/status") {
-        expect(request.method()).toBe("PATCH")
-        loginStatusWrites.push(request.postDataJSON().isActive as boolean)
-        employee = {
-          ...employee,
-          accountIsActive: request.postDataJSON().isActive,
-        }
-        return route.fulfill({ status: 204 })
-      }
       if (
         path === "/api/employees/employee-1/account" &&
         request.method() === "DELETE"
@@ -155,6 +151,18 @@ for (const width of [1440, 390]) {
           ...employee,
           accountDeletedAt: "2026-10-30T00:00:00Z",
           hasAccount: false,
+        }
+        return route.fulfill({ status: 204 })
+      }
+      if (
+        path === "/api/employees/employee-1/account/restore" &&
+        request.method() === "POST"
+      ) {
+        accountArchived = false
+        employee = {
+          ...employee,
+          accountDeletedAt: null,
+          hasAccount: true,
         }
         return route.fulfill({ status: 204 })
       }
@@ -216,33 +224,30 @@ for (const width of [1440, 390]) {
     await expect(
       page.getByRole("menuitem", { name: "Archive account", exact: true }),
     ).toBeDisabled()
-    await page.keyboard.press("Escape")
-    await menu("Deactivate account")
-    await dialog
-      .getByRole("button", { name: "Deactivate account", exact: true })
-      .click()
-    await expect(dialog).toHaveCount(0)
-    expect(employee.status).toBe("ACTIVE")
-    await page
-      .getByRole("button", {
-        name: "More actions for Alex Employee",
-        exact: true,
-      })
-      .click()
     await expect(
-      page.getByRole("menuitem", { name: "Archive account", exact: true }),
-    ).toBeEnabled()
+      page.getByRole("menuitem", { name: "Change status", exact: true }),
+    ).toHaveCount(0)
     await page.keyboard.press("Escape")
-    await menu("Reactivate account")
-    await dialog
-      .getByRole("button", { name: "Reactivate account", exact: true })
-      .click()
-    await expect(dialog).toHaveCount(0)
-    await menu("Deactivate account")
-    await dialog
-      .getByRole("button", { name: "Deactivate account", exact: true })
-      .click()
-    await expect(dialog).toHaveCount(0)
+    const employeeRow = page
+      .getByRole("row")
+      .filter({ hasText: "Alex Employee" })
+    async function changeStatus(action: string, status: string) {
+      await menu(action)
+      await expect(dialog.getByRole("heading")).toHaveText(action + "?")
+      await expect(dialog.getByRole("combobox")).toHaveCount(0)
+      await dialog.getByRole("button", { name: action, exact: true }).click()
+      await expect(dialog).toHaveCount(0)
+      await expect(employeeRow.getByText(status, { exact: true })).toHaveCount(
+        1,
+      )
+    }
+    await changeStatus("Deactivate account", "Inactive")
+    await expect(employeeRow.getByText("Active", { exact: true })).toHaveCount(
+      0,
+    )
+    await changeStatus("Reactivate account", "Active")
+    expect(employee.accountIsActive).toBe(true)
+    await changeStatus("Deactivate account", "Inactive")
     await menu("Archive account")
     await expect(dialog).toContainText(
       "moves the deactivated account to Archive",
@@ -258,6 +263,27 @@ for (const width of [1440, 390]) {
       }),
     ).toHaveCount(0)
     await page.getByRole("button", { name: "Archive", exact: true }).click()
+    await menu("Restore account")
+    await dialog
+      .getByRole("button", { name: "Restore account", exact: true })
+      .click()
+    await expect(dialog).toHaveCount(0)
+    await expect(
+      page.getByText("No archived accounts.", { exact: true }),
+    ).toBeVisible()
+    await page
+      .getByRole("group", { name: "Employee view" })
+      .getByRole("button", { name: "Employees", exact: true })
+      .click()
+    await expect(
+      employeeRow.getByText("Inactive", { exact: true }),
+    ).toBeVisible()
+    await menu("Archive account")
+    await dialog
+      .getByRole("button", { name: "Move to Archive", exact: true })
+      .click()
+    await expect(dialog).toHaveCount(0)
+    await page.getByRole("button", { name: "Archive", exact: true }).click()
     await menu("Delete permanently")
     await expect(dialog).toContainText("permanently deletes")
     await dialog
@@ -267,10 +293,10 @@ for (const width of [1440, 390]) {
     await expect(
       page.getByText("No archived accounts.", { exact: true }),
     ).toBeVisible()
-    expect(loginStatusWrites).toEqual([false, true, false])
+    expect(statusWrites).toEqual(["INACTIVE", "ACTIVE", "INACTIVE"])
     expect(accountArchived).toBe(true)
     expect(accountDeleted).toBe(true)
-    expect(employee.status).toBe("ACTIVE")
+    expect(employee.status).toBe("INACTIVE")
     await page
       .getByRole("group", { name: "Employee view" })
       .getByRole("button", { name: "Employees", exact: true })

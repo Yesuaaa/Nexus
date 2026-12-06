@@ -19,7 +19,11 @@ import {
   selfEmployeeWithDepartmentLock,
   policyAt,
 } from "./attendance.service.js"
-import { hasPermission, Permission } from "../auth/auth.permissions.js"
+import {
+  allowsAdminPage,
+  hasPermission,
+  Permission,
+} from "../auth/auth.permissions.js"
 import {
   hasOperationalCapability,
   OperationalCapability,
@@ -87,8 +91,8 @@ async function managementScope(
   const user = await actor(tx, userId)
   if (
     hasPermission(
-      user.role,
-      configure ? Permission.EMPLOYEES_MANAGE : Permission.EMPLOYEES_READ,
+      user,
+      configure ? Permission.WORKFORCE_MANAGE : Permission.WORKFORCE_READ,
     )
   )
     return undefined
@@ -642,10 +646,7 @@ export function createAttendanceManagement(clock: () => Date) {
           )
           const canManageReconciliation =
             suspendedRows.length > 0 &&
-            hasPermission(
-              (await actor(tx, userId)).role,
-              Permission.EMPLOYEES_MANAGE,
-            )
+            hasPermission(await actor(tx, userId), Permission.WORKFORCE_MANAGE)
           const reconcilableWorkdays = new Set(
             canManageReconciliation
               ? suspendedRows
@@ -1424,10 +1425,9 @@ export function createAttendanceManagement(clock: () => Date) {
                   select: { id: true },
                 })
               : null
-          const organization = hasPermission(
-            user.role,
-            Permission.EMPLOYEES_READ,
-          )
+          const organization =
+            hasPermission(user, Permission.WORKFORCE_READ) &&
+            allowsAdminPage(user, "workforce-requests", "read")
           const scope: Prisma.AttendanceAdjustmentWhereInput[] = [
             { requestedById: userId },
           ]
@@ -1450,7 +1450,9 @@ export function createAttendanceManagement(clock: () => Date) {
             userId,
             employee?.id,
             organization,
-            organization || head?.id === row.employee.departmentId,
+            (hasPermission(user, Permission.WORKFORCE_MANAGE) &&
+              allowsAdminPage(user, "workforce-requests", "edit")) ||
+              head?.id === row.employee.departmentId,
             user.role === "SUPERADMIN",
             user.role === "ADMIN" && organization,
           )
@@ -1565,8 +1567,10 @@ export function createAttendanceManagement(clock: () => Date) {
                 row,
                 userId,
                 ownEmployee?.id,
-                hasPermission(user.role, Permission.EMPLOYEES_READ),
-                query.scope === "team",
+                hasPermission(user, Permission.WORKFORCE_READ),
+                query.scope === "team" &&
+                  (user.role === "STAFF" ||
+                    hasPermission(user, Permission.WORKFORCE_MANAGE)),
                 user.role === "SUPERADMIN",
                 user.role === "ADMIN" && query.scope === "team",
               )
@@ -1720,6 +1724,11 @@ export function createAttendanceManagement(clock: () => Date) {
             where: { id: adjustmentId },
           })
           const reviewer = await actor(tx, userId)
+          if (
+            !currentScope &&
+            !hasPermission(reviewer, Permission.WORKFORCE_MANAGE)
+          )
+            fail(403, "Attendance review access is required")
           if (currentEmployee.departmentId !== snapshot.employee.departmentId)
             fail(409, "Employee placement changed; refresh and try again")
           const exception =

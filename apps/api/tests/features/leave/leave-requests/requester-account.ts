@@ -72,16 +72,16 @@ export async function requesterAccount(
         select: { status: true, userId: true },
       })
       assert.deepEqual(employment, {
-        status: "ACTIVE",
+        status: "INACTIVE",
         userId: subject.user.id,
       })
-      await expectRequesterConflict(requestId)
+      await expectRequesterConflict(requestId, /employee is inactive/)
 
       const archived = await api(superadmin, `/users/${subject.user.id}`, {
         method: "DELETE",
       })
       assert.equal(archived.status, 200, await archived.text())
-      await expectRequesterConflict(requestId)
+      await expectRequesterConflict(requestId, /employee is inactive/)
 
       const restored = await api(
         superadmin,
@@ -91,7 +91,7 @@ export async function requesterAccount(
         },
       )
       assert.equal(restored.status, 200, await restored.text())
-      await expectRequesterConflict(requestId)
+      await expectRequesterConflict(requestId, /employee is inactive/)
 
       const reactivated = await setRequesterActive(subject, true)
       assert.equal(reactivated.status, 200, await reactivated.text())

@@ -32,6 +32,8 @@ test("account status, deletion, and authentication enforce access", async (t) =>
     profileBannerPath: null,
     position: null,
     settings: {},
+    adminAccessProfiles: null,
+    adminPageAccess: null,
     passwordHash: await hashPassword(password),
     role: Role.USER,
     isActive: true,

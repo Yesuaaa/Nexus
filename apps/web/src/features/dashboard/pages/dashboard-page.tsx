@@ -37,7 +37,12 @@ import {
 } from "lucide-react"
 import { PageHeader } from "@/components/layout/page-header"
 import { ManagementViewToggle } from "@/components/layout/management-view-toggle"
-import { contentClass, focusRing } from "@/components/layout/styles"
+import {
+  contentClass,
+  dashboardCardSurface,
+  dashboardHeroSurface,
+  focusRing,
+} from "@/components/layout/styles"
 import { Avatar } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
 import { EmptyState } from "@/components/ui/empty-state"
@@ -110,8 +115,6 @@ const textLink = cn(
   "inline-flex min-h-9 items-center gap-1.5 rounded-sm text-xs font-semibold text-[color:var(--portal-selected-text,#203f8c)] hover:underline focus-visible:underline",
   focusRing,
 )
-const dashboardCardSurface =
-  "bg-[color-mix(in_srgb,var(--background)_50%,var(--portal-canvas)_50%)] [body[data-portal-appearance=dark]_&]:bg-[color-mix(in_srgb,var(--background)_55%,var(--card)_45%)]"
 const dashboardCard = cn(
   "min-w-0 rounded-xl border border-[color:var(--portal-border,#e7e5e4)] p-5",
   dashboardCardSurface,
@@ -789,7 +792,10 @@ export function DashboardPage({
           eyebrow="Dashboard"
           mobileActions="stack"
           titleSize="small"
-          className="mx-0 items-center rounded-xl border border-[color:var(--portal-border,#e7e5e4)] bg-[var(--portal-elevated,white)] p-[clamp(24px,4vw,40px)] [&_h1]:text-[clamp(30px,4vw,48px)] [&_h1]:leading-[1.02] [&_h1]:font-bold [&_h1]:uppercase"
+          className={cn(
+            "mx-0 items-center rounded-xl border border-[color:var(--portal-border,#e7e5e4)] p-[clamp(24px,4vw,40px)] [&_h1]:text-[clamp(30px,4vw,48px)] [&_h1]:leading-[1.02] [&_h1]:font-bold [&_h1]:uppercase",
+            dashboardHeroSurface,
+          )}
           title={
             <>
               Welcome back

@@ -59,7 +59,7 @@ async function setup(t: TestContext, label: string) {
   return { prisma, base, db, fixture, origin, call }
 }
 
-test("PG-045-T007 admits only current STAFF and distinguishes unlinked endpoints", async (t) => {
+test("PG-045-T007 admits current STAFF and ADMIN and distinguishes unlinked endpoints", async (t) => {
   const { prisma, origin, fixture, call } = await setup(t, "admission")
   const slips = "/payslips/synthetic-id"
   const concern = "/requests/synthetic-id"
@@ -75,7 +75,6 @@ test("PG-045-T007 admits only current STAFF and distinguishes unlinked endpoints
   for (const path of gets) {
     assert.equal((await request(origin, undefined, self + path)).status, 401)
     for (const who of [
-      fixture.admin,
       await account(prisma, "admission-user-" + gets.indexOf(path), "USER"),
       await account(
         prisma,
@@ -86,6 +85,12 @@ test("PG-045-T007 admits only current STAFF and distinguishes unlinked endpoints
       assert.equal((await call(path, who)).status, 403)
     }
   }
+  assert.deepEqual(await json(await call("", fixture.admin)), {
+    linked: false,
+    latestPayslip: null,
+    recentRequests: [],
+    openConcernCount: 0,
+  })
   const { unlinked } = fixture
   assert.deepEqual(await json(await call("", unlinked)), {
     linked: false,
@@ -139,6 +144,95 @@ test("PG-045-T007 admits only current STAFF and distinguishes unlinked endpoints
     data: { status: "ON_LEAVE" },
   })
   assert.equal((await json<{ linked: boolean }>(await call())).linked, true)
+})
+
+test("Admin self-service is limited to their linked employee", async (t) => {
+  const { prisma, base, fixture, call } = await setup(t, "admin-self")
+  const employee = await prisma.employee.create({
+    data: {
+      employeeId: "PG045-admin-self",
+      fullName: "Synthetic admin employee",
+      employmentType: "FULL_TIME",
+      status: "ACTIVE",
+      userId: fixture.admin.user.id,
+    },
+  })
+  const own = await publishFixture(prisma, base, fixture, 1, true, employee.id)
+  const foreign = await publishFixture(
+    prisma,
+    base,
+    fixture,
+    2,
+    true,
+    fixture.member.id,
+  )
+  const slips = await json<List>(await call("/payslips", fixture.admin))
+  assert.deepEqual(
+    slips.rows.map((row) => row.id),
+    [own.slip.id],
+  )
+  assert.equal(
+    (await call("/payslips/" + own.slip.id, fixture.admin)).status,
+    200,
+  )
+  for (const suffix of ["", "/preview", "/download"]) {
+    assert.equal(
+      (await call("/payslips/" + foreign.slip.id + suffix, fixture.admin))
+        .status,
+      404,
+    )
+  }
+  const otherConcern = await seedConcern(
+    prisma,
+    fixture.member.id,
+    fixture.owner.user.id,
+    "admin-self-foreign",
+  )
+  assert.equal(
+    (await call("/requests/" + otherConcern.id, fixture.admin)).status,
+    404,
+  )
+  const created = await json<Concern>(
+    await call("/requests", fixture.admin, "POST", {
+      ...valid,
+      payslipId: own.slip.id,
+      employeeId: fixture.member.id,
+    }),
+    201,
+  )
+  const saved = await prisma.payrollEmployeeRequest.findUniqueOrThrow({
+    where: { id: created.id },
+  })
+  assert.equal(saved.employeeId, employee.id)
+  assert.equal(saved.createdBy, fixture.admin.user.id)
+  assert.equal(
+    (await call("/requests/" + created.id, fixture.admin)).status,
+    200,
+  )
+  assert.equal(
+    (
+      await call("/requests/" + created.id, fixture.admin, "PATCH", {
+        ...valid,
+        payslipId: own.slip.id,
+      })
+    ).status,
+    200,
+  )
+  assert.equal(
+    (
+      await call(
+        "/requests/" + created.id + "/messages",
+        fixture.admin,
+        "POST",
+        { message: "A personal follow-up" },
+      )
+    ).status,
+    200,
+  )
+  assert.equal(
+    (await call("/requests/" + created.id, fixture.admin, "DELETE")).status,
+    200,
+  )
 })
 
 test("PG-045-T008 rejects foreign and draft targets and ignores forged authority", async (t) => {

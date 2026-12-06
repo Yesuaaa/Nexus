@@ -183,7 +183,7 @@ async function mockPayroll(
           future: null,
           capabilities: {
             simulatorEnabled: true,
-            payMongoEnabled: false,
+            liveDisbursementsEnabled: false,
             sandboxDestinationKinds: ["TEST_BANK", "TEST_EWALLET"],
           },
         },

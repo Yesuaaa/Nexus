@@ -68,15 +68,15 @@ async function openCreateForm(
   }
 }
 
-test("[NEX-024] client creation accepts minimum profile boundaries and trims name and contact", async ({
+test("[NEX-024] client creation accepts a two-character name and trims whitespace", async ({
   page,
 }) => {
   const { dialog, submissions } = await openCreateForm(page)
-  const password = "Clientpass123!"
+  const password = "Clientpass1!"
 
   await dialog.getByLabel("Full Name").fill("  李山  ")
   await dialog.getByLabel("Email Address").fill("li@example.com")
-  await dialog.getByLabel("Contact Number").fill(" 1234567 ")
+  await dialog.getByLabel("Contact Number").fill("09123456789")
   await dialog.getByLabel("Initial Password").fill(password)
   await dialog.getByRole("button", { name: "Create Client" }).click()
 
@@ -85,13 +85,13 @@ test("[NEX-024] client creation accepts minimum profile boundaries and trims nam
     {
       fullName: "李山",
       email: "li@example.com",
-      contactNumber: "1234567",
+      contactNumber: "09123456789",
       isActive: true,
       password,
     },
   ])
   await expect(
-    page.getByRole("button", { name: "View 李山", exact: true }),
+    page.getByRole("button", { name: "More actions for 李山", exact: true }),
   ).toBeVisible()
 })
 
@@ -101,7 +101,7 @@ test("[NEX-025] client creation accepts exact name, email, contact, and password
   const { dialog, submissions } = await openCreateForm(page)
   const fullName = "C".repeat(100)
   const email = `${"a".repeat(64)}@${"d".repeat(63)}.${"e".repeat(63)}.${"f".repeat(57)}.com`
-  const contactNumber = "12345678901234567890"
+  const contactNumber = "09123456789"
   const password = `P${"p".repeat(253)}1!`
   expect(email).toHaveLength(254)
 
@@ -115,7 +115,7 @@ test("[NEX-025] client creation accepts exact name, email, contact, and password
   )
   await expect(dialog.getByLabel("Contact Number")).toHaveAttribute(
     "maxlength",
-    "20",
+    "11",
   )
   await expect(dialog.getByLabel("Initial Password")).toHaveAttribute(
     "maxlength",
@@ -151,17 +151,22 @@ test("[NEX-026] client creation rejects short names and malformed or short conta
   await dialog.getByRole("button", { name: "Create Client" }).click()
   await expect(dialog.locator("[data-field-error]")).toHaveCount(1)
   await expect(fullName).toHaveAccessibleDescription(
-    "Enter at least 2 characters.",
+    "Enter a name with at least 2 characters.",
   )
   expect(submissions).toHaveLength(0)
 
   await fullName.fill("Client Example")
-  for (const contactNumber of ["123456", "12345x7"]) {
-    await dialog.getByLabel("Contact Number").fill(contactNumber)
+  const contact = dialog.getByLabel("Contact Number")
+  for (const [value, message] of [
+    ["091234", "Enter exactly 11 digits starting with 09 or 08."],
+    [
+      "0912345678x",
+      "Use digits only. Letters, spaces, and special characters are not allowed.",
+    ],
+  ]) {
+    await contact.fill(value)
     await dialog.getByRole("button", { name: "Create Client" }).click()
-    await expect(dialog.getByRole("alert")).toContainText(
-      "valid contact number",
-    )
+    await expect(contact).toHaveAccessibleDescription(message)
     expect(submissions).toHaveLength(0)
   }
 })
@@ -441,6 +446,9 @@ test("[NEX-030] client creation retains values after a network failure and retri
   expect(submissions).toHaveLength(2)
   expect(submissions[1]).toEqual(submissions[0])
   await expect(
-    page.getByRole("button", { name: "View Retry Client", exact: true }),
+    page.getByRole("button", {
+      name: "More actions for Retry Client",
+      exact: true,
+    }),
   ).toBeVisible()
 })

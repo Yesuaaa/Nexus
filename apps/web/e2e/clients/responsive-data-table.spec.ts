@@ -157,17 +157,20 @@ test.describe("Responsive data table pilot", () => {
     await table.getByRole("button", { name: "Try again" }).click()
     await expect(table.getByText("Alpha Client", { exact: true })).toBeVisible()
 
-    const view = table.getByRole("button", {
-      name: "View Alpha Client",
+    const actions = table.getByRole("button", {
+      name: "More actions for Alpha Client",
       exact: true,
     })
-    await view.click()
+    await actions.click()
+    const menu = page.getByRole("menu", { name: "Actions for Alpha Client" })
+    await expect(menu.getByRole("menuitem")).toHaveText(["View client details"])
+    await menu.getByRole("menuitem", { name: "View client details" }).click()
     const dialog = page.getByRole("dialog")
     await expect(dialog).toContainText("Alpha Client")
     await dialog
       .getByRole("button", { name: "Close client details", exact: true })
       .click()
-    await expect(view).toBeFocused()
+    await expect(actions).toBeFocused()
   })
 
   test("keeps client rows usable without horizontal page overflow on mobile", async ({
@@ -180,7 +183,7 @@ test.describe("Responsive data table pilot", () => {
     const table = page.getByRole("table", { name: "Clients" })
     await expect(table.getByText("Alpha Client", { exact: true })).toBeVisible()
     await expect(
-      table.getByRole("button", { name: "View Alpha Client" }),
+      table.getByRole("button", { name: "More actions for Alpha Client" }),
     ).toBeVisible()
     expect(
       await page.evaluate(
@@ -188,7 +191,7 @@ test.describe("Responsive data table pilot", () => {
       ),
     ).toBe(true)
     const actionSize = await table
-      .getByRole("button", { name: "View Alpha Client" })
+      .getByRole("button", { name: "More actions for Alpha Client" })
       .evaluate((element) => {
         const bounds = element.getBoundingClientRect()
         return { width: bounds.width, height: bounds.height }

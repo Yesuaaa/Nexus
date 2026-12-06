@@ -669,7 +669,15 @@ test(
       unallocated: unknown[]
       aging: string[]
       activity: { type: string }[]
-      performance: { collections: string; expenses: string }[]
+      performance: {
+        month: string
+        billed: string
+        collections: string
+        expenses: string
+        netCollections: string
+      }[]
+      topClients: { id: string; clientName: string; balance: string }[]
+      outstandingInvoices: { daysLate: number }[]
     }
     assert.deepEqual(data.totals, {
       invoiced: "150.00",
@@ -701,6 +709,44 @@ test(
     assert.ok(data.activity.some((row) => row.type === "Payment"))
     assert.equal(data.performance.at(-1)?.collections, "45.00")
     assert.equal(data.performance.at(-1)?.expenses, "5.25")
+    assert.equal(data.performance.at(-1)?.netCollections, "39.75")
+    assert.deepEqual(data.topClients, [
+      { id: client.id, clientName: client.email, balance: "120.00" },
+    ])
+    assert.ok(data.outstandingInvoices.every((row) => row.daysLate > 90))
+    const exported = await fetch(`${base}/billing/overview/export?months=3`, {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+    assert.equal(exported.status, 200)
+    assert.match(
+      exported.headers.get("content-disposition") ?? "",
+      /converyn-billing-overview\.csv/,
+    )
+    const csv = await exported.text()
+    assert.match(csv, /"Outstanding receivables","","120\.00"/)
+    assert.equal(
+      csv
+        .split("\r\n")
+        .filter((row) => row.startsWith('"Financial performance"')).length,
+      6,
+    )
+    assert.equal(
+      (
+        await fetch(`${base}/billing/overview/export?months=12`, {
+          headers: { Authorization: `Bearer ${token}` },
+        })
+      ).status,
+      400,
+    )
+    const clientSession = await issueSession(client)
+    assert.equal(
+      (
+        await fetch(`${base}/billing/overview/export`, {
+          headers: { Authorization: `Bearer ${clientSession.token}` },
+        })
+      ).status,
+      403,
+    )
   },
 )
 

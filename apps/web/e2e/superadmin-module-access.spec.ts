@@ -51,7 +51,7 @@ for (const [title, path, heading] of [
     "/attendance/time-logs/overview",
     "Time Logs Overview",
   ],
-  ["Administration", "/accounts", "Account Management"],
+  ["Administration", "/accounts/employees", "Employee Management"],
 ] as const) {
   test(`Superadmin selects and enters ${title}`, async ({ page }) => {
     await restoreSession(page, "SUPERADMIN")

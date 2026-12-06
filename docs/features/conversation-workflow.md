@@ -52,7 +52,7 @@ The notification bell links clients and heads to the affected conversation and a
 
 ### Xendit test checkout
 
-Configured Xendit hosted checkout takes precedence over the local booking simulator in both test and live modes. With hosted checkout disabled, set `WORKFLOW_LOCAL_PAYMENT_SIMULATOR=true` in development or test to use **Simulate payment** without contacting a provider. Production-mode local showcases also require `WORKFLOW_SHOWCASE_PAYMENT_SIMULATOR=true` and a loopback connection to `nexus_dev`. Local simulation and hosted test checkout record test payments. The invoice checkout simulator uses its own `BILLING_LOCAL_SIMULATOR` flag.
+Configured Xendit hosted checkout takes precedence over local booking and invoice simulators. With hosted checkout disabled, set `WORKFLOW_LOCAL_PAYMENT_SIMULATOR=true` in development or test to use **Simulate payment** on bookings or `BILLING_LOCAL_SIMULATOR=true` to simulate invoice checkout. Production-mode local booking showcases also require `WORKFLOW_SHOWCASE_PAYMENT_SIMULATOR=true` and a loopback connection to `nexus_dev`. Xendit test-mode payments remain outside invoice collections.
 
 1. Ensure `DIRECT_URL` points to the development database, then run `pnpm --filter @nexus/api exec prisma migrate deploy` to apply pending migrations, including `20261204010000_xendit_test_checkout`.
 2. In Xendit's Test Mode, create a secret API key starting with `xnd_development_`. Set the **Payment Session – Completed** webhook URL to `https://<your-tunnel-domain>/api/webhooks/xendit` and copy the webhook verification token. The public HTTPS tunnel forwards to the API on port 3001 by default. [Xendit integration setup](https://docs.xendit.co/docs/payments-integration-setup)

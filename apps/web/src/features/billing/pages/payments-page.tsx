@@ -531,7 +531,7 @@ function SandboxDetails({
     <SidePanel open={panel.open} onOpenChange={panel.onOpenChange}>
       <SidePanelHeader
         title={attempt.invoice.invoiceNumber}
-        eyebrow="Sandbox checkout"
+        eyebrow="Invoice checkout"
         description="Local simulator outcome"
       />
       <SidePanelBody density="compact">

@@ -10,6 +10,10 @@ import { peopleHrLogsRouter } from "./features/people-hr-logs/controller.js"
 import { workforceComplianceLogsRouter } from "./features/workforce-compliance-logs/controller.js"
 import { trustedProxyAddresses } from "./features/auth/session-location.js"
 import { requireAuth } from "./features/auth/auth.middleware.js"
+import {
+  BillingCapability,
+  hasBillingCapability,
+} from "./features/auth/auth.capabilities.js"
 import { authRateLimit } from "./features/auth/auth.limiter.js"
 import express from "express"
 import { localServiceImageDirectory } from "./features/services/service-image-storage.js"
@@ -126,7 +130,10 @@ export function createApp(
     )
       return requireAuth(request, response, (error?: unknown) => {
         if (error) return next(error)
-        if (request.auth?.user.role !== "ADMIN")
+        if (
+          !request.auth ||
+          !hasBillingCapability(request.auth.user, BillingCapability.MANAGE)
+        )
           return response
             .status(403)
             .json({ error: "Billing management access is required" })

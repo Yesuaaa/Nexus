@@ -1,18 +1,16 @@
 import { Router } from "express"
-import {
-  requireAuth,
-  requirePermission,
-  requireRole,
-} from "../auth/auth.middleware.js"
+import { requireAuth, requirePermission } from "../auth/auth.middleware.js"
 import { Role } from "../../generated/prisma/client.js"
-import { Permission } from "../auth/auth.permissions.js"
+import { allowsAdminPage, Permission } from "../auth/auth.permissions.js"
+import { requireAdminPage } from "../auth/admin-page.middleware.js"
 import { clientsRepository } from "./clients.repository.js"
 import { parseClientFilters, parseClientInput } from "./clients.schema.js"
 import { passwordIssue } from "../../shared/password-policy.js"
 import { parsePage } from "../../shared/query/pagination.js"
 import { isRecordId } from "../../shared/validation.js"
-import { mapPrismaErrors } from "../../shared/http-error.js"
+import { fail, mapPrismaErrors } from "../../shared/http-error.js"
 import { createManagementOperation } from "../../shared/management-history.js"
+import { usersRepository } from "../users/users.repository.js"
 
 export const clientsRouter = Router()
 clientsRouter.use(requireAuth, requirePermission(Permission.CLIENTS_READ))
@@ -22,9 +20,19 @@ for (const method of ["post", "patch"] as const) {
     method === "post" ? "/" : "/:id",
     method === "post"
       ? requirePermission(Permission.CLIENTS_CREATE)
-      : requireRole(Role.SUPERADMIN),
+      : requireAdminPage("clients", "edit"),
     async (request, response) => {
       const creating = method === "post"
+      const actor = request.auth!.user
+      if (creating && !allowsAdminPage(actor, "clients", "create"))
+        fail(403, "Insufficient page permissions")
+      if (
+        !creating &&
+        actor.role !== Role.SUPERADMIN &&
+        (actor.role !== Role.ADMIN ||
+          !allowsAdminPage(actor, "clients", "edit", false))
+      )
+        fail(403, "Insufficient page permissions")
       if (!creating && !isRecordId(String(request.params.id)))
         return response.status(400).json({ error: "Invalid client id" })
       const input = parseClientInput(request.body, creating)
@@ -46,27 +54,88 @@ for (const method of ["post", "patch"] as const) {
   )
 }
 
-clientsRouter.delete(
-  "/:id",
-  requireRole(Role.SUPERADMIN),
-  async (request, response) => {
-    const id = String(request.params.id)
-    if (!isRecordId(id))
-      return response.status(400).json({ error: "Invalid client id" })
-    const result = await clientsRepository.delete(
-      id,
-      createManagementOperation(request.auth!),
-    )
-    if (result === "missing")
-      return response.status(404).json({ error: "Client not found" })
-    if (result === "linked")
-      return response.status(409).json({
-        error:
-          "This client has service requests or projects and cannot be deleted. Set the account to inactive to preserve its history.",
-      })
-    return response.status(204).send()
+for (const { method, path, action, grant } of [
+  { method: "patch", path: "/:id/status", action: "status", grant: "edit" },
+  { method: "delete", path: "/:id", action: "archive", grant: "delete" },
+  { method: "post", path: "/:id/restore", action: "restore", grant: "edit" },
+  {
+    method: "delete",
+    path: "/:id/permanent",
+    action: "permanent",
+    grant: "delete",
   },
-)
+] as const) {
+  clientsRouter[method](path, async (request, response) => {
+    const auth = request.auth!
+    const actor = auth.user
+    if (
+      actor.role !== Role.SUPERADMIN &&
+      (actor.role !== Role.ADMIN ||
+        !allowsAdminPage(actor, "clients", grant, false))
+    )
+      fail(403, "Insufficient page permissions")
+    const id = String(request.params.id)
+    if (!isRecordId(id)) fail(400, "Invalid client id")
+    const account = await clientsRepository.findAccount(id)
+    if (
+      !account ||
+      (account.accountDeletedAt &&
+        (action === "archive" || action === "status"))
+    )
+      fail(404, "Client not found")
+
+    const operation = createManagementOperation(auth)
+    const role = Role.USER
+    const origin = "CLIENT_MANAGEMENT"
+    let changed
+    if (action === "status") {
+      const isActive: unknown = request.body?.isActive
+      if (typeof isActive !== "boolean")
+        fail(400, "Provide a valid account status")
+      changed = await usersRepository.updateStatus(
+        id,
+        role,
+        account.isActive,
+        isActive,
+        operation,
+        origin,
+      )
+    } else if (action === "archive") {
+      if (account.isActive)
+        fail(409, "Deactivate the client account before moving it to Archive.")
+      changed = await usersRepository.softDeleteInactiveUser(
+        id,
+        role,
+        operation,
+        origin,
+      )
+    } else {
+      if (!account.accountDeletedAt || account.isActive)
+        fail(
+          409,
+          "Only inactive accounts in Archive can be restored or permanently deleted.",
+        )
+      changed =
+        action === "restore"
+          ? await usersRepository.restoreUser(
+              id,
+              role,
+              account.accountDeletedAt,
+              operation,
+              origin,
+            )
+          : await usersRepository.permanentlyDeleteUser(id, role, operation, {
+              origin,
+              accountDeletedAt: account.accountDeletedAt,
+              linkedMessage:
+                "This client has related records and must remain in Archive to preserve its history.",
+            })
+    }
+    if (!changed)
+      fail(409, "The client changed during this request. Please try again.")
+    return response.status(204).send()
+  })
+}
 clientsRouter.get("/", async (request, response) => {
   const filters = parseClientFilters(request.query)
   if (!filters)

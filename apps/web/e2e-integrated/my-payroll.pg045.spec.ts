@@ -83,22 +83,20 @@ test("PG-045-T026 actual owner rewrite, publication, binary download and linked 
   })
   expect(snapshot.domain.slips[0].publishedAt).toBeTruthy()
   await page.reload()
+  await expect(
+    page.getByRole("main").getByText("₱1,040.00", { exact: true }),
+  ).toBeVisible({ timeout: 20000 })
+  await page.goto("/my-payroll/payslips")
   const payslips = page.getByRole("table", { name: "My payslips" })
   await expect(
-    payslips.getByRole("cell", { name: "PHP 1040.00", exact: true }),
-  ).toBeVisible({ timeout: 20000 })
-  await expect(
-    page
-      .getByRole("region", { name: "Payroll summary" })
-      .getByText("PHP 1040.00", { exact: true }),
+    payslips.getByRole("cell", { name: "₱1,040.00", exact: true }),
   ).toBeVisible()
   await payslips.getByRole("button", { name: "View", exact: true }).click()
   const detail = page.getByRole("dialog", { name: "Payslip details" })
-  await expect(
-    detail.getByText(
-      /Gross PHP 1050\.50.*Deductions PHP 10\.50.*Net PHP 1040\.00/,
-    ),
-  ).toBeVisible()
+  const paySummary = detail.getByRole("region", { name: "Pay summary" })
+  await expect(paySummary).toContainText("₱1,050.50")
+  await expect(paySummary).toContainText("₱10.50")
+  await expect(paySummary).toContainText("₱1,040.00")
   const downloaded = page.waitForEvent("download")
   await detail.getByRole("button", { name: "Download PDF" }).click()
   const file = await downloaded

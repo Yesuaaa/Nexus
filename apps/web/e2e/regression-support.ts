@@ -78,6 +78,8 @@ export function accountFor(
   if (role !== "USER") permissions.push(Permissions.DEPARTMENTS_READ)
   if (role === "ADMIN" || role === "SUPERADMIN") {
     permissions.push(
+      Permissions.DEPARTMENTS_DETAILS,
+      Permissions.DEPARTMENTS_CREATE,
       Permissions.DEPARTMENTS_MANAGE,
       Permissions.DEPARTMENTS_DELETE,
     )
@@ -87,13 +89,22 @@ export function accountFor(
       Permissions.CLIENTS_READ,
       Permissions.CLIENTS_CREATE,
       Permissions.EMPLOYEES_READ,
+      Permissions.EMPLOYEES_CREATE,
+      Permissions.WORKFORCE_READ,
+      Permissions.WORKFORCE_MANAGE,
+      Permissions.BILLING_READ,
       Permissions.EMPLOYEES_MANAGE,
       Permissions.SERVICES_READ,
+      Permissions.SERVICES_CREATE,
       Permissions.SERVICES_MANAGE,
     )
   }
   if (role === "ADMIN")
-    permissions.push(Permissions.PAYROLL_READ, Permissions.PAYROLL_MANAGE)
+    permissions.push(
+      Permissions.PAYROLL_READ,
+      Permissions.PAYROLL_MANAGE,
+      Permissions.BILLING_MANAGE,
+    )
   if (role === "SUPERADMIN") permissions.push(Permissions.PAYROLL_READ)
   if (role === "SUPERADMIN") {
     permissions.push(
@@ -1141,11 +1152,11 @@ export const renewedTokens = {
 
 export const managementRoutes = [
   {
-    path: "/accounts",
-    endpoint: "/api/users",
+    path: "/accounts/employees",
+    endpoint: "/api/employees",
     role: "SUPERADMIN",
     permission: Permissions.ACCOUNTS_READ,
-    title: "Account Management",
+    title: "Employee Management",
   },
   {
     path: "/departments",

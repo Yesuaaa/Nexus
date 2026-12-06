@@ -5,6 +5,14 @@ import { Alert } from "@/components/ui/alert"
 import { buttonTones } from "@/components/ui/button-variants"
 import { DialogDescription, DialogTitle } from "@/components/ui/dialog"
 import { Modal } from "@/components/ui/modal"
+import {
+  SidePanel,
+  SidePanelBody,
+  SidePanelButton,
+  SidePanelFooter,
+  SidePanelHeader,
+  useSidePanel,
+} from "@/components/ui/side-panel"
 import { cn } from "@/lib/utils"
 
 const buttonClass = `inline-flex min-h-[38px] cursor-pointer items-center justify-center rounded-[9px] border border-transparent px-[15px] text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none ${focusRing}`
@@ -15,6 +23,7 @@ const buttonClass = `inline-flex min-h-[38px] cursor-pointer items-center justif
  */
 export function ConfirmationDialog({
   open = true,
+  presentation = "modal",
   title,
   subject,
   description,
@@ -29,6 +38,7 @@ export function ConfirmationDialog({
   onConfirm,
 }: {
   open?: boolean
+  presentation?: "modal" | "panel"
   title: string
   /** Name of the thing being acted on, shown in bold under the title. */
   subject?: ReactNode
@@ -43,6 +53,55 @@ export function ConfirmationDialog({
   onClose: () => void
   onConfirm: () => void
 }) {
+  const panel = useSidePanel(onClose)
+  if (presentation === "panel") {
+    return (
+      <SidePanel
+        open={open && panel.open}
+        onOpenChange={panel.onOpenChange}
+        busy={pending}
+        dismissible={false}
+      >
+        <SidePanelHeader
+          title={title}
+          description={subject ?? description}
+          wrapDescription
+          closeDisabled={pending}
+        />
+        <Form
+          className="flex min-h-0 flex-1 flex-col"
+          onSubmit={(event) => {
+            event.preventDefault()
+            if (!pending) onConfirm()
+          }}
+        >
+          <SidePanelBody>
+            {subject != null && (
+              <p className="m-0 text-sm text-muted-foreground">{description}</p>
+            )}
+            {children}
+            {error && <Alert variant="text">{error}</Alert>}
+          </SidePanelBody>
+          <SidePanelFooter>
+            <SidePanelButton
+              variant="secondary"
+              disabled={pending}
+              onClick={() => panel.close()}
+            >
+              {cancelLabel}
+            </SidePanelButton>
+            <SidePanelButton
+              type="submit"
+              variant={destructive ? "danger" : "primary"}
+              disabled={pending}
+            >
+              {pending ? pendingLabel : confirmLabel}
+            </SidePanelButton>
+          </SidePanelFooter>
+        </Form>
+      </SidePanel>
+    )
+  }
   return (
     <Modal
       open={open}
