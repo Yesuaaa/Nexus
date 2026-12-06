@@ -230,6 +230,7 @@ export function WorkflowContextPanel({
             className={cn(
               "grid items-start gap-4",
               bookingSelector &&
+                !informationView &&
                 "min-[800px]:grid-cols-[minmax(220px,0.65fr)_minmax(0,1.5fr)]",
             )}
           >
@@ -345,7 +346,7 @@ export function WorkflowContextPanel({
                               >
                                 <a
                                   href={`#workflow-${item.id}`}
-                                  className="min-w-0 break-words text-[#203f8c]"
+                                  className="min-w-0 break-words text-[color:var(--portal-selected-text,#203f8c)]"
                                 >
                                   {item.title} (required)
                                 </a>
@@ -443,7 +444,7 @@ export function WorkflowContextPanel({
                                           target="_blank"
                                           rel="noopener noreferrer"
                                           aria-label="Join consultation"
-                                          className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-white p-0 text-[#203f8c] transition-colors hover:bg-blue-50"
+                                          className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-[color:var(--portal-border,#e0e6ef)] bg-[var(--portal-elevated,white)] p-0 text-[color:var(--portal-selected-text,#203f8c)] transition-colors hover:bg-[var(--portal-hover,#eff6ff)]"
                                         >
                                           <Video size={12} aria-hidden="true" />
                                         </a>
@@ -662,7 +663,7 @@ export function WorkflowContextPanel({
                       ) : (
                         <p
                           role="status"
-                          className="m-0 text-[11px] text-[#52627a]"
+                          className="m-0 text-[11px] text-[color:var(--portal-secondary-text,#52627a)]"
                         >
                           {controls?.error || "Loading service details…"}
                         </p>
@@ -754,7 +755,7 @@ export function WorkflowContextPanel({
                       </WorkflowDisclosure>
                     )}
                   {!hasSelectedBooking && (
-                    <p className="rounded-xl border border-[#e8ebef] bg-transparent p-4 text-xs text-[#52627a]">
+                    <p className="rounded-xl border border-[color:var(--portal-border,#e8ebef)] bg-transparent p-4 text-xs text-[color:var(--portal-secondary-text,#52627a)]">
                       Select a booked service to view its details.
                     </p>
                   )}
@@ -768,7 +769,7 @@ export function WorkflowContextPanel({
                 >
                   {workflow && (
                     <WorkflowDisclosure title="Files and media" open>
-                      <p className="m-0 text-[10px] text-[#738096]">
+                      <p className="m-0 text-[10px] text-[color:var(--portal-muted-foreground,#738096)]">
                         Files for the selected booking
                       </p>
                       <Tabs defaultValue="files">
@@ -819,7 +820,7 @@ export function WorkflowContextPanel({
                                   />
                                 ))
                               ) : (
-                                <p className="m-0 text-[11px] text-[#738096]">
+                                <p className="m-0 text-[11px] text-[color:var(--portal-muted-foreground,#738096)]">
                                   No {category} for this booking.
                                 </p>
                               )}
@@ -831,16 +832,16 @@ export function WorkflowContextPanel({
                   )}
 
                   {!hasSelectedBooking && (
-                    <p className="rounded-xl border border-[#e8ebef] bg-transparent p-4 text-xs text-[#52627a]">
+                    <p className="rounded-xl border border-[color:var(--portal-border,#e8ebef)] bg-transparent p-4 text-xs text-[color:var(--portal-secondary-text,#52627a)]">
                       Select a booked service to view its files and media.
                     </p>
                   )}
                   {hasSelectedBooking && !workflow && (
                     <p
                       role="status"
-                      className="rounded-xl border border-[#e8ebef] bg-transparent p-4 text-xs text-[#52627a]"
+                      className="rounded-xl border border-[color:var(--portal-border,#e8ebef)] bg-transparent p-4 text-xs text-[color:var(--portal-secondary-text,#52627a)]"
                     >
-                      {controls?.error || "Loading files and media?"}
+                      {controls?.error || "Loading files and media..."}
                     </p>
                   )}
                 </TabsContent>

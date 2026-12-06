@@ -41,6 +41,18 @@ The directory supports search, department, employment type, and status filters, 
 
 The detail sheet follows Department Management's overlay, focus restoration, scrolling body, fixed footer, and mobile sizing. Department member removal removes only the assignment. Employment status and department membership changes require confirmation.
 
+## Update — 2026-12-05: Directory status and archive restoration
+
+Employee Full Name and Position accept letters and spaces only, including accented Unicode letters, with the existing required and 2–100 character limits enforced by the form and API. Numbers and punctuation are rejected. Employee ID validation retains its original rules.
+
+The directory badge, status filter, and status sort treat a deactivated login as Inactive, even when its HR status remains Active or On leave. An active account without an HR profile displays Active. The details drawer shows employment status and account status separately. Type and status sorting use their displayed labels alphabetically. Repeated clicks alternate ascending and descending order, including the employee-name order within matching values, while missing values stay last.
+
+Archive offers Restore account for another Staff account to actors with `employees:manage`. `PATCH /api/employees/:id/account/restore` accepts an inactive archived Staff account, including an account without an HR profile. It clears only the archive timestamp and revokes sessions; the account stays inactive with its existing credentials and employee assignments. Restoration and its `RESTORED` account history event share a transaction under `EMPLOYEE_MANAGEMENT`. Self-restoration and Admin credentials remain outside this action.
+
+Team creation and editing accept free text descriptions, including hyphens, semicolons, numbers, and other symbols, up to 500 characters. Department description rules are unchanged.
+
+Implementation verification for this update is deferred at the user's request. CI, typechecking, and regression suites have not been run for these changes.
+
 ## Update — 2026-10-26: Temporary department head handoff
 
 When an Admin deactivates a current department head, the panel selects the longest-serving eligible employee in that department by start date. Employees with no start date are considered after dated employees and ordered by their record creation date. The Admin can choose another active Staff member with an EXP account before confirming. Deactivation and head reassignment require an eligible replacement and are saved together.

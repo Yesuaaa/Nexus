@@ -1,4 +1,5 @@
 import { getPrisma } from "../../lib/db.js"
+import { lockRows } from "../../shared/db/locks.js"
 import { activeAccount, activeStaff } from "../../shared/query/accounts.js"
 import {
   isContactNumber,
@@ -31,8 +32,20 @@ export async function getProfile(userId: string) {
           include: employeeInclude,
         })
       : null
+  const settings =
+    user.settings &&
+    typeof user.settings === "object" &&
+    !Array.isArray(user.settings)
+      ? user.settings
+      : {}
   return {
     user: publicUser(user),
+    about:
+      user.role === "STAFF" && employee
+        ? employee.profileBio || ""
+        : typeof settings.profileAbout === "string"
+          ? settings.profileAbout
+          : "",
     imageUrl: profileImagePublicUrl(
       user.profileImagePath,
       user.role === "STAFF" ? employee?.profileImageUrl : null,
@@ -125,14 +138,44 @@ function list(value: unknown, label: string, limit: number): unknown[] {
 
 export async function updateProfile(userId: string, input: unknown) {
   const body = object(input)
+  const prisma = getPrisma()
+  if (!prisma) throw new AuthError(503, "Database unavailable")
+  if (Object.hasOwn(body, "about")) {
+    if (Object.keys(body).length !== 1)
+      throw new AuthError(400, "Save About separately from personal details")
+    const about = text(body.about, "about text", 2000)
+    await prisma.$transaction(async (tx) => {
+      await lockRows(tx, "User", userId)
+      const user = await tx.user.findFirst({
+        where: { id: userId, ...activeAccount },
+        select: {
+          role: true,
+          settings: true,
+          employee: { select: { id: true } },
+        },
+      })
+      if (!user) throw new AuthError(404, "Account unavailable")
+      if (user.role === "STAFF" && user.employee)
+        throw new AuthError(409, "Update About through your specialist profile")
+      const settings =
+        user.settings &&
+        typeof user.settings === "object" &&
+        !Array.isArray(user.settings)
+          ? user.settings
+          : {}
+      await tx.user.update({
+        where: { id: userId },
+        data: { settings: { ...settings, profileAbout: about } },
+      })
+    })
+    return getProfile(userId)
+  }
   const fullName = text(body.fullName, "full name", 100, true)
   if (fullName.length < 2)
     throw new AuthError(400, "Full name must contain at least two characters")
   const contactNumber = text(body.contactNumber, "contact number", 21)
   if (contactNumber && !isContactNumber(contactNumber))
     throw new AuthError(400, "Provide a valid contact number")
-  const prisma = getPrisma()
-  if (!prisma) throw new AuthError(503, "Database unavailable")
   await prisma.$transaction(async (tx) => {
     const changed = await tx.user.updateMany({
       where: { id: userId, ...activeAccount },

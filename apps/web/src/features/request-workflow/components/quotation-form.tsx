@@ -454,7 +454,7 @@ export function QuotationForm({
               <br />
               {String(review.get("deliverables"))}
             </p>
-            <ul className="m-0 list-none space-y-2 p-0">
+            <ul className="m-0 list-none space-y-2 p-0 pr-3">
               {rows.map(({ key }) => (
                 <li
                   key={key}

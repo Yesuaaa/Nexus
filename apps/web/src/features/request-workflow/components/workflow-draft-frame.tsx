@@ -36,7 +36,7 @@ export function WorkflowDraftFrame({
     <section
       aria-label={title}
       className={cn(
-        "mx-5 mb-2 max-h-[min(45dvh,400px)] overflow-y-auto overscroll-contain rounded-xl border border-[color:var(--portal-border,#d8e1ef)] bg-[var(--portal-elevated,white)] px-4 py-3 shadow-[0_2px_8px_rgb(18_36_73_/_4%)] max-[767px]:mx-3",
+        "mx-5 mb-2 max-h-[min(45dvh,400px)] overflow-y-auto overscroll-contain rounded-xl border border-[color:var(--portal-border,#d8e1ef)] bg-[var(--portal-elevated,white)] px-4 py-3 text-foreground shadow-[0_2px_8px_rgb(18_36_73_/_4%)] max-[767px]:mx-3",
         meetingLayout &&
           "mx-0 max-h-[min(80dvh,600px)] px-4 pt-4 shadow-[0_16px_40px_rgb(18_36_73_/_20%),0_4px_12px_rgb(18_36_73_/_10%)] max-[767px]:mx-0",
         expanded && "max-h-[min(85dvh,800px)]",
@@ -46,7 +46,8 @@ export function WorkflowDraftFrame({
       <header
         className={cn(
           "mb-3 flex items-start justify-between gap-3",
-          meetingLayout && "-mx-4 mb-3 border-b border-[#e8ebef] px-4 pb-3",
+          meetingLayout &&
+            "-mx-4 mb-3 border-b border-[color:var(--portal-border,#e8ebef)] px-4 pb-3",
         )}
       >
         <div className="min-w-0">
