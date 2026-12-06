@@ -155,6 +155,7 @@ export function AttendanceRecordsPage() {
 
   const departmentFilter = (
     <FilterSelect
+      surface="card"
       label="Attendance department"
       value={departmentId}
       disabled={departments.loading}

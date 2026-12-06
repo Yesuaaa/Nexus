@@ -204,6 +204,7 @@ export function AttendanceAuditPage() {
           }}
         />
         <FilterSelect
+          surface="card"
           label="Audit department"
           value={departmentId}
           onChange={(value) => {

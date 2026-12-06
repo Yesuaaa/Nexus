@@ -7,7 +7,9 @@ import {
 } from "@/components/ui/responsive-data-table"
 import { Alert } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
+import { HoverTooltip } from "@/components/ui/hover-tooltip"
 import {
+  ClearFiltersButton,
   FilterSelect,
   filterBarClass,
   filterGridClass,
@@ -22,13 +24,19 @@ import {
 import { TableCell, TableRow } from "@/components/ui/table"
 import { humanizeEnum } from "@/lib/format"
 import type { PayrollDocumentsState } from "../../hooks/use-payroll-documents"
-import { PayrollPageSection, RecordTable, Pages } from "./record-layout"
 import {
+  PayrollPageSection,
+  RecordTable,
+  Pages,
+  staffRequestGrid,
+  staffTableFieldLabel,
+  staffTableRow,
+} from "./record-layout"
+import {
+  concernStatusTone,
   requestFilterTriggerClass,
   requestStatuses,
   requestTypes,
-  staffRequestGrid,
-  staffTableRow,
   timestamp,
 } from "../../model/payroll-documents"
 import { PayrollHistorySwitcher } from "./payroll-history-switcher"
@@ -62,10 +70,7 @@ export function PayrollRequestsTable({
   const RecordRow = staff ? ResponsiveDataTableRow : TableRow
   const RecordCell = staff ? ResponsiveDataTableCell : TableCell
   return (
-    <PayrollPageSection
-      title={staff ? "Payroll Concerns" : "Payroll requests"}
-      staff={staff}
-    >
+    <PayrollPageSection title={staff ? "Payroll Concerns" : "Payroll requests"}>
       <div className={staff ? "grid min-w-0 gap-2" : "min-w-0"}>
         <div className={staff ? filterBarClass : `${filterGridClass} pb-4`}>
           {staff && (
@@ -83,7 +88,7 @@ export function PayrollRequestsTable({
           <FilterSelect
             fitOptions
             label={staff ? "Concern status" : "Request status"}
-            triggerClassName={requestFilterTriggerClass}
+            triggerClassName={staff ? "w-40" : requestFilterTriggerClass}
             value={requestStatus}
             onChange={(value) => {
               setRequestStatus(value)
@@ -94,7 +99,7 @@ export function PayrollRequestsTable({
           <FilterSelect
             fitOptions
             label={staff ? "Concern type" : "Request type"}
-            triggerClassName={requestFilterTriggerClass}
+            triggerClassName={staff ? "w-52" : requestFilterTriggerClass}
             value={requestType}
             onChange={(value) => {
               setRequestType(value)
@@ -102,6 +107,16 @@ export function PayrollRequestsTable({
             }}
             options={[{ value: "", label: "All types" }, ...requestTypes]}
           />
+          {staff && concernFiltersActive && (
+            <ClearFiltersButton
+              onClear={() => {
+                setRequestSearch("")
+                setRequestStatus("")
+                setRequestType("")
+                setRequestPage(1)
+              }}
+            />
+          )}
           <PayrollHistorySwitcher documents={documents} />
         </div>
         {staff && (
@@ -124,7 +139,15 @@ export function PayrollRequestsTable({
             staff ? "Date created" : "Created",
             "Actions",
           ]}
-          alignments={{ Actions: "center" }}
+          alignments={
+            staff
+              ? {
+                  Status: "center",
+                  "Date created": "center",
+                  Actions: "center",
+                }
+              : { Actions: "center" }
+          }
           responsive={
             staff
               ? {
@@ -149,93 +172,101 @@ export function PayrollRequestsTable({
           {requests.data?.rows.map((row) => (
             <RecordRow
               key={row.id}
+              {...(staff ? { variant: "directory" as const } : {})}
               className={
                 staff ? staffRequestGrid + " " + staffTableRow : undefined
               }
             >
               {!staff && <RecordCell>{row.employee.fullName}</RecordCell>}
-              <RecordCell>
+              <RecordCell
+                className={
+                  staff ? "min-w-0 break-words font-medium" : undefined
+                }
+              >
                 {staff && (
-                  <span className="mr-1.5 hidden text-[color:var(--portal-muted-foreground,#738096)] @max-[900px]:inline">
-                    Concern type
-                  </span>
+                  <span className={staffTableFieldLabel}>Concern type</span>
                 )}
                 {humanizeEnum(row.type)}
               </RecordCell>
-              <RecordCell>
-                {staff && (
-                  <span className="mr-1.5 hidden text-[color:var(--portal-muted-foreground,#738096)] @max-[900px]:inline">
-                    Status
-                  </span>
-                )}
-                <Pill tone="neutral">{humanizeEnum(row.status)}</Pill>
+              <RecordCell
+                className={
+                  staff ? "text-center @max-[900px]:text-left" : undefined
+                }
+              >
+                {staff && <span className={staffTableFieldLabel}>Status</span>}
+                <Pill tone={staff ? concernStatusTone(row.status) : "neutral"}>
+                  {humanizeEnum(row.status)}
+                </Pill>
               </RecordCell>
-              <RecordCell>
+              <RecordCell
+                className={
+                  staff
+                    ? "text-center text-muted-foreground @max-[900px]:text-left"
+                    : undefined
+                }
+              >
                 {staff && (
-                  <span className="mr-1.5 hidden text-[color:var(--portal-muted-foreground,#738096)] @max-[900px]:inline">
-                    Date created
-                  </span>
+                  <span className={staffTableFieldLabel}>Date created</span>
                 )}
                 {timestamp(row.createdAt)}
               </RecordCell>
               <RecordCell
                 className={
-                  staff ? "flex flex-wrap items-center gap-2" : "text-center"
+                  staff
+                    ? "flex items-center justify-center gap-2 @max-[900px]:col-start-2 @max-[900px]:row-start-2 @max-[900px]:justify-end"
+                    : "text-center"
                 }
               >
                 {staff ? (
                   <>
-                    <span className="mr-1.5 hidden text-[color:var(--portal-muted-foreground,#738096)] @max-[900px]:inline">
-                      Actions
-                    </span>
-                    <RowActionsMenu
-                      triggerLabel={`Actions for payroll concern ${row.id}`}
-                      menuLabel={`Payroll concern actions for ${row.id}`}
-                      items={[
-                        {
-                          action: "view",
-                          label: (
-                            <RowActionLabel icon={Eye}>
-                              View concern
-                            </RowActionLabel>
-                          ),
-                        },
-                        ...(row.status === "OPEN"
-                          ? [
-                              {
-                                action: "edit" as const,
-                                label: (
-                                  <RowActionLabel icon={Pencil}>
-                                    Edit concern
-                                  </RowActionLabel>
-                                ),
-                              },
-                              {
-                                action: "delete" as const,
-                                label: (
-                                  <RowActionLabel icon={Trash2}>
-                                    Delete concern
-                                  </RowActionLabel>
-                                ),
-                                className:
-                                  "text-destructive focus:text-destructive",
-                              },
-                            ]
-                          : []),
-                      ]}
-                      onAction={(action) => {
-                        if (action === "view") {
-                          resetForm()
-                          setCreate(false)
-                          setSelected(row)
-                        } else if (action === "edit") {
-                          startEdit(row)
-                        } else {
-                          setWithdrawalError("")
-                          setWithdrawal(row)
-                        }
+                    <Button
+                      type="button"
+                      size={null}
+                      variant="rowAction"
+                      aria-label={`View payroll concern ${row.id}`}
+                      onClick={() => {
+                        resetForm()
+                        setCreate(false)
+                        setSelected(row)
                       }}
-                    />
+                    >
+                      <Eye size={14} aria-hidden="true" />
+                      <HoverTooltip>View concern</HoverTooltip>
+                    </Button>
+                    {row.status === "OPEN" && (
+                      <RowActionsMenu
+                        triggerLabel={`Actions for payroll concern ${row.id}`}
+                        menuLabel={`Payroll concern actions for ${row.id}`}
+                        items={[
+                          {
+                            action: "edit" as const,
+                            label: (
+                              <RowActionLabel icon={Pencil}>
+                                Edit concern
+                              </RowActionLabel>
+                            ),
+                          },
+                          {
+                            action: "delete" as const,
+                            label: (
+                              <RowActionLabel icon={Trash2}>
+                                Delete concern
+                              </RowActionLabel>
+                            ),
+                            className:
+                              "text-destructive focus:text-destructive",
+                          },
+                        ]}
+                        onAction={(action) => {
+                          if (action === "edit") {
+                            startEdit(row)
+                          } else {
+                            setWithdrawalError("")
+                            setWithdrawal(row)
+                          }
+                        }}
+                      />
+                    )}
                   </>
                 ) : (
                   <Button

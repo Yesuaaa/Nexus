@@ -69,6 +69,11 @@ export type ProjectWorkspace = {
   deliverables?: ProjectDeliverable[]
   changeRequests?: ProjectChangeRequest[]
   notes?: ClientProjectNote[]
+  team?: {
+    memberCount: number
+    memberInitials: string[]
+    leadInitials: string | null
+  }
   canReviewChanges?: boolean
 }
 

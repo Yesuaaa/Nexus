@@ -191,6 +191,7 @@ export function AttendanceSettingsPage() {
           }}
         />
         <ManagementViewToggle
+          surface="card"
           active={archivedView}
           ariaLabel="Policy view"
           views={[

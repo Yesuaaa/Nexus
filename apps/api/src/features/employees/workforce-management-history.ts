@@ -470,13 +470,14 @@ export async function writeWorkforceManagementChange(
                 v === "DISBURSEMENT_SIMULATED" ||
                 v === "RECONCILIATION_OBSERVED" ||
                 v === "RECONCILIATION_DECIDED")
-            : operation.actorRoleAtTime === "STAFF"
-              ? v === "REQUEST_CREATED" ||
+            : (operation.actorRoleAtTime === "STAFF" ||
+                operation.actorRoleAtTime === "ADMIN") &&
+              (v === "REQUEST_CREATED" ||
                 v === "REQUEST_MESSAGE" ||
                 v === "REQUEST_EDITED" ||
-                v === "REQUEST_WITHDRAWN"
-              : operation.actorRoleAtTime === "ADMIN" &&
-                v === "REQUEST_UPDATED",
+                v === "REQUEST_WITHDRAWN" ||
+                (operation.actorRoleAtTime === "ADMIN" &&
+                  v === "REQUEST_UPDATED")),
         ...(run
           ? {
               calculationId: isRecordId,

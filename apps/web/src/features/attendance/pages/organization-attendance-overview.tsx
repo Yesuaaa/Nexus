@@ -128,6 +128,7 @@ export function OrganizationAttendanceOverview() {
             onChange={(from, to) => setRange({ from, to })}
           />
           <FilterSelect
+            surface="card"
             label="Attendance department"
             value={departmentId}
             onChange={(value) => {
@@ -144,6 +145,7 @@ export function OrganizationAttendanceOverview() {
             ]}
           />
           <FilterSelect
+            surface="card"
             label="Attendance employee"
             value={employeeId}
             onChange={setEmployee}
@@ -260,6 +262,7 @@ export function OrganizationAttendanceOverview() {
               onChange={(event) => setSearch(event.target.value)}
             />
             <FilterSelect
+              surface="card"
               label="Recent attendance status"
               value={status}
               onChange={setStatus}

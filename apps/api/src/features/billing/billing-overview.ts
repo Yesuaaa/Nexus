@@ -94,36 +94,72 @@ export async function billingOverview() {
   const unallocated = candidates.filter(
     (payment) => !isSandboxWorkflowPayment(payment),
   )
+  const today = manilaCalendarDay()
+  const months = Array.from({ length: 6 }, (_, index) => {
+    const date = new Date(
+      Date.UTC(today.getUTCFullYear(), today.getUTCMonth() - 5 + index, 1),
+    )
+    return {
+      month: date.toISOString().slice(0, 7),
+      billed: new Prisma.Decimal(0),
+      collections: new Prisma.Decimal(0),
+      expenses: new Prisma.Decimal(0),
+    }
+  })
+  const addMonth = (
+    date: Date | null,
+    value: Prisma.Decimal,
+    kind: "billed" | "collections" | "expenses",
+    timestamp = false,
+  ) => {
+    if (!date) return
+    const key = new Date(date.getTime() + (timestamp ? 8 * 3600000 : 0))
+      .toISOString()
+      .slice(0, 7)
+    const month = months.find((entry) => entry.month === key)
+    if (month) month[kind] = month[kind].plus(value)
+  }
   let invoiced = new Prisma.Decimal(0),
     collected = new Prisma.Decimal(0),
     outstanding = new Prisma.Decimal(0),
     overdue = new Prisma.Decimal(0)
   const open = []
-  const today = manilaCalendarDay()
+  const balancesByClient = new Map<
+    string,
+    { clientName: string; balance: Prisma.Decimal }
+  >()
   const aging = [0, 1, 2, 3].map(() => new Prisma.Decimal(0))
   for (const invoice of invoices) {
     const summary = invoiceSummary(invoice)
     const balance = new Prisma.Decimal(summary.outstanding)
     invoiced = invoiced.plus(invoice.total)
+    addMonth(invoice.issueDate, invoice.total, "billed")
     collected = collected.plus(summary.collected)
     outstanding = outstanding.plus(balance)
     if (summary.displayStatus === "OVERDUE") overdue = overdue.plus(balance)
-    if (balance.gt(0))
+    if (balance.gt(0)) {
+      const clientName = invoice.client.fullName || invoice.client.email
+      const daysLate = Math.max(
+        0,
+        Math.floor((today.getTime() - invoice.dueDate.getTime()) / 86400000),
+      )
       open.push({
         id: invoice.id,
         invoiceNumber: invoice.invoiceNumber,
-        clientName: invoice.client.fullName || invoice.client.email,
+        clientName,
         dueDate: invoice.dueDate,
+        daysLate,
         total: invoice.total.toFixed(2),
         outstanding: summary.outstanding,
         status: summary.displayStatus,
       })
-    if (balance.gt(0)) {
-      const days = Math.max(
-        0,
-        Math.floor((today.getTime() - invoice.dueDate.getTime()) / 86400000),
-      )
-      const bucket = days <= 30 ? 0 : days <= 60 ? 1 : days <= 90 ? 2 : 3
+      const previousBalance = balancesByClient.get(invoice.clientId)?.balance
+      balancesByClient.set(invoice.clientId, {
+        clientName,
+        balance: previousBalance ? previousBalance.plus(balance) : balance,
+      })
+      const bucket =
+        daysLate <= 30 ? 0 : daysLate <= 60 ? 1 : daysLate <= 90 ? 2 : 3
       aging[bucket] = aging[bucket].plus(balance)
     }
   }
@@ -170,29 +206,6 @@ export async function billingOverview() {
     (sum, expense) => sum.plus(expense.amount),
     new Prisma.Decimal(0),
   )
-  const months = Array.from({ length: 6 }, (_, index) => {
-    const date = new Date(
-      Date.UTC(today.getUTCFullYear(), today.getUTCMonth() - 5 + index, 1),
-    )
-    return {
-      month: date.toISOString().slice(0, 7),
-      collections: new Prisma.Decimal(0),
-      expenses: new Prisma.Decimal(0),
-    }
-  })
-  const addMonth = (
-    date: Date | null,
-    value: Prisma.Decimal,
-    kind: "collections" | "expenses",
-    timestamp = false,
-  ) => {
-    if (!date) return
-    const key = new Date(date.getTime() + (timestamp ? 8 * 3600000 : 0))
-      .toISOString()
-      .slice(0, 7)
-    const month = months.find((entry) => entry.month === key)
-    if (month) month[kind] = month[kind].plus(value)
-  }
   for (const row of realWorkflow) {
     addMonth(row.verifiedAt, row.amount, "collections", true)
     for (const refund of row.refunds)
@@ -280,9 +293,22 @@ export async function billingOverview() {
     aging: aging.map((value) => value.toFixed(2)),
     performance: months.map((row) => ({
       month: row.month,
+      billed: row.billed.toFixed(2),
       collections: row.collections.toFixed(2),
       expenses: row.expenses.toFixed(2),
+      netCollections: row.collections.minus(row.expenses).toFixed(2),
     })),
+    topClients: [...balancesByClient]
+      .sort(
+        ([idA, a], [idB, b]) =>
+          b.balance.comparedTo(a.balance) || idA.localeCompare(idB),
+      )
+      .slice(0, 5)
+      .map(([id, { clientName, balance }]) => ({
+        id,
+        clientName,
+        balance: balance.toFixed(2),
+      })),
     activity,
     outstandingInvoices: open.slice(0, 5),
     unallocated: unallocated.slice(0, 5).map((payment) => ({

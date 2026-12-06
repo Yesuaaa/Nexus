@@ -198,6 +198,7 @@ export function LeaveRequestsPage({ linkedId }: { linkedId?: string } = {}) {
             }}
           />
           <FilterSelect
+            surface="card"
             label="Leave type filter"
             value={type}
             triggerClassName="w-[140px]"
@@ -215,6 +216,7 @@ export function LeaveRequestsPage({ linkedId }: { linkedId?: string } = {}) {
             }}
           />
           <FilterSelect
+            surface="card"
             label="Leave status filter"
             value={status}
             triggerClassName="w-[150px]"

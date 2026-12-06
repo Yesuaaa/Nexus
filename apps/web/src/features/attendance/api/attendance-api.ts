@@ -288,10 +288,10 @@ export const attendanceOverview = (
   to: string,
   departmentId = "",
   signal?: AbortSignal,
-  dashboard?: { employeeId: string },
+  dashboard?: { employeeId?: string },
 ) =>
   apiRequest<AttendanceOverview>(
-    `${root}/overview?${new URLSearchParams({ from, to, departmentId, ...(dashboard ? { dashboard: "true", employeeId: dashboard.employeeId } : {}) })}`,
+    `${root}/overview?${new URLSearchParams({ from, to, departmentId, ...(dashboard && { dashboard: "true" }), ...(dashboard?.employeeId !== undefined && { employeeId: dashboard.employeeId }) })}`,
     { signal },
   )
 export function attendancePolicyPage(

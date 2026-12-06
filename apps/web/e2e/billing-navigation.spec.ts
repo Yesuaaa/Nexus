@@ -896,6 +896,11 @@ test("finance overview keeps monetary hierarchy and fits small screens", async (
   page,
 }, testInfo) => {
   await restoreSession(page, "ADMIN")
+  await page.route("**/api/auth/settings", (route) =>
+    route.fulfill({
+      json: { preferences: { appearance: "dark" }, sessions: [] },
+    }),
+  )
   await page.route("**/api/billing/overview", (route) =>
     route.fulfill({
       json: {
@@ -912,20 +917,45 @@ test("finance overview keeps monetary hierarchy and fits small screens", async (
         },
         aging: ["987634321.00", "15000.00", "5000.00", "0.00"],
         performance: [
-          { month: "2026-10", collections: "45000.00", expenses: "8200.00" },
-          { month: "2026-11", collections: "50000.00", expenses: "13900.00" },
-        ],
-        activity: [
           {
-            id: "p1",
-            reference: "PAY-1",
-            description: "Acme",
-            type: "Payment",
-            amount: "50000.00",
-            status: "Received",
-            date: "2026-11-24T00:00:00Z",
+            month: "2026-08",
+            billed: "10000.00",
+            collections: "0.00",
+            expenses: "200.00",
+            netCollections: "-200.00",
+          },
+          {
+            month: "2026-09",
+            billed: "25000.00",
+            collections: "-1000.00",
+            expenses: "1200.00",
+            netCollections: "-2200.00",
+          },
+          {
+            month: "2026-10",
+            billed: "50000.00",
+            collections: "45000.00",
+            expenses: "8200.00",
+            netCollections: "36800.00",
+          },
+          {
+            month: "2026-11",
+            billed: "0.00",
+            collections: "50000.00",
+            expenses: "13900.00",
+            netCollections: "36100.00",
           },
         ],
+        activity: Array.from({ length: 10 }, (_, index) => ({
+          id: `p${index + 1}`,
+          reference: `PAY-${index + 1}`,
+          description: "Acme",
+          type: "Payment",
+          amount: "50000.00",
+          status: "Received",
+          date: "2026-11-24T00:00:00Z",
+        })),
+        topClients: [{ id: "a1", clientName: "Acme", balance: "987654321.00" }],
         outstandingInvoices: [
           {
             id: "i1",
@@ -934,27 +964,88 @@ test("finance overview keeps monetary hierarchy and fits small screens", async (
             total: "75000.00",
             outstanding: "60000.00",
             dueDate: "2026-11-20T00:00:00Z",
+            daysLate: 14,
             status: "OVERDUE",
           },
         ],
       },
     }),
   )
+  await page.route("**/api/billing/overview/export?months=3", (route) =>
+    route.fulfill({
+      body: '"Section","Amount"\r\n"Overview","987654321.00"',
+      contentType: "text/csv",
+    }),
+  )
   await page.setViewportSize({ width: 1600, height: 1000 })
   await page.goto("/billing-finance/overview")
+  await expect(page.locator("body")).toHaveAttribute(
+    "data-portal-appearance",
+    "dark",
+  )
   const hero = page.getByRole("region", { name: "Outstanding Receivables" })
   const kpis = page.getByRole("region", { name: "Billing performance" })
+  await expect(
+    kpis.getByRole("img", { name: "Total Billed monthly trend" }),
+  ).toBeVisible()
+  await expect(
+    kpis.getByText("-100% vs last month", { exact: true }),
+  ).toHaveCount(0)
+  await expect(
+    kpis.getByText("+11% vs last month", { exact: true }),
+  ).toBeVisible()
   await expect(hero.getByText("₱987,654,321.00", { exact: true })).toBeVisible()
   await expect(hero.getByText("₱987,654,321.00", { exact: true })).toHaveCSS(
     "font-size",
-    "30px",
+    "36px",
   )
-  await expect(kpis.getByText("₱1,234,567,890.00")).toHaveCSS(
-    "font-size",
-    "24px",
+  const billed = kpis.getByText("₱1,234,567,890.00", { exact: true })
+  await expect(billed).toBeVisible()
+  await expect(billed).toHaveCSS("font-weight", "500")
+  await expect(hero.getByText("₱987,654,321.00", { exact: true })).toHaveCSS(
+    "font-weight",
+    "500",
   )
+  const billedSize = await billed.evaluate((amount) =>
+    Number.parseFloat(getComputedStyle(amount).fontSize),
+  )
+  expect(billedSize).toBeGreaterThanOrEqual(16)
+  expect(billedSize).toBeLessThanOrEqual(24)
   await expect(page.getByText("₱8,200.00")).toBeVisible()
-  await expect(page.getByText("OVERDUE", { exact: true })).toBeVisible()
+  const invoices = page.getByRole("table", { name: "Outstanding invoices" })
+  await expect(invoices.getByText("Overdue", { exact: true })).toBeVisible()
+  await expect(invoices.getByText("14 days late")).toBeVisible()
+  await expect(
+    page
+      .getByRole("region", { name: "Top Clients by Balance" })
+      .getByText("Acme", { exact: true }),
+  ).toBeVisible()
+  const activity = page.getByRole("table", {
+    name: "Recent financial activity",
+  })
+  await expect(activity.getByText("PAY-9", { exact: true })).toHaveCount(0)
+  await page.getByRole("button", { name: "View all 10" }).click()
+  await expect(activity.getByText("PAY-9", { exact: true })).toBeVisible()
+  await page.getByRole("button", { name: "Show fewer" }).click()
+  await page
+    .getByRole("combobox", { name: "Financial performance period" })
+    .click()
+  await page.getByRole("option", { name: "Last 3 months" }).click()
+  await expect(
+    page
+      .getByRole("region", { name: "Financial Performance", exact: true })
+      .getByText("Aug", { exact: true }),
+  ).toHaveCount(0)
+  await expect(hero.getByText("₱987,654,321.00", { exact: true })).toBeVisible()
+  const download = page.waitForEvent("download")
+  await page.getByRole("button", { name: "Export", exact: true }).click()
+  expect((await download).suggestedFilename()).toBe(
+    "converyn-billing-overview.csv",
+  )
+  await page
+    .getByRole("combobox", { name: "Financial performance period" })
+    .click()
+  await page.getByRole("option", { name: "Last 6 months" }).click()
   await page.screenshot({
     path: testInfo.outputPath("finance-desktop.png"),
     fullPage: true,

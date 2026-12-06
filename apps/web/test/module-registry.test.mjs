@@ -229,6 +229,7 @@ test("People and HR contains administrative Payroll and Workforce Compliance con
       permissions: role === "STAFF" ? [] : superadmin.permissions,
     }
     const staff = role === "STAFF"
+    const personalPayroll = staff || role === "ADMIN"
     const entries = getWorkspaceModules(actor).filter(
       (module) => module.id === "payroll",
     )
@@ -262,23 +263,25 @@ test("People and HR contains administrative Payroll and Workforce Compliance con
     }
     for (const path of [
       "/my-payroll",
+      "/my-payroll/payslips",
+      "/my-payroll/concerns",
       "/attendance/my-payroll",
       "/staff/my-payroll",
     ]) {
-      assert.equal(canAccessRoute(actor, path), staff)
+      assert.equal(canAccessRoute(actor, path), personalPayroll)
       assert.equal(
         resolveWorkspaceModuleId(actor, path, "payroll"),
-        staff ? "attendance-monitoring" : null,
+        personalPayroll ? "attendance-monitoring" : null,
       )
     }
-    if (staff) {
+    if (personalPayroll) {
       const policy = getNavigationPolicies(actor, "main").find(
         (entry) => entry.id === "staff-my-payroll",
       )
       assert.ok(policy)
       assert.equal(policy.navigation.href, "/my-payroll")
       assert.equal(getNavigationLabel(policy, actor), "My Payroll")
-      assert.equal(canAccessRoute(actor, "/module/payroll"), false)
+      if (staff) assert.equal(canAccessRoute(actor, "/module/payroll"), false)
     }
   }
   for (const state of [
@@ -287,6 +290,8 @@ test("People and HR contains administrative Payroll and Workforce Compliance con
   ]) {
     const actor = { ...superadmin, role: "STAFF", ...state }
     assert.equal(canAccessRoute(actor, "/my-payroll"), false)
+    assert.equal(canAccessRoute(actor, "/my-payroll/payslips"), false)
+    assert.equal(canAccessRoute(actor, "/my-payroll/concerns"), false)
     assert.equal(getWorkspaceModules(actor).length, 0)
   }
 })
