@@ -1579,3 +1579,13 @@ PG-053 targeted continuation verified foreign Head and ADMIN actual rewrite deni
 PG-053 targeted mutation, empty-state and native progress evidence raised verified counts to 106 assertions and 73 variants. PG-053 remains in progress at 52/63 completed cycles. PG-028 remains OPEN.
 
 PG-053 Phase 2.2 closed with retained findings. 26 PASS and two FAIL among 28 implementable cases, with three contract-deferred cases. The register records 179 verified, four partial, two failed and six contract-deferred scored assertions, 32 trace aliases, and 158 verified, nine failed and one intermittent required variants. Completed cycles are 53/63. PG-028 remains OPEN. Awaiting review for PG-054.
+
+## PG-054 Phase 2.1 discovery and design
+
+Route /project-workspace/[id] and WorkspaceDetailPage are confirmed. The eight static reports reconcile 33 unique cases, 32 implementable selections, 282 atomic assertions, 205 required variants, 330 comprehensive coverage rows, 33 edge rows and 33 adversarial hypotheses. PG-054-C001 remains deferred. No tests or runtime operations were performed. Awaiting implementation authorization. Completed page cycles remain 53/63 (84.13%). PG-028 remains OPEN. PG-055 and Phase 3 have not started.
+
+## PG-054 Phase 2.2 implementation and verification
+
+PG-054 Individual Workspace Detail closed with recorded findings. All 32 approved primary selections executed across Unit, Express/PGlite, mocked Chromium, actual Next.js rewrite and native PostgreSQL. Latest primary selection outcomes were 28 passing and four failing. Unique-case outcomes were 27 PASS, four FAIL and one INTERMITTENT. The separately deferred T033 preserves PG-054-C001. The final register reconciles 276 verified, four failed, one intermittent and one deferred scored assertions, 200 verified, four failed and one intermittent required variants, all 330 coverage rows, 33 edge rows, 33 hypotheses, ten categories and Q1–Q6.
+
+T010 retained the 409-versus-403 terminal write discrepancy and verified protected-state equality. T017 retained the conflicting whole-projection equality expectation after successful rejection. T022 retained intermittent transport-abort observation while the positive-delivery, stale rejection, recovery and account-transition lanes verified. T023 and T024 retained their original browser failures alongside independently successful downstream checks. Genuine rewrite receipts and all three native transaction scenarios are archived. Root gate and evidence-custody dispositions are in the PG-054 reports. PG-028 remains OPEN and all earlier findings remain intact. Completed cycles are 54/63 (85.71%). Awaiting review for PG-055. Phase 3 has not started.
