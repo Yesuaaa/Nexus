@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
 import type { PrismaClient } from "../../src/generated/prisma/client.js"
 import { signAccessToken } from "../../src/features/auth/auth.jwt.js"
-import { payMongoDisbursements } from "../../src/features/payroll/paymongo-disbursements.js"
+import { livePayrollDisbursements } from "../../src/features/payroll/payroll-xendit-payout.js"
 import {
   actor,
   assertError,
@@ -331,7 +331,7 @@ export async function verifyRetainedDisbursements(
       const sim = itemAction(batch.id, item, "simulate")
       const key = randomUUID()
       const before = await snapshot(prisma)
-      assert.equal(payMongoDisbursements.enabled, false)
+      assert.equal(livePayrollDisbursements.enabled, false)
       for (const [mode, value] of [
         ["development", "false"],
         ["test", "true"],

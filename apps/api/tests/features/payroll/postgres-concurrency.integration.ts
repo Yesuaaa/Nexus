@@ -9,7 +9,7 @@ import { issueSession } from "../../../src/features/auth/auth.service.js"
 import { payrollRunsService } from "../../../src/features/payroll/payroll-runs.service.js"
 import { payrollService } from "../../../src/features/payroll/payroll.service.js"
 import { isPayrollSimulatorEnabled } from "../../../src/features/payroll/payroll-simulator.js"
-import { payMongoDisbursements } from "../../../src/features/payroll/paymongo-disbursements.js"
+import { livePayrollDisbursements } from "../../../src/features/payroll/payroll-xendit-payout.js"
 import { disconnectPrisma, getPrisma } from "../../../src/lib/db.js"
 import {
   auditPayrollDatabasePermissions,
@@ -1481,7 +1481,7 @@ test(
             try {
               process.env.NODE_ENV = "test"
               process.env.PAYROLL_LOCAL_SIMULATOR = "false"
-              assert.equal(payMongoDisbursements.enabled, false)
+              assert.equal(livePayrollDisbursements.enabled, false)
               const preparedResponses = await compete(
                 848227,
                 ownershipRunLock![0]!.key,

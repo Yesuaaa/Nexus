@@ -52,6 +52,116 @@ function items(json: Record<string, unknown>) {
 }
 
 test(
+  "Xendit payroll sandbox retries the same payout and reconciles verified webhooks",
+  { timeout: 120_000 },
+  async (t) => {
+    const { base, prisma, admin, reader, seed } = await setup(t)
+    const batch = await seed("xendit", [{ amount: "18.05" }], "BLOCKED")
+    const item = await prisma.payrollDisbursementItem.findFirstOrThrow({
+      where: { batchId: batch.id },
+    })
+    const path = `/${batch.id}/items/${item.id}/xendit-test`
+    const settings = {
+      NODE_ENV: "test",
+      PAYROLL_XENDIT_TEST_ENABLED: "true",
+      PAYROLL_XENDIT_TEST_WALLET: "09000000000",
+      XENDIT_TEST_SECRET_KEY: "xnd_development_mock",
+      XENDIT_TEST_WEBHOOK_TOKEN: "payroll-token",
+    }
+    for (const [key, value] of Object.entries(settings)) {
+      const original = process.env[key]
+      process.env[key] = value
+      t.after(() => {
+        if (original === undefined) delete process.env[key]
+        else process.env[key] = original
+      })
+    }
+    const keys: (string | null)[] = []
+    let reference = ""
+    let succeeded = false
+    const providerId = "po-4a30874e-ecf4-4af0-b48e-57738bd49c9e"
+    const originalFetch = globalThis.fetch
+    t.mock.method(
+      globalThis,
+      "fetch",
+      async (
+        input: Parameters<typeof originalFetch>[0],
+        init?: RequestInit,
+      ) => {
+        const url = new URL(String(input))
+        if (url.hostname !== "api.xendit.co") return originalFetch(input, init)
+        assert.equal(
+          new Headers(init?.headers).get("api-version"),
+          "2025-09-01",
+        )
+        if (init?.method === "POST") {
+          assert.equal(url.pathname, "/v3/payouts")
+          keys.push(new Headers(init.headers).get("idempotency-key"))
+          const body = JSON.parse(String(init.body)) as {
+            reference_id: string
+            payout_details: { source_amount: number }
+          }
+          reference = body.reference_id
+          assert.equal(body.payout_details.source_amount, 1805)
+          if (keys.length === 1) return new Response(null, { status: 503 })
+        } else {
+          assert.equal(url.pathname, "/v3/payouts/" + providerId)
+        }
+        return Response.json({
+          payout_id: providerId,
+          reference_id: reference,
+          destination_currency: "PHP",
+          destination_amount: 1805,
+          status: succeeded ? "SUCCEEDED" : "ACCEPTED",
+          updated: succeeded
+            ? "2026-12-06T01:00:00.000Z"
+            : "2026-12-06T00:00:00.000Z",
+        })
+      },
+    )
+    assert.equal((await call(base, reader.headers, path, {})).status, 403)
+    process.env.NODE_ENV = "production"
+    assert.equal((await call(base, admin.headers, path, {})).status, 403)
+    process.env.NODE_ENV = "test"
+    assert.equal((await call(base, admin.headers, path, {})).status, 502)
+    assert.equal((await call(base, admin.headers, path, {})).status, 200)
+    assert.equal(keys.length, 2)
+    assert.ok(keys[0])
+    assert.equal(keys[0], keys[1])
+    succeeded = true
+    const callback = await fetch(base + "/webhooks/xendit/payroll-test", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-callback-token": "payroll-token",
+      },
+      body: JSON.stringify({
+        event: "v3_payout.succeeded",
+        data: { reference_id: reference, payout_id: providerId },
+      }),
+    })
+    assert.equal(callback.status, 200)
+    assert.equal(
+      (
+        await prisma.payrollXenditPayout.findUniqueOrThrow({
+          where: { itemId: item.id },
+        })
+      ).status,
+      "SUCCEEDED",
+    )
+    assert.equal(
+      (
+        await prisma.payrollDisbursementBatch.findUniqueOrThrow({
+          where: { id: batch.id },
+        })
+      ).status,
+      "BLOCKED",
+    )
+    assert.equal(await prisma.payrollTransferAttempt.count(), 0)
+  },
+)
+
+test(
   "PG-035-F002-A001-T004 disbursement page order, isolated search and summary",
   { timeout: 90000 },
   async (t) => {

@@ -8,7 +8,7 @@ import type {
   Role,
 } from "../../src/generated/prisma/client.js"
 import { issueSession } from "../../src/features/auth/auth.service.js"
-import { payMongoDisbursements } from "../../src/features/payroll/paymongo-disbursements.js"
+import { livePayrollDisbursements } from "../../src/features/payroll/payroll-xendit-payout.js"
 import { isPayrollSimulatorEnabled } from "../../src/features/payroll/payroll-simulator.js"
 import { startPgliteApp } from "./pglite-app.js"
 
@@ -21,7 +21,7 @@ export const selfPayroll = "/staff/my-payroll"
 export function requirePg036Isolation() {
   assert.equal(process.env.NODE_ENV, "test")
   assert.equal(process.env.PAYROLL_LOCAL_SIMULATOR, "false")
-  assert.equal(payMongoDisbursements.enabled, false)
+  assert.equal(livePayrollDisbursements.enabled, false)
   assert.equal(isPayrollSimulatorEnabled(), false)
 }
 

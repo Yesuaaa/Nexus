@@ -29,7 +29,7 @@
  *   hidden until the model searches for them, so hundreds of tools stay
  *   fast and cheap.
  * Left out on purpose: payroll pay-outs (they move real money through
- * PayMongo), password resets (a password would pass through the chat), file
+ * Xendit), password resets (a password would pass through the chat), file
  * uploads and downloads, sign-in and profile routes, and the client portal.
  */
 

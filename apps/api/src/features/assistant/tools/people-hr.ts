@@ -1796,7 +1796,7 @@ const settingsTools: AssistantTool[] = [
   read({
     name: "get_payroll_settings",
     description:
-      "The current and next scheduled payroll schedule (MONTHLY or SEMI_MONTHLY, first cutoff day, effective dates, period boundaries) and whether the payout simulator / PayMongo are enabled.",
+      "The current and next scheduled payroll schedule (MONTHLY or SEMI_MONTHLY, first cutoff day, effective dates, period boundaries) and whether the payout simulator and live disbursements are enabled.",
     parameters: object({}),
     roles: bothRoles,
     activity: "Checking payroll settings",

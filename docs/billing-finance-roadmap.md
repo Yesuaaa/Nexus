@@ -26,7 +26,7 @@ Admin and Superadmin can download all matching detail rows as CSV. Downloads use
 
 ## Phase 6: local invoice checkout
 
-The existing Xendit commencement flow is a prototype simulator. Invoice checkout uses its own local simulation and persistent checkout attempts. Set BILLING_LOCAL_SIMULATOR=true in the development API environment with a loopback PostgreSQL connection and apply the checkout migration only to the verified local database. Clients can simulate success or failure on their own eligible issued invoices. Billing Payments shows sandbox attempts and exceptions. Sandbox attempts never create invoice payments or affect balances or reports.
+Clients can pay eligible PHP invoices in Xendit Hosted Checkout from Billing Logs. Invoice checkout uses the same test and live credentials as commencement checkout. Configure Payment Session Completed, Payment Session Expired, and Unified Refunds Refund Request Succeeded to call `/api/webhooks/xendit`. Live captures enter the invoice ledger after the API verifies the session and payment. Verified refunds create separate adjustments. Test-mode captures and the local simulator leave the invoice balance unchanged. [Xendit environment setup](features/conversation-workflow.md) · [Xendit Payment Sessions](https://docs.xendit.co/docs/payment-sessions-overview/)
 
 Live provider checkout, signed callback verification, fee and settlement reconciliation, and any automated refund or dispute adjustments require a supported provider and agreed accounting rules.
 

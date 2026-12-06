@@ -1,4 +1,4 @@
-import { payMongoDisbursements } from "./paymongo-disbursements.js"
+import { livePayrollDisbursements } from "./payroll-xendit-payout.js"
 import { randomInt } from "node:crypto"
 import { Router } from "express"
 import {
@@ -22,6 +22,11 @@ import { Permission } from "../auth/auth.permissions.js"
 import { writeWorkforceManagementChange } from "../employees/workforce-management-history.js"
 import { approvedRevision } from "./payroll-documents.controller.js"
 import { isPayrollSimulatorEnabled as simulatorEnabled } from "./payroll-simulator.js"
+import {
+  payrollPayoutRequestHash,
+  payrollXenditConfig,
+  submitSandboxPayrollPayout,
+} from "./payroll-xendit-payout.js"
 
 export const disbursementsRouter = Router()
 const read = requirePermission(Permission.PAYROLL_READ)
@@ -74,6 +79,7 @@ const payoutItemInclude = {
   },
   destination: { select: { id: true, kind: true, lastFour: true } },
   attempt: { select: { id: true, outcome: true, createdAt: true } },
+  xenditPayout: { select: { providerId: true, status: true } },
 } satisfies Prisma.PayrollDisbursementItemInclude
 
 type Batch = Prisma.PayrollDisbursementBatchGetPayload<{
@@ -116,7 +122,7 @@ function view(batch: Batch, detail = false) {
       ? {
           items,
           simulatorEnabled: simulatorEnabled(),
-          provider: payMongoDisbursements,
+          provider: livePayrollDisbursements,
         }
       : {}),
   }
@@ -127,7 +133,7 @@ function payoutItemView(
     include: typeof payoutItemInclude
   }>,
 ) {
-  const { id, amount, payrollItem, destination, attempt } = value
+  const { id, amount, payrollItem, destination, attempt, xenditPayout } = value
   return {
     id,
     employeeId: payrollItem.employeeId,
@@ -140,6 +146,7 @@ function payoutItemView(
       ? { kind: destination.kind, masked: "•••• " + destination.lastFour }
       : null,
     attempt,
+    xenditPayout,
     status: amount.isZero() ? "NO_PAYMENT" : (attempt?.outcome ?? "BLOCKED"),
     reason: amount.isZero()
       ? "Zero net pay"
@@ -341,7 +348,8 @@ disbursementsRouter.get("/disbursements/:id", read, async (req, res) => {
       status,
     },
     simulatorEnabled: simulatorEnabled(),
-    provider: payMongoDisbursements,
+    xenditSandboxEnabled: Boolean(payrollXenditConfig()),
+    provider: livePayrollDisbursements,
     history: historyWithActorNames,
   })
 })
@@ -449,6 +457,71 @@ for (const action of ["validate", "cancel"] as const) {
 disbursementsRouter.param(
   "itemId",
   recordIdParam("Invalid payout item reference"),
+)
+
+disbursementsRouter.post(
+  "/disbursements/:id/items/:itemId/xendit-test",
+  manage,
+  async (req, res) => {
+    const config = payrollXenditConfig()
+    if (!config) fail(403, "Xendit sandbox payroll is disabled")
+    const id = String(req.params.id)
+    const itemId = String(req.params.itemId)
+    const { payout, amount } = await db().$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(848228, hashtext(${id}))`
+      const item = await tx.payrollDisbursementItem.findFirst({
+        where: { id: itemId, batchId: id },
+        include: {
+          xenditPayout: true,
+          batch: { include: { calculation: { select: { runId: true } } } },
+        },
+      })
+      if (!item) fail(404, "Payout item not found")
+      if (item.xenditPayout?.providerId)
+        return { payout: item.xenditPayout, amount: item.amount }
+      if (
+        item.batch.status !== "BLOCKED" ||
+        item.batch.currency !== "PHP" ||
+        !item.amount.gt(0)
+      )
+        fail(409, "Validate the batch before a positive PHP sandbox payout")
+      if (item.xenditPayout)
+        return { payout: item.xenditPayout, amount: item.amount }
+      const { revision } = await approvedRevision(
+        tx,
+        item.batch.calculation.runId,
+      )
+      if (revision.id !== item.batch.calculationId)
+        fail(409, "Only the approved payroll revision can be sent to Xendit")
+      const payout = await tx.payrollXenditPayout.create({
+        data: {
+          itemId,
+          requestHash: payrollPayoutRequestHash(config, item.amount),
+        },
+      })
+      await writeWorkforceManagementChange(
+        tx,
+        createManagementOperation(req.auth!),
+        {
+          action: "PAYROLL_DOCUMENT_ACTIVITY",
+          subjectType: "PAYROLL_RUN",
+          origin: "PAYROLL_MANAGEMENT",
+          subjectId: item.batch.calculation.runId,
+          changedFields: [],
+          changes: {
+            activity: "DISBURSEMENT_XENDIT_SANDBOX_REQUESTED",
+            calculationId: item.batch.calculationId,
+            batchId: id,
+          },
+        },
+      )
+      return { payout, amount: item.amount }
+    })
+    res.json({
+      id,
+      payout: await submitSandboxPayrollPayout(config, payout, amount),
+    })
+  },
 )
 
 for (const action of ["destination", "simulate"] as const) {

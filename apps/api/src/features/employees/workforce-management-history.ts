@@ -44,6 +44,7 @@ type PayrollDocumentActivity =
   | "DISBURSEMENT_CANCELLED"
   | "DISBURSEMENT_TEST_DESTINATION"
   | "DISBURSEMENT_SIMULATED"
+  | "DISBURSEMENT_XENDIT_SANDBOX_REQUESTED"
   | "RECONCILIATION_OBSERVED"
   | "RECONCILIATION_DECIDED"
   | "GENERATED"
@@ -468,6 +469,7 @@ export async function writeWorkforceManagementChange(
                 v === "DISBURSEMENT_CANCELLED" ||
                 v === "DISBURSEMENT_TEST_DESTINATION" ||
                 v === "DISBURSEMENT_SIMULATED" ||
+                v === "DISBURSEMENT_XENDIT_SANDBOX_REQUESTED" ||
                 v === "RECONCILIATION_OBSERVED" ||
                 v === "RECONCILIATION_DECIDED")
             : (operation.actorRoleAtTime === "STAFF" ||

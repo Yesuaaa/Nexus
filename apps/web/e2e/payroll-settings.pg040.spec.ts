@@ -59,7 +59,7 @@ async function mockSettings(page: Page) {
           future,
           capabilities: {
             simulatorEnabled: false,
-            payMongoEnabled: false,
+            liveDisbursementsEnabled: false,
             sandboxDestinationKinds: [],
           },
         },
@@ -759,7 +759,7 @@ test("[PG-040-F001-A001-T001] Payroll Settings admission follows the portal role
                 future: null,
                 capabilities: {
                   simulatorEnabled: false,
-                  payMongoEnabled: false,
+                  liveDisbursementsEnabled: false,
                   sandboxDestinationKinds: [],
                 },
               },

@@ -19,6 +19,12 @@ import {
 } from "../billing/client-invoices.js"
 import { readInvoiceDocument } from "../billing/invoice-document.js"
 import { renderInvoicePdf } from "../billing/invoice-pdf.js"
+import {
+  actOnXenditInvoice,
+  invoiceXenditReturn,
+} from "../billing/invoice-xendit.js"
+import { xenditConfig } from "./xendit-client.js"
+import { processSandboxPayrollWebhook } from "../payroll/payroll-xendit-payout.js"
 
 import {
   actOnInvoiceCheckout,
@@ -34,6 +40,17 @@ import {
 
 export const xenditWebhookRouter = Router()
 xenditWebhookRouter.post(
+  "/payroll-test",
+  json({ limit: "128kb", inflate: false }),
+  async (request, response) => {
+    await processSandboxPayrollWebhook(
+      request.body,
+      request.get("x-callback-token"),
+    )
+    response.json({ received: true })
+  },
+)
+xenditWebhookRouter.post(
   "/",
   json({ limit: "128kb", inflate: false }),
   async (request, response) => {
@@ -42,6 +59,9 @@ xenditWebhookRouter.post(
   },
 )
 xenditWebhookRouter.param("id", recordIdParam("Invalid record ID"))
+xenditWebhookRouter.get("/invoice-return/:id", (request, response) => {
+  response.redirect(303, invoiceXenditReturn(request.params.id))
+})
 xenditWebhookRouter.get("/return/:id/:result", (request, response) => {
   response.redirect(
     303,
@@ -101,10 +121,18 @@ requestWorkflowRouter.get(
         .send(Buffer.from(renderInvoicePdf(invoice)))
     }
     const invoice = await readIssuedInvoice(String(request.params.id), user.id)
-    const checkoutEnabled = invoiceSimulatorEnabled()
+    const config = xenditConfig()
+    const checkoutEnabled = Boolean(config) || invoiceSimulatorEnabled()
     return response.json({
       ...invoice,
       checkoutEnabled,
+      checkoutMode: config
+        ? config.isTest
+          ? "xendit-test"
+          : "xendit-live"
+        : checkoutEnabled
+          ? "local-simulator"
+          : null,
       checkouts: checkoutEnabled
         ? await clientInvoiceCheckouts(invoice.id)
         : [],
@@ -119,6 +147,22 @@ requestWorkflowRouter.post(
     if (user.role !== "USER")
       return response.status(403).json({ error: "Client access required" })
     const { action, reference } = request.body ?? {}
+    const config = xenditConfig()
+    response.set("Cache-Control", "private, no-store")
+    if (config) {
+      if (action !== "start" && action !== "check")
+        return response
+          .status(400)
+          .json({ error: "Invalid Xendit checkout action" })
+      return response.json(
+        await actOnXenditInvoice(
+          String(request.params.id),
+          user.id,
+          action,
+          config,
+        ),
+      )
+    }
     if (
       !["start", "succeed", "fail"].includes(action) ||
       (action !== "start" &&
@@ -127,7 +171,6 @@ requestWorkflowRouter.post(
       return response
         .status(400)
         .json({ error: "Invalid sandbox checkout action" })
-    response.set("Cache-Control", "private, no-store")
     return response.json(
       await actOnInvoiceCheckout(
         String(request.params.id),

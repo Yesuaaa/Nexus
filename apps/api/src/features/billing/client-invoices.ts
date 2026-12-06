@@ -67,6 +67,7 @@ export async function readIssuedInvoice(id: string, clientId?: string) {
           paidAt: true,
           methodLabel: true,
           reference: true,
+          xenditReference: true,
         },
       },
       workflowPayment: {
@@ -90,7 +91,9 @@ export async function readIssuedInvoice(id: string, clientId?: string) {
   const payments = invoice.payments.map((payment) => ({
     amount: payment.amount.toFixed(2),
     paidAt: payment.paidAt.toISOString().slice(0, 10),
-    source: "Invoice payment",
+    source: payment.xenditReference?.startsWith("rfd-")
+      ? "Invoice refund"
+      : "Invoice payment",
     method: payment.methodLabel,
     reference: payment.reference,
   }))

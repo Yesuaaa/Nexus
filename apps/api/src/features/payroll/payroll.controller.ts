@@ -37,7 +37,7 @@ import {
 import { payrollService } from "./payroll.service.js"
 import { payrollRunsService } from "./payroll-runs.service.js"
 import { isPayrollSimulatorEnabled } from "./payroll-simulator.js"
-import { payMongoDisbursements } from "./paymongo-disbursements.js"
+import { livePayrollDisbursements } from "./payroll-xendit-payout.js"
 import {
   readPayrollPreferences,
   updatePayrollPreferences,
@@ -531,7 +531,7 @@ payrollRouter.get(
       ...(await payrollService.getPayrollSettings()),
       capabilities: {
         simulatorEnabled: isPayrollSimulatorEnabled(),
-        payMongoEnabled: payMongoDisbursements.enabled,
+        liveDisbursementsEnabled: livePayrollDisbursements.enabled,
         sandboxDestinationKinds: Object.values(PayrollSandboxDestinationKind),
       },
     }),
