@@ -18,13 +18,18 @@ import {
   type SortDirection,
 } from "@/components/ui/table-sort-button"
 import type { EmployeeSortKey } from "../hooks/use-employee-table"
-import type { Employee, EmploymentStatus } from "../api/employees-api"
+import type { Employee } from "../api/employees-api"
 import {
   employmentStatusLabels,
   employmentStatusTones,
   employmentTypeLabels,
+  getEmployeeStatus,
 } from "../model/employment"
-import { EmployeeRowActions } from "./employee-row-actions"
+import {
+  EmployeeRowActions,
+  type LoginAction,
+  type WorkforceAccountAction,
+} from "./employee-row-actions"
 import { Avatar } from "@/components/ui/avatar"
 import { rowActionButton } from "@/components/ui/row-action-styles"
 import { MemberIdentity } from "@/components/ui/member-identity"
@@ -142,15 +147,7 @@ export function EmployeeTable(
 }
 
 const employeeGrid =
-  "grid grid-cols-[minmax(100px,.75fr)_minmax(180px,1.35fr)_minmax(120px,1fr)_minmax(160px,1.2fr)_minmax(82px,.7fr)_minmax(90px,.7fr)_minmax(78px,.65fr)_56px] items-center gap-3.5 @max-[1000px]:grid-cols-[minmax(0,1fr)_minmax(105px,.65fr)]"
-
-function StatusPill({ status }: { status: EmploymentStatus }) {
-  return (
-    <Pill tone={employmentStatusTones[status]}>
-      {employmentStatusLabels[status]}
-    </Pill>
-  )
-}
+  "grid grid-cols-[minmax(90px,.75fr)_minmax(180px,1.35fr)_minmax(120px,1fr)_minmax(145px,1.2fr)_minmax(82px,.7fr)_minmax(90px,.7fr)_minmax(110px,.8fr)_56px] items-center gap-3.5 @max-[1000px]:grid-cols-[minmax(0,1fr)_minmax(105px,.65fr)]"
 
 function formatDate(value: string | null) {
   if (!value) return "—"
@@ -189,6 +186,8 @@ function EmployeeManagementTable({
   onView,
   onEdit,
   onManageLogin,
+  onAdminAccess,
+  onAccountAction,
   onManageDepartment,
   onRowsSettled,
   sortKey,
@@ -206,10 +205,9 @@ function EmployeeManagementTable({
   onRetry: () => void
   onView: (employee: Employee) => void
   onEdit: (employee: Employee) => void
-  onManageLogin: (
-    employee: Employee,
-    action: "create" | "deactivate" | "reactivate" | "delete" | "permanent",
-  ) => void
+  onManageLogin: (employee: Employee, action: LoginAction) => void
+  onAdminAccess?: (employee: Employee) => void
+  onAccountAction?: (employee: Employee, action: WorkforceAccountAction) => void
   onManageDepartment?: (departmentId: string) => void
   onRowsSettled?: () => void
   sortKey: EmployeeSortKey
@@ -369,6 +367,11 @@ function EmployeeManagementTable({
                 <div className="min-w-0">
                   <p className="m-0 truncate font-semibold">
                     {employee.fullName}
+                    {employee.accountRole && (
+                      <span className="ml-2 text-[11px] font-medium text-muted-foreground">
+                        {employee.accountRole === "ADMIN" ? "Admin" : "Staff"}
+                      </span>
+                    )}
                   </p>
                   <p className="mt-0.5 mb-0 truncate text-[11px] text-[color:var(--portal-muted-foreground,#738096)]">
                     {employee.email || "No email"}
@@ -456,12 +459,8 @@ function EmployeeManagementTable({
               >
                 {archiveView ? (
                   <Pill tone="neutral">Archived</Pill>
-                ) : employee.status ? (
-                  <StatusPill status={employee.status} />
                 ) : (
-                  <span className="text-[color:var(--portal-muted-foreground,#738096)]">
-                    Not Set
-                  </span>
+                  <EmployeeStatusBadge employee={employee} />
                 )}
               </div>
               <div
@@ -484,6 +483,14 @@ function EmployeeManagementTable({
                   onView={() => onView(employee)}
                   onEdit={() => onEdit(employee)}
                   onManageLogin={(action) => onManageLogin(employee, action)}
+                  onAdminAccess={
+                    onAdminAccess ? () => onAdminAccess(employee) : undefined
+                  }
+                  onAccountAction={
+                    onAccountAction
+                      ? (action) => onAccountAction(employee, action)
+                      : undefined
+                  }
                 />
               </div>
             </>
@@ -492,4 +499,13 @@ function EmployeeManagementTable({
       )}
     </ResponsiveDataTable>
   )
+}
+
+function EmployeeStatusBadge({ employee }: { employee: Employee }) {
+  const status = getEmployeeStatus(employee)
+  return status ? (
+    <Pill tone={employmentStatusTones[status]}>
+      {employmentStatusLabels[status]}
+    </Pill>
+  ) : null
 }

@@ -50,7 +50,7 @@ import {
 import { payrollDocumentsRouter } from "./payroll-documents.controller.js"
 
 export const payrollRouter = Router()
-payrollRouter.use(requireAuth)
+payrollRouter.use(requireAuth, guardAdminPages(payrollPageGrants))
 payrollRouter.use(payrollDocumentsRouter, disbursementsRouter)
 
 payrollRouter.get(
@@ -577,3 +577,5 @@ payrollRouter.use(
     },
   }),
 )
+import { guardAdminPages } from "../auth/admin-page.middleware.js"
+import { payrollPageGrants } from "../auth/finance-page-access.js"

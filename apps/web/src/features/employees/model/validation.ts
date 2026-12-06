@@ -55,6 +55,7 @@ function isValidDate(value: string) {
 export function validateEmployeeDraft(
   draft: EmployeeDraft,
   requireAccountCredentials = true,
+  minimumStartDate?: string,
 ): EmployeeFieldErrors {
   const errors: EmployeeFieldErrors = {}
   const employeeId = draft.employeeId.trim()
@@ -106,6 +107,8 @@ export function validateEmployeeDraft(
   if (!draft.startDate) errors.startDate = "Start date is required."
   else if (!isValidDate(draft.startDate))
     errors.startDate = "Enter a valid start date."
+  else if (minimumStartDate && draft.startDate < minimumStartDate)
+    errors.startDate = "Start date must be today or later."
 
   if (!draft.departmentId) errors.departmentId = "Select a department."
 

@@ -2,7 +2,12 @@ import type { Prisma } from "../../generated/prisma/client.js"
 import { getPrisma } from "../../lib/db.js"
 import { lockRows, lockRowsReturning } from "../../shared/db/locks.js"
 import { fail } from "../../shared/http-error.js"
-import { hasPermission, Permission } from "../auth/auth.permissions.js"
+import {
+  adminAccessRolePermissionsSelect,
+  hasPermission,
+  Permission,
+  workforceReviewerScope,
+} from "../auth/auth.permissions.js"
 import {
   attendanceRepository as repository,
   attendanceWorkdayInclude,
@@ -27,7 +32,14 @@ type Clock = () => Date
 export async function actor(tx: Prisma.TransactionClient, userId: string) {
   const user = await tx.user.findUnique({
     where: { id: userId },
-    select: { role: true, isActive: true, accountDeletedAt: true },
+    select: {
+      role: true,
+      isActive: true,
+      accountDeletedAt: true,
+      adminAccessProfiles: true,
+      adminPageAccess: true,
+      adminAccessRoles: adminAccessRolePermissionsSelect,
+    },
   })
   if (!user?.isActive || user.accountDeletedAt)
     fail(403, "An active workforce account is required")
@@ -239,7 +251,7 @@ async function closeRecordedSession(
       where: {
         isActive: true,
         accountDeletedAt: null,
-        role: { in: ["ADMIN", "SUPERADMIN"] },
+        ...workforceReviewerScope,
       },
       select: { id: true },
     })
@@ -296,7 +308,7 @@ export function createAttendanceService(clock: Clock = () => new Date()) {
           await lockRows(tx, "Employee", employeeId)
           await lockRows(tx, "User", userId, "share")
           const reviewer = await actor(tx, userId)
-          if (!hasPermission(reviewer.role, Permission.EMPLOYEES_MANAGE))
+          if (!hasPermission(reviewer, Permission.WORKFORCE_MANAGE))
             fail(403, "Attendance management access is required")
           const employee = await tx.employee.findUnique({
             where: { id: employeeId },
@@ -567,7 +579,7 @@ export function createAttendanceService(clock: Clock = () => new Date()) {
               user.role === "STAFF"
                 ? await tx.department.findFirst({ where: { headId: userId } })
                 : null
-            if (!hasPermission(user.role, Permission.EMPLOYEES_READ) && !head)
+            if (!hasPermission(user, Permission.WORKFORCE_READ) && !head)
               fail(403, "Employee attendance history access is required")
             if (
               !(await tx.employee.findFirst({

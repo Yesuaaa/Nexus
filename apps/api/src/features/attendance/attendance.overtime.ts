@@ -1,4 +1,5 @@
 import type { Prisma } from "../../generated/prisma/client.js"
+import { workforceReviewerScope } from "../auth/auth.permissions.js"
 import { activeAccount } from "../../shared/query/accounts.js"
 import { approvedLeaveOverlappingInterval } from "../leave/leave.repository.js"
 import {
@@ -42,10 +43,7 @@ export async function notifyOvertime(
   const recipients = await tx.user.findMany({
     where: {
       ...activeAccount,
-      OR: [
-        { role: { in: ["ADMIN", "SUPERADMIN"] } },
-        { id: request.requestedById },
-      ],
+      OR: [workforceReviewerScope, { id: request.requestedById }],
     },
     select: { id: true },
   })

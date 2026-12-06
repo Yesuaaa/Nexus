@@ -37,6 +37,7 @@ export function DepartmentManagementPage() {
   >(null)
 
   const canManage = hasPermission(actor, Permissions.DEPARTMENTS_MANAGE)
+  const canCreate = hasPermission(actor, Permissions.DEPARTMENTS_CREATE)
   const canDelete = hasPermission(actor, Permissions.DEPARTMENTS_DELETE)
 
   function requestDelete(id: string, name: string) {
@@ -75,7 +76,7 @@ export function DepartmentManagementPage() {
         title="Department Management"
         description="Organize departments, assign department heads, and manage employee assignments."
         actions={
-          canManage && (
+          canCreate && (
             <PageHeaderButton
               type="button"
               onClick={() => {
@@ -110,7 +111,7 @@ export function DepartmentManagementPage() {
         />
       </section>
 
-      {dialogOpen && (
+      {dialogOpen && (editingDept ? canManage : canCreate) && (
         <DepartmentFormPanel
           department={editingDept}
           onClose={() => setDialogOpen(false)}

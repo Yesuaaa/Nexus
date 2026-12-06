@@ -9,6 +9,8 @@ const permissionsByRole = {
   ADMIN: [
     Permissions.DEPARTMENTS_READ,
     Permissions.EMPLOYEES_READ,
+    Permissions.WORKFORCE_READ,
+    Permissions.BILLING_READ,
     Permissions.SERVICES_READ,
     Permissions.CLIENTS_READ,
     "payroll:read",
@@ -19,6 +21,8 @@ const permissionsByRole = {
     Permissions.ACCOUNTS_READ,
     Permissions.SERVICES_READ,
     Permissions.EMPLOYEES_READ,
+    Permissions.WORKFORCE_READ,
+    Permissions.BILLING_READ,
     Permissions.DEPARTMENTS_READ,
     "payroll:read",
   ],
@@ -102,20 +106,16 @@ test("permission-limited accounts never receive a denied module entry route", ()
     [
       ["Service Operations", "/clients"],
       ["Workforce Compliance", "/attendance/check-ins"],
-      ["Billing & Finance", "/billing-finance/overview"],
     ],
   )
   assert.deepEqual(
     moduleEntries(
       account("ADMIN", { permissions: [Permissions.DEPARTMENTS_READ] }),
     ),
-    [
-      ["People & HR", "/departments"],
-      ["Workforce Compliance", "/attendance/check-ins"],
-      ["Billing & Finance", "/billing-finance/overview"],
-    ],
+    [["Workforce Compliance", "/attendance/check-ins"]],
   )
-  assert.deepEqual(moduleEntries(account("SUPERADMIN", { permissions: [] })), [
-    ["Billing & Finance", "/billing-finance/overview"],
-  ])
+  assert.deepEqual(
+    moduleEntries(account("SUPERADMIN", { permissions: [] })),
+    [],
+  )
 })

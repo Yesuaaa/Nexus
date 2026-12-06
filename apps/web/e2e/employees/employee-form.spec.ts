@@ -22,7 +22,7 @@ async function fillEmployeeFields(
   await dialog.locator("#employee-position").fill(" Designer ")
   await dialog.getByRole("combobox", { name: "Employment type" }).click()
   await dialog.page().getByRole("option", { name: "Full Time" }).click()
-  await dialog.locator("#employee-start-date").fill("2026-01-15")
+  await dialog.locator("#employee-start-date").fill("2099-01-15")
   await dialog.getByRole("combobox", { name: "Department" }).click()
   await dialog.page().getByRole("option", { name: "Engineering" }).click()
   await dialog.getByRole("combobox", { name: "Team" }).click()
@@ -47,6 +47,9 @@ test("employee creation blocks invalid contact data before making an API request
   })
 
   const dialog = await openEmployeeForm(page)
+  await expect(
+    dialog.getByRole("combobox", { name: "Account role" }),
+  ).toHaveCount(0)
   await fillEmployeeFields(dialog, "07123456789")
   await dialog.getByRole("button", { name: "Add Employee" }).click()
 
@@ -94,7 +97,7 @@ test("employee creation keeps the form after a conflict and retries with normali
       position: String(body.position),
       employmentType: "FULL_TIME",
       status: "ACTIVE",
-      startDate: "2026-01-15T00:00:00.000Z",
+      startDate: "2099-01-15T00:00:00.000Z",
       departmentId: "dept-1",
       teamId: null,
       department: {
@@ -106,8 +109,8 @@ test("employee creation keeps the form after a conflict and retries with normali
       team: null,
       hasAccount: true,
       accountIsActive: true,
-      createdAt: "2026-01-15T00:00:00.000Z",
-      updatedAt: "2026-01-15T00:00:00.000Z",
+      createdAt: "2099-01-15T00:00:00.000Z",
+      updatedAt: "2099-01-15T00:00:00.000Z",
     }
     await route.fulfill({ status: 201, json: { employee: saved } })
   })
@@ -137,7 +140,7 @@ test("employee creation keeps the form after a conflict and retries with normali
     contactNumber: "09123456789",
     position: "Designer",
     employmentType: "FULL_TIME",
-    startDate: "2026-01-15T00:00:00.000Z",
+    startDate: "2099-01-15T00:00:00.000Z",
     departmentId: "dept-1",
     teamId: null,
     password: "ValidPassword1!",

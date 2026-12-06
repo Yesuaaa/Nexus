@@ -9,6 +9,7 @@ import {
 import {
   canAccessPayroll,
   canManagePayroll,
+  canUseAdminPage,
 } from "@/features/auth/model/permissions"
 import { usePortalAccount } from "@/features/auth/providers/account-context"
 import { errorMessage } from "@/lib/error-message"
@@ -33,7 +34,10 @@ export function usePayrollDocuments({
 } = {}) {
   const staff = staffView !== undefined
   const account = usePortalAccount()
-  const manage = !staff && canManagePayroll(account)
+  const manage =
+    !staff &&
+    canManagePayroll(account) &&
+    canUseAdminPage(account, "payroll-payslips", "edit")
   const preferences = useAsyncResource(getPayrollPreferences, [], {
     enabled: manage,
   })

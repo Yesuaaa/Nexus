@@ -90,6 +90,95 @@ test(
         method,
         headers: { authorization: `Bearer ${tokens.get(actor)}` },
       })
+    await t.test(
+      "client lifecycle requires deactivation and archive in order",
+      async () => {
+        const target = await prisma.user.create({
+          data: {
+            email: "delete-check@example.com",
+            role: "USER",
+            passwordHash: "test-hash",
+          },
+        })
+        const active = await request(`/${target.id}`, "SUPERADMIN", "DELETE")
+        assert.equal(active.status, 409)
+        assert.equal(
+          (await request(`/${target.id}/restore`, "SUPERADMIN", "POST")).status,
+          409,
+        )
+        assert.equal(
+          (await request(`/${target.id}/permanent`, "SUPERADMIN", "DELETE"))
+            .status,
+          409,
+        )
+        assert.equal(
+          (await prisma.user.findUniqueOrThrow({ where: { id: target.id } }))
+            .accountDeletedAt,
+          null,
+        )
+        await issueSession(target)
+        const status = (actor: string, isActive: unknown) =>
+          fetch(`${base}/${target.id}/status`, {
+            method: "PATCH",
+            headers: {
+              authorization: `Bearer ${tokens.get(actor)}`,
+              "content-type": "application/json",
+            },
+            body: JSON.stringify({ isActive }),
+          })
+        assert.equal((await status("ADMIN", false)).status, 403)
+        assert.equal((await status("SUPERADMIN", "false")).status, 400)
+        assert.equal((await status("SUPERADMIN", false)).status, 204)
+        assert.equal(
+          await prisma.session.count({ where: { userId: target.id } }),
+          0,
+        )
+        assert.equal(
+          (await prisma.user.findUniqueOrThrow({ where: { id: target.id } }))
+            .isActive,
+          false,
+        )
+        assert.equal(
+          (await request(`/${target.id}`, "SUPERADMIN", "DELETE")).status,
+          204,
+        )
+        assert.ok(
+          (await prisma.user.findUniqueOrThrow({ where: { id: target.id } }))
+            .accountDeletedAt,
+        )
+        const archiveResponse = await request("?archived=true", "SUPERADMIN")
+        const archive = (await archiveResponse.json()) as {
+          clients: { id: string }[]
+        }
+        assert.ok(archive.clients.some((client) => client.id === target.id))
+        assert.equal(
+          (await request(`/${target.id}/restore`, "ADMIN", "POST")).status,
+          403,
+        )
+        assert.equal(
+          (await request(`/${target.id}/restore`, "SUPERADMIN", "POST")).status,
+          204,
+        )
+        const restored = await prisma.user.findUniqueOrThrow({
+          where: { id: target.id },
+        })
+        assert.equal(restored.accountDeletedAt, null)
+        assert.equal(restored.isActive, false)
+        assert.equal(
+          (await request(`/${target.id}`, "SUPERADMIN", "DELETE")).status,
+          204,
+        )
+        assert.equal(
+          (await request(`/${target.id}/permanent`, "SUPERADMIN", "DELETE"))
+            .status,
+          204,
+        )
+        assert.equal(
+          await prisma.user.findUnique({ where: { id: target.id } }),
+          null,
+        )
+      },
+    )
     type List = {
       clients: {
         id: string
@@ -540,12 +629,12 @@ test(
           where: { id: "client-00" },
           data: { isActive: false },
         })
-        const userUrl = `${base.replace("/clients", "/users")}/client-00`
-        const softDeleteResponse = await fetch(userUrl, {
-          method: "DELETE",
-          headers: { authorization: `Bearer ${tokens.get("SUPERADMIN")}` },
-        })
-        assert.equal(softDeleteResponse.status, 200)
+        const softDeleteResponse = await request(
+          "/client-00",
+          "SUPERADMIN",
+          "DELETE",
+        )
+        assert.equal(softDeleteResponse.status, 204)
         assert.ok(
           (
             await prisma.user.findUniqueOrThrow({
@@ -554,10 +643,11 @@ test(
           ).accountDeletedAt,
         )
 
-        const permanentDeleteResponse = await fetch(`${userUrl}/permanent`, {
-          method: "DELETE",
-          headers: { authorization: `Bearer ${tokens.get("SUPERADMIN")}` },
-        })
+        const permanentDeleteResponse = await request(
+          "/client-00/permanent",
+          "SUPERADMIN",
+          "DELETE",
+        )
         assert.equal(permanentDeleteResponse.status, 409)
         assert.equal(
           await prisma.serviceRequest.count({

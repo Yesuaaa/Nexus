@@ -8,8 +8,6 @@ import { PlusIcon } from "@/components/layout/icons"
 import { PageHeader, PageHeaderButton } from "@/components/layout/page-header"
 import { contentClass, focusRing } from "@/components/layout/styles"
 import { ManagementViewToggle } from "@/components/layout/management-view-toggle"
-import { Alert } from "@/components/ui/alert"
-import { Button } from "@/components/ui/button"
 import { FilterSelect, filterBarClass } from "@/components/ui/filter-select"
 import { TablePaginationFooter } from "@/components/ui/table-pagination-footer"
 import { SearchEmptyState } from "@/components/ui/search-empty-state"
@@ -18,12 +16,23 @@ import { cn } from "@/lib/utils"
 import { useDepartments } from "@/features/departments/hooks/use-departments"
 import { sileo } from "@/lib/toast"
 import { usePortalAccount } from "@/features/auth/providers/account-context"
-import { hasPermission, Permissions } from "@/features/auth/model/permissions"
+import {
+  canUseAdminPage,
+  hasPermission,
+  Permissions,
+} from "@/features/auth/model/permissions"
+import { AdminAccessPanel } from "@/features/accounts/components/admin-access-panel"
+import { getManagedAccount } from "@/features/accounts/api/accounts-api"
+import type { Account } from "@/features/auth/model/types"
+import { errorMessage } from "@/lib/error-message"
+import { WorkforceAccountDialog } from "../components/workforce-account-dialog"
+import type { WorkforceAccountAction } from "../components/employee-row-actions"
 import {
   EmployeeLoginActionDialog,
   type EmployeeLoginAction,
 } from "../components/employee-login-action-dialog"
 import { EmployeeTable } from "../components/employee-table"
+import { EmployeeStatusDialog } from "../components/employee-status-dialog"
 import type {
   Employee,
   EmploymentStatus,
@@ -74,7 +83,14 @@ const statuses: { value: EmploymentStatus | ""; label: string }[] = [
 
 export function EmployeeManagementPage() {
   const actor = usePortalAccount()
-  const canManage = hasPermission(actor, Permissions.EMPLOYEES_MANAGE)
+  const canManage =
+    hasPermission(actor, Permissions.EMPLOYEES_MANAGE) &&
+    canUseAdminPage(actor, "employees", "edit")
+  const canDelete =
+    hasPermission(actor, Permissions.EMPLOYEES_MANAGE) &&
+    canUseAdminPage(actor, "employees", "delete")
+  const isSuperadmin = actor.role === "SUPERADMIN"
+  const canCreate = hasPermission(actor, Permissions.EMPLOYEES_CREATE)
   const canManageDepartment = hasPermission(
     actor,
     Permissions.DEPARTMENTS_MANAGE,
@@ -100,6 +116,11 @@ export function EmployeeManagementPage() {
     useState<EmployeeLoginAction>("deactivate")
   const [loginTarget, setLoginTarget] = useState<Employee | null>(null)
   const [loginActionPending, setLoginActionPending] = useState(false)
+  const [accessTarget, setAccessTarget] = useState<Employee | null>(null)
+  const [accountTarget, setAccountTarget] = useState<{
+    account: Account
+    action: WorkforceAccountAction
+  } | null>(null)
 
   const {
     table: list,
@@ -161,9 +182,9 @@ export function EmployeeManagementPage() {
       <PageHeader
         headingId="employee-directory-heading"
         title="Employee Management"
-        description="Maintain employee records, team placement, and employment details."
+        description="Manage Admin and Staff accounts, employment details, and team placement."
         actions={
-          canManage && (
+          canCreate && (
             <PageHeaderButton
               type="button"
               onClick={() => setFormState({ employee: null })}
@@ -239,23 +260,6 @@ export function EmployeeManagementPage() {
               </button>
             )}
           </div>
-          {departmentList.error && (
-            <Alert
-              as="div"
-              variant="text"
-              className="flex flex-none items-center gap-2 text-[11px] max-[560px]:w-full"
-            >
-              <span>{departmentList.error}</span>
-              <Button
-                type="button"
-                variant="outline"
-                className="h-auto min-h-0 border-0 bg-transparent p-0 font-semibold text-[color:var(--portal-selected-text,#244993)] shadow-none hover:bg-transparent"
-                onClick={departmentList.retry}
-              >
-                Retry
-              </Button>
-            </Alert>
-          )}
         </div>
         <EmployeeTable
           archiveView={archiveView}
@@ -267,7 +271,7 @@ export function EmployeeManagementPage() {
           quickKey={query}
           onRowsSettled={list.onRowsSettled}
           loading={list.loading}
-          error={error}
+          error={error || departmentList.error}
           emptyMessage={
             query ? (
               <SearchEmptyState query={query} />
@@ -279,20 +283,46 @@ export function EmployeeManagementPage() {
               "No employee records yet. Add an employee to get started."
             )
           }
-          onRetry={retry}
+          onRetry={() => {
+            retry()
+            if (departmentList.error) departmentList.retry()
+          }}
           onView={(employee) => setDrawerEmployeeId(employee.id)}
           onEdit={(employee) => {
             if (canManage) setFormState({ employee })
           }}
           onManageLogin={(employee, action) => {
-            if (!canManage) return
             if (action === "create") {
-              setCreateLoginTarget(employee)
+              if (canCreate) setCreateLoginTarget(employee)
               return
             }
+            if (
+              action === "delete" || action === "permanent"
+                ? !canDelete
+                : !canManage
+            )
+              return
             setLoginAction(action)
             setLoginTarget(employee)
           }}
+          onAdminAccess={isSuperadmin ? setAccessTarget : undefined}
+          onAccountAction={
+            isSuperadmin
+              ? (employee, action) => {
+                  if (employee.accountId)
+                    void getManagedAccount(employee.accountId).then(
+                      ({ user }) => setAccountTarget({ account: user, action }),
+                      (failure: unknown) =>
+                        sileo.error({
+                          title: errorMessage(
+                            failure,
+                            "Couldn't load the account.",
+                          ),
+                        }),
+                    )
+                }
+              : undefined
+          }
           onManageDepartment={
             canManageDepartment ? setMembersDepartmentId : undefined
           }
@@ -306,16 +336,17 @@ export function EmployeeManagementPage() {
             }}
           />
         )}
-        {!list.loading && !error && (
+        {!list.loading && !error && !departmentList.error && (
           <p className="sr-only" aria-live="polite">
             {shownRows} employees shown on page {list.page}.
           </p>
         )}
       </section>
 
-      {canManage && formState && (
+      {formState && (formState.employee ? canManage : canCreate) && (
         <EmployeeFormPanel
           employee={formState.employee}
+          canCreateAdmin={isSuperadmin}
           onClose={() => setFormState(null)}
           onSaved={(saved) => {
             setFormState(null)
@@ -360,7 +391,7 @@ export function EmployeeManagementPage() {
           onChanged={retry}
         />
       )}
-      {canManage && createLoginTarget && (
+      {canCreate && createLoginTarget && (
         <EmployeeLoginPanel
           employee={createLoginTarget}
           onClose={() => setCreateLoginTarget(null)}
@@ -371,18 +402,60 @@ export function EmployeeManagementPage() {
           }}
         />
       )}
-      {canManage && loginTarget && (
-        <EmployeeLoginActionDialog
-          key={`${loginAction}-${loginTarget.id}`}
-          action={loginAction}
-          employee={loginTarget}
-          pending={loginActionPending}
-          onPendingChange={setLoginActionPending}
-          onClose={() => setLoginTarget(null)}
-          onCompleted={() => {
-            setLoginTarget(null)
-            retry()
+      {(loginAction === "delete" || loginAction === "permanent"
+        ? canDelete
+        : canManage) &&
+        loginTarget &&
+        (loginTarget.hasEmployeeRecord &&
+        (loginAction === "deactivate" || loginAction === "reactivate") ? (
+          <EmployeeStatusDialog
+            key={loginAction + "-" + loginTarget.id}
+            employee={loginTarget}
+            action={loginAction}
+            onClose={() => setLoginTarget(null)}
+            onSaved={() => {
+              setLoginTarget(null)
+              retry()
+              sileo.success({
+                title:
+                  loginAction === "deactivate"
+                    ? "Account deactivated"
+                    : "Account reactivated",
+              })
+            }}
+          />
+        ) : (
+          <EmployeeLoginActionDialog
+            key={`${loginAction}-${loginTarget.id}`}
+            action={loginAction}
+            employee={loginTarget}
+            pending={loginActionPending}
+            onPendingChange={setLoginActionPending}
+            onClose={() => setLoginTarget(null)}
+            onCompleted={() => {
+              setLoginTarget(null)
+              retry()
+            }}
+          />
+        ))}
+      {accessTarget?.accountId && (
+        <AdminAccessPanel
+          key={accessTarget.accountId}
+          account={{
+            id: accessTarget.accountId,
+            fullName: accessTarget.fullName,
+            email: accessTarget.email ?? "",
           }}
+          onClose={() => setAccessTarget(null)}
+        />
+      )}
+      {accountTarget && (
+        <WorkforceAccountDialog
+          key={accountTarget.account.id}
+          account={accountTarget.account}
+          action={accountTarget.action}
+          onClose={() => setAccountTarget(null)}
+          onSaved={retry}
         />
       )}
     </main>

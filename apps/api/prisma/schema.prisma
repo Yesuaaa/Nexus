@@ -61,6 +61,9 @@ enum AccountManagementAction {
   ARCHIVED
   RESTORED
   DELETED
+  ACCESS_CHANGED
+  ACCESS_ROLE_CREATED
+  ACCESS_ROLE_UPDATED
 }
 
 enum AccountManagementOrigin {
@@ -234,7 +237,8 @@ model AccountManagementChange {
   actorAccountId   String                  @db.VarChar(80)
   actorRoleAtTime  Role
   operationId      String                  @db.Uuid
-  subjectAccountId String                  @db.VarChar(80)
+  subjectAccountId String?                 @db.VarChar(80)
+  subjectAccessRoleId String?              @db.VarChar(80)
   action           AccountManagementAction
   origin           AccountManagementOrigin
   changedFields    String[]
@@ -244,6 +248,15 @@ model AccountManagementChange {
   @@index([subjectAccountId, createdAt, id], map: "account_change_subject_time_idx")
   @@index([actorAccountId, createdAt, id], map: "account_change_actor_time_idx")
   @@index([operationId], map: "account_change_operation_idx")
+}
+
+model AdminAccessRole {
+  id          String   @id @default(cuid())
+  name        String   @db.VarChar(80)
+  nameKey     String   @unique @db.VarChar(80)
+  permissions String[]
+  version     Int      @default(1)
+  users       User[]   @relation("AdminAccessAssignments")
 }
 
 model WorkforceManagementChange {
@@ -425,6 +438,9 @@ model User {
   settings                          Json                              @default("{}")
   passwordHash                      String
   role                              Role                              @default(USER)
+  adminAccessProfiles               Json?
+  adminPageAccess                   Json?
+  adminAccessRoles                  AdminAccessRole[]                 @relation("AdminAccessAssignments")
   isActive                          Boolean                           @default(true)
   accountDeletedAt                  DateTime?
   createdAt                         DateTime                          @default(now())

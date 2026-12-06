@@ -11,7 +11,10 @@ import {
   PreferencesProvider,
   usePreferences,
 } from "@/features/settings/providers/preferences-provider"
-import { isRouteDenied } from "@/features/workspaces/model/route-policy"
+import {
+  findRoutePolicy,
+  isRouteDenied,
+} from "@/features/workspaces/model/route-policy"
 import { BreadcrumbLabelProvider } from "./breadcrumbs"
 import { RoleLayout } from "./role-layout"
 import { WorkspaceSelectorShell } from "@/features/workspaces/components/workspace-selector-shell"
@@ -21,8 +24,20 @@ import { AssistantLauncher } from "@/features/assistant/components/assistant-lau
 const stateClassName =
   "grid min-h-dvh place-items-center bg-[var(--portal-canvas)] px-6 text-center text-[#5a6f95]"
 
-function PortalAppearance({ children }: { children: ReactNode }) {
+function PortalAppearance({
+  children,
+  internal,
+}: {
+  children: ReactNode
+  internal: boolean
+}) {
   const { appearance, initialized } = usePreferences()
+  useLayoutEffect(() => {
+    if (internal) document.body.dataset.internalControls = "true"
+    return () => {
+      delete document.body.dataset.internalControls
+    }
+  }, [internal])
   useLayoutEffect(() => {
     if (!initialized) return
     // Body scope reaches overlays mounted by Radix and custom portals.
@@ -50,9 +65,14 @@ export function PortalLayout({ children }: { children: ReactNode }) {
     account?.role !== "USER" && !!account && pathname === "/dashboard"
 
   useEffect(() => {
+    if (denied && account?.role === "ADMIN" && findRoutePolicy(pathname))
+      sileo.error({
+        title: "You don't have access to this page",
+        description: "Contact a Superadmin if you need access.",
+      })
     if (legacyInternalDashboard || denied)
       router.replace(account?.role === "USER" ? "/dashboard" : "/module")
-  }, [legacyInternalDashboard, denied, account?.role, router])
+  }, [legacyInternalDashboard, denied, account?.role, pathname, router])
 
   async function handleSignOut() {
     const loginPath = loginPathForRole(account?.role ?? "USER")
@@ -94,7 +114,7 @@ export function PortalLayout({ children }: { children: ReactNode }) {
   return (
     <AccountContext value={account}>
       <PreferencesProvider key={account.id}>
-        <PortalAppearance>
+        <PortalAppearance internal={account.role !== "USER"}>
           <BreadcrumbLabelProvider>
             {account.role === "USER" ? (
               applicationShell

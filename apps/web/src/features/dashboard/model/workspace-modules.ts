@@ -1,6 +1,10 @@
 import type { Account } from "../../auth/model/types.ts"
 import { canAccessBilling } from "../../auth/model/permissions.ts"
-import { canAccessRoute } from "../../workspaces/model/route-policy.ts"
+import {
+  billingWorkspacePages,
+  canAccessRoute,
+  payrollWorkspacePages,
+} from "../../workspaces/model/route-policy.ts"
 import {
   canAccessAdministrativeModules,
   getAdministrativeModuleEntries,
@@ -43,6 +47,8 @@ export function getWorkspaceModules(account: Account): WorkspaceModule[] {
       add("service-operations", "/request-inbox/overview")
     else if (canAccessRoute(account, "/clients"))
       add("service-operations", "/clients")
+    else if (canAccessRoute(account, "/service-inquiries"))
+      add("service-operations", "/service-inquiries")
 
     if (canAccessRoute(account, "/project-workspace"))
       add("project-management", "/project-workspace")
@@ -52,8 +58,12 @@ export function getWorkspaceModules(account: Account): WorkspaceModule[] {
     if (canAccessRoute(account, "/employees")) add("people-hr", "/employees")
     else if (canAccessRoute(account, "/departments"))
       add("people-hr", "/departments")
-    else if (canAccessRoute(account, "/module/payroll"))
-      add("people-hr", "/module/payroll")
+    else {
+      const payroll = payrollWorkspacePages.find((href) =>
+        canAccessRoute(account, href),
+      )
+      if (payroll) add("people-hr", payroll)
+    }
 
     if (canAccessRoute(account, "/attendance/check-ins"))
       add(
@@ -68,8 +78,12 @@ export function getWorkspaceModules(account: Account): WorkspaceModule[] {
         "/my-payroll",
       )
     if (canAccessRoute(account, "/accounts")) add("administration", "/accounts")
-    if (canAccessBilling(account))
-      add("billing-finance", "/billing-finance/overview")
+    if (canAccessBilling(account)) {
+      const billing = Object.keys(billingWorkspacePages).find((href) =>
+        canAccessRoute(account, href),
+      )
+      if (billing) add("billing-finance", billing)
+    }
   }
 
   if (modules.length > 0)

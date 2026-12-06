@@ -112,6 +112,7 @@ const contextualRouteLabels: Record<string, Record<string, string>> = {
   "project-management": { logs: getModuleLogsLabel("project-management") },
   "service-operations": { logs: getModuleLogsLabel("service-operations") },
   "people-hr": { logs: getModuleLogsLabel("people-hr") },
+  administration: { logs: "Administration Logs" },
   "attendance-monitoring": {
     logs: getModuleLogsLabel("attendance-monitoring"),
   },

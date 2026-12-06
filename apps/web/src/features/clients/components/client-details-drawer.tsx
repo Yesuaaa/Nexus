@@ -97,13 +97,23 @@ function RelatedTable({
               emptyContent="No related records."
               renderRow={(row) => (
                 <>
-                  <td className="max-w-[200px] break-all px-3 py-3 font-medium">
+                  <td
+                    className="truncate px-3 py-3 font-medium"
+                    title={
+                      requests
+                        ? (row as ClientServiceRequest).title
+                        : (row as ClientProject).name
+                    }
+                  >
                     {requests
                       ? (row as ClientServiceRequest).title
                       : (row as ClientProject).name}
                   </td>
                   {requests && (
-                    <td className="max-w-[150px] break-all px-3 py-3 text-[color:var(--portal-secondary-text,#52627a)]">
+                    <td
+                      className="truncate px-3 py-3 text-[color:var(--portal-secondary-text,#52627a)]"
+                      title={(row as ClientServiceRequest).service.name}
+                    >
                       {(row as ClientServiceRequest).service.name}
                     </td>
                   )}
@@ -170,14 +180,19 @@ function RelatedTable({
               return (
                 <>
                   {" "}
-                  <h3 className="m-0 break-all font-semibold">{title}</h3>
+                  <h3 className="m-0 truncate font-semibold" title={title}>
+                    {title}
+                  </h3>
                   <dl className="m-0 grid gap-2">
                     {requests && (
                       <div className="flex justify-between gap-3">
                         <dt className="text-[color:var(--portal-secondary-text,#52627a)]">
                           {detailLabel}
                         </dt>
-                        <dd className="m-0 min-w-0 break-all text-right">
+                        <dd
+                          className="m-0 min-w-0 truncate text-right"
+                          title={detail}
+                        >
                           {detail}
                         </dd>
                       </div>
@@ -323,7 +338,7 @@ export function ClientDetailsDrawer({
       open={panel.open}
       onOpenChange={panel.onOpenChange}
       fallbackFocus={() =>
-        document.getElementById(`client-view-${client.id}`) ??
+        document.getElementById(`client-actions-${client.id}`) ??
         document.getElementById("client-directory-heading")
       }
     >

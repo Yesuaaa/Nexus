@@ -162,7 +162,9 @@ function CalendarFilter({
 export function CalendarPage() {
   const account = usePortalAccount()
   const isClient = account.role === "USER"
-  const organization = account.role === "ADMIN" || account.role === "SUPERADMIN"
+  const organization =
+    account.permissions.includes("services:read") ||
+    account.permissions.includes("workforce:read")
   const [scope, setScope] = useState("mine")
   const [canViewTeam, setCanViewTeam] = useState(false)
   const [eventType, setEventType] = useState("all")

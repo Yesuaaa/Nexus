@@ -24,6 +24,7 @@ import { usePortalAccount } from "@/features/auth/providers/account-context"
 import {
   canAccessPersonalAttendance,
   canManageAttendance,
+  canUseAdminPage,
 } from "@/features/auth/model/permissions"
 import { errorMessage } from "@/lib/error-message"
 import { humanizeEnum } from "@/lib/format"
@@ -59,7 +60,9 @@ function useRequestSummary<T>(
 
 export function AttendanceRequestsOverviewPage() {
   const account = usePortalAccount()
-  const manager = canManageAttendance(account)
+  const manager =
+    canManageAttendance(account) &&
+    canUseAdminPage(account, "workforce-requests", "read")
   const selfService = canAccessPersonalAttendance(account)
   const [mine, setMine] = useState(!manager)
   const scope = manager && (!selfService || !mine) ? "team" : "mine"

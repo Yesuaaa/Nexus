@@ -5,6 +5,8 @@ import { ConfirmationDialog } from "@/components/ui/confirmation-dialog"
 import { errorMessage } from "@/lib/error-message"
 import { sileo } from "@/lib/toast"
 import { cn } from "@/lib/utils"
+import { usePortalAccount } from "@/features/auth/providers/account-context"
+import { canUseAdminPage } from "@/features/auth/model/permissions"
 import { PlusIcon } from "@/components/layout/icons"
 import { PageHeaderButton } from "@/components/layout/page-header"
 import { ManagementViewToggle } from "@/components/layout/management-view-toggle"
@@ -85,6 +87,21 @@ const policyActionItems: RowActionMenuItem<PolicyAction>[] = [
 ]
 
 export function AttendanceSettingsPage() {
+  const account = usePortalAccount()
+  const canCreate = canUseAdminPage(account, "workforce-policies", "create")
+  const canEdit = canUseAdminPage(account, "workforce-policies", "edit")
+  const canDelete = canUseAdminPage(account, "workforce-policies", "delete")
+  function visibleActions(items: RowActionMenuItem<PolicyAction>[]) {
+    return items.filter(
+      ({ action }) =>
+        action === "view" ||
+        (action === "assign"
+          ? canCreate
+          : action === "edit" || action === "restore"
+            ? canEdit
+            : canDelete),
+    )
+  }
   const [search, setSearch] = useState("")
   const [archivedView, setArchivedView] = useState(false)
   const [confirmation, setConfirmation] = useState<{
@@ -164,19 +181,21 @@ export function AttendanceSettingsPage() {
     <AttendanceShell
       tab="settings"
       actions={
-        <>
-          <Button
-            variant="brandOutline"
-            size="header"
-            onClick={() => setPanel({ mode: "assign" })}
-          >
-            Assign policy to employee
-          </Button>
-          <PageHeaderButton onClick={() => setPanel({ mode: "create" })}>
-            <PlusIcon width="14" height="14" />
-            Create policy
-          </PageHeaderButton>
-        </>
+        canCreate && (
+          <>
+            <Button
+              variant="brandOutline"
+              size="header"
+              onClick={() => setPanel({ mode: "assign" })}
+            >
+              Assign policy to employee
+            </Button>
+            <PageHeaderButton onClick={() => setPanel({ mode: "create" })}>
+              <PlusIcon width="14" height="14" />
+              Create policy
+            </PageHeaderButton>
+          </>
+        )
       }
     >
       <div className="flex flex-wrap items-center justify-between gap-3 pb-4">
@@ -335,7 +354,7 @@ export function AttendanceSettingsPage() {
                     triggerId={`attendance-policy-actions-${policy.id}`}
                     triggerLabel={`More actions for ${policy.name}`}
                     menuLabel={`Actions for ${policy.name}`}
-                    items={
+                    items={visibleActions(
                       policy.archivedAt
                         ? [
                             policyActionItems[0],
@@ -369,8 +388,8 @@ export function AttendanceSettingsPage() {
                               ),
                               separatorBefore: true,
                             },
-                          ]
-                    }
+                          ],
+                    )}
                     onAction={(action) => {
                       setError("")
                       if (action === "view") setDetails({ policy })

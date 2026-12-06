@@ -13,6 +13,14 @@ const client = (id: string, overrides: Partial<Client> = {}): Client => ({
 })
 const table = (page: Page) =>
   page.getByRole("table", { name: "Clients", exact: true })
+async function openClientDetails(page: Page, name: string) {
+  await table(page)
+    .getByRole("button", { name: `More actions for ${name}`, exact: true })
+    .click()
+  await page
+    .getByRole("menuitem", { name: "View client details", exact: true })
+    .click()
+}
 const list = (clients: Client[], page = 1, total = clients.length) => ({
   clients,
   page,
@@ -196,7 +204,7 @@ test("[PG-019-F001-A008-T001] nullable rows and long Unicode keep Manila dates a
     await expect(table(page).locator("time").first()).toHaveText("Mar 1, 2032")
     await expect(
       table(page).getByRole("button", {
-        name: "View missing@example.test",
+        name: "More actions for missing@example.test",
         exact: true,
       }),
     ).toBeVisible()
@@ -206,9 +214,7 @@ test("[PG-019-F001-A008-T001] nullable rows and long Unicode keep Manila dates a
       ),
     ).toBe(true)
   }
-  await table(page)
-    .getByRole("button", { name: "View missing@example.test", exact: true })
-    .click()
+  await openClientDetails(page, "missing@example.test")
   await expect(
     page.getByRole("dialog").getByText("Name not provided", { exact: true }),
   ).toHaveCount(2)
@@ -241,9 +247,7 @@ test("[PG-019-F001-A012-T001] detail and both related failures recover through t
     return detail(route, [a])
   })
   await page.goto("/clients")
-  await table(page)
-    .getByRole("button", { name: "View Recovery", exact: true })
-    .click()
+  await openClientDetails(page, "Recovery")
   const panel = page.getByRole("dialog")
   await expect(panel.getByRole("alert")).toContainText("Synthetic unavailable")
   await panel.getByRole("button", { name: "Try again" }).click()
@@ -337,14 +341,10 @@ test("[PG-019-F001-A012-T002] old client and tab responses cannot disclose obsol
   })
   try {
     await page.goto("/clients")
-    await table(page)
-      .getByRole("button", { name: "View Client A", exact: true })
-      .click()
+    await openClientDetails(page, "Client A")
     await expect.poll(() => aStarted).toBe(true)
     await page.getByRole("button", { name: "Close client details" }).click()
-    await table(page)
-      .getByRole("button", { name: "View Client B", exact: true })
-      .click()
+    await openClientDetails(page, "Client B")
     const panel = page.getByRole("dialog")
     await expect(
       panel.getByRole("region", { name: "Personal information" }),
@@ -369,9 +369,7 @@ test("[PG-019-F001-A012-T002] old client and tab responses cannot disclose obsol
     ).toHaveCount(0)
     hold = false
     await panel.getByRole("button", { name: "Close client details" }).click()
-    await table(page)
-      .getByRole("button", { name: "View Client A", exact: true })
-      .click()
+    await openClientDetails(page, "Client A")
     await expect(
       page
         .getByRole("dialog")
@@ -422,9 +420,7 @@ test("[PG-019-F001-A012-T003] related pagination refetches the new last page and
     return detail(route, [a])
   })
   await page.goto("/clients")
-  await table(page)
-    .getByRole("button", { name: "View Clamp", exact: true })
-    .click()
+  await openClientDetails(page, "Clamp")
   const panel = page.getByRole("dialog")
   await panel
     .getByRole("tab", { name: "Service requests", exact: true })
@@ -542,9 +538,7 @@ test("[PG-019-F001-A022-T002] markup-like client and related text remains inert 
   })
   await page.goto("/clients")
   await expect(table(page).getByText(markup, { exact: true })).toBeVisible()
-  await table(page)
-    .getByRole("button", { name: "View " + markup, exact: true })
-    .click()
+  await openClientDetails(page, markup)
   const panel = page.getByRole("dialog")
   await expect(
     panel.getByRole("region", { name: "Personal information" }),

@@ -50,7 +50,10 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { canManagePayroll } from "@/features/auth/model/permissions"
+import {
+  canManagePayroll,
+  canUseAdminPage,
+} from "@/features/auth/model/permissions"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import {
   pageRange,
@@ -140,7 +143,9 @@ function statusFor(configuration: PayrollConfiguration) {
 
 export function PayrollSettingsPage() {
   const account = usePortalAccount()
-  const canManage = canManagePayroll(account)
+  const canManage =
+    canManagePayroll(account) &&
+    canUseAdminPage(account, "payroll-settings", "edit")
   const settings = useAsyncResource(
     async (signal) => {
       const [current, history] = await Promise.all([

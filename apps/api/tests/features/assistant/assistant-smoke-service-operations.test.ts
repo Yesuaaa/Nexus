@@ -1530,7 +1530,7 @@ test(
       )
       sees(inactive, `"id":"${quinto.id}"`, "Quinto Logistics Inc.")
 
-      // Clients with bookings can't be deleted; an unused account can.
+      // An active account must be deactivated before moving to Archive.
       const linked = await run(
         "delete_client_account",
         { clientId: northlineId, clientName: "Northline Hospitality" },
@@ -1544,7 +1544,7 @@ test(
       )
       assert.equal(
         deleted.title,
-        'Delete client account "Quinto Logistics Inc."',
+        'Archive client account "Quinto Logistics Inc."',
       )
       const trashed = await prisma.user.findUniqueOrThrow({
         where: { id: quinto.id },

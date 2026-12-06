@@ -101,7 +101,7 @@ test("attendance navigation grants self-service independently of employee manage
   const admin = {
     ...staff,
     role: "ADMIN",
-    permissions: [Permissions.EMPLOYEES_READ, Permissions.EMPLOYEES_MANAGE],
+    permissions: [Permissions.WORKFORCE_READ, Permissions.WORKFORCE_MANAGE],
   }
   for (const actor of [staff, head, admin]) {
     assert.equal(canAccessRoute(actor, "/attendance/my"), true)
@@ -300,7 +300,7 @@ test("all attendance navigation pages preserve module ownership and role boundar
       const permitted = {
         ...staff,
         role,
-        permissions: [Permissions.EMPLOYEES_READ],
+        permissions: [Permissions.WORKFORCE_READ],
       }
       assert.equal(canAccessRoute(permitted, records), true)
       assert.equal(
@@ -324,7 +324,7 @@ test("all attendance navigation pages preserve module ownership and role boundar
     const privileged = {
       ...staff,
       role,
-      permissions: [Permissions.EMPLOYEES_READ],
+      permissions: [Permissions.WORKFORCE_READ],
     }
     assert.equal(canAccessRoute(privileged, timeLogs), true, role)
     assert.equal(
@@ -347,7 +347,7 @@ test("all attendance navigation pages preserve module ownership and role boundar
     ...staff,
     id: "superadmin",
     role: "SUPERADMIN",
-    permissions: [Permissions.EMPLOYEES_READ],
+    permissions: [Permissions.WORKFORCE_READ],
   }
   assert.equal(canAccessRoute(staff, leaveRoute), true)
   assert.equal(canAccessRoute(activeAdmin, leaveRoute), true)
@@ -404,7 +404,7 @@ test("all attendance navigation pages preserve module ownership and role boundar
     isActive,
     permissions,
   })
-  const manageAttendance = [Permissions.EMPLOYEES_MANAGE]
+  const manageAttendance = [Permissions.WORKFORCE_MANAGE]
   for (const role of ["ADMIN", "SUPERADMIN"]) {
     const allowed = manager(role, true, manageAttendance)
     assert.equal(canConfigureAttendance(allowed), true, role)
@@ -478,7 +478,7 @@ test("[PG-003-F001-A001-T001] personal attendance selection requires active STAF
   assert.equal(canAccessPersonalAttendance(account("SUPERADMIN")), false)
   assert.equal(
     canAccessPersonalAttendance(
-      account("SUPERADMIN", true, [Permissions.EMPLOYEES_READ]),
+      account("SUPERADMIN", true, [Permissions.WORKFORCE_READ]),
     ),
     false,
   )
@@ -497,7 +497,7 @@ test("[PG-003-F001-A003-T002] attendance entry route enforces active role and re
   assert.equal(canAccessRoute(account("ADMIN"), "/attendance"), true)
   assert.equal(
     canAccessRoute(
-      account("SUPERADMIN", true, [Permissions.EMPLOYEES_READ]),
+      account("SUPERADMIN", true, [Permissions.WORKFORCE_READ]),
       "/attendance",
     ),
     true,
@@ -508,7 +508,7 @@ test("[PG-003-F001-A003-T002] attendance entry route enforces active role and re
   assert.equal(canAccessRoute(account("ADMIN", false), "/attendance"), false)
 })
 
-test("[PG-004-F001-A001-T001] adjustment route enforces active roles and employee read grant", () => {
+test("[PG-004-F001-A001-T001] adjustment route enforces active roles and workforce read grant", () => {
   const account = (role, isActive = true, permissions = []) => ({
     role,
     isActive,
@@ -525,7 +525,7 @@ test("[PG-004-F001-A001-T001] adjustment route enforces active roles and employe
   )
   assert.equal(
     canAccessRoute(
-      account("SUPERADMIN", true, [Permissions.EMPLOYEES_READ]),
+      account("SUPERADMIN", true, [Permissions.WORKFORCE_READ]),
       "/attendance/adjustments",
     ),
     true,
@@ -541,7 +541,7 @@ test("[PG-004-F001-A001-T001] adjustment route enforces active roles and employe
   for (const role of ["STAFF", "ADMIN", "SUPERADMIN"])
     assert.equal(
       canAccessRoute(
-        account(role, false, [Permissions.EMPLOYEES_READ]),
+        account(role, false, [Permissions.WORKFORCE_READ]),
         "/attendance/adjustments",
       ),
       false,
@@ -555,7 +555,7 @@ test("[PG-004-F001-A001-T001] adjustment route enforces active roles and employe
   assert.equal(canAccessRoute(account("ADMIN"), correctionsPath), true)
   assert.equal(
     canAccessRoute(
-      account("SUPERADMIN", true, [Permissions.EMPLOYEES_READ]),
+      account("SUPERADMIN", true, [Permissions.WORKFORCE_READ]),
       correctionsPath,
     ),
     true,
@@ -565,7 +565,7 @@ test("[PG-004-F001-A001-T001] adjustment route enforces active roles and employe
   for (const role of ["STAFF", "ADMIN", "SUPERADMIN"])
     assert.equal(
       canAccessRoute(
-        account(role, false, [Permissions.EMPLOYEES_READ]),
+        account(role, false, [Permissions.WORKFORCE_READ]),
         correctionsPath,
       ),
       false,
@@ -579,7 +579,7 @@ test("[PG-004-F001-A001-T001] adjustment route enforces active roles and employe
   assert.equal(canAccessRoute(account("ADMIN"), overtimePath), true)
   assert.equal(
     canAccessRoute(
-      account("SUPERADMIN", true, [Permissions.EMPLOYEES_READ]),
+      account("SUPERADMIN", true, [Permissions.WORKFORCE_READ]),
       overtimePath,
     ),
     true,
@@ -589,7 +589,7 @@ test("[PG-004-F001-A001-T001] adjustment route enforces active roles and employe
   for (const role of ["STAFF", "ADMIN", "SUPERADMIN"])
     assert.equal(
       canAccessRoute(
-        account(role, false, [Permissions.EMPLOYEES_READ]),
+        account(role, false, [Permissions.WORKFORCE_READ]),
         overtimePath,
       ),
       false,

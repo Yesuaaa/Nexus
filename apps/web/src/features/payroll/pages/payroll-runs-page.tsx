@@ -29,7 +29,10 @@ import {
 } from "@/components/ui/table-pagination-footer"
 import { TableSearchStatus } from "@/components/ui/table-search-status"
 import { usePaginatedList } from "@/components/ui/use-paginated-list"
-import { canManagePayroll } from "@/features/auth/model/permissions"
+import {
+  canManagePayroll,
+  canUseAdminPage,
+} from "@/features/auth/model/permissions"
 import { usePortalAccount } from "@/features/auth/providers/account-context"
 import { sileo } from "@/lib/toast"
 import { formatPayrollDate } from "../model/period-format"
@@ -68,7 +71,16 @@ export function PayrollRunsPage({
   approvals?: boolean
 }) {
   const account = usePortalAccount()
-  const canManage = canManagePayroll(account)
+  const canManage =
+    canManagePayroll(account) &&
+    canUseAdminPage(
+      account,
+      approvals ? "payroll-approvals" : "payroll-runs",
+      "edit",
+    )
+  const canCreate =
+    canManagePayroll(account) &&
+    canUseAdminPage(account, "payroll-runs", "create")
   const [search, setSearch] = useState("")
   const [status, setStatus] = useState<RunFilter>("")
   const [frequency, setFrequency] = useState<FrequencyFilter>("")
@@ -153,7 +165,7 @@ export function PayrollRunsPage({
             : "Create draft payroll calculations and review the source records behind each result."
         }
         actions={
-          canManage && !approvals ? (
+          canCreate && !approvals ? (
             <>
               <PageHeaderButton
                 type="button"

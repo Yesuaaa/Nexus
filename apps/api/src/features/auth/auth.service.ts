@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from "node:crypto"
-import { Role, type User } from "../../generated/prisma/client.js"
+import { Role } from "../../generated/prisma/client.js"
 import { isUniqueConflict } from "../../lib/errors.js"
 import {
   assertStrongPassword,
@@ -27,7 +27,7 @@ export function tokenHash(token: string): string {
 }
 
 export async function issueSession(
-  user: User,
+  user: Parameters<typeof publicUser>[0],
   userAgent?: string,
   ip?: string,
 ) {

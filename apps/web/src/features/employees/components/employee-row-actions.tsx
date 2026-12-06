@@ -1,8 +1,10 @@
 import {
   Archive,
+  ArchiveRestore,
   Eye,
   KeyRound,
   Pencil,
+  ShieldCheck,
   Trash2,
   UserCheck,
   UserX,
@@ -13,12 +15,18 @@ import {
   type RowActionMenuItem,
 } from "@/components/ui/row-actions-menu"
 import type { Employee } from "../api/employees-api"
+import type { EmployeeLoginAction } from "./employee-login-action-dialog"
 import { usePortalAccount } from "@/features/auth/providers/account-context"
-import { hasPermission, Permissions } from "@/features/auth/model/permissions"
+import {
+  canUseAdminPage,
+  hasPermission,
+  Permissions,
+} from "@/features/auth/model/permissions"
 
-type LoginAction =
-  "create" | "deactivate" | "reactivate" | "delete" | "permanent"
-type EmployeeAction = "view" | "edit" | LoginAction
+export type LoginAction = "create" | EmployeeLoginAction
+export type WorkforceAccountAction = "account-status" | "account-delete"
+type EmployeeAction =
+  "view" | "edit" | "access" | LoginAction | WorkforceAccountAction
 
 const dangerItem =
   "text-[color:var(--portal-danger,#c33945)] hover:bg-[var(--portal-danger-hover,#fff0f1)] focus:bg-[var(--portal-danger-hover,#fff0f1)] focus:text-[color:var(--portal-danger,#c33945)] focus-visible:bg-[var(--portal-danger-hover,#fff0f1)] data-[disabled]:text-[color:var(--portal-muted-foreground,#9aa8bb)] data-[disabled]:opacity-60"
@@ -34,6 +42,8 @@ export function EmployeeRowActions({
   onView,
   onEdit,
   onManageLogin,
+  onAdminAccess,
+  onAccountAction,
 }: {
   employee: Employee
   open: boolean
@@ -43,10 +53,14 @@ export function EmployeeRowActions({
   onView: () => void
   onEdit: () => void
   onManageLogin: (action: LoginAction) => void
+  onAdminAccess?: () => void
+  onAccountAction?: (action: WorkforceAccountAction) => void
 }) {
   const actor = usePortalAccount()
-  const canManage = hasPermission(actor, Permissions.EMPLOYEES_MANAGE)
-  // This module manages other Staff logins. Admin credentials stay in Account Management.
+  const canManage =
+    hasPermission(actor, Permissions.EMPLOYEES_MANAGE) &&
+    canUseAdminPage(actor, "employees", "edit")
+  const canCreate = hasPermission(actor, Permissions.EMPLOYEES_CREATE)
   const canManageLogin =
     canManage &&
     employee.accountRole === "STAFF" &&
@@ -63,7 +77,7 @@ export function EmployeeRowActions({
         action: "edit",
         label: <RowActionLabel icon={Pencil}>Edit</RowActionLabel>,
       })
-    if (canManage && !employee.hasAccount && !employee.accountDeletedAt)
+    if (canCreate && !employee.hasAccount && !employee.accountDeletedAt)
       items.push({
         action: "create",
         label: (
@@ -95,7 +109,21 @@ export function EmployeeRowActions({
       )
   }
 
-  if (canManageLogin)
+  if (archiveView && canManageLogin && employee.accountDeletedAt)
+    items.push({
+      action: "restore",
+      label: (
+        <RowActionLabel icon={ArchiveRestore}>Restore account</RowActionLabel>
+      ),
+      className: positiveItem,
+    })
+
+  if (
+    employee.accountRole === "STAFF" &&
+    employee.accountId !== actor.id &&
+    hasPermission(actor, Permissions.EMPLOYEES_MANAGE) &&
+    canUseAdminPage(actor, "employees", "delete")
+  )
     items.push({
       action: archiveView ? "permanent" : "delete",
       label: (
@@ -109,11 +137,58 @@ export function EmployeeRowActions({
       className: dangerItem,
     })
 
+  if (
+    actor.role === "SUPERADMIN" &&
+    employee.accountRole === "ADMIN" &&
+    employee.accountId &&
+    employee.accountId !== actor.id
+  ) {
+    if (!archiveView && onAdminAccess)
+      items.push({
+        action: "access",
+        label: (
+          <RowActionLabel icon={ShieldCheck}>Access Control</RowActionLabel>
+        ),
+      })
+    if (onAccountAction) {
+      if (archiveView || canManage)
+        items.push({
+          action: "account-status",
+          label: (
+            <RowActionLabel
+              icon={
+                archiveView
+                  ? ArchiveRestore
+                  : employee.accountIsActive
+                    ? UserX
+                    : UserCheck
+              }
+            >
+              {archiveView
+                ? "Restore account"
+                : employee.accountIsActive
+                  ? "Deactivate account"
+                  : "Reactivate account"}
+            </RowActionLabel>
+          ),
+        })
+      items.push({
+        action: "account-delete",
+        label: (
+          <RowActionLabel icon={archiveView ? Trash2 : Archive}>
+            {archiveView ? "Delete permanently" : "Archive account"}
+          </RowActionLabel>
+        ),
+        disabled: employee.accountIsActive !== false,
+        className: dangerItem,
+      })
+    }
+  }
+
   if (!items.length) return null
 
   return (
     <RowActionsMenu
-      modal={false}
       open={open}
       onOpenChange={onOpenChange}
       triggerId={`employee-actions-${employee.id}`}
@@ -124,6 +199,9 @@ export function EmployeeRowActions({
       onAction={(action) => {
         if (action === "view") onView()
         else if (action === "edit") onEdit()
+        else if (action === "access") onAdminAccess?.()
+        else if (action === "account-status" || action === "account-delete")
+          onAccountAction?.(action)
         else onManageLogin(action)
       }}
     />

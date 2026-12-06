@@ -109,7 +109,10 @@ test("[PG-019-F001-A023-T001] real Client form and parent inspection preserve au
       .click()
     await expect(form).toHaveCount(0)
     await expect(
-      page.getByRole("button", { name: "View Persisted Client", exact: true }),
+      page.getByRole("button", {
+        name: "More actions for Persisted Client",
+        exact: true,
+      }),
     ).toBeVisible()
     const afterCreate = await snapshot()
     expect(afterCreate.users).toHaveLength(fixture.before.users.length + 1)
@@ -126,7 +129,13 @@ test("[PG-019-F001-A023-T001] real Client form and parent inspection preserve au
       action: "CREATED",
     })
     await page
-      .getByRole("button", { name: "View Persisted Client", exact: true })
+      .getByRole("button", {
+        name: "More actions for Persisted Client",
+        exact: true,
+      })
+      .click()
+    await page
+      .getByRole("menuitem", { name: "View client details", exact: true })
       .click()
     await expect(
       page
@@ -140,9 +149,12 @@ test("[PG-019-F001-A023-T001] real Client form and parent inspection preserve au
     ] as const) {
       await page
         .getByRole("button", {
-          name: "View " + actor.user.fullName,
+          name: "More actions for " + actor.user.fullName,
           exact: true,
         })
+        .click()
+      await page
+        .getByRole("menuitem", { name: "View client details", exact: true })
         .click()
       const panel = page.getByRole("dialog")
       await panel

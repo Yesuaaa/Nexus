@@ -10,6 +10,9 @@ const FormInput = React.forwardRef<
   HTMLInputElement,
   React.ComponentProps<"input">
 >(({ className, type, ...props }, ref) => {
+  const defaultHeight = !/(?:^|\s)(?:h-|min-h-)/.test(className ?? "")
+    ? "[body[data-internal-controls=true]_&]:h-9"
+    : ""
   const inputRef = React.useRef<HTMLInputElement | null>(null)
   const setRef = React.useCallback(
     (element: HTMLInputElement | null) => {
@@ -38,6 +41,7 @@ const FormInput = React.forwardRef<
           className={cn(
             formControlClass,
             "h-10 pr-10 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none",
+            defaultHeight,
             className,
           )}
           ref={setRef}
@@ -74,7 +78,7 @@ const FormInput = React.forwardRef<
     <input
       data-slot="form-input"
       type={type}
-      className={cn(formControlClass, "h-10", className)}
+      className={cn(formControlClass, "h-10", defaultHeight, className)}
       ref={setRef}
       {...props}
     />

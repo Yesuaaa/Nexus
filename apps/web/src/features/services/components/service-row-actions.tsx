@@ -21,6 +21,7 @@ export function serviceActionsTriggerId(serviceId: string) {
 export function ServiceRowActions({
   service,
   canManage,
+  canDelete,
   onView,
   onEdit,
   onStatus,
@@ -28,6 +29,7 @@ export function ServiceRowActions({
 }: {
   service: Service
   canManage: boolean
+  canDelete: boolean
   onView: (service: Service) => void
   onEdit: (service: Service) => void
   onStatus: (service: Service) => void
@@ -65,14 +67,13 @@ export function ServiceRowActions({
             separatorBefore: true,
           },
     )
-    // Only inactive services can be deleted.
-    if (!service.isActive) {
-      items.push({
-        action: "delete",
-        label: <RowActionLabel icon={Trash2}>Delete service</RowActionLabel>,
-        className: dangerItem,
-      })
-    }
+  }
+  if (canDelete && !service.isActive) {
+    items.push({
+      action: "delete",
+      label: <RowActionLabel icon={Trash2}>Delete service</RowActionLabel>,
+      className: dangerItem,
+    })
   }
 
   return (

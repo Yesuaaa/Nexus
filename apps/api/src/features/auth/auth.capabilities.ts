@@ -1,10 +1,17 @@
 import { Role, type User } from "../../generated/prisma/client.js"
-import { hasPermission, Permission } from "./auth.permissions.js"
+import {
+  hasPermission,
+  Permission,
+  type AdminRolePermissions,
+} from "./auth.permissions.js"
 
 export type AuthorizationActor = Pick<
   User,
   "id" | "role" | "isActive" | "accountDeletedAt"
->
+> &
+  Partial<Pick<User, "adminAccessProfiles" | "adminPageAccess">> & {
+    adminAccessRoles?: readonly AdminRolePermissions[]
+  }
 
 /** Global administrative grants. Existing feature permissions remain independent. */
 export const AdministrativeCapability = {
@@ -26,8 +33,8 @@ export type PayrollCapability =
   (typeof PayrollCapability)[keyof typeof PayrollCapability]
 
 export const BillingCapability = {
-  READ: "billing:read",
-  MANAGE: "billing:manage",
+  READ: Permission.BILLING_READ,
+  MANAGE: Permission.BILLING_MANAGE,
 } as const
 export type BillingCapability =
   (typeof BillingCapability)[keyof typeof BillingCapability]
@@ -71,11 +78,7 @@ export function hasBillingCapability(
   actor: AuthorizationActor,
   capability: BillingCapability,
 ): boolean {
-  if (!isActive(actor)) return false
-  if (capability === BillingCapability.READ)
-    return actor.role === Role.ADMIN || actor.role === Role.SUPERADMIN
-  if (capability === BillingCapability.MANAGE) return actor.role === Role.ADMIN
-  return false
+  return isActive(actor) && hasPermission(actor, capability)
 }
 
 /** Does not bypass requireRole(), feature permissions, or workflow validation. */
@@ -89,7 +92,7 @@ export function hasAdministrativeCapability(
     case AdministrativeCapability.ORGANIZATION_READ:
     case AdministrativeCapability.MANAGEMENT:
     case AdministrativeCapability.BUSINESS_CONVERSATION_INSPECTION:
-      return hasPermission(actor.role, capability)
+      return hasPermission(actor, capability)
     default:
       return false
   }
@@ -106,12 +109,12 @@ export function hasPayrollCapability(
     case PayrollCapability.READ:
       return (
         (actor.role === Role.ADMIN || actor.role === Role.SUPERADMIN) &&
-        hasPermission(actor.role, Permission.PAYROLL_READ)
+        hasPermission(actor, Permission.PAYROLL_READ)
       )
     case PayrollCapability.MANAGE:
       return (
         actor.role === Role.ADMIN &&
-        hasPermission(actor.role, Permission.PAYROLL_MANAGE)
+        hasPermission(actor, Permission.PAYROLL_MANAGE)
       )
     default:
       return false

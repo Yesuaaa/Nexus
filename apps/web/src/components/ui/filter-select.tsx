@@ -9,11 +9,27 @@ import {
 } from "@/components/ui/select"
 import { Button } from "./button"
 import { cn } from "@/lib/utils"
+import { X } from "lucide-react"
 
-export function ClearFiltersButton({ onClear }: { onClear: () => void }) {
+export function ClearFiltersButton({
+  onClear,
+  children = "Clear filters",
+  disabled = false,
+}: {
+  onClear: () => void
+  children?: React.ReactNode
+  disabled?: boolean
+}) {
   return (
-    <Button type="button" variant="filterClear" size={null} onClick={onClear}>
-      Clear filters
+    <Button
+      type="button"
+      variant="filterClear"
+      size={null}
+      onClick={onClear}
+      disabled={disabled}
+    >
+      <X size={13} aria-hidden="true" />
+      {children}
     </Button>
   )
 }

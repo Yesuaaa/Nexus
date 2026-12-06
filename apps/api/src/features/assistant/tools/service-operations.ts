@@ -1149,7 +1149,7 @@ const writes: Tool[] = [
     kind: "write",
     roles: superadminOnly,
     description:
-      "Superadmin only. Delete a client account with no service requests or projects: the login is disabled, moved to Trash and signed out. Clients with history can't be deleted (409); deactivate them with update_client_account instead.",
+      "Superadmin only. Move an inactive client account to Archive and revoke its sessions. Related records are preserved. Use update_client_account to deactivate the account before archiving.",
     parameters: object({
       clientId: text("Client id from list_clients."),
       clientName: text("The client's name, for the confirmation."),
@@ -1158,8 +1158,7 @@ const writes: Tool[] = [
       method: "DELETE",
       path: `/api/clients/${segment(id(args(value), "clientId"))}`,
     }),
-    title: (value) => `Delete client account "${label(value, "clientName")}"`,
-    // A client with history is left to the API, which refuses it (409).
+    title: (value) => `Archive client account "${label(value, "clientName")}"`,
     verify: async (value, read) => {
       const input = args(value)
       const result = await read(

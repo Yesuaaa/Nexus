@@ -13,6 +13,7 @@ import { usePortalAccount } from "@/features/auth/providers/account-context"
 import {
   canAccessPersonalAttendance,
   canManageAttendance,
+  canUseAdminPage,
 } from "@/features/auth/model/permissions"
 import { AttendanceShell } from "@/features/attendance/components/attendance-shell"
 import { AttendancePagination } from "@/features/attendance/components/attendance-shared"
@@ -33,7 +34,8 @@ import { LeaveReviewPanel } from "../components/leave-review-panel"
 export function LeaveRequestsPage({ linkedId }: { linkedId?: string } = {}) {
   const [linkedOpen, setLinkedOpen] = useState(true)
   const account = usePortalAccount()
-  const manager = canManageAttendance(account)
+  const manager =
+    canManageAttendance(account) && canUseAdminPage(account, "leave", "read")
   const selfService = canAccessPersonalAttendance(account)
   const [scope, setScope] = useState<"mine" | "team">(manager ? "team" : "mine")
   const effectiveScope =

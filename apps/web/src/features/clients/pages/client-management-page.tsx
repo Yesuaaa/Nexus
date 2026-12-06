@@ -2,8 +2,9 @@
 
 import { useState } from "react"
 import dynamic from "next/dynamic"
-import { PanelLoading, SidePanelLoading } from "@/components/ui/panel-loading"
-import { Plus } from "lucide-react"
+import { SidePanelLoading } from "@/components/ui/panel-loading"
+import { Archive, Plus, UsersRound } from "lucide-react"
+import { ManagementViewToggle } from "@/components/layout/management-view-toggle"
 import { sileo } from "@/lib/toast"
 import { PageHeader, PageHeaderButton } from "@/components/layout/page-header"
 import { contentClass } from "@/components/layout/styles"
@@ -16,22 +17,28 @@ import { SearchEmptyState } from "@/components/ui/search-empty-state"
 import { SearchField } from "@/components/ui/search-field"
 import { cn } from "@/lib/utils"
 import { usePortalAccount } from "@/features/auth/providers/account-context"
-import { hasPermission, Permissions } from "@/features/auth/model/permissions"
+import {
+  canUseAdminPage,
+  hasPermission,
+  Permissions,
+} from "@/features/auth/model/permissions"
 import {
   listClients,
+  type ClientAccountAction,
   type ClientSort,
   type ClientStatus,
   type Client,
 } from "../api/clients-api"
+import { ClientAccountDialog } from "../components/client-account-dialog"
 import { ClientTable } from "../components/client-table"
 import type { ClientDetailsTab } from "../components/client-details-drawer"
 
-const ClientFormDialog = dynamic(
+const ClientFormPanel = dynamic(
   () =>
-    import("../components/client-form-dialog").then(
-      (module) => module.ClientFormDialog,
+    import("../components/client-form-panel").then(
+      (module) => module.ClientFormPanel,
     ),
-  { loading: PanelLoading },
+  { loading: SidePanelLoading },
 )
 const ClientDetailsDrawer = dynamic(
   () =>
@@ -70,6 +77,13 @@ function matchesTableSearch(item: Client, query: string) {
 export function ClientManagementPage() {
   const account = usePortalAccount()
   const canCreate = hasPermission(account, Permissions.CLIENTS_CREATE)
+  const canEdit = canUseAdminPage(account, "clients", "edit", false)
+  const canDelete = canUseAdminPage(account, "clients", "delete", false)
+  const [accountTarget, setAccountTarget] = useState<{
+    client: Client
+    action: ClientAccountAction
+  } | null>(null)
+  const [archiveView, setArchiveView] = useState(false)
   const [formTarget, setFormTarget] = useState<Client | "create" | null>(null)
   const [selectedClient, setSelectedClient] = useState<{
     client: Client
@@ -83,9 +97,17 @@ export function ClientManagementPage() {
   const filtered = Boolean(query || status)
 
   const list = usePaginatedList({
-    params: { search: query, status, sortBy, sortOrder },
+    params: { search: query, status, sortBy, sortOrder, archived: archiveView },
     load: ({ page, signal }) =>
-      listClients({ search: query, status, page, sortBy, sortOrder, signal }),
+      listClients({
+        search: query,
+        status,
+        page,
+        sortBy,
+        sortOrder,
+        archived: archiveView,
+        signal,
+      }),
     rows: (result) => result.clients,
     matches: matchesTableSearch,
     initial: { clients: [], total: 0, page: 1, pageSize: 10 },
@@ -129,50 +151,67 @@ export function ClientManagementPage() {
         aria-label="Client directory"
         className="@container mt-[18px] min-w-0 max-[767px]:mt-[14px]"
       >
-        <div className={`${filterBarClass} pb-4`}>
-          <SearchField
-            label="Search clients"
-            value={search}
-            maxLength={100}
-            onChange={(event) => {
-              setSearch(event.target.value)
-              setPage(1)
-            }}
-            placeholder="Search name or email…"
-          />
-          <FilterSelect
-            label="Filter by account status"
-            value={status}
-            options={statusOptions}
-            triggerClassName="w-[135px]"
+        <div className="flex flex-wrap items-center justify-between gap-3 pb-4 max-[560px]:flex-col max-[560px]:items-stretch">
+          <ManagementViewToggle
+            active={archiveView}
+            ariaLabel="Client view"
+            views={[
+              { value: false, label: "Clients", icon: UsersRound },
+              { value: true, label: "Archive", icon: Archive },
+            ]}
+            className="order-last max-[560px]:order-first max-[560px]:w-full"
             onChange={(value) => {
-              setStatus(value)
+              setArchiveView(value)
+              setSearch("")
+              setStatus("")
               setPage(1)
             }}
           />
-          <div className="hidden @max-[1000px]:block max-[560px]:w-full">
+          <div className={`${filterBarClass} min-w-0 max-[560px]:w-full`}>
+            <SearchField
+              label="Search clients"
+              value={search}
+              maxLength={100}
+              onChange={(event) => {
+                setSearch(event.target.value)
+                setPage(1)
+              }}
+              placeholder="Search name or email…"
+            />
             <FilterSelect
-              label="Sort clients"
-              value={`${sortBy}:${sortOrder}`}
-              options={sortOptions}
-              triggerClassName="w-[180px]"
+              label="Filter by account status"
+              value={status}
+              options={statusOptions}
+              triggerClassName="w-[135px]"
               onChange={(value) => {
-                const [key, order] = value.split(":")
-                setSortBy(key as ClientSort)
-                setSortOrder(order as "asc" | "desc")
+                setStatus(value)
                 setPage(1)
               }}
             />
+            <div className="hidden @max-[1000px]:block max-[560px]:w-full">
+              <FilterSelect
+                label="Sort clients"
+                value={`${sortBy}:${sortOrder}`}
+                options={sortOptions}
+                triggerClassName="w-[180px]"
+                onChange={(value) => {
+                  const [key, order] = value.split(":")
+                  setSortBy(key as ClientSort)
+                  setSortOrder(order as "asc" | "desc")
+                  setPage(1)
+                }}
+              />
+            </div>
+            {filtered && (
+              <Button
+                variant="outline"
+                onClick={clearFilters}
+                className="h-[34px] text-xs text-[color:var(--portal-selected-text,#244993)]"
+              >
+                Clear filters
+              </Button>
+            )}
           </div>
-          {filtered && (
-            <Button
-              variant="outline"
-              onClick={clearFilters}
-              className="h-[34px] text-xs text-[color:var(--portal-selected-text,#244993)]"
-            >
-              Clear filters
-            </Button>
-          )}
         </div>
         <ClientTable
           clients={list.rows}
@@ -186,6 +225,8 @@ export function ClientManagementPage() {
               <SearchEmptyState query={query} />
             ) : filtered ? (
               "No clients match the selected filters."
+            ) : archiveView ? (
+              "No archived clients."
             ) : (
               "No clients registered yet."
             )
@@ -195,6 +236,12 @@ export function ClientManagementPage() {
           onRetry={list.retry}
           onSort={sort}
           onView={(client) => setSelectedClient({ client, tab: "overview" })}
+          onEdit={canEdit ? setFormTarget : undefined}
+          archiveView={archiveView}
+          canDelete={canDelete}
+          onAccountAction={(client, action) =>
+            setAccountTarget({ client, action })
+          }
         />
         <TableSearchStatus
           active={
@@ -212,9 +259,10 @@ export function ClientManagementPage() {
           />
         )}
       </section>
-      {formTarget && (formTarget !== "create" || canCreate) && (
-        <ClientFormDialog
+      {formTarget && (formTarget === "create" ? canCreate : canEdit) && (
+        <ClientFormPanel
           client={formTarget === "create" ? null : formTarget}
+          canChangePassword={account.role === "SUPERADMIN"}
           onClose={() => setFormTarget(null)}
           onSaved={() => {
             sileo.success({
@@ -225,6 +273,14 @@ export function ClientManagementPage() {
             setFormTarget(null)
             list.retry()
           }}
+        />
+      )}
+      {accountTarget && (
+        <ClientAccountDialog
+          client={accountTarget.client}
+          action={accountTarget.action}
+          onClose={() => setAccountTarget(null)}
+          onSaved={list.retry}
         />
       )}
       {selectedClient && (

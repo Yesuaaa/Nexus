@@ -2,6 +2,8 @@
 
 Developed: 2026-11-15.
 
+For current lifecycle rules and permissions, see [Client Management](client-management.md#client-account-changes). Status changes, archival, restore and permanent deletion each record a separate audit event.
+
 All three Client Management mutation endpoints now write durable administrative attribution through the existing `AccountManagementChange` infrastructure. None is deferred. This implements the Client portion of the [Phase 4B.4A audit](administrative-mutation-attribution-audit.md), reusing the [persistence foundation](administrative-attribution-persistence-foundation.md) and [Account Management integration](account-management-actor-attribution.md).
 
 No schema, migration, permission catalog, history writer, Account Management workflow, Employee lifecycle, public registration, service-request workflow, or frontend implementation is changed. There is no new Client entity, history API/UI, Diagnostics, or centralized System Logs.

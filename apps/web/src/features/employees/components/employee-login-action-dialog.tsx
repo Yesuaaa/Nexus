@@ -4,13 +4,14 @@ import { sileo } from "@/lib/toast"
 import {
   deleteEmployeeLogin,
   permanentlyDeleteEmployeeLogin,
+  restoreEmployeeLogin,
   setEmployeeLoginStatus,
   type Employee,
 } from "../api/employees-api"
 import { errorMessage } from "@/lib/error-message"
 
 export type EmployeeLoginAction =
-  "deactivate" | "reactivate" | "delete" | "permanent"
+  "deactivate" | "reactivate" | "delete" | "restore" | "permanent"
 
 const actions: Record<
   EmployeeLoginAction,
@@ -37,7 +38,7 @@ const actions: Record<
   reactivate: {
     title: "Reactivate account?",
     description:
-      "Allow this employee to sign in again using their existing password. Their employment status stays the same.",
+      "Allow this employee to sign in again using their existing password.",
     confirmLabel: "Reactivate account",
     pendingLabel: "Reactivating…",
     destructive: false,
@@ -54,6 +55,16 @@ const actions: Record<
     successTitle: "Account moved to Archive",
     run: deleteEmployeeLogin,
   },
+  restore: {
+    title: "Restore account?",
+    description:
+      "Return this account to Employee Management as inactive. Reactivate it separately to allow sign-in.",
+    confirmLabel: "Restore account",
+    pendingLabel: "Restoring…",
+    destructive: false,
+    successTitle: "Account restored",
+    run: restoreEmployeeLogin,
+  },
   permanent: {
     title: "Permanently delete account?",
     description:
@@ -67,8 +78,7 @@ const actions: Record<
 }
 
 /**
- * Confirms and runs a login-account action (deactivate, reactivate, archive,
- * or permanent delete) for an employee, then shows a success toast.
+ * Confirms and runs an employee login action, then shows a success toast.
  */
 export function EmployeeLoginActionDialog({
   action,
@@ -91,6 +101,7 @@ export function EmployeeLoginActionDialog({
 
   return (
     <ConfirmationDialog
+      presentation="panel"
       title={copy.title}
       subject={employee.fullName}
       description={copy.description}

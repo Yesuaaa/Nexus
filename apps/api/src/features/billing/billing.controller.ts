@@ -69,7 +69,7 @@ import {
 } from "./recurring-invoices.js"
 
 export const billingRouter = Router()
-billingRouter.use(requireAuth)
+billingRouter.use(requireAuth, guardAdminPages(billingPageGrants))
 billingRouter.use((request, _response, next) => {
   if (!hasBillingCapability(request.auth!.user, BillingCapability.READ))
     fail(403, "Billing access is required")
@@ -837,3 +837,5 @@ billingRouter.post("/invoices/:id/issue", async (request, response) => {
     ),
   })
 })
+import { guardAdminPages } from "../auth/admin-page.middleware.js"
+import { billingPageGrants } from "../auth/finance-page-access.js"

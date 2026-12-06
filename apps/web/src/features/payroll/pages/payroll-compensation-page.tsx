@@ -53,7 +53,10 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { useDepartments } from "@/features/departments/hooks/use-departments"
-import { canManagePayroll } from "@/features/auth/model/permissions"
+import {
+  canManagePayroll,
+  canUseAdminPage,
+} from "@/features/auth/model/permissions"
 import { usePortalAccount } from "@/features/auth/providers/account-context"
 import { errorMessage } from "@/lib/error-message"
 import { decimalMoneyValue } from "@/lib/money-input"
@@ -147,7 +150,9 @@ function matchesCompensation(row: PayrollCompensationRow, query: string) {
 
 export function PayrollCompensationPage() {
   const account = usePortalAccount()
-  const canManage = canManagePayroll(account)
+  const canManage =
+    canManagePayroll(account) &&
+    canUseAdminPage(account, "payroll-compensation", "edit")
   const [search, setSearch] = useState("")
   const [departmentId, setDepartmentId] = useState("")
   const [payType, setPayType] = useState<PayrollPayType | "">("")

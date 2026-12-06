@@ -634,6 +634,17 @@ export function Sidebar({
   }
 
   function renderPolicy(policy: RoutePolicy) {
+    if (policy.id === "accounts")
+      return renderGroup({
+        kind: "group",
+        label: "Account Management",
+        icon: AccountsIcon,
+        visible: policy.canAccess,
+        links: [
+          { href: "/accounts/clients", label: "Client Management" },
+          { href: "/accounts/employees", label: "Employee Management" },
+        ],
+      })
     if (policy.id === "module-billing-pages") {
       const root = "/billing-finance"
       const link = (href: string, label: string) => ({
@@ -678,20 +689,45 @@ export function Sidebar({
       ]
       return (
         <div key={policy.id}>
-          {groups.map(renderGroup)}
-          <SidebarLink
-            href={root + "/settings"}
-            label="Settings"
-            icon={Settings}
-            active={pathname === root + "/settings"}
-            collapsed={collapsed}
-            onNavigate={onCloseDrawer}
-          />
+          {groups
+            .map((group) => ({
+              ...group,
+              links: group.links.filter((item) =>
+                canAccessRoute(account, item.href),
+              ),
+              subgroup: group.subgroup && {
+                ...group.subgroup,
+                links: group.subgroup.links.filter((item) =>
+                  canAccessRoute(account, item.href),
+                ),
+              },
+            }))
+            .filter((group) => groupLinks(group).length)
+            .map(renderGroup)}
+          {canAccessRoute(account, root + "/settings") && (
+            <SidebarLink
+              href={root + "/settings"}
+              label="Settings"
+              icon={Settings}
+              active={pathname === root + "/settings"}
+              collapsed={collapsed}
+              onNavigate={onCloseDrawer}
+            />
+          )}
         </div>
       )
     }
-    if (policy.id === "module-payroll")
-      return renderGroup(payrollModuleGroup(policy.canAccess))
+    if (policy.id === "module-payroll") {
+      const group = payrollModuleGroup(policy.canAccess)
+      group.links = group.links.filter((link) =>
+        canAccessRoute(account, link.href),
+      )
+      if (group.subgroup)
+        group.subgroup.links = group.subgroup.links.filter((link) =>
+          canAccessRoute(account, link.href),
+        )
+      return groupLinks(group).length ? renderGroup(group) : null
+    }
 
     if (policy.id === "staff-my-payroll") {
       return renderGroup({
@@ -709,6 +745,10 @@ export function Sidebar({
       (group) => group.id === policy.id,
     )
     if (attendanceGroup) {
+      const links = attendanceGroup.links.filter((link) =>
+        canAccessRoute(account, link.href),
+      )
+      if (!links.length) return null
       return renderGroup({
         kind: "group",
         label: attendanceGroup.label,
@@ -719,9 +759,7 @@ export function Sidebar({
               ? Inbox
               : ClipboardList,
         visible: policy.canAccess,
-        links: attendanceGroup.links.filter((link) =>
-          canAccessRoute(account, link.href),
-        ),
+        links,
       })
     }
     if (policy.id === "admin-project-management" && policy.canAccess(account)) {

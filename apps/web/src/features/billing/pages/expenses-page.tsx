@@ -19,7 +19,10 @@ import {
 } from "@/features/auth/api/auth-api"
 import { readFileBase64 } from "@/lib/file-base64"
 import { usePortalAccount } from "@/features/auth/providers/account-context"
-import { canManageBilling } from "@/features/auth/model/permissions"
+import {
+  canManageBilling,
+  canUseAdminPage,
+} from "@/features/auth/model/permissions"
 import { useAsyncResource } from "@/lib/use-async-resource"
 import { errorMessage } from "@/lib/error-message"
 import {
@@ -464,7 +467,17 @@ function ExpenseForm({
   )
 }
 export function ExpensesPage({ description }: { description: string }) {
-  const canManage = canManageBilling(usePortalAccount())
+  const account = usePortalAccount()
+  const canCreate =
+    canManageBilling(account) &&
+    canUseAdminPage(account, "billing-expenses", "create")
+  const canEdit =
+    canManageBilling(account) &&
+    canUseAdminPage(account, "billing-expenses", "edit")
+  const canDelete =
+    canManageBilling(account) &&
+    canUseAdminPage(account, "billing-expenses", "delete")
+  const canManage = canEdit || canDelete
   const [search, setSearch] = useState("")
   const [category, setCategory] = useState("")
   const [project, setProject] = useState<ExpenseProject | null>(null)
@@ -567,13 +580,15 @@ export function ExpensesPage({ description }: { description: string }) {
         mobileActions="stack"
         actions={
           <div className="flex flex-wrap gap-2">
-            <Button asChild variant="brandOutline" size="header">
-              <Link href="/billing-finance/reports/expense-summary">
-                View Expense Summary
-                <ArrowUpRight aria-hidden="true" />
-              </Link>
-            </Button>
-            {canManage && (
+            {canUseAdminPage(account, "billing-reports", "read") && (
+              <Button asChild variant="brandOutline" size="header">
+                <Link href="/billing-finance/reports/expense-summary">
+                  View Expense Summary
+                  <ArrowUpRight aria-hidden="true" />
+                </Link>
+              </Button>
+            )}
+            {canCreate && (
               <Button
                 variant="brand"
                 size="header"
@@ -771,24 +786,28 @@ export function ExpensesPage({ description }: { description: string }) {
                     {canManage && (
                       <ResponsiveDataTableCell>
                         <div className="flex flex-wrap justify-center gap-1 @max-[720px]:justify-start">
-                          <Button
-                            size={null}
-                            variant="rowAction"
-                            aria-label={`Edit ${expense.description}`}
-                            onClick={() => setEditing(expense)}
-                          >
-                            <Pencil size={14} aria-hidden="true" />
-                            <HoverTooltip>Edit expense</HoverTooltip>
-                          </Button>
-                          <Button
-                            size={null}
-                            variant="rowAction"
-                            aria-label={`Delete ${expense.description}`}
-                            onClick={() => setDeleting(expense)}
-                          >
-                            <Trash2 size={14} aria-hidden="true" />
-                            <HoverTooltip>Delete expense</HoverTooltip>
-                          </Button>
+                          {canEdit && (
+                            <Button
+                              size={null}
+                              variant="rowAction"
+                              aria-label={`Edit ${expense.description}`}
+                              onClick={() => setEditing(expense)}
+                            >
+                              <Pencil size={14} aria-hidden="true" />
+                              <HoverTooltip>Edit expense</HoverTooltip>
+                            </Button>
+                          )}
+                          {canDelete && (
+                            <Button
+                              size={null}
+                              variant="rowAction"
+                              aria-label={`Delete ${expense.description}`}
+                              onClick={() => setDeleting(expense)}
+                            >
+                              <Trash2 size={14} aria-hidden="true" />
+                              <HoverTooltip>Delete expense</HoverTooltip>
+                            </Button>
+                          )}
                         </div>
                       </ResponsiveDataTableCell>
                     )}

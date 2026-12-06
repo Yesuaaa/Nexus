@@ -3,7 +3,7 @@ import { defineConfig, devices } from "@playwright/test"
 const baseURL = "http://127.0.0.1:5274"
 const apiFixtureCommand =
   "pnpm --filter @nexus/api exec prisma generate && " +
-  "pnpm --filter @nexus/api exec tsx tests/support/pg002-browser-fixture.ts"
+  "node ../api/scripts/run-tests.mjs --fixture tests/support/pg002-browser-fixture.ts"
 
 export default defineConfig({
   testDir: "./e2e",

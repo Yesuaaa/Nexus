@@ -5,6 +5,7 @@ import { usePortalAccount } from "@/features/auth/providers/account-context"
 import {
   canAccessPersonalAttendance,
   canManageAttendance,
+  canUseAdminPage,
 } from "@/features/auth/model/permissions"
 import { useAsyncResource } from "@/lib/use-async-resource"
 import { errorMessage } from "@/lib/error-message"
@@ -51,7 +52,9 @@ export function AttendanceAdjustmentsPage({
 }) {
   const [linkedOpen, setLinkedOpen] = useState(true)
   const account = usePortalAccount(),
-    manager = canManageAttendance(account)
+    manager =
+      canManageAttendance(account) &&
+      canUseAdminPage(account, "workforce-requests", "read")
   const selfService = canAccessPersonalAttendance(account)
   const [scope, setScope] = useState<"mine" | "team">(manager ? "team" : "mine")
   const [search, setSearch] = useState("")

@@ -33,8 +33,8 @@ import { HttpError as DepartmentError } from "../../shared/http-error.js"
 export { DepartmentError }
 
 export const departmentsService = {
-  async listDepartments(role: Role) {
-    if (!hasPermission(role, Permission.EMPLOYEES_READ)) {
+  async listDepartments(actor: Parameters<typeof hasPermission>[0]) {
+    if (!hasPermission(actor, Permission.DEPARTMENTS_DETAILS)) {
       return {
         departments: await departmentsRepository.listDepartmentDirectory(),
       }

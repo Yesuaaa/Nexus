@@ -1,5 +1,9 @@
 "use client"
 
+import {
+  canManageBilling,
+  canUseAdminPage,
+} from "@/features/auth/model/permissions"
 import { Eye } from "lucide-react"
 import { HoverTooltip } from "@/components/ui/hover-tooltip"
 import {
@@ -322,7 +326,12 @@ function CycleHistory({
 
 export function RecurringBillingPage({ description }: { description: string }) {
   const account = usePortalAccount()
-  const canManage = account.role === "ADMIN"
+  const canManage =
+    canManageBilling(account) &&
+    canUseAdminPage(account, "billing-recurring", "edit")
+  const canCreate =
+    canManageBilling(account) &&
+    canUseAdminPage(account, "billing-recurring", "create")
   const [search, setSearch] = useState("")
   const [status, setStatus] = useState("")
   const [sort, setSort] = useState("")
@@ -382,7 +391,7 @@ export function RecurringBillingPage({ description }: { description: string }) {
         title="Recurring Billing"
         description={description}
         actions={
-          canManage ? (
+          canCreate ? (
             <PageHeaderButton onClick={() => setDraft("new")}>
               <PageHeaderPlusIcon /> Create schedule
             </PageHeaderButton>

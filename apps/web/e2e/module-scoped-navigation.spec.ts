@@ -602,10 +602,13 @@ test("Superadmin retains the Administration module scope", async ({ page }) => {
   await entry.click()
 
   const menu = mainMenu(page)
-  await expect(page).toHaveURL(/\/accounts$/)
+  await expect(page).toHaveURL(/\/accounts\/employees$/)
   await expect(menu.getByText("Administration", { exact: true })).toBeVisible()
   await expect(
-    menu.getByRole("link", { name: "Account Management", exact: true }),
+    menu.getByRole("button", { name: "Account Management", exact: true }),
+  ).toHaveAttribute("aria-expanded", "true")
+  await expect(
+    menu.getByRole("link", { name: "Employee Management", exact: true }),
   ).toHaveAttribute("aria-current", "page")
   await expect(
     menu.getByRole("link", { name: "Switch Workspace", exact: true }),

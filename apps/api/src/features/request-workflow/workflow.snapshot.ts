@@ -1,3 +1,4 @@
+import { financialApproverScope } from "../auth/auth.permissions.js"
 import { readTransaction } from "../../lib/database-read.js"
 import { activeStaff } from "../../shared/query/accounts.js"
 import { workflowAccess, type WorkflowTx } from "./workflow.access.js"
@@ -321,7 +322,7 @@ export async function snapshot(
       permissions.manage
         ? tx.user.findMany({
             where: {
-              role: { in: ["ADMIN", "SUPERADMIN"] },
+              ...financialApproverScope,
               isActive: true,
               accountDeletedAt: null,
             },

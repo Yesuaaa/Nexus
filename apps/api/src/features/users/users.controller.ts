@@ -7,10 +7,59 @@ import {
 } from "../auth/auth.middleware.js"
 import { Permission } from "../auth/auth.permissions.js"
 import { usersService } from "./users.service.js"
+import { readAdminAccess, updateAdminAccess } from "./admin-access.service.js"
+import { listAdministrationLogs } from "./administration-logs.service.js"
+import { getPrisma } from "../../lib/db.js"
+import { fail } from "../../shared/http-error.js"
+import { isRecordId } from "../../shared/validation.js"
+import { publicUser, publicUserInclude } from "./users.dto.js"
 
 export const usersRouter = Router()
 usersRouter.use(requireAuth)
 usersRouter.use(requireRole(Role.SUPERADMIN))
+
+usersRouter.get(
+  "/logs",
+  requirePermission(Permission.ACCOUNTS_READ),
+  async (request, response) => {
+    response.set("Cache-Control", "private, no-store")
+    return response.json(await listAdministrationLogs(request.query))
+  },
+)
+
+usersRouter.get("/:id/access", async (request, response) => {
+  response.set("Cache-Control", "private, no-store")
+  return response.json(
+    await readAdminAccess(request.auth!, String(request.params.id)),
+  )
+})
+
+usersRouter.patch("/:id/access", async (request, response) => {
+  response.set("Cache-Control", "private, no-store")
+  return response.json(
+    await updateAdminAccess(
+      request.auth!,
+      String(request.params.id),
+      request.body ?? {},
+    ),
+  )
+})
+
+usersRouter.get(
+  "/:id",
+  requirePermission(Permission.ACCOUNTS_READ),
+  async (request, response) => {
+    const id = request.params.id
+    if (!isRecordId(id)) fail(400, "Invalid account ID")
+    const user = await getPrisma()!.user.findUnique({
+      where: { id },
+      include: publicUserInclude,
+    })
+    if (!user) fail(404, "Account not found")
+    response.set("Cache-Control", "private, no-store")
+    return response.json({ user: publicUser(user) })
+  },
+)
 
 usersRouter.post(
   "/:id/password",

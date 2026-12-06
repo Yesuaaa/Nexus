@@ -1,5 +1,9 @@
 "use client"
 
+import {
+  canManageBilling,
+  canUseAdminPage,
+} from "@/features/auth/model/permissions"
 import { useState } from "react"
 import { managementTableRowClass } from "../model/management-table-styles"
 import {
@@ -58,6 +62,7 @@ type InvoiceList = {
 
 function Invoices() {
   const account = usePortalAccount()
+  const canViewTotals = canUseAdminPage(account, "billing-overview", "read")
   const [selected, setSelected] = useState<BillingInvoice | null>(null)
   const [draft, setDraft] = useState<BillingInvoice | "new" | null>(null)
   const [replacement, setReplacement] = useState(false)
@@ -83,7 +88,7 @@ function Invoices() {
         totals: { invoiced: string; outstanding: string; overdue: string }
       }>("/api/billing/overview", { signal }),
     [],
-    { fallbackError: "Couldn't load invoice totals." },
+    { fallbackError: "Couldn't load invoice totals.", enabled: canViewTotals },
   )
   const clients = useAsyncResource(
     (signal) =>
@@ -150,7 +155,8 @@ function Invoices() {
         title="Invoices"
         description="Review invoices and their outstanding balances."
         actions={
-          account.role === "ADMIN" ? (
+          canManageBilling(account) &&
+          canUseAdminPage(account, "billing-invoices", "create") ? (
             <PageHeaderButton
               onClick={() => {
                 setReplacement(false)
@@ -163,16 +169,18 @@ function Invoices() {
         }
       />
       <section className="mt-5 grid gap-5">
-        <KpiCards
-          valueWeight="medium"
-          label="Invoice totals"
-          metrics={metrics}
-          pending={summary.loading}
-          unavailable={Boolean(summary.error)}
-          showCharts={false}
-          variant="compact"
-          className="md:grid-cols-3"
-        />
+        {canViewTotals && (
+          <KpiCards
+            valueWeight="medium"
+            label="Invoice totals"
+            metrics={metrics}
+            pending={summary.loading}
+            unavailable={Boolean(summary.error)}
+            showCharts={false}
+            variant="compact"
+            className="md:grid-cols-3"
+          />
+        )}
         {summary.error && (
           <div>
             <Alert>{summary.error}</Alert>
@@ -363,7 +371,10 @@ function Invoices() {
         {selected && (
           <InvoicePanel
             invoice={selected}
-            canManage={account.role === "ADMIN"}
+            canManage={
+              canManageBilling(account) &&
+              canUseAdminPage(account, "billing-invoices", "edit")
+            }
             onClose={() => setSelected(null)}
             onChanged={() => {
               result.retry()

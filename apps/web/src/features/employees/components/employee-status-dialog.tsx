@@ -2,11 +2,13 @@ import { useState } from "react"
 import { Alert } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import {
-  Modal,
-  ModalBody,
-  ModalFooter,
-  ModalHeader,
-} from "@/components/ui/modal"
+  SidePanel,
+  SidePanelBody,
+  SidePanelButton,
+  SidePanelFooter,
+  SidePanelHeader,
+  useSidePanel,
+} from "@/components/ui/side-panel"
 import {
   Select,
   SelectContent,
@@ -19,24 +21,23 @@ import {
   updateEmployee,
   type Employee,
   type EmployeeStatusOptions,
-  type EmploymentStatus,
 } from "../api/employees-api"
-import { employmentStatusOptions } from "../model/employment"
 import { errorMessage } from "@/lib/error-message"
 import { useAsyncResource } from "@/lib/use-async-resource"
 
 export function EmployeeStatusDialog({
   employee,
+  action,
   onClose,
   onSaved,
 }: {
   employee: Employee
+  action: "deactivate" | "reactivate"
   onClose: () => void
   onSaved: () => void
 }) {
-  const [status, setStatus] = useState<EmploymentStatus>(
-    employee.status ?? "ACTIVE",
-  )
+  const deactivating = action === "deactivate"
+  const actionLabel = deactivating ? "Deactivate account" : "Reactivate account"
   const options = useAsyncResource<EmployeeStatusOptions>(
     (signal) => getEmployeeStatusOptions(employee.id, signal),
     [employee.departmentId, employee.id],
@@ -54,15 +55,12 @@ export function EmployeeStatusDialog({
   const [error, setError] = useState("")
 
   const changingHeadStatus = Boolean(
-    status !== "ACTIVE" &&
-    status !== employee.status &&
-    statusOptions?.isDepartmentHead,
+    deactivating && statusOptions?.isDepartmentHead,
   )
 
   async function submit() {
     if (
       pending ||
-      status === employee.status ||
       !statusOptions ||
       (changingHeadStatus && !replacementHeadEmployeeId)
     )
@@ -71,54 +69,44 @@ export function EmployeeStatusDialog({
     setError("")
     try {
       await updateEmployee(employee.id, {
-        status,
+        status: deactivating ? "INACTIVE" : "ACTIVE",
         ...(changingHeadStatus ? { replacementHeadEmployeeId } : {}),
       })
       onSaved()
     } catch (reason: unknown) {
-      setError(errorMessage(reason, "Couldn't change the employee status."))
+      setError(
+        errorMessage(
+          reason,
+          deactivating
+            ? "Couldn't deactivate the account."
+            : "Couldn't reactivate the account.",
+        ),
+      )
     } finally {
       setPending(false)
     }
   }
 
+  const panel = useSidePanel(onClose)
   return (
-    <Modal size="sm" busy={pending} closeOnOutsideClick onClose={onClose}>
-      <ModalHeader
-        title="Change employee status"
-        description={`Choose the employment status for ${employee.fullName}. This does not change their account access.`}
-        closeLabel="Close status dialog"
+    <SidePanel
+      open={panel.open}
+      onOpenChange={panel.onOpenChange}
+      busy={pending}
+      dismissible={false}
+    >
+      <SidePanelHeader
+        title={actionLabel + "?"}
+        description={
+          deactivating
+            ? `This signs ${employee.fullName} out and blocks sign-in. Any open shift stops accruing time and needs a confirmed clock-out in Time Logs.`
+            : `This lets ${employee.fullName} sign in again with their existing password.`
+        }
+        wrapDescription
+        closeLabel={`Close ${actionLabel.toLowerCase()} panel`}
         closeDisabled={pending}
       />
-      <ModalBody className="gap-3">
-        <label
-          className="grid gap-1.5 text-xs font-semibold"
-          htmlFor="employee-status-select"
-        >
-          Status
-          <Select
-            value={status}
-            onValueChange={(value) => {
-              setStatus(value as EmploymentStatus)
-              setError("")
-            }}
-            disabled={pending}
-          >
-            <SelectTrigger
-              id="employee-status-select"
-              className="h-10 rounded-lg border-[color:var(--portal-control-border,#d6dfec)] bg-background px-[11px] text-sm"
-            >
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {employmentStatusOptions.map(({ value, label }) => (
-                <SelectItem key={value} value={value}>
-                  {label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </label>
+      <SidePanelBody className="gap-3">
         {optionsLoading && (
           <p
             className="m-0 text-xs text-[color:var(--portal-muted-foreground,#738096)]"
@@ -190,44 +178,37 @@ export function EmployeeStatusDialog({
             )}
           </div>
         )}
-        {status === "ACTIVE" &&
-          status !== employee.status &&
-          statusOptions?.willRestoreOriginalHead && (
-            <p className="m-0 rounded-lg bg-[var(--portal-selected,#eef4ff)] p-3 text-xs text-[color:var(--portal-selected-text,#24437e)]">
-              Returning to Active will restore {employee.fullName} as the
-              department head and remove the temporary assignment.
-            </p>
-          )}
+        {!deactivating && statusOptions?.willRestoreOriginalHead && (
+          <p className="m-0 rounded-lg bg-[var(--portal-selected,#eef4ff)] p-3 text-xs text-[color:var(--portal-selected-text,#24437e)]">
+            Returning to Active will restore {employee.fullName} as the
+            department head and remove the temporary assignment.
+          </p>
+        )}
         {error && <Alert>{error}</Alert>}
-      </ModalBody>
-      <ModalFooter>
-        <Button
-          variant="brandOutline"
-          size="modal"
+      </SidePanelBody>
+      <SidePanelFooter>
+        <SidePanelButton
+          variant="secondary"
           type="button"
-          className="cursor-pointer shadow-none"
           disabled={pending}
-          onClick={onClose}
+          onClick={() => panel.close()}
         >
           Cancel
-        </Button>
-        <Button
-          variant="brand"
-          size="modal"
+        </SidePanelButton>
+        <SidePanelButton
           type="button"
-          className="cursor-pointer shadow-none"
+          variant={deactivating ? "danger" : "primary"}
           disabled={
             pending ||
-            status === employee.status ||
             optionsLoading ||
             !statusOptions ||
             (changingHeadStatus && !replacementHeadEmployeeId)
           }
           onClick={() => void submit()}
         >
-          {pending ? "Saving…" : "Confirm status"}
-        </Button>
-      </ModalFooter>
-    </Modal>
+          {pending ? "Saving..." : actionLabel}
+        </SidePanelButton>
+      </SidePanelFooter>
+    </SidePanel>
   )
 }

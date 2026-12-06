@@ -1,14 +1,21 @@
 import type { RequestHandler } from "express"
 import { Role, type User } from "../../generated/prisma/client.js"
 import { authRepository } from "./auth.repository.js"
-import { hasPermission, type Permission } from "./auth.permissions.js"
+import {
+  hasPermission,
+  type AdminRolePermissions,
+  type Permission,
+} from "./auth.permissions.js"
 import { issueSession } from "./auth.service.js"
 import { verifyAccessToken } from "./auth.jwt.js"
 import { errors } from "jose"
 
 export { issueSession }
 
-export type AuthContext = { user: User; sessionId: string }
+export type AuthContext = {
+  user: User & { adminAccessRoles?: readonly AdminRolePermissions[] }
+  sessionId: string
+}
 
 declare global {
   // Express augments Request through its global namespace.
@@ -74,7 +81,7 @@ export function requirePermission(permission: Permission): RequestHandler {
   return (request, response, next) => {
     if (!request.auth) {
       response.status(401).json({ error: "Authentication required" })
-    } else if (!hasPermission(request.auth.user.role, permission)) {
+    } else if (!hasPermission(request.auth.user, permission)) {
       response.status(403).json({ error: "Insufficient permissions" })
     } else {
       next()

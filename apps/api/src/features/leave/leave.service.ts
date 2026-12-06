@@ -9,7 +9,13 @@ import {
 } from "../../shared/query/pagination.js"
 import { activeAccount } from "../../shared/query/accounts.js"
 import { parseQueryString } from "../../shared/query-helpers.js"
-import { hasPermission, Permission } from "../auth/auth.permissions.js"
+import {
+  adminAccessRolePermissionsSelect,
+  allowsAdminPage,
+  hasPermission,
+  Permission,
+  leaveReviewerScope,
+} from "../auth/auth.permissions.js"
 import { selfEmployee } from "../attendance/attendance.service.js"
 import {
   isLeaveSubject,
@@ -83,6 +89,9 @@ async function actor(tx: Tx, userId: string) {
     select: {
       id: true,
       role: true,
+      adminAccessProfiles: true,
+      adminPageAccess: true,
+      adminAccessRoles: adminAccessRolePermissionsSelect,
       isActive: true,
       accountDeletedAt: true,
       employee: { select: { id: true } },
@@ -174,7 +183,9 @@ function capabilities(
   const head = leaveReviewHead(request)
   const fallback = !head
   const departmentHead = user.role === "STAFF" && head?.id === user.id
-  const organization = user.role === "ADMIN" || user.role === "SUPERADMIN"
+  const organization =
+    hasPermission(user, Permission.WORKFORCE_MANAGE) &&
+    allowsAdminPage(user, "leave", "edit")
   const reviewer = organization && !own
   const requiresReverification = leaveRequiresReverification(request)
   return {
@@ -242,7 +253,10 @@ async function scopeWhere(
       } satisfies Prisma.LeaveRequestWhereInput,
     }
   }
-  if (!hasPermission(user.role, Permission.EMPLOYEES_READ))
+  if (!(
+    hasPermission(user, Permission.WORKFORCE_READ) &&
+    allowsAdminPage(user, "leave", "read")
+  ))
     fail(403, "Leave management access is required")
   return {
     user,
@@ -266,7 +280,11 @@ async function requestReadWhere(
   const { where } = await scopeWhere(
     tx,
     user,
-    user.role === "STAFF" && !user.headOf ? "mine" : "team",
+    user.headOf ||
+      (hasPermission(user, Permission.WORKFORCE_READ) &&
+        allowsAdminPage(user, "leave", "read"))
+      ? "team"
+      : "mine",
   )
   if (user.role === "SUPERADMIN") return { id: requestId }
   return {
@@ -285,10 +303,7 @@ async function notify(
       ? await tx.user.findMany({
           where: {
             ...activeAccount,
-            OR: [
-              { id: request.requestedById },
-              { role: { in: ["ADMIN", "SUPERADMIN"] } },
-            ],
+            OR: [{ id: request.requestedById }, leaveReviewerScope],
           },
           select: { id: true },
         })

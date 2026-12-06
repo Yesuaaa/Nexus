@@ -14,9 +14,9 @@ test.describe("live test accounts", () => {
 
   const features = [
     {
-      path: "/accounts",
-      endpoint: "/api/users",
-      title: "Account Management",
+      path: "/accounts/employees",
+      endpoint: "/api/employees",
+      title: "Employee Management",
       roles: ["SUPERADMIN"],
     },
     {
