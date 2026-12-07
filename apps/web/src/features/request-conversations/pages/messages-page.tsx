@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import dynamic from "next/dynamic"
 import Link from "next/link"
-import { useRouter } from "next/navigation"
+import { usePathname, useRouter, useSearchParams } from "next/navigation"
+import { readWorkspaceMessageContext } from "../model/workspace-messages"
 import {
   Archive,
   ArrowLeft,
@@ -106,6 +107,29 @@ type MessagesPageProps = {
 export function MessagesPage(props: MessagesPageProps) {
   const account = usePortalAccount()
   const moduleId = useWorkspaceModuleId()
+  const pathname = usePathname()
+  const searchParams = useSearchParams()
+  const workspace = readWorkspaceMessageContext(
+    pathname,
+    searchParams,
+    account.role,
+  )
+  if (workspace) {
+    return (
+      <main
+        aria-label="Project messages"
+        className="mt-2 flex h-[calc(100dvh-84px)] min-w-0 flex-col overflow-hidden max-[767px]:mt-1.5 max-[767px]:h-[calc(100dvh-76px)]"
+      >
+        <InternalConversation
+          conversationId={workspace.projectId}
+          kind="project"
+          transport={projectConversationTransport}
+          listHref={workspace.workspaceHref}
+          backLabel="Back to project"
+        />
+      </main>
+    )
+  }
   const inboxView = getMessagesView(account, moduleId, {
     internal: props.mode === "internal" || !!props.internalId,
     project: !!props.projectId || (!!props.projectOnly && !props.requestId),

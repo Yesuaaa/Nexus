@@ -337,7 +337,10 @@ test("Staff overview follows the portal overview layout and links to existing se
   const chatLink = projectHeader.getByRole("link", {
     name: "Chat with client · Brand refresh",
   })
-  await expect(chatLink).toHaveAttribute("href", "/messages?project=stream-1")
+  await expect(chatLink).toHaveAttribute(
+    "href",
+    "/messages?project=stream-1&workspace=group%3Aoverview-project",
+  )
   await expect(chatLink).toHaveText("Chat with client")
   await expect(chatLink).toHaveAttribute(
     "aria-label",

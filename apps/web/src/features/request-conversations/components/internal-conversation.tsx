@@ -40,6 +40,7 @@ import { watchVisibleRefresh } from "@/lib/visible-refresh"
 type InternalConversationProps = {
   conversationId: string
   listHref?: string
+  backLabel?: string
   participantName?: string
   kind?: "internal" | "project"
   transport?: {
@@ -69,6 +70,7 @@ export function InternalConversation(props: InternalConversationProps) {
 function InternalConversationPanel({
   conversationId,
   listHref = "/messages?mode=internal",
+  backLabel,
   participantName,
   onLatestMessage,
   onConversationRead,
@@ -242,9 +244,10 @@ function InternalConversationPanel({
           <ConversationHeader
             listHref={listHref}
             backLabel={
-              kind === "project"
+              backLabel ??
+              (kind === "project"
                 ? "All project conversations"
-                : "All internal conversations"
+                : "All internal conversations")
             }
             name={name}
             imageUrl={history?.conversation.imageUrl}
