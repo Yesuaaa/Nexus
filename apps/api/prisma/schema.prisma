@@ -1552,6 +1552,15 @@ model Expense {
   @@index([projectId, expenseDate])
 }
 
+model ExpenseCreationReceipt {
+  actorId     String
+  key         String  @db.Uuid
+  payloadHash String  @db.VarChar(64)
+  expenseId   String?
+
+  @@id([actorId, key])
+}
+
 model ExpenseReceipt {
   expenseId String  @id
   expense   Expense @relation(fields: [expenseId], references: [id], onDelete: Cascade)

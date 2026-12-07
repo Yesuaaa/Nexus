@@ -11,6 +11,10 @@ import {
   invoiceSummary,
   invoiceWorkflowPaymentSelect,
 } from "./billing-summary.js"
+import {
+  billingProjectLabel,
+  billingProjectLabelSelect,
+} from "./billing-project-label.js"
 import { paymentDate } from "./billing-writes.js"
 
 const revenueSortIndexes = {
@@ -60,6 +64,14 @@ function compareRevenue(a: string, b: string, key: RevenueSortKey) {
   }
 }
 
+export function billingReportDateRange(from: string, to: string) {
+  const start = from ? paymentDate(from, "start date") : undefined
+  const end = to ? paymentDate(to, "end date") : undefined
+  if (start && end && start > end) fail(400, "Invalid date range")
+  const next = end ? new Date(end.getTime() + 86400000) : undefined
+  return start || end ? { gte: start, lt: next } : undefined
+}
+
 /** Read-only report data; date-only fields and verification timestamps follow the existing report rules. */
 export async function billingDashboard(
   kind: string,
@@ -73,18 +85,15 @@ export async function billingDashboard(
     !["revenue", "collections", "receivables", "expense-summary"].includes(kind)
   )
     fail(404, "Report not found")
-  const start = from ? paymentDate(from, "start date") : undefined
-  const end = to ? paymentDate(to, "end date") : undefined
-  if (start && end && start > end) fail(400, "Invalid date range")
-  const next = end ? new Date(end.getTime() + 86400000) : undefined
-  const range = start || end ? { gte: start, lt: next } : undefined
-  const timestamps =
-    start || end
-      ? {
-          gte: start && new Date(start.getTime() - 28800000),
-          lt: next && new Date(next.getTime() - 28800000),
-        }
-      : undefined
+  const range = billingReportDateRange(from, to)
+  const start = range?.gte
+  const next = range?.lt
+  const timestamps = range
+    ? {
+        gte: start && new Date(start.getTime() - 28800000),
+        lt: next && new Date(next.getTime() - 28800000),
+      }
+    : undefined
   const db = getPrisma()!
   const [invoices, manual, workflow, expenses, refunds] = await db.$transaction(
     [
@@ -146,7 +155,7 @@ export async function billingDashboard(
         where: { expenseDate: range },
         include: {
           createdBy: { select: { fullName: true, email: true } },
-          project: { select: { name: true } },
+          project: { select: billingProjectLabelSelect },
         },
         orderBy: [{ expenseDate: "desc" }, { id: "desc" }],
       }),
@@ -239,6 +248,7 @@ export async function billingDashboard(
     status?: string
     clientId?: string
     projectId?: string | null
+    projectLabel?: string
   }[]
   let columns: string[]
   let series: [string, string] = ["Billed", "Collected"]
@@ -471,6 +481,7 @@ export async function billingDashboard(
     rows = expenses.map((row) => ({
       id: row.id,
       projectId: row.projectId,
+      projectLabel: row.project ? billingProjectLabel(row.project) : undefined,
       cells: [
         row.reference || "—",
         row.description,
@@ -501,7 +512,9 @@ export async function billingDashboard(
         : [],
     projectId: facet(
       rows.flatMap((row) =>
-        row.projectId ? [[row.projectId, row.cells[6]]] : [],
+        row.projectId && row.projectLabel
+          ? [[row.projectId, row.projectLabel]]
+          : [],
       ),
     ),
   }

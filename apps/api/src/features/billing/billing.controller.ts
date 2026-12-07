@@ -27,6 +27,15 @@ import {
   planningSortKeys,
 } from "./billing-cash-planning.js"
 import { billingOverview } from "./billing-overview.js"
+import {
+  billingProjectFinancial,
+  projectFinancialBasis,
+  projectFinancialSortKeys,
+} from "./billing-project-financial.js"
+import {
+  billingProjectLabel,
+  billingProjectLabelSelect,
+} from "./billing-project-label.js"
 import { reportCsv } from "../../shared/report-csv.js"
 import { billingReport } from "./billing-reports.js"
 import { allowsAdminPage } from "../auth/auth.permissions.js"
@@ -561,6 +570,92 @@ billingRouter.get(
       .send(reportCsv(columns, rows))
   },
 )
+function projectFinancialQuery(request: Request) {
+  const read = (key: string, allowed?: string[]) => {
+    const value = parseQueryString(request.query[key])
+    if (
+      value === null ||
+      value.length > 200 ||
+      (value && allowed && !allowed.includes(value))
+    )
+      fail(400, "Invalid project report " + key)
+    return value
+  }
+  const clientId = read("clientId")
+  if (clientId && !isRecordId(clientId)) fail(400, "Invalid client")
+  return {
+    from: read("from"),
+    to: read("to"),
+    clientId,
+    search: read("search"),
+    sortBy: read("sortBy", projectFinancialSortKeys),
+    sortOrder: read("sortOrder", ["asc", "desc"]),
+  }
+}
+
+const projectFinancialPath = "/reports/project-financial-performance"
+billingRouter.get(
+  projectFinancialPath + "/dashboard",
+  async (request, response) => {
+    const page = parsePage(request.query.page)
+    if (page === null) fail(400, "Invalid report page")
+    response.set("Cache-Control", "private, no-store")
+    response.json(
+      await billingProjectFinancial({
+        ...projectFinancialQuery(request),
+        page,
+      }),
+    )
+  },
+)
+billingRouter.get(
+  projectFinancialPath + "/projects/:projectId",
+  async (request, response) => {
+    const projectId = String(request.params.projectId)
+    if (!isRecordId(projectId)) fail(400, "Invalid project")
+    const result = await billingProjectFinancial({
+      ...projectFinancialQuery(request),
+      search: "",
+      clientId: "",
+      projectId,
+    })
+    if (!result.detail)
+      fail(404, "No attributed financial activity for this project")
+    response.set("Cache-Control", "private, no-store")
+    response.json(result.detail)
+  },
+)
+billingRouter.get(
+  projectFinancialPath + "/export",
+  async (request, response) => {
+    const query = projectFinancialQuery(request)
+    const report = await billingProjectFinancial(query)
+    const columns = [
+      "Project ID",
+      "Project Reference",
+      ...report.columns,
+      "From",
+      "To",
+      "Reporting Basis and Limitations",
+    ]
+    const rows = report.rows.map(({ id, reference, cells }) => ({
+      cells: [
+        id,
+        reference,
+        ...cells,
+        query.from,
+        query.to,
+        projectFinancialBasis,
+      ],
+    }))
+    response.set("Cache-Control", "private, no-store")
+    response
+      .attachment("converyn-project-financial-performance.csv")
+      .type("text/csv; charset=utf-8")
+      .send(reportCsv(columns, rows))
+  },
+)
+
 function reportQuery(request: Request) {
   const kind = String(request.params.kind)
   if (!Object.hasOwn(detailFilters, kind)) fail(404, "Report not found")
@@ -640,13 +735,18 @@ billingRouter.get("/expense-projects", async (request, response) => {
   if (search === null || search.length > 100)
     fail(400, "Invalid project search")
   response.set("Cache-Control", "private, no-store")
+  const projects = await getPrisma()!.project.findMany({
+    where: { name: { contains: search, mode: "insensitive" } },
+    select: billingProjectLabelSelect,
+    orderBy: [{ name: "asc" }, { id: "asc" }],
+    take: 25,
+  })
   response.json(
-    await getPrisma()!.project.findMany({
-      where: { name: { contains: search, mode: "insensitive" } },
-      select: { id: true, name: true },
-      orderBy: [{ name: "asc" }, { id: "asc" }],
-      take: 25,
-    }),
+    projects.map((project) => ({
+      id: project.id,
+      name: project.name,
+      label: billingProjectLabel(project),
+    })),
   )
 })
 
@@ -693,12 +793,11 @@ billingRouter.post("/expenses", async (request, response) => {
     Array.isArray(request.body)
   )
     fail(400, "Invalid expense")
-  response.status(201).json({
-    expense: await createExpense(
-      request.auth!.user.id,
-      request.body as Record<string, unknown>,
-    ),
-  })
+  const { expense, created } = await createExpense(
+    request.auth!.user.id,
+    request.body as Record<string, unknown>,
+  )
+  response.status(created ? 201 : 200).json({ expense })
 })
 billingRouter.patch("/expenses/:id", async (request, response) => {
   if (!hasBillingCapability(request.auth!.user, BillingCapability.MANAGE))
@@ -840,6 +939,7 @@ billingRouter.get("/invoices", async (request, response) => {
           },
           payments: true,
           workflowPayment: true,
+          project: { select: { name: true } },
         },
       }),
     count: (db) => db.invoice.count({ where }),
@@ -867,6 +967,9 @@ billingRouter.get("/invoices", async (request, response) => {
           : (snapshotValue("clientName") ?? invoice.client.fullName)
       return {
         ...invoice,
+        projectName: invoice.projectId
+          ? (snapshotValue("projectName") ?? invoice.project?.name ?? null)
+          : null,
         itemization:
           snapshot && Object.hasOwn(snapshot, "itemization")
             ? snapshot.itemization

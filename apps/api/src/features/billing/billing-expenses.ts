@@ -1,8 +1,9 @@
+import { createHash } from "node:crypto"
 import { Prisma } from "../../generated/prisma/client.js"
 import { getPrisma } from "../../lib/db.js"
 import { lockRows } from "../../shared/db/locks.js"
 import { fail } from "../../shared/http-error.js"
-import { isRecordId } from "../../shared/validation.js"
+import { isRecordId, isUuidV4 } from "../../shared/validation.js"
 import { paginate } from "../../shared/query/pagination.js"
 import { writeServiceLog } from "../service-operation-logs/log-writer.js"
 import { amount, optionalText, paymentDate } from "./billing-writes.js"
@@ -145,44 +146,91 @@ export async function createExpense(
   actorId: string,
   input: Record<string, unknown>,
 ) {
+  const key = input.idempotencyKey
+  if (!isUuidV4(key)) fail(400, "Invalid expense submission key")
   const data = parseExpense(input)
   const receipt = receiptInput(input.receipt)
-  return getPrisma()!.$transaction(async (tx) => {
-    await validateProject(tx, data.projectId)
-    const expense = await tx.expense.create({
-      data: {
+  const payloadHash = createHash("sha256")
+    .update(
+      JSON.stringify({
         ...data,
-        createdById: actorId,
-        ...(receipt ? { receipt: { create: receipt } } : {}),
-      },
-    })
-    await writeServiceLog(
-      tx,
-      "EXPENSE_CREATED",
-      expense.id,
-      undefined,
-      actorId,
-      undefined,
-      {
-        targetLabel: expense.description,
-        changes: [
-          {
-            field: "Amount",
-            before: null,
-            after: `PHP ${expense.amount.toFixed(2)}`,
-          },
-          { field: "Category", before: null, after: expense.category },
-          { field: "Project", before: null, after: expense.projectId },
-          {
-            field: "Receipt",
-            before: null,
-            after: receipt ? "Attached" : null,
-          },
-        ],
-      },
+        projectId: data.projectId ?? null,
+        amount: data.amount.toFixed(2),
+        receipt: receipt
+          ? {
+              name: receipt.name,
+              mimeType: receipt.mimeType,
+              digest: createHash("sha256").update(receipt.data).digest("hex"),
+            }
+          : null,
+      }),
     )
-    return expense
-  })
+    .digest("hex")
+  const identity = { actorId, key }
+  return getPrisma()!.$transaction(
+    async (tx) => {
+      const claim = await tx.expenseCreationReceipt.createMany({
+        data: { ...identity, payloadHash },
+        skipDuplicates: true,
+      })
+      if (!claim.count) {
+        const existing = await tx.expenseCreationReceipt.findUniqueOrThrow({
+          where: { actorId_key: identity },
+        })
+        if (existing.payloadHash !== payloadHash)
+          fail(
+            409,
+            "Expense submission key was already used for different input",
+          )
+        const expense = existing.expenseId
+          ? await tx.expense.findUnique({ where: { id: existing.expenseId } })
+          : null
+        if (!expense)
+          fail(409, "The expense for this submission is no longer available")
+        return { expense, created: false }
+      }
+      await validateProject(tx, data.projectId)
+      const expense = await tx.expense.create({
+        data: {
+          ...data,
+          createdById: actorId,
+          ...(receipt ? { receipt: { create: receipt } } : {}),
+        },
+      })
+      await writeServiceLog(
+        tx,
+        "EXPENSE_CREATED",
+        expense.id,
+        undefined,
+        actorId,
+        undefined,
+        {
+          targetLabel: expense.description,
+          changes: [
+            {
+              field: "Amount",
+              before: null,
+              after: `PHP ${expense.amount.toFixed(2)}`,
+            },
+            { field: "Category", before: null, after: expense.category },
+            { field: "Project", before: null, after: expense.projectId },
+            {
+              field: "Receipt",
+              before: null,
+              after: receipt ? "Attached" : null,
+            },
+          ],
+        },
+      )
+      // Keep the original ID on the receipt after deletion so old retries cannot recreate it.
+      await tx.expenseCreationReceipt.update({
+        where: { actorId_key: identity },
+        data: { expenseId: expense.id },
+      })
+      return { expense, created: true }
+    },
+    { isolationLevel: "ReadCommitted" },
+  )
 }
 export async function editExpense(
   id: string,

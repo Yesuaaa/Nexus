@@ -392,13 +392,15 @@ export async function issueInvoice(
       include: {
         client: { select: { fullName: true, email: true } },
         service: { select: { name: true } },
-        project: { select: { id: true, name: true } },
+        project: { select: { id: true, name: true, clientId: true } },
       },
     })
     if (
       !request ||
       request.clientId !== invoice.clientId ||
-      (invoice.projectId && request.project?.id !== invoice.projectId)
+      (invoice.projectId &&
+        (request.project?.id !== invoice.projectId ||
+          request.project.clientId !== request.clientId))
     )
       fail(409, "Invoice associations no longer match")
     requireBillableRequest(request.status)
@@ -516,12 +518,16 @@ async function validateDraftAssociations(
     select: {
       clientId: true,
       status: true,
-      project: { select: { id: true } },
+      project: { select: { id: true, clientId: true } },
     },
   })
   if (!request) fail(404, "Service request not found")
   requireBillableRequest(request.status)
-  if (draft.projectId && draft.projectId !== request.project?.id)
+  if (
+    draft.projectId &&
+    (draft.projectId !== request.project?.id ||
+      request.project.clientId !== request.clientId)
+  )
     fail(400, "Project does not belong to the service request")
   if (
     draft.quotationId &&

@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto"
 import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
 import { test } from "node:test"
@@ -507,6 +508,18 @@ test(
     }
     assert.match(invoice.invoiceNumber, /^INV-\d+$/)
     assert.equal(invoice.status, "DRAFT")
+    const linked = await prisma.project.create({
+      data: {
+        name: "Brand launch",
+        clientId: client.id,
+        requestId: request.id,
+      },
+    })
+    assert.equal(
+      (await send("", "POST", { ...payload, projectId: "missing-project" }))
+        .status,
+      400,
+    )
     assert.equal(
       (
         await send(`/${invoice.id}`, "PATCH", {
@@ -523,6 +536,7 @@ test(
           ...payload,
           items: [{ description: "Design", quantity: 1, unitPrice: "120.50" }],
           version: invoice.version,
+          projectId: linked.id,
         })
       ).status,
       200,
@@ -531,6 +545,16 @@ test(
       where: { id: invoice.id },
     })
     assert.equal(stored.total.toFixed(2), "120.50")
+    assert.equal(stored.projectId, linked.id)
+    const detail = await fetch(`${base}/billing/invoices?id=${invoice.id}`, {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+    assert.equal(detail.status, 200)
+    const result = (await detail.json()) as {
+      rows: { projectId: string; projectName: string }[]
+    }
+    assert.equal(result.rows[0]?.projectId, linked.id)
+    assert.equal(result.rows[0]?.projectName, linked.name)
     const otherClient = await prisma.user.create({
       data: {
         email: "draft-other@example.test",
@@ -545,6 +569,26 @@ test(
         title: "Other request",
       },
     })
+    const mismatched = await prisma.project.create({
+      data: {
+        name: "Brand launch",
+        clientId: client.id,
+        requestId: otherRequest.id,
+      },
+    })
+    for (const projectId of [linked.id, mismatched.id]) {
+      assert.equal(
+        (
+          await send(`/${invoice.id}`, "PATCH", {
+            ...payload,
+            requestId: otherRequest.id,
+            projectId,
+            version: stored.version,
+          })
+        ).status,
+        400,
+      )
+    }
     assert.equal(
       (
         await send(`/${invoice.id}`, "PATCH", {
@@ -561,6 +605,20 @@ test(
     })
     assert.equal(moved.requestId, otherRequest.id)
     assert.equal(moved.clientId, otherClient.id)
+    assert.equal(moved.projectId, null)
+    await prisma.invoice.update({
+      where: { id: invoice.id },
+      data: { projectId: mismatched.id },
+    })
+    assert.equal(
+      (await send(`/${invoice.id}/issue`, "POST", { version: moved.version }))
+        .status,
+      409,
+    )
+    await prisma.invoice.update({
+      where: { id: invoice.id },
+      data: { projectId: null },
+    })
     assert.equal(
       (await send(`/${invoice.id}/issue`, "POST", { version: moved.version }))
         .status,
@@ -604,6 +662,9 @@ test(
     const project = await prisma.project.create({
       data: { name: "Expense project", clientId: admin.id },
     })
+    const otherProject = await prisma.project.create({
+      data: { name: project.name, clientId: admin.id },
+    })
     const receipt = {
       uploadId: randomUUID(),
       name: "receipt.pdf",
@@ -617,7 +678,15 @@ test(
           Authorization: `Bearer ${token}`,
           "Content-Type": "application/json",
         },
-        ...(body ? { body: JSON.stringify(body) } : {}),
+        ...(body
+          ? {
+              body: JSON.stringify(
+                method === "POST"
+                  ? { idempotencyKey: randomUUID(), ...body }
+                  : body,
+              ),
+            }
+          : {}),
       })
     const data = {
       description: "Cloud service",
@@ -658,6 +727,24 @@ test(
     assert.equal(projectRows.rows[0]?.receipt.name, "receipt.pdf")
     assert.equal("data" in projectRows.rows[0].receipt, false)
     assert.equal(
+      (await send("", "POST", { ...data, projectId: "missing-project" }))
+        .status,
+      400,
+    )
+    const options = await fetch(
+      `${base}/billing/expense-projects?search=Expense%20project`,
+      {
+        headers: { Authorization: `Bearer ${token}` },
+      },
+    )
+    assert.equal(options.status, 200)
+    const projects = (await options.json()) as { id: string; label: string }[]
+    assert.deepEqual(
+      new Set(projects.map(({ id }) => id)),
+      new Set([project.id, otherProject.id]),
+    )
+    assert.equal(new Set(projects.map(({ label }) => label)).size, 2)
+    assert.equal(
       (
         await send(`/${expense.id}`, "PATCH", {
           ...data,
@@ -675,11 +762,17 @@ test(
           ...data,
           amount: "30.00",
           version: expense.version,
+          projectId: otherProject.id,
         })
       ).status,
       200,
     )
     const list = await send("?category=Software&from=2026-11-01&to=2026-11-01")
+    assert.equal((await send(`/${expense.id}/receipt`)).status, 200)
+    const reassigned = await prisma.expense.findUniqueOrThrow({
+      where: { id: expense.id },
+    })
+    assert.equal(reassigned.projectId, otherProject.id)
     const filtered = (await list.json()) as {
       total: number
       summary: { amount: string; topCategory: string | null }
@@ -759,6 +852,40 @@ test(
       topCategory: "Hosting",
     })
     assert.deepEqual(matching.categories, ["Equipment", "Hosting", "Software"])
+    const overhead = await send("", "POST", { ...data, projectId: null })
+    assert.equal(overhead.status, 201)
+    assert.equal(
+      ((await overhead.json()) as { expense: { projectId: string | null } })
+        .expense.projectId,
+      null,
+    )
+    for (const projectId of [project.id, otherProject.id]) {
+      assert.equal((await send("", "POST", { ...data, projectId })).status, 201)
+    }
+    const reportPath = `${base}/billing/reports/expense-summary`
+    const headers = { Authorization: `Bearer ${token}` }
+    const report = await fetch(
+      `${reportPath}/dashboard?projectId=${project.id}`,
+      { headers },
+    )
+    assert.equal(report.status, 200)
+    const reportData = (await report.json()) as {
+      total: number
+      facets: { projectId: { value: string; label: string }[] }
+    }
+    assert.equal(reportData.total, 1)
+    assert.equal(reportData.facets.projectId.length, 2)
+    assert.equal(
+      new Set(reportData.facets.projectId.map(({ label }) => label)).size,
+      2,
+    )
+    const csv = await fetch(`${reportPath}/export?projectId=${project.id}`, {
+      headers,
+    })
+    assert.equal(csv.status, 200)
+    const content = (await csv.text()).trim().split("\r\n")
+    assert.equal(content.length, 2)
+    assert.match(content[1]!, /"Expense project"/)
   },
 )
 

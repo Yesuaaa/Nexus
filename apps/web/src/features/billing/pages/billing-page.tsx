@@ -481,6 +481,7 @@ export function BillingPage({
           "Expense Overview",
           "Payroll Report",
           "Cash Planning",
+          "Project Financial Performance",
         ].includes(title) ? (
         <BillingReport title={title} />
       ) : title === "Billing Settings" ? (

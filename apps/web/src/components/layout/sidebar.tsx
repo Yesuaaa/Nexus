@@ -164,12 +164,13 @@ type NavGroup = {
   label: string
   icon?: NavIcon
   visible: (account: Account) => boolean
-  subgroup?: NavGroup
+  subgroups?: NavGroup[]
   subgroupFirst?: boolean
   links: {
     href: string
     label: string
     ariaLabel?: string
+    wrapLabel?: boolean
     match?: (pathname: string) => boolean
     disabled?: boolean
   }[]
@@ -179,8 +180,8 @@ function isGroupLinkActive(link: NavGroup["links"][number], pathname: string) {
   return link.match?.(pathname) ?? link.href === pathname
 }
 
-function groupLinks(group: NavGroup) {
-  const nested = group.subgroup?.links ?? []
+function groupLinks(group: NavGroup): NavGroup["links"] {
+  const nested = group.subgroups?.flatMap(groupLinks) ?? []
   return group.subgroupFirst
     ? [...nested, ...group.links]
     : [...group.links, ...nested]
@@ -331,27 +332,34 @@ function GroupDisclosure({
   onToggle: () => void
 }) {
   const panelId = useId()
-  const [nested, setNested] = useState<{ pathname: string; open: boolean }>()
-  const nestedOpen =
-    nested?.pathname === pathname
-      ? nested.open
-      : Boolean(
-          group.subgroup?.links.some((link) =>
-            isGroupLinkActive(link, pathname),
-          ),
-        )
+  const [nested, setNested] = useState<
+    Record<string, { pathname: string; open: boolean }>
+  >({})
   const groupActive = groupLinks(group).some((link) =>
     isGroupLinkActive(link, pathname),
   )
-  const subgroup = group.subgroup && (
-    <GroupDisclosure
-      group={group.subgroup}
-      pathname={pathname}
-      open={nestedOpen}
-      onToggle={() => setNested({ pathname, open: !nestedOpen })}
-      onNavigate={onNavigate}
-    />
-  )
+  const subgroups = group.subgroups?.map((subgroup) => {
+    const state = nested[subgroup.label]
+    const open =
+      state?.pathname === pathname
+        ? state.open
+        : groupLinks(subgroup).some((link) => isGroupLinkActive(link, pathname))
+    return (
+      <GroupDisclosure
+        key={subgroup.label}
+        group={subgroup}
+        pathname={pathname}
+        open={open}
+        onToggle={() =>
+          setNested((current) => ({
+            ...current,
+            [subgroup.label]: { pathname, open: !open },
+          }))
+        }
+        onNavigate={onNavigate}
+      />
+    )
+  })
   return (
     <div className="min-w-0">
       {group.overviewHref ? (
@@ -428,12 +436,13 @@ function GroupDisclosure({
       >
         <div className="min-h-0 overflow-hidden">
           <div className="mt-0.5 mb-1 ml-[19px] grid gap-0.5 border-l border-[color:var(--portal-border,#e6e9ee)] pl-2">
-            {group.subgroupFirst && subgroup}
+            {group.subgroupFirst && subgroups}
             {group.links.map((link) => {
               const active = isGroupLinkActive(link, pathname)
               const className = cn(
                 rowClass,
                 "h-8 px-2.5 text-[12.5px]",
+                link.wrapLabel && "h-auto min-h-8 py-1.5",
                 active && activeRowClass,
               )
               if (link.disabled)
@@ -461,11 +470,20 @@ function GroupDisclosure({
                   onClick={onNavigate}
                   className={cn(className, focusRing)}
                 >
-                  <span className="min-w-0 truncate">{link.label}</span>
+                  <span
+                    className={cn(
+                      "min-w-0",
+                      link.wrapLabel
+                        ? "whitespace-normal leading-snug"
+                        : "truncate",
+                    )}
+                  >
+                    {link.label}
+                  </span>
                 </Link>
               )
             })}
-            {!group.subgroupFirst && subgroup}
+            {!group.subgroupFirst && subgroups}
           </div>
         </div>
       </div>
@@ -539,7 +557,9 @@ function GroupFlyout({
                 className="rounded-md px-2 py-1.5 text-[13px] text-[color:var(--portal-muted-foreground,#6f7b8e)]"
               >
                 <span className="flex min-w-0 flex-1 items-center justify-between gap-2">
-                  <span className="truncate">{link.label}</span>
+                  <span className="truncate">
+                    {link.ariaLabel ?? link.label}
+                  </span>
                   <Pill tone="neutral">Coming soon</Pill>
                 </span>
               </DropdownMenuItem>
@@ -561,7 +581,7 @@ function GroupFlyout({
                 aria-current={active ? "page" : undefined}
                 onClick={onNavigate}
               >
-                {link.label}
+                {link.ariaLabel ?? link.label}
               </Link>
             </DropdownMenuItem>
           )
@@ -665,16 +685,18 @@ export function Sidebar({
           icon: ClipboardList,
           visible: policy.canAccess,
           links: [link("overview", "Overview")],
-          subgroup: {
-            kind: "group",
-            label: "Management",
-            visible: policy.canAccess,
-            links: [
-              link("management/invoices", "Invoices"),
-              link("management/payments", "Payments"),
-              link("management/recurring-billing", "Recurring Billing"),
-            ],
-          },
+          subgroups: [
+            {
+              kind: "group",
+              label: "Management",
+              visible: policy.canAccess,
+              links: [
+                link("management/invoices", "Invoices"),
+                link("management/payments", "Payments"),
+                link("management/recurring-billing", "Recurring Billing"),
+              ],
+            },
+          ],
         },
         {
           kind: "group",
@@ -682,23 +704,42 @@ export function Sidebar({
           icon: Gauge,
           visible: policy.canAccess,
           subgroupFirst: true,
-          subgroup: {
-            kind: "group",
-            label: "Expenses",
-            visible: policy.canAccess,
-            links: [
-              {
-                ...link("reports/expenses/overview", "Overview"),
-                ariaLabel: "Expense Overview",
-              },
-              {
-                ...link("reports/expenses/records", "Records"),
-                ariaLabel: "Expense Records",
-              },
-            ],
-          },
+          subgroups: [
+            {
+              kind: "group",
+              label: "Expenses",
+              visible: policy.canAccess,
+              links: [
+                {
+                  ...link("reports/expenses/overview", "Overview"),
+                  ariaLabel: "Expense Overview",
+                },
+                {
+                  ...link("reports/expenses/records", "Records"),
+                  ariaLabel: "Expense Records",
+                },
+              ],
+            },
+            {
+              kind: "group",
+              label: "Revenue",
+              visible: policy.canAccess,
+              links: [
+                {
+                  ...link("reports/revenue", "Overview"),
+                  ariaLabel: "Revenue Overview",
+                },
+                {
+                  ...link(
+                    "reports/revenue/project-financial-performance",
+                    "Project Financial Performance",
+                  ),
+                  wrapLabel: true,
+                },
+              ],
+            },
+          ],
           links: [
-            link("reports/revenue", "Revenue"),
             link("reports/collections", "Collections"),
             link("reports/receivables", "Receivables"),
             link("reports/payroll", "Payroll"),
@@ -714,18 +755,15 @@ export function Sidebar({
               links: group.links.filter((item) =>
                 canAccessRoute(account, item.href),
               ),
-              subgroup: group.subgroup && {
-                ...group.subgroup,
-                links: group.subgroup.links.filter((item) =>
-                  canAccessRoute(account, item.href),
-                ),
-              },
+              subgroups: group.subgroups
+                ?.map((subgroup) => ({
+                  ...subgroup,
+                  links: subgroup.links.filter((item) =>
+                    canAccessRoute(account, item.href),
+                  ),
+                }))
+                .filter((subgroup) => subgroup.links.length),
             }))
-            .map((group) =>
-              group.subgroup?.links.length === 0
-                ? { ...group, subgroup: undefined }
-                : group,
-            )
             .filter((group) => groupLinks(group).length)
             .map(renderGroup)}
           {canAccessRoute(account, root + "/settings") && (
@@ -746,10 +784,6 @@ export function Sidebar({
       group.links = group.links.filter((link) =>
         canAccessRoute(account, link.href),
       )
-      if (group.subgroup)
-        group.subgroup.links = group.subgroup.links.filter((link) =>
-          canAccessRoute(account, link.href),
-        )
       return groupLinks(group).length ? renderGroup(group) : null
     }
 

@@ -64,6 +64,7 @@ export type BillingInvoice = {
     project: { id: string; name: string } | null
   }
   projectId: string | null
+  projectName?: string | null
   total: string
   collected: string
   outstanding: string
@@ -174,7 +175,12 @@ export function InvoicePanel({
     ["Service request", invoice.request.title],
     [
       "Project",
-      invoice.projectId ? (invoice.request.project?.name ?? "Project") : "None",
+      invoice.projectId
+        ? (invoice.projectName ??
+          (invoice.request.project?.id === invoice.projectId
+            ? invoice.request.project.name
+            : "Project"))
+        : "None",
     ],
     ["Description", invoice.description],
     ["Status", invoice.displayStatus.replaceAll("_", " ")],

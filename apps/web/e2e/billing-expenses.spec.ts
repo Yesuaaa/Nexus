@@ -49,7 +49,20 @@ for (const role of ["ADMIN", "SUPERADMIN"] as const) {
         }),
     )
     await page.route("**/api/billing/expense-projects?**", (route) =>
-      route.fulfill({ json: [{ id: "project-1", name: "Brand launch" }] }),
+      route.fulfill({
+        json: [
+          {
+            id: "project-1",
+            name: "Brand launch",
+            label: "Brand launch · Harbor & Co. · REQ-001",
+          },
+          {
+            id: "project-2",
+            name: "Brand launch",
+            label: "Brand launch · Cedar Home · REQ-002",
+          },
+        ],
+      }),
     )
     await page.route("**/api/billing/expenses/expense-1/receipt", (route) =>
       route.fulfill({
@@ -143,7 +156,10 @@ for (const role of ["ADMIN", "SUPERADMIN"] as const) {
     await projectSearch.fill("Brand")
     await lookup
     expect(currentProject).toBe("")
-    await page.getByRole("menuitemradio", { name: "Brand launch" }).click()
+    await expect(
+      page.getByRole("menuitemradio", { name: /Cedar Home/ }),
+    ).toBeVisible()
+    await page.getByRole("menuitemradio", { name: /Harbor & Co\./ }).click()
     await expect(projectPicker).toContainText("Brand launch")
     await expect(page.getByRole("searchbox")).toHaveCount(1)
     await expect(table.getByText("Cloud subscription")).toBeVisible()

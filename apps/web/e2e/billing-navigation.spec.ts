@@ -246,7 +246,7 @@ test("Billing disclosures use route-aware expansion and active states", async ({
     ["management/payments", "Management", "Payments"],
     ["management/recurring-billing", "Management", "Recurring Billing"],
     ["expenses", "Reports", "Expense Records"],
-    ["reports/revenue", "Reports", "Revenue"],
+    ["reports/revenue", "Revenue", "Revenue Overview"],
     ["reports/collections", "Reports", "Collections"],
     ["reports/receivables", "Reports", "Receivables"],
     ["reports/expense-summary", "Reports", "Expense Overview"],
@@ -432,7 +432,7 @@ test("Admin creates an invoice draft for a service request", async ({
                 "Metropolitan Creative Strategy and International Development Corporation",
               email: "client@example.test",
             },
-            project: null,
+            project: { id: "project-1", name: "Brand launch" },
             workflow: null,
           },
         ],
@@ -446,10 +446,12 @@ test("Admin creates an invoice draft for a service request", async ({
     if (route.request().method() === "POST") {
       const body = route.request().postDataJSON() as {
         requestId: string
+        projectId: string
         items: { description: string; quantity: number; unitPrice: string }[]
         description: string
       }
       expect(body.requestId).toBe("request-1")
+      expect(body.projectId).toBe("project-1")
       expect(body.items).toEqual([
         { description: "Design", quantity: 1, unitPrice: "120.50" },
       ])
@@ -479,6 +481,8 @@ test("Admin creates an invoice draft for a service request", async ({
     "Metropolitan Creative Strategy and International Development Corporation · REQ-1",
   )
   await expectSelectLabelFits(requestSelect)
+  await page.getByRole("combobox", { name: "Project", exact: true }).click()
+  await page.getByRole("option", { name: "Brand launch", exact: true }).click()
   await page.getByLabel("Description", { exact: true }).fill("Design work")
   await page.getByLabel("Item 1 description").fill("Design")
   await page.getByLabel("Unit price (PHP)").fill("120.50")
@@ -552,17 +556,25 @@ test("payments page shows distinct sources and payment details", async ({
 test("Admin records an expense", async ({ page }) => {
   await restoreSession(page, "ADMIN")
   let saved = false
+  let firstSubmission: string | null = null
   await page.route("**/api/billing/expenses**", (route) => {
     if (route.request().method() === "POST") {
       const body = route.request().postDataJSON() as {
+        idempotencyKey: string
         amount: string
         category: string
       }
       expect(body.amount).toBe("25.50")
       expect(body.category).toBe("Software")
-      saved = true
+      expect(body.idempotencyKey).toMatch(/^[a-f0-9-]{36}$/)
+      if (!firstSubmission) {
+        firstSubmission = route.request().postData()
+        saved = true
+        return route.abort("timedout")
+      }
+      expect(route.request().postData()).toBe(firstSubmission)
       return route.fulfill({
-        status: 201,
+        status: 200,
         json: { expense: { id: "expense-1" } },
       })
     }
@@ -606,7 +618,16 @@ test("Admin records an expense", async ({ page }) => {
   await panel.getByLabel("Amount (PHP)").fill("25.50")
   await panel.getByLabel("Expense date").fill("2026-11-24")
   await panel.getByRole("button", { name: "Save expense" }).click()
-  await expect.poll(() => saved).toBe(true)
+  await expect(
+    panel.getByText(/This expense may already be recorded/),
+  ).toBeVisible()
+  await page.reload()
+  await page.getByRole("button", { name: "Add Expense" }).click()
+  await expect(
+    panel.getByText(/This expense may already be recorded/),
+  ).toBeVisible()
+  await panel.getByRole("button", { name: /Retry/ }).click()
+  await expect(panel).toBeHidden()
   const table = page.getByRole("table", { name: "Expenses" })
   await expect(table.getByText("Software", { exact: true })).toHaveCSS(
     "background-color",
