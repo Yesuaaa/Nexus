@@ -3,6 +3,13 @@
 @import "tailwindcss/utilities.css" layer(utilities) source("../../");
 @import "../../theme.css";
 
+body[data-portal-appearance="dark"]
+  [data-variant="management"][data-role]:not([data-role="USER"]) {
+  --border: #242d3d;
+  --portal-border: var(--border);
+  --portal-control-border: var(--portal-border);
+}
+
 @layer utilities {
   body[data-portal-appearance="dark"]
     [data-variant="management"][data-role]:not([data-role="USER"]) {
@@ -11,7 +18,7 @@
     & [role="table"],
     & [role="table"] [role="row"].bg-background,
     & table > tbody > tr.bg-background {
-      background-color: #212835;
+      background-color: #1c2330;
     }
   }
 }
