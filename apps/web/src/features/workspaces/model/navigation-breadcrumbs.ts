@@ -35,23 +35,71 @@ const superadminPageLabels: Record<string, string> = {
   "/module/attendance-monitoring/logs": "Workforce Logs",
 }
 
+const billingBreadcrumbs: Record<string, NavigationBreadcrumb[]> = {
+  "/billing-finance/overview": [{ label: "Overview" }],
+  "/billing-finance/management/invoices": [
+    { label: "Management", href: "/billing-finance/management" },
+    { label: "Invoices" },
+  ],
+  "/billing-finance/management/payments": [
+    { label: "Management", href: "/billing-finance/management" },
+    { label: "Payments" },
+  ],
+  "/billing-finance/management/recurring-billing": [
+    { label: "Management", href: "/billing-finance/management" },
+    { label: "Recurring Billing" },
+  ],
+  "/billing-finance/expenses": [
+    { label: "Reports", href: "/billing-finance/reports" },
+    { label: "Expenses" },
+  ],
+  "/billing-finance/reports/expense-summary": [
+    { label: "Reports", href: "/billing-finance/reports" },
+    { label: "Expenses" },
+  ],
+  "/billing-finance/reports/expenses/overview": [
+    { label: "Billing & Finance" },
+    { label: "Reports" },
+    { label: "Expenses" },
+    { label: "Overview" },
+  ],
+  "/billing-finance/reports/expenses/records": [
+    { label: "Billing & Finance" },
+    { label: "Reports" },
+    { label: "Expenses" },
+    { label: "Records" },
+  ],
+  "/billing-finance/reports/revenue": [
+    { label: "Reports", href: "/billing-finance/reports" },
+    { label: "Revenue" },
+  ],
+  "/billing-finance/reports/collections": [
+    { label: "Reports", href: "/billing-finance/reports" },
+    { label: "Collections" },
+  ],
+  "/billing-finance/reports/receivables": [
+    { label: "Reports", href: "/billing-finance/reports" },
+    { label: "Receivables" },
+  ],
+  "/billing-finance/settings": [{ label: "Settings" }],
+}
+
 /** Display the navigation hierarchy instead of implementation URL folders. */
 export function getNavigationBreadcrumbs(
   pathname: string,
   role: Account["role"],
 ): NavigationBreadcrumb[] | undefined {
   if (role === "ADMIN" || role === "SUPERADMIN") {
-    const expenseTab = pathname.match(
-      /^\/billing-finance\/reports\/expenses\/(overview|records)$/,
-    )?.[1]
-    if (expenseTab) {
-      return [
-        { label: "Billing & Finance" },
-        { label: "Reports" },
-        { label: "Expenses" },
-        { label: expenseTab === "overview" ? "Overview" : "Records" },
-      ]
+    if (pathname === "/departments/overview") {
+      return overviewBreadcrumbs("/departments/overview")
     }
+    if (pathname === "/departments") {
+      return overviewBreadcrumbs(
+        "/departments/overview",
+        "Department Management",
+      )
+    }
+    if (billingBreadcrumbs[pathname]) return billingBreadcrumbs[pathname]
     for (const group of attendanceNavigation) {
       const link = group.links.find((item) => item.href === pathname)
       if (link) {

@@ -13,6 +13,7 @@ import { Tabs } from "@/components/ui/tabs"
 import { WorkflowContextPanel } from "@/features/request-workflow/components/workflow-context-panel"
 import {
   ConversationSurface,
+  ConversationDetailsPanel,
   ConversationHeader,
   ConversationMessage,
   ConversationComposer,
@@ -236,7 +237,7 @@ function InternalConversationPanel({
         kind !== "project" && "bg-background",
       )}
     >
-      <div className="flex min-h-0 flex-1">
+      <div className="flex min-h-0 min-w-0 flex-1">
         <ConversationSurface
           label={conversationLabel}
           className="m-0 max-[767px]:m-0"
@@ -290,12 +291,7 @@ function InternalConversationPanel({
               )
             }
           />
-          <div
-            className={cn(
-              "min-h-0 flex-1 flex-col",
-              contextPanelOpen ? "hidden" : "flex",
-            )}
-          >
+          <div className="flex min-h-0 flex-1 flex-col">
             {accessLost ? (
               <p
                 role="status"
@@ -434,23 +430,24 @@ function InternalConversationPanel({
               </>
             )}
           </div>
-          {kind === "project" && history?.project && history.participants && (
+        </ConversationSurface>
+        {kind === "project" && history?.project && history.participants && (
+          <ConversationDetailsPanel
+            open={contextPanelOpen}
+            description={name}
+            onClose={() => setContextPanelOpen(false)}
+          >
             <Tabs
               defaultValue="conversation"
-              className={cn(
-                "flex min-h-0 flex-1 flex-col",
-                !contextPanelOpen && "hidden",
-              )}
+              className="flex min-h-0 flex-1 flex-col"
             >
               <WorkflowContextPanel
                 id={`project-context-${conversationId}`}
-                hidden={!contextPanelOpen}
                 informationView
                 workflow={null}
                 hasSelectedBooking={false}
                 contextLabel="Project context"
                 summaryLabel="Project details"
-                className={contextPanelOpen ? "" : "hidden"}
                 conversationOverview={
                   <ProjectConversationContext
                     project={history.project}
@@ -461,8 +458,8 @@ function InternalConversationPanel({
                 }
               />
             </Tabs>
-          )}
-        </ConversationSurface>
+          </ConversationDetailsPanel>
+        )}
         {messageActions.confirmation}
       </div>
     </div>

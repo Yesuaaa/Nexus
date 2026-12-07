@@ -42,12 +42,12 @@ export function AttachmentPreview({
     const pdf = extension === "PDF"
     return (
       <>
-        <div className="flex min-w-0 items-center gap-2.5 rounded-lg border border-[#d8e1ef] bg-white p-2.5">
+        <div className="flex min-w-0 items-center gap-2.5 rounded-lg border border-[color:var(--portal-border,#d8e1ef)] bg-[var(--portal-elevated,white)] p-2.5">
           <span
             className={
               pdf
-                ? "grid size-9 shrink-0 place-items-center rounded-md border border-[#ffd4d4] bg-[#fff1f1] text-[10px] font-semibold text-[#dc3545]"
-                : "grid size-9 shrink-0 place-items-center rounded-md border border-[#d8e1ef] bg-white text-[#203f8c]"
+                ? "grid size-9 shrink-0 place-items-center rounded-md border border-[color:var(--portal-danger-border,#ffd4d4)] bg-[var(--portal-danger-hover,#fff1f1)] text-[10px] font-semibold text-[color:var(--portal-danger,#dc3545)]"
+                : "grid size-9 shrink-0 place-items-center rounded-md border border-[color:var(--portal-border,#d8e1ef)] bg-[var(--portal-elevated,white)] text-[color:var(--portal-selected-text,#203f8c)]"
             }
             aria-hidden="true"
           >
@@ -61,12 +61,12 @@ export function AttachmentPreview({
           </span>
           <div className="min-w-0 flex-1">
             <p
-              className="m-0 truncate text-xs font-medium text-[#182235]"
+              className="m-0 truncate text-xs font-medium text-[color:var(--portal-foreground,#182235)]"
               title={file.name}
             >
               {file.name}
             </p>
-            <p className="m-0 text-[10px] font-normal text-[#52627a]">
+            <p className="m-0 text-[10px] font-normal text-[color:var(--portal-secondary-text,#52627a)]">
               {extension} · {(file.size / 1024).toFixed(1)} KB
             </p>
           </div>
@@ -74,7 +74,7 @@ export function AttachmentPreview({
             <Button
               type="button"
               variant="ghost"
-              className="size-8 shrink-0 p-0 text-[#8791a2]"
+              className="size-8 shrink-0 p-0 text-[color:var(--portal-muted-foreground,#8791a2)]"
               aria-label={`Preview ${file.name}`}
               onClick={() => setOpen(true)}
             >
@@ -84,7 +84,7 @@ export function AttachmentPreview({
           <Button
             type="button"
             variant="ghost"
-            className="size-8 shrink-0 p-0 text-[#8791a2]"
+            className="size-8 shrink-0 p-0 text-[color:var(--portal-muted-foreground,#8791a2)]"
             aria-label={`Remove ${file.name}`}
             disabled={disabled}
             onClick={onRemove}
@@ -95,7 +95,7 @@ export function AttachmentPreview({
         <Dialog open={open} onOpenChange={setOpen}>
           <DialogContent
             className="z-[180] max-h-[85dvh] w-[calc(100%-32px)] max-w-3xl overflow-y-auto rounded-xl"
-            overlayClassName="z-[170] bg-[#14213d]/35"
+            overlayClassName="z-[170] bg-[var(--portal-backdrop,rgb(20_33_61_/_35%))]"
             aria-describedby={undefined}
           >
             <DialogTitle className="pr-8 text-sm break-all">

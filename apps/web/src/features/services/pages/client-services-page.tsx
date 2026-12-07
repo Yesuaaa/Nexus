@@ -184,11 +184,16 @@ export function ClientServicesPage({
                   .length === 0
               setRequirementsSaved(validRequirements)
               setCurrentStep(packageExists ? draft.step : 2)
-              setDraftNotice(
-                packageExists
-                  ? "Your draft was restored from this browser tab."
-                  : "Your package is no longer available. Choose another package; your project details are still here.",
-              )
+              if (packageExists) {
+                sileo.success({
+                  title: "Draft restored",
+                  description: "Your draft was restored from this browser tab.",
+                })
+              } else {
+                setDraftNotice(
+                  "Your package is no longer available. Choose another package; your project details are still here.",
+                )
+              }
               setPreferredSpecialistId(draft.specialistId)
             } else {
               clearServiceDraft(sessionStorage, account.id)

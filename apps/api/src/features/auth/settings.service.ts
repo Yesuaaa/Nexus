@@ -22,6 +22,7 @@ export function readPreferences(
   if (!value || typeof value !== "object" || Array.isArray(value))
     return { ...defaultPreferences, appearance: "light" }
   const { appearance: storedAppearance, ...preferences } = value
+  delete preferences.profileAbout
   const appearance = storedAppearance === "dark" ? "dark" : "light"
   try {
     return {

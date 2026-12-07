@@ -8,7 +8,7 @@ import {
   normalizedEmail,
 } from "../../shared/validation.js"
 
-const NAME_RE = /^\p{L}[\p{L} .'’-]*$/u
+const LETTERS_AND_SPACES_RE = /^\p{L}[\p{L}\p{M} ]*$/u
 
 export type EmployeeInput = {
   employeeId?: string
@@ -66,11 +66,11 @@ export function validateEmployeeInput(
       typeof body.fullName !== "string" ||
       body.fullName.trim().length < 2 ||
       body.fullName.trim().length > 100 ||
-      !NAME_RE.test(body.fullName.trim())
+      !LETTERS_AND_SPACES_RE.test(body.fullName.trim())
     ) {
       return {
         error:
-          "Full name must be 2 to 100 characters using letters, spaces, hyphens, apostrophes, or periods",
+          "Full name must be 2 to 100 characters using letters and spaces only",
       }
     }
     value.fullName = body.fullName.trim()
@@ -96,8 +96,12 @@ export function validateEmployeeInput(
   if (body.position !== undefined || !partial) {
     if (typeof body.position !== "string" || !body.position.trim()) {
       return { error: "Position is required" }
+    } else if (body.position.trim().length < 2) {
+      return { error: "Position must be at least 2 characters" }
     } else if (body.position.trim().length > 100) {
       return { error: "Position must be 100 characters or fewer" }
+    } else if (!LETTERS_AND_SPACES_RE.test(body.position.trim())) {
+      return { error: "Position must contain letters and spaces only" }
     } else value.position = body.position.trim()
   }
 
