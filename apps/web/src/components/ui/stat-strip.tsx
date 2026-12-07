@@ -175,6 +175,7 @@ export function StatStrip({
           )
         const surfaceClass = cn(
           "flex min-h-full min-w-0 flex-col bg-background",
+          appearance === "default" && "portal-content-card",
           compact ? "gap-2.5 px-4 py-3.5" : "gap-3 px-5 py-4",
           layout === "cards" && "rounded-xl border border-border",
           appearance === "dashboard" &&

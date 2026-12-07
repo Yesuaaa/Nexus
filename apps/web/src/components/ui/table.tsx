@@ -1,6 +1,10 @@
 import * as React from "react"
 import { focusRing } from "@/components/layout/styles"
-import { dataTableFrame, dataTableHeading } from "./responsive-data-table"
+import {
+  DataTableEmptyState,
+  dataTableFrame,
+  dataTableHeading,
+} from "./responsive-data-table"
 import { cn } from "@/lib/utils"
 
 const Table = React.forwardRef<
@@ -92,6 +96,19 @@ const TableCell = React.forwardRef<
 ))
 TableCell.displayName = "TableCell"
 
+function TableEmptyRow({
+  colSpan,
+  ...props
+}: React.ComponentProps<typeof DataTableEmptyState> & { colSpan: number }) {
+  return (
+    <TableRow className="hover:bg-transparent">
+      <TableCell colSpan={colSpan} className="p-0">
+        <DataTableEmptyState {...props} />
+      </TableCell>
+    </TableRow>
+  )
+}
+
 /** Full-width row shown when a semantic table's data failed to load. */
 function TableErrorRow({
   message,
@@ -134,5 +151,6 @@ export {
   TableRow,
   TableHead,
   TableCell,
+  TableEmptyRow,
   TableErrorRow,
 }

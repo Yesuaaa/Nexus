@@ -48,7 +48,6 @@ import { MoneyInput } from "@/components/ui/money-input"
 import { DateInput } from "@/components/ui/date-input"
 import { SearchField } from "@/components/ui/search-field"
 import { useTableSearchQuery } from "@/components/ui/use-table-search-query"
-import { EmptyState } from "@/components/ui/empty-state"
 import { ConfirmationDialog } from "@/components/ui/confirmation-dialog"
 import {
   ClearFiltersButton,
@@ -64,6 +63,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { DataTableSkeletonRows } from "@/components/ui/data-table-skeleton"
 import { day, expenseCategoryTone, money } from "../model/format"
 import {
+  DataTableEmptyRow,
   DataTableErrorRow,
   ResponsiveDataTable,
   ResponsiveDataTableBody,
@@ -722,25 +722,17 @@ export function ExpensesPage({ description }: { description: string }) {
                   colSpan={columns.length}
                 />
               ) : !data?.rows.length ? (
-                <ResponsiveDataTableRow>
-                  <ResponsiveDataTableCell
-                    aria-colspan={columns.length}
-                    className="p-4"
-                  >
-                    <EmptyState
-                      title={
-                        filtered
-                          ? "No expenses match these filters"
-                          : "No expenses recorded"
-                      }
-                      description={
-                        filtered
-                          ? undefined
-                          : "Recorded expenses will appear here."
-                      }
-                    />
-                  </ResponsiveDataTableCell>
-                </ResponsiveDataTableRow>
+                <DataTableEmptyRow
+                  colSpan={columns.length}
+                  title={
+                    filtered
+                      ? "No expenses match these filters"
+                      : "No expenses recorded"
+                  }
+                  description={
+                    filtered ? undefined : "Recorded expenses will appear here."
+                  }
+                />
               ) : (
                 data.rows.map((expense) => (
                   <ResponsiveDataTableRow

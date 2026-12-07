@@ -22,9 +22,9 @@ import {
 } from "@/components/ui/side-panel"
 import { Modal, ModalBody, ModalHeader } from "@/components/ui/modal"
 import {
+  TableEmptyRow,
   Table,
   TableBody,
-  TableCell,
   TableHead,
   TableHeader,
   TableRow,
@@ -261,13 +261,9 @@ export function RecordTable({
       ) : (
         <TableBody>
           {empty ? (
-            <TableRow>
-              <TableCell colSpan={headings.length} className="p-0">
-                <div className="grid min-h-[170px] place-content-center p-6 text-center text-xs text-[color:var(--portal-muted-foreground,#7183a2)]">
-                  <span role="status">{emptyMessage}</span>
-                </div>
-              </TableCell>
-            </TableRow>
+            <TableEmptyRow colSpan={headings.length}>
+              {emptyMessage}
+            </TableEmptyRow>
           ) : (
             children
           )}

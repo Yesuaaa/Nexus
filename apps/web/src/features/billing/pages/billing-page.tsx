@@ -22,6 +22,7 @@ import { DataTableSkeletonRows } from "@/components/ui/data-table-skeleton"
 import { SearchField } from "@/components/ui/search-field"
 import { useTableSearchQuery } from "@/components/ui/use-table-search-query"
 import {
+  DataTableEmptyRow,
   DataTableErrorRow,
   ResponsiveDataTable,
   ResponsiveDataTableBody,
@@ -302,7 +303,8 @@ function Invoices() {
                   colSpan={8}
                 />
               ) : !data?.rows.length ? (
-                <EmptyState
+                <DataTableEmptyRow
+                  colSpan={columns.length}
                   title="No invoices found"
                   description={
                     query || status || clientId || due

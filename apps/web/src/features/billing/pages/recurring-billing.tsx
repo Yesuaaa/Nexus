@@ -1,5 +1,6 @@
 "use client"
 
+import { DataTableEmptyState } from "@/components/ui/responsive-data-table"
 import {
   canManageBilling,
   canUseAdminPage,
@@ -24,7 +25,6 @@ import { Pill } from "@/components/ui/pill"
 import { useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Alert } from "@/components/ui/alert"
-import { EmptyState } from "@/components/ui/empty-state"
 import { ConfirmationDialog } from "@/components/ui/confirmation-dialog"
 import {
   SidePanel,
@@ -306,8 +306,7 @@ function CycleHistory({
                 )}
               </>
             ) : (
-              <EmptyState
-                size="sm"
+              <DataTableEmptyState
                 title="No drafts generated yet"
                 description="Invoices created by this schedule will appear here."
               />
@@ -540,7 +539,7 @@ export function RecurringBillingPage({ description }: { description: string }) {
               )}
           </>
         ) : (
-          <EmptyState
+          <DataTableEmptyState
             title={
               filtered ? "No matching schedules" : "No recurring schedules"
             }

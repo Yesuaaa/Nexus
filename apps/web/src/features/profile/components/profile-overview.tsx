@@ -67,7 +67,7 @@ function Card({
   actionLabel?: string
 }) {
   return (
-    <section className="min-w-0 rounded-xl border border-[color:var(--portal-border,#dce3ee)] bg-background p-5 sm:p-6">
+    <section className="portal-content-card min-w-0 rounded-xl border border-[color:var(--portal-border,#dce3ee)] bg-background p-5 sm:p-6">
       <header className="mb-4 flex items-center justify-between gap-3">
         <h2 className="m-0 text-base font-semibold text-[color:var(--portal-foreground,#17243a)]">
           {title}
@@ -131,7 +131,7 @@ export function ProfileOverview({
       </h1>
       <section
         aria-label="Profile overview"
-        className="mb-6 overflow-hidden rounded-2xl border border-[color:var(--portal-border,#dce3ee)] bg-background"
+        className="portal-content-card mb-6 overflow-hidden rounded-2xl border border-[color:var(--portal-border,#dce3ee)] bg-background"
       >
         <div className="relative h-32 overflow-hidden bg-[var(--portal-brand,#203f80)] sm:h-44">
           {profile?.bannerUrl ? (
@@ -254,7 +254,7 @@ export function ProfileOverview({
       {error ? (
         <div
           role="alert"
-          className="grid gap-4 rounded-xl border border-[color:var(--portal-border,#e1e6ee)] p-6"
+          className="portal-content-card grid gap-4 rounded-xl border border-[color:var(--portal-border,#e1e6ee)] p-6"
         >
           <p className="m-0 text-sm text-[color:var(--portal-danger,#bc3649)]">
             {error}
@@ -320,7 +320,7 @@ export function ProfileOverview({
                       {specialist.projects.map((project, index) => (
                         <article
                           key={`${project.title}-${index}`}
-                          className="min-w-0 overflow-hidden rounded-xl border border-[color:var(--portal-border,#dce3ee)] bg-background p-1.5"
+                          className="portal-content-card min-w-0 overflow-hidden rounded-xl border border-[color:var(--portal-border,#dce3ee)] bg-background p-1.5"
                         >
                           <Photo
                             key={project.thumbnailUrl || `project-${index}`}

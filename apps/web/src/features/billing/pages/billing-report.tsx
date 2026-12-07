@@ -25,13 +25,13 @@ import {
 import { SearchField } from "@/components/ui/search-field"
 import { Alert } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
-import { EmptyState } from "@/components/ui/empty-state"
 import { KpiCards } from "@/components/ui/kpi-cards"
 import { OverviewPanel, InlineBar } from "@/components/ui/overview-panel"
 import { MonthlyComparison } from "@/components/ui/overview-charts"
 import { Skeleton } from "@/components/ui/skeleton"
 import { expenseCategoryTone, invoiceStatus } from "../model/format"
 import {
+  DataTableEmptyState,
   ResponsiveDataTable,
   ResponsiveDataTableHeader,
   ResponsiveDataTableColumnHeader,
@@ -563,7 +563,7 @@ export function BillingReport({ title }: { title: string }) {
                   ))}
                 </div>
               ) : data.aging.length ? (
-                <EmptyState
+                <DataTableEmptyState
                   title="No receivables in this period"
                   description="Try selecting a broader reporting range."
                 />
@@ -577,7 +577,7 @@ export function BillingReport({ title }: { title: string }) {
                   }))}
                 />
               ) : (
-                <EmptyState
+                <DataTableEmptyState
                   title="No activity in this period"
                   description="Try selecting a broader reporting range."
                 />
@@ -605,7 +605,7 @@ export function BillingReport({ title }: { title: string }) {
                   ))}
                 </div>
               ) : (
-                <EmptyState
+                <DataTableEmptyState
                   title="No breakdown available"
                   description="Records in this period will appear here."
                 />
@@ -735,7 +735,7 @@ export function BillingReport({ title }: { title: string }) {
                 />
               </>
             ) : (
-              <EmptyState
+              <DataTableEmptyState
                 title="No report records"
                 description={
                   detailFiltered

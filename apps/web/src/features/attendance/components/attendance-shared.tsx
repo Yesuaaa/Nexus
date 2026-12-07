@@ -1,4 +1,5 @@
 "use client"
+import { DataTableEmptyRow } from "@/components/ui/responsive-data-table"
 import type { ReactNode } from "react"
 import { Alert } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
@@ -54,17 +55,7 @@ export function AttendanceTableEmpty({
   message: ReactNode
   colSpan: number
 }) {
-  return (
-    <div role="row">
-      <div
-        role="cell"
-        aria-colspan={colSpan}
-        className="grid min-h-[150px] place-content-center p-6 text-center text-xs text-[color:var(--portal-muted-foreground,#7183a2)]"
-      >
-        {message}
-      </div>
-    </div>
-  )
+  return <DataTableEmptyRow colSpan={colSpan}>{message}</DataTableEmptyRow>
 }
 export function AttendancePagination({
   data,

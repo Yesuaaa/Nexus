@@ -100,21 +100,54 @@ const ResponsiveDataTableCell = React.forwardRef<
 ))
 ResponsiveDataTableCell.displayName = "ResponsiveDataTableCell"
 
+type DataTableEmptyStateProps = {
+  children?: React.ReactNode
+  title?: React.ReactNode
+  description?: React.ReactNode
+  action?: React.ReactNode
+  className?: string
+  announce?: boolean
+}
+
+function DataTableEmptyState({
+  children,
+  title,
+  description,
+  action,
+  className,
+  announce = true,
+}: DataTableEmptyStateProps) {
+  return (
+    <div
+      role={announce ? "status" : undefined}
+      className={cn(
+        "grid min-h-[170px] place-content-center p-6 text-center text-xs text-[color:var(--portal-muted-foreground,#7183a2)]",
+        className,
+      )}
+    >
+      <div>
+        {title && <p className="m-0">{title}</p>}
+        {description && (
+          <p className={cn("m-0", title && "mt-1")}>{description}</p>
+        )}
+        {children}
+        {action && <div className="mt-4">{action}</div>}
+      </div>
+    </div>
+  )
+}
+
 /** Full-width empty state that keeps the table header visible. */
 function DataTableEmptyRow({
-  children,
   colSpan,
-}: {
-  children: React.ReactNode
+  ...props
+}: DataTableEmptyStateProps & {
   colSpan: number
 }) {
   return (
     <ResponsiveDataTableRow>
-      <ResponsiveDataTableCell
-        aria-colspan={colSpan}
-        className="grid min-h-[170px] place-content-center p-6 text-center text-xs text-[color:var(--portal-muted-foreground,#7183a2)]"
-      >
-        <span role="status">{children}</span>
+      <ResponsiveDataTableCell aria-colspan={colSpan}>
+        <DataTableEmptyState {...props} />
       </ResponsiveDataTableCell>
     </ResponsiveDataTableRow>
   )
@@ -162,6 +195,7 @@ function DataTableErrorRow({
 
 export {
   DataTableEmptyRow,
+  DataTableEmptyState,
   DataTableErrorRow,
   ResponsiveDataTable,
   ResponsiveDataTableBody,

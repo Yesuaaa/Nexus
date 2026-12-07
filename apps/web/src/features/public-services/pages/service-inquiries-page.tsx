@@ -1,5 +1,6 @@
 "use client"
 
+import { DataTableEmptyState } from "@/components/ui/responsive-data-table"
 import { useEffect, useState, type FormEvent } from "react"
 import { RefreshCw } from "lucide-react"
 import { PageHeader } from "@/components/layout/page-header"
@@ -405,8 +406,7 @@ export function ServiceInquiriesPage() {
                       }
                     />
                   ) : !data?.inquiries.length ? (
-                    <EmptyState
-                      size="sm"
+                    <DataTableEmptyState
                       title={
                         search || filter !== "ALL"
                           ? "No matching inquiries"

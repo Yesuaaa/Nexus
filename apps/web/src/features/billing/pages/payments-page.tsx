@@ -22,8 +22,9 @@ import { Alert } from "@/components/ui/alert"
 import { formatPayrollMoney } from "@/features/payroll/model/money"
 import { humanizeEnum } from "@/lib/format"
 import { Pill } from "@/components/ui/pill"
-import { EmptyState } from "@/components/ui/empty-state"
 import {
+  DataTableEmptyRow,
+  DataTableEmptyState,
   DataTableErrorRow,
   ResponsiveDataTable,
   ResponsiveDataTableBody,
@@ -270,7 +271,8 @@ export function PaymentsPage() {
                 colSpan={8}
               />
             ) : !data?.rows.length ? (
-              <EmptyState
+              <DataTableEmptyRow
+                colSpan={columns.length}
                 title="No payments found"
                 description={
                   query || source || allocation || status
@@ -496,7 +498,7 @@ function SandboxReconciliation() {
             )}
           </Table>
         ) : (
-          <EmptyState
+          <DataTableEmptyState
             title="No sandbox attempts"
             description="Matching checkout attempts will appear here."
           />

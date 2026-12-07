@@ -1,4 +1,5 @@
 "use client"
+import { DataTableEmptyState } from "@/components/ui/responsive-data-table"
 import { useState, useSyncExternalStore, type FormEvent } from "react"
 import { usePortalAccount } from "@/features/auth/providers/account-context"
 import {
@@ -12,7 +13,6 @@ import { FormInput, FormTextarea } from "@/components/ui/form-input"
 import { Button } from "@/components/ui/button"
 import { Alert } from "@/components/ui/alert"
 import { ConfirmationDialog } from "@/components/ui/confirmation-dialog"
-import { EmptyState } from "@/components/ui/empty-state"
 import { Form } from "@/components/ui/form"
 import { SettingsSection } from "@/components/ui/settings-section"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
@@ -387,8 +387,7 @@ function PaymentMethods({
             {addAction && <div className="justify-self-end">{addAction}</div>}
           </div>
         ) : (
-          <EmptyState
-            size="sm"
+          <DataTableEmptyState
             title="No payment methods configured"
             description={
               canCreate

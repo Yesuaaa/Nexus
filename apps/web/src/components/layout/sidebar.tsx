@@ -342,7 +342,7 @@ function GroupDisclosure({
   return (
     <div className="min-w-0">
       {group.overviewHref ? (
-        <div className="flex min-w-0 items-center">
+        <div className="flex min-w-0 items-center rounded-lg transition-colors duration-150 hover:bg-[var(--portal-hover,#f3f5f8)] motion-reduce:transition-none">
           <Link
             href={group.overviewHref}
             onClick={onNavigate}
@@ -354,7 +354,7 @@ function GroupDisclosure({
             className={cn(
               rowClass,
               focusRing,
-              "min-w-0 flex-1",
+              "min-w-0 flex-1 hover:bg-transparent",
               groupActive && "text-[color:var(--portal-selected-text,#203f8c)]",
             )}
           >

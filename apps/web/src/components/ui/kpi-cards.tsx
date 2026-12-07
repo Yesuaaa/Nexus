@@ -146,7 +146,7 @@ export function KpiCards({
         isStrip &&
           "gap-px overflow-hidden rounded-[13px] bg-[var(--portal-border,#dce3ee)]",
         isGrouped &&
-          "grid-cols-2 gap-x-4 gap-y-5 rounded-xl border border-border bg-card p-4 max-[420px]:grid-cols-1 sm:p-5",
+          "portal-content-card grid-cols-2 gap-x-4 gap-y-5 rounded-xl border border-border bg-card p-4 max-[420px]:grid-cols-1 sm:p-5",
         className,
       )}
       aria-label={label}
@@ -164,6 +164,7 @@ export function KpiCards({
             key={metric.label}
             className={cn(
               "relative min-w-0 rounded-xl border border-[color:var(--portal-border,#dfe6eb)] bg-[var(--portal-elevated,#f8fafb)] p-4 shadow-[0_2px_8px_rgb(30_55_80_/_5%)]",
+              !isBlue && !isStrip && !isGrouped && "portal-content-card",
               isCompact && "bg-background p-3.5",
               isGrouped &&
                 "@container rounded-none border-0 bg-transparent p-0 shadow-none",

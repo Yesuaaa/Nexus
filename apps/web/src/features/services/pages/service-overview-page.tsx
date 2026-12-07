@@ -1,7 +1,7 @@
 "use client"
 
 import { useState } from "react"
-import { Boxes, ClipboardList, Tags } from "lucide-react"
+import { Boxes, Check, ClipboardList, Tags } from "lucide-react"
 import { PageHeader } from "@/components/layout/page-header"
 import { PageHeaderLink } from "@/components/layout/page-header-link"
 import { contentClass } from "@/components/layout/styles"
@@ -15,6 +15,7 @@ import { SearchField } from "@/components/ui/search-field"
 import { Skeleton } from "@/components/ui/skeleton"
 import { ProgressMeter } from "@/components/ui/stat-strip"
 import {
+  TableEmptyRow,
   Table,
   TableBody,
   TableCell,
@@ -54,11 +55,18 @@ function Mark({ on }: { on: boolean }) {
     <span
       className={
         on
-          ? "font-semibold text-[color:var(--portal-selected-text,#203f8c)]"
+          ? "text-[color:var(--portal-selected-text,#203f8c)]"
           : "text-[color:var(--portal-muted-foreground,#c3cad5)]"
       }
     >
-      <span aria-hidden="true">{on ? "✓" : "–"}</span>
+      {on ? (
+        <Check
+          aria-hidden="true"
+          className="inline-block size-4 align-middle"
+        />
+      ) : (
+        <span aria-hidden="true">–</span>
+      )}
       <span className="sr-only">{on ? "Required" : "Not required"}</span>
     </span>
   )
@@ -358,6 +366,17 @@ export function ServiceOverviewPage() {
                 />
               ) : (
                 <TableBody>
+                  {!unavailable && !visible.length && (
+                    <TableEmptyRow
+                      colSpan={8}
+                      title={count ? "No matching services" : "No services yet"}
+                      description={
+                        hasFilters
+                          ? "Try another search or reset the filters."
+                          : undefined
+                      }
+                    />
+                  )}
                   {visible.map((service) => (
                     <TableRow
                       key={service.id}
@@ -457,16 +476,10 @@ export function ServiceOverviewPage() {
                 </tfoot>
               )}
             </Table>
-            {!loading && !visible.length && (
+            {!loading && unavailable && (
               <EmptyState
                 size="sm"
-                title={
-                  unavailable
-                    ? "Service data unavailable"
-                    : count
-                      ? "No matching services"
-                      : "No services yet"
-                }
+                title="Service data unavailable"
                 description={
                   hasFilters
                     ? "Try another search or reset the filters."

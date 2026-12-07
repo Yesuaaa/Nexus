@@ -1,5 +1,6 @@
 "use client"
 
+import { DataTableEmptyState } from "@/components/ui/responsive-data-table"
 import { useState } from "react"
 import Link from "next/link"
 import { Banknote, CircleDollarSign, Receipt, TrendingUp } from "lucide-react"
@@ -16,7 +17,6 @@ import { MonthlyComparison } from "@/components/ui/overview-charts"
 import { Alert } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
-import { EmptyState } from "@/components/ui/empty-state"
 import { SearchField } from "@/components/ui/search-field"
 import {
   ClearFiltersButton,
@@ -371,7 +371,7 @@ export function BillingOverview({ description }: { description: string }) {
                 variant="finance"
               />
             ) : (
-              <EmptyState
+              <DataTableEmptyState
                 title="No financial activity yet"
                 description="Collections and expenses will appear here."
               />
@@ -459,7 +459,7 @@ export function BillingOverview({ description }: { description: string }) {
                   ))}
                 </dl>
               ) : (
-                <EmptyState size="sm" title="No client balances to show" />
+                <DataTableEmptyState title="No client balances to show" />
               )}
             </OverviewPanel>
           </div>
@@ -532,7 +532,7 @@ export function BillingOverview({ description }: { description: string }) {
                   </TableBody>
                 </Table>
               ) : (
-                <EmptyState
+                <DataTableEmptyState
                   title="No outstanding invoices"
                   description="Unpaid invoices will appear here."
                 />
@@ -638,7 +638,7 @@ export function BillingOverview({ description }: { description: string }) {
                   </TableBody>
                 </Table>
               ) : (
-                <EmptyState
+                <DataTableEmptyState
                   title="No activity found"
                   description={
                     search.trim() || type
