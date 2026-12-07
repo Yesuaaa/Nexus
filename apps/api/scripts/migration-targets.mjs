@@ -29,9 +29,7 @@ function hostedProject(env) {
     !GITHUB_REPOSITORY ||
     env.GITHUB_WORKFLOW_REF !==
       `${GITHUB_REPOSITORY}/.github/workflows/release.yml@refs/heads/main` ||
-    !["staging", "production"].includes(
-      env.NEXUS_MIGRATION_ENVIRONMENT ?? "",
-    ) ||
+    env.NEXUS_MIGRATION_ENVIRONMENT !== "production" ||
     !SUPABASE_PROJECT_REF ||
     !/^[a-z0-9]{20}$/.test(SUPABASE_PROJECT_REF)
   ) {

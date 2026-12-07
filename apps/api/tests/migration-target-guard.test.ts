@@ -152,6 +152,12 @@ test("hosted connections match the release project and restrict migration ports"
   assert.throws(() =>
     hostedDatabaseTarget(direct, "migration", {
       ...env,
+      NEXUS_MIGRATION_ENVIRONMENT: "staging",
+    }),
+  )
+  assert.throws(() =>
+    hostedDatabaseTarget(direct, "migration", {
+      ...env,
       GITHUB_WORKFLOW_REF:
         "example/nexus/.github/workflows/ci.yml@refs/heads/main",
     }),
