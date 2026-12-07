@@ -1,4 +1,10 @@
-import { expect, test, type Locator, type Page } from "@playwright/test"
+import {
+  expect,
+  test,
+  type Locator,
+  type Page,
+  type Request,
+} from "@playwright/test"
 import type { ProjectManagementDepartmentDetail } from "../../src/features/departments/api/departments-api"
 import type { ProjectWorkspace } from "../../src/features/projects/api/projects-api"
 import type {
@@ -1210,11 +1216,27 @@ test("department heads can navigate between workspace Overview and Management", 
       .getByText("Overview", { exact: true }),
   ).toBeVisible()
   expect(detailRequests).toEqual([])
+  await test.step("PG-055 T019 V100 exact collapsed menu opener restoration", async () => {
+    const opener = sidebar.getByRole("button", {
+      name: "Project Workspace",
+      exact: true,
+    })
+    await opener.focus()
+    await opener.press("Enter")
+    const overviewOption = page.getByRole("menuitem", {
+      name: "Project Workspace overview",
+    })
+    await expect(overviewOption).toBeVisible()
+    await page.keyboard.press("Escape")
+    await expect(overviewOption).toBeHidden()
+    await expect(opener).toBeFocused()
+  })
 })
 
 test("department heads see department project analytics and can open Management", async ({
   page,
 }) => {
+  test.setTimeout(75_000)
   await restoreSession(page, "STAFF", {
     account: { headOf: { id: "design", name: "Design" } },
   })
@@ -1406,6 +1428,396 @@ test("department heads see department project analytics and can open Management"
       () => document.documentElement.scrollWidth <= window.innerWidth,
     ),
   ).toBe(true)
+  for (const width of [
+    390, 559, 560, 561, 639, 640, 641, 767, 768, 1023, 1024, 1025, 1049, 1050,
+    1051, 1440,
+  ]) {
+    await test.step("PG-055 T019 viewport " + width, async () => {
+      await page.setViewportSize({ width, height: 900 })
+      const region = page.getByRole("region", {
+        name: "Project overview",
+        exact: true,
+      })
+      const geometry = await region.evaluate((element) => ({
+        viewport: innerWidth,
+        scroll: document.documentElement.scrollWidth,
+        container: element.clientWidth,
+        columns:
+          getComputedStyle(element).gridTemplateColumns.split(/\s+/).length,
+      }))
+      expect(geometry.viewport).toBe(width)
+      expect(geometry.scroll).toBeLessThanOrEqual(width)
+      expect(geometry.columns).toBe(width < 560 ? 1 : width < 1050 ? 2 : 4)
+      const panel = page.getByRole("region", {
+        name: "Project status distribution",
+        exact: true,
+      })
+      const layout = await panel.evaluate((element) => {
+        const chart = element.querySelector('[role="img"]')
+        if (!chart) throw new Error("Missing project status chart")
+        return {
+          chart: getComputedStyle(
+            chart.parentElement!,
+          ).gridTemplateColumns.split(/\s+/).length,
+          panels: getComputedStyle(
+            element.parentElement!,
+          ).gridTemplateColumns.split(/\s+/).length,
+        }
+      })
+      expect(layout.chart).toBe(width < 640 ? 1 : 2)
+      expect(layout.panels).toBe(width < 1024 ? 1 : 2)
+      await test.info().attach("pg055-viewport-" + width, {
+        body: JSON.stringify(geometry),
+        contentType: "application/json",
+      })
+    })
+  }
+  await test.step("PG-055 T013 semantics and named raw counts", async () => {
+    const overview = page.getByRole("main", { name: "Project overview" })
+    const status = overview.getByRole("region", {
+      name: "Project status distribution",
+    })
+    await expect(
+      status.getByRole("img", {
+        name: /Project status distribution:.*In progress 2/i,
+      }),
+    ).toBeVisible()
+    const clients = overview.getByRole("region", { name: "Projects by client" })
+    await expect(
+      clients.getByRole("progressbar", { name: "Acme: 4 projects" }),
+    ).toHaveAttribute("aria-valuemax", "6")
+    await expect(clients.getByText("67%", { exact: true })).toBeVisible()
+    await expect(
+      overview
+        .getByRole("region", { name: "Upcoming task deadlines" })
+        .getByRole("columnheader"),
+    ).toHaveCount(3)
+  })
+  await test.step("PG-055 T013 V115 base proportional presentation", async () => {
+    await page.route("**/api/project-workspace/overview", (lane) =>
+      lane.fulfill({
+        json: {
+          totals: {
+            totalProjects: 7,
+            inProgress: 2,
+            completed: 1,
+            onHold: 1,
+            planned: 2,
+            cancelled: 1,
+            workspaceGroups: 1,
+            projectsWithTasks: 3,
+            projectsWithoutTasks: 4,
+            totalTasks: 7,
+            completedTasks: 3,
+            outstandingTasks: 4,
+            upcomingTasks: 0,
+            overdueTasks: 0,
+          },
+          statusDistribution: [
+            "PLANNED",
+            "IN_PROGRESS",
+            "ON_HOLD",
+            "COMPLETED",
+            "CANCELLED",
+          ].map((status, index) => ({ status, count: [2, 2, 1, 1, 1][index] })),
+          clientDistribution: [
+            { id: "pg055-c2", name: "Synthetic Client Two", projectCount: 4 },
+            { id: "pg055-c1", name: "Synthetic Client One", projectCount: 3 },
+          ],
+          workspaceProgress: [
+            {
+              identity: "group:collision",
+              kind: "group",
+              name: "Synthetic group",
+              projectCount: 2,
+              completedTasks: 2,
+              totalTasks: 6,
+            },
+            {
+              identity: "ungrouped-project:collision",
+              kind: "ungrouped-project",
+              name: "Synthetic standalone",
+              projectCount: 1,
+              completedTasks: 1,
+              totalTasks: 1,
+            },
+          ],
+          upcomingDeadlines: [],
+          overdueTaskList: [],
+        },
+      }),
+    )
+    await page.reload()
+    const main = page.getByRole("main", { name: "Project overview" })
+    await expect(
+      main.getByText("3 / 7 tasks · 43%", { exact: true }),
+    ).toBeVisible()
+    const status = main.getByRole("region", {
+      name: "Project status distribution",
+    })
+    expect(await status.getByRole("listitem").allTextContents()).toEqual([
+      "Planned2 projects29%",
+      "In progress2 projects29%",
+      "On hold1 projects14%",
+      "Completed1 projects14%",
+      "Cancelled1 projects14%",
+    ])
+    const clients = main.getByRole("region", { name: "Projects by client" })
+    await expect(clients.getByText("57%", { exact: true })).toBeVisible()
+    await expect(clients.getByText("43%", { exact: true })).toBeVisible()
+    for (const [name, value, width] of [
+      ["In progress projects", "2", "29%"],
+      ["Completed projects", "1", "14%"],
+      ["On hold projects", "1", "14%"],
+    ]) {
+      const meter = main.getByRole("progressbar", { name, exact: true })
+      await expect(meter).toHaveAttribute("aria-valuemax", "7")
+      await expect(meter).toHaveAttribute("aria-valuenow", value)
+      expect(
+        await meter
+          .locator(":scope > div")
+          .evaluate((element) => (element as HTMLElement).style.width),
+      ).toBe(width)
+    }
+    await expect(main.getByText(/2\/6 tasks · 33%/)).toBeVisible()
+    await expect(main.getByText(/1\/1 tasks · 100%/)).toBeVisible()
+    for (const width of [390, 559, 560, 561, 1440]) {
+      await test.step("PG-055 T019 keyboard handoff at " + width, async () => {
+        await page.goto("/project-workspace/overview")
+        await page.setViewportSize({ width, height: 900 })
+        const manage = page.getByRole("link", {
+          name: "Manage projects",
+          exact: true,
+        })
+        await expect(manage).toBeVisible()
+        for (
+          let i = 0;
+          i < 80 &&
+          !(await manage.evaluate(
+            (element) => element === document.activeElement,
+          ));
+          i++
+        ) {
+          await page.keyboard.press("Tab")
+        }
+        await expect(manage).toBeFocused()
+        await manage.press("Enter")
+        await expect(page).toHaveURL(
+          (url) => url.pathname === "/project-workspace",
+        )
+      })
+    }
+  })
+  await test.step("PG-055 T012 rounded totals and zero denominator", async () => {
+    let data = { totalProjects: 1, totalTasks: 6, completedTasks: 1 }
+    await page.route("**/api/project-workspace/overview", (mock) =>
+      mock.fulfill({
+        json: {
+          totals: {
+            ...data,
+            planned: data.totalProjects,
+            projectsWithoutTasks: data.totalTasks ? 0 : 1,
+          },
+          statusDistribution: [
+            { status: "PLANNED", count: data.totalProjects },
+          ],
+          clientDistribution: [],
+          upcomingDeadlines: [],
+          overdueTaskList: [],
+          workspaceProgress: [
+            {
+              identity: "ungrouped-project:rounding",
+              kind: "ungrouped-project",
+              name: "Synthetic rounding project",
+              projectCount: 1,
+              completedTasks: data.completedTasks,
+              totalTasks: data.totalTasks,
+            },
+          ],
+        },
+      }),
+    )
+    for (const [name, totalProjects, totalTasks, completedTasks, display] of [
+      ["V063.one-sixth", 1, 6, 1, "1 / 6 tasks · 17%"],
+      ["V063.two-thirds", 1, 3, 2, "2 / 3 tasks · 67%"],
+      ["V064", 1000, 3, 2, "2 / 3 tasks · 67%"],
+      ["V065", 1, 0, 0, "0 / 0 tasks · 0%"],
+    ] as const) {
+      await test.step(name, async () => {
+        data = { totalProjects, totalTasks, completedTasks }
+        await page.goto("/project-workspace/overview")
+        const main = page.getByRole("main", { name: "Project overview" })
+        await expect(main.getByText(display, { exact: true })).toBeVisible()
+        if (totalProjects === 1000)
+          await expect(
+            main
+              .getByRole("region", { name: "Project overview", exact: true })
+              .getByText("1,000", { exact: true }),
+          ).toBeVisible()
+      })
+    }
+  })
+  await test.step("PG-055 T013 V068–V070 deadline semantics and cap", async () => {
+    await page.clock.setFixedTime(new Date("2026-11-20T10:00:00Z"))
+    let replacement = false
+    const synthetic = (
+      id: string,
+      title: string,
+      projectName: string,
+      dueDate: string,
+    ) => ({
+      id,
+      title,
+      projectId: projectName,
+      projectName,
+      dueDate,
+      status: "NOT_STARTED",
+    })
+    const first = synthetic(
+      "duplicate",
+      "Synthetic today",
+      "Synthetic project first",
+      "2026-11-20",
+    )
+    const second = synthetic(
+      "duplicate",
+      "Synthetic distinct task",
+      "Synthetic project second",
+      "2026-11-20",
+    )
+    const fixed = Array.from({ length: 8 }, (_, i) =>
+      synthetic(
+        "later-" + i,
+        "Synthetic later " + i,
+        "Synthetic long project description with wrap space",
+        "2026-11-21",
+      ),
+    )
+    await page.route("**/api/project-workspace/overview", (mock) =>
+      mock.fulfill({
+        json: {
+          totals: {
+            totalProjects: 2,
+            totalTasks: 11,
+            completedTasks: 0,
+            upcomingTasks: 10,
+            overdueTasks: 1,
+          },
+          statusDistribution: [],
+          clientDistribution: [],
+          workspaceProgress: [],
+          upcomingDeadlines: [
+            first,
+            replacement
+              ? { ...second, title: "Synthetic refreshed second" }
+              : second,
+            ...fixed,
+          ],
+          overdueTaskList: [
+            synthetic(
+              "old",
+              "Synthetic overdue",
+              "Synthetic past project",
+              "2026-11-19",
+            ),
+          ],
+        },
+      }),
+    )
+    await page.reload()
+    const upcoming = page.getByRole("region", {
+      name: "Upcoming task deadlines",
+    })
+    const overdue = page.getByRole("region", {
+      name: "Overdue tasks",
+      exact: true,
+    })
+    await expect(upcoming.getByText("+2 more", { exact: true })).toBeVisible()
+    await expect(upcoming.getByRole("row")).toHaveCount(9)
+    await expect(
+      upcoming.getByRole("row", { name: /Synthetic today/ }),
+    ).toContainText("Due today")
+    await expect(
+      upcoming.getByRole("row", { name: /Synthetic distinct task/ }),
+    ).toContainText("Synthetic project second")
+    await expect(
+      upcoming.getByRole("row", { name: /Synthetic today/ }),
+    ).toContainText("11/20/2026")
+    await expect(
+      upcoming.getByRole("row", { name: /Synthetic today/ }),
+    ).toContainText("Not started")
+    await expect(
+      upcoming.getByRole("row", { name: /Synthetic later 0/ }),
+    ).toContainText("Synthetic long project description")
+    await expect(
+      overdue.getByRole("row", { name: /Synthetic overdue/ }),
+    ).toContainText("Overdue")
+    for (const name of ["Task / Project", "Due date", "Status"]) {
+      await expect(
+        upcoming.getByRole("columnheader", { name, exact: true }),
+      ).toHaveAttribute("scope", "col")
+      await expect(
+        overdue.getByRole("columnheader", { name, exact: true }),
+      ).toHaveAttribute("scope", "col")
+    }
+    replacement = true
+    await page.evaluate(() =>
+      window.dispatchEvent(new Event("project-workspace-list-changed")),
+    )
+    await expect(
+      upcoming.getByRole("row", { name: /Synthetic refreshed second/ }),
+    ).toContainText("Synthetic project second")
+    await expect(
+      upcoming.getByRole("row", { name: /Synthetic today/ }),
+    ).toContainText("Synthetic project first")
+    await expect(
+      upcoming.getByRole("row", { name: /Synthetic distinct task/ }),
+    ).toHaveCount(0)
+  })
+  await test.step("PG-055 T012 V060 preference initialization gate", async () => {
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const settingsRequest = page.waitForRequest(
+      (request) => new URL(request.url()).pathname === "/api/auth/settings",
+    )
+    const overviewReads: string[] = []
+    const observe = (request: Request) => {
+      const { pathname } = new URL(request.url())
+      if (pathname === "/api/project-workspace/overview")
+        overviewReads.push(pathname)
+    }
+    page.on("request", observe)
+    await page.route("**/api/auth/settings", async (mock) => {
+      await gate
+      return mock.fulfill({
+        json: {
+          preferences: {
+            timeZone: "UTC",
+            dateFormat: "MM/DD/YYYY",
+            timeFormat: "12h",
+            workflowNotifications: true,
+          },
+          sessions: [],
+        },
+      })
+    })
+    try {
+      await page.goto("/project-workspace/overview")
+      await settingsRequest
+      await expect(page.getByRole("status")).toContainText(
+        "Loading your account",
+      )
+      expect(overviewReads).toEqual([])
+    } finally {
+      release()
+      page.off("request", observe)
+    }
+    await expect(
+      page.getByRole("heading", { name: "Project Overview", exact: true }),
+    ).toBeVisible()
+  })
 })
 
 test("workspace overview recovers from errors and shows empty department data", async ({
@@ -1465,6 +1877,83 @@ test("workspace overview recovers from errors and shows empty department data", 
   await expect(
     page.getByText("No task deadlines in the next 14 days.", { exact: true }),
   ).toBeVisible()
+  await test.step("PG-055 T016 V080–V083 empty remains distinct from unavailable", async () => {
+    const overview = page.getByRole("main", { name: "Project overview" })
+    await expect(overview.getByRole("alert")).toHaveCount(0)
+    await expect(
+      overview.getByRole("link", { name: /total projects/i }),
+    ).toHaveCount(0)
+    fail = true
+    await page.evaluate(() =>
+      window.dispatchEvent(new Event("project-workspace-list-changed")),
+    )
+    await expect(overview.getByRole("alert")).toContainText(
+      "Overview unavailable",
+    )
+    await expect(
+      overview.getByText("No client projects yet.", { exact: true }),
+    ).toHaveCount(0)
+    await expect(
+      overview.getByText("Client distribution is unavailable.", {
+        exact: true,
+      }),
+    ).toBeVisible()
+    fail = false
+    await overview.getByRole("button", { name: "Try again" }).click()
+    await expect(overview.getByRole("alert")).toHaveCount(0)
+    await expect(
+      overview.getByText("No client projects yet.", { exact: true }),
+    ).toBeVisible()
+    let populatedFails = false
+    await page.route("**/api/project-workspace/overview", (mock) =>
+      populatedFails
+        ? mock.fulfill({
+            status: 503,
+            json: { error: "Synthetic populated replacement failed" },
+          })
+        : mock.fulfill({
+            json: {
+              totals: {
+                totalProjects: 1,
+                planned: 1,
+                totalTasks: 0,
+                completedTasks: 0,
+                projectsWithoutTasks: 1,
+              },
+              statusDistribution: [{ status: "PLANNED", count: 1 }],
+              clientDistribution: [
+                {
+                  id: "pg055",
+                  name: "Synthetic confidential client",
+                  projectCount: 1,
+                },
+              ],
+              workspaceProgress: [],
+              upcomingDeadlines: [],
+              overdueTaskList: [],
+            },
+          }),
+    )
+    await page.evaluate(() =>
+      window.dispatchEvent(new Event("project-workspace-list-changed")),
+    )
+    await expect(
+      overview.getByText("Synthetic confidential client", { exact: true }),
+    ).toBeVisible()
+    populatedFails = true
+    await page.evaluate(() =>
+      window.dispatchEvent(new Event("project-workspace-list-changed")),
+    )
+    await expect(overview.getByRole("alert")).toContainText(
+      "Synthetic populated replacement failed",
+    )
+    await expect(
+      overview.getByText("Synthetic confidential client", { exact: true }),
+    ).toHaveCount(0)
+    await expect(
+      overview.getByText("No client projects yet.", { exact: true }),
+    ).toHaveCount(0)
+  })
 })
 
 test("department workspace directory paginates, resets filters, and recovers from errors", async ({
@@ -2569,8 +3058,46 @@ test("ordinary Staff keep their Project Workspace link and cannot open Overview"
   await expect(
     sidebar.getByRole("link", { name: "Project Messages" }),
   ).toBeVisible()
+  const pg055OverviewReads: string[] = []
+  page.on("request", (request) => {
+    const { pathname } = new URL(request.url())
+    if (pathname === "/api/project-workspace/overview")
+      pg055OverviewReads.push(pathname)
+  })
   await page.goto("/project-workspace/overview")
   await expect(page).toHaveURL(/\/module$/)
+  expect(pg055OverviewReads).toEqual([])
+  for (const [role, destination] of [
+    ["ADMIN", "/module"],
+    ["SUPERADMIN", "/module"],
+    ["USER", "/dashboard"],
+    ["anonymous", "/login"],
+  ] as const) {
+    await test.step("PG-055 T011 " + role, async () => {
+      const isolated = await page
+        .context()
+        .browser()!
+        .newPage({ baseURL: new URL(page.url()).origin })
+      const requests: string[] = []
+      isolated.on("request", (request) => {
+        const { pathname } = new URL(request.url())
+        if (pathname === "/api/project-workspace/overview")
+          requests.push(pathname)
+      })
+      try {
+        if (role !== "anonymous") await restoreSession(isolated, role)
+        await isolated.goto("/project-workspace/overview")
+        await expect(isolated).toHaveURL((url) => url.pathname === destination)
+        expect(requests).toEqual([])
+        await test.info().attach("pg055-portal-" + role, {
+          body: JSON.stringify({ role, destination, requests }),
+          contentType: "application/json",
+        })
+      } finally {
+        await isolated.close()
+      }
+    })
+  }
 })
 
 async function mockProject(page: Page, contributor: boolean) {
