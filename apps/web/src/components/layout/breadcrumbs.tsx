@@ -150,7 +150,7 @@ function labelFor(segment: string, parentSegment?: string) {
   )
 }
 
-export function Breadcrumbs() {
+export function Breadcrumbs({ className = "" }: { className?: string }) {
   const pathname = usePathname()
   const account = usePortalAccount()
   const searchParams = useSearchParams()
@@ -242,7 +242,7 @@ export function Breadcrumbs() {
 
   return (
     <nav
-      className="min-w-0 overflow-hidden text-[13px]"
+      className={`min-w-0 overflow-hidden text-[13px] ${className}`}
       aria-label="Breadcrumb"
     >
       <ol className="flex min-w-0 list-none gap-[7px] p-0 whitespace-nowrap">
@@ -272,7 +272,7 @@ export function Breadcrumbs() {
               {isCurrent ? (
                 <span
                   aria-current="page"
-                  className="min-w-0 truncate font-semibold text-[color:var(--portal-selected-text,#253f8c)]"
+                  className="min-w-0 truncate font-semibold text-[color:var(--portal-selected-text,#253f8c)] max-[560px]:whitespace-normal max-[560px]:[overflow-wrap:anywhere]"
                 >
                   {label}
                 </span>
@@ -299,7 +299,7 @@ export function Breadcrumbs() {
             />
             <span
               aria-current="page"
-              className="min-w-0 truncate font-semibold text-[color:var(--portal-selected-text,#253f8c)]"
+              className="min-w-0 truncate font-semibold text-[color:var(--portal-selected-text,#253f8c)] max-[560px]:whitespace-normal max-[560px]:[overflow-wrap:anywhere]"
             >
               {managementRoute?.title}
             </span>

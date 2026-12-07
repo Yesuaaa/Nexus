@@ -36,11 +36,11 @@ const routes = [
   ["management/invoices", "Invoices"],
   ["management/payments", "Payments"],
   ["management/recurring-billing", "Recurring Billing"],
-  ["expenses", "Expenses"],
-  ["reports/revenue", "Revenue"],
+  ["reports/expenses/records", "Expense Records"],
+  ["reports/revenue", "Revenue Overview"],
   ["reports/collections", "Collections"],
   ["reports/receivables", "Receivables"],
-  ["expenses?view=summary", "Expenses"],
+  ["reports/expenses/overview", "Expense Overview"],
   ["reports/payroll", "Payroll Report"],
   ["settings", "Billing Settings"],
 ] as const
@@ -70,12 +70,15 @@ for (const role of ["ADMIN", "SUPERADMIN"] as const) {
       ).toBeVisible()
       await expect(
         page.getByRole("navigation", { name: "Breadcrumb" }),
-      ).toContainText(path === "settings" ? "Settings" : title)
+      ).toContainText(
+        path === "settings"
+          ? "Settings"
+          : title.replace(/^(Expense|Revenue) /, ""),
+      )
       await expect(
         sidebar.getByRole("link", {
-          name: path.startsWith("expenses")
-            ? "Expenses"
-            : path === "reports/payroll"
+          name:
+            path === "reports/payroll"
               ? "Payroll"
               : path === "settings"
                 ? "Settings"
@@ -110,13 +113,20 @@ test("Billing dropdown labels fit on desktop, tablet, and phone", async ({
   await page.route("**/api/billing/invoices**", (route) =>
     route.fulfill({ json: { rows: [], page: 1, pageSize: 10, total: 0 } }),
   )
-  for (const [path, title] of routes) {
+  for (const [path, title] of [
+    ...routes,
+    ["reports/revenue/records", "Revenue Records"],
+  ] as const) {
     await page.goto("/billing-finance/" + path)
     await expect(
       page.getByRole("heading", { name: title, exact: true }).first(),
     ).toBeVisible()
     const main = page.getByRole("main")
-    if (path.startsWith("reports/"))
+    if (
+      path.startsWith("reports/") &&
+      path !== "reports/revenue" &&
+      path !== "reports/expenses/records"
+    )
       await expect(
         main.getByRole("button", { name: "Download CSV" }),
       ).toBeVisible()
@@ -778,12 +788,16 @@ test("finance overview and reports display server totals", async ({ page }) => {
     )
     .toBe(true)
   await page.goto("/billing-finance/reports/revenue")
-  await expect(
-    page.getByRole("table", { name: "Revenue report" }),
-  ).toContainText("2026-11-01")
+  await expect(page.getByRole("table", { name: "Revenue report" })).toHaveCount(
+    0,
+  )
   await expect(
     page.getByRole("region", { name: "Revenue summary" }),
   ).toContainText("₱100.00")
+  await page.getByRole("link", { name: "View Revenue Records" }).click()
+  await expect(
+    page.getByRole("table", { name: "Revenue report" }),
+  ).toContainText("2026-11-01")
 })
 
 test("Superadmin settings are read-only", async ({ page }) => {
@@ -1214,7 +1228,7 @@ test("financial dashboards share date controls and searchable details", async ({
     })
   })
   for (const [path, title] of [
-    ["revenue", "Revenue"],
+    ["revenue/records", "Revenue"],
     ["collections", "Collections"],
     ["receivables", "Receivables"],
     ["expenses/overview", "Expense Overview"],
@@ -1223,9 +1237,10 @@ test("financial dashboards share date controls and searchable details", async ({
     const basis = page.getByRole("button", { name: "Reporting basis" })
     await basis.focus()
     await expect(page.getByRole("tooltip")).toBeVisible()
-    await expect(
-      page.getByRole("region", { name: `${title} summary` }),
-    ).toContainText("₱45.00")
+    if (path !== "revenue/records")
+      await expect(
+        page.getByRole("region", { name: `${title} summary` }),
+      ).toContainText("₱45.00")
     await expect(
       page.getByRole("table", { name: `${title} report` }),
     ).toContainText("REPORT-123")
@@ -1238,7 +1253,9 @@ test("financial dashboards share date controls and searchable details", async ({
       badges[
         path === "expenses/overview"
           ? "expense-summary"
-          : (path as keyof typeof badges)
+          : path === "revenue/records"
+            ? "revenue"
+            : (path as keyof typeof badges)
       ]
     const report = page.getByRole("table", { name: `${title} report` })
     await expect(report.getByRole("columnheader", { name: column })).toHaveCSS(
@@ -1252,7 +1269,8 @@ test("financial dashboards share date controls and searchable details", async ({
       "background-color",
       color,
     )
-    await expect(page.getByText("Category A")).toBeVisible()
+    if (path !== "revenue/records")
+      await expect(page.getByText("Category A")).toBeVisible()
     await expect(
       page.getByRole("button", { name: "Clear filters" }),
     ).toHaveCount(0)
@@ -1279,7 +1297,7 @@ test("financial dashboards share date controls and searchable details", async ({
         expect(downloadBox!.y).toBeGreaterThan(statusBox!.y)
       else expect(statusBox!.x + statusBox!.width).toBeLessThan(downloadBox!.x)
     }
-    if (path === "revenue") {
+    if (path === "revenue/records") {
       await page.getByRole("combobox", { name: "Status" }).click()
       await page.getByRole("option", { name: "PAID", exact: true }).click()
       await basis.focus()
@@ -1436,6 +1454,7 @@ test("report dashboard distinguishes errors from empty results", async ({
   await page.getByRole("button", { name: "Try again" }).click()
   await expect(page.getByText("₱0.00")).toBeVisible()
   await expect(page.getByText("No activity in this period")).toBeVisible()
+  await page.getByRole("link", { name: "View Revenue Records" }).click()
   await expect(page.getByText("No report records")).toBeVisible()
 })
 
@@ -1509,10 +1528,10 @@ test("Admin saves a monthly recurring invoice template", async ({ page }) => {
   await page.getByRole("button", { name: "Save schedule" }).click()
   await expect(
     page.getByRole("table", { name: "Recurring schedules" }),
-  ).toContainText("2027-01-31")
+  ).toContainText("Jan 31, 2027")
   await expect(
     page
       .getByRole("table", { name: "Recurring schedules" })
-      .getByRole("cell", { name: "2027-01-31" }),
+      .getByRole("cell", { name: "Jan 31, 2027" }),
   ).toHaveCSS("font-size", "12px")
 })

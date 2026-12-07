@@ -79,6 +79,12 @@ const billingBreadcrumbs: Record<string, NavigationBreadcrumb[]> = {
     { label: "Revenue" },
     { label: "Overview" },
   ],
+  "/billing-finance/reports/revenue/records": [
+    { label: "Billing & Finance" },
+    { label: "Reports" },
+    { label: "Revenue", href: "/billing-finance/reports/revenue" },
+    { label: "Records" },
+  ],
   "/billing-finance/reports/revenue/project-financial-performance": [
     { label: "Billing & Finance" },
     { label: "Reports" },

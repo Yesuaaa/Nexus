@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, type CSSProperties } from "react"
+import { useEffect, useState, type CSSProperties } from "react"
 import Link from "next/link"
 import { useSearchParams } from "next/navigation"
 import { usePortalAccount } from "@/features/auth/providers/account-context"
@@ -306,6 +306,14 @@ const revenueSortKeys = {
 } as const
 type RevenueColumn = keyof typeof revenueSortKeys
 type RevenueSortKey = (typeof revenueSortKeys)[RevenueColumn]
+const revenueSortOptions = Object.entries(revenueSortKeys).flatMap(
+  ([label, key]) =>
+    (["asc", "desc"] as const).map((direction) => ({
+      key,
+      direction,
+      label: `${label}, ${direction === "asc" ? "ascending" : "descending"}`,
+    })),
+)
 const payrollSortKeys = {
   "Cutoff Date": "cutoff",
   Employees: "employees",
@@ -680,14 +688,23 @@ function ProjectFinancialDetails({
   )
 }
 
-export function BillingReport({ title }: { title: string }) {
+export function BillingReport({
+  title,
+  revenueView,
+}: {
+  title: string
+  revenueView?: "overview" | "records"
+}) {
+  const isRevenue = title === "Revenue"
+  const showSummary = revenueView !== "records"
+  const showRecords = revenueView !== "overview"
   const params = useSearchParams()
   const account = usePortalAccount()
   const isPayroll = title === "Payroll Report"
   const isPlanning = title === "Cash Planning"
   const isProjectFinancial = title === "Project Financial Performance"
   const isExpenses = title === "Expense Overview"
-  const acceptsReportQuery = isPayroll || isExpenses
+  const acceptsReportQuery = isPayroll || isExpenses || isRevenue
   const preset = acceptsReportQuery ? params.get("period") : null
   const [period, setPeriod] = useState(
     isProjectFinancial
@@ -718,7 +735,9 @@ export function BillingReport({ title }: { title: string }) {
   const [month, setMonth] = useState(() => periodRange("month").to.slice(0, 7))
   const today = periodRange("month").to
   const [search, setSearch] = useState(
-    isExpenses || isPayroll ? (params.get("search") ?? "") : "",
+    isExpenses || isPayroll || revenueView === "records"
+      ? (params.get("search") ?? "")
+      : "",
   )
   const [filters, setFilters] = useState<Record<string, string>>(
     isExpenses
@@ -726,7 +745,12 @@ export function BillingReport({ title }: { title: string }) {
           category: params.get("category") ?? "",
           projectId: params.get("projectId") ?? "",
         }
-      : {},
+      : revenueView === "records"
+        ? {
+            clientId: params.get("clientId") ?? "",
+            status: params.get("status") ?? "",
+          }
+        : {},
   )
   const detailFiltered = Boolean(
     search.trim() || Object.values(filters).some(Boolean),
@@ -777,6 +801,12 @@ export function BillingReport({ title }: { title: string }) {
           params.get("sortBy") === key && params.get("sortOrder") === direction,
       )
     : undefined
+  const revenueSort =
+    revenueView === "records"
+      ? Object.values(revenueSortKeys).find(
+          (key) => key === params.get("sortBy"),
+        )
+      : undefined
   const sort = useTableSort<
     | RevenueSortKey
     | PayrollSortKey
@@ -792,10 +822,11 @@ export function BillingReport({ title }: { title: string }) {
           ? "cutoff"
           : isExpenses
             ? (expenseSort?.key ?? "expenseDate")
-            : "issueDate",
+            : (revenueSort ?? "issueDate"),
     isPlanning || isProjectFinancial
       ? "asc"
-      : (expenseSort?.direction ?? "desc"),
+      : (expenseSort?.direction ??
+          (revenueSort && params.get("sortOrder") === "asc" ? "asc" : "desc")),
   )
   const toolbarSortOptions = isProjectFinancial
     ? projectSortOptions
@@ -805,7 +836,9 @@ export function BillingReport({ title }: { title: string }) {
         ? payrollSortOptions
         : isExpenses
           ? expenseSortOptions
-          : null
+          : revenueView === "records"
+            ? revenueSortOptions
+            : null
   const endpoint = "/api/billing/reports/" + kinds[title]
   const query = new URLSearchParams({
     ...range,
@@ -820,6 +853,35 @@ export function BillingReport({ title }: { title: string }) {
       ? { sortBy: sort.sortKey, sortOrder: sort.direction }
       : {}),
   })
+  const revenuePath = "/billing-finance/reports/revenue"
+  const revenuePeriod = new URLSearchParams({
+    period,
+    ...(period === "custom" ? range : {}),
+  })
+  const revenueRecordQuery =
+    revenueView === "records"
+      ? new URLSearchParams([
+          ...revenuePeriod,
+          ...Object.entries({
+            ...filters,
+            search,
+            sortBy: sort.sortKey,
+            sortOrder: sort.direction,
+          }).filter(([, value]) => value),
+        ]).toString()
+      : null
+  useEffect(() => {
+    if (
+      !revenueRecordQuery ||
+      window.location.search === "?" + revenueRecordQuery
+    )
+      return
+    window.history.replaceState(
+      null,
+      "",
+      window.location.pathname + "?" + revenueRecordQuery,
+    )
+  }, [revenueRecordQuery])
   const invalidPlanningRange =
     (isPlanning || (isProjectFinancial && period === "custom")) &&
     (!range.from || !range.to || range.from > range.to)
@@ -864,9 +926,14 @@ export function BillingReport({ title }: { title: string }) {
     0,
     ...distribution.map((row) => Number(row.value)),
   )
-  const isRevenue = title === "Revenue"
-  const responsive = isRevenue || isPayroll || isPlanning || isProjectFinancial
-  const stackRows = isPayroll || isPlanning || isProjectFinancial
+  const responsive =
+    isRevenue ||
+    isCollection ||
+    title === "Receivables" ||
+    isPayroll ||
+    isPlanning ||
+    isProjectFinancial
+  const stackRows = responsive
   const revenueGrid = cn(
     "grid items-center gap-2 max-[560px]:gap-1",
     isPlanning
@@ -1373,18 +1440,31 @@ export function BillingReport({ title }: { title: string }) {
         >
           {reportingBasis[title]}
         </InfoTip>
+        {revenueView && (
+          <Button asChild size="sm" variant="outline">
+            <Link
+              href={`${revenuePath}${showRecords ? "" : "/records"}?${revenuePeriod}`}
+            >
+              {showRecords ? "View Revenue Overview" : "View Revenue Records"}
+            </Link>
+          </Button>
+        )}
       </div>
       {invalidPlanningRange ? (
         <Alert>Choose a start and end date in chronological order.</Alert>
       ) : result.loading && !data ? (
         <div role="status" aria-label="Loading report" className="grid gap-4">
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            {[0, 1, 2, 3].map((i) => (
-              <Skeleton key={i} className="h-28" />
-            ))}
-          </div>
-          <Skeleton className="h-60" />
-          <Skeleton className="h-48" />
+          {showSummary && (
+            <>
+              <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+                {[0, 1, 2, 3].map((i) => (
+                  <Skeleton key={i} className="h-28" />
+                ))}
+              </div>
+              <Skeleton className="h-60" />
+            </>
+          )}
+          {showRecords && <Skeleton className="h-48" />}
         </div>
       ) : !data ? (
         <div>
@@ -1413,357 +1493,375 @@ export function BillingReport({ title }: { title: string }) {
               filters apply to records and CSV.
             </p>
           )}
-          <KpiCards
-            valueWeight="medium"
-            label={`${title} summary`}
-            metrics={data.metrics.map((metric, index) => ({
-              label: metric.label,
-              value: 0,
-              formattedValue: metric.money
-                ? (isPayroll ? formatPayrollMoney : formatMoney)(metric.value)
-                : metric.value,
-              description:
-                isPayroll &&
-                metric.label === "Outstanding Payroll" &&
-                asOf &&
-                asOf < today
-                  ? metric.description + " · Historical date"
-                  : metric.description,
-              icon: icons[index % icons.length],
-              iconClassName: "text-[color:var(--portal-selected-text,#274b9d)]",
-            }))}
-            pending={false}
-            unavailable={false}
-            showCharts={false}
-            variant="compact"
-            className={
-              isPlanning
-                ? "grid-cols-1 sm:grid-cols-3"
-                : "grid-cols-2 lg:grid-cols-4 max-[380px]:grid-cols-1"
-            }
-          />
-          <div className="grid min-w-0 gap-4 lg:grid-cols-3">
-            <OverviewPanel
-              title={data.chartTitle}
-              variant="compact"
-              description={
-                isProjectFinancial
-                  ? "Projects on this table page. Missing expense records do not establish zero project costs."
-                  : isPlanning
-                    ? data.reporting?.aggregation === "monthly"
-                      ? "Expected inflows and outflows by month."
-                      : "Expected inflows and outflows by day."
-                    : data.aging.length
-                      ? "Days past due; current balances included in 0–30 days"
-                      : "Monthly totals for the selected period"
-              }
-              className="lg:col-span-2"
-            >
-              {data.aging.length &&
-              data.aging.some((row) => Number(row.value)) ? (
-                <div className="grid gap-4">
-                  {data.aging.map((row) => (
-                    <div key={row.label}>
-                      <div className="mb-1 flex justify-between gap-3 text-xs">
-                        <span>{row.label}</span>
-                        <strong>{formatMoney(row.value)}</strong>
-                      </div>
-                      <InlineBar
-                        label={`${row.label}: ${formatMoney(row.value)}`}
-                        value={Number(row.value)}
-                        max={maxBreakdown}
-                      />
-                    </div>
-                  ))}
-                </div>
-              ) : data.aging.length ? (
-                <EmptyState
-                  title="No receivables in this period"
-                  description="Try selecting a broader reporting range."
-                />
-              ) : chartHasData ? (
-                <MonthlyComparison
-                  series={data.series}
-                  formatValue={
-                    isPlanning
-                      ? (value) => formatPayrollMoney(value.toFixed(2))
-                      : undefined
-                  }
-                  rows={data.chart.map((row) => ({
-                    label: row.label,
-                    first: Number(row.first),
-                    second: Number(row.second ?? 0),
-                  }))}
-                />
-              ) : (
-                <EmptyState
-                  title={
-                    isPlanning
-                      ? "No scheduled movement in this window"
-                      : "No activity in this period"
-                  }
-                  description="Try selecting a broader reporting range."
-                />
-              )}
-            </OverviewPanel>
-            <OverviewPanel
-              title={data.breakdownTitle}
-              variant="compact"
-              description={
-                isProjectFinancial
-                  ? "Period-wide amounts. Attribution does not measure cost completeness."
-                  : isPlanning
-                    ? "Overdue and unscheduled obligations are shown outside the dated projection."
-                    : isPayroll &&
-                        data.hasSimulatorActivity &&
-                        !data.hasConfirmedPayouts
-                      ? "Simulator activity only. No verified payouts were recorded in this period."
-                      : undefined
-              }
-            >
-              {isProjectFinancial && data.coverage && (
-                <div className="mb-4 grid gap-2 text-xs text-muted-foreground">
-                  <p className="m-0">
-                    Eligible issued revenue{" "}
-                    {formatPayrollMoney(data.coverage.totalRevenue)} ·{" "}
-                    {data.metrics[2]?.value} attributed
-                  </p>
-                  <p className="m-0">
-                    Eligible recorded expenses{" "}
-                    {formatPayrollMoney(data.coverage.totalExpenses)} ·{" "}
-                    {data.metrics[3]?.value} tagged
-                  </p>
-                  {data.coverage.invalidInvoiceCount > 0 && (
-                    <p className="m-0">
-                      {data.coverage.invalidInvoiceCount} conflicting invoices (
-                      {formatPayrollMoney(data.coverage.invalidRevenue)})
-                      included under unattributed revenue.
-                    </p>
-                  )}
-                </div>
-              )}
-              {isProjectFinancial ||
-              isPlanning ||
-              data.breakdown.some((row) => Number(row.value)) ? (
-                <div className="grid gap-4">
-                  {data.breakdown.slice(0, 8).map((row) => (
-                    <div key={row.label}>
-                      <div className="mb-1 flex justify-between gap-3 text-xs">
-                        <span className="min-w-0 break-words">{row.label}</span>
-                        <strong className="shrink-0 tabular-nums">
-                          {isPayroll ? row.value : formatMoney(row.value)}
-                        </strong>
-                      </div>
-                      <InlineBar
-                        label={`${row.label}: ${isPayroll ? row.value : formatMoney(row.value)}`}
-                        value={Number(row.value)}
-                        max={Math.max(
-                          ...data.breakdown.map((entry) => Number(entry.value)),
-                        )}
-                      />
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <EmptyState
-                  title={
-                    isPayroll
-                      ? data.approvedRunCount === 0
-                        ? "No approved payroll records"
-                        : "No reconciliation discrepancies detected"
-                      : "No breakdown available"
-                  }
-                  description={
-                    isPayroll
-                      ? undefined
-                      : "Records in this period will appear here."
-                  }
-                />
-              )}
-            </OverviewPanel>
-          </div>
-          <section
-            aria-label={
-              isPlanning ? "Upcoming Financial Activity" : "Detailed report"
-            }
-            className="min-w-0"
-          >
-            {isProjectFinancial && (
-              <p className="mt-0 mb-3 text-xs text-muted-foreground">
-                Search and client filters apply to the comparison, records and
-                CSV. KPI and attribution totals cover the selected period.
-              </p>
-            )}
-            {isPlanning && (
-              <h2 className="mb-3 text-sm font-semibold">
-                Upcoming Financial Activity
-              </h2>
-            )}
-            <div className={`${filterBarClass} pb-4`}>
-              <SearchField
-                label="Search report records"
-                placeholder="Search records"
-                value={search}
-                onChange={(event) => {
-                  setSearch(event.target.value)
-                  setPage(1)
-                }}
-              />
-              {detailFilters[title].map(({ key, label, choices }) => (
-                <FilterSelect
-                  adaptiveWidth
-                  key={key}
-                  label={label}
-                  value={filters[key] ?? ""}
-                  onChange={(value) => {
-                    setFilters((current) => ({ ...current, [key]: value }))
-                    setPage(1)
-                  }}
-                  options={[
-                    {
-                      value: "",
-                      label:
-                        "All " +
-                        (key === "status"
-                          ? "statuses"
-                          : label.toLowerCase() + "s"),
-                    },
-                    ...(choices ?? data.facets?.[key] ?? []),
-                  ]}
-                />
-              ))}
-              {toolbarSortOptions && (
-                <FilterSelect
-                  adaptiveWidth
-                  label={
-                    isProjectFinancial
-                      ? "Sort project records"
-                      : isPlanning
-                        ? "Sort financial activity"
-                        : isPayroll
-                          ? "Sort payroll records"
-                          : "Sort expenses"
-                  }
-                  value={`${sort.sortKey}:${sort.direction}`}
-                  onChange={(value) => {
-                    const option = toolbarSortOptions.find(
-                      ({ key, direction }) => `${key}:${direction}` === value,
-                    )
-                    if (option) {
-                      sort.setSort({
-                        key: option.key,
-                        direction: option.direction,
-                      })
-                      setPage(1)
-                    }
-                  }}
-                  options={toolbarSortOptions.map(
-                    ({ key, direction, label }) => ({
-                      value: `${key}:${direction}`,
-                      label,
-                    }),
-                  )}
-                />
-              )}
-              {detailFiltered && (
-                <ClearFiltersButton
-                  onClear={() => {
-                    setSearch("")
-                    setFilters({})
-                    setPage(1)
-                  }}
-                />
-              )}
-              <Button
-                variant="brand"
-                size="sm"
-                disabled={exporting || result.loading || !!result.error}
-                className="ml-auto max-[560px]:justify-self-end"
-                onClick={exportCsv}
-              >
-                {exporting ? "Exporting…" : "Download CSV"}
-              </Button>
-            </div>
-            {exportError && <Alert>{exportError}</Alert>}
-            {result.error ? (
-              <div>
-                <Alert>{result.error}</Alert>
-                <Button variant="outline" size="sm" onClick={result.retry}>
-                  Try again
-                </Button>
-              </div>
-            ) : result.loading || data.rows.length ? (
-              <>
-                {responsive ? (
-                  <ResponsiveDataTable
-                    label={title + " report"}
-                    aria-busy={result.loading}
-                    className="text-xs"
-                    style={
-                      {
-                        "--report-columns": columns.length,
-                      } as CSSProperties
-                    }
-                  >
-                    <ResponsiveDataTableHeader
-                      rowClassName={headerGrid + " max-[560px]:px-2"}
-                    >
-                      {columnHeaders}
-                    </ResponsiveDataTableHeader>
-                    <ResponsiveDataTableBody>
-                      {result.loading ? (
-                        <DataTableSkeletonRows
-                          label="report records"
-                          rowClassName={
-                            detailGrid + " min-h-14 px-4 py-3 max-[560px]:px-2"
-                          }
-                          cellClassNames={columns.map(() => "")}
-                        />
-                      ) : (
-                        reportRows
-                      )}
-                    </ResponsiveDataTableBody>
-                  </ResponsiveDataTable>
-                ) : (
-                  <Table
-                    density="directory"
-                    aria-label={title + " report"}
-                    aria-busy={result.loading}
-                  >
-                    <TableHeader tinted>
-                      <TableRow>{columnHeaders}</TableRow>
-                    </TableHeader>
-                    {result.loading ? (
-                      <TableSkeletonBody
-                        label="report records"
-                        columns={Math.max(1, columns.length)}
-                      />
-                    ) : (
-                      <TableBody>{reportRows}</TableBody>
-                    )}
-                  </Table>
-                )}
-                <TablePaginationFooter
-                  {...pageRange(data.page, data.pageSize, data.total)}
-                  total={data.total}
-                  page={data.page}
-                  totalPages={Math.ceil(data.total / data.pageSize)}
-                  label="Report pages"
-                  onPageChange={setPage}
-                  disabled={result.loading}
-                />
-              </>
-            ) : (
-              <EmptyState
-                title="No report records"
-                description={
-                  detailFiltered
-                    ? "Try changing the search or filters."
-                    : "Try selecting a broader reporting range."
+          {showSummary && (
+            <>
+              <KpiCards
+                valueWeight="medium"
+                label={`${title} summary`}
+                metrics={data.metrics.map((metric, index) => ({
+                  label: metric.label,
+                  value: 0,
+                  formattedValue: metric.money
+                    ? (isPayroll ? formatPayrollMoney : formatMoney)(
+                        metric.value,
+                      )
+                    : metric.value,
+                  description:
+                    isPayroll &&
+                    metric.label === "Outstanding Payroll" &&
+                    asOf &&
+                    asOf < today
+                      ? metric.description + " · Historical date"
+                      : metric.description,
+                  icon: icons[index % icons.length],
+                  iconClassName:
+                    "text-[color:var(--portal-selected-text,#274b9d)]",
+                }))}
+                pending={false}
+                unavailable={false}
+                showCharts={false}
+                variant="compact"
+                className={
+                  isPlanning
+                    ? "grid-cols-1 sm:grid-cols-3"
+                    : "grid-cols-2 lg:grid-cols-4 max-[380px]:grid-cols-1"
                 }
               />
-            )}
-          </section>
+              <div className="grid min-w-0 gap-4 lg:grid-cols-3">
+                <OverviewPanel
+                  title={data.chartTitle}
+                  variant="compact"
+                  description={
+                    isProjectFinancial
+                      ? "Projects on this table page. Missing expense records do not establish zero project costs."
+                      : isPlanning
+                        ? data.reporting?.aggregation === "monthly"
+                          ? "Expected inflows and outflows by month."
+                          : "Expected inflows and outflows by day."
+                        : data.aging.length
+                          ? "Days past due; current balances included in 0–30 days"
+                          : "Monthly totals for the selected period"
+                  }
+                  className="lg:col-span-2"
+                >
+                  {data.aging.length &&
+                  data.aging.some((row) => Number(row.value)) ? (
+                    <div className="grid gap-4">
+                      {data.aging.map((row) => (
+                        <div key={row.label}>
+                          <div className="mb-1 flex justify-between gap-3 text-xs">
+                            <span>{row.label}</span>
+                            <strong>{formatMoney(row.value)}</strong>
+                          </div>
+                          <InlineBar
+                            label={`${row.label}: ${formatMoney(row.value)}`}
+                            value={Number(row.value)}
+                            max={maxBreakdown}
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  ) : data.aging.length ? (
+                    <EmptyState
+                      title="No receivables in this period"
+                      description="Try selecting a broader reporting range."
+                    />
+                  ) : chartHasData ? (
+                    <MonthlyComparison
+                      series={data.series}
+                      formatValue={
+                        isPlanning
+                          ? (value) => formatPayrollMoney(value.toFixed(2))
+                          : undefined
+                      }
+                      rows={data.chart.map((row) => ({
+                        label: row.label,
+                        first: Number(row.first),
+                        second: Number(row.second ?? 0),
+                      }))}
+                    />
+                  ) : (
+                    <EmptyState
+                      title={
+                        isPlanning
+                          ? "No scheduled movement in this window"
+                          : "No activity in this period"
+                      }
+                      description="Try selecting a broader reporting range."
+                    />
+                  )}
+                </OverviewPanel>
+                <OverviewPanel
+                  title={data.breakdownTitle}
+                  variant="compact"
+                  description={
+                    isProjectFinancial
+                      ? "Period-wide amounts. Attribution does not measure cost completeness."
+                      : isPlanning
+                        ? "Overdue and unscheduled obligations are shown outside the dated projection."
+                        : isPayroll &&
+                            data.hasSimulatorActivity &&
+                            !data.hasConfirmedPayouts
+                          ? "Simulator activity only. No verified payouts were recorded in this period."
+                          : undefined
+                  }
+                >
+                  {isProjectFinancial && data.coverage && (
+                    <div className="mb-4 grid gap-2 text-xs text-muted-foreground">
+                      <p className="m-0">
+                        Eligible issued revenue{" "}
+                        {formatPayrollMoney(data.coverage.totalRevenue)} ·{" "}
+                        {data.metrics[2]?.value} attributed
+                      </p>
+                      <p className="m-0">
+                        Eligible recorded expenses{" "}
+                        {formatPayrollMoney(data.coverage.totalExpenses)} ·{" "}
+                        {data.metrics[3]?.value} tagged
+                      </p>
+                      {data.coverage.invalidInvoiceCount > 0 && (
+                        <p className="m-0">
+                          {data.coverage.invalidInvoiceCount} conflicting
+                          invoices (
+                          {formatPayrollMoney(data.coverage.invalidRevenue)})
+                          included under unattributed revenue.
+                        </p>
+                      )}
+                    </div>
+                  )}
+                  {isProjectFinancial ||
+                  isPlanning ||
+                  data.breakdown.some((row) => Number(row.value)) ? (
+                    <div className="grid gap-4">
+                      {data.breakdown.slice(0, 8).map((row) => (
+                        <div key={row.label}>
+                          <div className="mb-1 flex justify-between gap-3 text-xs">
+                            <span className="min-w-0 break-words">
+                              {row.label}
+                            </span>
+                            <strong className="shrink-0 tabular-nums">
+                              {isPayroll ? row.value : formatMoney(row.value)}
+                            </strong>
+                          </div>
+                          <InlineBar
+                            label={`${row.label}: ${isPayroll ? row.value : formatMoney(row.value)}`}
+                            value={Number(row.value)}
+                            max={Math.max(
+                              ...data.breakdown.map((entry) =>
+                                Number(entry.value),
+                              ),
+                            )}
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <EmptyState
+                      title={
+                        isPayroll
+                          ? data.approvedRunCount === 0
+                            ? "No approved payroll records"
+                            : "No reconciliation discrepancies detected"
+                          : "No breakdown available"
+                      }
+                      description={
+                        isPayroll
+                          ? undefined
+                          : "Records in this period will appear here."
+                      }
+                    />
+                  )}
+                </OverviewPanel>
+              </div>
+            </>
+          )}
+          {showRecords && (
+            <section
+              aria-label={
+                isPlanning ? "Upcoming Financial Activity" : "Detailed report"
+              }
+              className={isRevenue ? "@container min-w-0" : "min-w-0"}
+            >
+              {isProjectFinancial && (
+                <p className="mt-0 mb-3 text-xs text-muted-foreground">
+                  Search and client filters apply to the comparison, records and
+                  CSV. KPI and attribution totals cover the selected period.
+                </p>
+              )}
+              {isPlanning && (
+                <h2 className="mb-3 text-sm font-semibold">
+                  Upcoming Financial Activity
+                </h2>
+              )}
+              <div className={`${filterBarClass} pb-4`}>
+                <SearchField
+                  label="Search report records"
+                  placeholder="Search records"
+                  value={search}
+                  onChange={(event) => {
+                    setSearch(event.target.value)
+                    setPage(1)
+                  }}
+                />
+                {detailFilters[title].map(({ key, label, choices }) => (
+                  <FilterSelect
+                    adaptiveWidth
+                    key={key}
+                    label={label}
+                    value={filters[key] ?? ""}
+                    onChange={(value) => {
+                      setFilters((current) => ({ ...current, [key]: value }))
+                      setPage(1)
+                    }}
+                    options={[
+                      {
+                        value: "",
+                        label:
+                          "All " +
+                          (key === "status"
+                            ? "statuses"
+                            : label.toLowerCase() + "s"),
+                      },
+                      ...(choices ?? data.facets?.[key] ?? []),
+                    ]}
+                  />
+                ))}
+                {toolbarSortOptions && (
+                  <FilterSelect
+                    className={isRevenue ? "@min-[761px]:hidden" : undefined}
+                    adaptiveWidth
+                    label={
+                      isProjectFinancial
+                        ? "Sort project records"
+                        : isPlanning
+                          ? "Sort financial activity"
+                          : isPayroll
+                            ? "Sort payroll records"
+                            : isRevenue
+                              ? "Sort revenue records"
+                              : "Sort expenses"
+                    }
+                    value={`${sort.sortKey}:${sort.direction}`}
+                    onChange={(value) => {
+                      const option = toolbarSortOptions.find(
+                        ({ key, direction }) => `${key}:${direction}` === value,
+                      )
+                      if (option) {
+                        sort.setSort({
+                          key: option.key,
+                          direction: option.direction,
+                        })
+                        setPage(1)
+                      }
+                    }}
+                    options={toolbarSortOptions.map(
+                      ({ key, direction, label }) => ({
+                        value: `${key}:${direction}`,
+                        label,
+                      }),
+                    )}
+                  />
+                )}
+                {detailFiltered && (
+                  <ClearFiltersButton
+                    onClear={() => {
+                      setSearch("")
+                      setFilters({})
+                      setPage(1)
+                    }}
+                  />
+                )}
+                <Button
+                  variant="brand"
+                  size="sm"
+                  disabled={exporting || result.loading || !!result.error}
+                  className="ml-auto max-[560px]:justify-self-end"
+                  onClick={exportCsv}
+                >
+                  {exporting ? "Exporting…" : "Download CSV"}
+                </Button>
+              </div>
+              {exportError && <Alert>{exportError}</Alert>}
+              {result.error ? (
+                <div>
+                  <Alert>{result.error}</Alert>
+                  <Button variant="outline" size="sm" onClick={result.retry}>
+                    Try again
+                  </Button>
+                </div>
+              ) : result.loading || data.rows.length ? (
+                <>
+                  {responsive ? (
+                    <ResponsiveDataTable
+                      label={title + " report"}
+                      aria-busy={result.loading}
+                      className="text-xs"
+                      style={
+                        {
+                          "--report-columns": columns.length,
+                        } as CSSProperties
+                      }
+                    >
+                      <ResponsiveDataTableHeader
+                        rowClassName={headerGrid + " max-[560px]:px-2"}
+                      >
+                        {columnHeaders}
+                      </ResponsiveDataTableHeader>
+                      <ResponsiveDataTableBody>
+                        {result.loading ? (
+                          <DataTableSkeletonRows
+                            label="report records"
+                            rowClassName={
+                              detailGrid +
+                              " min-h-14 px-4 py-3 max-[560px]:px-2"
+                            }
+                            cellClassNames={columns.map(() => "")}
+                          />
+                        ) : (
+                          reportRows
+                        )}
+                      </ResponsiveDataTableBody>
+                    </ResponsiveDataTable>
+                  ) : (
+                    <Table
+                      density="directory"
+                      aria-label={title + " report"}
+                      aria-busy={result.loading}
+                    >
+                      <TableHeader tinted>
+                        <TableRow>{columnHeaders}</TableRow>
+                      </TableHeader>
+                      {result.loading ? (
+                        <TableSkeletonBody
+                          label="report records"
+                          columns={Math.max(1, columns.length)}
+                        />
+                      ) : (
+                        <TableBody>{reportRows}</TableBody>
+                      )}
+                    </Table>
+                  )}
+                  <TablePaginationFooter
+                    {...pageRange(data.page, data.pageSize, data.total)}
+                    total={data.total}
+                    page={data.page}
+                    totalPages={Math.ceil(data.total / data.pageSize)}
+                    label="Report pages"
+                    onPageChange={setPage}
+                    disabled={result.loading}
+                  />
+                </>
+              ) : (
+                <EmptyState
+                  title="No report records"
+                  description={
+                    detailFiltered
+                      ? "Try changing the search or filters."
+                      : "Try selecting a broader reporting range."
+                  }
+                />
+              )}
+            </section>
+          )}
         </>
       )}
     </section>

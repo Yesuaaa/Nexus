@@ -23,7 +23,7 @@ export function Topbar({
   return (
     <header
       data-portal-topbar
-      className="flex h-[60px] min-w-0 items-center rounded-[13px] border border-[color:var(--portal-border,#dedede)] bg-background px-4 text-[13px] max-[767px]:h-[58px] max-[767px]:gap-[9px] max-[767px]:px-[10px]"
+      className="flex h-[60px] min-w-0 items-center rounded-[13px] border border-[color:var(--portal-border,#dedede)] bg-background px-4 text-[13px] max-[767px]:h-[58px] max-[767px]:gap-[9px] max-[767px]:px-[10px] max-[560px]:h-auto max-[560px]:min-h-[58px] max-[560px]:flex-wrap max-[560px]:py-2"
     >
       {minimal ? (
         <img
@@ -45,7 +45,7 @@ export function Topbar({
               <MenuIcon className="size-[18px]" strokeWidth={1.75} />
             </button>
           )}
-          <Breadcrumbs />
+          <Breadcrumbs className="max-[560px]:order-last max-[560px]:basis-full" />
         </>
       )}
       <div

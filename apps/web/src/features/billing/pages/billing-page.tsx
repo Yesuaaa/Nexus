@@ -478,8 +478,13 @@ export function BillingPage({
         <ExpensesDestination />
       ) : title === "Expense Records" ? (
         <ExpensesPage description={description} />
+      ) : title === "Revenue Overview" || title === "Revenue Records" ? (
+        <BillingReport
+          key={title}
+          title="Revenue"
+          revenueView={title === "Revenue Records" ? "records" : "overview"}
+        />
       ) : [
-          "Revenue",
           "Collections",
           "Receivables",
           "Expense Overview",

@@ -18,7 +18,15 @@ import {
   filterBarClass,
 } from "@/components/ui/filter-select"
 import { useTableSearchQuery } from "@/components/ui/use-table-search-query"
-import { TableSkeletonBody } from "@/components/ui/data-table-skeleton"
+import { DataTableSkeletonRows } from "@/components/ui/data-table-skeleton"
+import {
+  ResponsiveDataTable,
+  ResponsiveDataTableBody,
+  ResponsiveDataTableCell,
+  ResponsiveDataTableColumnHeader,
+  ResponsiveDataTableHeader,
+  ResponsiveDataTableRow,
+} from "@/components/ui/responsive-data-table"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Pill } from "@/components/ui/pill"
 import { useState } from "react"
@@ -337,6 +345,8 @@ export function RecurringBillingPage({ description }: { description: string }) {
   const [sort, setSort] = useState("")
   const { query, pending: searchPending } = useTableSearchQuery(search)
   const filtered = Boolean(search.trim() || status)
+  const scheduleGrid =
+    "grid grid-cols-[minmax(0,1.5fr)_minmax(0,1.2fr)_minmax(0,0.8fr)_minmax(0,0.9fr)_4.5rem] items-center gap-2"
   const columns = [
     "Schedule",
     "Client",
@@ -462,51 +472,69 @@ export function RecurringBillingPage({ description }: { description: string }) {
           </div>
         ) : searchPending || result.loading || result.data?.rows.length ? (
           <>
-            <Table
-              density="directory"
-              aria-label="Recurring schedules"
+            <ResponsiveDataTable
+              label="Recurring schedules"
+              className="text-xs"
               aria-busy={searchPending || result.loading}
             >
-              <TableHeader tinted>
-                <TableRow>
-                  {columns.map((label, index) => (
-                    <TableHead
-                      key={label}
-                      className={index >= 2 ? "text-center" : undefined}
+              <ResponsiveDataTableHeader
+                rowClassName={scheduleGrid + " @max-[760px]:sr-only"}
+              >
+                {columns.map((label, index) => (
+                  <ResponsiveDataTableColumnHeader
+                    key={label}
+                    className={index >= 2 ? "text-center" : undefined}
+                  >
+                    {label}
+                  </ResponsiveDataTableColumnHeader>
+                ))}
+              </ResponsiveDataTableHeader>
+              <ResponsiveDataTableBody>
+                {searchPending || result.loading ? (
+                  <DataTableSkeletonRows
+                    label="recurring schedules"
+                    rowClassName={scheduleGrid + " @max-[760px]:grid-cols-2"}
+                    cellClassNames={columns.map(() => "")}
+                  />
+                ) : (
+                  result.data?.rows.map((row) => (
+                    <ResponsiveDataTableRow
+                      key={row.id}
+                      variant="directory"
+                      className={scheduleGrid + " @max-[760px]:grid-cols-2"}
                     >
-                      {label}
-                    </TableHead>
-                  ))}
-                </TableRow>
-              </TableHeader>
-              {searchPending || result.loading ? (
-                <TableSkeletonBody
-                  label="recurring schedules"
-                  columns={columns.length}
-                />
-              ) : (
-                <TableBody>
-                  {result.data?.rows.map((row) => (
-                    <TableRow key={row.id}>
-                      <TableCell className="font-medium">
-                        {row.description}
-                        {row.lastError && (
-                          <p className="text-xs text-muted-foreground">
-                            Cycle needs attention
-                          </p>
-                        )}
-                      </TableCell>
-                      <TableCell>
-                        {row.client.fullName ?? row.client.email}
-                      </TableCell>
-                      <TableCell className="text-center">
-                        <ScheduleStatus schedule={row} />
-                      </TableCell>
-                      <TableCell className="text-center tabular-nums">
-                        {row.nextDate ? day(row.nextDate) : "—"}
-                      </TableCell>
-                      <TableCell className="text-center">
-                        <div className="flex items-center justify-center gap-2">
+                      {[
+                        <>
+                          <span className="font-medium">{row.description}</span>
+                          {row.lastError && (
+                            <p className="text-xs text-muted-foreground">
+                              Cycle needs attention
+                            </p>
+                          )}
+                        </>,
+                        row.client.fullName ?? row.client.email,
+                        <ScheduleStatus schedule={row} />,
+                        row.nextDate ? day(row.nextDate) : "—",
+                      ].map((value, index) => (
+                        <ResponsiveDataTableCell
+                          key={columns[index]}
+                          className={
+                            index >= 2
+                              ? "@min-[761px]:text-center tabular-nums"
+                              : "break-words"
+                          }
+                        >
+                          <span
+                            aria-hidden="true"
+                            className="mb-0.5 hidden text-muted-foreground @max-[760px]:block"
+                          >
+                            {columns[index]}
+                          </span>
+                          {value}
+                        </ResponsiveDataTableCell>
+                      ))}
+                      <ResponsiveDataTableCell>
+                        <div className="flex items-center @min-[761px]:justify-center">
                           <Button
                             size={null}
                             variant="rowAction"
@@ -517,12 +545,12 @@ export function RecurringBillingPage({ description }: { description: string }) {
                             <HoverTooltip>View details</HoverTooltip>
                           </Button>
                         </div>
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              )}
-            </Table>
+                      </ResponsiveDataTableCell>
+                    </ResponsiveDataTableRow>
+                  ))
+                )}
+              </ResponsiveDataTableBody>
+            </ResponsiveDataTable>{" "}
             {!searchPending &&
               !result.loading &&
               result.data &&

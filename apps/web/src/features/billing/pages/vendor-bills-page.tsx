@@ -897,7 +897,14 @@ export function VendorBillsPage({ description }: { description: string }) {
               rowClassName={billGrid}
             >
               {columns.map((column) => (
-                <ResponsiveDataTableColumnHeader key={column}>
+                <ResponsiveDataTableColumnHeader
+                  key={column}
+                  className={
+                    column === "Total" || column === "Outstanding"
+                      ? "text-right"
+                      : undefined
+                  }
+                >
                   {column}
                 </ResponsiveDataTableColumnHeader>
               ))}
@@ -953,7 +960,7 @@ export function VendorBillsPage({ description }: { description: string }) {
                       </span>
                       {bill.dueDate ?? "Unscheduled"}
                     </ResponsiveDataTableCell>
-                    <ResponsiveDataTableCell>
+                    <ResponsiveDataTableCell className="tabular-nums @min-[761px]:text-right">
                       <span
                         aria-hidden="true"
                         className="hidden text-muted-foreground @max-[760px]:block"
@@ -962,7 +969,7 @@ export function VendorBillsPage({ description }: { description: string }) {
                       </span>
                       {money(bill.amount)}
                     </ResponsiveDataTableCell>
-                    <ResponsiveDataTableCell>
+                    <ResponsiveDataTableCell className="tabular-nums @min-[761px]:text-right">
                       <span
                         aria-hidden="true"
                         className="hidden text-muted-foreground @max-[760px]:block"

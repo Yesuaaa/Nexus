@@ -719,6 +719,10 @@ export function Sidebar({
                   ...link("reports/revenue", "Overview"),
                   ariaLabel: "Revenue Overview",
                 },
+                {
+                  ...link("reports/revenue/records", "Records"),
+                  ariaLabel: "Revenue Records",
+                },
                 link(
                   "reports/revenue/project-financial-performance",
                   "Projects",

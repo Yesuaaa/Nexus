@@ -34,7 +34,14 @@ const pages: Record<string, [string, string]> = {
     "Expense Records",
     "Track operational expenses and manage related financial records.",
   ],
-  "reports/revenue": ["Revenue", "Review revenue from invoiced services."],
+  "reports/revenue": [
+    "Revenue Overview",
+    "Review revenue from invoiced services.",
+  ],
+  "reports/revenue/records": [
+    "Revenue Records",
+    "Review issued invoices and their collected and outstanding amounts.",
+  ],
   "reports/revenue/project-financial-performance": [
     "Project Financial Performance",
     "Monitor project-attributed revenue, recorded expenses, and financial attribution coverage.",

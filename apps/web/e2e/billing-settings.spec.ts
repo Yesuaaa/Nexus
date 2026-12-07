@@ -49,7 +49,7 @@ test("Admin previews and saves billing settings and manages payment labels", asy
   await expect(page.getByText("INV-000001", { exact: true })).toBeVisible()
   await page.getByLabel("Invoice prefix").fill("con")
   await expect(page.getByText("CON-000001", { exact: true })).toBeVisible()
-  await page.getByRole("button", { name: "Save settings" }).click()
+  await page.getByRole("button", { name: "Save numbering" }).click()
   await expect.poll(() => configuration.invoicePrefix).toBe("CON")
 
   await page.goto("/billing-finance/settings/payment-methods")
