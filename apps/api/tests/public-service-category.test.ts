@@ -111,7 +111,7 @@ test(
 )
 
 test(
-  "the catalog refresh publishes the replacement services and preserves booking history",
+  "the catalog refresh deletes unused seed listings and preserves referenced services",
   { timeout: 120_000 },
   async (t) => {
     const migration = "20261207100000_replace_legacy_service_catalog"
@@ -120,7 +120,11 @@ test(
         applyMigrations(database, (name) => name < migration),
     })
     const sql = await readMigration(migration)
+    const cleanup = await readMigration(
+      "20261207110000_delete_unused_legacy_services",
+    )
     await db.exec(sql)
+    await db.exec(cleanup)
     assert.equal(await prisma.service.count(), 0)
 
     const old = await prisma.service.create({
@@ -128,6 +132,13 @@ test(
         name: "Social Media Management",
         description:
           "Plan, publish, and monitor social media content across client channels.",
+      },
+    })
+    const unused = await prisma.service.create({
+      data: {
+        name: "Digital Printing",
+        description:
+          "Prepare and produce printed marketing and business materials.",
       },
     })
     await prisma.service.create({
@@ -157,7 +168,7 @@ test(
       db.exec(sql),
       /Missing department for catalog refresh: CS/,
     )
-    assert.equal(await prisma.service.count(), 3)
+    assert.equal(await prisma.service.count(), 4)
     assert.equal(
       (await prisma.service.findUniqueOrThrow({ where: { id: brand.id } }))
         .description,
@@ -172,7 +183,13 @@ test(
       ],
     })
     await db.exec(sql)
-    await db.exec(sql)
+    assert.equal(
+      (await prisma.service.findUniqueOrThrow({ where: { id: unused.id } }))
+        .isActive,
+      false,
+    )
+    await db.exec(cleanup)
+    await db.exec(cleanup)
 
     const response = await fetch(`${base}/public/services`)
     assert.equal(response.status, 200)
@@ -197,6 +214,10 @@ test(
     })
     assert.equal(historicalBooking.service.id, old.id)
     assert.equal(historicalBooking.service.isActive, false)
+    assert.equal(
+      await prisma.service.findUnique({ where: { id: unused.id } }),
+      null,
+    )
 
     const updatedBrand = await prisma.service.findUniqueOrThrow({
       where: { id: brand.id },
