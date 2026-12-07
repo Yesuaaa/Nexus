@@ -32,7 +32,7 @@ Previously accepted requests have no reliable accepting department recorded. The
 
 ## Realtime delivery and security
 
-Migration `20261203150000_live_conversation_access` publishes private per-account access checks when account, session, project staff, or department assignments change. The API rechecks the affected viewer's open streams once the change commits. Periodic checks cover interrupted Realtime delivery.
+Migration `20261203150000_live_conversation_access` publishes private per-account access checks when account, session, project staff, or department assignments change. The API rechecks the affected viewer's open streams once the change commits. Migration `20261207000000_guard_conversation_access_broadcast` lets those changes commit when the database role cannot look up or send a Realtime notification. Periodic checks cover interrupted Realtime delivery.
 
 PostgreSQL triggers publish a private Supabase Broadcast on `request-conversation:<requestId>` after message insertion or an acceptance/status change. Broadcasts contain only an empty invalidation payload. Message text remains in `ServiceRequestMessage` and is returned through authenticated Nexus API requests. Broadcast events participate in the message transaction; retrying an already saved message does not publish a duplicate event.
 
