@@ -42,9 +42,7 @@ The values in [`apps/api/.env.example`](../apps/api/.env.example) match the loca
 
 Both URLs should point to the same project and database. `prisma.config.ts` loads `apps/api/.env` when invoked through the filtered commands below. Shell environment variables take precedence over values loaded by dotenv. The API's `getPrisma()` uses `DATABASE_URL`, falling back to `DIRECT_URL` if it is unset.
 
-Keep database credentials in the API environment. For a production Supabase release from `main`, set `DATABASE_URL` to the transaction pooler with `pgbouncer=true` and `DIRECT_URL` to the direct connection or session pooler. Obtain the URLs from **Connect** in the Supabase dashboard. Use `sslmode=verify-full` with the trusted database CA. When supplying `sslrootcert` in a URL, use an absolute URL-encoded path. The [production release instructions](../README.md#production-release-with-docker-compose) describe how the deployment supplies these values.
-
-Apply the repository's existing migrations and generate the client:
+Apply the repository's existing migrations to the confirmed local database and generate the client:
 
 ```sh
 pnpm --filter @nexus/api exec prisma migrate deploy
@@ -53,6 +51,19 @@ pnpm --filter @nexus/api exec prisma migrate status
 ```
 
 This initializes a new database from migration history or applies pending migrations to an existing one. Confirm the target database before running the deploy command.
+
+### Hosted release connections
+
+Set these as GitHub environment secrets for the [hosted release workflow](../README.md#release-on-render-vercel-and-supabase). The hosted API uses only its runtime connection. Keep these URLs out of the local `apps/api/.env`.
+
+| Secret         | Role and connection                                                                                                   |
+| -------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `DATABASE_URL` | API runtime role. Use Supabase direct or shared session mode on port 5432, or shared transaction mode on port 6543.   |
+| `DIRECT_URL`   | Dedicated migration role with the permissions the migrations require. Use direct or shared session mode on port 5432. |
+
+Copy the host and username format from **Connect** in the Supabase dashboard and URL-encode credentials. The workflow accepts direct connections for the configured project and shared pooler connections whose username ends in that project ref. Use the exact shared pooler host as `SUPABASE_POOLER_HOST` in the GitHub environment. Keep URL options to an optional `schema=public`, `sslmode=require` or `sslmode=verify-full`, and `pgbouncer=true` for a runtime transaction pooler. The release config enforces TLS with strict certificate validation and the repository's Supabase CA.
+
+Grant the runtime role its application access and `SELECT` on the Prisma migration ledger. For a new database, arrange default privileges for objects created by the migration role so the runtime verification can succeed on first release. The release job checks that its runtime and migration connections reach the same writable database and verifies the release schema and ledger through the runtime role after migration.
 
 ## Common commands
 

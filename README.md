@@ -101,7 +101,7 @@ Change `WEB_PORT`, `API_PORT`, or `POSTGRES_PORT` in `.env` to use other host po
 
 ### Production release with Docker Compose
 
-When releasing from `main`, use `compose.prod.yaml` on the deployment host and supply production credentials from its secret store. A push to `main` runs CI. Set `JWT_SECRET`, `PROD_WEB_ORIGIN` to the public site origin, and `DATABASE_URL` to the writable runtime database in the `public` schema. For Supabase, use the transaction pooler with `pgbouncer=true` for `DATABASE_URL` and a direct or session-pooled connection with migration privileges for `DIRECT_URL`. You may omit `DIRECT_URL` when the runtime URL itself is a direct connection with migration privileges. Apply verified TLS settings on both connections. The API image includes the Supabase 2021 root CA. See the [Prisma guide](docs/prismaGuide.md) for connection settings.
+Use `compose.prod.yaml` with an authorized PostgreSQL database local to the deployment environment. Supply `JWT_SECRET`, `PROD_WEB_ORIGIN`, and the writable `DATABASE_URL` from the host's secret store. Set `DIRECT_URL` for a separate migration role. You may omit it when the runtime connection itself has migration privileges. Both connections must reach the same database and the `public` schema. Use the [hosted release workflow](#release-on-render-vercel-and-supabase) for Supabase.
 
 The runtime role needs its application grants and `SELECT` on `public._prisma_migrations`. If this is the first release with separate roles, arrange those grants before startup. If the migration job creates the ledger and its postflight reports missing access, verify the completed migration state, grant `SELECT` on the ledger to the runtime role, and rerun the job while ingress is paused.
 
@@ -123,7 +123,7 @@ The runtime role needs its application grants and `SELECT` on `public._prisma_mi
 
 4. Check that `migrate` exited `0` and every API replica is healthy. Check `/api/ready` through the web origin and run the release smoke checks before resuming ingress. The web listener defaults to port `8080`. The production API returns `503` on application routes when its schema or migration ledger is incompatible, including after a restart. The API drains requests for up to 12 seconds on SIGTERM or SIGINT, with a 20-second container stop allowance.
 
-### Migration failure and recovery
+### Local migration failure and recovery
 
 Keep ingress paused and web/API stopped if the migration job exits nonzero. Use `docker compose -f compose.prod.yaml logs migrate` to identify the failed stage and any reported Prisma error code. In a restricted operator session, use the same release checkout and verified `DIRECT_URL` with `pnpm --filter @nexus/api exec prisma migrate status`. If the ledger exists, inspect the unresolved entries for the affected database:
 
@@ -151,7 +151,18 @@ Deploy `apps/web` to a Next.js-compatible Node.js host or Vercel with the reposi
 
 Set the server-only `API_PROXY_TARGET` before building to the Express API origin, such as `https://api.example.com`. Rewrites are resolved at build time, so rebuild when this target changes. Docker builds default to `http://api:3001` through a build argument of the same name. Leave `NEXT_PUBLIC_API_URL` empty to use same-origin `/api` calls, or set it at build time to a public API origin for direct browser requests. Direct requests require `WEB_ORIGIN` on the API to match the frontend's origin. Existing local `VITE_API_URL` settings must be renamed to `NEXT_PUBLIC_API_URL`.
 
-Deploy `apps/api` to a Node.js host with its production dependencies, built `dist`, the matching `prisma/migrations` directory, and `DATABASE_URL`. Set `NODE_ENV=production` and `WEB_ORIGIN` to the web app's public origin. Use the same gated release order as above. Drain old traffic, then run `pnpm --filter @nexus/api exec node scripts/deploy-migrations.mjs` once from the built release checkout with Prisma CLI installed and both database URLs set as described above. After the job succeeds, start the API with `pnpm --filter @nexus/api start` and wait for `/api/ready` before enabling traffic. Keep database credentials out of `NEXT_PUBLIC_` variables.
+Deploy `apps/api` to a Node.js host with its production dependencies, built `dist`, the matching `prisma/migrations` directory, and `DATABASE_URL`. Set `NODE_ENV=production` and `WEB_ORIGIN` to the web app's public origin. After the migration job succeeds, start the API with `pnpm --filter @nexus/api start` and wait for `/api/ready` before enabling traffic. Keep database credentials on the API host and in the release job's secrets.
+
+### Release on Render, Vercel, and Supabase
+
+Keep `apps/api/.env` pointed at your local development database. The manually dispatched [Database release workflow](.github/workflows/release.yml) applies checked-in Prisma migrations from `main`. Give staging and production separate Supabase projects and credentials.
+
+1. In **GitHub → Settings → Secrets and variables → Actions → Variables**, set `STAGING_SUPABASE_PROJECT_REF` and `PRODUCTION_SUPABASE_PROJECT_REF` to the distinct project refs. Protect `main` so changes to the release workflow and migrations are reviewed.
+2. In **Settings → Environments**, create `staging` and `production` and restrict both to `main`. Add `DATABASE_URL` and `DIRECT_URL` as secrets in each environment. Use the API's runtime role for `DATABASE_URL` and a separate migration role for `DIRECT_URL`. Set the environment variable `SUPABASE_POOLER_HOST` to the exact hostname from Supabase **Connect** if either URL uses the shared pooler. See the [Prisma connection guide](docs/prismaGuide.md#hosted-release-connections).
+3. Set a required reviewer on `production` if available on your GitHub plan. Limit production environment access to authorized release operators. A production release always requires a separate manual dispatch and the staging run ID. Disable Render production auto-deploy and Vercel production domain auto-assignment so you can release the exact commit after migrations pass.
+4. In **Actions → Database release → Run workflow**, select `main` and `staging`. After the job succeeds, deploy that commit to staging and smoke-test it. Save the staging run ID from the workflow run URL.
+5. Verify the production database recovery point. For a release with pending migrations, pause traffic and drain the old API before approving or dispatching production. The previous API requires its exact migration ledger and may return `503` once that ledger changes. Run the workflow again on the same `main` commit, choose `production`, and enter the staging run ID. If `main` has advanced, run staging again for the new commit.
+6. After the production job succeeds, deploy that commit to Render and verify `/api/ready` returns `200`. Promote the matching Vercel build, test through the web origin, and resume traffic. If a job fails, keep the release paused and inspect the database and migration ledger before retrying. Verify schema compatibility before serving traffic from a previous application build.
 
 ## Commands
 
