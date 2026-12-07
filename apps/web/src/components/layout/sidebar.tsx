@@ -170,6 +170,7 @@ type NavGroup = {
     href: string
     label: string
     ariaLabel?: string
+    navigationHref?: string
     match?: (pathname: string) => boolean
     disabled?: boolean
   }[]
@@ -461,7 +462,7 @@ function GroupDisclosure({
               return (
                 <Link
                   key={link.href}
-                  href={link.href}
+                  href={link.navigationHref ?? link.href}
                   transitionTypes={groupTransition(group, link.href, pathname)}
                   aria-label={link.ariaLabel}
                   aria-current={active ? "page" : undefined}
@@ -564,7 +565,7 @@ function GroupFlyout({
               )}
             >
               <Link
-                href={link.href}
+                href={link.navigationHref ?? link.href}
                 transitionTypes={groupTransition(group, link.href, pathname)}
                 aria-label={link.ariaLabel}
                 aria-current={active ? "page" : undefined}
@@ -596,6 +597,7 @@ export function Sidebar({
   onCloseDrawer: () => void
 }) {
   const pathname = usePathname()
+  const searchParams = useSearchParams()
   const { appearance } = usePreferences()
   const showRequestsUnderService =
     account.role === "SUPERADMIN" &&
@@ -667,6 +669,15 @@ export function Sidebar({
         href: `${root}/${href}`,
         label,
       })
+      const reportRecords = (overviewPath: string) => {
+        const records = link(overviewPath + "/records", "Records")
+        if (pathname !== root + "/" + overviewPath || !searchParams.size)
+          return records
+        return {
+          ...records,
+          navigationHref: records.href + "?" + searchParams.toString(),
+        }
+      }
       const groups: NavGroup[] = [
         {
           kind: "group",
@@ -720,7 +731,7 @@ export function Sidebar({
                   ariaLabel: "Revenue Overview",
                 },
                 {
-                  ...link("reports/revenue/records", "Records"),
+                  ...reportRecords("reports/revenue"),
                   ariaLabel: "Revenue Records",
                 },
                 link(
@@ -729,13 +740,28 @@ export function Sidebar({
                 ),
               ],
             },
+            ...(["Collections", "Receivables", "Payroll"] as const).map(
+              (label): NavGroup => {
+                const path = "reports/" + label.toLowerCase()
+                return {
+                  kind: "group",
+                  label,
+                  visible: policy.canAccess,
+                  links: [
+                    {
+                      ...link(path, "Overview"),
+                      ariaLabel: label + " Overview",
+                    },
+                    {
+                      ...reportRecords(path),
+                      ariaLabel: label + " Records",
+                    },
+                  ],
+                }
+              },
+            ),
           ],
-          links: [
-            link("reports/collections", "Collections"),
-            link("reports/receivables", "Receivables"),
-            link("reports/payroll", "Payroll"),
-            link("reports/cash-planning", "Cash Planning"),
-          ],
+          links: [link("reports/cash-planning", "Cash Planning")],
         },
       ]
       return (
@@ -897,7 +923,6 @@ export function Sidebar({
     }
     return <SidebarNavigationLink key={policy.id} {...props} />
   }
-  const searchParams = useSearchParams()
   const mainNavigation = getNavigationPolicies(account, "main")
   const isClient = account.role === "USER"
   const workspaceMessages = readWorkspaceMessageContext(

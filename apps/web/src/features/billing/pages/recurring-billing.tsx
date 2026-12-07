@@ -133,7 +133,10 @@ function CycleHistory({
       <SidePanelHeader
         title={schedule.description}
         eyebrow="Recurring Billing"
-        description="Schedule details and generated invoices"
+        description={schedule.client.fullName ?? schedule.client.email}
+        meta={<ScheduleStatus schedule={schedule} />}
+        wrapTitle
+        wrapDescription
       />
       <SidePanelBody density="compact">
         <Tabs defaultValue="details" className="min-w-0">
@@ -153,11 +156,16 @@ function CycleHistory({
             value="details"
             className="mt-4 gap-4 data-[state=active]:grid"
           >
+            <DetailList layout="summary">
+              <DetailItem label="Next billing date" emphasis>
+                {dateLabel(schedule.nextDate)}
+              </DetailItem>
+              <DetailItem label="Monthly billing day">
+                {schedule.billingDay}
+              </DetailItem>
+            </DetailList>
             <SidePanelSection title="Schedule details">
               <DetailList layout="stacked">
-                <DetailItem label="Client">
-                  {schedule.client.fullName ?? schedule.client.email}
-                </DetailItem>
                 <DetailItem label="Request">
                   <span className="block break-words">
                     {schedule.request.title || "Service request"}
@@ -167,15 +175,6 @@ function CycleHistory({
                       {schedule.request.referenceNumber}
                     </span>
                   )}
-                </DetailItem>
-                <DetailItem label="Status">
-                  <ScheduleStatus schedule={schedule} />
-                </DetailItem>
-                <DetailItem label="Next billing date">
-                  {dateLabel(schedule.nextDate)}
-                </DetailItem>
-                <DetailItem label="Monthly billing day">
-                  {schedule.billingDay}
                 </DetailItem>
                 <DetailItem label="Due in">{schedule.dueDays} days</DetailItem>
                 <DetailItem label="Starts">

@@ -91,14 +91,19 @@ const billingBreadcrumbs: Record<string, NavigationBreadcrumb[]> = {
     { label: "Revenue", href: "/billing-finance/reports/revenue" },
     { label: "Project Financial Performance" },
   ],
-  "/billing-finance/reports/collections": [
-    { label: "Reports", href: "/billing-finance/reports" },
-    { label: "Collections" },
-  ],
-  "/billing-finance/reports/receivables": [
-    { label: "Reports", href: "/billing-finance/reports" },
-    { label: "Receivables" },
-  ],
+  ...Object.fromEntries(
+    ["Collections", "Receivables", "Payroll"].flatMap((label) => {
+      const path = "/billing-finance/reports/" + label.toLowerCase()
+      const parents = [{ label: "Billing & Finance" }, { label: "Reports" }]
+      return [
+        [path, [...parents, { label }, { label: "Overview" }]],
+        [
+          path + "/records",
+          [...parents, { label, href: path }, { label: "Records" }],
+        ],
+      ]
+    }),
+  ),
   "/billing-finance/settings": [{ label: "Settings" }],
 }
 

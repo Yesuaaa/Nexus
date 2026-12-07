@@ -11,6 +11,8 @@ import {
   SidePanelButton,
   useSidePanel,
 } from "@/components/ui/side-panel"
+import { Pill } from "@/components/ui/pill"
+import { day, invoiceStatus, money } from "../model/format"
 import { Button } from "@/components/ui/button"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Alert } from "@/components/ui/alert"
@@ -171,8 +173,8 @@ export function InvoicePanel({
       idempotencyKey: key,
     })
   }
+  const status = invoiceStatus(invoice.displayStatus)
   const rows = [
-    ["Client", invoice.client.fullName || invoice.client.email],
     ["Service request", invoice.request.title],
     [
       "Project",
@@ -184,20 +186,25 @@ export function InvoicePanel({
         : "None",
     ],
     ["Description", invoice.description],
-    ["Status", invoice.displayStatus.replaceAll("_", " ")],
-    ["Total", `₱${invoice.total}`],
-    ["Collected", `₱${invoice.collected}`],
-    ["Outstanding", `₱${invoice.outstanding}`],
-    ["Issue date", invoice.issueDate.slice(0, 10)],
-    ["Due date", invoice.dueDate.slice(0, 10)],
+    ["Issue date", day(invoice.issueDate)],
   ]
   const details = (
     <>
+      <DetailList layout="summary">
+        <DetailItem label="Outstanding" emphasis>
+          {money(invoice.outstanding)}
+        </DetailItem>
+        <DetailItem label="Due date">{day(invoice.dueDate)}</DetailItem>
+        <DetailItem label="Total">{money(invoice.total)}</DetailItem>
+        <DetailItem label="Collected">{money(invoice.collected)}</DetailItem>
+      </DetailList>
       {(invoice.status === "ISSUED" || invoice.status === "DRAFT") && (
-        <InvoicePdfDownload
-          path={`/api/billing/invoices/${encodeURIComponent(invoice.id)}/pdf`}
-          number={invoice.invoiceNumber}
-        />
+        <SidePanelSection title="Invoice document">
+          <InvoicePdfDownload
+            path={`/api/billing/invoices/${encodeURIComponent(invoice.id)}/pdf`}
+            number={invoice.invoiceNumber}
+          />
+        </SidePanelSection>
       )}
       {canManage &&
         invoice.status === "CANCELLED" &&
@@ -267,7 +274,11 @@ export function InvoicePanel({
             ))}
           </ul>
         ) : (
-          !invoice.workflowPayment && <p>No payments recorded.</p>
+          !invoice.workflowPayment && (
+            <p className="text-sm text-muted-foreground">
+              No payments recorded.
+            </p>
+          )
         )}
       </SidePanelSection>
       {canManage && invoice.status === "DRAFT" && (
@@ -372,7 +383,10 @@ export function InvoicePanel({
         <SidePanelHeader
           title={invoice.invoiceNumber}
           eyebrow="Invoice"
-          description="Invoice details and payment history"
+          description={invoice.client.fullName || invoice.client.email}
+          meta={<Pill tone={status.tone}>{status.label}</Pill>}
+          wrapTitle
+          wrapDescription
         />
         <SidePanelBody density="compact">
           {invoice.status === "ISSUED" ? (

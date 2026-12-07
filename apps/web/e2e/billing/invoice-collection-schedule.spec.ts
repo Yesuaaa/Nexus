@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test"
+import { day } from "../../src/features/billing/model/format"
 import { configureRegressionTest, restoreSession } from "../regression-support"
 
 configureRegressionTest()
@@ -84,7 +85,9 @@ for (const width of [1280, 390]) {
       await expect.poll(() => date).toBe("2099-12-21")
       await expect(field).toHaveValue("2099-12-21")
       await expect(
-        page.getByText(invoice.dueDate, { exact: true }),
+        page
+          .getByRole("dialog", { name: invoice.invoiceNumber })
+          .getByText(day(invoice.dueDate), { exact: true }),
       ).toBeVisible()
       await expect(page.locator("body")).toHaveAttribute(
         "data-portal-appearance",
@@ -118,4 +121,122 @@ for (const width of [1280, 390]) {
       expect(version).toBe(3)
     })
   }
+}
+
+for (const appearance of ["light", "dark"] as const) {
+  test(`read-only invoice summary and PDF overlay fit five widths in ${appearance}`, async ({
+    page,
+  }, info) => {
+    await restoreSession(page, "SUPERADMIN")
+    await page.route("**/api/auth/settings", (route) =>
+      route.fulfill({ json: { preferences: { appearance }, sessions: [] } }),
+    )
+    const long = {
+      ...invoice,
+      invoiceNumber: "INV-" + "81234567".repeat(8),
+      client: {
+        ...invoice.client,
+        fullName: "Example " + "LongClientName".repeat(12),
+      },
+      total: "1234567890.99",
+      outstanding: "0.00",
+      displayStatus: "PAID",
+    }
+    let failure = true
+    await page.route("**" + api + "**", (request) => {
+      const path = new URL(request.request().url()).pathname
+      if (path === api)
+        return request.fulfill({
+          json: { rows: [long], total: 1, page: 1, pageSize: 10 },
+        })
+      if (path.endsWith("/collection-schedule"))
+        return request.fulfill({
+          json: { expectedCollectionDate: null, version: 0 },
+        })
+      if (path.endsWith("/pdf"))
+        return failure
+          ? request.fulfill({ status: 503 })
+          : request.fulfill({
+              headers: {
+                "content-type": "application/pdf",
+                "content-disposition": 'attachment; filename="fixture.pdf"',
+              },
+              body: "%PDF-1.4\n%%EOF\n",
+            })
+      return request.fulfill({ status: 404, json: {} })
+    })
+    await page.setViewportSize({ width: 1440, height: 860 })
+    await page.goto(route)
+    const opener = page.getByRole("button", {
+      name: "View invoice " + long.invoiceNumber,
+    })
+    await opener.click()
+    const sheet = page.getByRole("dialog", {
+      name: long.invoiceNumber,
+      exact: true,
+    })
+    const previewButton = sheet.getByRole("button", { name: "Preview PDF" })
+    const dialog = page.getByRole("dialog", { name: "Invoice PDF preview" })
+    await expect(sheet.getByText("Paid", { exact: true })).toBeVisible()
+    await expect(
+      sheet.getByText("₱1,234,567,890.99", { exact: true }),
+    ).toBeVisible()
+    await expect(sheet.getByText("No payments recorded.")).toBeVisible()
+    await expect(
+      sheet.getByRole("button", { name: "Record payment" }),
+    ).toHaveCount(0)
+    await previewButton.click()
+    await expect(
+      dialog.getByText("Couldn't load the PDF preview."),
+    ).toBeVisible()
+    await page.keyboard.press("Escape")
+    await expect(previewButton).toBeFocused()
+    failure = false
+
+    for (const width of [1440, 1024, 768, 375, 320]) {
+      await page.setViewportSize({ width, height: 860 })
+      await expect
+        .poll(() =>
+          sheet.evaluate((node) => node.scrollWidth <= node.clientWidth + 1),
+        )
+        .toBe(true)
+      await sheet
+        .getByRole("button", { name: "Close", exact: true })
+        .scrollIntoViewIfNeeded()
+      await expect(
+        sheet.getByRole("button", { name: "Close", exact: true }),
+      ).toBeInViewport()
+      if (width === 1440 || width === 375)
+        await page.screenshot({ path: info.outputPath(`invoice-${width}.png`) })
+      await previewButton.click()
+      await expect(dialog.locator("iframe")).toHaveAttribute("src", /^blob:/)
+      await expect
+        .poll(() =>
+          dialog.evaluate((node) => {
+            const rect = node.getBoundingClientRect()
+            return (
+              rect.left >= 0 &&
+              rect.right <= innerWidth + 1 &&
+              node.scrollWidth <= node.clientWidth + 1
+            )
+          }),
+        )
+        .toBe(true)
+      const download = dialog.getByRole("button", { name: "Download PDF" })
+      await expect(download).toBeInViewport()
+      if (width === 1440 || width === 375)
+        await page.screenshot({ path: info.outputPath(`pdf-${width}.png`) })
+      if (width === 320) {
+        const received = page.waitForEvent("download")
+        await download.click()
+        expect((await received).suggestedFilename()).toBe(
+          long.invoiceNumber + ".pdf",
+        )
+      }
+      await page.keyboard.press("Escape")
+      await expect(previewButton).toBeFocused()
+    }
+    await page.keyboard.press("Escape")
+    await expect(opener).toBeFocused()
+  })
 }

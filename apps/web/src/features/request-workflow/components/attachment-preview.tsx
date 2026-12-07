@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react"
 import { Eye, FileText, Image as ImageIcon, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { PdfPreviewDialog } from "@/components/ui/pdf-preview-dialog"
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog"
 
 export const attachmentAccept = ".pdf,.png,.jpg,.jpeg,.txt,.doc,.docx"
@@ -92,31 +93,40 @@ export function AttachmentPreview({
             <X size={15} aria-hidden="true" />
           </Button>
         </div>
-        <Dialog open={open} onOpenChange={setOpen}>
-          <DialogContent
-            className="z-[180] max-h-[85dvh] w-[calc(100%-32px)] max-w-3xl overflow-y-auto rounded-xl"
-            overlayClassName="z-[170] bg-[var(--portal-backdrop,rgb(20_33_61_/_35%))]"
-            aria-describedby={undefined}
-          >
-            <DialogTitle className="pr-8 text-sm break-all">
-              {file.name}
-            </DialogTitle>
-            {pdf ? (
-              <iframe
-                src={url}
-                title={`Preview of ${file.name}`}
-                className="h-[65dvh] w-full rounded-lg border-0"
-                sandbox=""
-              />
-            ) : (
+        {pdf ? (
+          open && (
+            <PdfPreviewDialog
+              title={file.name}
+              description="PDF attachment"
+              documentTitle={`Preview of ${file.name}`}
+              preview={{
+                previewUrl: url,
+                previewLoading: false,
+                previewError: "",
+              }}
+              sandbox=""
+              closeOnOutsideClick
+              onClose={() => setOpen(false)}
+            />
+          )
+        ) : (
+          <Dialog open={open} onOpenChange={setOpen}>
+            <DialogContent
+              className="z-[180] max-h-[85dvh] w-[calc(100%-32px)] max-w-3xl overflow-y-auto rounded-xl"
+              overlayClassName="z-[170] bg-[var(--portal-backdrop,rgb(20_33_61_/_35%))]"
+              aria-describedby={undefined}
+            >
+              <DialogTitle className="pr-8 text-sm break-all">
+                {file.name}
+              </DialogTitle>
               <img
                 src={url}
                 alt={`Preview of ${file.name}`}
                 className="max-h-[65dvh] w-full rounded-lg object-contain"
               />
-            )}
-          </DialogContent>
-        </Dialog>
+            </DialogContent>
+          </Dialog>
+        )}
       </>
     )
   }

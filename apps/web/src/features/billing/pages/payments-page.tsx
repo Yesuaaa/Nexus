@@ -533,17 +533,21 @@ function SandboxDetails({
         title={attempt.invoice.invoiceNumber}
         eyebrow="Invoice checkout"
         description="Local simulator outcome"
+        meta={<Pill tone="warning">Test payment</Pill>}
+        wrapTitle
       />
       <SidePanelBody density="compact">
+        <DetailList layout="summary">
+          <DetailItem label="Amount" emphasis>
+            {attempt.currency} {attempt.amount}
+          </DetailItem>
+          <DetailItem label="Outcome">
+            {humanizeEnum(attempt.status)}
+          </DetailItem>
+        </DetailList>
         <SidePanelSection title="Reconciliation details">
-          <DetailList>
+          <DetailList layout="stacked">
             <DetailItem label="Reference">{attempt.reference}</DetailItem>
-            <DetailItem label="Amount">
-              {attempt.currency} {attempt.amount}
-            </DetailItem>
-            <DetailItem label="Outcome">
-              {humanizeEnum(attempt.status)}
-            </DetailItem>
           </DetailList>
         </SidePanelSection>
         {attempt.exception && <Alert>{attempt.exception}</Alert>}

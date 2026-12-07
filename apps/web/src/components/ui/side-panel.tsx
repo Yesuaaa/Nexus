@@ -140,6 +140,7 @@ export function SidePanelHeader({
   leading,
   meta,
   titleClassName,
+  wrapTitle = false,
   wrapDescription = false,
   closeLabel = "Close panel",
   closeDisabled = false,
@@ -157,6 +158,7 @@ export function SidePanelHeader({
   /** Elements after the title, e.g. a code pill. */
   meta?: ReactNode
   titleClassName?: string
+  wrapTitle?: boolean
   /** Keep a longer description readable instead of truncating it to one line. */
   wrapDescription?: boolean
   closeLabel?: string
@@ -174,7 +176,7 @@ export function SidePanelHeader({
         {leading}
         <div className="min-w-0">
           {eyebrow && (
-            <p className="m-0 text-xs font-medium text-[color:var(--portal-muted-foreground,#738096)]">
+            <p className="m-0 text-xs font-medium text-[color:var(--portal-muted-foreground,#738096)] [overflow-wrap:anywhere]">
               {eyebrow}
             </p>
           )}
@@ -186,7 +188,8 @@ export function SidePanelHeader({
           >
             <SheetTitle
               className={cn(
-                "m-0 truncate text-[20px] leading-tight font-[650] tracking-[-0.03em]",
+                "m-0 min-w-0 text-[20px] leading-tight font-[650] tracking-[-0.03em]",
+                wrapTitle ? "[overflow-wrap:anywhere]" : "truncate",
                 titleClassName,
               )}
             >
@@ -359,7 +362,7 @@ export function SidePanelSection({
   )
 }
 
-type DetailLayout = "inline" | "stacked" | "rows"
+type DetailLayout = "inline" | "stacked" | "rows" | "summary"
 
 const DetailLayoutContext = createContext<DetailLayout>("inline")
 
@@ -368,6 +371,7 @@ const DetailLayoutContext = createContext<DetailLayout>("inline")
  * - `inline` (default): bordered box, label left and value right.
  * - `stacked`: two-column grid (one column on narrow screens), label above
  *   value, for longer values such as references and names.
+ * - `summary`: prominent values that wrap into one column on phones.
  * - `rows`: full-width 14px label/value rows with dividers, for page content.
  */
 export function DetailList({
@@ -381,7 +385,9 @@ export function DetailList({
         className={cn(
           layout === "stacked"
             ? "m-0 grid grid-cols-2 gap-x-5 max-[450px]:grid-cols-1"
-            : "m-0 grid divide-y divide-[color:var(--portal-border,#eceef1)]",
+            : layout === "summary"
+              ? "m-0 grid grid-cols-2 gap-3 rounded-lg border border-border bg-muted/40 p-4 max-[450px]:grid-cols-1"
+              : "m-0 grid divide-y divide-[color:var(--portal-border,#eceef1)]",
           layout === "inline" &&
             "rounded-lg border border-[color:var(--portal-border,#e8ebef)] px-3.5",
           className,
@@ -412,6 +418,21 @@ export function DetailItem({
   ) : (
     children
   )
+  if (layout === "summary") {
+    return (
+      <div className={cn("min-w-0", className)}>
+        <dt className="text-xs text-muted-foreground">{label}</dt>
+        <dd
+          className={cn(
+            "mt-1 ml-0 font-medium tabular-nums [overflow-wrap:anywhere]",
+            emphasis && "text-lg font-semibold",
+          )}
+        >
+          {value}
+        </dd>
+      </div>
+    )
+  }
   if (layout === "stacked") {
     return (
       <div

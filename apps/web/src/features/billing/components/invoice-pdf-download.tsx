@@ -1,6 +1,6 @@
 "use client"
 import { useState } from "react"
-import { Modal, ModalHeader, ModalBody } from "@/components/ui/modal"
+import { PdfPreviewDialog } from "@/components/ui/pdf-preview-dialog"
 import { useAuthenticatedPdfPreview } from "@/features/auth/api/use-authenticated-pdf-preview"
 import { Button } from "@/components/ui/button"
 import { Alert } from "@/components/ui/alert"
@@ -48,29 +48,18 @@ export function InvoicePdfDownload({
         </Button>
       </div>
       {previewOpen && (
-        <Modal
-          elevated
-          size="xl"
+        <PdfPreviewDialog
+          title="Invoice PDF preview"
+          description={number}
+          documentTitle={`Invoice PDF for ${number}`}
+          preview={preview}
           onClose={() => setPreviewOpen(false)}
-          className="flex max-h-[94dvh] flex-col"
-        >
-          <ModalHeader title="Invoice PDF preview" description={number} />
-          <ModalBody className="min-h-0 overflow-y-auto">
-            {preview.previewLoading ? (
-              <p role="status">Loading invoice preview…</p>
-            ) : preview.previewError ? (
-              <Alert>{preview.previewError}</Alert>
-            ) : (
-              preview.previewUrl && (
-                <iframe
-                  title={`Invoice PDF for ${number}`}
-                  src={preview.previewUrl}
-                  className="block h-[72dvh] w-full border-0"
-                />
-              )
-            )}
-          </ModalBody>
-        </Modal>
+          onDownload={() => void download()}
+          downloading={pending}
+          downloadError={
+            error ? "Could not download the invoice. Try again." : undefined
+          }
+        />
       )}
       {error && <Alert>Could not download the invoice. Try again.</Alert>}
     </div>

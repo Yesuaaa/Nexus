@@ -46,9 +46,17 @@ const pages: Record<string, [string, string]> = {
     "Project Financial Performance",
     "Monitor project-attributed revenue, recorded expenses, and financial attribution coverage.",
   ],
+  "reports/collections/records": [
+    "Collections Records",
+    "Search and export collected payments.",
+  ],
   "reports/collections": [
     "Collections",
     "Review payments collected for invoiced services.",
+  ],
+  "reports/receivables/records": [
+    "Receivables Records",
+    "Review outstanding invoices by contractual due date.",
   ],
   "reports/receivables": [
     "Receivables",
@@ -58,6 +66,10 @@ const pages: Record<string, [string, string]> = {
     "Cash Planning",
     "Monitor expected collections, upcoming financial obligations, and projected cash movement.",
   ],
+  "reports/payroll/records": [
+    "Payroll Records",
+    "Review approved payroll runs, scheduling, and settlement records.",
+  ],
   "reports/payroll": [
     "Payroll Report",
     "Monitor approved payroll obligations and staff disbursements.",
@@ -66,6 +78,12 @@ const pages: Record<string, [string, string]> = {
     "Billing Settings",
     "Manage billing defaults, payment methods, and invoice numbering.",
   ],
+}
+const splitReportTitles: Record<string, string> = {
+  "reports/revenue": "Revenue",
+  "reports/collections": "Collections",
+  "reports/receivables": "Receivables",
+  "reports/payroll": "Payroll Report",
 }
 const defaults: Record<string, string> = {
   management: "management/invoices",
@@ -104,11 +122,20 @@ export default async function Page({
   if (defaults[path]) redirect(`/billing-finance/${defaults[path]}`)
   const page = pages[path]
   if (!page) notFound()
+  const reportTitle = splitReportTitles[path.replace(/\/records$/, "")]
   return (
     <BillingPage
       title={page[0]}
       description={page[1]}
       invoices={path === "management/invoices"}
+      report={
+        reportTitle
+          ? {
+              title: reportTitle,
+              view: path.endsWith("/records") ? "records" : "overview",
+            }
+          : undefined
+      }
     />
   )
 }

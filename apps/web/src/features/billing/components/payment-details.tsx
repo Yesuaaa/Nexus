@@ -13,6 +13,7 @@ import {
   SidePanelHeader,
   useSidePanel,
 } from "@/components/ui/side-panel"
+import { Pill } from "@/components/ui/pill"
 import { day } from "../model/format"
 
 export type Collection = {
@@ -39,8 +40,6 @@ export function PaymentDetails({
 }) {
   const panel = useSidePanel(onClose)
   const fields = [
-    ["Client", payment.clientName],
-    ["Amount", formatPayrollMoney(payment.amount)],
     ...(Number(payment.refundedAmount ?? 0) > 0
       ? [["Refunded", formatPayrollMoney(payment.refundedAmount)]]
       : []),
@@ -51,18 +50,27 @@ export function PaymentDetails({
         : "Invoice payment",
     ],
     ["Invoice", payment.invoiceNumber ?? "Unallocated"],
-    ["Date", paymentDay(payment)],
-    ["Reference", payment.reference ?? "None"],
-    ["Status", payment.sandbox ? "Test payment" : humanizeEnum(payment.status)],
   ]
   return (
     <SidePanel open={panel.open} onOpenChange={panel.onOpenChange}>
       <SidePanelHeader
         title="Payment details"
-        eyebrow="Billing payment"
-        description="Collection and allocation information"
+        eyebrow={payment.reference ?? "Billing payment"}
+        description={payment.clientName}
+        meta={
+          <Pill tone={payment.sandbox ? "warning" : "neutral"}>
+            {payment.sandbox ? "Test payment" : humanizeEnum(payment.status)}
+          </Pill>
+        }
+        wrapDescription
       />
       <SidePanelBody density="compact">
+        <DetailList layout="summary">
+          <DetailItem label="Amount" emphasis>
+            {formatPayrollMoney(payment.amount)}
+          </DetailItem>
+          <DetailItem label="Date">{paymentDay(payment)}</DetailItem>
+        </DetailList>
         <SidePanelSection title="Collection details">
           <DetailList>
             {fields.map(([label, value]) => (

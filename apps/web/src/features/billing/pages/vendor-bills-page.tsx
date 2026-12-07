@@ -208,7 +208,9 @@ function BillForm({
     >
       <SidePanelHeader
         title={bill ? "Edit vendor bill" : "New vendor bill"}
-        description="Record the supplier invoice details."
+        description={bill?.reference ?? "Record the supplier invoice details."}
+        closeDisabled={pending}
+        wrapDescription
       />
       <Form onSubmit={submit} className="flex min-h-0 flex-1 flex-col">
         <SidePanelBody className="grid gap-3">
@@ -425,9 +427,16 @@ function PaymentForm({
       <SidePanelHeader
         title="Record verified payment"
         description={bill.reference}
+        closeDisabled={pending}
+        wrapDescription
       />
       <Form className="flex min-h-0 flex-1 flex-col" onSubmit={submit}>
         <SidePanelBody className="grid gap-3">
+          <DetailList layout="summary">
+            <DetailItem label="Outstanding" emphasis>
+              {money(bill.outstanding)}
+            </DetailItem>
+          </DetailList>
           {recovery.loading ? (
             <p role="status">Checking for a saved submission…</p>
           ) : recovery.error ? (
@@ -607,39 +616,53 @@ function BillDetails({
     <>
       <SidePanel
         open
+        busy={pending}
+        dismissible={!action}
         onOpenChange={(open) => {
-          if (!open && !pending && !action) onClose()
+          if (!open && !action) onClose()
         }}
       >
         <SidePanelHeader
           title={bill.reference}
+          eyebrow="Vendor bill"
           description={bill.vendorName + " · " + bill.invoiceReference}
+          meta={
+            <Pill
+              tone={
+                bill.planningStatus === "Overdue"
+                  ? "danger"
+                  : bill.status === "Paid"
+                    ? "success"
+                    : "neutral"
+              }
+            >
+              {bill.status}
+            </Pill>
+          }
+          wrapTitle
+          wrapDescription
+          closeDisabled={pending}
         />
-        <SidePanelBody className="space-y-4">
-          <SidePanelSection
-            title="Bill details"
-            action={
-              <Pill tone={bill.status === "Paid" ? "success" : "neutral"}>
-                {bill.status}
-              </Pill>
-            }
-          >
-            <DetailList>
+        <SidePanelBody>
+          <DetailList layout="summary">
+            <DetailItem label="Outstanding" emphasis>
+              {bill.state === "OPEN" ? money(bill.outstanding) : "—"}
+            </DetailItem>
+            <DetailItem label="Due date">
+              {bill.dueDate ?? "Unscheduled"}
+            </DetailItem>
+            <DetailItem label="Total">{money(bill.amount)}</DetailItem>
+            <DetailItem label="Verified payments">
+              {money(bill.paid)}
+            </DetailItem>
+          </DetailList>
+          <SidePanelSection title="Bill details">
+            <DetailList layout="stacked">
               <DetailItem label="Description">{bill.description}</DetailItem>
               <DetailItem label="Category">{bill.category}</DetailItem>
               <DetailItem label="Bill date">{bill.billDate}</DetailItem>
-              <DetailItem label="Due date">
-                {bill.dueDate ?? "Unscheduled"}
-              </DetailItem>
               <DetailItem label="Project">
                 {bill.project?.name ?? "Unallocated"}
-              </DetailItem>
-              <DetailItem label="Total">{money(bill.amount)}</DetailItem>
-              <DetailItem label="Verified payments">
-                {money(bill.paid)}
-              </DetailItem>
-              <DetailItem label="Outstanding">
-                {bill.state === "OPEN" ? money(bill.outstanding) : "—"}
               </DetailItem>
             </DetailList>
             <div className="flex flex-wrap gap-2">
@@ -693,8 +716,12 @@ function BillDetails({
                 )}
             </div>
           </SidePanelSection>
-          {bill.payments.length > 0 && (
-            <SidePanelSection title="Payment history">
+          <SidePanelSection title="Payment history">
+            {bill.payments.length === 0 ? (
+              <p className="text-sm text-muted-foreground">
+                No payments recorded.
+              </p>
+            ) : (
               <ul aria-label="Vendor payment history" className="space-y-3">
                 {bill.payments.map((payment) => (
                   <li
@@ -741,10 +768,19 @@ function BillDetails({
                   </li>
                 ))}
               </ul>
-            </SidePanelSection>
-          )}
+            )}
+          </SidePanelSection>
           {!action && error && <Alert>{error}</Alert>}
         </SidePanelBody>
+        <SidePanelFooter>
+          <SidePanelButton
+            variant="secondary"
+            disabled={pending || !!action}
+            onClick={onClose}
+          >
+            Close
+          </SidePanelButton>
+        </SidePanelFooter>
       </SidePanel>
       {action && (
         <ConfirmationDialog

@@ -7,7 +7,7 @@ test.use({ viewport: { width: 1920, height: 1080 } })
 for (const role of ["ADMIN", "SUPERADMIN"] as const) {
   test(`${role} sees filtered expense totals and permitted actions`, async ({
     page,
-  }) => {
+  }, info) => {
     await restoreSession(page, role)
     const appearance = role === "ADMIN" ? "light" : "dark"
     await page.route("**/api/auth/settings", (route) =>
@@ -64,11 +64,14 @@ for (const role of ["ADMIN", "SUPERADMIN"] as const) {
         ],
       }),
     )
+    let receiptUnavailable = role === "ADMIN"
     await page.route("**/api/billing/expenses/expense-1/receipt", (route) =>
-      route.fulfill({
-        contentType: "application/pdf",
-        body: "%PDF-1.4\n%%EOF\n",
-      }),
+      receiptUnavailable
+        ? route.fulfill({ status: 503 })
+        : route.fulfill({
+            contentType: "application/pdf",
+            body: "%PDF-1.4\n%%EOF\n",
+          }),
     )
     await page.clock.setFixedTime(new Date("2026-11-27T08:00:00Z"))
     let currentProject = ""
@@ -117,6 +120,11 @@ for (const role of ["ADMIN", "SUPERADMIN"] as const) {
     await expect(table.getByText("Project: Brand launch")).toBeVisible()
     await page.getByRole("button", { name: "View receipt.pdf" }).click()
     const preview = page.getByRole("dialog", { name: "Expense receipt" })
+    if (receiptUnavailable) {
+      await expect(preview.getByRole("alert")).toBeVisible()
+      receiptUnavailable = false
+      await preview.getByRole("button", { name: "Try again" }).click()
+    }
     await expect(preview.getByTitle("Receipt preview")).toHaveAttribute(
       "src",
       /^blob:/,
@@ -124,7 +132,18 @@ for (const role of ["ADMIN", "SUPERADMIN"] as const) {
     const download = page.waitForEvent("download")
     await preview.getByRole("button", { name: "Download receipt" }).click()
     expect((await download).suggestedFilename()).toBe("receipt.pdf")
+    await page.setViewportSize({ width: 375, height: 850 })
+    await expect(
+      preview.getByRole("button", { name: "Download receipt" }),
+    ).toBeInViewport()
+    await page.screenshot({
+      path: info.outputPath("expense-receipt-mobile.png"),
+    })
     await page.keyboard.press("Escape")
+    await expect(
+      page.getByRole("button", { name: "View receipt.pdf" }),
+    ).toBeFocused()
+    await page.setViewportSize({ width: 1920, height: 1080 })
     await expect(table.getByText("₱1,200.00")).toBeVisible()
     await expect(table.getByText("Nov 24, 2026")).toBeVisible()
     await expect(

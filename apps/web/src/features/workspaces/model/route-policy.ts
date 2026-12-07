@@ -845,9 +845,12 @@ export const billingWorkspacePages = {
   "/billing-finance/reports/revenue/project-financial-performance":
     "billing-reports",
   "/billing-finance/reports/collections": "billing-reports",
+  "/billing-finance/reports/collections/records": "billing-reports",
   "/billing-finance/reports/receivables": "billing-reports",
+  "/billing-finance/reports/receivables/records": "billing-reports",
   "/billing-finance/reports/expense-summary": "billing-reports",
   "/billing-finance/reports/payroll": "billing-reports",
+  "/billing-finance/reports/payroll/records": "billing-reports",
   "/billing-finance/reports/cash-planning": "billing-reports",
   "/billing-finance/settings": "billing-settings",
 } as const

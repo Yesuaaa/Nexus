@@ -154,7 +154,7 @@ for (const appearance of ["light", "dark"] as const) {
       page.getByRole("heading", { name: "Payroll Report" }),
     ).toBeVisible()
     await expect(
-      page.getByRole("link", { name: "Payroll", exact: true }),
+      page.getByRole("link", { name: "Payroll Overview", exact: true }),
     ).toHaveAttribute("aria-current", "page")
     await expect(page.getByText("No confirmed live payouts")).toBeVisible()
     for (const field of ["from", "to", "asOf"])
@@ -170,6 +170,9 @@ for (const appearance of ["light", "dark"] as const) {
     await expect(
       page.getByRole("link", { name: "View Payroll Reconciliation" }),
     ).toHaveCount(0)
+    await page
+      .getByRole("link", { name: "Payroll Records", exact: true })
+      .click()
     await page.getByRole("button", { name: /Inspect payroll run/ }).click()
     await expect(
       page.getByRole("dialog", { name: "Payroll run" }),
@@ -237,7 +240,7 @@ for (const appearance of ["light", "dark"] as const) {
     expect(seen.at(-1)?.searchParams.has("page")).toBe(false)
     await page.setViewportSize({ width: 390, height: 844 })
     await expect(
-      page.getByRole("heading", { name: "Payroll Report" }),
+      page.getByRole("heading", { name: "Payroll Records" }),
     ).toBeVisible()
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth),

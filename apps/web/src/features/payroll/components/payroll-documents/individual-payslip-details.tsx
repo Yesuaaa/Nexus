@@ -2,7 +2,6 @@
 
 import { useState } from "react"
 import { FileText } from "lucide-react"
-import { EmptyState } from "@/components/ui/empty-state"
 import {
   SidePanel,
   SidePanelBody,
@@ -14,12 +13,10 @@ import {
   DetailList,
   useSidePanel,
 } from "@/components/ui/side-panel"
-import { Alert } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
-import { Modal, ModalBody, ModalHeader } from "@/components/ui/modal"
+import { PdfPreviewDialog } from "@/components/ui/pdf-preview-dialog"
 import { Pill } from "@/components/ui/pill"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { MemberRowSkeleton } from "@/components/ui/panel-loading"
 import { humanizeEnum } from "@/lib/format"
 import { formatPayrollMoney } from "../../model/money"
 import {
@@ -48,6 +45,14 @@ export function IndividualPayslipDetails({
   const openPreview = () =>
     setPreviewSession((session) => ({ open: true, id: session.id + 1 }))
   const [downloading, setDownloading] = useState(false)
+  async function download() {
+    setDownloading(true)
+    try {
+      await onDownload()
+    } finally {
+      setDownloading(false)
+    }
+  }
   const preview = usePayslipPreview(
     previewSession.open ? slip.id : "",
     slip.generatedAt + ":" + previewSession.id,
@@ -208,48 +213,24 @@ export function IndividualPayslipDetails({
           )}
           <SidePanelButton
             disabled={downloading}
-            onClick={async () => {
-              setDownloading(true)
-              try {
-                await onDownload()
-              } finally {
-                setDownloading(false)
-              }
-            }}
+            onClick={() => void download()}
           >
             {downloading ? "Downloading…" : "Download PDF"}
           </SidePanelButton>
         </div>
       </SidePanelFooter>
       {previewSession.open && (
-        <Modal
-          elevated
-          size="xl"
+        <PdfPreviewDialog
+          title="Payslip PDF preview"
+          description={period}
+          documentTitle={`Payslip preview for ${slip.employeeName}`}
+          preview={preview}
           onClose={() =>
             setPreviewSession((session) => ({ ...session, open: false }))
           }
-          className="flex max-h-[94dvh] flex-col"
-        >
-          <ModalHeader title="Payslip PDF preview" description={period} />
-          <ModalBody className="min-h-0 overflow-y-auto">
-            {preview.previewLoading ? (
-              <div aria-busy="true">
-                <span role="status">Loading payslip preview…</span>
-                <MemberRowSkeleton />
-              </div>
-            ) : preview.previewError ? (
-              <Alert role="alert">{preview.previewError}</Alert>
-            ) : preview.previewUrl ? (
-              <iframe
-                title={`Payslip preview for ${slip.employeeName}`}
-                src={preview.previewUrl}
-                className="block h-[72dvh] w-full border-0"
-              />
-            ) : (
-              <EmptyState title="Payslip PDF unavailable" size="sm" />
-            )}
-          </ModalBody>
-        </Modal>
+          onDownload={() => void download()}
+          downloading={downloading}
+        />
       )}
     </SidePanel>
   )

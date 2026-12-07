@@ -434,10 +434,12 @@ export function BillingPage({
   title,
   description,
   invoices,
+  report,
 }: {
   title: string
   description: string
   invoices: boolean
+  report?: { title: string; view: "overview" | "records" }
 }) {
   const account = usePortalAccount()
   return (
@@ -478,17 +480,14 @@ export function BillingPage({
         <ExpensesDestination />
       ) : title === "Expense Records" ? (
         <ExpensesPage description={description} />
-      ) : title === "Revenue Overview" || title === "Revenue Records" ? (
+      ) : report ? (
         <BillingReport
           key={title}
-          title="Revenue"
-          revenueView={title === "Revenue Records" ? "records" : "overview"}
+          title={report.title}
+          reportView={report.view}
         />
       ) : [
-          "Collections",
-          "Receivables",
           "Expense Overview",
-          "Payroll Report",
           "Cash Planning",
           "Project Financial Performance",
         ].includes(title) ? (

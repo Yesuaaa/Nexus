@@ -60,8 +60,8 @@ for (const appearance of ["light", "dark"] as const) {
       page.getByRole("region", { name: "Revenue summary" }),
     ).toContainText("₱347,000.00")
     await expect(
-      page.getByRole("table", { name: "Revenue report" }),
-    ).toHaveCount(0)
+      page.getByRole("region", { name: "Records preview" }),
+    ).toContainText("INV-REVENUE-001")
     await expect(page.locator("body")).toHaveAttribute(
       "data-portal-appearance",
       appearance,
@@ -71,7 +71,9 @@ for (const appearance of ["light", "dark"] as const) {
     await page.screenshot({ path: info.outputPath("overview-mobile.png") })
     await page.setViewportSize({ width: 1440, height: 900 })
 
-    await page.getByRole("link", { name: "View Revenue Records" }).click()
+    await page
+      .getByRole("link", { name: "Revenue Records", exact: true })
+      .click()
     await expect(
       page.getByRole("table", { name: "Revenue report" }),
     ).toContainText("INV-REVENUE-001")

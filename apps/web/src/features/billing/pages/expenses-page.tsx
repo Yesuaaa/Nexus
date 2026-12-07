@@ -28,6 +28,7 @@ import { errorMessage } from "@/lib/error-message"
 import {
   SidePanel,
   SidePanelHeader,
+  SidePanelError,
   SidePanelBody,
   SidePanelButton,
   SidePanelFooter,
@@ -267,40 +268,52 @@ function ExpenseReceiptPanel({
     [url],
   )
   const [error, setError] = useState("")
+  const [downloading, setDownloading] = useState(false)
+  async function downloadReceipt() {
+    setDownloading(true)
+    setError("")
+    try {
+      await downloadAuthenticatedFile(path, expense.receipt?.name ?? "receipt")
+    } catch (reason) {
+      setError(errorMessage(reason, "Could not download receipt."))
+    } finally {
+      setDownloading(false)
+    }
+  }
   return (
     <SidePanel open={panel.open} onOpenChange={panel.onOpenChange}>
       <SidePanelHeader
         title="Expense receipt"
         eyebrow="Expense"
         description={expense.receipt?.name ?? ""}
+        wrapDescription
       />
       <SidePanelBody density="compact">
         {result.loading && <p role="status">Loading receipt…</p>}
-        {result.error && <Alert>{result.error}</Alert>}
+        {result.error && (
+          <SidePanelError message={result.error} onRetry={result.retry} />
+        )}
         {error && <Alert>{error}</Alert>}
         {url && !result.error && (
           <iframe
             title="Receipt preview"
             src={url}
-            className="min-h-96 w-full rounded-lg border border-border"
+            className="h-[65dvh] min-h-48 w-full rounded-lg border border-border"
           />
         )}
+      </SidePanelBody>
+      <SidePanelFooter>
+        <SidePanelButton variant="secondary" onClick={() => panel.close()}>
+          Close
+        </SidePanelButton>
         <SidePanelButton
           type="button"
-          variant="secondary"
-          onClick={() => {
-            setError("")
-            void downloadAuthenticatedFile(
-              path,
-              expense.receipt?.name ?? "receipt",
-            ).catch((reason) =>
-              setError(errorMessage(reason, "Could not download receipt.")),
-            )
-          }}
+          disabled={downloading}
+          onClick={() => void downloadReceipt()}
         >
-          Download receipt
+          {downloading ? "Downloading…" : "Download receipt"}
         </SidePanelButton>
-      </SidePanelBody>
+      </SidePanelFooter>
     </SidePanel>
   )
 }
@@ -448,7 +461,9 @@ function ExpenseForm({
       >
         <SidePanelHeader
           title={expense ? "Edit expense" : "Record expense"}
-          description="Record an operational expense."
+          description={expense?.description ?? "Record an operational expense."}
+          closeDisabled={pending}
+          wrapDescription
         />
         <form className="flex min-h-0 flex-1 flex-col" onSubmit={submit}>
           <SidePanelBody density="compact">

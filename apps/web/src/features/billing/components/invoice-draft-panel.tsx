@@ -3,6 +3,7 @@ import { useState, type FormEvent } from "react"
 import {
   SidePanel,
   SidePanelHeader,
+  SidePanelSection,
   SidePanelBody,
   SidePanelButton,
   SidePanelFooter,
@@ -258,7 +259,14 @@ export function InvoiceDraftPanel({
       busy={pending}
     >
       <SidePanelHeader
-        eyebrow={recurring ? "Recurring Billing" : "Invoice draft"}
+        eyebrow={
+          recurring
+            ? "Recurring Billing"
+            : (invoice?.invoiceNumber ?? "Invoice draft")
+        }
+        closeDisabled={pending}
+        wrapTitle
+        wrapDescription
         title={
           recurring
             ? schedule
@@ -380,10 +388,12 @@ export function InvoiceDraftPanel({
             onChange={(event) => setDescription(event.target.value)}
           />
           {items.length > 0 ? (
-            <section aria-label="Invoice items">
-              <h3>Invoice items</h3>
+            <SidePanelSection title="Invoice items">
               {items.map((item, index) => (
-                <div key={index}>
+                <div
+                  key={index}
+                  className="grid gap-2 border-b border-border pb-3"
+                >
                   <label htmlFor={`item-description-${index}`}>
                     Item {index + 1} description
                   </label>
@@ -463,30 +473,34 @@ export function InvoiceDraftPanel({
               >
                 Add item
               </Button>
-              <label htmlFor="draft-discount">Discount (PHP)</label>
-              <MoneyInput
-                id="draft-discount"
-                value={discount}
-                onValueChange={setDiscount}
-              />
-              <label htmlFor="draft-tax">Tax rate (%)</label>
-              <FormInput
-                id="draft-tax"
-                type="number"
-                min="0"
-                max="100"
-                step="0.01"
-                value={taxRate}
-                onChange={(event) => setTaxRate(event.target.value)}
-              />
-              {preview && (
+              <div className="grid gap-2">
+                <label htmlFor="draft-discount">Discount (PHP)</label>
+                <MoneyInput
+                  id="draft-discount"
+                  value={discount}
+                  onValueChange={setDiscount}
+                />
+                <label htmlFor="draft-tax">Tax rate (%)</label>
+                <FormInput
+                  id="draft-tax"
+                  type="number"
+                  min="0"
+                  max="100"
+                  step="0.01"
+                  value={taxRate}
+                  onChange={(event) => setTaxRate(event.target.value)}
+                />
+                {preview && (
+                  <p>
+                    Subtotal ₱{preview.subtotal} · Tax ₱{preview.tax} · Total ₱
+                    {preview.total}
+                  </p>
+                )}
                 <p>
-                  Subtotal ₱{preview.subtotal} · Tax ₱{preview.tax} · Total ₱
-                  {preview.total}
+                  The server verifies the final total after discount and tax.
                 </p>
-              )}
-              <p>The server verifies the final total after discount and tax.</p>
-            </section>
+              </div>
+            </SidePanelSection>
           ) : (
             <>
               <label htmlFor="draft-total">Total (PHP)</label>

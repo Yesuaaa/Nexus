@@ -660,6 +660,27 @@ test("requested documents can be uploaded and submitted without leaving the requ
     .getByRole("button", { name: "Remove reference.png", exact: true })
     .click()
   await page.getByLabel("Upload documents", { exact: true }).setInputFiles({
+    name: "reference.pdf",
+    mimeType: "application/pdf",
+    buffer: Buffer.from("%PDF-1.4\n%%EOF"),
+  })
+  const pdfTrigger = page.getByRole("button", {
+    name: "Preview reference.pdf",
+    exact: true,
+  })
+  await pdfTrigger.click()
+  const pdfPreview = page.getByRole("dialog", { name: "reference.pdf" })
+  const frame = pdfPreview.getByTitle("Preview of reference.pdf")
+  await expect(frame).toHaveAttribute("sandbox", "")
+  await expect(frame).toHaveAttribute("src", /^data:application\/pdf/)
+  await expect(
+    pdfPreview.getByRole("button", { name: "Download PDF" }),
+  ).toHaveCount(0)
+  await page.keyboard.press("Escape")
+  await expect(pdfPreview).toHaveCount(0)
+  await expect(pdfTrigger).toBeFocused()
+  await page.getByRole("button", { name: "Remove reference.pdf" }).click()
+  await page.getByLabel("Upload documents", { exact: true }).setInputFiles({
     name: "brief.txt",
     mimeType: "text/plain",
     buffer: Buffer.from("brief"),
