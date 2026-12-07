@@ -33,6 +33,8 @@ import com.nexus.app.features.projects.model.*
 import kotlinx.datetime.Clock
 import kotlinx.datetime.Instant
 import org.koin.compose.viewmodel.koinViewModel
+import nexusmobile.shared.generated.resources.Res
+import nexusmobile.shared.generated.resources.empty_dashboard_welcome
 
 private val Ink = Color(0xFF1A2233)
 private val Muted = Color(0xFF52627A)
@@ -68,6 +70,16 @@ fun DashboardScreen(
                 state.actionCount == 1 -> "1 item needs your response."
                 else -> "${state.actionCount} items need your response."
             }, 14)
+        }
+        if (state.errors.isEmpty() && state.actionCount == 0 && state.activeProjects.isEmpty() && state.requests.requests.isEmpty() &&
+            state.messages.isEmpty() && state.events.isEmpty()) {
+            DashboardPanel {
+                NexusEmptyState(
+                    illustration = Res.drawable.empty_dashboard_welcome,
+                    description = "Your services, requests, projects, and appointments will appear here as you get started.",
+                    compact = true,
+                )
+            }
         }
         if (state.errors.isNotEmpty()) DashboardPanel {
             Copy("Couldn't refresh: ${state.errors.sorted().joinToString()}. Your other sections are still available.")

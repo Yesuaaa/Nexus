@@ -5,6 +5,7 @@ import {
   isUuidV4,
   recordIdParam,
 } from "../../shared/validation.js"
+import { authRateLimit } from "../auth/auth.limiter.js"
 import { requireAuth } from "../auth/auth.middleware.js"
 import {
   getProjectConversation,
@@ -54,24 +55,28 @@ projectConversationsRouter.patch("/:id/read", async (request, response) => {
     ),
   )
 })
-projectConversationsRouter.post("/:id/messages", async (request, response) => {
-  const input: unknown = request.body
-  if (
-    !input ||
-    typeof input !== "object" ||
-    !("body" in input) ||
-    !isMessageBody(input.body) ||
-    !("clientMessageId" in input) ||
-    !isUuidV4(input.clientMessageId)
-  )
-    return response.status(400).json({
-      error: "Enter a message of 1–4000 characters and a valid message ID",
-    })
-  const message = await sendProjectMessage(
-    request.auth!.user.id,
-    String(request.params.id),
-    input.body.trim(),
-    input.clientMessageId,
-  )
-  response.status(201).json({ message })
-})
+projectConversationsRouter.post(
+  "/:id/messages",
+  authRateLimit({ production: 60, development: 300 }),
+  async (request, response) => {
+    const input: unknown = request.body
+    if (
+      !input ||
+      typeof input !== "object" ||
+      !("body" in input) ||
+      !isMessageBody(input.body) ||
+      !("clientMessageId" in input) ||
+      !isUuidV4(input.clientMessageId)
+    )
+      return response.status(400).json({
+        error: "Enter a message of 1–4000 characters and a valid message ID",
+      })
+    const message = await sendProjectMessage(
+      request.auth!.user.id,
+      String(request.params.id),
+      input.body.trim(),
+      input.clientMessageId,
+    )
+    response.status(201).json({ message })
+  },
+)

@@ -5,6 +5,7 @@ import {
   parseQueryString,
 } from "../../shared/query-helpers.js"
 import { parsePage } from "../../shared/query/pagination.js"
+import { isRecordId } from "../../shared/validation.js"
 
 export type ServiceRequestFilters = {
   page: number
@@ -65,26 +66,30 @@ export function validateServiceRequestInput(
   const text = (name: string) =>
     typeof input[name] === "string" ? input[name].trim() : ""
   const serviceId = text("serviceId")
-  if (!serviceId || serviceId.length > 200) return { error: "Select a service" }
+  if (!isRecordId(serviceId)) return { error: "Select a service" }
 
-  for (const field of ["packageId", "packageTier"] as const) {
-    if (
-      input[field] !== undefined &&
-      input[field] !== null &&
-      (typeof input[field] !== "string" ||
-        !text(field) ||
-        text(field).length > 200)
-    ) {
-      return { error: "Invalid package selection" }
-    }
+  if (
+    input.packageId !== undefined &&
+    input.packageId !== null &&
+    (typeof input.packageId !== "string" || !isRecordId(text("packageId")))
+  ) {
+    return { error: "Invalid package selection" }
+  }
+  if (
+    input.packageTier !== undefined &&
+    input.packageTier !== null &&
+    (typeof input.packageTier !== "string" ||
+      !text("packageTier") ||
+      text("packageTier").length > 200 ||
+      input.packageTier.includes("\u0000"))
+  ) {
+    return { error: "Invalid package selection" }
   }
   for (const field of ["preferredSpecialistId", "specialistId"] as const) {
     if (
       input[field] !== undefined &&
       input[field] !== null &&
-      (typeof input[field] !== "string" ||
-        !text(field) ||
-        text(field).length > 200)
+      (typeof input[field] !== "string" || !isRecordId(text(field)))
     ) {
       return { error: "Invalid specialist selection" }
     }
@@ -127,7 +132,10 @@ export function validateServiceRequestInput(
     "expectedTimeline",
     "additionalDetails",
   ] as const) {
-    if (input[field] !== undefined && typeof input[field] !== "string") {
+    if (
+      input[field] !== undefined &&
+      (typeof input[field] !== "string" || input[field].includes("\u0000"))
+    ) {
       const limit =
         field === "expectedTimeline"
           ? 300

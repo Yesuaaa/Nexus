@@ -1,5 +1,11 @@
 package com.nexus.app.features.services.screens
 
+import com.nexus.app.core.components.NexusEmptyState
+import nexusmobile.shared.generated.resources.Res
+import nexusmobile.shared.generated.resources.empty_services_catalog
+import nexusmobile.shared.generated.resources.empty_services_search
+import nexusmobile.shared.generated.resources.empty_services_category
+
 import com.nexus.app.core.components.LocalNexusBottomPadding
 import com.nexus.app.core.components.NexusSearchField
 import com.nexus.app.core.components.NexusSkeletonPage
@@ -47,6 +53,7 @@ import com.nexus.app.features.booking.components.*
 import com.nexus.app.features.booking.model.*
 import com.nexus.app.features.booking.viewmodel.BookingViewModel
 import com.nexus.app.features.services.components.serviceIcon
+import com.nexus.app.features.services.components.ServiceIcons
 import com.nexus.app.features.services.components.ServicesHero
 import com.nexus.app.features.services.components.ServiceCardArtwork
 import com.nexus.app.features.conversations.components.SpecialistProfileSheet
@@ -152,8 +159,15 @@ fun ServicesScreen(
             state.error?.let { item { RetryNotice(it, viewModel::loadCatalog) } }
             if (!state.loading && state.error == null && filteredServices.isEmpty()) item {
                 BookingPanel("No services found") {
-                    Text(if (state.services.isEmpty()) "No active services are available yet. Please check again later."
-                        else "Try another search or department.", color = NexusColors.TextSecondary)
+                    NexusEmptyState(
+                        illustration = when {
+                            state.services.isEmpty() -> Res.drawable.empty_services_catalog
+                            state.search.isNotBlank() -> Res.drawable.empty_services_search
+                            else -> Res.drawable.empty_services_category
+                        },
+                        description = if (state.services.isEmpty()) "No active services are available yet. Please check again later."
+                            else "Try another search or department.",
+                    )
                     TextButton(shape = NexusButtonShape, onClick = { viewModel.search(""); viewModel.department(""); viewModel.loadCatalog() }) { Text("Reset and refresh") }
                 }
             }
@@ -171,7 +185,7 @@ fun ServicesScreen(
                                         color = Color.White.copy(alpha = .06f),
                                         border = BorderStroke(1.dp, Color.White.copy(alpha = .65f))) {
                                         Box(Modifier.size(36.dp), contentAlignment = Alignment.Center) {
-                                            Icon(serviceIcon(item), null, Modifier.size(22.dp), tint = Color.White)
+                                            Icon(ServiceIcons.forService(item.name, item.iconKey), null, Modifier.size(22.dp), tint = Color.White)
                                         }
                                     }
                                     Spacer(Modifier.weight(1f))
@@ -357,7 +371,8 @@ fun ServicesScreen(
                         }
                     }
                     ServiceCardArtwork(details, Modifier.fillMaxWidth()
-                        .height(220.dp.coerceAtMost(sheetMaxHeight * 0.35f)).clip(RoundedCornerShape(18.dp)), darkened = false)
+                        .height(220.dp.coerceAtMost(sheetMaxHeight * 0.35f)).clip(RoundedCornerShape(18.dp)),
+                        darkened = false, contentDescription = details.imageAltText ?: details.name)
                     PageHeading(details.name, details.description)
                     InfoLine("Pricing", details.price())
                     details.keyBenefits.forEach { benefit ->

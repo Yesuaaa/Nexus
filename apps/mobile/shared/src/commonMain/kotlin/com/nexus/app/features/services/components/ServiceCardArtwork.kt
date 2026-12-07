@@ -8,6 +8,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import coil3.compose.SubcomposeAsyncImage
 import com.nexus.app.core.network.ApiEndpoints
 import com.nexus.app.features.services.model.ServiceDto
@@ -17,8 +19,13 @@ import org.jetbrains.compose.resources.painterResource
 
 /** Bundled artwork remains visible while an API photo loads, or if it fails. */
 @Composable
-fun ServiceCardArtwork(service: ServiceDto, modifier: Modifier = Modifier, darkened: Boolean = true) {
-    Box(modifier) {
+fun ServiceCardArtwork(
+    service: ServiceDto,
+    modifier: Modifier = Modifier,
+    darkened: Boolean = true,
+    contentDescription: String? = null,
+) {
+    Box(modifier.then(if (contentDescription == null) Modifier else Modifier.semantics { this.contentDescription = contentDescription })) {
         Image(painterResource(serviceArtwork(service)), null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
         service.imageUrl?.takeIf { it.isNotBlank() }?.let { url ->
             SubcomposeAsyncImage(

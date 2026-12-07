@@ -22,9 +22,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nexus.app.core.components.NexusButton
+import com.nexus.app.core.components.NexusEmptyState
 import com.nexus.app.core.components.NexusNavIcons
 import com.nexus.app.core.components.NexusSkeletonPage
 import com.nexus.app.core.components.SkeletonLayout
+import nexusmobile.shared.generated.resources.Res
+import nexusmobile.shared.generated.resources.empty_calendar_day
+import nexusmobile.shared.generated.resources.empty_calendar_upcoming
+import nexusmobile.shared.generated.resources.empty_calendar_month
 import com.nexus.app.core.theme.NexusColors
 import com.nexus.app.features.projects.model.*
 import com.nexus.app.features.projects.viewmodel.ProjectsViewModel
@@ -108,23 +113,32 @@ fun CalendarScreen(onBooking: () -> Unit, onEvent: (CalendarEvent) -> Unit, view
         ProjectCard {
             ProjectTitle("${dayNames[selected.dayOfWeek.isoDayNumber - 1]}, ${monthNames[selected.monthNumber - 1]} ${selected.dayOfMonth}")
             ProjectCopy("${selectedEvents.size} events · Philippine time")
-            if (selectedEvents.isEmpty()) {
-                Column(Modifier.fillMaxWidth().padding(vertical = 20.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Icon(NexusNavIcons.Calendar, null, Modifier.size(28.dp), tint = NexusColors.TextSecondary)
-                    ProjectTitle("No events on this day")
-                    ProjectCopy("Select a date in the calendar to see its schedule.")
-                }
+            if (!state.loading && state.error == null && selectedEvents.isEmpty()) {
+                NexusEmptyState(
+                    illustration = Res.drawable.empty_calendar_day,
+                    title = "No events on this day",
+                    description = "Select a date in the calendar to see its schedule.",
+                )
             }
             selectedEvents.forEach { EventRow(it, onEvent) }
         }
         ProjectCard {
             ProjectTitle("Coming up next")
             ProjectCopy("Philippine time")
-            if (upcoming == null) ProjectCopy("No upcoming events scheduled.") else EventRow(upcoming, onEvent)
+            if (upcoming != null) EventRow(upcoming, onEvent)
+            else if (!state.loading && state.error == null) NexusEmptyState(
+                illustration = Res.drawable.empty_calendar_upcoming,
+                description = "No upcoming events scheduled.",
+                compact = true,
+            )
         }
         ProjectCard {
             ProjectTitle("This month")
-            if (monthEvents.isEmpty()) ProjectCopy("No events scheduled for this month.")
+            if (!state.loading && state.error == null && monthEvents.isEmpty()) NexusEmptyState(
+                illustration = Res.drawable.empty_calendar_month,
+                description = "No events scheduled for this month.",
+                compact = true,
+            )
             monthEvents.forEach { EventRow(it, onEvent) }
         }
     }

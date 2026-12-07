@@ -19,6 +19,8 @@ import com.nexus.app.core.theme.NexusButtonShape
 import com.nexus.app.features.projects.model.*
 import com.nexus.app.features.projects.viewmodel.ProjectsViewModel
 import org.koin.compose.viewmodel.koinViewModel
+import nexusmobile.shared.generated.resources.Res
+import nexusmobile.shared.generated.resources.empty_projects_deliverables
 
 @Composable
 fun MyProjectsScreen(onNewRequest: () -> Unit, onProject: (String) -> Unit, viewModel: ProjectsViewModel = koinViewModel()) {
@@ -193,7 +195,13 @@ fun ProjectScreen(id: String, overview: Boolean, onBack: () -> Unit, onOpen: () 
                     }
                 }
                 else -> {
-                    if (project.deliverables.isEmpty()) ProjectCard { ProjectTitle("No shared deliverables yet"); ProjectCopy("Work shared by your project team will appear here.") }
+                    if (!state.loading && state.error == null && project.deliverables.isEmpty()) ProjectCard {
+                        NexusEmptyState(
+                            illustration = Res.drawable.empty_projects_deliverables,
+                            title = "No shared deliverables yet",
+                            description = "Work shared by your project team will appear here.",
+                        )
+                    }
                     project.deliverables.forEach { deliverable -> DeliverableCard(project, deliverable, viewModel, state.saving) }
                 }
             }

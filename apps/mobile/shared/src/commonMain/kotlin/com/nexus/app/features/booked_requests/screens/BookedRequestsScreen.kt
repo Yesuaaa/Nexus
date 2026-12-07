@@ -1,5 +1,10 @@
 package com.nexus.app.features.booked_requests.screens
 
+import com.nexus.app.core.components.NexusEmptyState
+import nexusmobile.shared.generated.resources.Res
+import nexusmobile.shared.generated.resources.empty_requests_list
+import nexusmobile.shared.generated.resources.empty_requests_search
+
 import com.nexus.app.core.components.LocalNexusBottomPadding
 import com.nexus.app.core.components.NexusDialogButton
 import com.nexus.app.core.components.NexusAlertDialog
@@ -157,10 +162,14 @@ fun BookedRequestsScreen(
                 } }
                 state.error?.let { item { RetryNotice(it) { viewModel.refresh() } } }
                 if (!state.loading && state.error == null && state.result.requests.isEmpty()) item {
-                    NexusCollectionEmpty(Icons.Outlined.Assignment, "No requests found",
-                        if (state.filters.search.isBlank() && state.filters.status.isBlank())
-                            "Your service requests will appear here after you submit a booking."
-                        else "Try a different search or status filter.")
+                    BookingPanel("No requests found") {
+                        val unfiltered = state.filters.search.isBlank() && state.filters.status.isBlank()
+                        NexusEmptyState(
+                            illustration = if (unfiltered) Res.drawable.empty_requests_list else Res.drawable.empty_requests_search,
+                            description = if (unfiltered) "Your service requests will appear here after you submit a booking."
+                                else "Try a different search or status filter.",
+                        )
+                    }
                 }
                 items(state.result.requests, key = { it.id }) { request ->
                     Card(onClick = { viewModel.open(request.id) }, enabled = !state.loading,

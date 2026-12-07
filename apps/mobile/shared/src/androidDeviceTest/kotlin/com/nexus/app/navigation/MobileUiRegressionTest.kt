@@ -142,8 +142,58 @@ class MobileUiRegressionTest {
         }
         compose.onNodeWithText("Search services").performScrollTo().performTextInput("nonexistent")
         compose.onNodeWithText("No services found").performScrollTo().assertIsDisplayed()
+        screenshot("services-empty")
         compose.onNodeWithText("Reset and refresh").performScrollTo().performClick()
         compose.onNodeWithText("Design").performScrollTo().assertIsDisplayed()
+        screenshot("services-category-icons")
+        compose.onNodeWithText("Design").performClick()
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("Service details").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithContentDescription("Design").assertIsDisplayed()
+        screenshot("services-design-details")
+    }
+
+    @Test fun calendarEmptyStatesWaitForSuccessfulLoadAndRetry() {
+        val responseGate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val calls = java.util.concurrent.atomic.AtomicInteger()
+        val client = HttpClient(MockEngine {
+            if (calls.incrementAndGet() == 1) {
+                responseGate.await()
+                respond("""{"error":"Schedule unavailable"}""", HttpStatusCode.ServiceUnavailable,
+                    headersOf(HttpHeaders.ContentType, "application/json"))
+            } else {
+                respond("[]", headers = headersOf(HttpHeaders.ContentType, "application/json"))
+            }
+        }) {
+            install(ContentNegotiation) { json() }
+            defaultRequest { url("https://nexus.test") }
+        }
+        compose.setContent {
+            DisposableEffect(client) { onDispose { client.close() } }
+            com.nexus.app.core.theme.NexusTheme {
+                com.nexus.app.features.projects.screens.CalendarScreen(
+                    onBooking = {}, onEvent = {},
+                    viewModel = remember { ProjectsViewModel(ProjectsRepository(client)) },
+                )
+            }
+        }
+        compose.waitUntil(10_000) { calls.get() > 0 }
+        compose.onNodeWithText("No events on this day").assertDoesNotExist()
+        compose.onNodeWithText("No upcoming events scheduled.").assertDoesNotExist()
+        compose.onNodeWithText("No events scheduled for this month.").assertDoesNotExist()
+
+        responseGate.complete(Unit)
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("Schedule unavailable").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("No events on this day").assertDoesNotExist()
+        compose.onNodeWithText("No upcoming events scheduled.").assertDoesNotExist()
+        compose.onNodeWithText("No events scheduled for this month.").assertDoesNotExist()
+        compose.onNodeWithText("Retry").performScrollTo().performClick()
+
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("No events on this day").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("No events on this day").performScrollTo().assertIsDisplayed()
+        screenshot("calendar-empty-day")
+        compose.onNodeWithText("No events scheduled for this month.").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("No upcoming events scheduled.").assertIsDisplayed()
+        screenshot("calendar-empty-month")
     }
 
     @Test fun requestCancellationRequiresConfirmationAndCanBeDismissed() {
@@ -329,6 +379,82 @@ class MobileUiRegressionTest {
         compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Open in Messages"))
         compose.onNodeWithText("Open in Messages").performClick()
         compose.runOnIdle { assertEquals("request", openedRequestId) }
+    }
+
+    @Test fun bookingSubmissionOpensTheCreatedRequestWithItsRequirements() {
+        val gateway = object : BookingGateway by FakeBookingGateway() {
+            private var submitted: BookingDraft? = null
+
+            override suspend fun submit(draft: BookingDraft): RequestReceipt {
+                submitted = draft
+                return RequestReceipt("automated-request", referenceNumber = "QA-BOOKING-001")
+            }
+
+            override suspend fun request(id: String): RequestRecord {
+                val draft = requireNotNull(submitted)
+                return RequestRecord(
+                    id = id,
+                    referenceNumber = "QA-BOOKING-001",
+                    service = RequestService("service", "Design"),
+                    packageName = "Standard",
+                    projectGoals = draft.goals,
+                    projectRequirements = draft.requirements,
+                    expectedTimeline = draft.expectedTimeline,
+                )
+            }
+        }
+        val openedRequestId = androidx.compose.runtime.mutableStateOf<String?>(null)
+        val booking = BookingViewModel(gateway)
+        compose.setContent {
+            MaterialTheme {
+                CompositionLocalProvider(LocalNexusToast provides remember { NexusToastState() }) {
+                    if (openedRequestId.value == null) {
+                        ServicesScreen(
+                            onRequestCreated = { openedRequestId.value = it },
+                            viewModel = booking,
+                        )
+                    } else {
+                        BookedRequestsScreen(
+                            initialRequestId = openedRequestId.value,
+                            viewModel = remember { RequestsViewModel(gateway) },
+                        )
+                    }
+                }
+            }
+        }
+
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("Design").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Design").performScrollTo().performClick()
+        compose.onNodeWithText("Continue  \u2192").performScrollTo().performClick()
+        compose.onNodeWithText("Select this package").performScrollTo().performClick()
+        compose.onNodeWithText("Continue  \u2192").performScrollTo().performClick()
+
+        compose.onAllNodes(hasSetTextAction()).onFirst().performScrollTo().performTextInput("Launch a client portal")
+        compose.onAllNodes(hasSetTextAction())[1].performScrollTo().performTextInput("Responsive portal and onboarding")
+        compose.onAllNodes(hasSetTextAction())[2].performScrollTo().performTextInput("Within six weeks")
+        compose.runOnIdle {
+            assertEquals("Launch a client portal", booking.state.value.draft.goals)
+            assertEquals("Responsive portal and onboarding", booking.state.value.draft.requirements)
+            assertEquals("Within six weeks", booking.state.value.draft.expectedTimeline)
+        }
+        androidx.test.espresso.Espresso.closeSoftKeyboard()
+        compose.onNodeWithText("Continue  \u2192").performScrollTo()
+            .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+        compose.runOnIdle {
+            assertEquals("Validation errors: ${booking.state.value.fieldErrors}", 4, booking.state.value.step)
+        }
+        compose.onNodeWithText("Submit request").performScrollTo()
+            .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("Request submitted").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("QA-BOOKING-001").assertExists()
+        compose.onNodeWithText("View request").performScrollTo()
+            .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("Request details").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Launch a client portal").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Responsive portal and onboarding").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Within six weeks").performScrollTo().assertIsDisplayed()
+        compose.runOnIdle { assertEquals("automated-request", openedRequestId.value) }
     }
 
     @Test fun servicesCatalogPaginatesAtEightPerPageAndShowsTotalCount() {

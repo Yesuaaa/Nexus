@@ -29,7 +29,8 @@
     "db:generate": "pnpm --filter @nexus/api db:generate",
     "db:migrate": "pnpm --filter @nexus/api db:migrate",
     "db:studio": "pnpm --filter @nexus/api db:studio",
-    "test:mobile": "node scripts/run-mobile-regression.mjs"
+    "test:mobile": "node scripts/run-mobile-regression.mjs",
+    "bench:mobile": "pnpm --filter @nexus/api exec tsx ../../scripts/benchmark-mobile-api.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
