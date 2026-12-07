@@ -261,12 +261,22 @@ test(
           'SELECT to_jsonb(p) AS row FROM "InvoicePayment" p ORDER BY id',
         )
       ).rows
+    const sessionSettings = async () =>
+      (
+        await db.query(
+          "SELECT current_setting('search_path') AS search_path, current_setting('lock_timeout') AS lock_timeout",
+        )
+      ).rows
+    const originalSettings = await sessionSettings()
     const originalRows = await paymentRows()
     await db.query("BEGIN")
     try {
       await db.query('DROP INDEX "InvoicePayment_offline_receipt_key"')
       await db.query(migration)
       assert.deepEqual(await paymentRows(), originalRows)
+      assert.deepEqual(await sessionSettings(), originalSettings)
+      await db.query(migration)
+      assert.deepEqual(await sessionSettings(), originalSettings)
     } finally {
       await db.query("ROLLBACK")
     }
@@ -281,7 +291,11 @@ test(
       FROM "InvoicePayment" WHERE reference='RECEIPT-QA-0001' AND "methodLabel"='Cash QA'
     `)
       await db.query("SAVEPOINT before_receipt_migration")
-      await assert.rejects(db.query(migration), { code: "23505" })
+      await assert.rejects(db.query(migration), {
+        code: "P0001",
+        message:
+          "Offline receipt index blocked by 1 duplicate identity group(s)",
+      })
       await db.query("ROLLBACK TO SAVEPOINT before_receipt_migration")
       const {
         rows: [dirty],
