@@ -95,7 +95,7 @@ function AdministrativeProjectTeam({
           Assigned personnel and department information.
         </p>
       </header>
-      <section className="rounded-xl border border-[color:var(--portal-border,#dfe4ec)] p-4 sm:p-5">
+      <section className="portal-content-card rounded-xl border border-[color:var(--portal-border,#dfe4ec)] p-4 sm:p-5">
         <h4 className="m-0 text-xs font-semibold">Department</h4>
         <p className="mt-2 mb-0 text-xs text-[color:var(--portal-secondary-text,#52627a)]">
           {project.department?.name ?? "No responsible department"}
@@ -131,7 +131,7 @@ function AdministrativeProjectTeam({
         </div>
       </section>
       {members.length ? (
-        <ul className="m-0 list-none divide-y divide-[color:var(--portal-border,#eceef1)] rounded-xl border border-[color:var(--portal-border,#dfe4ec)] p-0">
+        <ul className="portal-content-card m-0 list-none divide-y divide-[color:var(--portal-border,#eceef1)] rounded-xl border border-[color:var(--portal-border,#dfe4ec)] p-0">
           {members.map((member) => (
             <li
               key={`${member.id}-${member.approvedAt}`}

@@ -22,6 +22,8 @@ import {
 } from "@/components/ui/overview-panel"
 import { Pill } from "@/components/ui/pill"
 import {
+  DataTableEmptyState,
+  DataTableEmptyRow,
   ResponsiveDataTable,
   ResponsiveDataTableBody,
   ResponsiveDataTableCell,
@@ -177,9 +179,9 @@ function DepartmentBreakdown({
 
   if (departments.length === 0)
     return (
-      <p className="m-0 py-4 text-xs text-[color:var(--portal-muted-foreground,#65718a)]">
+      <DataTableEmptyState>
         No projects have been assigned to a department yet.
-      </p>
+      </DataTableEmptyState>
     )
 
   return (
@@ -334,14 +336,9 @@ function RecentProjectUpdates({
             cellSkeletonClassNames={["h-3 w-4/5", "h-4 w-14", "h-3 w-20"]}
           />
         ) : projects.length === 0 ? (
-          <ResponsiveDataTableRow>
-            <ResponsiveDataTableCell
-              aria-colspan={3}
-              className="px-4 py-6 text-center text-xs text-[color:var(--portal-muted-foreground,#65718a)]"
-            >
-              No projects have been updated yet.
-            </ResponsiveDataTableCell>
-          </ResponsiveDataTableRow>
+          <DataTableEmptyRow colSpan={3}>
+            No projects have been updated yet.
+          </DataTableEmptyRow>
         ) : (
           projects.map((project) => (
             <ResponsiveDataTableRow
@@ -501,9 +498,7 @@ export function ProjectManagementOverviewPage() {
             ) : loading ? (
               <RowsSkeleton rows={5} />
             ) : totals.totalProjects === 0 ? (
-              <p className="m-0 text-xs text-[color:var(--portal-muted-foreground,#65718a)]">
-                No project records yet.
-              </p>
+              <DataTableEmptyState>No project records yet.</DataTableEmptyState>
             ) : (
               <table className={tableClass}>
                 <thead>

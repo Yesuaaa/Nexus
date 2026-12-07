@@ -108,6 +108,30 @@ test("inbox preview matches package search and excludes title-only search", asyn
 })
 
 for (const width of [1440, 390]) {
+  test(`clear filters resets request search and status at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 })
+    const state = await mockInbox(page)
+    state.requests = [fixture(1), { ...fixture(2), status: "CANCELLED" }]
+    await page.goto("/request-inbox")
+    const search = page.getByRole("searchbox", { name: "Search requests" })
+    const status = page.getByRole("combobox", { name: "Filter requests" })
+    const clearFilters = page.getByRole("button", { name: "Clear filters" })
+    await expect(page.getByText("SR-INBOX-1", { exact: true })).toBeVisible()
+    await expect(clearFilters).toHaveCount(0)
+    await status.click()
+    await page.getByRole("option", { name: "Cancelled", exact: true }).click()
+    await expect(clearFilters).toBeVisible()
+    await search.fill("SR-INBOX-2")
+    await clearFilters.click()
+    await expect(search).toHaveValue("")
+    await expect(status).toHaveText("All statuses")
+    await expect(clearFilters).toHaveCount(0)
+    await expect(page.getByText("SR-INBOX-1", { exact: true })).toBeVisible()
+    await expect(page.getByText("SR-INBOX-2", { exact: true })).toBeVisible()
+  })
+
   test(`inbox rows refresh when a booking status changes elsewhere at ${width}px`, async ({
     page,
   }) => {

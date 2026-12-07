@@ -1,5 +1,6 @@
 "use client"
 
+import { DataTableEmptyState } from "@/components/ui/responsive-data-table"
 import Link from "next/link"
 import { useState } from "react"
 import {
@@ -139,9 +140,9 @@ function PersonalAttendanceOverview() {
             Check-in summaries unavailable.
           </p>
         ) : totalSessions === 0 ? (
-          <p className="m-0 text-xs text-[color:var(--portal-muted-foreground,#8a94a6)]">
+          <DataTableEmptyState>
             No check-ins in this period.
-          </p>
+          </DataTableEmptyState>
         ) : (
           <table className={tableClass}>
             <thead>
@@ -246,9 +247,9 @@ function PersonalAttendanceOverview() {
               Recent activity unavailable.
             </p>
           ) : (summary?.recentActivity.length ?? 0) === 0 ? (
-            <p className="m-0 text-xs text-[color:var(--portal-muted-foreground,#8a94a6)]">
+            <DataTableEmptyState>
               No check-in activity in this period.
-            </p>
+            </DataTableEmptyState>
           ) : (
             <table className={tableClass}>
               <thead>

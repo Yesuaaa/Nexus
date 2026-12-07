@@ -154,7 +154,7 @@ export function ProjectPage({ projectId }: { projectId: string }) {
           </header>
           {project.canReviewChanges &&
             Boolean(project.changeRequests?.length) && (
-              <section className="mt-5 rounded-xl border border-[color:var(--portal-border,#dce3eb)] bg-[var(--portal-elevated,white)] p-5">
+              <section className="portal-content-card mt-5 rounded-xl border border-[color:var(--portal-border,#dce3eb)] bg-[var(--portal-elevated,white)] p-5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <h2 className="m-0 text-sm font-semibold">
@@ -250,7 +250,7 @@ export function ProjectPage({ projectId }: { projectId: string }) {
           <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_280px]">
             <section
               aria-labelledby="milestone-heading"
-              className="rounded-xl border border-border p-5"
+              className="portal-content-card rounded-xl border border-border p-5"
             >
               <div className="flex items-center justify-between gap-3">
                 <h2
@@ -335,7 +335,7 @@ export function ProjectPage({ projectId }: { projectId: string }) {
                 </p>
               )}
             </section>
-            <aside className="self-start rounded-xl border border-border p-5">
+            <aside className="portal-content-card self-start rounded-xl border border-border p-5">
               <h2 className="mt-0 text-sm font-semibold">Project overview</h2>
               <p className="text-xs leading-6 whitespace-pre-wrap [overflow-wrap:anywhere]">
                 {project.description ||

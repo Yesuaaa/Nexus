@@ -1,5 +1,6 @@
 "use client"
 
+import { DataTableEmptyState } from "@/components/ui/responsive-data-table"
 import { PageHeader } from "@/components/layout/page-header"
 import { PageHeaderLink } from "@/components/layout/page-header-link"
 import { contentClass } from "@/components/layout/styles"
@@ -197,9 +198,7 @@ export function DepartmentOverviewPage() {
             </tbody>
           </table>
         ) : (
-          <p className="m-0 py-6 text-xs text-[color:var(--portal-muted-foreground,#8a94a6)]">
-            No departments yet.
-          </p>
+          <DataTableEmptyState>No departments yet.</DataTableEmptyState>
         )}
       </Section>
 

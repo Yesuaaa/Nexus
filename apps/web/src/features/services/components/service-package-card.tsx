@@ -44,7 +44,7 @@ export function ServicePackageCard({
         comparison &&
           (featured
             ? "bg-[var(--portal-brand,#294c96)] text-white"
-            : "bg-[var(--portal-elevated,#e4ecfa)] text-[color:var(--portal-foreground,#101d35)]"),
+            : "bg-[var(--portal-elevated,#d8e5f8)] text-[color:var(--portal-foreground,#101d35)]"),
         comparison &&
           selected &&
           !featured &&

@@ -14,7 +14,6 @@ import { useState, type ReactNode } from "react"
 import { PageHeader } from "@/components/layout/page-header"
 import { contentClass } from "@/components/layout/styles"
 import { Button } from "@/components/ui/button"
-import { EmptyState } from "@/components/ui/empty-state"
 import { FilterSelect } from "@/components/ui/filter-select"
 import { KpiCards } from "@/components/ui/kpi-cards"
 import { KpiDonutChart } from "@/components/ui/kpi-donut-chart"
@@ -23,6 +22,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { SidePanelError } from "@/components/ui/side-panel"
 import {
   DataTableEmptyRow,
+  DataTableEmptyState,
   ResponsiveDataTable,
   ResponsiveDataTableBody,
   ResponsiveDataTableCell,
@@ -94,7 +94,7 @@ function AnalyticsPanel({
   return (
     <section
       aria-label={title}
-      className="@container min-w-0 rounded-xl border border-border bg-card p-4"
+      className="@container min-w-0 rounded-xl border border-border portal-content-card bg-card p-4"
     >
       <h2 className="m-0 mb-4 text-sm font-semibold">{title}</h2>
       {loading ? <Skeleton className="h-44 w-full" /> : children}
@@ -357,11 +357,13 @@ export function PayrollOverviewPage() {
               {data?.trend.length ? (
                 <ExpenditureTrend periods={data.trend} />
               ) : (
-                <EmptyState
-                  size="sm"
-                  title="No approved payroll data"
-                  description="Approved payroll totals will appear here once payroll runs are approved."
-                />
+                <DataTableEmptyState>
+                  No approved payroll data
+                  <p className="mt-1 mb-0">
+                    Approved payroll totals will appear here once payroll runs
+                    are approved.
+                  </p>
+                </DataTableEmptyState>
               )}
             </AnalyticsPanel>
             <AnalyticsPanel
@@ -371,7 +373,9 @@ export function PayrollOverviewPage() {
               {data?.trend.length ? (
                 <PayrollComposition periods={data.trend} />
               ) : (
-                <EmptyState size="sm" title="No approved payroll to compare" />
+                <DataTableEmptyState>
+                  No approved payroll to compare
+                </DataTableEmptyState>
               )}
             </AnalyticsPanel>
             <AnalyticsPanel
@@ -416,7 +420,9 @@ export function PayrollOverviewPage() {
                   )}
                 </div>
               ) : (
-                <EmptyState size="sm" title="No payout records in this range" />
+                <DataTableEmptyState>
+                  No payout records in this range
+                </DataTableEmptyState>
               )}
             </AnalyticsPanel>
             <AnalyticsPanel
@@ -454,11 +460,13 @@ export function PayrollOverviewPage() {
                   ))}
                 </ul>
               ) : (
-                <EmptyState
-                  size="sm"
-                  title="No current discrepancies"
-                  description="No reconciliation discrepancies were detected for the selected reporting scope."
-                />
+                <DataTableEmptyState>
+                  No current discrepancies
+                  <p className="mt-1 mb-0">
+                    No reconciliation discrepancies were detected for the
+                    selected reporting scope.
+                  </p>
+                </DataTableEmptyState>
               )}
             </AnalyticsPanel>
           </section>

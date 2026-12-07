@@ -342,7 +342,7 @@ function BookingStep({
           return (
             <label
               key={booking.requestId}
-              className={`flex cursor-pointer items-start gap-3 rounded-lg border px-4 py-3.5 text-xs transition-colors ${checked ? "border-[color:var(--portal-ring,#294c96)] bg-[var(--portal-brand,#294c96)] text-white" : "border-[color:var(--portal-border,#dfe4ec)] bg-background hover:border-[color:var(--portal-border,#aebcce)]"} ${differentClient || atLimit ? "cursor-not-allowed opacity-45" : ""}`}
+              className={`flex cursor-pointer items-start gap-3 rounded-lg border px-4 py-3.5 text-xs transition-colors ${checked ? "border-[color:var(--portal-ring,#294c96)] bg-[var(--portal-brand,#294c96)] text-white" : "border-[color:var(--portal-border,#dfe4ec)] portal-content-card bg-background hover:border-[color:var(--portal-border,#aebcce)]"} ${differentClient || atLimit ? "cursor-not-allowed opacity-45" : ""}`}
             >
               <Checkbox
                 className="mt-0.5"
@@ -410,7 +410,7 @@ function StructureStep({
             type="button"
             aria-pressed={structure === value}
             onClick={() => onStructureChange(value)}
-            className={`min-h-28 rounded-xl border p-5 text-left transition-colors ${structure === value ? "border-[color:var(--portal-ring,#294c96)] bg-[var(--portal-brand,#294c96)] text-white shadow-[0_0_0_1px_#294c96]" : "border-[color:var(--portal-border,#dfe4ec)] bg-background hover:border-[color:var(--portal-border,#aebcce)]"}`}
+            className={`min-h-28 rounded-xl border p-5 text-left transition-colors ${structure === value ? "border-[color:var(--portal-ring,#294c96)] bg-[var(--portal-brand,#294c96)] text-white shadow-[0_0_0_1px_#294c96]" : "border-[color:var(--portal-border,#dfe4ec)] portal-content-card bg-background hover:border-[color:var(--portal-border,#aebcce)]"}`}
           >
             <strong className="block text-sm">
               {value === "SEPARATE"
@@ -494,7 +494,7 @@ function TemplateStep({
                     onClick={() =>
                       onTemplateChange(booking.requestId, template.key)
                     }
-                    className={`min-h-32 rounded-xl border p-4 text-left transition-colors ${active ? "border-[color:var(--portal-ring,#294c96)] bg-[var(--portal-brand,#294c96)] text-white shadow-[0_0_0_1px_#294c96]" : "border-[color:var(--portal-border,#dfe4ec)] bg-background hover:border-[color:var(--portal-border,#aebcce)]"}`}
+                    className={`min-h-32 rounded-xl border p-4 text-left transition-colors ${active ? "border-[color:var(--portal-ring,#294c96)] bg-[var(--portal-brand,#294c96)] text-white shadow-[0_0_0_1px_#294c96]" : "border-[color:var(--portal-border,#dfe4ec)] portal-content-card bg-background hover:border-[color:var(--portal-border,#aebcce)]"}`}
                   >
                     <strong className="block text-xs">{template.name}</strong>
                     <span
@@ -513,7 +513,7 @@ function TemplateStep({
             </div>
             {keys[booking.requestId] === "blank-custom" &&
               customPlans[booking.requestId] && (
-                <div className="mt-4 rounded-xl border border-[color:var(--portal-border,#dfe4ec)] p-4">
+                <div className="mt-4 rounded-xl border border-[color:var(--portal-border,#dfe4ec)] portal-content-card p-4">
                   <h4 className="mb-3 text-xs font-semibold text-[color:var(--portal-foreground,#263750)]">
                     Build your custom plan
                   </h4>
@@ -562,7 +562,7 @@ function ReviewStep({
         </p>
       </div>
       <div className="grid gap-4 md:grid-cols-2">
-        <section className="rounded-xl border border-[color:var(--portal-border,#dfe4ec)] p-4">
+        <section className="rounded-xl border border-[color:var(--portal-border,#dfe4ec)] portal-content-card p-4">
           <h3 className="m-0 text-xs font-semibold text-[color:var(--portal-foreground,#263750)]">
             Structure
           </h3>
@@ -572,7 +572,7 @@ function ReviewStep({
               : `One project · ${projectName.trim()}`}
           </p>
         </section>
-        <section className="rounded-xl border border-[color:var(--portal-border,#dfe4ec)] p-4">
+        <section className="rounded-xl border border-[color:var(--portal-border,#dfe4ec)] portal-content-card p-4">
           <h3 className="m-0 text-xs font-semibold text-[color:var(--portal-foreground,#263750)]">
             Client
           </h3>
@@ -581,7 +581,7 @@ function ReviewStep({
           </p>
         </section>
       </div>
-      <div className="mt-4 divide-y divide-[color:var(--portal-border,#e9edf1)] rounded-xl border border-[color:var(--portal-border,#dfe4ec)]">
+      <div className="mt-4 divide-y divide-[color:var(--portal-border,#e9edf1)] rounded-xl border border-[color:var(--portal-border,#dfe4ec)] portal-content-card">
         {bookings.map((booking) => {
           const template = templates.find(
             ({ key }) => key === keys[booking.requestId],

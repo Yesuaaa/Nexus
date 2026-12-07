@@ -8,7 +8,11 @@ import { contentClass } from "@/components/layout/styles"
 import { Alert } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { ConfirmationDialog } from "@/components/ui/confirmation-dialog"
-import { FilterSelect, filterBarClass } from "@/components/ui/filter-select"
+import {
+  ClearFiltersButton,
+  FilterSelect,
+  filterBarClass,
+} from "@/components/ui/filter-select"
 import { usePaginatedList } from "@/components/ui/use-paginated-list"
 import { TableSearchStatus } from "@/components/ui/table-search-status"
 import { TablePaginationFooter } from "@/components/ui/table-pagination-footer"
@@ -252,17 +256,14 @@ export function RequestInboxPage() {
               setPage(1)
             }}
           />
-          {search && (
-            <Button
-              variant="outline"
-              className="h-[34px] text-xs max-[560px]:h-11"
-              onClick={() => {
+          {(search || view !== "all") && (
+            <ClearFiltersButton
+              onClear={() => {
                 setSearch("")
+                setView("all")
                 setPage(1)
               }}
-            >
-              Clear search
-            </Button>
+            />
           )}
         </div>
         <RequestInboxTable

@@ -81,7 +81,6 @@ export function FilterSelect<T extends string>({
   triggerClassName,
   menuClassName,
   fitOptions = false,
-  adaptiveWidth = false,
   surface = "transparent",
 }: {
   value: T
@@ -102,35 +101,20 @@ export function FilterSelect<T extends string>({
   menuClassName?: string
   /** Wrap trigger and option labels within the matching trigger/popup width. */
   fitOptions?: boolean
-  /** Size to the available option labels and wrap when the container is narrower. */
-  adaptiveWidth?: boolean
   surface?: "transparent" | "card"
 }) {
   const selectedIndex = options.findIndex((option) => option.value === value)
   const selected = options[selectedIndex]
-  const wrapLabels = fitOptions || adaptiveWidth
   // Radix Select reserves "" for "no value", so options are keyed by index.
   const internalValue = selectedIndex >= 0 ? `option-${selectedIndex}` : ""
 
   return (
     <div
       className={cn(
-        "relative min-w-0 flex-none max-[560px]:w-full",
-        adaptiveWidth && "grid w-max max-w-full",
+        "relative w-max min-w-0 max-w-full flex-none max-[560px]:w-full",
         className,
       )}
     >
-      {adaptiveWidth && (
-        <div
-          aria-hidden="true"
-          className="pointer-events-none invisible grid h-0 overflow-hidden border-x border-transparent pr-9 pl-3 text-xs whitespace-nowrap [&>*]:col-start-1 [&>*]:row-start-1"
-        >
-          {placeholder && <span>{placeholder}</span>}
-          {options.map((option, index) => (
-            <span key={index}>{option.label}</span>
-          ))}
-        </div>
-      )}
       <Select
         value={internalValue}
         disabled={disabled}
@@ -144,8 +128,7 @@ export function FilterSelect<T extends string>({
             filterSelectTriggerClass,
             surface === "card" && "bg-card",
             triggerClassName,
-            wrapLabels && filterSelectLabelWrapClass,
-            adaptiveWidth && "[&>span]:text-left",
+            fitOptions && filterSelectLabelWrapClass,
           )}
           aria-label={
             announceValue ? `${label}: ${selected?.label ?? ""}` : label
@@ -156,14 +139,14 @@ export function FilterSelect<T extends string>({
         <SelectContent
           align={align === "right" ? "end" : "start"}
           className={menuClassName}
-          fitOptions={wrapLabels}
+          fitOptions={fitOptions}
         >
           {options.map((option, index) => (
             <SelectItem
               key={option.value || `option-${index}`}
               value={`option-${index}`}
               disabled={option.disabled}
-              wrapLabel={wrapLabels}
+              wrapLabel={fitOptions}
             >
               {option.label}
             </SelectItem>

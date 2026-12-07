@@ -6,6 +6,7 @@ import { DataTableSkeletonRows } from "@/components/ui/data-table-skeleton"
 import { DepartmentPill } from "@/components/ui/department-pill.tsx"
 import { Pill } from "@/components/ui/pill"
 import {
+  DataTableEmptyRow,
   DataTableErrorRow,
   ResponsiveDataTable,
   ResponsiveDataTableBody,
@@ -126,20 +127,13 @@ export function EmployeeTable(
             </ResponsiveDataTableRow>
           ))
         ) : (
-          <ResponsiveDataTableRow>
-            <ResponsiveDataTableCell
-              aria-colspan={4}
-              className="p-6 text-center text-xs text-muted-foreground"
-            >
-              {props.loading ? (
-                <span role="status">
-                  {props.previewing ? "Searching…" : "Loading employees…"}
-                </span>
-              ) : (
-                props.emptyMessage
-              )}
-            </ResponsiveDataTableCell>
-          </ResponsiveDataTableRow>
+          <DataTableEmptyRow colSpan={4}>
+            {props.loading
+              ? props.previewing
+                ? "Searching?"
+                : "Loading employees?"
+              : props.emptyMessage}
+          </DataTableEmptyRow>
         )}
       </ResponsiveDataTableBody>
     </ResponsiveDataTable>

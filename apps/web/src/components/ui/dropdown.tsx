@@ -14,6 +14,7 @@ import { dropdownItemClass, dropdownMenuClass } from "./dropdown-styles"
 import { cn } from "@/lib/utils"
 import { focusRing } from "@/components/layout/styles"
 import { MenuMotion } from "./menu-motion"
+import { OptionLabelSize } from "./option-label-size"
 
 const OPEN_EVENT = "exclusive-menu-open"
 
@@ -213,8 +214,13 @@ export function Dropdown<T extends string>({
           }
         }}
       >
-        <span className="min-w-0 break-words">
-          {options[selectedIndex]?.label}
+        <span className="grid min-w-0 break-words">
+          <span className="col-start-1 row-start-1 min-w-0">
+            {options[selectedIndex]?.label}
+          </span>
+          <OptionLabelSize
+            labels={options.map((option) => option.label).join("\n")}
+          />
         </span>
         <svg
           className="flex-none fill-none stroke-[color:var(--portal-muted-foreground,#526686)] stroke-[1.5] [stroke-linecap:round] [stroke-linejoin:round]"

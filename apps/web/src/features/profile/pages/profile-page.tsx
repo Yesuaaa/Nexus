@@ -98,7 +98,7 @@ function Section({
   return (
     <section
       id={id}
-      className="scroll-mt-6 rounded-xl border border-[color:var(--portal-border,#e1e6ee)] bg-background p-5 sm:p-6"
+      className="portal-content-card scroll-mt-6 rounded-xl border border-[color:var(--portal-border,#e1e6ee)] bg-background p-5 sm:p-6"
     >
       <header className="mb-6 pr-8">
         <h2 className="m-0 text-base font-semibold text-[color:var(--portal-foreground,#182235)]">
@@ -568,7 +568,7 @@ function SpecialistEditor({
             {draft.projects.map((item, index) => (
               <section
                 key={`${id}-project-${index}`}
-                className="grid gap-4 rounded-xl border border-[color:var(--portal-border,#e1e6ee)] p-4"
+                className="portal-content-card grid gap-4 rounded-xl border border-[color:var(--portal-border,#e1e6ee)] p-4"
               >
                 <div className="flex items-center justify-between gap-3">
                   <h4 className="m-0 text-sm font-medium">

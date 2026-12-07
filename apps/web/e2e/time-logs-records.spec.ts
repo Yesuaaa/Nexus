@@ -763,7 +763,12 @@ test("[PG-015-F001-A011-T002] CSV exports only the current page with correct esc
     ),
   )
   await page.goto(path)
+  const headerExport = page
+    .locator("main header")
+    .getByRole("button", { name: "Export", exact: true })
+  await expect(headerExport).toBeDisabled()
   await showLogs(page)
+  await expect(headerExport).toBeEnabled()
   await next(page).click()
   await expect(history(page).getByText('=Éva, "Night"')).toBeVisible()
   const traffic: string[] = []
@@ -909,6 +914,24 @@ test("[PG-015-F001-A020-T002] non-menu controls remain accessible across viewpor
   for (const width of [390, 820, 1440]) {
     await page.setViewportSize({ width, height: 1000 })
     await page.goto(path)
+    const viewToggle = page.getByRole("group", {
+      name: "Time log records view",
+    })
+    await expect(
+      viewToggle.getByRole("button", { name: "Employees" }),
+    ).toHaveAttribute("aria-pressed", "true")
+    const toggleBox = await viewToggle.boundingBox()
+    const searchBox = await search(page).boundingBox()
+    expect(toggleBox && searchBox).toBeTruthy()
+    if (!toggleBox || !searchBox) throw new Error("Records toolbar is missing")
+    expect(toggleBox.x).toBeGreaterThan(searchBox.x + searchBox.width)
+    expect(
+      Math.abs(
+        searchBox.y +
+          searchBox.height / 2 -
+          (toggleBox.y + toggleBox.height / 2),
+      ),
+    ).toBeLessThan(3)
     await search(page).focus()
     await expect(search(page)).toBeFocused()
     await selector(page).focus()

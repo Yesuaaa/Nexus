@@ -349,14 +349,16 @@ test("quick date ranges keep the department scope and chart real daily check-ins
   await setup(page)
   await page.goto(path)
   await select(page, "Design")
+  const range = page.getByRole("combobox", { name: "Quick date range" })
+  await expect(range).toHaveText("Quick date range")
   for (const [label, start] of [
     ["Today", "2026-11-24"],
     ["30 days", "2026-10-26"],
     ["7 days", "2026-11-18"],
   ] as const) {
     const update = read(page)
-    const button = page.getByRole("button", { name: label, exact: true })
-    await button.click()
+    await range.click()
+    await page.getByRole("option", { name: label, exact: true }).click()
     expect(
       Object.fromEntries(new URL((await update).url()).searchParams),
     ).toEqual({
@@ -365,7 +367,7 @@ test("quick date ranges keep the department scope and chart real daily check-ins
       departmentId: "first",
       dashboard: "true",
     })
-    await expect(button).toHaveAttribute("aria-pressed", "true")
+    await expect(range).toHaveText(label)
   }
   const chart = page
     .getByRole("region", { name: "Check-ins over time" })
@@ -374,6 +376,8 @@ test("quick date ranges keep the department scope and chart real daily check-ins
     /Nov 18: Check-ins 0;.*Nov 20: Check-ins 2;.*Nov 24: Check-ins 3/,
   )
   await expect(page.getByRole("region", { name: "Coverage" })).toBeVisible()
+  await from(page).fill("2026-11-19")
+  await expect(range).toHaveText("Quick date range")
 })
 
 test("[PG-014-F001-A010-T003] network and HTTP errors recover using independent retries", async ({

@@ -42,10 +42,11 @@ const chartDay = new Intl.DateTimeFormat("en-PH", {
   timeZone: "UTC",
 })
 const rangePresets = [
-  { days: 1, label: "Today" },
-  { days: 7, label: "7 days" },
-  { days: 30, label: "30 days" },
-]
+  { value: "1", label: "Today" },
+  { value: "7", label: "7 days" },
+  { value: "30", label: "30 days" },
+] as const
+type RangePreset = "" | (typeof rangePresets)[number]["value"]
 const sessionStates = [
   { key: "working", label: "Clocked in", dot: "bg-emerald-500", tone: "brand" },
   {
@@ -65,7 +66,7 @@ const sessionStates = [
 
 export function TimeLogsOverviewPage() {
   const [range, setRange] = useState(defaultRange)
-  const [preset, setPreset] = useState<number | null>(null)
+  const [preset, setPreset] = useState<RangePreset>("")
   const [departmentId, setDepartmentId] = useState("")
   const departments = useAsyncResource(attendanceDepartments, [], {
     fallbackError: "Couldn't load departments.",
@@ -103,14 +104,15 @@ export function TimeLogsOverviewPage() {
         })
       : []
 
-  function applyPreset(days: number) {
+  function applyPreset(value: RangePreset) {
+    if (!value) return
     const to = manilaDay.format(new Date())
     const through = Date.parse(to + "T00:00:00Z")
-    const from = new Date(through - (days - 1) * dayInMilliseconds)
+    const from = new Date(through - (Number(value) - 1) * dayInMilliseconds)
       .toISOString()
       .slice(0, 10)
     setRange({ from, to })
-    setPreset(days)
+    setPreset(value)
   }
 
   return (
@@ -126,30 +128,19 @@ export function TimeLogsOverviewPage() {
         <div className="flex flex-wrap items-center gap-2">
           <RangeFields
             {...range}
-            compact
             onChange={(from, to) => {
-              setPreset(null)
+              setPreset("")
               setRange({ from, to })
             }}
           />
-          <div
-            role="group"
-            aria-label="Quick date ranges"
-            className="flex flex-wrap gap-2"
-          >
-            {rangePresets.map(({ days, label }) => (
-              <Button
-                key={days}
-                type="button"
-                size="header"
-                variant={preset === days ? "brand" : "brandOutline"}
-                aria-pressed={preset === days}
-                onClick={() => applyPreset(days)}
-              >
-                {label}
-              </Button>
-            ))}
-          </div>
+          <FilterSelect
+            surface="card"
+            label="Quick date range"
+            placeholder="Quick date range"
+            value={preset}
+            options={[...rangePresets]}
+            onChange={applyPreset}
+          />
           <FilterSelect
             surface="card"
             label="Time logs department"

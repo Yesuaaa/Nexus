@@ -10,6 +10,7 @@ import { SearchField } from "@/components/ui/search-field"
 import { FilterSelect } from "@/components/ui/filter-select"
 import { TableSkeletonBody } from "@/components/ui/data-table-skeleton"
 import {
+  TableEmptyRow,
   Table,
   TableBody,
   TableCell,
@@ -190,11 +191,9 @@ function ConversationList() {
                     </TableRow>
                   ))}
                 {!data.conversations.length && (
-                  <TableRow>
-                    <TableCell colSpan={6}>
-                      No business conversations found.
-                    </TableCell>
-                  </TableRow>
+                  <TableEmptyRow colSpan={6}>
+                    No business conversations found.
+                  </TableEmptyRow>
                 )}
               </TableBody>
             ) : result.error ? (
@@ -337,11 +336,9 @@ function ConversationDetails({
                   </TableRow>
                 ))}
                 {!data.linkedRecords.length && (
-                  <TableRow>
-                    <TableCell colSpan={4}>
-                      No linked business records.
-                    </TableCell>
-                  </TableRow>
+                  <TableEmptyRow colSpan={4}>
+                    No linked business records.
+                  </TableEmptyRow>
                 )}
               </TableBody>
             ) : (
