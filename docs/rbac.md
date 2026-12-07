@@ -54,52 +54,55 @@ Department GETs are observational: they do not clean titles, change team assignm
 
 The table summarizes role eligibility. An Admin check mark is conditional on the required page access and operation-specific permissions; it is not an automatic grant.
 
-| Permission                                                             | Client (`USER`) | Staff | Admin | Superadmin |
-| ---------------------------------------------------------------------- | :--: | :---: | :---: | :--------: |
-| View Dashboard                                                         |  ✓   |   ✓   |   ✓   |     ✓      |
-| Open Staff Workload and manage department capacity/assignments         |      | Head  |       |            |
-| View own account and change own password                               |  ✓   |   ✓   |   ✓   |     ✓      |
-| View client directory, details, requests and projects (`clients:read`) |      |       |   ✓   |     ✓      |
-| Create Client accounts (`clients:create`, with directory read access)  |      |       |   ✓   |     ✓      |
-| View own activated projects and shared deliverables                    |  ✓   |       |       |            |
-| Edit own project brief and request project changes                     |  ✓   |       |       |            |
-| Request project cancellation with a reason                             |  ✓   |       |       |            |
-| Approve or request revision on own shared deliverables                 |  ✓   |       |       |            |
-| Review change requests for the assigned department's projects          |      | Head  |       |            |
-| Review project cancellation requests for the assigned department       |      | Head  |       |            |
-| Open Department Management page                                        |      |       |   ✓   |     ✓      |
-| Use Employee Management and Service Management pages and APIs          |      |       |   ✓   |     ✓      |
-| Use Account Management and its account APIs                            |      |       |       |     ✓      |
-| View accounts (`accounts:read`)                                        |      |       |       |     ✓      |
-| Change other accounts' passwords (`accounts:reset-password`)           |      |       |       |     ✓      |
-| Create User or Staff accounts (`accounts:create-basic`)                |      |       |       |     ✓      |
-| Change User or Staff roles (`accounts:assign-basic`)                   |      |       |       |     ✓      |
-| Create Admin or Superadmin accounts (`accounts:create-privileged`)     |      |       |       |     ✓      |
-| Change Admin or Superadmin roles (`accounts:assign-privileged`)        |      |       |       |     ✓      |
-| Change User or Staff status (`accounts:status-basic`)                  |      |       |       |     ✓      |
-| Change Admin or Superadmin status (`accounts:status-privileged`)       |      |       |       |     ✓      |
-| Delete inactive accounts                                               |      |       |       |     ✓      |
+| Permission                                                                                          | Client (`USER`) | Staff | Admin | Superadmin |
+| --------------------------------------------------------------------------------------------------- | :-------------: | :---: | :---: | :--------: |
+| View Dashboard                                                                                      |        ✓        |   ✓   |   ✓   |     ✓      |
+| Open Staff Workload and manage department capacity/assignments                                      |                 | Head  |       |            |
+| View own account and change own password                                                            |        ✓        |   ✓   |   ✓   |     ✓      |
+| View client directory, details, requests and projects (`clients:read`)                              |                 |       |   ✓   |     ✓      |
+| Create Client accounts (`clients:create`, with directory read access)                               |                 |       |   ✓   |     ✓      |
+| View own activated projects and shared deliverables                                                 |        ✓        |       |       |            |
+| Edit own project brief and request project changes                                                  |        ✓        |       |       |            |
+| Request project cancellation with a reason                                                          |        ✓        |       |       |            |
+| Approve or request revision on own shared deliverables                                              |        ✓        |       |       |            |
+| Review change requests for the assigned department's projects                                       |                 | Head  |       |            |
+| Review project cancellation requests for the assigned department                                    |                 | Head  |       |            |
+| Open Department Management page                                                                     |                 |       |   ✓   |     ✓      |
+| Use Employee Management and Service Management pages and APIs                                       |                 |       |   ✓   |     ✓      |
+| Use Account Management and its account APIs                                                         |                 |       |       |     ✓      |
+| View accounts (`accounts:read`)                                                                     |                 |       |       |     ✓      |
+| Change other accounts' passwords (`accounts:reset-password`)                                        |                 |       |       |     ✓      |
+| Create User or Staff accounts (`accounts:create-basic`)                                             |                 |       |       |     ✓      |
+| Change User or Staff roles (`accounts:assign-basic`)                                                |                 |       |       |     ✓      |
+| Create Admin or Superadmin accounts (`accounts:create-privileged`)                                  |                 |       |       |     ✓      |
+| Change Admin or Superadmin roles (`accounts:assign-privileged`)                                     |                 |       |       |     ✓      |
+| Change User or Staff status (`accounts:status-basic`)                                               |                 |       |       |     ✓      |
+| Change Admin or Superadmin status (`accounts:status-privileged`)                                    |                 |       |       |     ✓      |
+| Delete inactive accounts through the account API (`/api/users`)                                     |                 |       |       |     ✓      |
+| Archive inactive clients and permanently delete eligible archived clients through Client Management |                 |       |   ✓   |     ✓      |
 
 ### Admin access presets
 
 The access editor offers these predefined starting points for an Admin's page permissions:
 
-| Preset | Intended scope | Initial permission codes |
-| --- | --- | --- |
-| **HR Admin** (`HR`) | Employee records, onboarding, employment status, departments, and teams. | `employees:read`, `employees:create`, `employees:manage`, `departments:details`, `departments:create`, `departments:manage`, `departments:delete` |
-| **Workforce Admin** (`WORKFORCE`) | Attendance policies and review of attendance corrections, overtime, and leave. | `workforce:read`, `workforce:manage` |
-| **Client & Services Admin** (`CLIENT_SERVICES`) | Viewing and creating clients, managing services, and handling public inquiries. | `clients:read`, `clients:create`, `services:read`, `services:create`, `services:manage`, `service-inquiries:read`, `service-inquiries:manage` |
-| **Payroll Admin** (`PAYROLL`) | Payroll and billing work, subject to existing financial approval rules. | `payroll:read`, `payroll:manage`, `billing:read`, `billing:manage` |
+| Preset                                          | Intended scope                                                                  | Initial permission codes                                                                                                                          |
+| ----------------------------------------------- | ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **HR Admin** (`HR`)                             | Employee records, onboarding, employment status, departments, and teams.        | `employees:read`, `employees:create`, `employees:manage`, `departments:details`, `departments:create`, `departments:manage`, `departments:delete` |
+| **Workforce Admin** (`WORKFORCE`)               | Attendance policies and review of attendance corrections, overtime, and leave.  | `workforce:read`, `workforce:manage`                                                                                                              |
+| **Client & Services Admin** (`CLIENT_SERVICES`) | Viewing and creating clients, managing services, and handling public inquiries. | `clients:read`, `clients:create`, `services:read`, `services:create`, `services:manage`, `service-inquiries:read`, `service-inquiries:manage`     |
+| **Payroll Admin** (`PAYROLL`)                   | Payroll and billing work, subject to existing financial approval rules.         | `payroll:read`, `payroll:manage`, `billing:read`, `billing:manage`                                                                                |
 
 These are the initial permission codes recorded by the named Admin access role migration. The editor converts a preset into supported page actions; the Superadmin can change those selections before saving. The final saved page permissions govern the Admin's access, so the preset name alone does not guarantee every operation. Existing role, ownership, workflow, and approval checks still apply.
 
-Service Management is available to Admin and Superadmin accounts. Viewing the page and its API requires `services:read`; creating, editing, activating, and deactivating services requires `services:manage`. The `/api/services/available` endpoint is available to any authenticated account and returns only active services for new client-request forms.
+Service Management is available to Admin and Superadmin accounts. Viewing the page and its API requires `services:read`. Creating a service requires `services:create` and the Services Create page grant. Editing, activating, and deactivating services requires `services:manage` and the Services Edit page grant. The `/api/services/available` endpoint is available to any authenticated account and returns only active services for new client-request forms.
 
 Client Services (`/services`) and Service Requests (`/service-requests`) use the `/api/client/services` and `/api/client/service-requests` routes, restricted to authenticated `USER` accounts. Admin, Staff and Superadmin accounts cannot access these client routes; opening the request-history page redirects them to the dashboard. Clients can submit requests and read only their own history. Preferred specialists remain preferences for Department Manager review. See [Client Service Requests](features/client-service-requests.md).
 
 Account Management and privileged account APIs remain restricted to Superadmin. Admin operational access depends on assigned permissions and does not grant privileged account management. Admins with employee-creation access can create Staff login accounts through Employee Management; Superadmins can create Staff or Admin accounts there. A Superadmin may assign any system role through the account API, but no one may change their own role through that API. The API reads the current account on authenticated requests, so role and access changes affect subsequent requests.
 
 Account Management supports deactivation, reactivation and deletion of inactive accounts. `accounts:status-basic` applies to User and Staff accounts; `accounts:status-privileged` applies to Admin and Superadmin accounts. Currently, only Superadmin receives these permissions. No one may change their own role or status, or delete their own account.
+
+Through Client Management (`/api/clients`), Admins with `clients:read` and an explicit Clients Delete page grant can archive inactive client accounts and permanently delete eligible archived client accounts. Client accounts with related records must remain in Archive to preserve their history.
 
 Superadmins can select **Change password** from another account's Actions menu, including inactive accounts. `POST /api/users/:id/password` requires `accounts:reset-password` and accepts `{ "newPassword": "..." }`. The new password must contain at least 12 characters, including uppercase, lowercase, a number and a special character, and be no more than 1,024 UTF-8 bytes. The current password is not required. A successful change returns `204`, hashes the new password and revokes all sessions for the selected account in one transaction. The Superadmin remains signed in; the target's role and active status are preserved. Self-targeted changes are rejected with `403`; missing or trashed accounts return `404`. The existing `POST /api/auth/change-password` endpoint remains the separate authenticated self-service operation requiring the current password.
 
