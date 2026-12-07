@@ -4,7 +4,7 @@ Developed: 2026-11-15
 
 ## Root cause and read-path audit
 
-This phase resolves [Phase 4A finding A02](superadmin-comprehensive-authorization-audit.md#a02--department-get-can-perform-hr-writes-with-read-permission), preserving [Phase 4B.1 department data access security](department-data-access-security.md) and the current uncommitted implementations.
+This phase resolves [Phase 4A finding A02](https://github.com/Yesuaaa/Nexus/blob/0db651266154d1e08f012039773d8792e8a44a25/docs/features/superadmin-comprehensive-authorization-audit.md#a02--department-get-can-perform-hr-writes-with-read-permission), preserving [Phase 4B.1 department data access security](department-data-access-security.md) and the current uncommitted implementations.
 
 The department detail service called `getDepartmentDetailsWithCleanup` for an ordinary GET. Before selecting the response, that repository method scanned Users for stale Head titles, cleared a current Head's team assignment, and invoked `syncEmployeeForUser`. Synchronization could update linked Employee position/department/team fields, normalize inconsistent User assignments, or provision a missing Employee. This made a read an implicit repair transaction and could change timestamps, row counts and HR relationships.
 

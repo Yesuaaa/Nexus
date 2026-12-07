@@ -379,8 +379,22 @@ test(
       },
     )
 
+    const bookingHead = await prisma.user.create({
+      data: {
+        email: "booking-head@example.com",
+        fullName: "Booking Department Head",
+        role: "STAFF",
+        passwordHash,
+      },
+    })
     const service = await prisma.service.create({
-      data: { name: "Regression service", description: "Regression fixture" },
+      data: {
+        name: "Regression service",
+        description: "Regression fixture",
+        departments: {
+          create: { name: "Booking department", headId: bookingHead.id },
+        },
+      },
     })
     const inactive = await prisma.service.create({
       data: {

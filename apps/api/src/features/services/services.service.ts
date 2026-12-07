@@ -34,8 +34,10 @@ function presentService<T extends { imagePath: string | null }>(service: T) {
 function presentAvailableService(
   service: Awaited<ReturnType<typeof servicesRepository.findAvailable>>[number],
 ) {
+  const { _count, ...details } = service
   return presentService({
-    ...service,
+    ...details,
+    bookingAvailable: _count.departments > 0,
     pricingTemplateId: service.pricingTemplate?.isPublic
       ? service.pricingTemplateId
       : null,

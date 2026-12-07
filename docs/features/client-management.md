@@ -60,7 +60,7 @@ The migration adds two enums, two tables, indexes and foreign keys without chang
 
 ## Verification
 
-2026-11-15: [Phase 4B.4B.3A](client-management-actor-attribution.md) adds transaction-local actor attribution to Client creation, profile updates and archival. It preserves existing authorization, validation, fixed `USER` creation and response contracts; personal profile values and credentials are excluded from history.
+Client creation, profile updates, and archival record the authenticated actor in the same transaction. History excludes credentials and personal profile values.
 
 `apps/api/tests/client-integration.test.ts` uses a temporary PGlite database to exercise authentication, read permissions, safe field projection, filtering, sorting, pagination, related-record ownership, input validation, Admin/Superadmin creation, duplicate emails and mutation restrictions. `apps/api/tests/features/auth/client-create-permission.test.ts` additionally checks creation permission separation, including an isolated read-only catalog against real endpoints. Browser permission coverage is in `apps/web/e2e/client-create-permission.spec.ts`; existing Client specs check directory controls, related tabs, states, focus and role restrictions. No production database is seeded or modified by these tests.
 

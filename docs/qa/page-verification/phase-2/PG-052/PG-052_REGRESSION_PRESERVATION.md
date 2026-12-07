@@ -1,9 +1,0 @@
-# PG-052 regression preservation
-
-Entry HEAD 491990958ee2227b78981ad2bba4903471dc1207 supersedes the Phase 2.1 baseline through the development merges listed in the implementation report. The main production project service, schema and PG-052 browser component are unchanged across that range. Breadcrumbs and upstream messaging/workflow changed before entry. This verification did not edit them.
-
-The retained API declaration at line 7 and Playwright declarations at 124, 184, 216, 235, 285 and 309 were left byte-identical. P23-WEB-001 emits three selections at 390, 768 and 1440px. The other six declaration sites emit one each. Seven retained declarations therefore produce nine selections. The original site titles, authorization mocks, screenshot names, programmatic original focus, original exact notes/requests, fixtures, hooks, timeout and width loop remain intact. No production or shared test support code changed. New fixtures keep disposition, byte and ownership predictions separate. New runtime test-only adapter observers execute the actual production queries.
-
-PG-028 remains OPEN. PG-039 validator custody, PG-040 and PG-041 limitations, PG-049 newer-schema native repeat and historical unavailable Docker inventory, PG-050 T027 and variant mapping limitations, PG-051 T023, T025's 36 focus failures, T027's original selector failure, blocked native T030/T031, evidence hashes and all inherited contracts remain as recorded. PG-052 native results use different cases and do not change prior outcomes. PG-052-C001–C003 remain deferred.
-
-Preservation evidence is the entry Git and retained tested-path comparison, approved-design byte custody, and byte comparison of the prior progress ledger. The only approved design-file update is the requested adversarial execution addendum. Approved case, variant and acceptance IDs remain unchanged.

@@ -6,7 +6,10 @@ import {
   type ServiceLogChange,
 } from "../service-operation-logs/audit-context.js"
 import { getPrisma } from "../../lib/db.js"
-import { activeStaff } from "../../shared/query/accounts.js"
+import {
+  activeStaff,
+  departmentWithActiveHead,
+} from "../../shared/query/accounts.js"
 import type {
   ServicePackageInput,
   ServicePersistenceInput,
@@ -110,6 +113,9 @@ function serviceChanges(
 
 const availableServiceInclude = {
   ...serviceInclude,
+  _count: {
+    select: { departments: { where: departmentWithActiveHead } },
+  },
   packages: {
     where: { isActive: true },
     orderBy: [{ displayOrder: "asc" as const }, { name: "asc" as const }],

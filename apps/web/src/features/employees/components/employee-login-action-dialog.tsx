@@ -101,7 +101,6 @@ export function EmployeeLoginActionDialog({
 
   return (
     <ConfirmationDialog
-      presentation="panel"
       title={copy.title}
       subject={employee.fullName}
       description={copy.description}

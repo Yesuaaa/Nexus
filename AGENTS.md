@@ -35,7 +35,7 @@ If any check fails, resolve the issues immediately before concluding your respon
   - Always import Prisma client from `src/generated/prisma` or `apps/api/src/lib/db.ts`.
   - Always run `pnpm db:generate` when `schema.prisma` is modified.
   - Creating dependent records (e.g. `Employee` + `User`) must be wrapped in a Prisma `$transaction`.
-  - Never apply migrations or other schema changes to Supabase, including via poolers, custom domains, tunnels, deployment services, or direct SQL. Verify the actual database target before any schema change; use only an authorized local development or disposable test database.
+  - Run local schema changes only against authorized local development or disposable test databases. Hosted Supabase schema changes require the manually dispatched `.github/workflows/release.yml` on `main`, the approved staging or production project, and the release migration role. The production run requires a successful staging run for the same commit and explicit operator approval. Verify the actual database target before any schema change. Use the checked-in Prisma migrations for hosted schema changes and keep hosted migration credentials in the protected release environments.
 
 ---
 
