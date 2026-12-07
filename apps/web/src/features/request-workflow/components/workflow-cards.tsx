@@ -131,8 +131,8 @@ export function FileSubmissionCard({
     <div
       className={cn(
         isMedia
-          ? "w-fit max-w-[min(100%,22rem)] overflow-hidden rounded-xl border border-[#dce4ef] bg-[#f8fafd]"
-          : "w-[min(100%,22rem)] rounded-xl border border-[#dce4ef] bg-[#f1f3f7] p-2",
+          ? "w-fit max-w-[min(100%,22rem)] overflow-hidden rounded-xl border border-[color:var(--portal-border,#dce4ef)] bg-[var(--portal-control-surface,#f8fafd)]"
+          : "w-[min(100%,22rem)] rounded-xl border border-[color:var(--portal-border,#dce4ef)] bg-[var(--portal-control-surface,#f1f3f7)] p-2",
         className,
       )}
     >
@@ -175,14 +175,14 @@ export function FileSubmissionCard({
             : "flex min-w-0 items-center gap-3"
         }
       >
-        <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-[#dfe7f5] text-[color:var(--portal-selected-text,#203f8c)]">
+        <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-[var(--portal-selected,#dfe7f5)] text-[color:var(--portal-selected-text,#203f8c)]">
           <FileText size={20} aria-hidden="true" />
         </span>
         <div className="min-w-0 flex-1">
           <p className="m-0 truncate text-xs font-semibold text-[color:var(--portal-foreground,#182235)]">
             {file.name}
           </p>
-          <p className="mt-0.5 mb-0 text-[11px] text-[#6d7b91]">
+          <p className="mt-0.5 mb-0 text-[11px] text-[color:var(--portal-muted-foreground,#6d7b91)]">
             {isVideo ? "Video · " : isImage ? "Image · " : "File · "}
             {Math.max(1, Math.ceil(file.size / 1024))} KB
           </p>
@@ -190,7 +190,7 @@ export function FileSubmissionCard({
         <Button
           aria-label={`Download ${file.name}`}
           variant="outline"
-          className="size-9 shrink-0 rounded-full border-0 bg-transparent p-0 text-[color:var(--portal-secondary-text,#52627a)] hover:bg-[#dfe7f5] hover:text-[color:var(--portal-selected-text,#203f8c)]"
+          className="size-9 shrink-0 rounded-full border-0 bg-transparent p-0 text-[color:var(--portal-secondary-text,#52627a)] hover:bg-[var(--portal-selected,#dfe7f5)] hover:text-[color:var(--portal-selected-text,#203f8c)]"
           disabled={downloading}
           onClick={async () => {
             setDownloading(true)
@@ -427,7 +427,7 @@ export function RequirementRequestCard({
         {workflow.permissions.manage &&
           requirement.status === "REQUESTED" &&
           writable && (
-            <div className="flex items-start gap-2 rounded-lg border border-[#e0e6ef] bg-[#f5f6f9] p-3 text-[#203047]">
+            <div className="flex items-start gap-2 rounded-lg border border-[color:var(--portal-border,#e0e6ef)] bg-[var(--portal-control-surface,#f5f6f9)] p-3 text-[color:var(--portal-foreground,#203047)]">
               <Clock3
                 size={14}
                 className="mt-0.5 shrink-0 text-[color:var(--portal-selected-text,#203f8c)]"
@@ -440,7 +440,7 @@ export function RequirementRequestCard({
             </div>
           )}
         {requirement.submission && (
-          <p className="m-0 whitespace-pre-wrap rounded-lg bg-[var(--portal-control-surface,#f5f7fa)] p-3">
+          <p className="m-0 whitespace-pre-wrap rounded-lg border border-[color:var(--portal-border,#e0e6ef)] bg-[var(--portal-control-surface,#f5f7fa)] p-3">
             {requirement.submission}
           </p>
         )}
@@ -802,7 +802,7 @@ export function ConsultationSchedulingCard({
             </Button>
             <Button
               variant="outline"
-              className={`${workflowButton} text-[color:var(--portal-danger,#bc3649)] hover:text-[#a42f40]`}
+              className={`${workflowButton} text-[color:var(--portal-danger,#bc3649)] hover:text-[color:var(--portal-danger,#a42f40)]`}
               disabled={controls.busy}
               onClick={() =>
                 void controls.act({
@@ -932,14 +932,14 @@ export function QuotationProposalCard({
             <span>Total</span>
             <span>{workflowMoney(quotation.total, quotation.currency)}</span>
           </p>
-          <p className="m-0 mt-2 flex justify-between gap-3 border-t border-[color:var(--portal-border,#d6dfec)] pt-2 text-[#203047]">
+          <p className="m-0 mt-2 flex justify-between gap-3 border-t border-[color:var(--portal-border,#d6dfec)] pt-2 text-[color:var(--portal-foreground,#203047)]">
             <span>Due before commencement</span>
             <strong>
               {workflowMoney(quotation.paymentDue, quotation.currency)}
             </strong>
           </p>
         </div>
-        <dl className="m-0 grid grid-cols-2 gap-3 rounded-xl border border-[#e0e6ef] bg-[#f5f6f9] p-3">
+        <dl className="m-0 grid grid-cols-2 gap-3 rounded-xl border border-[color:var(--portal-border,#e0e6ef)] bg-[var(--portal-control-surface,#f5f6f9)] p-3">
           <div>
             <dt className="text-[10px]">Estimated timeline</dt>
             <dd className="m-0 whitespace-pre-wrap text-[color:var(--portal-foreground,#182235)]">

@@ -160,7 +160,7 @@ export function RequirementResponseForm({
               }}
             />
           ))}
-          <div className="rounded-lg border border-dashed border-[#d4ddeb] bg-[#f5f6f9] p-3">
+          <div className="rounded-lg border border-dashed border-[color:var(--portal-border,#d4ddeb)] bg-[var(--portal-control-surface,#f5f6f9)] p-3">
             <Button
               type="button"
               variant="outline"

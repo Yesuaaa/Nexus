@@ -1114,13 +1114,33 @@ export async function setEmployeeLoginStatus(
         employeeId.startsWith("account:") ? undefined : employeeId,
       )
       if (!updated)
-        throw new EmployeeError(
-          409,
-          "Employee account changed; refresh and retry",
-        )
+        throw new EmployeeError(409, "Employee changed; refresh and retry")
+      const after = await tx.user.findUniqueOrThrow({
+        where: { id: employee.user.id },
+        select: { isActive: true },
+      })
+      const changed = employee.user.isActive !== after.isActive
+      if (changed || !isActive) {
+        await writeAccountManagementChange(tx, operation, {
+          origin: "EMPLOYEE_MANAGEMENT",
+          action: "STATUS_CHANGED",
+          subjectAccountId: employee.user.id,
+          changedFields: changed ? ["isActive"] : [],
+          changes: {
+            ...(changed
+              ? {
+                  isActive: {
+                    before: employee.user.isActive,
+                    after: after.isActive,
+                  },
+                }
+              : {}),
+            sessionsRevoked: !isActive,
+          },
+        })
+      }
     },
-    // Suspension must see sessions committed while waiting for the Employee lock.
-    { isolationLevel: isActive ? "Serializable" : "ReadCommitted" },
+    { isolationLevel: "Serializable" },
   )
 }
 

@@ -1620,6 +1620,7 @@ export function ManageMembersDrawer({
               Description <span className="sr-only">(optional)</span>
               <FormInput
                 id="team-desc"
+                maxLength={500}
                 placeholder="What does this team do? (optional)"
                 value={newTeamDesc}
                 onChange={(event) => setNewTeamDesc(event.target.value)}
@@ -1742,6 +1743,7 @@ export function ManageMembersDrawer({
                 Description <span className="sr-only">(optional)</span>
                 <FormInput
                   id="edit-team-desc"
+                  maxLength={500}
                   placeholder="What does this team do? (optional)"
                   value={editTeamDesc}
                   onChange={(event) => setEditTeamDesc(event.target.value)}

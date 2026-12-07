@@ -1,6 +1,6 @@
 import type { EmploymentType } from "../api/employees-api"
 import {
-  NAME_PATTERN,
+  LETTERS_ONLY_NAME_PATTERN,
   PH_MOBILE_PATTERN,
   isValidEmail,
   passwordIssue,
@@ -74,8 +74,8 @@ export function validateEmployeeDraft(
   if (!fullName) errors.fullName = "Full name is required."
   else if (fullName.length < 2 || fullName.length > 100)
     errors.fullName = "Full name must be between 2 and 100 characters."
-  else if (!NAME_PATTERN.test(fullName))
-    errors.fullName = "Letters, spaces, hyphens, apostrophes and periods only."
+  else if (!LETTERS_ONLY_NAME_PATTERN.test(fullName))
+    errors.fullName = "Full name must contain letters and spaces only."
 
   if (!email) errors.email = "Email is required."
   else if (
@@ -94,12 +94,8 @@ export function validateEmployeeDraft(
     errors.position = "Position must be at least 2 characters."
   else if (position.length > 100)
     errors.position = "Position must be 100 characters or fewer."
-  else if (
-    !/\p{L}/u.test(position) ||
-    !/^[\p{L}\p{M}\p{N} .,'’&/()+-]+$/u.test(position)
-  )
-    errors.position =
-      "Enter a job title using letters and standard punctuation."
+  else if (!LETTERS_ONLY_NAME_PATTERN.test(position))
+    errors.position = "Position must contain letters and spaces only."
 
   if (!draft.employmentType)
     errors.employmentType = "Select an employment type."

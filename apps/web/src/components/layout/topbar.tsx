@@ -5,6 +5,7 @@ import { Breadcrumbs } from "./breadcrumbs"
 import { MenuIcon } from "./icons"
 import { iconButtonClass } from "./styles"
 import { WorkflowNotifications } from "@/features/workflow-notifications/components/workflow-notifications"
+import { AppearanceToggle } from "@/features/settings/components/appearance-toggle"
 
 export function Topbar({
   drawerOpen,
@@ -53,6 +54,7 @@ export function Topbar({
           ? { role: "group", "aria-label": "Account controls" }
           : {})}
       >
+        <AppearanceToggle />
         <WorkflowNotifications />
         <AccountMenu onSignOut={onSignOut} />
       </div>

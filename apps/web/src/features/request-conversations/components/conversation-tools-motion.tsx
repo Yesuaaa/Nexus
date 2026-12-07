@@ -72,7 +72,7 @@ export function ConversationToolsContent({
           side="top"
           align="start"
           sideOffset={8}
-          className={`w-[280px] rounded-xl border-[#dce3ee] bg-white p-2 text-[#203047] shadow-[0_12px_30px_rgb(18_36_73_/_16%)] data-[state=closed]:pointer-events-none ${hasPointer ? "overflow-visible" : ""}`}
+          className={`w-[280px] rounded-xl border-[color:var(--portal-border,#dce3ee)] bg-[var(--portal-elevated,white)] p-2 text-[color:var(--portal-foreground,#203047)] shadow-[0_12px_30px_rgb(18_36_73_/_16%)] data-[state=closed]:pointer-events-none ${hasPointer ? "overflow-visible" : ""}`}
         >
           <motion.div
             initial={
