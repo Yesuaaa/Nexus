@@ -337,10 +337,16 @@ test("Admin records an invoice payment from the detail panel", async ({
         amount: string
         paidAt: string
         idempotencyKey: string
+        reference: string
       }
       expect(body.amount).toBe("25.00")
       expect(body.paidAt).toBe("2026-11-24")
       expect(body.idempotencyKey).toMatch(/^[0-9a-f-]{36}$/)
+      if (body.reference === "duplicate-fixture-receipt")
+        return route.fulfill({
+          status: 409,
+          json: { error: "This receipt is already recorded." },
+        })
       saved = true
       return route.fulfill({ status: 201, json: { created: true } })
     }
@@ -428,6 +434,15 @@ test("Admin records an invoice payment from the detail panel", async ({
   await page.getByRole("button", { name: "Record payment" }).click()
   await page.getByLabel("Amount (PHP)").fill("25.00")
   await page.getByLabel("Payment date").fill("2026-11-24")
+  await page
+    .getByLabel("Reference (optional)")
+    .fill("duplicate-fixture-receipt")
+  await page.getByRole("button", { name: "Save payment" }).click()
+  await expect(
+    page.getByRole("dialog", { name: "INV-001" }).getByRole("alert"),
+  ).toContainText("This receipt is already recorded.")
+  expect(saved).toBe(false)
+  await page.getByLabel("Reference (optional)").fill("unused-fixture-receipt")
   await page.getByRole("button", { name: "Save payment" }).click()
   await expect.poll(() => saved).toBe(true)
   await expect(page.getByRole("dialog", { name: "INV-001" })).toHaveCount(0)
@@ -803,6 +818,7 @@ test("finance overview and reports display server totals", async ({ page }) => {
   await expect(
     page.getByRole("region", { name: "Revenue summary" }),
   ).toContainText("₱100.00")
+  await page.getByRole("button", { name: "Open navigation menu" }).click()
   await page.getByRole("link", { name: "Revenue Records", exact: true }).click()
   await expect(
     page.getByRole("table", { name: "Revenue report" }),

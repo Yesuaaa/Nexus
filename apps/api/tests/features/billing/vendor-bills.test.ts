@@ -334,6 +334,10 @@ test(
       ).status,
       409,
     )
+    const expense = await prisma.expense.findUniqueOrThrow({
+      where: { id: recorded.expenseId },
+      include: { receipt: true },
+    })
     assert.equal(
       (
         await request(
@@ -341,14 +345,11 @@ test(
           expensesOnly,
           "/billing/expenses/" + recorded.expenseId,
           "DELETE",
+          { version: expense.version },
         )
       ).status,
       409,
     )
-    const expense = await prisma.expense.findUniqueOrThrow({
-      where: { id: recorded.expenseId },
-      include: { receipt: true },
-    })
     assert.equal(expense.projectId, project.id)
     assert.equal(expense.amount.toFixed(2), "10000.00")
     assert.ok(expense.receipt)

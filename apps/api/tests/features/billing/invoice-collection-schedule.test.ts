@@ -108,7 +108,7 @@ test(
           amount,
           paidAt: stamp(0),
           idempotencyKey: randomUUID(),
-          reference: "QA verified record",
+          reference: `QA verified record ${randomUUID()}`,
         }),
         201,
       )
@@ -121,6 +121,9 @@ test(
     const beforeMigration = await readInvoice()
     const beforeLogs = await prisma.serviceOperationLog.count()
     await db.query(await readMigration(migration))
+    await db.query(
+      await readMigration("20261207040000_restore_unique_offline_receipt"),
+    )
     assert.deepEqual(await readInvoice(), beforeMigration)
     assert.equal(await prisma.serviceOperationLog.count(), beforeLogs)
     assert.equal(await prisma.invoiceCollectionSchedule.count(), 0)

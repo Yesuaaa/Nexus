@@ -4,6 +4,8 @@ import { configureRegressionTest, restoreSession } from "../regression-support"
 configureRegressionTest()
 const overview = "/billing-finance/reports/revenue"
 const records = overview + "/records"
+const firstClientLabel = "Sample Client · first@example.test"
+const secondClientLabel = "Sample Client · second@example.test"
 const dashboard = {
   metrics: [
     {
@@ -26,16 +28,34 @@ const dashboard = {
         "INV-REVENUE-001",
         "Sample Client",
         "2026-11-20",
-        "347000.00",
+        "247000.00",
+        "ISSUED",
+      ],
+    },
+    {
+      id: "other-fixture-invoice",
+      cells: [
+        "INV-REVENUE-002",
+        "Sample Client",
+        "2026-11-22",
+        "100000.00",
         "ISSUED",
       ],
     },
   ],
-  breakdown: [{ label: "Sample Client", value: "347000.00" }],
-  total: 1,
+  breakdown: [
+    { label: firstClientLabel, value: "247000.00" },
+    { label: secondClientLabel, value: "100000.00" },
+  ],
+  total: 2,
   page: 1,
   pageSize: 10,
-  facets: { clientId: [{ value: "client-id", label: "Sample Client" }] },
+  facets: {
+    clientId: [
+      { value: "client-id", label: firstClientLabel },
+      { value: "other-client-id", label: secondClientLabel },
+    ],
+  },
 }
 
 for (const appearance of ["light", "dark"] as const) {
@@ -50,7 +70,12 @@ for (const appearance of ["light", "dark"] as const) {
     let query = new URLSearchParams()
     await page.route("**/api/billing/reports/revenue/dashboard?*", (route) => {
       query = new URL(route.request().url()).searchParams
-      return route.fulfill({ json: dashboard })
+      return route.fulfill({
+        json:
+          query.get("clientId") === "client-id"
+            ? { ...dashboard, rows: dashboard.rows.slice(0, 1), total: 1 }
+            : dashboard,
+      })
     })
     await page.goto(overview + "?period=custom&from=2026-11-01&to=2026-11-30")
     await expect(
@@ -59,6 +84,12 @@ for (const appearance of ["light", "dark"] as const) {
     await expect(
       page.getByRole("region", { name: "Revenue summary" }),
     ).toContainText("₱347,000.00")
+    await expect(
+      page.getByText(firstClientLabel, { exact: true }),
+    ).toBeVisible()
+    await expect(
+      page.getByText(secondClientLabel, { exact: true }),
+    ).toBeVisible()
     await expect(
       page.getByRole("region", { name: "Records preview" }),
     ).toContainText("INV-REVENUE-001")
@@ -91,8 +122,11 @@ for (const appearance of ["light", "dark"] as const) {
     ).toBeVisible()
     await expect.poll(() => query.get("from")).toBe("2026-11-01")
     await page.getByRole("combobox", { name: "Client" }).click()
-    await page.getByRole("option", { name: "Sample Client" }).click()
+    await page.getByRole("option", { name: firstClientLabel }).click()
     await expect(page).toHaveURL(/clientId=client-id/)
+    await expect(
+      page.getByRole("table", { name: "Revenue report" }),
+    ).not.toContainText("INV-REVENUE-002")
     await page.reload()
     await expect(page.getByRole("combobox", { name: "Client" })).toContainText(
       "Sample Client",

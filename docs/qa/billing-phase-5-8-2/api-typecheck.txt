@@ -1,0 +1,5 @@
+
+✔ Generated Prisma Client (7.10.1) to .\src\generated\prisma in 1.79s
+
+
+Prisma generate and API TypeScript both exited 0 using the repository-installed binaries without compiler overrides.

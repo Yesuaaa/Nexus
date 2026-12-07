@@ -1,4 +1,4 @@
-import { Prisma } from "../../generated/prisma/client.js"
+import { Prisma, type InvoicePayment } from "../../generated/prisma/client.js"
 import { getPrisma } from "../../lib/db.js"
 import { lockRows, lockServiceRequest } from "../../shared/db/locks.js"
 import { manilaCalendarDay } from "../../shared/calendar-date.js"
@@ -167,6 +167,21 @@ export async function requireInvoiceCollectionCapacity(
     )
   }
 }
+async function findOfflineReceipt(
+  tx: Prisma.TransactionClient,
+  methodLabel: string | null,
+  reference: string,
+) {
+  // Keep this lookup aligned with InvoicePayment_offline_receipt_key.
+  const [payment] = await tx.$queryRaw<InvoicePayment[]>`
+    SELECT * FROM "InvoicePayment"
+    WHERE COALESCE("methodLabel", '') = ${methodLabel ?? ""}
+      AND NULLIF(btrim("reference"), '') IS NOT NULL
+      AND btrim("reference") = ${reference}
+  `
+  return payment
+}
+
 export async function recordInvoicePayment(
   id: string,
   actorId: string,
@@ -211,6 +226,19 @@ export async function recordInvoicePayment(
         fail(409, "Idempotency key was already used for a different payment")
       return { created: false, payment: prior, ...totals(invoice) }
     }
+    if (reference) {
+      const receipt = await findOfflineReceipt(tx, methodLabel, reference)
+      if (receipt) {
+        if (
+          receipt.invoiceId !== id ||
+          !receipt.amount.equals(value) ||
+          receipt.paidAt.getTime() !== paidAt.getTime() ||
+          receipt.note !== note
+        )
+          fail(409, "This receipt is already recorded.")
+        return { created: false, payment: receipt, ...totals(invoice) }
+      }
+    }
     requireOutstanding(invoice, value)
     await requireNoLiveInvoiceCheckout(tx, { invoiceId: id })
     await requireInvoiceCollectionCapacity(tx, invoice, value)
@@ -227,8 +255,11 @@ export async function recordInvoicePayment(
         idempotencyKey: key,
       },
     })
-    if (!payment)
+    if (!payment) {
+      if (reference && (await findOfflineReceipt(tx, methodLabel, reference)))
+        fail(409, "This receipt is already recorded.")
       fail(409, "Idempotency key was already used for a different payment")
+    }
     await writeServiceLog(
       tx,
       "INVOICE_PAYMENT_RECORDED",
