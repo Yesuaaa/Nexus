@@ -97,21 +97,21 @@ export function PaymentsPage() {
       key: "collected" as const,
       description: "Recognized payments",
       icon: Banknote,
-      iconClassName: "text-[#274b9d]",
+      iconClassName: "text-[color:var(--portal-selected-text,#274b9d)]",
     },
     {
       label: "Allocated Payments",
       key: "allocated" as const,
       description: "Applied to invoices",
       icon: CheckCircle2,
-      iconClassName: "text-[#19703a]",
+      iconClassName: "text-[color:var(--portal-success,#19703a)]",
     },
     {
       label: "Unallocated Payments",
       key: "unallocated" as const,
       description: "Awaiting allocation",
       icon: Clock3,
-      iconClassName: "text-[#805316]",
+      iconClassName: "text-[color:var(--portal-warning,#805316)]",
     },
   ].map(({ key, ...metric }) => {
     const amount = formatPayrollMoney(summary.data?.[key])

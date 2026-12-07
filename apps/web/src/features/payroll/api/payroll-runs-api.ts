@@ -74,6 +74,7 @@ export type PayrollCalculationSummary = {
 
 export type PayrollRun = {
   id: string
+  reference?: string
   status: PayrollRunStatus
   calculationCount: number
   demoSelfApprovalEnabled?: boolean

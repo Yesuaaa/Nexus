@@ -201,6 +201,7 @@ async function evaluateRun(tx: Prisma.TransactionClient, runId: string) {
   })
   return {
     runId,
+    runReference: run.reference,
     period: run.period.cutoffLabel,
     calculationId: revision.id,
     revision: revision.revision,

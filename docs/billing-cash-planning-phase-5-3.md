@@ -1,0 +1,54 @@
+# Billing & Finance Phase 5.3 · Cash Planning
+
+Cash Planning is a read-only report under Reports, immediately below Payroll. It shows expected client collections, overdue receivables and unscheduled approved payroll. The projection is partial because the current records do not establish future payment dates for payroll or other expenses.
+
+## Source audit and financial rules
+
+| Source                                         | Existing evidence                                                                                                                                                                                                                                                                                       | Cash Planning treatment                                                                                                                                                                                                                                                     |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Finance Overview open invoices and Receivables | Both use the authoritative invoice summary. Finance Overview provides due dates and outstanding balances for its displayed invoices. No separate authoritative next-collection schedule was found.                                                                                                      | Query eligible issued PHP invoices through the planning horizon and reuse the same invoice summary, including verified commencement and recorded invoice payments. Fully settled, draft, cancelled and non-PHP invoices are excluded. Due dates are collection assumptions. |
+| Approved Payroll and reconciliation            | The Finance Payroll Report uses the current immutable approved revision per run and the linked settlement calculator. Cutoff dates identify the work period. The disbursement model records batches and attempts but has no payment due date. Current payout evidence is simulator or sandbox evidence. | Reuse the Finance Payroll aggregation across cutoff periods, keep one positive outstanding balance per approved run, and show its business reference. All balances stay unscheduled until there is reliable scheduling data.                                                |
+| Expense Overview and Records                   | Expense dates, amounts, receipts and project associations describe recorded expenses. They do not establish an open liability, unpaid status or payment due date. Recurring Billing generates invoices.                                                                                                 | Show other planned outflows as unavailable. Future-dated expense records and previous expenses do not feed the projection.                                                                                                                                                  |
+
+Observation uses the current Manila date. Next 30 Days is the default, including today. The effective forward range starts at the later of today and the selected start date. Past-due invoices stay in the overdue context even when their dates fall outside the selected range. The chart groups documented activities daily for short windows and monthly for longer ones. The KPI and chart totals use the entire planning window. Search, filters and sorting apply to the table and its CSV.
+
+Projected Net Cash Movement uses expected collections less supported dated outflows. With today's data model, it reflects documented expected collections only. The scheduled-payroll and other-outflow cards show unavailable values rather than zero balances. Verified settlements reduce outstanding amounts and are identified in record inspection. Unscheduled payroll and overdue receivables are outside the forecast. The existing Net Collections formula is unchanged.
+
+## Routes, access and export
+
+| Destination                                                           | Requirement                                                                                                       |
+| --------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `/billing-finance/reports/cash-planning` and both GET endpoints below | Billing access and Reports read for Admin. Existing read-only policy for Superadmin. Staff and Client are denied. |
+| Cash Planning record inspection                                       | Same reporting grant. It exposes source references and aggregate amounts.                                         |
+| Invoice source details                                                | Existing Invoices read grant. Opens the existing invoice panel in read-only mode.                                 |
+| Finance Payroll source                                                | Existing Reports read grant. Links by payroll reference and original cutoff date.                                 |
+| Operational Payroll reconciliation                                    | Existing Payroll and reconciliation read grants. Opens the existing run-specific workflow.                        |
+
+GET `/api/billing/reports/cash-planning/dashboard` returns the summaries, dated chart, context breakdown and paginated schedule. GET `/api/billing/reports/cash-planning/export` uses the same filter and sort validation and includes all matching rows. The CSV includes reference, source, description, expected date, direction, outstanding amount, status, projection inclusion, selected and effective dates, observation date, and planning limitations. It uses the existing Finance CSV escaping and fixed-decimal serialization.
+
+## Reuse and files
+
+- `billing-cash-planning.ts` is the projection-specific read service. It composes the existing invoice summary, Finance Payroll report, Manila calendar and pagination. It does not create financial records or introduce a second reconciliation engine.
+- `billing.controller.ts` registers two specific GET routes before the generic report routes. Both pass through the existing Billing authorization middleware.
+- `billing-report.tsx` extends the existing report layout, date controls, InfoTip, KPI cards, chart, breakdown, searchable responsive table, pagination, export button and read-only side panels. Planning presets reuse the existing calendar-month calculation.
+- The existing Billing route registry, sidebar, breadcrumbs and route permission map register Cash Planning with the Reports grant.
+- `cash-planning.test.ts` and `cash-planning.spec.ts` exercise the Finance data and browser paths.
+
+No schema change was required. No migration, production or showcase update, or payment initiation was performed.
+
+## Verification and phase verdict
+
+| Check                         | Result                                                                                                                                                                                                                                                                                                                                      |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Cash Planning and Finance API | 11 focused tests passed using disposable PGlite instances. Cash Planning also passed its follow-up settlement, sorting and pagination assertions.                                                                                                                                                                                           |
+| Financial consistency         | The fixture reconciled 81.31 in forecast collections across the KPI and chart, retained 7.25 overdue and 100.10 unscheduled, and excluded paid, cancelled, draft and future-dated expense records. Simulated payroll did not reduce the outstanding obligation.                                                                             |
+| Cash Planning browser         | Light, dark and Reports-denied scenarios passed. Checked the default window, custom dates, filter and sort requests, partial projection labels, unauthorized Payroll action visibility, CSV download and narrow table layout. The first render checks caught an incomplete sidebar and page registration, corrected before the passing run. |
+| Unsupported cases             | No source models support scheduled payroll or unpaid expense commitments. Their projection paths could not be exercised with real records. The unavailable states were exercised with fixtures.                                                                                                                                             |
+| Regression and static checks  | Six neighboring Finance Chromium tests passed. API and web type checks, ESLint and Prettier passed.                                                                                                                                                                                                                                         |
+| Unexecuted                    | The full repository suite, other browser engines, live payment workflows and production or showcase data.                                                                                                                                                                                                                                   |
+
+Cash Planning reads current balances for the selected forward planning horizon. It cannot reconstruct a historical as-of cash position. It reads invoices and Payroll through their existing source paths, so concurrent updates between those reads can appear on the next refresh.
+
+Phase 5.3 is implemented and ready for review.
+
+[Light screenshot](../apps/web/test-results/phase-5-3/cash-planning-light.png) · [Dark screenshot](../apps/web/test-results/phase-5-3/cash-planning-dark.png)

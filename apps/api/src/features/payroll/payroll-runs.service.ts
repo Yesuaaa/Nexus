@@ -203,6 +203,7 @@ function periodView<
 function runView<
   T extends {
     id: string
+    reference: string
     status: string
     calculationCount: number
     createdAt: Date
@@ -238,6 +239,7 @@ function runView<
   }))
   return {
     id: value.id,
+    reference: value.reference,
     status: value.status,
     calculationCount: value.calculationCount,
     demoSelfApprovalEnabled: false,
@@ -973,6 +975,7 @@ export const payrollRunsService = {
       })
     const search = insensitive<Prisma.PayrollRunWhereInput>(input.search, [
       "id",
+      "reference",
       (filter) => ({ period: { is: { cutoffLabel: filter } } }),
     ])
     if (search.OR) and.push(search)
@@ -1027,15 +1030,15 @@ export const payrollRunsService = {
           origin: WorkforceManagementOrigin.PAYROLL_MANAGEMENT,
           subjectType: WorkforceManagementSubject.PAYROLL_RUN,
           subjectId: run.id,
-          changedFields: ["periodId"],
-          changes: { periodId },
+          changedFields: ["periodId", "runReference"],
+          changes: { periodId, runReference: run.reference },
         })
         return tx.payrollRun.findUniqueOrThrow({
           where: { id: run.id },
           include: runInclude,
         })
       },
-      { isolationLevel: "Serializable" },
+      { isolationLevel: "ReadCommitted" },
     )
     return runView(created)
   },

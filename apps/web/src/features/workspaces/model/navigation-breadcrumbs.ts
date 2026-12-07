@@ -41,6 +41,17 @@ export function getNavigationBreadcrumbs(
   role: Account["role"],
 ): NavigationBreadcrumb[] | undefined {
   if (role === "ADMIN" || role === "SUPERADMIN") {
+    const expenseTab = pathname.match(
+      /^\/billing-finance\/reports\/expenses\/(overview|records)$/,
+    )?.[1]
+    if (expenseTab) {
+      return [
+        { label: "Billing & Finance" },
+        { label: "Reports" },
+        { label: "Expenses" },
+        { label: expenseTab === "overview" ? "Overview" : "Records" },
+      ]
+    }
     for (const group of attendanceNavigation) {
       const link = group.links.find((item) => item.href === pathname)
       if (link) {

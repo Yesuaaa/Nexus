@@ -83,6 +83,7 @@ type Batch = {
   id: string
   period: string
   runId: string
+  runReference?: string
   revision: number
   frequency: string
   status: string
@@ -623,7 +624,9 @@ export default function DisbursementsPage() {
                   { value: "", label: "Select approved run" },
                   ...eligibleRuns.map((run) => ({
                     value: run.id,
-                    label: run.period.cutoffLabel,
+                    label: run.reference
+                      ? run.reference + " · " + run.period.cutoffLabel
+                      : run.period.cutoffLabel,
                   })),
                 ]}
               />
@@ -810,9 +813,9 @@ export default function DisbursementsPage() {
                         <DetailItem label="Payroll run">
                           <span
                             className="block truncate text-[10px]"
-                            title={batch.runId}
+                            title={batch.runReference ?? batch.runId}
                           >
-                            {batch.runId}
+                            {batch.runReference ?? batch.runId}
                           </span>
                         </DetailItem>
                       </DetailList>

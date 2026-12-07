@@ -109,6 +109,7 @@ function view(batch: Batch, detail = false) {
   return {
     ...record,
     runId: calculation.runId,
+    runReference: calculation.run.reference,
     revision: calculation.revision,
     period: calculation.run.period.cutoffLabel,
     frequency: calculation.run.period.configuration.frequency,
@@ -333,6 +334,7 @@ disbursementsRouter.get("/disbursements/:id", read, async (req, res) => {
   res.json({
     ...record,
     runId: calculation.runId,
+    runReference: calculation.run.reference,
     revision: calculation.revision,
     period: calculation.run.period.cutoffLabel,
     frequency: calculation.run.period.configuration.frequency,

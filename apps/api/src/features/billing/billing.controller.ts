@@ -18,12 +18,28 @@ import {
 import { getPrisma } from "../../lib/db.js"
 import { manilaCalendarDay } from "../../shared/calendar-date.js"
 import { listCollections } from "./billing-collections.js"
+import {
+  billingCashPlanning,
+  planningBasis,
+  planningTypes,
+  planningDirections,
+  planningStatuses,
+  planningSortKeys,
+} from "./billing-cash-planning.js"
 import { billingOverview } from "./billing-overview.js"
 import { reportCsv } from "../../shared/report-csv.js"
 import { billingReport } from "./billing-reports.js"
+import { allowsAdminPage } from "../auth/auth.permissions.js"
+import {
+  billingPayrollReport,
+  isPayrollSortKey,
+  payrollReportStatuses,
+} from "./billing-payroll-report.js"
 import {
   billingDashboard,
   isRevenueSortKey,
+  isExpenseSortKey,
+  type ExpenseSort,
   type RevenueSort,
 } from "./billing-dashboard.js"
 import {
@@ -379,6 +395,172 @@ const detailFilters: Record<string, Record<string, readonly string[]>> = {
   "expense-summary": { category: [], projectId: [] },
 }
 
+function payrollReportQuery(request: Request) {
+  const from = parseQueryString(request.query.from)
+  const to = parseQueryString(request.query.to)
+  const asOf = parseQueryString(request.query.asOf)
+  const search = parseQueryString(request.query.search)
+  const status = parseQueryString(request.query.status)
+  const sortBy = parseQueryString(request.query.sortBy)
+  const sortOrder = parseQueryString(request.query.sortOrder)
+  if (
+    from === null ||
+    to === null ||
+    asOf === null ||
+    search === null ||
+    search.length > 200 ||
+    status === null ||
+    (status && !payrollReportStatuses.includes(status)) ||
+    sortBy === null ||
+    sortOrder === null ||
+    ((sortBy || sortOrder) &&
+      (!isPayrollSortKey(sortBy) || !["asc", "desc"].includes(sortOrder)))
+  )
+    fail(400, "Invalid payroll report parameters")
+  const sort =
+    isPayrollSortKey(sortBy) && (sortOrder === "asc" || sortOrder === "desc")
+      ? ({ key: sortBy, direction: sortOrder } as const)
+      : undefined
+  return { from, to, asOf, search, status, sort }
+}
+
+billingRouter.get("/overview/payroll-summary", async (request, response) => {
+  if (!allowsAdminPage(request.auth!.user, "billing-reports", "read"))
+    fail(403, "Billing Reports access is required")
+  const { from, to, asOf } = payrollReportQuery(request)
+  const { metrics, reporting, hasConfirmedPayouts, total } =
+    await billingPayrollReport({ from, to, asOf })
+  response.set("Cache-Control", "private, no-store")
+  response.json({ metrics, reporting, hasConfirmedPayouts, total })
+})
+
+billingRouter.get("/reports/payroll/dashboard", async (request, response) => {
+  const page = parsePage(request.query.page)
+  if (page === null) fail(400, "Invalid report page")
+  response.set("Cache-Control", "private, no-store")
+  response.json(
+    await billingPayrollReport({ ...payrollReportQuery(request), page }),
+  )
+})
+
+billingRouter.get("/reports/payroll/export", async (request, response) => {
+  const report = await billingPayrollReport(payrollReportQuery(request))
+  const { from, to, asOf } = report.reporting
+  const fields = [
+    ...report.columns,
+    "Approved revision",
+    "Cutoff start",
+    "Batch reference",
+    "Verified settlement references",
+    "Simulated successes",
+    "Simulated pending",
+    "Simulated failures",
+    "Simulated successful amount",
+    "Current discrepancies",
+    "Report from",
+    "Report to",
+    "As-of date",
+    "Approved payroll basis",
+    "Confirmed run payouts basis",
+    "Simulator basis",
+  ]
+  const rows = report.rows.map(({ id, cells, payroll }) => ({
+    id,
+    cells: [
+      ...cells,
+      payroll.revisionId,
+      payroll.cutoffFrom,
+      payroll.batchId ?? "",
+      payroll.paymentReferences.join(", "),
+      String(payroll.simulated.succeeded),
+      String(payroll.simulated.pending),
+      String(payroll.simulated.failed),
+      payroll.simulatedAmount,
+      String(payroll.discrepancies),
+      from,
+      to,
+      asOf,
+      "Payroll cutoff end date",
+      "Linked verified settlements through as-of",
+      "Test activity date within reporting period",
+    ],
+  }))
+  response.set("Cache-Control", "private, no-store")
+  response
+    .attachment("converyn-payroll.csv")
+    .type("text/csv; charset=utf-8")
+    .send(reportCsv(fields, rows))
+})
+
+function cashPlanningQuery(request: Request) {
+  const read = (key: string, allowed?: string[]) => {
+    const value = parseQueryString(request.query[key])
+    if (
+      value === null ||
+      value.length > 200 ||
+      (value && allowed && !allowed.includes(value))
+    )
+      fail(400, "Invalid planning " + key)
+    return value
+  }
+  return {
+    from: read("from"),
+    to: read("to"),
+    search: read("search"),
+    type: read("type", planningTypes),
+    direction: read("direction", planningDirections),
+    status: read("status", planningStatuses),
+    sortBy: read("sortBy", planningSortKeys),
+    sortOrder: read("sortOrder", ["asc", "desc"]),
+  }
+}
+
+billingRouter.get(
+  "/reports/cash-planning/dashboard",
+  async (request, response) => {
+    const page = parsePage(request.query.page)
+    if (page === null) fail(400, "Invalid report page")
+    response.set("Cache-Control", "private, no-store")
+    response.json(
+      await billingCashPlanning({ ...cashPlanningQuery(request), page }),
+    )
+  },
+)
+
+billingRouter.get(
+  "/reports/cash-planning/export",
+  async (request, response) => {
+    const report = await billingCashPlanning(cashPlanningQuery(request))
+    const { from, to, asOf, effectiveFrom, effectiveTo } = report.reporting
+    const columns = [
+      ...report.columns,
+      "Included in projection",
+      "Selected From",
+      "Selected To",
+      "Effective From",
+      "Effective To",
+      "Observed On",
+      "Expected-date basis and limitations",
+    ]
+    const rows = report.rows.map((row) => ({
+      cells: [
+        ...row.cells,
+        row.included ? "Yes" : "No",
+        from,
+        to,
+        effectiveFrom,
+        effectiveTo,
+        asOf,
+        planningBasis,
+      ],
+    }))
+    response.set("Cache-Control", "private, no-store")
+    response
+      .attachment("converyn-cash-planning.csv")
+      .type("text/csv; charset=utf-8")
+      .send(reportCsv(columns, rows))
+  },
+)
 function reportQuery(request: Request) {
   const kind = String(request.params.kind)
   if (!Object.hasOwn(detailFilters, kind)) fail(404, "Report not found")
@@ -407,16 +589,15 @@ function reportQuery(request: Request) {
   }
   const sortBy = parseQueryString(request.query.sortBy)
   const sortOrder = parseQueryString(request.query.sortOrder)
-  let sort: RevenueSort | undefined
+  let sort: RevenueSort | ExpenseSort | undefined
   if (sortBy !== "" || sortOrder !== "") {
-    if (
-      kind !== "revenue" ||
-      !sortBy ||
-      !isRevenueSortKey(sortBy) ||
-      (sortOrder !== "asc" && sortOrder !== "desc")
-    )
+    if (!sortBy || (sortOrder !== "asc" && sortOrder !== "desc"))
       fail(400, "Invalid report sort")
-    sort = { key: sortBy, direction: sortOrder }
+    if (kind === "revenue" && isRevenueSortKey(sortBy))
+      sort = { key: sortBy, direction: sortOrder }
+    else if (kind === "expense-summary" && isExpenseSortKey(sortBy))
+      sort = { key: sortBy, direction: sortOrder }
+    else fail(400, "Invalid report sort")
   }
   return { kind, from, to, filters, sort }
 }

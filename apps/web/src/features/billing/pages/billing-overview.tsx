@@ -33,6 +33,14 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { day, invoiceStatus, money } from "../model/format"
+import { usePortalAccount } from "@/features/auth/providers/account-context"
+import { canUseAdminPage } from "@/features/auth/model/permissions"
+import { formatPayrollMoney } from "@/features/payroll/model/money"
+import {
+  calendarMonthRange,
+  periodRange,
+  type ReportMetric,
+} from "./billing-report"
 
 type Activity = {
   id: string
@@ -149,12 +157,36 @@ function Navigation({
 }
 
 export function BillingOverview({ description }: { description: string }) {
+  const account = usePortalAccount()
+  const canReadPayrollSummary = canUseAdminPage(
+    account,
+    "billing-reports",
+    "read",
+  )
   const [search, setSearch] = useState("")
   const [type, setType] = useState("")
   const [allActivity, setAllActivity] = useState(false)
   const [period, setPeriod] = useState<"3" | "6">("6")
   const [exporting, setExporting] = useState(false)
   const [exportError, setExportError] = useState("")
+  const payrollAsOf = periodRange("month").to
+  const payrollRange = new URLSearchParams({
+    ...calendarMonthRange(payrollAsOf.slice(0, 7)),
+    asOf: payrollAsOf,
+  })
+  const payroll = useAsyncResource(
+    (signal) =>
+      apiRequest<{
+        metrics: ReportMetric[]
+        total: number
+        hasConfirmedPayouts: boolean
+      }>(`/api/billing/overview/payroll-summary?${payrollRange}`, { signal }),
+    [payrollRange.toString()],
+    {
+      enabled: canReadPayrollSummary,
+      fallbackError: "Couldn't load the payroll summary.",
+    },
+  )
   const resource = useAsyncResource(
     (signal) => apiRequest<Overview>(overviewPath, { signal }),
     [],
@@ -398,6 +430,61 @@ export function BillingOverview({ description }: { description: string }) {
                 </div>
               )}
             </OverviewPanel>
+
+            {canReadPayrollSummary && (
+              <OverviewPanel
+                title="Monthly Payroll"
+                description="Current calendar month"
+                className="bg-card"
+                action={
+                  <Navigation
+                    href={`/billing-finance/reports/payroll?period=month&${payrollRange}`}
+                  >
+                    View payroll report
+                  </Navigation>
+                }
+              >
+                {payroll.loading ? (
+                  <Skeleton
+                    className="h-28"
+                    role="status"
+                    aria-label="Loading payroll summary"
+                  />
+                ) : payroll.error ? (
+                  <div className="grid justify-items-start gap-2">
+                    <Alert>{payroll.error}</Alert>
+                    <Button variant="outline" size="sm" onClick={payroll.retry}>
+                      Try again
+                    </Button>
+                  </div>
+                ) : payroll.data?.total === 0 &&
+                  !payroll.data.hasConfirmedPayouts ? (
+                  <EmptyState
+                    size="sm"
+                    title="No payroll activity this month"
+                  />
+                ) : (
+                  <dl className="m-0 grid gap-3 text-sm">
+                    {payroll.data?.metrics.map(
+                      ({ label, value, description, money: monetary }) => (
+                        <div
+                          key={label}
+                          className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-2"
+                        >
+                          <dt>{label}</dt>
+                          <dd className="m-0 text-right font-medium tabular-nums">
+                            {monetary ? formatPayrollMoney(value) : value}
+                          </dd>
+                          <dd className="col-span-2 m-0 text-xs text-muted-foreground">
+                            {description}
+                          </dd>
+                        </div>
+                      ),
+                    )}
+                  </dl>
+                )}
+              </OverviewPanel>
+            )}
 
             <OverviewPanel
               title="Receivable Aging"

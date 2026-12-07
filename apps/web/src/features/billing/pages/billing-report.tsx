@@ -1,14 +1,21 @@
 "use client"
 
 import { useState, type CSSProperties } from "react"
+import Link from "next/link"
+import { useSearchParams } from "next/navigation"
+import { usePortalAccount } from "@/features/auth/providers/account-context"
+import { canAccessRoute } from "@/features/workspaces/model/route-policy"
+import { formatPayrollMoney } from "@/features/payroll/model/money"
 import { Banknote, CircleDollarSign, Clock3, Eye, Receipt } from "lucide-react"
 import {
   apiRequest,
   downloadAuthenticatedFile,
 } from "@/features/auth/api/auth-api"
 import { errorMessage } from "@/lib/error-message"
+import { cn } from "@/lib/utils"
 import { useAsyncResource } from "@/lib/use-async-resource"
 import { DateInput } from "@/components/ui/date-input"
+import { Input } from "@/components/ui/input"
 import {
   ClearFiltersButton,
   FilterSelect,
@@ -61,45 +68,88 @@ import {
   TableCell,
 } from "@/components/ui/table"
 
+export type ReportMetric = {
+  label: string
+  value: string
+  description: string
+  money: boolean
+}
+type PayrollRecord = {
+  revision: number
+  revisionId: string
+  cutoffLabel: string
+  cutoffFrom: string
+  batchId: string | null
+  paymentReferences: string[]
+  discrepancies: number
+  simulated: { succeeded: number; pending: number; failed: number }
+  simulatedAmount: string
+}
 type Dashboard = {
   total: number
   page: number
   pageSize: number
   facets: Record<string, { value: string; label: string }[]>
-  metrics: {
-    label: string
-    value: string
-    description: string
-    money: boolean
-  }[]
+  metrics: ReportMetric[]
+  approvedRunCount?: number
+  hasSimulatorActivity?: boolean
+  hasConfirmedPayouts?: boolean
+  reporting?: {
+    from: string
+    to: string
+    asOf: string
+    effectiveFrom?: string
+    effectiveTo?: string
+  }
   chartTitle: string
   breakdownTitle: string
-  series: [string, string]
+  series: [string, string?]
   aging: { label: string; value: string }[]
   columns: string[]
-  rows: { id: string; cells: string[]; status?: string }[]
+  rows: {
+    id: string
+    cells: string[]
+    status?: string
+    payroll?: PayrollRecord
+    included?: boolean
+    cutoff?: string
+    verifiedSettlements?: string
+  }[]
   breakdown: { label: string; value: string }[]
-  chart: { label: string; first: string; second: string }[]
+  chart: { label: string; first: string; second?: string }[]
 }
 const reportingBasis: Record<string, string> = {
+  "Cash Planning":
+    "Invoice due dates are collection assumptions. Overdue invoices and unscheduled payroll stay outside dated projections. Payroll has no documented payment dates, and expense records do not identify unpaid commitments. The projection is partial and excludes simulator activity.",
   Revenue:
     "Invoices are grouped by issue date. Collections are grouped by payment date. Outstanding balances reflect current invoice balances.",
   Collections:
     "Invoice payments are grouped by payment date. Commencement payments are grouped by verification date in Manila time.",
   Receivables:
     "The reporting period filters by invoice due date. Outstanding balances and aging reflect the current invoice balances.",
-  "Expense Summary": "Expenses are grouped by expense date.",
+  "Expense Overview": "Expenses are grouped by expense date.",
+  "Payroll Report":
+    "Approved payroll uses the cutoff end date. Confirmed payouts use settlement date. Outstanding uses payments linked to selected runs through the as-of date, in Manila time. Approval and reconciliation statuses are current, and simulator activity is separate.",
 }
 const kinds: Record<string, string> = {
   Revenue: "revenue",
   Collections: "collections",
   Receivables: "receivables",
-  "Expense Summary": "expense-summary",
+  "Expense Overview": "expense-summary",
+  "Payroll Report": "payroll",
+  "Cash Planning": "cash-planning",
 }
 const formatMoney = (value: string) =>
   `₱${Number(value).toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 const stamp = (date: Date) => date.toISOString().slice(0, 10)
-function periodRange(period: string) {
+export function calendarMonthRange(month: string) {
+  const first = new Date(month + "-01T00:00:00Z")
+  return {
+    from: stamp(first),
+    to: stamp(new Date(first.setUTCMonth(first.getUTCMonth() + 1, 0))),
+  }
+}
+export function periodRange(period: string) {
   const today = new Date(
     new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Manila" }) +
       "T00:00:00Z",
@@ -121,12 +171,49 @@ function periodRange(period: string) {
     to: stamp(today),
   }
 }
+const planningPeriods = [
+  { value: "next-7", label: "Next 7 Days" },
+  { value: "next-30", label: "Next 30 Days" },
+  { value: "next-90", label: "Next 90 Days" },
+  { value: "month", label: "This Month" },
+  { value: "next-month", label: "Next Month" },
+  { value: "custom", label: "Custom Range" },
+]
+function planningRange(period: string, today: string) {
+  const date = new Date(today + "T00:00:00Z")
+  if (period === "month") return calendarMonthRange(today.slice(0, 7))
+  if (period === "next-month") {
+    date.setUTCMonth(date.getUTCMonth() + 1, 1)
+    return calendarMonthRange(stamp(date).slice(0, 7))
+  }
+  const days = Number(period.slice(5))
+  date.setUTCDate(date.getUTCDate() + days - 1)
+  return { from: today, to: stamp(date) }
+}
+
 const options = (values: string[]) =>
   values.map((value) => ({ value, label: value.replaceAll("_", " ") }))
 const detailFilters: Record<
   string,
   { key: string; label: string; choices?: ReturnType<typeof options> }[]
 > = {
+  "Cash Planning": [
+    {
+      key: "type",
+      label: "Activity type",
+      choices: options(["Client invoice", "Approved payroll"]),
+    },
+    {
+      key: "direction",
+      label: "Direction",
+      choices: options(["Inflow", "Outflow"]),
+    },
+    {
+      key: "status",
+      label: "Status",
+      choices: options(["Upcoming", "Due today", "Overdue", "Unscheduled"]),
+    },
+  ],
   Revenue: [
     { key: "clientId", label: "Client" },
     {
@@ -155,9 +242,16 @@ const detailFilters: Record<
       choices: options(["CURRENT", "OVERDUE"]),
     },
   ],
-  "Expense Summary": [
+  "Expense Overview": [
     { key: "category", label: "Category" },
     { key: "projectId", label: "Project" },
+  ],
+  "Payroll Report": [
+    {
+      key: "status",
+      label: "Payout status",
+      choices: options(["Outstanding", "Settled", "Needs attention"]),
+    },
   ],
 }
 const icons = [Receipt, Banknote, CircleDollarSign, Clock3]
@@ -172,13 +266,78 @@ const revenueSortKeys = {
 } as const
 type RevenueColumn = keyof typeof revenueSortKeys
 type RevenueSortKey = (typeof revenueSortKeys)[RevenueColumn]
+const payrollSortKeys = {
+  "Cutoff Date": "cutoff",
+  Employees: "employees",
+  "Approved Net Pay": "approved",
+  "Confirmed Through As-of": "confirmed",
+  Outstanding: "outstanding",
+} as const
+type PayrollColumn = keyof typeof payrollSortKeys
+type PayrollSortKey = (typeof payrollSortKeys)[PayrollColumn]
+const payrollSortOptions = [
+  { key: "cutoff", direction: "desc", label: "Cutoff date, newest first" },
+  { key: "cutoff", direction: "asc", label: "Cutoff date, oldest first" },
+  ...(
+    [
+      ["employees", "Employees"],
+      ["approved", "Approved net pay"],
+      ["confirmed", "Confirmed payouts"],
+      ["outstanding", "Outstanding payroll"],
+    ] as const
+  ).flatMap(([key, label]) => [
+    { key, direction: "desc", label: label + ", highest first" } as const,
+    { key, direction: "asc", label: label + ", lowest first" } as const,
+  ]),
+] as const
 
+const expenseSortOptions = [
+  {
+    key: "expenseDate",
+    direction: "desc",
+    label: "Expense date, newest first",
+  },
+  { key: "expenseDate", direction: "asc", label: "Expense date, oldest first" },
+  { key: "amount", direction: "desc", label: "Amount, highest first" },
+  { key: "amount", direction: "asc", label: "Amount, lowest first" },
+  { key: "category", direction: "asc", label: "Category, A to Z" },
+  { key: "category", direction: "desc", label: "Category, Z to A" },
+] as const
+const planningSortOptions = [
+  {
+    key: "expectedDate",
+    direction: "asc",
+    label: "Expected date, earliest first",
+  },
+  {
+    key: "expectedDate",
+    direction: "desc",
+    label: "Expected date, latest first",
+  },
+  {
+    key: "amount",
+    direction: "desc",
+    label: "Outstanding amount, highest first",
+  },
+  {
+    key: "amount",
+    direction: "asc",
+    label: "Outstanding amount, lowest first",
+  },
+  { key: "reference", direction: "asc", label: "Reference, A to Z" },
+] as const
+type PlanningSortKey = (typeof planningSortOptions)[number]["key"]
+
+type ExpenseSortKey = (typeof expenseSortOptions)[number]["key"]
 const amountColumns = new Set([
+  "Outstanding Amount",
   "Billed",
   "Collected",
   "Outstanding",
   "Amount",
   "Invoice Total",
+  "Approved Net Pay",
+  "Confirmed Through As-of",
 ])
 const centeredColumns = new Set([
   "Issue Date",
@@ -189,12 +348,27 @@ const centeredColumns = new Set([
   "Allocation",
   "Status",
   "Category",
+  "Payout Status",
 ])
 
 function reportCell(column: string, value: string) {
   if (column === "Allocation")
     return (
       <Pill tone={value === "Allocated" ? "success" : "warning"}>{value}</Pill>
+    )
+  if (column === "Payout Status")
+    return (
+      <Pill
+        tone={
+          value === "Settled"
+            ? "success"
+            : value === "Needs attention"
+              ? "danger"
+              : "warning"
+        }
+      >
+        {value}
+      </Pill>
     )
   if (column === "Status") {
     if (value === "Received" || value === "Verified")
@@ -276,11 +450,50 @@ function ReportDetails({
 }
 
 export function BillingReport({ title }: { title: string }) {
-  const [period, setPeriod] = useState("6-months")
-  const [customFrom, setCustomFrom] = useState("")
-  const [customTo, setCustomTo] = useState("")
-  const [search, setSearch] = useState("")
-  const [filters, setFilters] = useState<Record<string, string>>({})
+  const params = useSearchParams()
+  const account = usePortalAccount()
+  const isPayroll = title === "Payroll Report"
+  const isPlanning = title === "Cash Planning"
+  const isExpenses = title === "Expense Overview"
+  const acceptsReportQuery = isPayroll || isExpenses
+  const preset = acceptsReportQuery ? params.get("period") : null
+  const [period, setPeriod] = useState(
+    isPlanning
+      ? "next-30"
+      : preset &&
+          [
+            "month",
+            "last-month",
+            "3-months",
+            "6-months",
+            "year",
+            "custom",
+          ].includes(preset)
+        ? preset
+        : acceptsReportQuery && (params.has("from") || params.has("to"))
+          ? "custom"
+          : "6-months",
+  )
+  const [customFrom, setCustomFrom] = useState(
+    acceptsReportQuery ? (params.get("from") ?? "") : "",
+  )
+  const [customTo, setCustomTo] = useState(
+    acceptsReportQuery ? (params.get("to") ?? "") : "",
+  )
+  const [asOf, setAsOf] = useState(isPayroll ? (params.get("asOf") ?? "") : "")
+  const [month, setMonth] = useState(() => periodRange("month").to.slice(0, 7))
+  const today = periodRange("month").to
+  const [search, setSearch] = useState(
+    isExpenses || isPayroll ? (params.get("search") ?? "") : "",
+  )
+  const [filters, setFilters] = useState<Record<string, string>>(
+    isExpenses
+      ? {
+          category: params.get("category") ?? "",
+          projectId: params.get("projectId") ?? "",
+        }
+      : {},
+  )
   const detailFiltered = Boolean(
     search.trim() || Object.values(filters).some(Boolean),
   )
@@ -288,33 +501,92 @@ export function BillingReport({ title }: { title: string }) {
   const [exportError, setExportError] = useState("")
   const [page, setPage] = useState(1)
   const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [sourceInvoiceId, setSourceInvoiceId] = useState<string | null>(null)
   const isCollection = title === "Collections"
   const hasRowActions =
-    isCollection || title === "Revenue" || title === "Receivables"
-  const rowActionLabel = isCollection ? "View payment" : "View invoice"
+    isPlanning ||
+    isPayroll ||
+    isCollection ||
+    title === "Revenue" ||
+    title === "Receivables"
+  const rowActionLabel = isPlanning
+    ? "Inspect activity"
+    : isPayroll
+      ? "Inspect payroll run"
+      : isCollection
+        ? "View payment"
+        : "View invoice"
   const range =
     period === "custom"
       ? { from: customFrom, to: customTo }
-      : periodRange(period)
-  const sort = useTableSort<RevenueSortKey>("issueDate", "desc")
+      : isPlanning
+        ? planningRange(period, today)
+        : period === "calendar-month" && /^\d{4}-\d{2}$/.test(month)
+          ? calendarMonthRange(month)
+          : isPayroll &&
+              period === "month" &&
+              preset === "month" &&
+              params.has("from") &&
+              params.has("to")
+            ? { from: params.get("from")!, to: params.get("to")! }
+            : isPayroll && period === "month"
+              ? calendarMonthRange(today.slice(0, 7))
+              : periodRange(period)
+  const expenseSort = isExpenses
+    ? expenseSortOptions.find(
+        ({ key, direction }) =>
+          params.get("sortBy") === key && params.get("sortOrder") === direction,
+      )
+    : undefined
+  const sort = useTableSort<
+    RevenueSortKey | PayrollSortKey | ExpenseSortKey | PlanningSortKey
+  >(
+    isPlanning
+      ? "expectedDate"
+      : isPayroll
+        ? "cutoff"
+        : isExpenses
+          ? (expenseSort?.key ?? "expenseDate")
+          : "issueDate",
+    isPlanning ? "asc" : (expenseSort?.direction ?? "desc"),
+  )
+  const toolbarSortOptions = isPlanning
+    ? planningSortOptions
+    : isPayroll
+      ? payrollSortOptions
+      : isExpenses
+        ? expenseSortOptions
+        : null
   const endpoint = "/api/billing/reports/" + kinds[title]
   const query = new URLSearchParams({
     ...range,
     ...filters,
     search,
-    ...(title === "Revenue"
+    ...(isPayroll ? { asOf } : {}),
+    ...(isPlanning || isPayroll || isExpenses || title === "Revenue"
       ? { sortBy: sort.sortKey, sortOrder: sort.direction }
       : {}),
   })
+  const invalidPlanningRange =
+    isPlanning && (!range.from || !range.to || range.from > range.to)
   const result = useAsyncResource(
     (signal) =>
       apiRequest<Dashboard>(`${endpoint}/dashboard?${query}&page=${page}`, {
         signal,
       }),
     [endpoint, query.toString(), page],
-    { fallbackError: "Couldn't load the report." },
+    {
+      fallbackError: "Couldn't load the report.",
+      enabled: !invalidPlanningRange,
+    },
   )
-  const data = result.data
+  const data = isPlanning && result.error ? undefined : result.data
+  const selectedPlanning = isPlanning
+    ? data?.rows.find(({ id }) => id === selectedId)
+    : undefined
+  const selectedPayroll = isPayroll
+    ? data?.rows.find(({ id }) => id === selectedId)
+    : undefined
   async function exportCsv() {
     setExportError("")
     setExporting(true)
@@ -338,20 +610,47 @@ export function BillingReport({ title }: { title: string }) {
     ...distribution.map((row) => Number(row.value)),
   )
   const isRevenue = title === "Revenue"
-  const revenueGrid =
-    "grid grid-cols-[repeat(var(--report-columns),minmax(0,1fr))] items-center gap-2 max-[560px]:gap-1"
-  const ColumnHeader = isRevenue ? ResponsiveDataTableColumnHeader : TableHead
-  const ReportRow = isRevenue ? ResponsiveDataTableRow : TableRow
-  const ReportCell = isRevenue ? ResponsiveDataTableCell : TableCell
+  const responsive = isRevenue || isPayroll || isPlanning
+  const stackRows = isPayroll || isPlanning
+  const revenueGrid = cn(
+    "grid items-center gap-2 max-[560px]:gap-1",
+    isPlanning
+      ? "grid-cols-[minmax(0,0.9fr)_minmax(0,1.15fr)_minmax(0,1.65fr)_minmax(0,1fr)_minmax(0,1.25fr)_minmax(0,0.65fr)_minmax(0,1.1fr)_4.5rem]"
+      : "grid-cols-[repeat(var(--report-columns),minmax(0,1fr))]",
+  )
+  const detailGrid = cn(
+    revenueGrid,
+    stackRows && "@max-[760px]:grid-cols-2 @max-[760px]:gap-3",
+  )
+  const headerGrid = cn(revenueGrid, stackRows && "@max-[760px]:sr-only")
+  const ColumnHeader = responsive ? ResponsiveDataTableColumnHeader : TableHead
+  const ReportRow = responsive ? ResponsiveDataTableRow : TableRow
+  const ReportCell = responsive ? ResponsiveDataTableCell : TableCell
+  const displayColumns = (data?.columns ?? []).map((label, index) => ({
+    label,
+    index,
+  }))
+  if (isPlanning) {
+    const amount = displayColumns.findIndex(
+      ({ label }) => label === "Outstanding Amount",
+    )
+    const direction = displayColumns.findIndex(
+      ({ label }) => label === "Direction",
+    )
+    if (direction >= 0 && amount > direction)
+      displayColumns.splice(direction, 0, ...displayColumns.splice(amount, 1))
+  }
   const columns = [
-    ...(data?.columns ?? []),
+    ...displayColumns.map(({ label }) => label),
     ...(hasRowActions ? ["Actions"] : []),
   ]
   const columnHeaders = columns.map((column) => {
     const sortKey =
       isRevenue && Object.hasOwn(revenueSortKeys, column)
         ? revenueSortKeys[column as RevenueColumn]
-        : undefined
+        : isPayroll && Object.hasOwn(payrollSortKeys, column)
+          ? payrollSortKeys[column as PayrollColumn]
+          : undefined
     const direction = sortKey ? sort.directionFor(sortKey) : null
     return (
       <ColumnHeader
@@ -364,14 +663,16 @@ export function BillingReport({ title }: { title: string }) {
               : undefined
         }
         className={
-          amountColumns.has(column)
-            ? "text-right"
-            : column === "Actions" || centeredColumns.has(column)
-              ? "text-center"
-              : undefined
+          isPlanning
+            ? "text-center"
+            : amountColumns.has(column)
+              ? "text-right"
+              : column === "Actions" || centeredColumns.has(column)
+                ? "text-center"
+                : undefined
         }
       >
-        {sortKey ? (
+        {isRevenue && sortKey ? (
           <TableSortButton
             label={column}
             className="max-w-full text-inherit [overflow-wrap:anywhere]"
@@ -393,33 +694,80 @@ export function BillingReport({ title }: { title: string }) {
   const reportRows = data?.rows.map((row) => (
     <ReportRow
       key={row.id}
-      {...(isRevenue ? { variant: "directory" as const } : {})}
-      className={isRevenue ? revenueGrid + " max-[560px]:px-2" : undefined}
+      {...(responsive ? { variant: "directory" as const } : {})}
+      className={cn(
+        responsive && detailGrid + " max-[560px]:px-2",
+        isPayroll && "transition-colors hover:bg-[var(--portal-hover,#f8fafd)]",
+      )}
     >
-      {row.cells.map((cell, index) => (
-        <ReportCell
-          key={data.columns[index]}
-          className={
-            amountColumns.has(data.columns[index])
-              ? "text-right tabular-nums"
-              : centeredColumns.has(data.columns[index])
-                ? "text-center"
-                : undefined
-          }
-        >
-          {reportCell(data.columns[index], cell)}
-        </ReportCell>
-      ))}
+      {displayColumns.map(({ index }) => {
+        const cell = row.cells[index]
+        return (
+          <ReportCell
+            key={data.columns[index]}
+            className={cn(
+              isPlanning && "@min-[761px]:text-center",
+              amountColumns.has(data.columns[index])
+                ? cn(
+                    "tabular-nums [overflow-wrap:anywhere]",
+                    !isPlanning && "text-right",
+                  )
+                : centeredColumns.has(data.columns[index])
+                  ? "text-center"
+                  : stackRows
+                    ? "[overflow-wrap:anywhere]"
+                    : undefined,
+              stackRows && "@max-[760px]:text-left",
+            )}
+          >
+            {stackRows && (
+              <span
+                aria-hidden="true"
+                className="mb-0.5 hidden text-muted-foreground @max-[760px]:block"
+              >
+                {data.columns[index]}
+              </span>
+            )}
+            {isPlanning ? (
+              data.columns[index] === "Outstanding Amount" ? (
+                formatPayrollMoney(cell)
+              ) : data.columns[index] === "Planning Status" ? (
+                <Pill
+                  tone={
+                    cell === "Overdue"
+                      ? "danger"
+                      : cell === "Due today"
+                        ? "warning"
+                        : "neutral"
+                  }
+                >
+                  {cell}
+                </Pill>
+              ) : (
+                cell || "—"
+              )
+            ) : isPayroll && amountColumns.has(data.columns[index]) ? (
+              formatPayrollMoney(cell)
+            ) : (
+              reportCell(data.columns[index], cell)
+            )}
+          </ReportCell>
+        )
+      })}
       {hasRowActions && (
-        <ReportCell className="text-center">
+        <ReportCell
+          className={cn("text-center", stackRows && "@max-[760px]:text-left")}
+        >
           <Button
             type="button"
             variant="rowAction"
             size={null}
             aria-label={
-              row.cells[0] && row.cells[0] !== "—"
-                ? rowActionLabel + " " + row.cells[0]
-                : rowActionLabel
+              isPlanning
+                ? rowActionLabel + " " + row.cells[1]
+                : row.cells[0] && row.cells[0] !== "—"
+                  ? rowActionLabel + " " + row.cells[0]
+                  : rowActionLabel
             }
             onClick={() => setSelectedId(row.id)}
           >
@@ -432,7 +780,7 @@ export function BillingReport({ title }: { title: string }) {
   ))
   return (
     <section className="mt-5 grid gap-4">
-      {selectedId && (
+      {selectedId && !isPayroll && !isPlanning && (
         <ReportDetails
           key={selectedId}
           id={selectedId}
@@ -440,23 +788,205 @@ export function BillingReport({ title }: { title: string }) {
           onClose={() => setSelectedId(null)}
         />
       )}
+      {sourceInvoiceId && (
+        <ReportDetails
+          id={sourceInvoiceId}
+          isPayment={false}
+          onClose={() => setSourceInvoiceId(null)}
+        />
+      )}
+      {selectedPlanning && (
+        <SidePanel
+          open
+          onOpenChange={(open) => {
+            if (!open) setSelectedId(null)
+          }}
+        >
+          <SidePanelHeader
+            title={selectedPlanning.cells[1]}
+            description={selectedPlanning.cells[2]}
+          />
+          <SidePanelBody>
+            <dl className="grid gap-3 text-sm">
+              {selectedPlanning.cells.map((cell, index) => (
+                <div key={data?.columns[index]}>
+                  <dt className="text-muted-foreground">
+                    {data?.columns[index]}
+                  </dt>
+                  <dd className="m-0 break-words">
+                    {index === 5
+                      ? formatPayrollMoney(cell)
+                      : cell || "Unscheduled"}
+                  </dd>
+                </div>
+              ))}
+              {selectedPlanning.verifiedSettlements !== undefined && (
+                <div>
+                  <dt className="text-muted-foreground">
+                    Verified settlements to date
+                  </dt>
+                  <dd className="m-0">
+                    {formatPayrollMoney(selectedPlanning.verifiedSettlements)}
+                  </dd>
+                </div>
+              )}
+            </dl>
+            <p className="text-sm text-muted-foreground">
+              {selectedPlanning.included
+                ? "Included in the dated projection."
+                : "Shown separately from the dated projection."}
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {selectedPlanning.cutoff ? (
+                <>
+                  <Button asChild variant="outline" size="sm">
+                    <Link
+                      href={`/billing-finance/reports/payroll?${new URLSearchParams(
+                        {
+                          from: selectedPlanning.cutoff,
+                          to: selectedPlanning.cutoff,
+                          search: selectedPlanning.cells[1],
+                        },
+                      )}`}
+                    >
+                      View Payroll Report
+                    </Link>
+                  </Button>
+                  {canAccessRoute(
+                    account,
+                    "/module/payroll/reconciliation",
+                  ) && (
+                    <Button asChild variant="outline" size="sm">
+                      <Link
+                        href={`/module/payroll/reconciliation?run=${encodeURIComponent(selectedPlanning.id)}`}
+                      >
+                        Open in Payroll
+                      </Link>
+                    </Button>
+                  )}
+                </>
+              ) : canAccessRoute(
+                  account,
+                  "/billing-finance/management/invoices",
+                ) ? (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    setSelectedId(null)
+                    setSourceInvoiceId(selectedPlanning.id)
+                  }}
+                >
+                  View invoice details
+                </Button>
+              ) : null}
+            </div>
+          </SidePanelBody>
+        </SidePanel>
+      )}
+      {selectedPayroll?.payroll && (
+        <SidePanel
+          open
+          onOpenChange={(open) => {
+            if (!open) setSelectedId(null)
+          }}
+        >
+          <SidePanelHeader
+            title="Payroll run"
+            description={selectedPayroll.payroll.cutoffLabel}
+          />
+          <SidePanelBody>
+            <dl className="grid gap-3 text-sm">
+              {[
+                ["Payroll reference", selectedPayroll.cells[0]],
+                [
+                  "Cutoff",
+                  selectedPayroll.payroll.cutoffFrom +
+                    " to " +
+                    selectedPayroll.cells[1],
+                ],
+                [
+                  "Approved revision",
+                  String(selectedPayroll.payroll.revision) +
+                    " · " +
+                    selectedPayroll.payroll.revisionId,
+                ],
+                [
+                  "Approved net pay",
+                  formatPayrollMoney(selectedPayroll.cells[3]),
+                ],
+                [
+                  "Confirmed through as-of",
+                  formatPayrollMoney(selectedPayroll.cells[4]),
+                ],
+                ["Outstanding", formatPayrollMoney(selectedPayroll.cells[5])],
+                ["Payout batch", selectedPayroll.payroll.batchId ?? "No batch"],
+                [
+                  "Verified settlement references",
+                  selectedPayroll.payroll.paymentReferences.join(", ") ||
+                    "No confirmed live payouts",
+                ],
+                [
+                  "Obligations with current discrepancies",
+                  String(selectedPayroll.payroll.discrepancies),
+                ],
+                [
+                  "Simulated successful amount",
+                  formatPayrollMoney(selectedPayroll.payroll.simulatedAmount),
+                ],
+                [
+                  "Simulated activity",
+                  Object.entries(selectedPayroll.payroll.simulated)
+                    .map(([label, value]) => value + " " + label)
+                    .join(" · "),
+                ],
+              ].map(([label, value]) => (
+                <div key={label} className="grid gap-1">
+                  <dt className="text-muted-foreground">{label}</dt>
+                  <dd className="m-0 break-words">{value}</dd>
+                </div>
+              ))}
+            </dl>
+            {canAccessRoute(account, "/module/payroll/reconciliation") && (
+              <Button asChild variant="outline" className="mt-4">
+                <Link
+                  href={`/module/payroll/reconciliation?run=${encodeURIComponent(selectedPayroll.id)}`}
+                >
+                  Open in Payroll
+                </Link>
+              </Button>
+            )}
+          </SidePanelBody>
+        </SidePanel>
+      )}
       <div className="flex flex-wrap items-center gap-3">
         <FilterSelect
           adaptiveWidth
           label="Reporting period"
           value={period}
           onChange={(value) => {
+            if (isPlanning && value === "custom") {
+              setCustomFrom(range.from)
+              setCustomTo(range.to)
+            }
             setPeriod(value)
             setPage(1)
           }}
-          options={[
-            { value: "month", label: "This Month" },
-            { value: "last-month", label: "Last Month" },
-            { value: "3-months", label: "Last 3 Months" },
-            { value: "6-months", label: "Last 6 Months" },
-            { value: "year", label: "This Year" },
-            { value: "custom", label: "Custom Range" },
-          ]}
+          options={
+            isPlanning
+              ? planningPeriods
+              : [
+                  { value: "month", label: "This Month" },
+                  { value: "last-month", label: "Last Month" },
+                  ...(isPayroll
+                    ? [{ value: "calendar-month", label: "Choose Month" }]
+                    : []),
+                  { value: "3-months", label: "Last 3 Months" },
+                  { value: "6-months", label: "Last 6 Months" },
+                  { value: "year", label: "This Year" },
+                  { value: "custom", label: "Custom Range" },
+                ]
+          }
         />
         {period === "custom" && (
           <>
@@ -494,9 +1024,61 @@ export function BillingReport({ title }: { title: string }) {
             </div>
           </>
         )}
-        <InfoTip label="Reporting basis">{reportingBasis[title]}</InfoTip>
+        {period === "calendar-month" && (
+          <div>
+            <label
+              htmlFor="payroll-report-month"
+              className="block text-xs text-muted-foreground"
+            >
+              Month
+            </label>
+            <Input
+              id="payroll-report-month"
+              type="month"
+              value={month}
+              onChange={(event) => {
+                setMonth(event.target.value)
+                setPage(1)
+              }}
+            />
+          </div>
+        )}
+        <InfoTip
+          label="Reporting basis"
+          controls={
+            isPayroll ? (
+              <div className="grid gap-2">
+                <label htmlFor="payroll-report-as-of">Outstanding as of</label>
+                <DateInput
+                  id="payroll-report-as-of"
+                  max={today}
+                  value={asOf || today}
+                  onChange={(event) => {
+                    setAsOf(event.target.value)
+                    setPage(1)
+                  }}
+                />
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={!asOf || asOf === today}
+                  onClick={() => {
+                    setAsOf("")
+                    setPage(1)
+                  }}
+                >
+                  Reset to today
+                </Button>
+              </div>
+            ) : undefined
+          }
+        >
+          {reportingBasis[title]}
+        </InfoTip>
       </div>
-      {result.loading && !data ? (
+      {invalidPlanningRange ? (
+        <Alert>Choose a start and end date in chronological order.</Alert>
+      ) : result.loading && !data ? (
         <div role="status" aria-label="Loading report" className="grid gap-4">
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             {[0, 1, 2, 3].map((i) => (
@@ -508,13 +1090,30 @@ export function BillingReport({ title }: { title: string }) {
         </div>
       ) : !data ? (
         <div>
-          <Alert>{result.error || "Couldn't load the report."}</Alert>
+          <Alert>
+            {isPayroll && (
+              <p className="font-semibold">
+                Payroll reconciliation data unavailable
+              </p>
+            )}
+            {result.error || "Couldn't load the report."}
+          </Alert>
           <Button variant="outline" size="sm" onClick={result.retry}>
             Try again
           </Button>
         </div>
       ) : (
         <>
+          {isPlanning && data.reporting && (
+            <p className="m-0 text-sm text-muted-foreground">
+              {data.reporting.effectiveFrom &&
+              data.reporting.effectiveTo &&
+              data.reporting.effectiveFrom <= data.reporting.effectiveTo
+                ? `Planning window ${data.reporting.effectiveFrom} to ${data.reporting.effectiveTo}.`
+                : "This range contains no future planning dates."}{" "}
+              As of {data.reporting.asOf} (Manila).
+            </p>
+          )}
           <KpiCards
             valueWeight="medium"
             label={`${title} summary`}
@@ -522,9 +1121,15 @@ export function BillingReport({ title }: { title: string }) {
               label: metric.label,
               value: 0,
               formattedValue: metric.money
-                ? formatMoney(metric.value)
+                ? (isPayroll ? formatPayrollMoney : formatMoney)(metric.value)
                 : metric.value,
-              description: metric.description,
+              description:
+                isPayroll &&
+                metric.label === "Outstanding Payroll" &&
+                asOf &&
+                asOf < today
+                  ? metric.description + " · Historical date"
+                  : metric.description,
               icon: icons[index % icons.length],
               iconClassName: "text-[color:var(--portal-selected-text,#274b9d)]",
             }))}
@@ -539,9 +1144,11 @@ export function BillingReport({ title }: { title: string }) {
               title={data.chartTitle}
               variant="compact"
               description={
-                data.aging.length
-                  ? "Days past due; current balances included in 0–30 days"
-                  : "Monthly totals for the selected period"
+                isPlanning
+                  ? "Expected collections by invoice due date. Dated outflows are unavailable."
+                  : data.aging.length
+                    ? "Days past due; current balances included in 0–30 days"
+                    : "Monthly totals for the selected period"
               }
               className="lg:col-span-2"
             >
@@ -573,29 +1180,45 @@ export function BillingReport({ title }: { title: string }) {
                   rows={data.chart.map((row) => ({
                     label: row.label,
                     first: Number(row.first),
-                    second: Number(row.second),
+                    second: Number(row.second ?? 0),
                   }))}
                 />
               ) : (
                 <EmptyState
-                  title="No activity in this period"
+                  title={
+                    isPlanning
+                      ? "No expected collections in this window"
+                      : "No activity in this period"
+                  }
                   description="Try selecting a broader reporting range."
                 />
               )}
             </OverviewPanel>
-            <OverviewPanel title={data.breakdownTitle} variant="compact">
-              {data.breakdown.some((row) => Number(row.value)) ? (
+            <OverviewPanel
+              title={data.breakdownTitle}
+              variant="compact"
+              description={
+                isPlanning
+                  ? "Overdue and unscheduled obligations are shown outside the dated projection."
+                  : isPayroll &&
+                      data.hasSimulatorActivity &&
+                      !data.hasConfirmedPayouts
+                    ? "Simulator activity only. No verified payouts were recorded in this period."
+                    : undefined
+              }
+            >
+              {isPlanning || data.breakdown.some((row) => Number(row.value)) ? (
                 <div className="grid gap-4">
                   {data.breakdown.slice(0, 8).map((row) => (
                     <div key={row.label}>
                       <div className="mb-1 flex justify-between gap-3 text-xs">
                         <span className="min-w-0 break-words">{row.label}</span>
                         <strong className="shrink-0 tabular-nums">
-                          {formatMoney(row.value)}
+                          {isPayroll ? row.value : formatMoney(row.value)}
                         </strong>
                       </div>
                       <InlineBar
-                        label={`${row.label}: ${formatMoney(row.value)}`}
+                        label={`${row.label}: ${isPayroll ? row.value : formatMoney(row.value)}`}
                         value={Number(row.value)}
                         max={Math.max(
                           ...data.breakdown.map((entry) => Number(entry.value)),
@@ -606,13 +1229,33 @@ export function BillingReport({ title }: { title: string }) {
                 </div>
               ) : (
                 <EmptyState
-                  title="No breakdown available"
-                  description="Records in this period will appear here."
+                  title={
+                    isPayroll
+                      ? data.approvedRunCount === 0
+                        ? "No approved payroll records"
+                        : "No reconciliation discrepancies detected"
+                      : "No breakdown available"
+                  }
+                  description={
+                    isPayroll
+                      ? undefined
+                      : "Records in this period will appear here."
+                  }
                 />
               )}
             </OverviewPanel>
           </div>
-          <section aria-label="Detailed report" className="min-w-0">
+          <section
+            aria-label={
+              isPlanning ? "Upcoming Financial Activity" : "Detailed report"
+            }
+            className="min-w-0"
+          >
+            {isPlanning && (
+              <h2 className="mb-3 text-sm font-semibold">
+                Upcoming Financial Activity
+              </h2>
+            )}
             <div className={`${filterBarClass} pb-4`}>
               <SearchField
                 label="Search report records"
@@ -646,6 +1289,37 @@ export function BillingReport({ title }: { title: string }) {
                   ]}
                 />
               ))}
+              {toolbarSortOptions && (
+                <FilterSelect
+                  adaptiveWidth
+                  label={
+                    isPlanning
+                      ? "Sort financial activity"
+                      : isPayroll
+                        ? "Sort payroll records"
+                        : "Sort expenses"
+                  }
+                  value={`${sort.sortKey}:${sort.direction}`}
+                  onChange={(value) => {
+                    const option = toolbarSortOptions.find(
+                      ({ key, direction }) => `${key}:${direction}` === value,
+                    )
+                    if (option) {
+                      sort.setSort({
+                        key: option.key,
+                        direction: option.direction,
+                      })
+                      setPage(1)
+                    }
+                  }}
+                  options={toolbarSortOptions.map(
+                    ({ key, direction, label }) => ({
+                      value: `${key}:${direction}`,
+                      label,
+                    }),
+                  )}
+                />
+              )}
               {detailFiltered && (
                 <ClearFiltersButton
                   onClear={() => {
@@ -675,7 +1349,7 @@ export function BillingReport({ title }: { title: string }) {
               </div>
             ) : result.loading || data.rows.length ? (
               <>
-                {isRevenue ? (
+                {responsive ? (
                   <ResponsiveDataTable
                     label={title + " report"}
                     aria-busy={result.loading}
@@ -687,7 +1361,7 @@ export function BillingReport({ title }: { title: string }) {
                     }
                   >
                     <ResponsiveDataTableHeader
-                      rowClassName={revenueGrid + " max-[560px]:px-2"}
+                      rowClassName={headerGrid + " max-[560px]:px-2"}
                     >
                       {columnHeaders}
                     </ResponsiveDataTableHeader>
@@ -696,7 +1370,7 @@ export function BillingReport({ title }: { title: string }) {
                         <DataTableSkeletonRows
                           label="report records"
                           rowClassName={
-                            revenueGrid + " min-h-14 px-4 py-3 max-[560px]:px-2"
+                            detailGrid + " min-h-14 px-4 py-3 max-[560px]:px-2"
                           }
                           cellClassNames={columns.map(() => "")}
                         />

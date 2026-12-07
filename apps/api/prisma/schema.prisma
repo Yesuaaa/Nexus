@@ -1084,6 +1084,7 @@ model PayrollPeriod {
 
 model PayrollRun {
   id               String                  @id @default(cuid())
+  reference        String                  @unique @default(dbgenerated("''::text"))
   periodId         String                  @unique(map: "payroll_run_period_uq")
   period           PayrollPeriod           @relation(fields: [periodId], references: [id], onDelete: Restrict)
   status           PayrollRunStatus        @default(DRAFT)
@@ -1095,6 +1096,11 @@ model PayrollRun {
   calculations     PayrollRunCalculation[]
 
   @@index([status, createdAt], map: "payroll_run_status_created_idx")
+}
+
+model PayrollRunReferenceCounter {
+  year Int @id
+  value BigInt
 }
 
 model PayrollRunCalculation {

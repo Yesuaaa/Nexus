@@ -40,7 +40,8 @@ const routes = [
   ["reports/revenue", "Revenue"],
   ["reports/collections", "Collections"],
   ["reports/receivables", "Receivables"],
-  ["reports/expense-summary", "Expense Summary"],
+  ["expenses?view=summary", "Expenses"],
+  ["reports/payroll", "Payroll Report"],
   ["settings", "Billing Settings"],
 ] as const
 
@@ -72,9 +73,10 @@ for (const role of ["ADMIN", "SUPERADMIN"] as const) {
       ).toContainText(path === "settings" ? "Settings" : title)
       await expect(
         sidebar.getByRole("link", {
-          name:
-            path === "expenses" || path === "reports/expense-summary"
-              ? "Expenses"
+          name: path.startsWith("expenses")
+            ? "Expenses"
+            : path === "reports/payroll"
+              ? "Payroll"
               : path === "settings"
                 ? "Settings"
                 : title,
@@ -82,7 +84,7 @@ for (const role of ["ADMIN", "SUPERADMIN"] as const) {
         }),
       ).toHaveAttribute("aria-current", "page")
       await page.reload()
-      await expect(page).toHaveURL(new RegExp(`${path}$`))
+      await expect(page).toHaveURL(`/billing-finance/${path}`)
     }
     for (const [parent, child] of [
       ["management", "invoices"],
@@ -243,11 +245,12 @@ test("Billing disclosures use route-aware expansion and active states", async ({
     ["management/invoices", "Management", "Invoices"],
     ["management/payments", "Management", "Payments"],
     ["management/recurring-billing", "Management", "Recurring Billing"],
-    ["expenses", "Reports", "Expenses"],
+    ["expenses", "Reports", "Expense Records"],
     ["reports/revenue", "Reports", "Revenue"],
     ["reports/collections", "Reports", "Collections"],
     ["reports/receivables", "Reports", "Receivables"],
-    ["reports/expense-summary", "Reports", "Expenses"],
+    ["reports/expense-summary", "Reports", "Expense Overview"],
+    ["reports/payroll", "Reports", "Payroll"],
   ]) {
     await page.goto(`/billing-finance/${path}`)
     if (group === "Management") {
@@ -1100,8 +1103,10 @@ test("collapsed Reports group opens Expenses", async ({ page }) => {
   await expect(expenses).toBeVisible()
   await expect(expenses.locator("svg")).toBeVisible()
   await expenses.click()
-  await page.getByRole("menuitem", { name: "Expenses", exact: true }).click()
-  await expect(page).toHaveURL(/billing-finance\/expenses$/)
+  await page
+    .getByRole("menuitem", { name: "Expense Records", exact: true })
+    .click()
+  await expect(page).toHaveURL(/billing-finance\/reports\/expenses\/records$/)
   await expect(
     sidebar
       .getByRole("link", { name: "Settings", exact: true })
@@ -1191,7 +1196,7 @@ test("financial dashboards share date controls and searchable details", async ({
     ["revenue", "Revenue"],
     ["collections", "Collections"],
     ["receivables", "Receivables"],
-    ["expense-summary", "Expense Summary"],
+    ["expenses/overview", "Expense Overview"],
   ]) {
     await page.goto(`/billing-finance/reports/${path}`)
     const basis = page.getByRole("button", { name: "Reporting basis" })
@@ -1206,9 +1211,14 @@ test("financial dashboards share date controls and searchable details", async ({
     await expect(
       page
         .getByRole("table", { name: `${title} report` })
-        .getByRole("cell", { name: "REPORT-123" }),
+        .getByRole("cell", { name: "REPORT-123", exact: true }),
     ).toHaveCSS("font-size", "12px")
-    const [column, , badge, color] = badges[path as keyof typeof badges]
+    const [column, , badge, color] =
+      badges[
+        path === "expenses/overview"
+          ? "expense-summary"
+          : (path as keyof typeof badges)
+      ]
     const report = page.getByRole("table", { name: `${title} report` })
     await expect(report.getByRole("columnheader", { name: column })).toHaveCSS(
       "text-align",

@@ -1,8 +1,6 @@
 "use client"
 import { useEffect, useRef, useState, type FormEvent } from "react"
-import Link from "next/link"
 import {
-  ArrowUpRight,
   Banknote,
   ChevronDown,
   Plus,
@@ -224,7 +222,7 @@ type ExpensePage = {
   categories: string[]
 }
 
-const metricIcon = "text-[#294a9b]"
+const metricIcon = "text-[color:var(--portal-selected-text,#294a9b)]"
 function ExpenseReceiptPanel({
   expense,
   onClose,
@@ -575,19 +573,11 @@ export function ExpensesPage({ description }: { description: string }) {
   return (
     <>
       <PageHeader
-        title="Expenses"
+        title="Expense Records"
         description={description}
         mobileActions="stack"
         actions={
           <div className="flex flex-wrap gap-2">
-            {canUseAdminPage(account, "billing-reports", "read") && (
-              <Button asChild variant="brandOutline" size="header">
-                <Link href="/billing-finance/reports/expense-summary">
-                  View Expense Summary
-                  <ArrowUpRight aria-hidden="true" />
-                </Link>
-              </Button>
-            )}
             {canCreate && (
               <Button
                 variant="brand"

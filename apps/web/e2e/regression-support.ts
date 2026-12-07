@@ -382,6 +382,15 @@ export async function mockApi(
       return
     }
 
+    if (
+      pathname === "/api/billing/overview/payroll-summary" &&
+      method === "GET"
+    ) {
+      await route.fulfill({
+        json: { metrics: [], total: 0, hasConfirmedPayouts: false },
+      })
+      return
+    }
     if (pathname === "/api/billing/overview" && method === "GET") {
       await route.fulfill({
         json: {

@@ -22,6 +22,14 @@ const pages: Record<string, [string, string]> = {
     "Expenses",
     "Track operational expenses and related financial records.",
   ],
+  "reports/expenses/overview": [
+    "Expense Overview",
+    "Review operational expense activity, spending trends, and category breakdowns.",
+  ],
+  "reports/expenses/records": [
+    "Expense Records",
+    "Track operational expenses and manage related financial records.",
+  ],
   "reports/revenue": ["Revenue", "Review revenue from invoiced services."],
   "reports/collections": [
     "Collections",
@@ -31,9 +39,13 @@ const pages: Record<string, [string, string]> = {
     "Receivables",
     "Review outstanding invoice balances.",
   ],
-  "reports/expense-summary": [
-    "Expense Summary",
-    "Review operational expense activity.",
+  "reports/cash-planning": [
+    "Cash Planning",
+    "Monitor expected collections, upcoming financial obligations, and projected cash movement.",
+  ],
+  "reports/payroll": [
+    "Payroll Report",
+    "Monitor approved payroll obligations and staff disbursements.",
   ],
   settings: [
     "Billing Settings",
@@ -50,10 +62,30 @@ const defaults: Record<string, string> = {
 
 export default async function Page({
   params,
+  searchParams,
 }: {
   params: Promise<{ path: string[] }>
+  searchParams: Promise<Record<string, string | string[] | undefined>>
 }) {
   const path = (await params).path.join("/")
+  if (path === "reports/expense-summary") {
+    const current = await searchParams
+    const query = new URLSearchParams({ view: "summary" })
+    for (const key of [
+      "period",
+      "from",
+      "to",
+      "search",
+      "category",
+      "projectId",
+      "sortBy",
+      "sortOrder",
+    ]) {
+      const value = current[key]
+      if (typeof value === "string") query.set(key, value)
+    }
+    redirect(`/billing-finance/expenses?${query}`)
+  }
   if (defaults[path]) redirect(`/billing-finance/${defaults[path]}`)
   const page = pages[path]
   if (!page) notFound()

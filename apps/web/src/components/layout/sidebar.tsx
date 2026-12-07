@@ -165,6 +165,7 @@ type NavGroup = {
   icon?: NavIcon
   visible: (account: Account) => boolean
   subgroup?: NavGroup
+  subgroupFirst?: boolean
   links: {
     href: string
     label: string
@@ -179,7 +180,10 @@ function isGroupLinkActive(link: NavGroup["links"][number], pathname: string) {
 }
 
 function groupLinks(group: NavGroup) {
-  return [...group.links, ...(group.subgroup?.links ?? [])]
+  const nested = group.subgroup?.links ?? []
+  return group.subgroupFirst
+    ? [...nested, ...group.links]
+    : [...group.links, ...nested]
 }
 
 /**
@@ -339,6 +343,15 @@ function GroupDisclosure({
   const groupActive = groupLinks(group).some((link) =>
     isGroupLinkActive(link, pathname),
   )
+  const subgroup = group.subgroup && (
+    <GroupDisclosure
+      group={group.subgroup}
+      pathname={pathname}
+      open={nestedOpen}
+      onToggle={() => setNested({ pathname, open: !nestedOpen })}
+      onNavigate={onNavigate}
+    />
+  )
   return (
     <div className="min-w-0">
       {group.overviewHref ? (
@@ -415,6 +428,7 @@ function GroupDisclosure({
       >
         <div className="min-h-0 overflow-hidden">
           <div className="mt-0.5 mb-1 ml-[19px] grid gap-0.5 border-l border-[color:var(--portal-border,#e6e9ee)] pl-2">
+            {group.subgroupFirst && subgroup}
             {group.links.map((link) => {
               const active = isGroupLinkActive(link, pathname)
               const className = cn(
@@ -451,15 +465,7 @@ function GroupDisclosure({
                 </Link>
               )
             })}
-            {group.subgroup && (
-              <GroupDisclosure
-                group={group.subgroup}
-                pathname={pathname}
-                open={nestedOpen}
-                onToggle={() => setNested({ pathname, open: !nestedOpen })}
-                onNavigate={onNavigate}
-              />
-            )}
+            {!group.subgroupFirst && subgroup}
           </div>
         </div>
       </div>
@@ -675,16 +681,28 @@ export function Sidebar({
           label: "Reports",
           icon: Gauge,
           visible: policy.canAccess,
+          subgroupFirst: true,
+          subgroup: {
+            kind: "group",
+            label: "Expenses",
+            visible: policy.canAccess,
+            links: [
+              {
+                ...link("reports/expenses/overview", "Overview"),
+                ariaLabel: "Expense Overview",
+              },
+              {
+                ...link("reports/expenses/records", "Records"),
+                ariaLabel: "Expense Records",
+              },
+            ],
+          },
           links: [
-            {
-              ...link("expenses", "Expenses"),
-              match: (path: string) =>
-                path === `${root}/expenses` ||
-                path === `${root}/reports/expense-summary`,
-            },
             link("reports/revenue", "Revenue"),
             link("reports/collections", "Collections"),
             link("reports/receivables", "Receivables"),
+            link("reports/payroll", "Payroll"),
+            link("reports/cash-planning", "Cash Planning"),
           ],
         },
       ]
@@ -703,6 +721,11 @@ export function Sidebar({
                 ),
               },
             }))
+            .map((group) =>
+              group.subgroup?.links.length === 0
+                ? { ...group, subgroup: undefined }
+                : group,
+            )
             .filter((group) => groupLinks(group).length)
             .map(renderGroup)}
           {canAccessRoute(account, root + "/settings") && (

@@ -83,9 +83,14 @@ payrollRouter.get(
     response.set("Cache-Control", "private, no-store")
     if (format === undefined) {
       response.attachment("payroll-" + filters.kind + ".csv")
-      response
-        .type("text/csv; charset=utf-8")
-        .send(payrollReportCsv(report.columns, report.rows))
+      response.type("text/csv; charset=utf-8").send(
+        payrollReportCsv(
+          [...report.columns, "Payroll reference"],
+          report.rows.map(({ cells, runReference }) => ({
+            cells: [...cells, runReference ?? ""],
+          })),
+        ),
+      )
       return
     }
     const file = serializePayrollExport(filters, report, format)

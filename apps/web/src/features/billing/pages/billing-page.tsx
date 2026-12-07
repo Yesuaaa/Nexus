@@ -5,13 +5,22 @@ import {
   canUseAdminPage,
 } from "@/features/auth/model/permissions"
 import { useState } from "react"
+import Link from "next/link"
+import { redirect, useSearchParams } from "next/navigation"
+import { canAccessRoute } from "@/features/workspaces/model/route-policy"
 import { managementTableRowClass } from "../model/management-table-styles"
 import {
   PageHeader,
   PageHeaderButton,
   PageHeaderPlusIcon,
 } from "@/components/layout/page-header"
-import { Banknote, Clock3, TriangleAlert, Eye } from "lucide-react"
+import {
+  ArrowUpRight,
+  Banknote,
+  Clock3,
+  TriangleAlert,
+  Eye,
+} from "lucide-react"
 import { KpiCards } from "@/components/ui/kpi-cards"
 import { Alert } from "@/components/ui/alert"
 import { formatPayrollMoney } from "@/features/payroll/model/money"
@@ -105,21 +114,21 @@ function Invoices() {
       key: "invoiced" as const,
       description: "Issued invoice value",
       icon: Banknote,
-      iconClassName: "text-[#274b9d]",
+      iconClassName: "text-[color:var(--portal-selected-text,#274b9d)]",
     },
     {
       label: "Outstanding Balance",
       key: "outstanding" as const,
       description: "Awaiting collection",
       icon: Clock3,
-      iconClassName: "text-[#805316]",
+      iconClassName: "text-[color:var(--portal-warning,#805316)]",
     },
     {
       label: "Overdue Balance",
       key: "overdue" as const,
       description: "Past due payments",
       icon: TriangleAlert,
-      iconClassName: "text-[#b4234d]",
+      iconClassName: "text-[color:var(--portal-danger,#b4234d)]",
     },
   ].map(({ key, ...metric }) => {
     const amount = formatPayrollMoney(summary.data?.totals[key])
@@ -406,6 +415,20 @@ function Invoices() {
     </>
   )
 }
+function ExpensesDestination() {
+  const account = usePortalAccount()
+  const query = useSearchParams()
+  const canReadRecords = canUseAdminPage(account, "billing-expenses", "read")
+  const canReadReports = canUseAdminPage(account, "billing-reports", "read")
+  const summary =
+    canReadReports && (!canReadRecords || query.get("view") === "summary")
+  const params = new URLSearchParams(query)
+  params.delete("view")
+  return redirect(
+    `/billing-finance/reports/expenses/${summary ? "overview" : "records"}${params.size ? "?" + params : ""}`,
+  )
+}
+
 export function BillingPage({
   title,
   description,
@@ -415,12 +438,30 @@ export function BillingPage({
   description: string
   invoices: boolean
 }) {
+  const account = usePortalAccount()
   return (
     <main className={`${contentClass} p-[clamp(16px,2.1vw,32px)]`}>
       {title !== "Overview" &&
         title !== "Expenses" &&
+        title !== "Expense Records" &&
         title !== "Recurring Billing" &&
-        !invoices && <PageHeader title={title} description={description} />}
+        !invoices && (
+          <PageHeader
+            title={title}
+            description={description}
+            actions={
+              title === "Payroll Report" &&
+              canAccessRoute(account, "/module/payroll/reconciliation") ? (
+                <Button asChild variant="brandOutline" size="header">
+                  <Link href="/module/payroll/reconciliation">
+                    View Payroll Reconciliation{" "}
+                    <ArrowUpRight aria-hidden="true" />
+                  </Link>
+                </Button>
+              ) : undefined
+            }
+          />
+        )}
       {invoices ? (
         <Invoices />
       ) : title === "Overview" ? (
@@ -430,10 +471,17 @@ export function BillingPage({
       ) : title === "Payments" ? (
         <PaymentsPage />
       ) : title === "Expenses" ? (
+        <ExpensesDestination />
+      ) : title === "Expense Records" ? (
         <ExpensesPage description={description} />
-      ) : ["Revenue", "Collections", "Receivables", "Expense Summary"].includes(
-          title,
-        ) ? (
+      ) : [
+          "Revenue",
+          "Collections",
+          "Receivables",
+          "Expense Overview",
+          "Payroll Report",
+          "Cash Planning",
+        ].includes(title) ? (
         <BillingReport title={title} />
       ) : title === "Billing Settings" ? (
         <BillingSettings />

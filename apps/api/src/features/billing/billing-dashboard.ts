@@ -25,6 +25,12 @@ const revenueSortIndexes = {
 
 type RevenueSortKey = keyof typeof revenueSortIndexes
 export type RevenueSort = { key: RevenueSortKey; direction: "asc" | "desc" }
+const expenseSortIndexes = { expenseDate: 4, amount: 3, category: 2 } as const
+type ExpenseSortKey = keyof typeof expenseSortIndexes
+export type ExpenseSort = { key: ExpenseSortKey; direction: "asc" | "desc" }
+export function isExpenseSortKey(value: string): value is ExpenseSortKey {
+  return Object.hasOwn(expenseSortIndexes, value)
+}
 
 export function isRevenueSortKey(value: string): value is RevenueSortKey {
   return Object.hasOwn(revenueSortIndexes, value)
@@ -61,7 +67,7 @@ export async function billingDashboard(
   to: string,
   filters: Record<string, string>,
   page?: number,
-  sort?: RevenueSort,
+  sort?: RevenueSort | ExpenseSort,
 ) {
   if (
     !["revenue", "collections", "receivables", "expense-summary"].includes(kind)
@@ -514,12 +520,24 @@ export async function billingDashboard(
       (!filters.category || row.cells[2] === filters.category) &&
       (!filters.projectId || row.projectId === filters.projectId),
   )
-  if (kind === "revenue" && sort) {
+  if (kind === "revenue" && sort && isRevenueSortKey(sort.key)) {
+    const key = sort.key
     const index = revenueSortIndexes[sort.key]
     const direction = sort.direction === "asc" ? 1 : -1
     matching.sort(
+      (a, b) => direction * compareRevenue(a.cells[index], b.cells[index], key),
+    )
+  }
+  if (kind === "expense-summary" && sort && isExpenseSortKey(sort.key)) {
+    const key = sort.key
+    const index = expenseSortIndexes[key]
+    const direction = sort.direction === "asc" ? 1 : -1
+    matching.sort(
       (a, b) =>
-        direction * compareRevenue(a.cells[index], b.cells[index], sort.key),
+        direction *
+        (key === "amount"
+          ? new Prisma.Decimal(a.cells[index]).comparedTo(b.cells[index])
+          : a.cells[index].localeCompare(b.cells[index], "en-PH")),
     )
   }
   const safePage = Math.min(

@@ -101,7 +101,7 @@ type Payloads = Record<
     batchId?: string
     decisionId?: string
   }
-  PAYROLL_RUN_CREATED: { periodId: string }
+  PAYROLL_RUN_CREATED: { periodId: string; runReference?: string }
   PAYROLL_PREFERENCES_UPDATED: {
     showCompanyLogo?: Transition<boolean>
     showEmployeeId?: Transition<boolean>
@@ -150,6 +150,7 @@ type WorkforceField =
   | "reason"
   | "configurationId"
   | "periodId"
+  | "runReference"
   | "startDate"
   | "endDate"
   | "frequency"
@@ -420,9 +421,13 @@ export async function writeWorkforceManagementChange(
     case Action.PAYROLL_RUN_CREATED:
       if (input.subjectType !== Subject.PAYROLL_RUN)
         throw new Error("Payroll run history requires a PayrollRun")
-      fields = ["periodId"]
-      checks = { periodId: isRecordId }
-      required = [...fields]
+      fields = ["periodId", "runReference"]
+      checks = {
+        periodId: isRecordId,
+        runReference: (value) =>
+          typeof value === "string" && /^PR-\d{4}-\d{5,}$/.test(value),
+      }
+      required = ["periodId"]
       break
     case Action.PAYROLL_CALCULATED:
     case Action.PAYROLL_RECALCULATED:

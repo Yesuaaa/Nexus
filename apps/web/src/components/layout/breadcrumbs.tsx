@@ -103,6 +103,7 @@ const routeLabels: Record<string, string> = {
 }
 
 const contextualRouteLabels: Record<string, Record<string, string>> = {
+  reports: { payroll: "Payroll Report", "cash-planning": "Cash Planning" },
   "my-payroll": { payslips: staffPayrollNavigation.payslips.label },
   module: {
     "project-management": moduleRegistry["project-management"].title,

@@ -104,7 +104,13 @@ export function ApprovedRunDetailsSidebar({
   const publishedCount = calculation?.payslipPublishedCount ?? 0
   const generationStatus = calculation?.payslipStatus ?? "NOT_GENERATED"
   const detailDescription = run.data
-    ? `${run.data.period.cutoffLabel} · Revision ${calculation?.revision ?? "—"}`
+    ? [
+        run.data.reference,
+        run.data.period.cutoffLabel,
+        `Revision ${calculation?.revision ?? "—"}`,
+      ]
+        .filter(Boolean)
+        .join(" · ")
     : "Approved payroll run"
 
   return (
