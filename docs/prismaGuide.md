@@ -42,7 +42,7 @@ The values in [`apps/api/.env.example`](../apps/api/.env.example) match the loca
 
 Both URLs should point to the same project and database. `prisma.config.ts` loads `apps/api/.env` when invoked through the filtered commands below. Shell environment variables take precedence over values loaded by dotenv. The API's `getPrisma()` uses `DATABASE_URL`, falling back to `DIRECT_URL` if it is unset.
 
-Keep database credentials in the API environment. For a production Supabase release from `main`, set `DATABASE_URL` to the transaction pooler with `pgbouncer=true` and `DIRECT_URL` to the direct connection or session pooler. Obtain the URLs from **Connect** in the Supabase dashboard. Use `sslmode=verify-full` with the trusted database CA. When supplying `sslrootcert` in a URL, use an absolute URL-encoded path. The [production release instructions](../README.md#production-release-with-docker-compose) describe how the deployment supplies these values.
+Keep local database credentials in the API environment. Configure hosted credentials in GitHub as described under [Releasing to Supabase](#releasing-to-supabase).
 
 Apply the repository's existing migrations and generate the client:
 
@@ -131,13 +131,28 @@ pnpm db:generate
 pnpm --filter @nexus/api exec prisma migrate status
 ```
 
-The first status check can exit with a nonzero status when migrations are pending; read its output. `migrate deploy` applies pending SQL migrations, does not create new migrations from schema edits, and does not need a shadow database. Run it against staging or production from a release environment with Prisma CLI dependencies and the intended `DIRECT_URL` configured. Build and restart the API with the updated client.
+The first status check can exit with a nonzero status when migrations are pending. `migrate deploy` applies pending SQL migrations and uses the existing migration files. Run these commands against your local database, then restart the API with the updated client.
 
 The account deactivation feature adds `User.isActive` in `20261026090000_account_status`. Apply that migration before starting the updated API. Existing and new users default to active. Application deactivation also revokes sessions and enforces permissions; use Account Management for that action. See [the access control documentation](rbac.md).
 
 Service Management adds the `Service` table in `20261026120000_add_services`. The `20261026170000_allow_multiple_service_departments` migration converts its original single-department foreign key into a many-to-many relationship and preserves every existing assignment. Each service requires at least one valid department; the API prevents deleting a department while any service still uses it. Service deactivation keeps the row and all department relationships intact.
 
 Development Compose sets both database URLs to its local `db` service and applies pending migrations at API startup. Host Prisma commands use `apps/api/.env`. Production Compose gets its URLs from the deployment environment and uses a separate migration job.
+
+## Releasing to Supabase
+
+The [Database release workflow](../.github/workflows/release.yml) applies checked-in migrations to one production Supabase project. Configure these GitHub settings once.
+
+| GitHub setting                                                 | Name                              | Value                                                                                              |
+| -------------------------------------------------------------- | --------------------------------- | -------------------------------------------------------------------------------------------------- |
+| Settings → Secrets and variables → Actions → Variables         | `PRODUCTION_SUPABASE_PROJECT_REF` | The project ID from the Supabase dashboard URL                                                     |
+| Settings → Environments → `production` → Environment secrets   | `DATABASE_URL`                    | The runtime connection string for the production project                                           |
+| Settings → Environments → `production` → Environment secrets   | `DIRECT_URL`                      | The migration connection string for the same project using a separate database role on port `5432` |
+| Settings → Environments → `production` → Environment variables | `SUPABASE_POOLER_HOST`            | The pooler hostname if either URL uses the Supabase pooler                                         |
+
+Use a direct or session-pooler connection for `DIRECT_URL`. The runtime role needs application privileges and `SELECT` on `public._prisma_migrations`. Set default privileges for the migration role's new objects before the first release. If using the transaction pooler for `DATABASE_URL`, use port `6543` with `pgbouncer=true`.
+
+Once CI passes on `main`, verify the backup and pause live traffic before a schema change. In **Actions → Database release → Run workflow**, select `main` and start the run. When the run succeeds, deploy the same commit to the API host and check `/api/ready` before promoting the web build.
 
 ## Seeding accounts and departments
 

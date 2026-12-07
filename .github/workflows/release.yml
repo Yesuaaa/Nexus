@@ -1,22 +1,9 @@
 name: Database release
 
-on:
-  workflow_dispatch:
-    inputs:
-      target:
-        description: Database environment
-        required: true
-        type: choice
-        options:
-          - staging
-          - production
-      staging_run_id:
-        description: Successful staging run ID for this commit (production only)
-        type: string
+on: workflow_dispatch
 
 permissions:
   contents: read
-  actions: read
 
 concurrency:
   group: database-release
@@ -24,51 +11,18 @@ concurrency:
 
 jobs:
   migrate:
-    name: Migrate ${{ inputs.target }}
+    name: Migrate production
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    environment: ${{ inputs.target }}
+    environment: production
     steps:
-      - name: Verify release targets
+      - name: Verify production project ref
         env:
-          STAGING_PROJECT: ${{ vars.STAGING_SUPABASE_PROJECT_REF }}
           PRODUCTION_PROJECT: ${{ vars.PRODUCTION_SUPABASE_PROJECT_REF }}
         run: |
-          if [[ ! "$STAGING_PROJECT" =~ ^[a-z0-9]{20}$ ||
-                ! "$PRODUCTION_PROJECT" =~ ^[a-z0-9]{20}$ ||
-                "$STAGING_PROJECT" == "$PRODUCTION_PROJECT" ]]; then
-            echo "::error::Configure distinct staging and production Supabase project refs."
-            exit 1
-          fi
-
-      - name: Verify staging passed for this commit
-        if: inputs.target == 'production'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          STAGING_RUN_ID: ${{ inputs.staging_run_id }}
-        run: |
-          set -euo pipefail
-          if [[ ! "$STAGING_RUN_ID" =~ ^[1-9][0-9]*$ ]]; then
-            echo "::error::Enter the successful staging workflow run ID."
-            exit 1
-          fi
-          run_path="repos/$GITHUB_REPOSITORY/actions/runs/$STAGING_RUN_ID"
-          run_info="$(gh api "$run_path")"
-          if ! jq -e --arg sha "$GITHUB_SHA" '
-            .head_sha == $sha and .head_branch == "main" and
-            (.path | split("@")[0]) == ".github/workflows/release.yml" and
-            .event == "workflow_dispatch" and .conclusion == "success"
-          ' <<< "$run_info" >/dev/null; then
-            echo "::error::The supplied run must be a successful database release for this main commit."
-            exit 1
-          fi
-          attempt="$(jq -er '.run_attempt' <<< "$run_info")"
-          if ! gh api "$run_path/attempts/$attempt/jobs" --jq '
-            [.jobs[] | select(.name == "Migrate staging" and .conclusion == "success")]
-            | length
-          ' | grep -qx 1; then
-            echo "::error::The supplied run did not complete the staging migration."
+          if [[ ! "$PRODUCTION_PROJECT" =~ ^[a-z0-9]{20}$ ]]; then
+            echo "::error::Set PRODUCTION_SUPABASE_PROJECT_REF to the production Supabase project ID."
             exit 1
           fi
 
@@ -95,8 +49,8 @@ jobs:
       - name: Apply migrations and verify the runtime schema
         working-directory: apps/api
         env:
-          NEXUS_MIGRATION_ENVIRONMENT: ${{ inputs.target }}
-          SUPABASE_PROJECT_REF: ${{ inputs.target == 'production' && vars.PRODUCTION_SUPABASE_PROJECT_REF || vars.STAGING_SUPABASE_PROJECT_REF }}
+          NEXUS_MIGRATION_ENVIRONMENT: production
+          SUPABASE_PROJECT_REF: ${{ vars.PRODUCTION_SUPABASE_PROJECT_REF }}
           SUPABASE_POOLER_HOST: ${{ vars.SUPABASE_POOLER_HOST }}
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           DIRECT_URL: ${{ secrets.DIRECT_URL }}
