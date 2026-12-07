@@ -90,6 +90,7 @@ body[data-portal-appearance="dark"] {
   --portal-module-icon-tint: 60%;
   --portal-secondary-text: #c0cce0;
   --portal-hover: #283449;
+  --portal-sidebar-hover: #222c3d;
   --portal-selected: #283e71;
   --portal-selected-text: #a9c0ff;
   --portal-danger: #ff9aa5;

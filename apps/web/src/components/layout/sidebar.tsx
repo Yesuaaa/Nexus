@@ -342,7 +342,7 @@ function GroupDisclosure({
   return (
     <div className="min-w-0">
       {group.overviewHref ? (
-        <div className="flex min-w-0 items-center rounded-lg transition-colors duration-150 hover:bg-[var(--portal-hover,#f3f5f8)] motion-reduce:transition-none">
+        <div className="flex min-w-0 items-center rounded-lg transition-colors duration-150 hover:bg-[var(--portal-sidebar-hover,#eef3f7)] motion-reduce:transition-none">
           <Link
             href={group.overviewHref}
             onClick={onNavigate}
@@ -544,8 +544,7 @@ function GroupFlyout({
               asChild
               className={cn(
                 "cursor-pointer rounded-md px-2 py-1.5 text-[13px] text-[color:var(--portal-secondary-text,#3b4658)]",
-                active &&
-                  "bg-[var(--portal-selected,#eef2f9)] font-semibold text-[color:var(--portal-selected-text,#203f8c)]",
+                active && activeRowClass,
               )}
             >
               <Link
