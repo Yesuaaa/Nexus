@@ -1334,11 +1334,18 @@ test(
       )?.actorId,
       reviewer.user.id,
     )
+    const siblingPeriod = await prisma.payrollPeriod.create({
+      data: {
+        configurationId: sourcePeriod.configurationId,
+        startDate: new Date("2027-01-01"),
+        endDate: new Date("2027-01-31"),
+        cutoffLabel: "Sibling payroll run for wrong-parent guard",
+        createdById: admin.user.id,
+      },
+    })
     const sibling = await prisma.payrollRun.create({
       data: {
-        periodId: generated.rows.find(
-          ({ startDate }) => startDate === "2026-01-01",
-        )!.id,
+        periodId: siblingPeriod.id,
         createdById: admin.user.id,
       },
     })
@@ -1649,8 +1656,8 @@ test(
 
     // T026 independently reaches legal rejection lengths on two submitted runs.
     for (const [month, length] of [
-      ["02", 5],
-      ["03", 500],
+      ["07", 5],
+      ["08", 500],
     ] as const) {
       const fixture = generated.rows.find(
         ({ startDate }) => startDate === `2026-${month}-01`,
@@ -1658,7 +1665,7 @@ test(
       const created = await payrollRequest(base, admin.headers, "/runs", {
         periodId: fixture.id,
       })
-      assert.equal(created.status, 201)
+      assert.equal(created.status, 201, JSON.stringify(created.json))
       const { id: reviewedId } = created.json as { id: string }
       const calculated = await payrollRequest(
         base,
@@ -1829,7 +1836,7 @@ test(
         cutoffBody.latestCalculation.grossTotal,
         cutoffBody.latestCalculation.calculatedItemCount,
       ],
-      ["COMPLETE", "28500.00", 2],
+      ["REVIEW_REQUIRED", "25500.00", 1],
     )
     const cutoffItemsResponse = await fetch(
       `${base}/payroll/runs/${cutoffRun.id}/items`,
@@ -1838,7 +1845,12 @@ test(
     assert.equal(cutoffItemsResponse.status, 200)
     const cutoffItems = (await cutoffItemsResponse.json()) as {
       total: number
-      rows: { employeeId: string; employeeName: string; grossAmount: string }[]
+      rows: {
+        employeeId: string
+        employeeName: string
+        grossAmount: string | null
+        status: string
+      }[]
     }
     assert.deepEqual(
       Object.fromEntries(
@@ -1854,11 +1866,17 @@ test(
         },
         "Synthetic null start employee": {
           employeeId: nullStartEmployee.id,
-          grossAmount: "3000.00",
+          grossAmount: null,
         },
       },
     )
     assert.equal(cutoffItems.total, 2)
+    assert.equal(
+      cutoffItems.rows.find(
+        ({ employeeId }) => employeeId === nullStartEmployee.id,
+      )?.status,
+      "BLOCKED",
+    )
     assert.equal(
       cutoffItems.rows.some(({ employeeId }) =>
         [afterCutoffEmployee.id, incompleteEmployee.id].includes(employeeId),
@@ -1867,6 +1885,10 @@ test(
     )
 
     // PG-039-F002-A014-T014 verifies independent API page ordering with 11 persisted items.
+    await prisma.employee.update({
+      where: { id: nullStartEmployee.id },
+      data: { startDate: new Date("2026-01-01T00:00:00.000Z") },
+    })
     const april = generated.rows.find(
       ({ startDate }) => startDate === "2026-04-01",
     )!

@@ -72,14 +72,17 @@ export interface ClientRequestsResponse {
     cancelled: number
   }
 }
-export async function listClientServices(): Promise<Service[]> {
-  const result = await apiRequest<{ services: Service[] }>(
+export type ClientService = Service & { bookingAvailable: boolean }
+export const bookingUnavailableMessage = "Booking is temporarily unavailable"
+
+export async function listClientServices(): Promise<ClientService[]> {
+  const result = await apiRequest<{ services: ClientService[] }>(
     "/api/client/services",
   )
   return result.services
 }
-export async function getClientService(id: string): Promise<Service> {
-  const result = await apiRequest<{ service: Service }>(
+export async function getClientService(id: string): Promise<ClientService> {
+  const result = await apiRequest<{ service: ClientService }>(
     `/api/client/services/${encodeURIComponent(id)}`,
   )
   return result.service

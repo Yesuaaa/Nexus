@@ -22,7 +22,6 @@ export function DeleteAccountDialog({
 }) {
   return (
     <ConfirmationDialog
-      presentation="panel"
       title={
         permanent
           ? "Permanently delete account?"

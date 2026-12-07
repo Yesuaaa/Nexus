@@ -22,7 +22,6 @@ import {
 } from "@/components/ui/select"
 import { cn } from "@/lib/utils"
 import {
-  type Service,
   type ServiceSpecialist,
   type ServiceRequestReceipt,
 } from "../api/services-api"
@@ -30,6 +29,7 @@ import {
   getClientService,
   listClientServices,
   submitClientServiceRequest,
+  type ClientService,
 } from "../api/client-services-api"
 import { Button } from "@/components/ui/button"
 import { SearchField } from "@/components/ui/search-field"
@@ -80,7 +80,7 @@ export function ClientServicesPage({
   inquiryService?: string
 }) {
   const account = usePortalAccount()
-  const [services, setServices] = useState<Service[]>([])
+  const [services, setServices] = useState<ClientService[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState("")
   const [search, setSearch] = useState("")
@@ -91,7 +91,9 @@ export function ClientServicesPage({
     error: string
   } | null>(null)
   const detailRequest = useRef(0)
-  const [packageService, setPackageService] = useState<Service | null>(null)
+  const [packageService, setPackageService] = useState<ClientService | null>(
+    null,
+  )
   const [revision, setRevision] = useState(0)
   const [currentStep, setCurrentStep] = useState<1 | 2 | 3>(1)
   const [preferredSpecialistId, setPreferredSpecialistId] = useState<
@@ -119,12 +121,14 @@ export function ClientServicesPage({
   const [requirementsSaved, setRequirementsSaved] = useState(false)
   const [draftReady, setDraftReady] = useState(false)
   const [draftNotice, setDraftNotice] = useState("")
-  const [pendingService, setPendingService] = useState<Service | null>(null)
+  const [pendingService, setPendingService] = useState<ClientService | null>(
+    null,
+  )
   const hydrated = useRef(false)
   const catalogRequest = useRef<{
     accountId: string
     revision: number
-    promise: Promise<Service[]>
+    promise: Promise<ClientService[]>
   } | null>(null)
   const selectedPackage = packageService
     ? getServicePricingOptions(packageService).find(
@@ -279,7 +283,7 @@ export function ClientServicesPage({
     setPage(1)
   }
 
-  function applyService(service: Service) {
+  function applyService(service: ClientService) {
     if (packageService?.id !== service.id) {
       const options = getServicePricingOptions(service)
       setSelectedPackageId(
@@ -297,7 +301,7 @@ export function ClientServicesPage({
     setDraftNotice("")
   }
 
-  function exploreService(service: Service) {
+  function exploreService(service: ClientService) {
     if (
       packageService &&
       packageService.id !== service.id &&
@@ -309,7 +313,7 @@ export function ClientServicesPage({
     applyService(service)
   }
 
-  async function selectService(service: Service) {
+  async function selectService(service: ClientService) {
     const request = ++detailRequest.current
     setDetailState(null)
     try {
@@ -330,7 +334,7 @@ export function ClientServicesPage({
     if (
       submittingRef.current ||
       submittedRequest ||
-      !packageService ||
+      !packageService?.bookingAvailable ||
       !selectedPackage
     )
       return
@@ -615,7 +619,8 @@ export function ClientServicesPage({
           selectedId={selectedPackageId}
           onSelect={setSelectedPackageId}
           onContinue={() => {
-            if (selectedPackage) setCurrentStep(3)
+            if (selectedPackage && packageService.bookingAvailable)
+              setCurrentStep(3)
           }}
         />
       ) : (
@@ -685,7 +690,7 @@ export function ClientServicesPage({
                       <ServiceCard
                         key={service.id}
                         service={service}
-                        onSelect={(item) => void selectService(item)}
+                        onSelect={() => void selectService(service)}
                       />
                     ))}
               </div>

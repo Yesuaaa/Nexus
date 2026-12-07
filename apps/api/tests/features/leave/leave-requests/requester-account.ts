@@ -189,7 +189,7 @@ export async function requesterAccount(
       if (approved.status === 409) {
         assert.match(
           await approved.text(),
-          /active linked Staff or Admin account/,
+          /Leave approval is blocked because the employee is inactive/,
         )
         assert.deepEqual(after, before)
         race.diagnostic("Account disable took effect before approval")

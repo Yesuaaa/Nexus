@@ -142,7 +142,7 @@ export type MockApiOptions = {
   accessToken?: () => string
   pricingTemplates?: PricingTemplate[]
   account?: Partial<Account>
-  initialServices?: Service[]
+  initialServices?: (Service & { bookingAvailable?: boolean })[]
   initialUsers?: Account[]
   initialDepartments?: Department[]
   initialEmployees?: Employee[]
@@ -180,29 +180,30 @@ export async function mockApi(
       })),
     }
   }
-  const services: Service[] = options?.initialServices ?? [
-    {
-      id: "service-1",
-      name: "Test Service",
-      description: "A service used by the regression suite.",
-      iconKey: "sparkles",
-      imageUrl: null,
-      imageAltText: null,
-      clientRequirements: [],
-      requiresConsultation: false,
-      consultationNotes: null,
-      keyBenefits: [],
-      isActive: true,
-      pricingTemplateId: null,
-      pricingTemplate: null,
-      packages: [],
-      departments: [
-        { id: "dept-1", name: "Engineering", code: "ENG", color: "teal" },
-      ],
-      createdAt: "2026-01-01T00:00:00.000Z",
-      updatedAt: "2026-01-01T00:00:00.000Z",
-    },
-  ]
+  const services: (Service & { bookingAvailable?: boolean })[] =
+    options?.initialServices ?? [
+      {
+        id: "service-1",
+        name: "Test Service",
+        description: "A service used by the regression suite.",
+        iconKey: "sparkles",
+        imageUrl: null,
+        imageAltText: null,
+        clientRequirements: [],
+        requiresConsultation: false,
+        consultationNotes: null,
+        keyBenefits: [],
+        isActive: true,
+        pricingTemplateId: null,
+        pricingTemplate: null,
+        packages: [],
+        departments: [
+          { id: "dept-1", name: "Engineering", code: "ENG", color: "teal" },
+        ],
+        createdAt: "2026-01-01T00:00:00.000Z",
+        updatedAt: "2026-01-01T00:00:00.000Z",
+      },
+    ]
   const defaultManagedUser: Account = {
     id: "user-target",
     email: "target@example.com",
@@ -897,7 +898,11 @@ export async function mockApi(
     }
     if (pathname === "/api/client/services" && method === "GET") {
       await route.fulfill({
-        json: { services: services.filter((service) => service.isActive) },
+        json: {
+          services: services
+            .filter((service) => service.isActive)
+            .map((service) => ({ bookingAvailable: true, ...service })),
+        },
       })
       return
     }
@@ -910,7 +915,7 @@ export async function mockApi(
       )
       await route.fulfill(
         service
-          ? { json: { service } }
+          ? { json: { service: { bookingAvailable: true, ...service } } }
           : { status: 404, json: { error: "Service not found" } },
       )
       return

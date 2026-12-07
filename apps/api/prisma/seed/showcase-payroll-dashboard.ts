@@ -84,6 +84,7 @@ export async function seedPayrollDashboard(
       error?: string
       token: string
       id: string
+      access?: unknown
     } | null
     if (!response.ok)
       throw new Error(
@@ -128,6 +129,23 @@ export async function seedPayrollDashboard(
       throw new Error(
         "The payroll reviewer account is not an active administrator",
       )
+    const reviewerAccess = (
+      await call(`/users/${reviewer.id}/access`, superadmin)
+    )?.access
+    if (
+      !Array.isArray(reviewerAccess) ||
+      !reviewerAccess.every((grant) => typeof grant === "string")
+    )
+      throw new Error(
+        "Unable to read the showcase payroll reviewer's page access",
+      )
+    const approvalAccess = ["payroll-approvals:read", "payroll-approvals:edit"]
+    if (approvalAccess.some((grant) => !reviewerAccess.includes(grant))) {
+      await call(`/users/${reviewer.id}/access`, superadmin, "PATCH", {
+        previousAccess: reviewerAccess,
+        access: [...new Set([...reviewerAccess, ...approvalAccess])],
+      })
+    }
     const approver = await login(reviewerEmail)
     const fixtureUsers = await db.user.findMany({
       where: { email: { in: fixtureEmails } },

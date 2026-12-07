@@ -1,6 +1,9 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { projectProgress } from "../src/features/projects/model/project-status.ts"
+import "./pg050-test-alias.mjs"
+
+const { projectProgress } =
+  await import("../src/features/projects/model/project-status.ts")
 
 test("PG-050-T001 calculates independent project-visibility progress expectations", () => {
   for (const [completedTasks, taskCount, expected] of [

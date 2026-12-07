@@ -139,7 +139,7 @@ test(
           hasEmployeeRecord: false,
           employeeId: "",
           position: null,
-          status: null,
+          status: "ACTIVE",
         },
       })
       for (const id of ["missing-detail-id", `account:${archived.id}`]) {

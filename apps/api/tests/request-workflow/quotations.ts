@@ -186,7 +186,14 @@ export async function quotations(
 
   await t.test(
     "only the latest valid quotation can be formally accepted; retries do not duplicate decisions",
-    async () => {
+    async (subtest) => {
+      const originalSimulator = process.env.WORKFLOW_LOCAL_PAYMENT_SIMULATOR
+      process.env.WORKFLOW_LOCAL_PAYMENT_SIMULATOR = "true"
+      subtest.after(() => {
+        if (originalSimulator === undefined)
+          delete process.env.WORKFLOW_LOCAL_PAYMENT_SIMULATOR
+        else process.env.WORKFLOW_LOCAL_PAYMENT_SIMULATOR = originalSimulator
+      })
       const first = (await read()).quotations.at(-1)!
       const revised = await act(client, {
         type: "RESPOND_QUOTATION",

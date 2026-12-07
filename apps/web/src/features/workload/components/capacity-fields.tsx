@@ -1,6 +1,7 @@
 import { FormInput } from "@/components/ui/form-input"
 import { useState } from "react"
 import { panelField } from "@/components/ui/panel-styles"
+import { roundUtilization } from "../model/workload"
 
 export function CapacityFields({
   scheduledHours,
@@ -120,7 +121,7 @@ export function CapacityFields({
                     {hasUnrecordedHours
                       ? "Not available"
                       : capacity > 0
-                        ? `${format(assignedHours)} ÷ ${format(capacity)} × 100 = ${Math.round((assignedHours / capacity) * 100)}%`
+                        ? `${format(assignedHours)} ÷ ${format(capacity)} × 100 = ${roundUtilization(assignedHours, capacity)}%`
                         : assignedHours > 0
                           ? "Over capacity — no available hours"
                           : "— No available hours"}

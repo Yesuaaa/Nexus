@@ -2,7 +2,10 @@ import assert from "node:assert/strict"
 import { test } from "node:test"
 import type { Role } from "../../../src/generated/prisma/client.js"
 import { issueSession } from "../../../src/features/auth/auth.service.js"
-import { startPgliteApp } from "../../support/pglite-app.js"
+import {
+  startPgliteApp,
+  upcomingEmployeeStartDate,
+} from "../../support/pglite-app.js"
 
 test(
   "Superadmin manages People and HR across departments without operational identity",
@@ -58,7 +61,7 @@ test(
         position: "Specialist",
         employmentType: "FULL_TIME",
         status: "ACTIVE",
-        startDate: "2026-01-01",
+        startDate: upcomingEmployeeStartDate(),
         departmentId: department.id,
         teamId: null,
         password: "ValidPassword1!",
@@ -281,7 +284,7 @@ test(
         position: "Administrator",
         employmentType: "FULL_TIME",
         status: "ACTIVE",
-        startDate: "2026-01-01",
+        startDate: upcomingEmployeeStartDate(),
         departmentId: departments[0].id,
         teamId: null,
       },

@@ -4,7 +4,10 @@ import { auditText } from "../service-operation-logs/audit-context.js"
 import { randomUUID } from "node:crypto"
 import { getPrisma } from "../../lib/db.js"
 import { isUniqueConflict } from "../../lib/errors.js"
-import { activeStaff } from "../../shared/query/accounts.js"
+import {
+  activeStaff,
+  departmentWithActiveHead,
+} from "../../shared/query/accounts.js"
 import { PAGE_SIZE, paginate } from "../../shared/query/pagination.js"
 import { clientRequestSearch } from "../client-services/client-services.repository.js"
 import {
@@ -146,12 +149,20 @@ export async function submitServiceRequest(clientId: string, body: unknown) {
           include: {
             pricingTemplate: true,
             packages: { where: { isActive: true } },
+            _count: {
+              select: { departments: { where: departmentWithActiveHead } },
+            },
           },
         })
         if (!service)
           throw new ServiceRequestsError(
             409,
             "This service is no longer available. Choose another service.",
+          )
+        if (service._count.departments === 0)
+          throw new ServiceRequestsError(
+            409,
+            "Booking is temporarily unavailable",
           )
         const selectedPackage = input.packageId
           ? service.packages.find((item) => item.id === input.packageId)
