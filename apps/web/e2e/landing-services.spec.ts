@@ -446,6 +446,8 @@ test("a selected service leads to guest intake and shows the API receipt", async
         fullName: "Alex Rivera III",
         email: "alex@example.com",
         agreed: true,
+        termsAccepted: true,
+        termsVersion: "1",
         website: "",
       })
       if (keys.length === 2) await retryResponse.promise

@@ -9,7 +9,11 @@ import {
   StatStrip,
   type StatStripItem,
 } from "@/components/ui/stat-strip"
-import { getWorkloadMetrics, type WorkloadStaff } from "../model/workload"
+import {
+  getWorkloadMetrics,
+  roundUtilization,
+  type WorkloadStaff,
+} from "../model/workload"
 
 function hours(value: number) {
   return value.toLocaleString("en-US", { maximumFractionDigits: 2 })
@@ -50,7 +54,7 @@ export function WorkloadKpiCards({
   const overloaded = recorded.filter(
     (person) => person.metrics.availability === "Overloaded",
   ).length
-  const utilization = capacity ? Math.round((assigned / capacity) * 100) : null
+  const utilization = capacity ? roundUtilization(assigned, capacity) : null
   const utilizationTone =
     utilization !== null && utilization > 100
       ? "bg-[var(--portal-danger-hover,#fbe9ee)] text-[color:var(--portal-danger,#b4234d)]"

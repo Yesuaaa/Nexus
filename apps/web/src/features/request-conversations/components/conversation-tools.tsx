@@ -272,7 +272,7 @@ export function ConversationTools({
         {candidates.map((booking) => (
           <label
             key={booking.id}
-            className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-[color:var(--portal-border,#dce3ee)] px-2.5 py-2 has-checked:border-[color:var(--portal-brand,#294a9b)] has-checked:bg-[#edf1f8]"
+            className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-[color:var(--portal-border,#dce3ee)] px-2.5 py-2 has-checked:border-[color:var(--portal-brand,#294a9b)] has-checked:bg-[var(--portal-selected,#edf1f8)]"
           >
             <input
               type="radio"

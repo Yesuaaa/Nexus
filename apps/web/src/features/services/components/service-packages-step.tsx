@@ -5,7 +5,10 @@ import { ArrowRight, Check, MessagesSquare, Minus, Tag } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Pill } from "@/components/ui/pill"
 import { cn } from "@/lib/utils"
-import type { Service } from "../api/services-api"
+import {
+  bookingUnavailableMessage,
+  type ClientService,
+} from "../api/client-services-api"
 import { getServicePricingOptions } from "../model/service-pricing"
 import { ServicePackageFeatures } from "./service-package-features"
 import { ServicePackageCard } from "./service-package-card"
@@ -16,7 +19,7 @@ export function ServicePackagesStep({
   onSelect,
   onContinue,
 }: {
-  service: Service
+  service: ClientService
   selectedId: string | null
   onSelect: (id: string) => void
   onContinue: () => void
@@ -365,15 +368,21 @@ export function ServicePackagesStep({
             <Button
               type="button"
               variant="brand"
-              disabled={!selected}
+              disabled={!selected || !service.bookingAvailable}
+              aria-describedby="service-booking-next-step"
               onClick={onContinue}
               className="h-11 w-full rounded-full"
             >
               Continue to requirements{" "}
               <ArrowRight size={17} aria-hidden="true" />
             </Button>
-            <p className="mt-3 mb-0 text-center text-sm text-[color:var(--portal-muted-foreground,#587095)]">
-              Next: Share your project requirements.
+            <p
+              id="service-booking-next-step"
+              className="mt-3 mb-0 text-center text-sm text-[color:var(--portal-muted-foreground,#587095)]"
+            >
+              {service.bookingAvailable
+                ? "Next: Share your project requirements."
+                : bookingUnavailableMessage}
             </p>
           </div>
         </aside>

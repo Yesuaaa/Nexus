@@ -10,10 +10,11 @@ import { fileURLToPath, pathToFileURL } from "node:url"
 const apiRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..")
 const requireApi = createRequire(join(apiRoot, "package.json"))
 
-function run(args, cwd) {
+function run(args, cwd, env = process.env) {
   return new Promise((resolveExit, reject) => {
     const child = spawn(process.execPath, args, {
       cwd,
+      env,
       stdio: "inherit",
       windowsHide: true,
     })
@@ -83,6 +84,8 @@ if (args[0] === "--fixture") {
   )
 } else {
   const testArgs = args.length ? args : ["tests/**/*.test.ts"]
+  // A test must explicitly provision PGlite before it can use PostgreSQL.
+  const embeddedOnly = "pg036-owned-embedded"
   process.exitCode = await run(
     [
       "--test",
@@ -92,5 +95,17 @@ if (args[0] === "--fixture") {
       ),
     ],
     compiledApi,
+    {
+      ...process.env,
+      NODE_ENV: "test",
+      DATABASE_URL: embeddedOnly,
+      DIRECT_URL: embeddedOnly,
+      SHADOW_DATABASE_URL: embeddedOnly,
+      PAYROLL_LOCAL_SIMULATOR: "false",
+      PAYROLL_XENDIT_TEST_ENABLED: "false",
+      WORKFLOW_LOCAL_PAYMENT_SIMULATOR: "false",
+      WORKFLOW_XENDIT_TEST_ENABLED: "false",
+      WORKFLOW_XENDIT_LIVE_ENABLED: "false",
+    },
   )
 }

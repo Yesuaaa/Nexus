@@ -33,6 +33,7 @@
  * uploads and downloads, sign-in and profile routes, and the client portal.
  */
 
+import { calculateInvoiceItems } from "../billing/invoice-itemization.js"
 import type { FunctionTool, ModelTool } from "./openai-responses.js"
 import {
   adminOnly,
@@ -454,6 +455,18 @@ const reads: LegacyTool[] = [
         ]),
         issueDate: String(invoice.issueDate).slice(0, 10),
         dueDate: String(invoice.dueDate).slice(0, 10),
+        ...(invoice.status === "DRAFT"
+          ? {
+              itemization: invoice.itemization
+                ? {
+                    ...pick(invoice.itemization, ["discount", "taxRate"]),
+                    items: rowsOf(invoice.itemization, "items").map((item) =>
+                      pick(item, ["description", "quantity", "unitPrice"]),
+                    ),
+                  }
+                : null,
+            }
+          : {}),
         client: pick(invoice.client, ["fullName"]).fullName ?? null,
         request: pick(invoice.request, ["title", "referenceNumber"]),
         project:
@@ -664,11 +677,31 @@ const invoiceFields = {
   ),
 }
 
+const invoiceItems = list(
+  object({
+    description: text("Invoice line description, up to 300 characters."),
+    quantity: integer("Whole units, from 1 to 10000."),
+    unitPrice: text(money),
+  }),
+  "One to thirty invoice lines.",
+)
+
+const invoiceAdjustments = {
+  discount: nullable(text("Invoice-level discount amount, or null for zero.")),
+  taxRate: nullable(text("Tax percentage, or null for zero.")),
+}
+
 function invoiceBody(input: Args) {
+  const itemization = Array.isArray(input.items)
+    ? { items: input.items, discount: input.discount, taxRate: input.taxRate }
+    : undefined
   return {
     requestId: id(input, "requestId"),
     description: str(input, "description"),
-    total: str(input, "total"),
+    total: itemization
+      ? calculateInvoiceItems(itemization).total
+      : str(input, "total"),
+    ...itemization,
     issueDate: str(input, "issueDate"),
     dueDate: str(input, "dueDate"),
     projectId: optStr(input, "projectId") ?? null,
@@ -1383,6 +1416,8 @@ const writes: LegacyTool[] = [
     parameters: object({
       requestLabel: text("Request title or reference, for the confirmation."),
       ...invoiceFields,
+      items: invoiceItems,
+      ...invoiceAdjustments,
     }),
     build: (value) => ({
       method: "POST",
@@ -1390,7 +1425,7 @@ const writes: LegacyTool[] = [
       body: invoiceBody(args(value)),
     }),
     title: (value) =>
-      `Create draft invoice for "${label(value, "requestLabel")}" (₱${label(value, "total")})`,
+      `Create draft invoice for "${label(value, "requestLabel")}" (₱${invoiceBody(args(value)).total})`,
   },
   {
     name: "update_invoice_draft",
@@ -1402,6 +1437,8 @@ const writes: LegacyTool[] = [
       invoiceNumber: text("Invoice number, for the confirmation."),
       version: integer("Current version from list_invoices."),
       ...invoiceFields,
+      items: nullable(invoiceItems),
+      ...invoiceAdjustments,
     }),
     build: (value) => {
       const input = args(value)

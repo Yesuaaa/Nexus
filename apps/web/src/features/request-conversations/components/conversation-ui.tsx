@@ -5,6 +5,7 @@ import Link from "next/link"
 import { ArrowLeft, Send } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { focusRing } from "@/components/layout/styles"
+import { SidePanel, SidePanelHeader } from "@/components/ui/side-panel"
 import { cn } from "@/lib/utils"
 import { Avatar } from "@/components/ui/avatar"
 import { useDatePreferences } from "@/features/settings/providers/preferences-provider"
@@ -21,7 +22,7 @@ export function ConversationSurface({
   return (
     <div
       className={cn(
-        "m-3 flex min-h-0 flex-1 overflow-hidden rounded-[13px] border border-[color:var(--portal-border,#dedede)] bg-background shadow-[0_2px_8px_rgb(20_30_50_/_11%)] max-[767px]:m-2",
+        "m-3 flex min-h-0 min-w-0 flex-1 overflow-hidden rounded-[13px] border border-[color:var(--portal-border,#dedede)] bg-background shadow-[0_2px_8px_rgb(20_30_50_/_11%)] max-[767px]:m-2",
         className,
       )}
     >
@@ -32,6 +33,38 @@ export function ConversationSurface({
         {children}
       </section>
     </div>
+  )
+}
+
+export function ConversationDetailsPanel({
+  open,
+  description,
+  onClose,
+  busy = false,
+  children,
+}: {
+  open: boolean
+  description: string
+  onClose: () => void
+  busy?: boolean
+  children: ReactNode
+}) {
+  return (
+    <SidePanel
+      open={open}
+      busy={busy}
+      onOpenChange={(next) => {
+        if (!next) onClose()
+      }}
+    >
+      <SidePanelHeader
+        title="Message details"
+        description={description}
+        closeLabel="Close message details"
+        closeDisabled={busy}
+      />
+      {children}
+    </SidePanel>
   )
 }
 

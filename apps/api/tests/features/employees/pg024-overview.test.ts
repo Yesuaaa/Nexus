@@ -1,6 +1,8 @@
 import assert from "node:assert/strict"
+import { randomUUID } from "node:crypto"
 import { test } from "node:test"
 import { issueSession } from "../../../src/features/auth/auth.service.js"
+import { manilaCalendarDay } from "../../../src/shared/calendar-date.js"
 import { startPgliteApp } from "../../support/pglite-app.js"
 
 test(
@@ -27,10 +29,11 @@ test(
     const admin = await createUser("admin", "ADMIN")
     const superadmin = await createUser("superadmin", "SUPERADMIN")
     const user = await createUser("user", "USER")
+    const leaveAccount = await createUser("leave", "STAFF")
     const rows = [
       [await createUser("active", "STAFF"), "ACTIVE", "FULL_TIME"],
-      [await createUser("leave", "STAFF", false), "ON_LEAVE", "PART_TIME"],
-      [await createUser("inactive", "STAFF"), "INACTIVE", "CONTRACT"],
+      [leaveAccount, "ACTIVE", "PART_TIME"],
+      [await createUser("inactive", "STAFF", false), "INACTIVE", "CONTRACT"],
       [await createUser("intern", "STAFF"), "ACTIVE", "INTERN"],
       [
         await createUser("archived", "STAFF", false, true),
@@ -52,6 +55,55 @@ test(
         },
       })
     }
+    const onLeave = await prisma.employee.findUniqueOrThrow({
+      where: { userId: leaveAccount.id },
+    })
+    const today = manilaCalendarDay()
+    const policy = await prisma.attendancePolicy.create({
+      data: {
+        name: "PG024 policy",
+        timeZone: "Asia/Manila",
+        days: {
+          create: Array.from({ length: 7 }, (_, weekday) => ({
+            weekday,
+            isWorkingDay: true,
+            requiredMinutes: 480,
+          })),
+        },
+      },
+    })
+    const assignment = await prisma.attendancePolicyAssignment.create({
+      data: {
+        employeeId: onLeave.id,
+        policyId: policy.id,
+        effectiveFrom: today,
+      },
+    })
+    await prisma.leaveRequest.create({
+      data: {
+        requestKey: randomUUID(),
+        employeeId: onLeave.id,
+        requestedById: leaveAccount.id,
+        type: "ANNUAL",
+        reason: "Approved leave for the directory filter",
+        startDate: today,
+        endDate: today,
+        status: "APPROVED",
+        verifiedById: admin.id,
+        verifiedAt: new Date(),
+        days: {
+          create: {
+            employeeId: onLeave.id,
+            assignmentId: assignment.id,
+            workDate: today,
+            timeZone: policy.timeZone,
+            policyName: policy.name,
+            baseRequiredMinutes: 480,
+            leaveMinutes: 480,
+          },
+        },
+      },
+    })
     const tokens = await Promise.all([
       issueSession(admin),
       issueSession(superadmin),
@@ -65,7 +117,7 @@ test(
     for (const { token } of tokens) {
       for (const [filter, total] of [
         ["", 5],
-        ["&status=ACTIVE", 2],
+        ["&status=ACTIVE", 3],
         ["&status=ON_LEAVE", 1],
         ["&status=INACTIVE", 1],
         ["&archived=true", 1],

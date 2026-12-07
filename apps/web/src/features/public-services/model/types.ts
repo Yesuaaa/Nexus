@@ -72,6 +72,8 @@ export type InquiryInput = {
   subject: string
   message: string
   agreed: boolean
+  termsAccepted: boolean
+  termsVersion: string
   website: string
   submissionKey: string
 }

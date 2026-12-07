@@ -1005,6 +1005,15 @@ test(
           requestId,
           description: "Website strategy engagement, phase 1",
           total: "48000.00",
+          items: [
+            {
+              description: "Website strategy",
+              quantity: 1,
+              unitPrice: "48000.00",
+            },
+          ],
+          discount: null,
+          taxRate: null,
           issueDate: "2026-12-03",
           dueDate: "2027-01-02",
           projectId: avelora,
@@ -1063,6 +1072,11 @@ test(
           quotationId: quotation.id,
           issueDate: "2026-12-03",
           dueDate: "2027-01-02",
+          itemization: {
+            items: draftArgs.items,
+            discount: "0.00",
+            taxRate: "0.00",
+          },
           client: "Avelora Retail",
           request: {
             title: "Avelora Retail · Website Design · Strategy",
@@ -1083,6 +1097,12 @@ test(
             requestId: shown.requestId,
             description: shown.description,
             total: "45000.00",
+            items: draftArgs.items.map((item) => ({
+              ...item,
+              unitPrice: "45000.00",
+            })),
+            discount: null,
+            taxRate: null,
             issueDate: shown.issueDate,
             dueDate: "2027-01-15",
             projectId: shown.projectId,

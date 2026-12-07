@@ -132,7 +132,7 @@ export function ServiceSpecialistPreference({
               {filteredSpecialists.map((specialist) => (
                 <div
                   key={specialist.id}
-                  className="flex min-w-0 items-center rounded-xl border border-[color:var(--portal-border,#dce3ee)] bg-[var(--portal-elevated,white)] has-[:checked]:border-[color:var(--portal-ring,#294c96)] has-[:checked]:bg-[var(--portal-selected,#eef3ff)]"
+                  className="flex min-w-0 items-center overflow-hidden rounded-xl border border-[color:var(--portal-border,#dce3ee)] bg-[var(--portal-elevated,white)] has-[:checked]:border-[color:var(--portal-ring,#294c96)] has-[:checked]:bg-[var(--portal-selected,#eef3ff)]"
                 >
                   <label
                     className={cn(

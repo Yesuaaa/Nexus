@@ -46,7 +46,6 @@ const serviceOperationsTools = [
   "update_client_account",
   "delete_client_account",
   "approve_service_quotation",
-  "review_service_payment",
   "mark_workflow_notification_read",
   "mark_all_workflow_notifications_read",
 ] as const
@@ -777,6 +776,8 @@ test(
             submissionKey: randomUUID(),
             website: "",
             agreed: true,
+            termsAccepted: true,
+            termsVersion: "1",
           }),
         },
       )
@@ -1015,26 +1016,15 @@ test(
     })
 
     await t.test(
-      "approve a quotation and review payment as the assigned approvers",
-      async () => {
-        const uploadProof = async (name: string, text: string) => {
-          const response = await smoke.call(
-            "ADMIN",
-            {
-              method: "POST",
-              path: `/api/request-workflows/${requestId}/files`,
-              body: {
-                name,
-                mimeType: "text/plain",
-                content: Buffer.from(text).toString("base64"),
-                uploadId: randomUUID(),
-              },
-            },
-            northline,
-          )
-          assert.equal(response.status, 201, JSON.stringify(response.body))
-          return (response.body as { file: { id: string } }).file.id
-        }
+      "approve a quotation and complete checkout with the assigned approval scope",
+      async (paymentTest) => {
+        const originalSimulator = process.env.WORKFLOW_LOCAL_PAYMENT_SIMULATOR
+        process.env.WORKFLOW_LOCAL_PAYMENT_SIMULATOR = "true"
+        paymentTest.after(() => {
+          if (originalSimulator === undefined)
+            delete process.env.WORKFLOW_LOCAL_PAYMENT_SIMULATOR
+          else process.env.WORKFLOW_LOCAL_PAYMENT_SIMULATOR = originalSimulator
+        })
 
         // The client books the Starter package; the department head accepts,
         // names the approvers and drafts a quotation for internal approval.
@@ -1128,25 +1118,12 @@ test(
           "The workflow is at CLIENT_APPROVAL, not awaiting quotation approval.",
         )
 
-        // The client accepts and uploads a deposit receipt.
         await act(northline, requestId, {
           type: "RESPOND_QUOTATION",
           quotationId,
           decision: "ACCEPT",
           note: "",
         })
-        await act(northline, requestId, {
-          type: "SUBMIT_PAYMENT",
-          fileId: await uploadProof("deposit.txt", "Deposit receipt PHP 1,200"),
-          reference: "BDO-0001-NORTHLINE",
-        })
-
-        const paymentQueue = await ok(
-          "list_service_workflow_approvals",
-          {},
-          "SUPERADMIN",
-        )
-        sees(paymentQueue, `"id":"${requestId}"`, '"awaitingPayment":true')
         const paymentView = await ok(
           "get_service_request_workflow",
           { requestId },
@@ -1155,92 +1132,10 @@ test(
         sees(
           paymentView,
           '"state":"AGREEMENT_PAYMENT_PENDING"',
-          '"status":"SUBMITTED"',
+          '"status":"PENDING"',
           '"amount":"12000.00"',
-          "BDO-0001-NORTHLINE",
-          '"verifyPayment":true',
         )
-        const rejection = {
-          requestId,
-          requestLabel: referenceNumber,
-          paymentAmount: "12000.00",
-          approve: false,
-          note: "The receipt shows PHP 1,200, not the PHP 12,000 deposit. Please upload the full receipt.",
-          expectedVersion: (seenBody(paymentView) as Workflow).version,
-        }
-
-        // Gabriel only approves quotations; he can't review payments here.
-        const notVerifier = await run(
-          "review_service_payment",
-          rejection,
-          "ADMIN",
-        )
-        assert.equal(
-          notVerifier.problem,
-          "You are not the assigned payment verifier for this request.",
-        )
-
-        const rejected = await ok(
-          "review_service_payment",
-          rejection,
-          "SUPERADMIN",
-        )
-        assert.equal(
-          rejected.title,
-          `Reject the ₱12,000.00 payment for "${referenceNumber}"`,
-        )
-        // The card lists the full note the client will read.
-        assert.equal(rejected.request.body?.note, rejection.note)
-        const returned = await prisma.workflowPayment.findUniqueOrThrow({
-          where: { requestId },
-        })
-        assert.equal(returned.status, "PENDING")
-        assert.equal(returned.verifiedById, superadmin.id)
-        assert.ok(
-          await prisma.workflowEvent.findFirst({
-            where: {
-              requestId,
-              type: "PAYMENT_VERIFIED",
-              summary: { startsWith: "Payment rejected: The receipt shows" },
-            },
-          }),
-        )
-
-        const nothingToReview = await run(
-          "review_service_payment",
-          {
-            ...rejection,
-            approve: true,
-            note: null,
-            expectedVersion: (
-              await prisma.requestWorkflow.findUniqueOrThrow({
-                where: { requestId },
-              })
-            ).version,
-          },
-          "SUPERADMIN",
-        )
-        assert.equal(
-          nothingToReview.problem,
-          "No payment proof is awaiting verification on this request.",
-        )
-
-        // The client uploads the right receipt; Isabel verifies it.
-        await act(northline, requestId, {
-          type: "SUBMIT_PAYMENT",
-          fileId: await uploadProof(
-            "deposit-full.txt",
-            "Deposit receipt PHP 12,000",
-          ),
-          reference: "BDO-0002-NORTHLINE",
-        })
-        const resubmitted = await ok(
-          "get_service_request_workflow",
-          { requestId },
-          "SUPERADMIN",
-        )
-        sees(resubmitted, '"status":"SUBMITTED"', "BDO-0002-NORTHLINE")
-        const verified = await ok(
+        const legacyReview = await run(
           "review_service_payment",
           {
             requestId,
@@ -1248,27 +1143,19 @@ test(
             paymentAmount: "12000.00",
             approve: true,
             note: null,
-            expectedVersion: (seenBody(resubmitted) as Workflow).version,
+            expectedVersion: (seenBody(paymentView) as Workflow).version,
           },
           "SUPERADMIN",
         )
-        assert.equal(
-          verified.title,
-          `Verify the ₱12,000.00 payment for "${referenceNumber}"`,
-        )
+        assert.match(legacyReview.problem ?? "", /Use Xendit checkout/)
+        await act(northline, requestId, { type: "COMPLETE_SANDBOX_PAYMENT" })
         const payment = await prisma.workflowPayment.findUniqueOrThrow({
           where: { requestId },
         })
         assert.equal(payment.status, "VERIFIED")
-        assert.equal(payment.verifiedById, superadmin.id)
-        assert.equal(
-          (
-            await prisma.requestWorkflow.findUniqueOrThrow({
-              where: { requestId },
-            })
-          ).state,
-          "READY_FOR_ACTIVATION",
-        )
+        assert.equal(payment.isTest, true)
+        assert.equal(payment.verifiedById, null)
+        assert.ok(payment.proofFileId)
 
         // The head staffs and starts the project.
         await act(head, requestId, {
@@ -1340,7 +1227,7 @@ test(
       )
       sees(
         verifierInbox,
-        '"type":"PAYMENT_SUBMITTED"',
+        '"type":"APPROVERS_ASSIGNED"',
         `"requestId":"${requestId}"`,
       )
       assert.ok(
@@ -1677,13 +1564,10 @@ test(
         catalog,
         '"event":"SERVICE_CREATED"',
         '"event":"SERVICE_UPDATED"',
-        '"event":"PRICING_UPDATED"',
         '"event":"SERVICE_STATUS_CHANGED"',
         '"event":"SERVICE_DELETED"',
-        '"event":"PRICING_DELETED"',
         "Created a service offering “Atlas Brand Refresh”",
         "Deleted a service offering “Atlas Pop-up Promo”",
-        "Deleted service pricing “Brand retainer”",
         "Availability · Available → Unavailable",
         `"target":{"id":"${brandServiceId}","type":"Service offering"}`,
         '"name":"Gabriel Tan"',
@@ -1698,7 +1582,7 @@ test(
           outcome: null,
           source: "workflow",
           event: "WORKFLOW_ACTION_COMPLETED",
-          actorId: superadmin.id,
+          actorId: northlineId,
           requestId,
           page: null,
         },
@@ -1706,7 +1590,7 @@ test(
       )
       sees(
         workflowLog,
-        '"action":"VERIFY_PAYMENT"',
+        '"action":"COMPLETE_SANDBOX_PAYMENT"',
         `"requestId":"${requestId}"`,
       )
       const byAdmin = await ok(

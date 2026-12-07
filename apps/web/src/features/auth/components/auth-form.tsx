@@ -147,7 +147,9 @@ export function AuthContent({
             : "auth-form-enter my-auto w-full max-w-[440px] min-w-0 py-8"
         }
       >
-        <div className="max-w-[540px] text-center">
+        <div
+          className={`max-w-[540px] ${mode === "login" ? "text-left" : "text-center"}`}
+        >
           {portal === "client" && (
             <p className="mb-4 text-[11px] font-bold tracking-[0.14em] text-[#203f8c] uppercase">
               Client Portal
@@ -160,9 +162,11 @@ export function AuthContent({
           )}
           <h2
             className={
-              portal === "workforce"
-                ? "text-[clamp(32px,3vw,42px)] leading-[0.98] font-extrabold tracking-[-0.055em] uppercase text-[#10131a]"
-                : "text-[clamp(32px,3.4vw,44px)] leading-[0.98] font-extrabold tracking-[-0.055em] uppercase text-[#10131a]"
+              mode === "login"
+                ? "text-[clamp(32px,3vw,42px)] leading-[0.98] font-extrabold tracking-[-0.055em] text-[#10131a]"
+                : portal === "workforce"
+                  ? "text-[clamp(32px,3vw,42px)] leading-[0.98] font-extrabold tracking-[-0.055em] uppercase text-[#10131a]"
+                  : "text-[clamp(32px,3.4vw,44px)] leading-[0.98] font-extrabold tracking-[-0.055em] uppercase text-[#10131a]"
             }
           >
             {portal === "client" && copy.loginTitle === "Welcome Back" ? (
@@ -173,18 +177,10 @@ export function AuthContent({
                   <span className="text-[#203f8c]">Create account.</span>
                 </>
               ) : (
-                <>
-                  Welcome back.
-                  <br />
-                  <span className="text-[#203f8c]">Sign in to portal.</span>
-                </>
+                "Welcome back"
               )
             ) : portal === "workforce" && copy.loginTitle === "Welcome Back" ? (
-              <>
-                Staff portal.
-                <br />
-                <span className="text-[#203f8c]">Team sign in.</span>
-              </>
+              "Staff sign in"
             ) : mode === "register" ? (
               copy.registerTitle
             ) : portal === "workforce" ? (
@@ -265,7 +261,7 @@ export function AuthContent({
             onFocus={() => handleFieldFocus("email")}
             autoComplete="email"
             placeholder={
-              portal === "workforce" ? "staff@converyn.com" : "user@email.com"
+              mode === "login" ? "name@company.com" : "user@email.com"
             }
             maxLength={254}
             error={visibleError("email")}

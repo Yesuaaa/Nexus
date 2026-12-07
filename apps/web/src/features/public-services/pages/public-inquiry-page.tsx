@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button"
 import { CheckIcon } from "@/components/ui/check-icon"
 import { FormInput, FormTextarea } from "@/components/ui/form-input"
 import { CONTACT_PHONE_PATTERN, isValidEmail } from "@/lib/validation"
+import { termsOfUseVersion } from "@/features/legal/content/legal-content"
 import { sendPublicInquiry } from "../api/public-services-api"
 import { publicServicePath } from "../model/public-service-link"
 import { withInquiryService } from "../model/service-inquiry-link"
@@ -30,7 +31,6 @@ type Receipt = Awaited<ReturnType<typeof sendPublicInquiry>>["inquiry"]
 function validate(
   input: Omit<InquiryInput, "submissionKey">,
   name: { firstName: string; lastName: string },
-  termsAccepted: boolean,
 ): Errors {
   const errors: Errors = {}
   if (!name.firstName) errors.firstName = "Enter your first name."
@@ -45,7 +45,7 @@ function validate(
     errors.subject = "Enter a subject (3–160 characters)."
   if (input.message.length < 10 || input.message.length > 6000)
     errors.message = "Enter a message (10–6,000 characters)."
-  if (!termsAccepted)
+  if (!input.termsAccepted)
     errors.termsAccepted = "Agree to the terms before sending your inquiry."
   if (!input.agreed)
     errors.agreed = "Acknowledge that an inquiry does not confirm a booking."
@@ -121,9 +121,11 @@ export function PublicInquiryPage({
       subject: value("subject"),
       message: value("message"),
       agreed: fields.get("agreed") === "on",
+      termsAccepted: fields.get("termsAccepted") === "on",
+      termsVersion: termsOfUseVersion,
       website: String(fields.get("website") ?? ""),
     }
-    const issues = validate(input, name, fields.get("termsAccepted") === "on")
+    const issues = validate(input, name)
     setErrors(issues)
     setError("")
     const [first] = Object.keys(issues)

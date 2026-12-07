@@ -133,6 +133,7 @@ test(
         "lineItems",
         "proofFile",
         "reference",
+        "refundedAmount",
         "requestId",
         "sandbox",
         "serviceName",

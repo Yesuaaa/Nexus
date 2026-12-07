@@ -9,7 +9,11 @@ import { issueSession } from "../src/features/auth/auth.service.js"
 import type { publicUser } from "../src/features/users/users.dto.js"
 import { PASSWORD_POLICY_MESSAGE } from "../src/shared/password-policy.js"
 import { safeHttpsUrl } from "../src/shared/validation.js"
-import { startPgliteApp, testImageStorage } from "./support/pglite-app.js"
+import {
+  startPgliteApp,
+  testImageStorage,
+  upcomingEmployeeStartDate,
+} from "./support/pglite-app.js"
 
 type PublicUser = ReturnType<typeof publicUser>
 
@@ -259,7 +263,7 @@ test(
             contactNumber: "09123456789",
             position: "Designer",
             employmentType: "FULL_TIME",
-            startDate: "2026-01-15T00:00:00.000Z",
+            startDate: upcomingEmployeeStartDate(),
             departmentId: department.id,
             teamId: null,
             password: weakPasswords[3],
@@ -287,7 +291,7 @@ test(
               contactNumber: "09123456789",
               position: "Designer",
               employmentType: "FULL_TIME",
-              startDate: "2026-01-15T00:00:00.000Z",
+              startDate: upcomingEmployeeStartDate(),
               departmentId: department.id,
               teamId: null,
               password: strongPassword,

@@ -3,7 +3,10 @@ import { randomUUID } from "node:crypto"
 import { test } from "node:test"
 import { issueSession } from "../../../src/features/auth/auth.service.js"
 import type { Role } from "../../../src/generated/prisma/client.js"
-import { startPgliteApp } from "../../support/pglite-app.js"
+import {
+  startPgliteApp,
+  upcomingEmployeeStartDate,
+} from "../../support/pglite-app.js"
 
 type LogPage = {
   total: number
@@ -108,7 +111,7 @@ test(
       password: "Private!Password1",
       contactNumber: "09123456789",
       position: "PRIVATE-POSITION",
-      startDate: "2026-01-01",
+      startDate: upcomingEmployeeStartDate(),
       employmentType: "FULL_TIME",
       status: "ACTIVE",
       departmentId: department.id,

@@ -28,7 +28,6 @@ export function AccountStatusDialog({
 
   return (
     <ConfirmationDialog
-      presentation="panel"
       title={`${action} account?`}
       subject={account.email}
       description={

@@ -5,7 +5,8 @@ import { canUseInquiryChat } from "@/features/inquiry-conversations/api/inquiry-
 import { useInquiryInbox } from "@/features/inquiry-conversations/hooks/use-inquiry-inbox"
 
 import { useEffect, useState, type ReactNode } from "react"
-import { usePathname } from "next/navigation"
+import { usePathname, useSearchParams } from "next/navigation"
+import { readWorkspaceMessageContext } from "@/features/request-conversations/model/workspace-messages"
 import { cn } from "@/lib/utils"
 import type { Account } from "@/features/auth/model/types"
 import { canAccessMessages } from "@/features/auth/model/permissions"
@@ -40,11 +41,14 @@ export function AppLayout({
   children: ReactNode
 }) {
   const pathname = usePathname()
+  const searchParams = useSearchParams()
   const inquiryUnreadCount = useInquiryInbox(
     canUseInquiryChat(account),
     account.id,
   )
-  const showWorkspaceNavigation = pathname !== "/messages"
+  const showWorkspaceNavigation =
+    pathname !== "/messages" ||
+    Boolean(readWorkspaceMessageContext(pathname, searchParams, account.role))
   const [collapsed, setCollapsed] = useState(
     () =>
       readSidebarCollapsedPreference() ??

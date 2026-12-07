@@ -1,5 +1,7 @@
 "use client"
 
+import { workspaceMessagesHref } from "@/features/request-conversations/model/workspace-messages"
+
 import { HoverTooltip } from "@/components/ui/hover-tooltip"
 
 import { useDatePreferences } from "@/features/settings/providers/preferences-provider"
@@ -828,7 +830,7 @@ export function ClientProjectPage({
       </Tabs>
 
       <Link
-        href={`/messages?project=${encodeURIComponent(project.id)}`}
+        href={workspaceMessagesHref(project.id, project.id)}
         aria-label="Open project chat"
         className="fixed right-6 bottom-6 z-20 grid size-14 place-items-center rounded-full bg-[var(--portal-brand,#203f8c)] text-white shadow-[0_10px_26px_rgb(20_30_50_/_18%)] transition-colors hover:bg-[var(--portal-brand-hover,#172f70)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--portal-ring,#294a9b)] max-[767px]:right-4 max-[767px]:bottom-4"
       >

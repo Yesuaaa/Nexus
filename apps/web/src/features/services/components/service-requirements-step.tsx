@@ -15,8 +15,12 @@ import { ArrowRight, CheckCircle2, ClipboardList, Tag } from "lucide-react"
 import { Alert } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { useAsyncResource } from "@/lib/use-async-resource"
-import { getClientServiceSpecialists } from "../api/client-services-api"
-import type { Service, ServiceSpecialist } from "../api/services-api"
+import {
+  bookingUnavailableMessage,
+  getClientServiceSpecialists,
+  type ClientService,
+} from "../api/client-services-api"
+import type { ServiceSpecialist } from "../api/services-api"
 import {
   projectRequirementsLimits,
   validateProjectRequirements,
@@ -86,7 +90,7 @@ export function ServiceRequirementsStep({
   onSave,
   onSubmit,
 }: {
-  service: Service
+  service: ClientService
   selectedPackage: ServicePricingOption
   value: ProjectRequirementsDraft
   saved: boolean
@@ -134,7 +138,7 @@ export function ServiceRequirementsStep({
     const submitter = (event.nativeEvent as SubmitEvent).submitter
     if (submitter instanceof HTMLButtonElement && submitter.value === "save") {
       onSave()
-    } else if (specialistConfirmed) {
+    } else if (specialistConfirmed && service.bookingAvailable) {
       onSubmit(preferredSpecialist)
     }
   }
@@ -355,7 +359,14 @@ export function ServiceRequirementsStep({
               <Button
                 type="submit"
                 variant="brand"
-                disabled={!specialistConfirmed || submitting}
+                disabled={
+                  !service.bookingAvailable ||
+                  !specialistConfirmed ||
+                  submitting
+                }
+                aria-describedby={
+                  service.bookingAvailable ? undefined : "booking-unavailable"
+                }
                 aria-busy={submitting}
                 aria-label={
                   submitting
@@ -367,6 +378,14 @@ export function ServiceRequirementsStep({
                 {submitting ? "Submitting request…" : "Submit request"}{" "}
                 <ArrowRight size={16} aria-hidden="true" />
               </Button>
+              {!service.bookingAvailable && (
+                <p
+                  id="booking-unavailable"
+                  className="m-0 text-center text-sm text-[color:var(--portal-muted-foreground,#587095)]"
+                >
+                  {bookingUnavailableMessage}
+                </p>
+              )}
               <Button
                 type="submit"
                 variant="outline"

@@ -11,6 +11,50 @@ configureRegressionTest()
 test.describe("Client service requests", () => {
   test.skip(live, "Live mode uses the supplied accounts against the real API")
 
+  test("unavailable bookings stay visible with the booking control disabled", async ({
+    page,
+  }) => {
+    const service: Service & { bookingAvailable: boolean } = {
+      id: "unavailable-service",
+      name: "Website Design",
+      description: "Design and launch your website.",
+      iconKey: "design",
+      imageUrl: null,
+      imageAltText: null,
+      clientRequirements: [],
+      requiresConsultation: false,
+      consultationNotes: null,
+      keyBenefits: [],
+      isActive: true,
+      bookingAvailable: false,
+      pricingTemplateId: null,
+      pricingTemplate: null,
+      departments: [],
+      packages: [],
+      createdAt: "2026-01-01T00:00:00.000Z",
+      updatedAt: "2026-01-01T00:00:00.000Z",
+    }
+    await restoreSession(page, "USER", { initialServices: [service] })
+    await page.goto("/services")
+    await page.getByRole("button", { name: "Explore Website Design" }).click()
+    const booking = page.getByRole("button", {
+      name: "Continue to requirements",
+    })
+    const unavailable = page.getByText("Booking is temporarily unavailable", {
+      exact: true,
+    })
+    await expect(booking).toBeDisabled()
+    await expect(unavailable).toBeVisible()
+    await expect(booking).toHaveAccessibleDescription(
+      "Booking is temporarily unavailable",
+    )
+
+    service.bookingAvailable = true
+    await page.reload()
+    await expect(booking).toBeEnabled()
+    await expect(unavailable).toHaveCount(0)
+  })
+
   for (const width of [390, 1280, 1920]) {
     for (const packageCount of [0, 1, 2]) {
       test(`client package card sizing with ${packageCount} packages at ${width}px`, async ({

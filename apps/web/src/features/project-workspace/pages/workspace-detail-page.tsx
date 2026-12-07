@@ -62,6 +62,8 @@ import type { ProjectOverviewSection } from "../model/project-overview-summary"
 import { errorMessage } from "@/lib/error-message"
 import { useAsyncResource } from "@/lib/use-async-resource"
 import { useBreadcrumbLabel } from "@/components/layout/breadcrumbs"
+import { watchVisibleRefresh } from "@/lib/visible-refresh"
+import { workspaceMessagesHref } from "@/features/request-conversations/model/workspace-messages"
 
 type DetailTab =
   | "overview"
@@ -69,6 +71,7 @@ type DetailTab =
   | "deliverables"
   | "notes"
   | "requests"
+  | "messages"
   | "team"
   | "activity"
 
@@ -78,6 +81,7 @@ const detailTabs: DetailTab[] = [
   "deliverables",
   "notes",
   "requests",
+  "messages",
   "team",
   "activity",
 ]
@@ -91,27 +95,15 @@ function readDetailTab(value: string | null): DetailTab {
 
 export function WorkspaceDetailPage({ id }: { id: string }) {
   const searchParams = useSearchParams()
-  const project = useAsyncResource<{
-    workspace: ProjectWorkspaceDetail | null
-    error: string
-  }>(
-    async (signal) => {
-      try {
-        return { workspace: await getProjectWorkspace(id, signal), error: "" }
-      } catch (reason) {
-        return {
-          workspace: null,
-          error: errorMessage(reason, "Couldn't load project"),
-        }
-      }
-    },
+  const project = useAsyncResource(
+    (signal) => getProjectWorkspace(id, signal),
     [id],
     { fallbackError: "Couldn't load project" },
   )
-  const workspace = project.data?.workspace
+  const workspace = project.data
     ? {
-        ...project.data.workspace,
-        id: id.includes(":") ? id : project.data.workspace.id,
+        ...project.data,
+        id: id.includes(":") ? id : project.data.id,
       }
     : null
   useEffect(
@@ -120,18 +112,20 @@ export function WorkspaceDetailPage({ id }: { id: string }) {
   )
   useBreadcrumbLabel(id, workspace?.name)
   const setWorkspace = (updated: ProjectWorkspaceDetail) => {
-    project.setData((current) =>
-      current ? { ...current, workspace: updated } : current,
-    )
+    project.setData(updated)
   }
   function updateWorkspaceAndNotify(updated: ProjectWorkspaceDetail) {
     setWorkspace(updated)
     notifyProjectWorkspaceListChanged()
   }
   const [actionError, setError] = useState("")
-  const loadError = project.data?.error || project.error
+  const loadError = project.error
   const error = actionError || (project.loading ? "" : loadError)
   const tab = readDetailTab(searchParams.get("tab"))
+  useEffect(() => {
+    if (tab === "deliverables" && !project.loading)
+      return watchVisibleRefresh(project.retry)
+  }, [tab, project.loading, project.retry])
   const [workView, setWorkView] = useState("list")
   const detailPath = `/project-workspace/${encodeURIComponent(id)}`
   function tabHref(next: DetailTab) {
@@ -291,7 +285,7 @@ export function WorkspaceDetailPage({ id }: { id: string }) {
                       className={compactHeaderActionClass}
                     >
                       <Link
-                        href={`/messages?project=${encodeURIComponent(stream.id)}`}
+                        href={workspaceMessagesHref(stream.id, id)}
                         aria-label={`Chat with client · ${stream.name}`}
                       >
                         <MessageSquare size={15} aria-hidden="true" />
@@ -454,6 +448,24 @@ export function WorkspaceDetailPage({ id }: { id: string }) {
                 workspace={workspace}
                 onUpdated={updateWorkspaceAndNotify}
               />
+            )}
+            {tab === "messages" && (
+              <OverviewPanel title="Messages">
+                {chatWorkstreams.length ? (
+                  <div className="flex flex-wrap gap-2">
+                    {chatWorkstreams.map((stream) => (
+                      <Button key={stream.id} asChild variant="outline">
+                        <Link href={workspaceMessagesHref(stream.id, id)}>
+                          <MessageSquare size={15} aria-hidden="true" />
+                          {stream.name}
+                        </Link>
+                      </Button>
+                    ))}
+                  </div>
+                ) : (
+                  <EmptyState title="No project conversations available" />
+                )}
+              </OverviewPanel>
             )}
             {tab === "requests" && (
               <WorkspaceRequests

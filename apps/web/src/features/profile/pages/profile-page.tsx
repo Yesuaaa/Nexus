@@ -28,6 +28,7 @@ import { roleLabels } from "@/features/auth/model/roles"
 import {
   getProfile,
   savePersonalProfile,
+  saveProfileAbout,
   saveSpecialistProfile,
   type Profile,
   type SpecialistProfile,
@@ -289,15 +290,15 @@ function PersonalDetails({
 }
 
 function AboutEditor({
-  specialist,
+  profile,
   onSaved,
   onBusyChange,
 }: {
-  specialist: SpecialistProfile
+  profile: Profile
   onSaved: (data: Profile) => void
   onBusyChange: (busy: boolean) => void
 }) {
-  const [bio, setBio] = useState(specialist.bio)
+  const [bio, setBio] = useState(profile.about ?? profile.specialist?.bio ?? "")
   const [confirming, setConfirming] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
@@ -307,7 +308,14 @@ function AboutEditor({
     onBusyChange(true)
     setError("")
     try {
-      onSaved(await saveSpecialistProfile({ ...specialist, bio: bio.trim() }))
+      onSaved(
+        profile.specialist
+          ? await saveSpecialistProfile({
+              ...profile.specialist,
+              bio: bio.trim(),
+            })
+          : await saveProfileAbout(bio.trim()),
+      )
       sileo.success({ title: "About updated" })
     } catch (reason) {
       setError(
@@ -791,9 +799,9 @@ export function ProfilePage() {
                 onBusyChange={setSaving}
               />
             )}
-            {editor === "about" && profile?.specialist && (
+            {editor === "about" && profile && (
               <AboutEditor
-                specialist={profile.specialist}
+                profile={profile}
                 onSaved={saved}
                 onBusyChange={setSaving}
               />
