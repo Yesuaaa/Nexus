@@ -143,7 +143,7 @@ function ExpenseProjectPicker({
             filterSelectTriggerClass +
             " " +
             filterSelectLabelWrapClass +
-            " min-w-0 max-w-full justify-between font-normal"
+            " w-48 min-w-0 max-w-full justify-between font-normal"
           }
         >
           <span className="text-left">{project?.name ?? emptyLabel}</span>
@@ -632,7 +632,7 @@ export function ExpensesPage({ description }: { description: string }) {
               }}
             />
             <FilterSelect
-              adaptiveWidth
+              fitOptions
               label="Expense category"
               value={category}
               options={[

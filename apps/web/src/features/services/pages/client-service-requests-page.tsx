@@ -9,9 +9,12 @@ import {
   PageHeaderPlusIcon,
 } from "@/components/layout/page-header"
 import { contentClass } from "@/components/layout/styles"
-import { Button } from "@/components/ui/button"
 import { ClientTableSkeleton } from "@/components/ui/client-table-skeleton"
-import { FilterSelect, filterBarClass } from "@/components/ui/filter-select"
+import {
+  ClearFiltersButton,
+  FilterSelect,
+  filterBarClass,
+} from "@/components/ui/filter-select"
 import { KpiCards } from "@/components/ui/kpi-cards"
 import { usePaginatedList } from "@/components/ui/use-paginated-list"
 import { TableSearchStatus } from "@/components/ui/table-search-status"
@@ -198,13 +201,7 @@ export function ClientServiceRequestsPage({
             }}
           />
           {Boolean(search || status) && (
-            <Button
-              variant="outline"
-              className="h-[34px] text-xs max-[560px]:h-11"
-              onClick={clearFilters}
-            >
-              Clear filters
-            </Button>
+            <ClearFiltersButton onClear={clearFilters} />
           )}
         </div>
         {!list.hasLoaded ||

@@ -567,7 +567,7 @@ export function BillingOverview({ description }: { description: string }) {
                   onChange={(event) => setSearch(event.target.value)}
                 />
                 <FilterSelect
-                  adaptiveWidth
+                  fitOptions
                   label="Filter activity"
                   value={type}
                   onChange={setType}

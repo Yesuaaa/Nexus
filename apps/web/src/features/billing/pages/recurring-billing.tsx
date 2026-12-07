@@ -410,7 +410,7 @@ export function RecurringBillingPage({ description }: { description: string }) {
             }}
           />
           <FilterSelect
-            adaptiveWidth
+            fitOptions
             label="Schedule status"
             value={status}
             options={[
@@ -425,7 +425,7 @@ export function RecurringBillingPage({ description }: { description: string }) {
             }}
           />
           <FilterSelect
-            adaptiveWidth
+            fitOptions
             label="Sort schedules"
             value={sort}
             options={[

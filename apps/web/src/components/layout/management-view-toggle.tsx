@@ -17,7 +17,7 @@ export function ManagementViewToggle<T extends string | boolean>({
   className,
   onChange,
 }: {
-  active: T
+  active: T | null
   views: readonly ManagementView<T>[]
   ariaLabel: string
   disabled?: boolean

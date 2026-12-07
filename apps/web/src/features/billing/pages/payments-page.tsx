@@ -174,7 +174,7 @@ export function PaymentsPage() {
             }}
           />
           <FilterSelect
-            adaptiveWidth
+            fitOptions
             label="Payment source"
             value={source}
             options={[
@@ -188,7 +188,7 @@ export function PaymentsPage() {
             }}
           />
           <FilterSelect
-            adaptiveWidth
+            fitOptions
             label="Allocation"
             value={allocation}
             options={[
@@ -202,7 +202,7 @@ export function PaymentsPage() {
             }}
           />
           <FilterSelect
-            adaptiveWidth
+            fitOptions
             label="Payment status"
             value={status}
             options={[
@@ -403,7 +403,7 @@ function SandboxReconciliation() {
       <h2 className="font-semibold">Sandbox reconciliation</h2>
       <div className="flex flex-wrap items-center gap-2.5">
         <FilterSelect
-          adaptiveWidth
+          fitOptions
           label="Reconciliation status"
           value={filter}
           onChange={(value) => {

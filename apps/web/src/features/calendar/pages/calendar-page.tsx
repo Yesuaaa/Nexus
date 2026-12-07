@@ -14,7 +14,7 @@ import {
   PageHeaderButton,
   PageHeaderPlusIcon,
 } from "@/components/layout/page-header"
-import { contentClass, focusRing } from "@/components/layout/styles"
+import { contentClass } from "@/components/layout/styles"
 import { Alert } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Calendar, calendarDate } from "@/components/ui/calendar"
@@ -22,7 +22,11 @@ import { KpiCards, type KpiMetric } from "@/components/ui/kpi-cards"
 import { pillToneClass, type PillTone } from "@/components/ui/pill"
 import { apiRequest } from "@/features/auth/api/auth-api"
 import { usePortalAccount } from "@/features/auth/providers/account-context"
-import { FilterSelect, filterGridClass } from "@/components/ui/filter-select"
+import {
+  ClearFiltersButton,
+  FilterSelect,
+  filterGridClass,
+} from "@/components/ui/filter-select"
 import { watchVisibleRefresh } from "@/lib/visible-refresh"
 import {
   calendarConflicts,
@@ -433,21 +437,14 @@ export function CalendarPage() {
               </>
             )}
             {hasFilters && (
-              <button
-                type="button"
-                className={cn(
-                  "h-[34px] cursor-pointer rounded-lg px-2.5 text-xs font-medium text-[color:var(--portal-secondary-text,#52627a)] transition-colors hover:bg-[var(--portal-hover,#f3f5f8)] hover:text-[color:var(--portal-foreground,#182235)] motion-reduce:transition-none max-[560px]:h-11",
-                  focusRing,
-                )}
-                onClick={() => {
+              <ClearFiltersButton
+                onClear={() => {
                   setEventType("all")
                   setProjectId("all")
                   setDepartmentId("all")
                   setStaffId("all")
                 }}
-              >
-                Clear filters
-              </button>
+              />
             )}
           </div>
           <KpiCards

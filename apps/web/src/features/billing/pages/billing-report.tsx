@@ -442,7 +442,7 @@ export function BillingReport({ title }: { title: string }) {
       )}
       <div className="flex flex-wrap items-center gap-3">
         <FilterSelect
-          adaptiveWidth
+          fitOptions
           label="Reporting period"
           value={period}
           onChange={(value) => {
@@ -625,7 +625,7 @@ export function BillingReport({ title }: { title: string }) {
               />
               {detailFilters[title].map(({ key, label, choices }) => (
                 <FilterSelect
-                  adaptiveWidth
+                  fitOptions
                   key={key}
                   label={label}
                   value={filters[key] ?? ""}

@@ -8,7 +8,11 @@ import { contentClass } from "@/components/layout/styles"
 import { Alert } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { EmptyState } from "@/components/ui/empty-state"
-import { FilterSelect, filterBarClass } from "@/components/ui/filter-select"
+import {
+  ClearFiltersButton,
+  FilterSelect,
+  filterBarClass,
+} from "@/components/ui/filter-select"
 import { KpiCards } from "@/components/ui/kpi-cards"
 import { BreakdownList, OverviewPanel } from "@/components/ui/overview-panel"
 import { SearchField } from "@/components/ui/search-field"
@@ -324,9 +328,9 @@ export function ServiceOverviewPage() {
               ]}
             />
             {hasFilters && (
-              <Button variant="ghost" size="sm" onClick={reset}>
+              <ClearFiltersButton onClear={reset}>
                 Reset filters
-              </Button>
+              </ClearFiltersButton>
             )}
           </div>
           <div className="mt-4">

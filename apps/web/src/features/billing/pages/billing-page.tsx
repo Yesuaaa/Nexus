@@ -202,7 +202,7 @@ function Invoices() {
               }}
             />
             <FilterSelect
-              adaptiveWidth
+              fitOptions
               label="Invoice status"
               value={status}
               options={[
@@ -221,7 +221,7 @@ function Invoices() {
             />
             {clients.data && (
               <FilterSelect
-                adaptiveWidth
+                fitOptions
                 label="Client"
                 value={clientId}
                 options={[
@@ -239,7 +239,7 @@ function Invoices() {
             )}
             {clients.error && <Alert>{clients.error}</Alert>}
             <FilterSelect
-              adaptiveWidth
+              fitOptions
               label="Due date"
               value={due}
               options={[

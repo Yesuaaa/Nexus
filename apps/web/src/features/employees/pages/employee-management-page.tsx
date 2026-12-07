@@ -1,14 +1,18 @@
 "use client"
 
-import { Archive, UsersRound, X } from "lucide-react"
+import { Archive, UsersRound } from "lucide-react"
 import { useState } from "react"
 import dynamic from "next/dynamic"
 import { SidePanelLoading } from "@/components/ui/panel-loading"
 import { PlusIcon } from "@/components/layout/icons"
 import { PageHeader, PageHeaderButton } from "@/components/layout/page-header"
-import { contentClass, focusRing } from "@/components/layout/styles"
+import { contentClass } from "@/components/layout/styles"
 import { ManagementViewToggle } from "@/components/layout/management-view-toggle"
-import { FilterSelect, filterBarClass } from "@/components/ui/filter-select"
+import {
+  ClearFiltersButton,
+  FilterSelect,
+  filterBarClass,
+} from "@/components/ui/filter-select"
 import { TablePaginationFooter } from "@/components/ui/table-pagination-footer"
 import { SearchEmptyState } from "@/components/ui/search-empty-state"
 import { SearchField } from "@/components/ui/search-field"
@@ -246,19 +250,7 @@ export function EmployeeManagementPage() {
               triggerClassName="w-[135px]"
               onChange={(value) => updateFilters(() => setStatus(value))}
             />
-            {hasFilters && (
-              <button
-                type="button"
-                className={cn(
-                  "inline-flex min-h-[34px] flex-none cursor-pointer items-center gap-1.5 rounded-lg border-0 bg-transparent px-2 text-xs font-semibold text-[color:var(--portal-selected-text,#294a9b)] hover:bg-[var(--portal-hover,#eef2fa)]",
-                  focusRing,
-                )}
-                onClick={clearFilters}
-              >
-                <X size={13} aria-hidden="true" />
-                Clear filters
-              </button>
-            )}
+            {hasFilters && <ClearFiltersButton onClear={clearFilters} />}
           </div>
         </div>
         <EmployeeTable

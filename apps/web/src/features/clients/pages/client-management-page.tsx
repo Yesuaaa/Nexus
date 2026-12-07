@@ -8,8 +8,11 @@ import { ManagementViewToggle } from "@/components/layout/management-view-toggle
 import { sileo } from "@/lib/toast"
 import { PageHeader, PageHeaderButton } from "@/components/layout/page-header"
 import { contentClass } from "@/components/layout/styles"
-import { Button } from "@/components/ui/button"
-import { FilterSelect, filterBarClass } from "@/components/ui/filter-select"
+import {
+  ClearFiltersButton,
+  FilterSelect,
+  filterBarClass,
+} from "@/components/ui/filter-select"
 import { usePaginatedList } from "@/components/ui/use-paginated-list"
 import { TableSearchStatus } from "@/components/ui/table-search-status"
 import { TablePaginationFooter } from "@/components/ui/table-pagination-footer"
@@ -202,15 +205,7 @@ export function ClientManagementPage() {
                 }}
               />
             </div>
-            {filtered && (
-              <Button
-                variant="outline"
-                onClick={clearFilters}
-                className="h-[34px] text-xs text-[color:var(--portal-selected-text,#244993)]"
-              >
-                Clear filters
-              </Button>
-            )}
+            {filtered && <ClearFiltersButton onClear={clearFilters} />}
           </div>
         </div>
         <ClientTable
