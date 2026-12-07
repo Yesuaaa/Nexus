@@ -1,3 +1,7 @@
+import {
+  verifyPg059Cancellation,
+  verifyPg059CopyAndWorkspace,
+} from "./pg059-history-support"
 import { expect, test } from "@playwright/test"
 import type {
   ClientRequestsResponse,
@@ -304,6 +308,7 @@ test("client cancellation shows a rejected response and succeeds on retry", asyn
   await expect(
     page.getByRole("menuitem", { name: "View request" }),
   ).toBeVisible()
+  if (process.env.PG059_MODE === "mock") await verifyPg059Cancellation(page)
 })
 
 test("request chat action is available only after department acceptance", async ({
@@ -327,6 +332,42 @@ test("request chat action is available only after department acceptance", async 
   await page.route("**/api/client/service-requests?*", (route) =>
     route.fulfill({ json: historyResponse([unaccepted, accepted]) }),
   )
+  if (process.env.PG059_MODE === "mock") {
+    await page.route(
+      "**/api/request-conversations/page-9-accepted/events",
+      (route) =>
+        route.fulfill({
+          status: 503,
+          json: { error: "Synthetic realtime disabled" },
+        }),
+    )
+    await page.route("**/api/request-workflows/page-9-accepted", (route) =>
+      route.fulfill({
+        status: 404,
+        json: { error: "Synthetic workflow not used for this handoff" },
+      }),
+    )
+    await page.route("**/api/request-conversations/page-9-accepted*", (route) =>
+      route.fulfill({
+        json: {
+          archived: false,
+          selectedBookingId: accepted.id,
+          conversation: {
+            id: "pg059-accepted-conversation",
+            status: "ACTIVE",
+            head: null,
+            department: { id: "department-9", name: "Synthetic department" },
+            bookings: [accepted],
+            bookingCount: 1,
+          },
+          canSend: false,
+          messages: [],
+          meetings: [],
+          nextCursor: null,
+        },
+      }),
+    )
+  }
   await page.goto("/service-requests")
 
   const pendingRow = page
@@ -347,4 +388,5 @@ test("request chat action is available only after department acceptance", async 
     .click()
   await page.getByRole("menuitem", { name: "Go to chat" }).click()
   await expect(page).toHaveURL(/\/messages\?request=page-9-accepted/)
+  if (process.env.PG059_MODE === "mock") await verifyPg059CopyAndWorkspace(page)
 })
