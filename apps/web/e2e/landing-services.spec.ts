@@ -43,6 +43,28 @@ test("public catalog uses the available width on large screens", async ({
   expect(bounds!.width).toBeCloseTo(1824, 0)
 })
 
+test("the public services hero and idle cards are styled on a direct visit", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.goto("/explore/services")
+
+  const hero = page.getByRole("region", { name: /beyond design/i })
+  await expect(hero).toHaveCSS("min-height", "800px")
+  await expect(hero.getByRole("heading")).toHaveCSS("text-align", "center")
+  await expect(page.getByRole("link", { name: "Skip to content" })).toHaveCSS(
+    "position",
+    "fixed",
+  )
+
+  const card = page.getByRole("link", { name: "View details for Test Service" })
+  await expect(card).toHaveCSS("background-color", "rgb(41, 76, 150)")
+  await expect(card.getByText("Test Service", { exact: true })).toHaveCSS(
+    "color",
+    "rgb(255, 255, 255)",
+  )
+})
+
 test("the services navbar keeps its border and shadow at the top", async ({
   page,
 }) => {
@@ -129,7 +151,7 @@ test("Explore Services moves the panel and text together when the catalog is rea
     .toBeGreaterThan(sourceWidth)
   await expect(page).toHaveURL("/explore/services")
   await expect(overlay).toHaveCount(0)
-  const hero = page.getByRole("region", { name: /find your next/i })
+  const hero = page.getByRole("region", { name: /beyond design/i })
   await expect(hero).toHaveCSS("min-height", "800px")
   expect((await hero.boundingBox())?.width).toBe(1280)
   await expect(page.getByRole("banner")).toHaveCSS(
@@ -281,7 +303,7 @@ test("a slow service opens without an expanding reveal", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "no-preference" })
   await page.goto("/explore/services")
   const card = page.getByRole("link", { name: "View details for Test Service" })
-  const icon = card.locator(".service-icon-float")
+  const icon = card.locator("svg.lucide-palette").locator("..")
   const content = icon.locator("..")
   await expect(icon).toHaveCSS("width", "56px")
   await expect(icon).toHaveCSS("height", "56px")
@@ -412,6 +434,7 @@ test("Go Back restores the service search and page", async ({ page }) => {
   await page
     .getByRole("link", { name: "View details for Test Service" })
     .click()
+  await expect(page).toHaveURL("/explore/services/test-service")
   await expect(page.locator("#module-reveal-mask")).toHaveCount(0)
   await page.getByRole("link", { name: "Go Back" }).click()
   await expect(page.locator("#module-reveal-mask")).toHaveCount(0)
