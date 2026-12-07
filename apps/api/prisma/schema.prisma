@@ -2086,6 +2086,8 @@ model ServiceInquiry {
   message String @db.VarChar(6000)
   submissionKey String @unique @db.Uuid
   fingerprint String @db.VarChar(64)
+  termsVersion String? @db.VarChar(32)
+  termsAcceptedAt DateTime? @db.Timestamptz(3)
   status ServiceInquiryStatus @default(PENDING)
   internalNote String? @db.VarChar(2000)
   reviewedById String?

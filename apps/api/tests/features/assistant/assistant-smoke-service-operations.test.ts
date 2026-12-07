@@ -777,6 +777,8 @@ test(
             submissionKey: randomUUID(),
             website: "",
             agreed: true,
+            termsAccepted: true,
+            termsVersion: "1",
           }),
         },
       )

@@ -10,6 +10,8 @@ export type LegalDocument = {
   sections: readonly LegalSection[]
 }
 
+// Before publication, confirm the controller's legal name, privacy contact,
+// retention schedule, and which providers handle production data.
 export const privacyPolicy: LegalDocument = {
   title: "Privacy Policy",
   summary:
@@ -37,13 +39,15 @@ export const privacyPolicy: LegalDocument = {
       paragraphs: [
         "Access within Converyn depends on account roles, permissions, and assignments. Information relevant to a request or project may be available to the people responsible for coordinating or delivering that work.",
         "The platform uses infrastructure and storage providers to operate its services. Information needed for those services may be processed through that infrastructure. Avoid including unrelated personal or confidential information in messages and attachments.",
+        "When Xendit checkout is available, we send Xendit the payment amount, currency, and a transaction reference. You enter your card details on Xendit's checkout page. We receive payment and refund information to update the booking or invoice and keep a financial record.",
+        "If you use the AI assistant where it is enabled, we send your messages and relevant conversation context to the configured AI provider. Depending on your request and access permissions, that context can include information retrieved from Converyn records. OpenAI is the default provider. Share personal information with the assistant only when it is needed for your request.",
       ],
     },
     {
       id: "storage",
       title: "Storage and account security",
       paragraphs: [
-        "Converyn stores account and work records to support its services and operational history. Retention depends on the type of record, the service relationship, and applicable obligations; closing an account does not necessarily remove associated project or financial records.",
+        "We determine how long to keep inquiry and project records based on the status of the request or engagement and any need to resolve a dispute. Financial and workforce records may be kept after account closure to meet applicable accounting, tax, employment, or recordkeeping obligations.",
         "Protect your sign-in details and sign out when using a shared device. No online service can guarantee complete security. If you suspect unauthorized access, contact the Converyn team promptly.",
       ],
     },
@@ -51,8 +55,8 @@ export const privacyPolicy: LegalDocument = {
       id: "choices",
       title: "Your information and choices",
       paragraphs: [
-        "You can review and update the profile details available in your account settings. Contact the Converyn team to ask about access to, correction of, or deletion of other personal information, or to raise a privacy concern.",
-        "Requests may require identity verification and review of records that need to be retained. The available response depends on the information involved and applicable requirements.",
+        "You can review and update profile details in your account settings. Use the Contact section of the Converyn home page to request access, correction, erasure or blocking, or a copy of your data in a portable format where applicable. You can also use that channel to object to processing or withdraw consent where consent is the basis for processing.",
+        "We may need to verify your identity and check whether applicable obligations require us to keep specific records. You have the right to lodge a privacy complaint with the Philippine National Privacy Commission.",
       ],
     },
     {
@@ -65,6 +69,11 @@ export const privacyPolicy: LegalDocument = {
   ],
 }
 
+// Before publication, confirm the effective date and the monitored channel for
+// billing complaints, refund requests, and service disputes.
+// Update with the accepted revision in the API inquiry schema.
+export const termsOfUseVersion = "1"
+
 export const termsOfUse: LegalDocument = {
   title: "Terms of Use",
   summary:
@@ -74,6 +83,7 @@ export const termsOfUse: LegalDocument = {
       id: "using-converyn",
       title: "Using Converyn",
       paragraphs: [
+        `Version ${termsOfUseVersion}`,
         "These terms describe the use of the Converyn website and platform. By using Converyn, you agree to use its features responsibly and in accordance with these terms and the agreements that apply to your services or work.",
         "If you use Converyn on behalf of an organization, you should have permission to act for that organization and to share the information you submit.",
       ],
@@ -99,7 +109,8 @@ export const termsOfUse: LegalDocument = {
       title: "Requests, services, and payments",
       paragraphs: [
         "Submitting an inquiry or service request starts a discussion; it does not by itself confirm a booking, project scope, delivery date, or price. Confirmed work is governed by the quotation, agreement, or other service terms accepted for that engagement.",
-        "Payment schedules, revisions, cancellations, refunds, and delivery responsibilities should be reviewed in the agreement for your specific service. Contact your Converyn service representative if those details need clarification.",
+        "Your service agreement sets out the payment schedule, revisions, cancellations, refunds, and delivery responsibilities for your engagement. When offered, online checkout for booking deposits or invoices is hosted by Xendit.",
+        "For a billing error, refund request, or service dispute, contact your Converyn service representative or use the Contact section of the Converyn home page. Include your booking or invoice reference and describe the issue so we can find the relevant records. You retain any remedies available under applicable consumer protection law.",
       ],
     },
     {
