@@ -1,5 +1,31 @@
 import { Prisma } from "../../generated/prisma/client.js"
 
+import { fail } from "../../shared/http-error.js"
+
+type PayrollItem = {
+  id: string
+  netAmount: Prisma.Decimal | null
+  status: string
+  currency: string
+}
+
+export function isPayablePayrollItem(
+  item: PayrollItem,
+): item is PayrollItem & { netAmount: Prisma.Decimal } {
+  return (
+    item.netAmount !== null &&
+    !item.netAmount.isNegative() &&
+    item.status === "CALCULATED" &&
+    item.currency.trim() === "PHP"
+  )
+}
+
+export function approvedPayrollObligations(items: PayrollItem[]) {
+  if (!items.every(isPayablePayrollItem))
+    fail(409, "The approved snapshot contains invalid payable amounts")
+  return items.map(({ id, netAmount }) => ({ id, amount: netAmount }))
+}
+
 type VerifiedSettlement = {
   reference: string
   obligationId: string
@@ -53,4 +79,19 @@ export function summarizePayrollSettlements(
     return { paid, outstanding }
   }
   return { confirmed, byMonth, references, balance }
+}
+
+/** Live settlement evidence is currently unavailable. Sandbox outcomes are excluded. */
+export function payrollSettlements(from: string, to: string, asOf: string) {
+  return summarizePayrollSettlements([], from, to, asOf)
+}
+
+export function payrollSchedulingStatus(
+  expectedDay: string | null,
+  outstanding: Prisma.Decimal,
+  asOf: string,
+) {
+  if (!outstanding.gt(0)) return "Settled"
+  if (!expectedDay) return "Unscheduled"
+  return expectedDay < asOf ? "Overdue" : "Scheduled"
 }

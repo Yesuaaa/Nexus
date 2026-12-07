@@ -1,3 +1,11 @@
+import { optionalText, paymentDate } from "../billing/billing-writes.js"
+import {
+  approvedPayrollObligations,
+  isPayablePayrollItem,
+  payrollSettlements,
+} from "../billing/billing-payroll-settlements.js"
+import { approvedSnapshotWhere } from "./payroll-approved-snapshot.js"
+import { isRecordId } from "../../shared/validation.js"
 import { randomUUID } from "node:crypto"
 import {
   PayrollCalculationStatus,
@@ -74,6 +82,7 @@ const runInclude = {
     orderBy: { revision: "desc" },
     select: {
       ...calculationSummarySelect,
+      paymentSchedule: { select: { expectedPaymentDate: true, version: true } },
       approvalEvents: { orderBy: [{ createdAt: "asc" }, { id: "asc" }] },
       createdBy: { select: { id: true, fullName: true, role: true } },
     },
@@ -229,6 +238,10 @@ function runView<
     calculations: (Parameters<typeof calculationSummary>[0] & {
       approvalEvents?: Prisma.PayrollApprovalEventGetPayload<object>[]
       createdBy?: { id: string; fullName: string | null; role: string }
+      paymentSchedule?: {
+        expectedPaymentDate: Date | null
+        version: number
+      } | null
     })[]
   },
 >(value: T) {
@@ -236,6 +249,14 @@ function runView<
     ...calculationSummary(item),
     ...(item.createdBy ? { createdBy: item.createdBy } : {}),
     approvalEvents: item.approvalEvents ?? [],
+    paymentSchedule: item.paymentSchedule
+      ? {
+          expectedPaymentDate: item.paymentSchedule.expectedPaymentDate
+            ? dateKey(item.paymentSchedule.expectedPaymentDate)
+            : null,
+          version: item.paymentSchedule.version,
+        }
+      : null,
   }))
   return {
     id: value.id,
@@ -724,6 +745,97 @@ async function recordApprovalEvent(
   })
 }
 export const payrollRunsService = {
+  async updatePaymentSchedule(
+    auth: AuthContext,
+    runId: string,
+    input: Record<string, unknown>,
+  ) {
+    const { calculationId, version } = input
+    if (
+      !isRecordId(runId) ||
+      !isRecordId(calculationId) ||
+      !Number.isSafeInteger(version) ||
+      Number(version) < 0
+    )
+      fail(400, "Invalid payroll revision or schedule version")
+    const expected =
+      input.expectedPaymentDate === null
+        ? null
+        : paymentDate(input.expectedPaymentDate, "expected payment date")
+    const reason = optionalText(input.reason, "reason", 500)
+    if (reason && reason.length < 5)
+      fail(400, "Enter a reason of at least 5 characters")
+    return getPrisma()!.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(848225, hashtext(${runId}))`
+      const today = manilaToday()
+      if (expected && expected < today)
+        fail(400, "Expected payment date must be today or later")
+      const revision = await tx.payrollRunCalculation.findFirst({
+        where: {
+          ...approvedSnapshotWhere,
+          id: calculationId,
+          runId,
+          currency: "PHP",
+          run: { status: "APPROVED" },
+        },
+        select: {
+          revision: true,
+          run: { select: { calculationCount: true } },
+          items: {
+            select: { id: true, netAmount: true, status: true, currency: true },
+          },
+          paymentSchedule: true,
+        },
+      })
+      if (!revision || revision.revision !== revision.run.calculationCount)
+        fail(409, "Only the current approved payroll revision can be scheduled")
+      const asOf = today.toISOString().slice(0, 10)
+      const obligations = approvedPayrollObligations(revision.items)
+      if (
+        !payrollSettlements(asOf, asOf, asOf)
+          .balance(obligations)
+          .outstanding.gt(0)
+      )
+        fail(409, "Only outstanding payroll can be scheduled")
+      const current = revision.paymentSchedule
+      if ((current?.version ?? 0) !== version)
+        fail(409, "The payment schedule changed. Reload it and try again.")
+      const from =
+        current?.expectedPaymentDate?.toISOString().slice(0, 10) ?? null
+      const to = expected?.toISOString().slice(0, 10) ?? null
+      if (from === to) return { expectedPaymentDate: from, version }
+      if (from && !reason)
+        fail(400, "Enter a reason to reschedule or remove the date")
+      const data = {
+        expectedPaymentDate: expected,
+        updatedById: auth.user.id,
+        version: Number(version) + 1,
+      }
+      await tx.payrollPaymentSchedule.upsert({
+        where: { calculationId },
+        create: { calculationId, ...data },
+        update: data,
+      })
+      await writeWorkforceManagementChange(tx, payrollOperation(auth), {
+        action: WorkforceManagementAction.PAYROLL_PAYMENT_SCHEDULE_CHANGED,
+        origin: WorkforceManagementOrigin.PAYROLL_MANAGEMENT,
+        subjectType: WorkforceManagementSubject.PAYROLL_RUN,
+        subjectId: runId,
+        changedFields: [
+          "calculationId",
+          "expectedPaymentDate",
+          ...(reason ? ["reason" as const] : []),
+        ],
+        changes: {
+          calculationId,
+          expectedPaymentDate: { before: from, after: to },
+          ...(reason ? { reason } : {}),
+        },
+      })
+      return { expectedPaymentDate: to, version: data.version }
+    })
+  },
+
   async transitionApproval(
     auth: AuthContext,
     runId: string,
@@ -1053,12 +1165,48 @@ export const payrollRunsService = {
     const summaries = await loadPayslipSummaries(
       view.latestCalculation ? [view.latestCalculation.id] : [],
     )
-    return applyPayslipSummary(
-      view,
-      view.latestCalculation
-        ? summaries.get(view.latestCalculation.id)
-        : undefined,
-    )
+    const current = view.latestCalculation
+    const asOf = dateKey(manilaToday())
+    const balanceItems =
+      run.status === "APPROVED" &&
+      current?.approvalEvents.some(
+        ({ action }) => action === "PAYROLL_APPROVED",
+      )
+        ? await getPrisma()!.payrollRunItem.findMany({
+            where: { calculationId: current.id },
+            select: { id: true, netAmount: true, status: true, currency: true },
+          })
+        : null
+    const history = await getPrisma()!.workforceManagementChange.findMany({
+      where: {
+        subjectType: "PAYROLL_RUN",
+        subjectId: runId,
+        action: "PAYROLL_PAYMENT_SCHEDULE_CHANGED",
+      },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      take: 20,
+      select: {
+        id: true,
+        changes: true,
+        createdAt: true,
+        actorAccountId: true,
+      },
+    })
+    return {
+      ...applyPayslipSummary(
+        view,
+        view.latestCalculation
+          ? summaries.get(view.latestCalculation.id)
+          : undefined,
+      ),
+      paymentScheduleHistory: history,
+      paymentScheduleOutstanding:
+        balanceItems?.length && balanceItems.every(isPayablePayrollItem)
+          ? payrollSettlements(asOf, asOf, asOf)
+              .balance(approvedPayrollObligations(balanceItems))
+              .outstanding.toFixed(2)
+          : null,
+    }
   },
 
   async listItems(input: {

@@ -130,7 +130,7 @@ const reportingBasis: Record<string, string> = {
   "Project Financial Performance":
     "Revenue uses eligible issued invoice totals by issue date. Expenses use recorded expense dates. Project tags do not establish direct cost classification. Missing expenses do not establish zero costs. Labor and overhead allocations are unavailable. Attribution coverage measures recorded activity only. This report does not measure full project profitability.",
   "Cash Planning":
-    "Invoice due dates are collection assumptions. Overdue invoices and unscheduled payroll stay outside dated projections. Payroll has no documented payment dates, and expense records do not identify unpaid commitments. The projection is partial and excludes simulator activity.",
+    "Invoice due dates are collection assumptions. Overdue and unscheduled balances stay outside dated projections. Payroll uses expected payment dates, and expense records do not identify unpaid commitments. The projection is partial and excludes simulator activity.",
   Revenue:
     "Invoices are grouped by issue date. Collections are grouped by payment date. Outstanding balances reflect current invoice balances.",
   Collections:
@@ -388,12 +388,29 @@ const centeredColumns = new Set([
   "Status",
   "Category",
   "Payout Status",
+  "Expected Payment Date",
+  "Scheduling Status",
 ])
 
 function reportCell(column: string, value: string) {
   if (column === "Allocation")
     return (
       <Pill tone={value === "Allocated" ? "success" : "warning"}>{value}</Pill>
+    )
+  if (column === "Expected Payment Date") return value || "—"
+  if (column === "Scheduling Status")
+    return (
+      <Pill
+        tone={
+          value === "Overdue"
+            ? "danger"
+            : value === "Settled"
+              ? "success"
+              : "neutral"
+        }
+      >
+        {value}
+      </Pill>
     )
   if (column === "Payout Status")
     return (

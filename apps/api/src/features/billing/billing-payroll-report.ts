@@ -6,7 +6,11 @@ import { PAGE_SIZE, pageWindow } from "../../shared/query/pagination.js"
 import { approvedSnapshotWhere } from "../payroll/payroll-approved-snapshot.js"
 import { evaluateReconciliation } from "../payroll/payroll-reconciliation.service.js"
 import { paymentDate } from "./billing-writes.js"
-import { summarizePayrollSettlements } from "./billing-payroll-settlements.js"
+import {
+  approvedPayrollObligations,
+  payrollSchedulingStatus,
+  payrollSettlements,
+} from "./billing-payroll-settlements.js"
 
 const zero = new Prisma.Decimal(0)
 const day = (date: Date) => date.toISOString().slice(0, 10)
@@ -54,9 +58,7 @@ export async function billingPayrollReport({
   const cutoff = asOf ? paymentDate(asOf, "as-of date") : today
   if (start > end) fail(400, "Invalid report date range")
   const reporting = { from: day(start), to: day(end), asOf: day(cutoff) }
-  // Current payout records are simulator or Xendit sandbox evidence only.
-  const settlements = summarizePayrollSettlements(
-    [],
+  const settlements = payrollSettlements(
     reporting.from,
     reporting.to,
     reporting.asOf,
@@ -89,6 +91,7 @@ export async function billingPayrollReport({
           items: {
             select: { id: true, netAmount: true, status: true, currency: true },
           },
+          paymentSchedule: { select: { expectedPaymentDate: true } },
           disbursement: { select: { id: true, status: true } },
         },
         orderBy: [{ run: { period: { endDate: "desc" } } }, { runId: "asc" }],
@@ -151,21 +154,7 @@ export async function billingPayrollReport({
         const { period } = revision.run
         const periodEnd = day(period.endDate)
         const month = periodEnd.slice(0, 7)
-        const obligations = revision.items.map(
-          ({ id, netAmount, status, currency }) => {
-            if (
-              !netAmount ||
-              netAmount.isNegative() ||
-              status !== "CALCULATED" ||
-              currency.trim() !== "PHP"
-            )
-              fail(
-                409,
-                "The approved snapshot contains invalid payable amounts",
-              )
-            return { id, amount: netAmount }
-          },
-        )
+        const obligations = approvedPayrollObligations(revision.items)
         const batch = revision.disbursement
         const evidence =
           batch?.status === "CANCELLED"
@@ -193,6 +182,16 @@ export async function billingPayrollReport({
         }
         const { paid: confirmed, outstanding } =
           settlements.balance(obligations)
+        const expectedPaymentDate =
+          revision.paymentSchedule?.expectedPaymentDate
+        const expectedDay = expectedPaymentDate
+          ? day(expectedPaymentDate)
+          : null
+        const schedulingStatus = payrollSchedulingStatus(
+          expectedDay,
+          outstanding,
+          reporting.asOf,
+        )
         const simulated = { succeeded: 0, pending: 0, failed: 0 }
         let simulatedAmount = zero
         for (const payout of evidence) {
@@ -241,8 +240,16 @@ export async function billingPayrollReport({
             decimal(confirmed),
             decimal(outstanding),
             status,
+            expectedDay ?? "",
+            schedulingStatus,
           ],
           payroll: {
+            reference: revision.run.reference,
+            cutoffTo: periodEnd,
+            outstanding: decimal(outstanding),
+            confirmed: decimal(confirmed),
+            expectedPaymentDate: expectedDay,
+            schedulingStatus,
             revision: revision.revision,
             revisionId: revision.id,
             cutoffLabel: period.cutoffLabel,
@@ -353,6 +360,8 @@ export async function billingPayrollReport({
           "Confirmed Through As-of",
           "Outstanding",
           "Payout Status",
+          "Expected Payment Date",
+          "Scheduling Status",
         ],
         rows: page === undefined ? matching : matching.slice(skip, skip + take),
         breakdown: [...classifications].map(([label, values]) => ({

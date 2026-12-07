@@ -410,6 +410,22 @@ for (const action of ["submit", "approve", "reject"] as const) {
     },
   )
 }
+payrollRouter.patch(
+  "/runs/:runId/payment-schedule",
+  requirePermission(Permission.PAYROLL_MANAGE),
+  async (request, response) => {
+    if (request.auth!.user.role !== "ADMIN")
+      fail(403, "Payroll management access is required")
+    response.json(
+      await payrollRunsService.updatePaymentSchedule(
+        request.auth!,
+        String(request.params.runId),
+        request.body ?? {},
+      ),
+    )
+  },
+)
+
 payrollRouter.get(
   "/runs/:runId",
   requirePermission(Permission.PAYROLL_READ),

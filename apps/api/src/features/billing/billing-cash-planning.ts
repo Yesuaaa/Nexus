@@ -23,7 +23,7 @@ export const planningStatuses = [
 ]
 export const planningSortKeys = ["expectedDate", "amount", "reference"]
 export const planningBasis =
-  "Invoice due dates are collection assumptions. Payroll has no documented payment date. Recorded expenses do not identify unpaid commitments. Overdue and unscheduled balances are outside the dated projection. Simulator activity is excluded."
+  "Invoice due dates are collection assumptions. Payroll outflows use expected payment dates from approved payroll schedules. Recorded expenses do not identify unpaid commitments. Overdue and unscheduled balances are outside the dated projection. Simulator activity is excluded."
 
 type Activity = {
   id: string
@@ -99,6 +99,9 @@ export async function billingCashPlanning({
   let expected = zero
   let overdue = zero
   let unscheduled = zero
+  let scheduled = zero
+  let payrollOverdue = zero
+  const payrollBuckets = new Map<string, Prisma.Decimal>()
   const buckets = new Map<string, Prisma.Decimal>()
   const monthly =
     (end.getTime() - Math.max(today.getTime(), start.getTime())) / dayMs > 30
@@ -133,22 +136,39 @@ export async function billingCashPlanning({
       included,
     })
   }
-  for (const row of payroll.rows) {
-    const amount = new Prisma.Decimal(row.cells[5])
+  for (const { id, payroll: obligation } of payroll.rows) {
+    const amount = new Prisma.Decimal(obligation.outstanding)
     if (!amount.gt(0)) continue
-    unscheduled = unscheduled.plus(amount)
+    const date = obligation.expectedPaymentDate ?? ""
+    const included = date !== "" && date >= effectiveFrom && date <= effectiveTo
+    const { schedulingStatus } = obligation
+    if (schedulingStatus === "Scheduled" && !included) continue
+    if (schedulingStatus === "Unscheduled")
+      unscheduled = unscheduled.plus(amount)
+    if (schedulingStatus === "Overdue")
+      payrollOverdue = payrollOverdue.plus(amount)
+    if (included) {
+      scheduled = scheduled.plus(amount)
+      const key = monthly ? date.slice(0, 7) : date
+      payrollBuckets.set(key, (payrollBuckets.get(key) ?? zero).plus(amount))
+    }
     records.push({
-      id: row.id,
-      date: "",
-      reference: row.cells[0],
-      description: row.payroll.cutoffLabel,
+      id,
+      date,
+      reference: obligation.reference,
+      description: obligation.cutoffLabel,
       type: "Approved payroll",
       direction: "Outflow",
       amount,
-      status: "Unscheduled",
-      verifiedSettlements: row.cells[4],
-      included: false,
-      cutoff: row.cells[1],
+      status:
+        schedulingStatus === "Scheduled"
+          ? date === observedOn
+            ? "Due today"
+            : "Upcoming"
+          : schedulingStatus,
+      verifiedSettlements: obligation.confirmed,
+      included,
+      cutoff: obligation.cutoffTo,
     })
   }
 
@@ -233,9 +253,9 @@ export async function billingCashPlanning({
       },
       {
         label: "Scheduled Payroll Outflows",
-        value: "—",
-        money: false,
-        description: "Payment dates unavailable",
+        value: scheduled.toFixed(2),
+        money: true,
+        description: "Outstanding payroll by expected payment date",
       },
       {
         label: "Other Planned Outflows",
@@ -245,24 +265,33 @@ export async function billingCashPlanning({
       },
       {
         label: "Projected Net Cash Movement",
-        value: expected.toFixed(2),
+        value: expected.minus(scheduled).toFixed(2),
         money: true,
         description: "Partial projection based on documented dates",
       },
     ],
     chartTitle: "Cash Flow Projection",
     breakdownTitle: "Financial obligations breakdown",
-    series: ["Expected collections"] as [string],
-    chart: [...buckets.entries()]
-      .sort(([a], [b]) => a.localeCompare(b))
-      .map(([label, amount]) => ({
+    series: ["Expected collections", "Scheduled payroll outflows"] as [
+      string,
+      string,
+    ],
+    chart: [...new Set([...buckets.keys(), ...payrollBuckets.keys()])]
+      .sort()
+      .map((label) => ({
         label,
-        first: amount.toFixed(2),
+        first: (buckets.get(label) ?? zero).toFixed(2),
+        second: (payrollBuckets.get(label) ?? zero).toFixed(2),
       })),
     aging: [],
     breakdown: [
       { label: "Upcoming client collections", value: expected.toFixed(2) },
       { label: "Overdue client collections", value: overdue.toFixed(2) },
+      { label: "Scheduled payroll outflows", value: scheduled.toFixed(2) },
+      {
+        label: "Overdue payroll obligations",
+        value: payrollOverdue.toFixed(2),
+      },
       {
         label: "Unscheduled payroll obligations",
         value: unscheduled.toFixed(2),

@@ -1825,3 +1825,108 @@ test("Payroll Approvals balances its columns and paginates filtered results", as
     page.getByRole("navigation", { name: "Payroll approval pages" }),
   ).toHaveCount(0)
 })
+
+for (const appearance of ["light", "dark"] as const) {
+  test(`approved payroll payment schedule in ${appearance} mode`, async ({
+    page,
+  }, info) => {
+    await page.setViewportSize({
+      width: appearance === "dark" ? 390 : 1280,
+      height: 850,
+    })
+    await restoreSession(page, "ADMIN")
+    await mockPayrollRuns(page, true)
+    await page.route("**/api/auth/settings", (route) =>
+      route.fulfill({ json: { preferences: { appearance }, sessions: [] } }),
+    )
+    const run = runFor(period(2026, 11))
+    const revision = {
+      ...summary(1, "calc-for-scheduling"),
+      status: "COMPLETE",
+      grossTotal: "100.10",
+      netTotal: "100.10",
+      calculatedItemCount: 1,
+      blockedItemCount: 0,
+    }
+    let schedule: {
+      expectedPaymentDate: string | null
+      version: number
+    } | null = null
+    const view = () => ({
+      ...run,
+      status: "APPROVED",
+      calculationCount: 1,
+      paymentScheduleOutstanding: "100.10",
+      latestCalculation: { ...revision, paymentSchedule: schedule },
+      calculationHistory: [{ ...revision, paymentSchedule: schedule }],
+    })
+    await page.route(/\/api\/payroll\/runs(?:\?.*)?$/, (route) =>
+      route.fulfill({
+        json: { rows: [view()], total: 1, page: 1, pageSize: 10 },
+      }),
+    )
+    await page.route("**/api/payroll/runs/" + run.id, (route) =>
+      route.fulfill({ json: view() }),
+    )
+    const expectedDay = (offset: number) =>
+      new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Manila" }).format(
+        new Date(Date.now() + offset * 86400000),
+      )
+    let requests = 0
+    await page.route(
+      "**/api/payroll/runs/" + run.id + "/payment-schedule",
+      async (route) => {
+        const input = route.request().postDataJSON()
+        expect(route.request().method()).toBe("PATCH")
+        expect(input.calculationId).toBe(revision.id)
+        expect(input.version).toBe(requests)
+        schedule = {
+          expectedPaymentDate: input.expectedPaymentDate,
+          version: ++requests,
+        }
+        await route.fulfill({ json: schedule })
+      },
+    )
+    await page.goto("/module/payroll/runs")
+    await page.getByRole("button", { name: "View 2026-11 payroll run" }).click()
+    const date = page.getByLabel("New expected payment date")
+    await expect(date).toBeVisible()
+    await expect(page.getByText("Unscheduled", { exact: true })).toBeVisible()
+    await date.fill(expectedDay(2))
+    await page.getByRole("button", { name: "Set payment date" }).press("Enter")
+    await page.getByRole("button", { name: "Save date" }).click()
+    await expect(page.getByText("Scheduled", { exact: true })).toBeVisible()
+    await expect(date).toHaveValue(expectedDay(2))
+    await date.fill(expectedDay(3))
+    await page.getByRole("button", { name: "Reschedule" }).click()
+    await page
+      .getByLabel("Reason", { exact: true })
+      .fill("Payroll processing window moved")
+    await page.getByRole("button", { name: "Save date" }).click()
+    await expect(date).toHaveValue(expectedDay(3))
+    await expect(page.locator("body")).toHaveAttribute(
+      "data-portal-appearance",
+      appearance,
+    )
+    await expect
+      .poll(() =>
+        page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+      )
+      .toBe(true)
+    await date.scrollIntoViewIfNeeded()
+    await page.screenshot({
+      path: info.outputPath("payment-schedule-" + appearance + ".png"),
+    })
+    await page.getByRole("button", { name: "Remove date" }).click()
+    const confirmation = page.getByRole("dialog", {
+      name: "Remove expected payment date?",
+    })
+    await confirmation
+      .getByLabel("Reason", { exact: true })
+      .fill("Payment date is under review")
+    await confirmation.getByRole("button", { name: "Remove date" }).click()
+    await expect(page.getByText("Unscheduled", { exact: true })).toBeVisible()
+    await expect(date).toHaveValue("")
+    expect(requests).toBe(3)
+  })
+}

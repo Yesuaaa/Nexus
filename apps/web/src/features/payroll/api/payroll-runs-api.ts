@@ -45,6 +45,11 @@ export type PayrollCalculationStatus =
   "COMPLETE" | "REVIEW_REQUIRED" | "BLOCKED"
 export type PayrollRunItemStatus = "CALCULATED" | "REVIEW_REQUIRED" | "BLOCKED"
 
+export type PayrollPaymentSchedule = {
+  expectedPaymentDate: string | null
+  version: number
+}
+
 export type PayrollCalculationSummary = {
   id: string
   revision: number
@@ -68,6 +73,7 @@ export type PayrollCalculationSummary = {
     | "GENERATED"
     | "PARTIALLY_PUBLISHED"
     | "PUBLISHED"
+  paymentSchedule?: PayrollPaymentSchedule | null
   approvalEvents?: PayrollApprovalEvent[]
   createdBy?: { id: string; fullName: string | null; role: string }
 }
@@ -94,6 +100,17 @@ export type PayrollRun = {
   }
   latestCalculation: PayrollCalculationSummary | null
   calculationHistory: PayrollCalculationSummary[]
+  paymentScheduleOutstanding?: string | null
+  paymentScheduleHistory?: {
+    id: string
+    createdAt: string
+    actorAccountId: string
+    changes: {
+      calculationId: string
+      expectedPaymentDate: { before: string | null; after: string | null }
+      reason?: string
+    }
+  }[]
 }
 
 export type PayrollCalculationIssue = {
@@ -267,6 +284,19 @@ export function getPayrollRun(runId: string, signal?: AbortSignal) {
   return apiRequest<PayrollRun>(
     `/api/payroll/runs/${encodeURIComponent(runId)}`,
     { signal },
+  )
+}
+
+export function updatePayrollPaymentSchedule(
+  runId: string,
+  input: PayrollPaymentSchedule & { calculationId: string; reason: string },
+) {
+  return apiRequest<PayrollPaymentSchedule>(
+    `/api/payroll/runs/${encodeURIComponent(runId)}/payment-schedule`,
+    {
+      method: "PATCH",
+      body: JSON.stringify(input),
+    },
   )
 }
 
