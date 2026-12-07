@@ -39,3 +39,6 @@ e9b972f737538e6d69d0dda3ea27c9c55070effa:apps/api/tests/features/billing/billing
 
 # Synthetic invalid session token used to verify a 401 response in the offline PG-053 test.
 72c95ef19b167e81906636cbbebae62d50273e41:apps/api/tests/pg053-project-workspace.test.ts:generic-api-key:68
+
+# Disposable PostgreSQL container example in the PG-055 test plan. The password is passed via the environment.
+937c942b94b4795797de1faea1172f935e648575:docs/qa/page-verification/phase-2/PG-055/PG-055_UNIT_API_E2E_PLAN.md:generic-api-key:44
