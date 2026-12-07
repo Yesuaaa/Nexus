@@ -448,83 +448,159 @@ test("Admin records an invoice payment from the detail panel", async ({
   await expect(page.getByRole("dialog", { name: "INV-001" })).toHaveCount(0)
 })
 
-test("Admin creates an invoice draft for a service request", async ({
-  page,
-}) => {
-  await restoreSession(page, "ADMIN")
-  let saved = false
-  await page.route("**/api/billing/requests**", (route) =>
-    route.fulfill({
-      json: {
-        rows: [
-          {
-            id: "request-1",
-            title: "Design",
-            referenceNumber: "REQ-1",
-            client: {
-              fullName:
-                "Metropolitan Creative Strategy and International Development Corporation",
-              email: "client@example.test",
-            },
-            project: { id: "project-1", name: "Brand launch" },
-            workflow: null,
-          },
-        ],
-        page: 1,
-        pageSize: 10,
-        total: 1,
+for (const appearance of ["light", "dark"] as const) {
+  test(`Admin recovers an invoice draft submission in ${appearance}`, async ({
+    page,
+  }) => {
+    await restoreSession(page, "ADMIN")
+    await page.route("**/api/auth/settings", (route) =>
+      route.fulfill({ json: { preferences: { appearance }, sessions: [] } }),
+    )
+    let attempts = 0
+    let pendingBody: unknown
+    let saved = false
+    const invoice = {
+      id: "invoice-1",
+      invoiceNumber: "INV-CLAIM-01",
+      status: "DRAFT",
+      displayStatus: "DRAFT",
+      version: 0,
+      description: "Design work",
+      requestId: "request-1",
+      request: {
+        title: "Design",
+        referenceNumber: "REQ-1",
+        status: "PENDING",
+        project: null,
       },
-    }),
-  )
-  await page.route("**/api/billing/invoices**", async (route) => {
-    if (route.request().method() === "POST") {
-      const body = route.request().postDataJSON() as {
-        requestId: string
-        projectId: string
-        items: { description: string; quantity: number; unitPrice: string }[]
-        description: string
-      }
-      expect(body.requestId).toBe("request-1")
-      expect(body.projectId).toBe("project-1")
-      expect(body.items).toEqual([
-        { description: "Design", quantity: 1, unitPrice: "120.50" },
-      ])
-      expect(body.description).toBe("Design work")
-      saved = true
-      return route.fulfill({
-        status: 201,
-        json: { invoice: { id: "invoice-1" } },
-      })
+      client: { fullName: "Fixture Client", email: "client@example.test" },
+      projectId: "project-1",
+      quotationId: null,
+      issueDate: "2026-11-24T00:00:00Z",
+      dueDate: "2026-12-24T00:00:00Z",
+      total: "120.50",
+      collected: "0.00",
+      outstanding: "120.50",
+      payments: [],
+      workflowPayment: null,
     }
-    return route.fulfill({
-      json: { rows: [], page: 1, pageSize: 10, total: 0 },
+    await page.route("**/api/billing/requests**", (route) =>
+      route.fulfill({
+        json: {
+          rows: [
+            {
+              id: "request-1",
+              title: "Design",
+              referenceNumber: "REQ-1",
+              client: {
+                fullName:
+                  "Metropolitan Creative Strategy and International Development Corporation",
+                email: "client@example.test",
+              },
+              project: { id: "project-1", name: "Brand launch" },
+              workflow: null,
+            },
+          ],
+          page: 1,
+          pageSize: 10,
+          total: 1,
+        },
+      }),
+    )
+    await page.route("**/api/billing/invoices**", async (route) => {
+      if (route.request().method() === "POST") {
+        const body = route.request().postDataJSON() as {
+          requestId: string
+          projectId: string
+          items: { description: string; quantity: number; unitPrice: string }[]
+          description: string
+          idempotencyKey: string
+        }
+        expect(body.requestId).toBe("request-1")
+        expect(body.projectId).toBe("project-1")
+        expect(body.items).toEqual([
+          { description: "Design", quantity: 1, unitPrice: "120.50" },
+        ])
+        expect(body.description).toBe("Design work")
+        expect(body.idempotencyKey).toMatch(/^[a-f0-9-]{36}$/i)
+        attempts++
+        if (attempts === 1) {
+          pendingBody = body
+          return route.abort("failed")
+        }
+        expect(body).toEqual(pendingBody)
+        if (attempts === 2) {
+          return route.fulfill({
+            status: 409,
+            json: {
+              error:
+                "Invoice submission key was already used for different input",
+            },
+          })
+        }
+        saved = true
+        return route.fulfill({ status: 200, json: { invoice } })
+      }
+      return route.fulfill({
+        json: {
+          rows: saved ? [invoice] : [],
+          page: 1,
+          pageSize: 10,
+          total: saved ? 1 : 0,
+        },
+      })
     })
+    await page.goto("/billing-finance/management/invoices")
+    await page.getByRole("button", { name: "Create invoice" }).click()
+    if (appearance === "dark")
+      await page.setViewportSize({ width: 390, height: 844 })
+    const requestSelect = page.getByRole("combobox", {
+      name: "Service request",
+    })
+    await expect(requestSelect).toContainText("Choose a service request")
+    await requestSelect.press("Enter")
+    const option = page.getByRole("option", {
+      name: "Metropolitan Creative Strategy and International Development Corporation · REQ-1",
+    })
+    await expect(option).toBeVisible()
+    await option.click()
+    await expect(requestSelect).toContainText(
+      "Metropolitan Creative Strategy and International Development Corporation · REQ-1",
+    )
+    await expectSelectLabelFits(requestSelect)
+    await page.getByRole("combobox", { name: "Project", exact: true }).click()
+    await page
+      .getByRole("option", { name: "Brand launch", exact: true })
+      .click()
+    await page.getByLabel("Description", { exact: true }).fill("Design work")
+    await page.getByLabel("Item 1 description").fill("Design")
+    await page.getByLabel("Unit price (PHP)").fill("120.50")
+    await page.getByLabel("Issue date").fill("2026-11-24")
+    await page.locator("#draft-due").fill("2026-12-24")
+    await page.getByRole("button", { name: "Save draft" }).click()
+    await expect(
+      page.getByRole("button", { name: "Retry draft" }),
+    ).toBeEnabled()
+    await page.reload()
+    await page.getByRole("button", { name: "Create invoice" }).click()
+    await expect(page.getByText("Design work", { exact: true })).toBeVisible()
+    await page.getByRole("button", { name: "Retry draft" }).click()
+    await expect(page.getByRole("alert")).toContainText(
+      "Invoice submission key was already used",
+    )
+    await page.getByRole("button", { name: "Retry draft" }).click()
+    await expect(
+      page.getByRole("cell", { name: "INV-CLAIM-01", exact: true }),
+    ).toBeVisible()
+    await page
+      .getByRole("button", { name: "View invoice INV-CLAIM-01" })
+      .click()
+    await expect(
+      page.getByRole("dialog", { name: "INV-CLAIM-01" }),
+    ).toBeVisible()
+    expect(attempts).toBe(3)
   })
-  await page.goto("/billing-finance/management/invoices")
-  await page.getByRole("button", { name: "Create invoice" }).click()
-  await page.setViewportSize({ width: 390, height: 844 })
-  const requestSelect = page.getByRole("combobox", { name: "Service request" })
-  await expect(requestSelect).toContainText("Choose a service request")
-  await requestSelect.press("Enter")
-  const option = page.getByRole("option", {
-    name: "Metropolitan Creative Strategy and International Development Corporation · REQ-1",
-  })
-  await expect(option).toBeVisible()
-  await option.click()
-  await expect(requestSelect).toContainText(
-    "Metropolitan Creative Strategy and International Development Corporation · REQ-1",
-  )
-  await expectSelectLabelFits(requestSelect)
-  await page.getByRole("combobox", { name: "Project", exact: true }).click()
-  await page.getByRole("option", { name: "Brand launch", exact: true }).click()
-  await page.getByLabel("Description", { exact: true }).fill("Design work")
-  await page.getByLabel("Item 1 description").fill("Design")
-  await page.getByLabel("Unit price (PHP)").fill("120.50")
-  await page.getByLabel("Issue date").fill("2026-11-24")
-  await page.locator("#draft-due").fill("2026-12-24")
-  await page.getByRole("button", { name: "Save draft" }).click()
-  await expect.poll(() => saved).toBe(true)
-})
+}
 
 test("payments page shows distinct sources and payment details", async ({
   page,

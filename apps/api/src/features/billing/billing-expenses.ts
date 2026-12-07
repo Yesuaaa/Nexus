@@ -1,3 +1,4 @@
+import { claimBillingCreation } from "./billing-creation-receipts.js"
 import { recordedExpenseWhere } from "./recorded-expense.js"
 import { createHash } from "node:crypto"
 import { Prisma } from "../../generated/prisma/client.js"
@@ -172,19 +173,13 @@ export async function createExpense(
   const identity = { actorId, key }
   return getPrisma()!.$transaction(
     async (tx) => {
-      const claim = await tx.expenseCreationReceipt.createMany({
-        data: { ...identity, payloadHash },
-        skipDuplicates: true,
-      })
-      if (!claim.count) {
-        const existing = await tx.expenseCreationReceipt.findUniqueOrThrow({
-          where: { actorId_key: identity },
-        })
-        if (existing.payloadHash !== payloadHash)
-          fail(
-            409,
-            "Expense submission key was already used for different input",
-          )
+      const existing = await claimBillingCreation(
+        tx,
+        identity,
+        "EXPENSE",
+        payloadHash,
+      )
+      if (existing) {
         const expense = existing.expenseId
           ? await tx.expense.findUnique({ where: { id: existing.expenseId } })
           : null

@@ -83,7 +83,7 @@ import {
   cancelInvoice,
   issueInvoice,
   eligibleCommencement,
-  createInvoice,
+  createInvoiceDraft,
   editInvoice,
   recordInvoicePayment,
   unbillableRequestStatuses,
@@ -1219,12 +1219,11 @@ billingRouter.post("/invoices", async (request, response) => {
     Array.isArray(request.body)
   )
     fail(400, "Invalid invoice")
-  response.status(201).json({
-    invoice: await createInvoice(
-      request.auth!.user.id,
-      request.body as Record<string, unknown>,
-    ),
-  })
+  const { invoice, created } = await createInvoiceDraft(
+    request.auth!.user.id,
+    request.body as Record<string, unknown>,
+  )
+  response.status(created ? 201 : 200).json({ invoice })
 })
 
 billingRouter.patch("/invoices/:id", async (request, response) => {

@@ -1380,6 +1380,7 @@ model WorkflowPaymentRefund {
 }
 
 model Invoice {
+  creationReceipt ExpenseCreationReceipt?
   collectionSchedule InvoiceCollectionSchedule?
   recurringCycle    RecurringInvoiceCycle?
   recurringTerms    String? @db.VarChar(2000)
@@ -1671,6 +1672,9 @@ model ExpenseCreationReceipt {
   key         String  @db.Uuid
   payloadHash String  @db.VarChar(64)
   expenseId   String?
+  operation   String @default("EXPENSE")
+  invoiceId   String? @unique
+  invoice     Invoice? @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
 
   @@id([actorId, key])
 }

@@ -402,6 +402,8 @@ function Invoices() {
         )}
         {draft && (
           <InvoiceDraftPanel
+            accountId={account.id}
+            key={`${account.id}:${draft === "new" ? draft : draft.id}`}
             invoice={draft === "new" ? undefined : draft}
             replacement={replacement}
             onClose={() => setDraft(null)}

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto"
 import { Prisma, type InvoicePayment } from "../../generated/prisma/client.js"
 import { getPrisma } from "../../lib/db.js"
 import { lockRows, lockServiceRequest } from "../../shared/db/locks.js"
@@ -9,6 +10,7 @@ import {
   isSandboxWorkflowPayment,
   remainingCapturedAmount,
 } from "../request-workflow/workflow-payment.js"
+import { claimBillingCreation } from "./billing-creation-receipts.js"
 import { invoiceSummary } from "./billing-summary.js"
 import { calculateInvoiceItems } from "./invoice-itemization.js"
 import { requireBookingCollectionCapacity } from "./booking-collections.js"
@@ -582,7 +584,7 @@ async function validateDraftAssociations(
     fail(400, "Quotation is not approved for the service request")
   return request.clientId
 }
-export async function createInvoice(
+function prepareInvoiceCreation(
   actorId: string,
   input: Record<string, unknown>,
   recurring?: {
@@ -679,8 +681,74 @@ export async function createInvoice(
     )
     return invoice
   }
-  return recurring ? create(recurring.tx) : getPrisma()!.$transaction(create)
+  return { draft, replacesInvoiceId, create }
 }
+export async function createInvoice(
+  actorId: string,
+  input: Record<string, unknown>,
+  recurring: {
+    tx: Prisma.TransactionClient
+    clientId: string
+    paymentTerms: string
+  },
+) {
+  return prepareInvoiceCreation(actorId, input, recurring).create(recurring.tx)
+}
+
+export async function createInvoiceDraft(
+  actorId: string,
+  input: Record<string, unknown>,
+) {
+  const key = input.idempotencyKey
+  if (key !== undefined && !isUuidV4(key))
+    fail(400, "Invalid invoice submission key")
+  const { draft, replacesInvoiceId, create } = prepareInvoiceCreation(
+    actorId,
+    input,
+  )
+  if (key === undefined)
+    return { invoice: await getPrisma()!.$transaction(create), created: true }
+
+  // Match the branch 320 fingerprint so persisted claims need no rewrite.
+  const payloadHash = createHash("sha256")
+    .update(JSON.stringify({ ...draft, replacesInvoiceId }))
+    .digest("hex")
+  const identity = { actorId, key }
+  return getPrisma()!.$transaction(
+    async (tx) => {
+      const existing = await claimBillingCreation(
+        tx,
+        identity,
+        "INVOICE",
+        payloadHash,
+      )
+      if (existing) {
+        const invoice = existing.invoiceId
+          ? await tx.invoice.findFirst({
+              where: {
+                id: existing.invoiceId,
+                createdById: actorId,
+                requestId: draft.requestId,
+              },
+              include: { request: { select: { clientId: true } } },
+            })
+          : null
+        if (!invoice || invoice.clientId !== invoice.request.clientId)
+          fail(409, "The invoice for this submission is no longer available")
+        const { request: _request, ...record } = invoice
+        return { invoice: record, created: false }
+      }
+      const invoice = await create(tx)
+      await tx.expenseCreationReceipt.update({
+        where: { actorId_key: identity },
+        data: { invoiceId: invoice.id },
+      })
+      return { invoice, created: true }
+    },
+    { isolationLevel: "ReadCommitted" },
+  )
+}
+
 export async function editInvoice(
   id: string,
   actorId: string,
