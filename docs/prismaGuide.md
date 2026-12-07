@@ -86,6 +86,8 @@ To seed the five additional services and their departments, run the separate cat
 pnpm --filter @nexus/api db:seed:services:additional
 ```
 
+Migration `20261207100000_replace_legacy_service_catalog` publishes the five newer services with their packages, cover images, and department assignments and deactivates listings whose names and descriptions match the original seed. Migration `20261207110000_delete_unused_legacy_services` deletes those retired listings when they have no booking or inquiry history. Apply both to hosted production through the Database release workflow.
+
 ## Changing the schema
 
 Use a development database when authoring migrations.
