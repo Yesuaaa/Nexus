@@ -496,6 +496,7 @@ model User {
   createdPayrollRuns                PayrollRun[]                      @relation("PayrollRunCreator")
   payrollCalculations               PayrollRunCalculation[]           @relation("PayrollCalculationCreator")
   billingInvoices                   Invoice[]                         @relation("InvoiceClient")
+  invoiceCollectionSchedules InvoiceCollectionSchedule[]
   createdBillingInvoices            Invoice[]                         @relation("InvoiceCreator")
   createdInvoicePayments            InvoicePayment[]                  @relation("InvoicePaymentCreator")
   createdExpenses                   Expense[]                         @relation("ExpenseCreator")
@@ -1379,6 +1380,7 @@ model WorkflowPaymentRefund {
 }
 
 model Invoice {
+  collectionSchedule InvoiceCollectionSchedule?
   recurringCycle    RecurringInvoiceCycle?
   recurringTerms    String? @db.VarChar(2000)
   id                String             @id @default(cuid())
@@ -1413,6 +1415,16 @@ model Invoice {
 
   @@index([requestId, createdAt])
   @@index([clientId, createdAt])
+}
+
+model InvoiceCollectionSchedule {
+  invoiceId              String    @id
+  invoice                Invoice   @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+  expectedCollectionDate DateTime? @db.Date
+  version                Int       @default(1)
+  updatedById            String
+  updatedBy              User      @relation(fields: [updatedById], references: [id], onDelete: Restrict)
+  updatedAt              DateTime  @updatedAt @db.Timestamptz(3)
 }
 
 model RecurringInvoiceSchedule {

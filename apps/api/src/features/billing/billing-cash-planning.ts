@@ -28,7 +28,7 @@ export const planningStatuses = [
 ]
 export const planningSortKeys = ["expectedDate", "amount", "reference"]
 export const planningBasis =
-  "Invoice due dates are collection assumptions. Payroll outflows use expected payment dates from approved payroll schedules. Vendor bills use outstanding verified balances by due date. Overdue and unscheduled balances are outside the dated projection. Simulator activity is excluded."
+  "Collections use expected dates when set and contractual invoice due dates otherwise. Payroll outflows use expected payment dates from approved payroll schedules. Vendor bills use outstanding verified balances by due date. Overdue and unscheduled balances are outside the dated projection. Simulator activity is excluded."
 
 type Activity = {
   id: string
@@ -42,6 +42,8 @@ type Activity = {
   status: string
   included: boolean
   cutoff?: string
+  collectionBasis?: string
+  contractualDueDate?: string
 }
 
 export async function billingCashPlanning({
@@ -75,17 +77,32 @@ export async function billingCashPlanning({
   if (start > end) fail(400, "Invalid planning date range")
   const effectiveFrom = day(start < today ? today : start)
   const effectiveTo = day(end)
+  const cutoff = end < today ? today : end
   const [invoices, payroll, vendorBills] = await Promise.all([
     getPrisma()!.invoice.findMany({
       where: {
         status: "ISSUED",
         currency: "PHP",
-        dueDate: { lte: end < today ? today : end },
+        OR: [
+          {
+            collectionSchedule: {
+              is: { expectedCollectionDate: { lte: cutoff } },
+            },
+          },
+          {
+            dueDate: { lt: new Date(cutoff.getTime() + dayMs) },
+            OR: [
+              { collectionSchedule: { is: null } },
+              { collectionSchedule: { is: { expectedCollectionDate: null } } },
+            ],
+          },
+        ],
       },
       select: {
         id: true,
         invoiceNumber: true,
         dueDate: true,
+        collectionSchedule: { select: { expectedCollectionDate: true } },
         status: true,
         currency: true,
         total: true,
@@ -118,8 +135,9 @@ export async function billingCashPlanning({
     const summary = invoiceSummary(invoice, now)
     const amount = new Prisma.Decimal(summary.outstanding)
     if (!amount.gt(0)) continue
-    const date = day(invoice.dueDate)
-    const pastDue = summary.displayStatus === "OVERDUE"
+    const scheduledDate = invoice.collectionSchedule?.expectedCollectionDate
+    const date = day(scheduledDate ?? invoice.dueDate)
+    const pastDue = date < observedOn
     const included = date >= effectiveFrom && date <= effectiveTo
     if (!pastDue && !included) continue
     if (pastDue) overdue = overdue.plus(amount)
@@ -137,6 +155,10 @@ export async function billingCashPlanning({
       direction: "Inflow",
       amount,
       verifiedSettlements: summary.collected,
+      collectionBasis: scheduledDate
+        ? "Manually scheduled"
+        : "Invoice due date",
+      contractualDueDate: day(invoice.dueDate),
       status: pastDue
         ? "Overdue"
         : date === observedOn
@@ -277,6 +299,8 @@ export async function billingCashPlanning({
       status: row.status,
       included: row.included,
       cutoff: row.cutoff,
+      collectionBasis: row.collectionBasis,
+      contractualDueDate: row.contractualDueDate,
       verifiedSettlements: row.verifiedSettlements,
       cells: [
         row.date,
@@ -293,7 +317,8 @@ export async function billingCashPlanning({
         label: "Expected Collections",
         value: expected.toFixed(2),
         money: true,
-        description: "Outstanding invoices by due date",
+        description:
+          "Outstanding invoices by expected date or contractual due date",
       },
       {
         label: "Scheduled Payroll Outflows",

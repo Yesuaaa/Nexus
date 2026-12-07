@@ -23,6 +23,7 @@ import { errorMessage } from "@/lib/error-message"
 import { useAsyncResource } from "@/lib/use-async-resource"
 import { FilterSelect } from "@/components/ui/filter-select"
 import { InvoiceDeliveryHistory } from "./invoice-delivery-history"
+import { InvoiceCollectionScheduleSection } from "./invoice-collection-schedule-section"
 import { InvoicePdfDownload } from "./invoice-pdf-download"
 import type { ServiceRequestStatus } from "@/features/service-operations/model/service-request-contracts"
 
@@ -237,6 +238,15 @@ export function InvoicePanel({
           </DetailItem>
         ))}
       </DetailList>
+      {invoice.status === "ISSUED" && (
+        <InvoiceCollectionScheduleSection
+          key={invoice.id}
+          invoiceId={invoice.id}
+          canManage={canManage && Number(invoice.outstanding) > 0}
+          today={manilaToday()}
+          onChanged={onChanged}
+        />
+      )}
       <SidePanelSection title="Payment history">
         {invoice.workflowPayment && (
           <p>

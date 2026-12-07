@@ -35,6 +35,7 @@ export const serviceLogEvents = {
   INVOICE_CANCELLED: "workflow",
   INVOICE_ISSUED: "workflow",
   INVOICE_CREATED: "workflow",
+  INVOICE_COLLECTION_SCHEDULE_CHANGED: "workflow",
   INVOICE_EDITED: "workflow",
   VENDOR_BILL_CREATED: "workflow",
   VENDOR_BILL_UPDATED: "workflow",

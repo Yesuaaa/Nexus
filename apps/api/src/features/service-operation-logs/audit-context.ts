@@ -39,6 +39,7 @@ export const serviceLogTargetTypes: Record<ServiceLogEvent, string> = {
   INVOICE_CANCELLED: "Invoice",
   INVOICE_ISSUED: "Invoice",
   INVOICE_CREATED: "Invoice",
+  INVOICE_COLLECTION_SCHEDULE_CHANGED: "Invoice",
   INVOICE_EDITED: "Invoice",
   VENDOR_BILL_CREATED: "Vendor bill",
   VENDOR_BILL_UPDATED: "Vendor bill",
@@ -64,6 +65,7 @@ const changeFields: Record<ServiceLogEvent, ReadonlySet<string>> = {
   INVOICE_CANCELLED: new Set(["Status"]),
   INVOICE_ISSUED: new Set(["Status"]),
   INVOICE_CREATED: new Set(["Status", "Total", "Replaces invoice"]),
+  INVOICE_COLLECTION_SCHEDULE_CHANGED: new Set(["Expected collection date"]),
   INVOICE_EDITED: new Set([
     "Total",
     "Issue date",

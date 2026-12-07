@@ -14,6 +14,8 @@ const route = "/billing-finance/reports/cash-planning"
 const rows = [
   {
     id: "invoice-source",
+    collectionBasis: "Manually scheduled",
+    contractualDueDate: today,
     included: true,
     cells: [
       today,
@@ -155,8 +157,15 @@ for (const appearance of ["light", "dark"] as const) {
     const basis = page.getByRole("button", { name: "Reporting basis" })
     await basis.focus()
     await expect(page.getByRole("tooltip")).toContainText(
-      "collection assumptions",
+      "contractual invoice due dates otherwise",
     )
+    await page
+      .getByRole("button", { name: "Inspect activity INV-2026-114" })
+      .click()
+    const invoicePanel = page.getByRole("dialog", { name: "INV-2026-114" })
+    await expect(invoicePanel.getByText("Manually scheduled")).toBeVisible()
+    await expect(invoicePanel.getByText("Contractual due date")).toBeVisible()
+    await page.keyboard.press("Escape")
     await page.getByRole("combobox", { name: "Direction" }).click()
     await page.getByRole("option", { name: "Outflow", exact: true }).click()
     await expect(table.getByText("INV-2026-114")).toHaveCount(0)

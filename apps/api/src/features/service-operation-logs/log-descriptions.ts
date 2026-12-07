@@ -17,6 +17,8 @@ const eventDescriptions: Record<
   INVOICE_CANCELLED: "Cancelled an invoice.",
   INVOICE_ISSUED: "Issued an invoice.",
   INVOICE_CREATED: "Created an invoice draft.",
+  INVOICE_COLLECTION_SCHEDULE_CHANGED:
+    "Changed an expected invoice collection date.",
   INVOICE_EDITED: "Updated an invoice draft.",
   VENDOR_BILL_CREATED: "Created a vendor bill draft.",
   VENDOR_BILL_UPDATED: "Updated a vendor bill.",

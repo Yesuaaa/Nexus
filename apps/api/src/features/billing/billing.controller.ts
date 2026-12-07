@@ -10,6 +10,10 @@ import {
 } from "./vendor-bills.js"
 import { Router, type Request } from "express"
 import { isRecordId } from "../../shared/validation.js"
+import {
+  readInvoiceCollectionSchedule,
+  updateInvoiceCollectionSchedule,
+} from "./invoice-collection-schedule.js"
 import { readInvoiceDocument } from "./invoice-document.js"
 import { renderInvoicePdf } from "./invoice-pdf.js"
 import { Prisma } from "../../generated/prisma/client.js"
@@ -560,6 +564,8 @@ billingRouter.get(
       "Effective To",
       "Observed On",
       "Expected-date basis and limitations",
+      "Invoice collection date source",
+      "Contractual invoice due date",
     ]
     const rows = report.rows.map((row) => ({
       cells: [
@@ -571,6 +577,8 @@ billingRouter.get(
         effectiveTo,
         asOf,
         planningBasis,
+        row.collectionBasis ?? "",
+        row.contractualDueDate ?? "",
       ],
     }))
     response.set("Cache-Control", "private, no-store")
@@ -1136,6 +1144,39 @@ billingRouter.get("/invoices", async (request, response) => {
     }),
   })
 })
+
+billingRouter.get(
+  "/invoices/:id/collection-schedule",
+  async (request, response) => {
+    const actor = request.auth!.user
+    if (actor.role !== "ADMIN" && actor.role !== "SUPERADMIN")
+      fail(403, "Invoice collection schedule access is required")
+    response.set("Cache-Control", "private, no-store")
+    response.json(
+      await readInvoiceCollectionSchedule(String(request.params.id)),
+    )
+  },
+)
+
+billingRouter.patch(
+  "/invoices/:id/collection-schedule",
+  async (request, response) => {
+    const actor = request.auth!.user
+    if (
+      actor.role !== "ADMIN" ||
+      !hasBillingCapability(actor, BillingCapability.MANAGE)
+    )
+      fail(403, "Invoice collection schedule management access is required")
+    response.set("Cache-Control", "private, no-store")
+    response.json(
+      await updateInvoiceCollectionSchedule(
+        String(request.params.id),
+        actor.id,
+        request.body,
+      ),
+    )
+  },
+)
 
 billingRouter.get("/invoices/:id/delivery", async (request, response) => {
   const id = String(request.params.id)

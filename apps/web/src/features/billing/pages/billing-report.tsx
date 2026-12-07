@@ -121,6 +121,8 @@ type Dashboard = {
     included?: boolean
     cutoff?: string
     verifiedSettlements?: string
+    collectionBasis?: string
+    contractualDueDate?: string
     reference?: string
   }[]
   breakdown: { label: string; value: string }[]
@@ -130,7 +132,7 @@ const reportingBasis: Record<string, string> = {
   "Project Financial Performance":
     "Revenue uses eligible issued invoice totals by issue date. Expenses use recorded expense dates. Project tags do not establish direct cost classification. Missing expenses do not establish zero costs. Labor and overhead allocations are unavailable. Attribution coverage measures recorded activity only. This report does not measure full project profitability.",
   "Cash Planning":
-    "Invoice due dates are collection assumptions. Overdue and unscheduled balances stay outside dated projections. Payroll uses expected payment dates and vendor bills use outstanding balances by due date. The projection is partial and excludes simulator activity.",
+    "Collections use expected dates when set and contractual invoice due dates otherwise. Overdue and unscheduled balances stay outside dated projections. Payroll uses expected payment dates and vendor bills use outstanding balances by due date. The projection is partial and excludes simulator activity.",
   Revenue:
     "Invoices are grouped by issue date. Collections are grouped by payment date. Outstanding balances reflect current invoice balances.",
   Collections:
@@ -1092,6 +1094,24 @@ export function BillingReport({ title }: { title: string }) {
                   </dd>
                 </div>
               ))}
+              {selectedPlanning.collectionBasis && (
+                <>
+                  <div>
+                    <dt className="text-muted-foreground">
+                      Collection date source
+                    </dt>
+                    <dd className="m-0">{selectedPlanning.collectionBasis}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-muted-foreground">
+                      Contractual due date
+                    </dt>
+                    <dd className="m-0">
+                      {selectedPlanning.contractualDueDate}
+                    </dd>
+                  </div>
+                </>
+              )}
               {selectedPlanning.verifiedSettlements !== undefined && (
                 <div>
                   <dt className="text-muted-foreground">
@@ -1434,7 +1454,7 @@ export function BillingReport({ title }: { title: string }) {
                 isProjectFinancial
                   ? "Projects on this table page. Missing expense records do not establish zero project costs."
                   : isPlanning
-                    ? "Expected collections by invoice due date. Dated outflows are unavailable."
+                    ? "Projected collections and scheduled outflows by expected date."
                     : data.aging.length
                       ? "Days past due; current balances included in 0–30 days"
                       : "Monthly totals for the selected period"
