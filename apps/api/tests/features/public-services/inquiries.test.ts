@@ -71,11 +71,28 @@ test("guest submission is stored once and appears under the selected service in 
     subject: "New website",
     message: "I would like to discuss a new website.",
     agreed: true,
+    termsAccepted: true,
+    termsVersion: "1",
     website: "",
     submissionKey: randomUUID(),
   }
 
-  const created = await publicServicesService.submit(service.id, input)
+  await assert.rejects(
+    publicServicesService.submit(service.id, {
+      ...input,
+      termsAccepted: false,
+    }),
+    /agree to the Terms of Use/,
+  )
+  await assert.rejects(
+    publicServicesService.submit(service.id, { ...input, termsVersion: "0" }),
+    /review the current Terms of Use/,
+  )
+  const startedAt = Date.now()
+  const created = await publicServicesService.submit(service.id, {
+    ...input,
+    termsAcceptedAt: "2000-01-01T00:00:00.000Z",
+  })
   assert.equal(created.replayed, false)
   assert.equal(created.inquiry.status, "PENDING")
   assert.deepEqual(Object.keys(created.inquiry).sort(), [
@@ -84,9 +101,24 @@ test("guest submission is stored once and appears under the selected service in 
     "status",
   ])
 
+  const consent = await prisma.serviceInquiry.findUniqueOrThrow({
+    where: { id: created.inquiry.id },
+    select: { termsVersion: true, termsAcceptedAt: true },
+  })
+  assert.equal(consent.termsVersion, "1")
+  assert.ok(consent.termsAcceptedAt)
+  assert.ok(consent.termsAcceptedAt.getTime() >= startedAt)
+
   const retry = await publicServicesService.submit(service.id, input)
   assert.equal(retry.replayed, true)
   assert.equal(retry.inquiry.id, created.inquiry.id)
+  assert.deepEqual(
+    await prisma.serviceInquiry.findUniqueOrThrow({
+      where: { id: created.inquiry.id },
+      select: { termsVersion: true, termsAcceptedAt: true },
+    }),
+    consent,
+  )
 
   const inbox = await publicServicesService.listInquiries("1", "PENDING")
   assert.equal(inbox.total, 1)
