@@ -15,7 +15,7 @@ for (const width of [320, 375, 390, 768, 1024]) {
       name: "Reports",
       exact: true,
     })
-    const project = "Project Financial Performance"
+    const project = "Projects"
     if (width < 768) {
       await page.getByRole("button", { name: "Open navigation menu" }).click()
       await expect(sidebar).toBeVisible()

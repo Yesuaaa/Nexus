@@ -564,7 +564,6 @@ billingRouter.get(
       "Effective To",
       "Observed On",
       "Expected-date basis and limitations",
-      "Invoice collection date source",
       "Contractual invoice due date",
     ]
     const rows = report.rows.map((row) => ({
@@ -577,7 +576,6 @@ billingRouter.get(
         effectiveTo,
         asOf,
         planningBasis,
-        row.collectionBasis ?? "",
         row.contractualDueDate ?? "",
       ],
     }))

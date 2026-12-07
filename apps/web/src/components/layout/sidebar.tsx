@@ -170,7 +170,6 @@ type NavGroup = {
     href: string
     label: string
     ariaLabel?: string
-    wrapLabel?: boolean
     match?: (pathname: string) => boolean
     disabled?: boolean
   }[]
@@ -442,7 +441,6 @@ function GroupDisclosure({
               const className = cn(
                 rowClass,
                 "h-8 px-2.5 text-[12.5px]",
-                link.wrapLabel && "h-auto min-h-8 py-1.5",
                 active && activeRowClass,
               )
               if (link.disabled)
@@ -470,16 +468,7 @@ function GroupDisclosure({
                   onClick={onNavigate}
                   className={cn(className, focusRing)}
                 >
-                  <span
-                    className={cn(
-                      "min-w-0",
-                      link.wrapLabel
-                        ? "whitespace-normal leading-snug"
-                        : "truncate",
-                    )}
-                  >
-                    {link.label}
-                  </span>
+                  <span className="min-w-0 truncate">{link.label}</span>
                 </Link>
               )
             })}
@@ -730,13 +719,10 @@ export function Sidebar({
                   ...link("reports/revenue", "Overview"),
                   ariaLabel: "Revenue Overview",
                 },
-                {
-                  ...link(
-                    "reports/revenue/project-financial-performance",
-                    "Project Financial Performance",
-                  ),
-                  wrapLabel: true,
-                },
+                link(
+                  "reports/revenue/project-financial-performance",
+                  "Projects",
+                ),
               ],
             },
           ],

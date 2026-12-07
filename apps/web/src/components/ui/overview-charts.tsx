@@ -1,3 +1,5 @@
+import { HoverTooltip } from "./hover-tooltip"
+
 /**
  * A thin 100% bar for a part-to-whole split (e.g. employee status), with an
  * inline legend that carries each part's label, count, and share, so the
@@ -77,13 +79,15 @@ export function MonthlyComparison({
   rows,
   series,
   variant = "default",
+  formatValue,
 }: {
   rows: { label: string; first: number; second: number }[]
   series: [string, string?]
   variant?: "default" | "finance"
+  formatValue?: (value: number) => string
 }) {
   const singleSeries = !series[1]
-  const labelStep = singleSeries ? Math.ceil(rows.length / 7) : 1
+  const labelStep = singleSeries || formatValue ? Math.ceil(rows.length / 7) : 1
   const values = rows.flatMap((row) =>
     singleSeries ? [row.first] : [row.first, row.second],
   )
@@ -126,14 +130,18 @@ export function MonthlyComparison({
       </div>
       <div
         className={`grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 ${finance ? "h-44" : "h-40"}`}
-        role="img"
-        aria-label={rows
-          .map((row) =>
-            singleSeries
-              ? `${row.label}: ${series[0]} ${row.first}`
-              : `${row.label}: ${series[0]} ${row.first}, ${series[1]} ${row.second}`,
-          )
-          .join("; ")}
+        role={formatValue ? "group" : "img"}
+        aria-label={
+          formatValue
+            ? series.filter(Boolean).join(" and ")
+            : rows
+                .map((row) =>
+                  singleSeries
+                    ? `${row.label}: ${series[0]} ${row.first}`
+                    : `${row.label}: ${series[0]} ${row.first}, ${series[1]} ${row.second}`,
+                )
+                .join("; ")
+        }
       >
         <div
           aria-hidden="true"
@@ -146,7 +154,7 @@ export function MonthlyComparison({
           ))}
         </div>
         <div
-          aria-hidden="true"
+          aria-hidden={formatValue ? undefined : true}
           className={`relative flex min-w-0 ${singleSeries ? "gap-0" : "gap-1"}`}
         >
           <div className="pointer-events-none absolute inset-x-0 top-0 bottom-5 flex flex-col justify-between">
@@ -165,53 +173,64 @@ export function MonthlyComparison({
               />
             </span>
           )}
-          {rows.map((row, rowIndex) => (
-            <div
-              key={row.label}
-              className="relative flex min-w-0 flex-1 flex-col"
-            >
-              <div className="relative flex flex-1 justify-center gap-0.5">
-                {(singleSeries ? [row.first] : [row.first, row.second]).map(
-                  (value, index) => (
-                    <div
-                      key={index}
-                      className={`relative max-w-3.5 ${singleSeries ? "w-2/3" : "w-1/3"}`}
-                    >
+          {rows.map((row, rowIndex) => {
+            const valueLabel = formatValue
+              ? `${row.label}, ${series[0]} ${formatValue(row.first)}, ${series[1]} ${formatValue(row.second)}`
+              : undefined
+            return (
+              <div
+                key={row.label}
+                role={formatValue ? "img" : undefined}
+                aria-label={valueLabel}
+                tabIndex={formatValue ? 0 : undefined}
+                className="relative flex min-w-0 flex-1 flex-col focus-visible:outline-2 focus-visible:outline-offset-1"
+              >
+                <div className="relative flex flex-1 justify-center gap-0.5">
+                  {(singleSeries ? [row.first] : [row.first, row.second]).map(
+                    (value, index) => (
+                      <div
+                        key={index}
+                        className={`relative max-w-3.5 ${singleSeries ? "w-2/3" : "w-1/3"}`}
+                      >
+                        <span
+                          className={`absolute inset-x-0 rounded-sm ${colors[index]}`}
+                          style={{
+                            bottom: `${((Math.min(value, 0) - min) / scale) * 100}%`,
+                            height: `${(Math.abs(value) / scale) * 100}%`,
+                          }}
+                        />
+                      </div>
+                    ),
+                  )}
+                </div>
+                {valueLabel && (
+                  <HoverTooltip interactive>{valueLabel}</HoverTooltip>
+                )}
+                {singleSeries || formatValue ? (
+                  <span
+                    className="relative h-5 text-[10px] whitespace-nowrap text-muted-foreground"
+                    title={row.label}
+                  >
+                    {(rowIndex % labelStep === 0 ||
+                      rowIndex === rows.length - 1) && (
                       <span
-                        className={`absolute inset-x-0 rounded-sm ${colors[index]}`}
-                        style={{
-                          bottom: `${((Math.min(value, 0) - min) / scale) * 100}%`,
-                          height: `${(Math.abs(value) / scale) * 100}%`,
-                        }}
-                      />
-                    </div>
-                  ),
+                        className={`absolute top-1 ${rowIndex === 0 ? "left-0" : rowIndex === rows.length - 1 ? "right-0" : "left-1/2 -translate-x-1/2"}`}
+                      >
+                        {row.label}
+                      </span>
+                    )}
+                  </span>
+                ) : (
+                  <span
+                    title={row.label}
+                    className="h-5 truncate pt-1 text-center text-[10px] text-muted-foreground"
+                  >
+                    {row.label}
+                  </span>
                 )}
               </div>
-              {singleSeries ? (
-                <span
-                  className="relative h-5 text-[10px] whitespace-nowrap text-muted-foreground"
-                  title={row.label}
-                >
-                  {(rowIndex % labelStep === 0 ||
-                    rowIndex === rows.length - 1) && (
-                    <span
-                      className={`absolute top-1 ${rowIndex === 0 ? "left-0" : rowIndex === rows.length - 1 ? "right-0" : "left-1/2 -translate-x-1/2"}`}
-                    >
-                      {row.label}
-                    </span>
-                  )}
-                </span>
-              ) : (
-                <span
-                  title={row.label}
-                  className="h-5 truncate pt-1 text-center text-[10px] text-muted-foreground"
-                >
-                  {row.label}
-                </span>
-              )}
-            </div>
-          ))}
+            )
+          })}
         </div>
       </div>
     </div>

@@ -260,7 +260,7 @@ test(
     assert.equal((await cash(1)).total, 0)
     const projected = await cash(2)
     assert.equal(projected.metrics[1]?.value, "100.10")
-    assert.equal(projected.metrics[3]?.value, "-100.10")
+    assert.equal(projected.metrics[2]?.value, "-100.10")
     assert.equal(
       projected.chart.find(({ label }) => label === day(2))?.second,
       "100.10",

@@ -161,7 +161,7 @@ test(
     assert.equal(report.reporting.asOf, stamp(0))
     assert.deepEqual(
       report.metrics.map(({ value }) => value),
-      ["81.31", "0.00", "0.00", "81.31"],
+      ["81.31", "0.00", "81.31"],
     )
     assert.deepEqual(
       report.breakdown.map(({ value }) => value),
@@ -198,7 +198,10 @@ test(
     assert.equal(csv.status, 200)
     const contents = await csv.text()
     assert.match(contents, /"Included in projection"/)
-    assert.match(contents, /"100.10","Unscheduled","No"/)
+    assert.match(
+      contents,
+      /"100.10","Unscheduled","No expected payment date","No"/,
+    )
     assert.doesNotMatch(
       contents + JSON.stringify(report),
       /PRIVATE-PAYROLL|Synthetic future expense|PLAN-PAID/,

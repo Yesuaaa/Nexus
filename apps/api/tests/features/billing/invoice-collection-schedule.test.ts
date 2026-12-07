@@ -11,6 +11,7 @@ import {
   account,
   json,
   request,
+  seedRun,
 } from "../../support/pg036-payroll-documents.js"
 import {
   closeServer,
@@ -155,8 +156,7 @@ test(
       assert.equal(row.contractualDueDate, stamp(3))
       assert.equal(row.included, true)
       assert.equal(
-        plan.metrics.find(({ label }) => label === "Expected Collections")
-          ?.value,
+        plan.metrics.find(({ label }) => label === "Expected Inflows")?.value,
         amount,
       )
       assert.equal(
@@ -468,6 +468,186 @@ test(
         where: { invoiceId: boundaryInvoice.id },
       }),
       1,
+    )
+
+    const vendorAdmin = await account(prisma, "forecast-vendor")
+    await prisma.user.update({
+      where: { id: vendorAdmin.user.id },
+      data: {
+        adminPageAccess: [
+          "billing-vendor-bills:read",
+          "billing-vendor-bills:create",
+          "billing-vendor-bills:edit",
+        ],
+      },
+    })
+    const vendor = (suffix: string, body: Record<string, unknown>) =>
+      request(base, vendorAdmin, "/billing/vendor-bills" + suffix, "POST", body)
+    const bill = await json<{ id: string }>(
+      await vendor("", {
+        vendor: "Forecast Supplies",
+        invoiceReference: "FORECAST-01",
+        description: "Planning fixture",
+        category: "Supplies",
+        amount: "30000.00",
+        billDate: stamp(-4),
+        dueDate: stamp(4),
+      }),
+      201,
+    )
+    await json(await vendor("/" + bill.id + "/confirm", { version: 0 }))
+    const forecastInvoice = await prisma.invoice.create({
+      data: {
+        invoiceNumber: "QA-FORECAST",
+        requestId: work.id,
+        clientId: client.user.id,
+        description: "Consolidated forecast",
+        total: "150000.00",
+        issueDate: dayAt(-10),
+        dueDate: dayAt(-1),
+        createdById: admin.user.id,
+        status: "ISSUED",
+      },
+    })
+    await json(
+      await send(
+        "/invoices/" + forecastInvoice.id + "/collection-schedule",
+        "PATCH",
+        {
+          expectedCollectionDate: stamp(4),
+          version: 0,
+        },
+      ),
+    )
+    const payroll = await seedRun(
+      prisma,
+      admin.user.id,
+      superadmin.user.id,
+      "forecast payroll",
+      [{ snapshot: "Forecast Employee", amount: "80000.00" }],
+      "draft",
+      true,
+    )
+    await prisma.payrollRunCalculation.update({
+      where: { id: payroll.calculation.id },
+      data: { netTotal: "80000.00" },
+    })
+    await prisma.payrollApprovalEvent.create({
+      data: {
+        calculationId: payroll.calculation.id,
+        actorId: superadmin.user.id,
+        action: "PAYROLL_APPROVED",
+      },
+    })
+    await prisma.payrollRun.update({
+      where: { id: payroll.run.id },
+      data: { status: "APPROVED" },
+    })
+    const payrollPath = "/payroll/runs/" + payroll.run.id + "/payment-schedule"
+    const schedulePayroll = (
+      expectedPaymentDate: string | null,
+      version: number,
+    ) =>
+      request(base, admin, payrollPath, "PATCH", {
+        expectedPaymentDate,
+        version,
+        calculationId: payroll.calculation.id,
+        reason: "Consolidated forecast verification",
+      })
+    await json(await schedulePayroll(stamp(4), 0))
+
+    async function expectForecast(
+      inflows: number,
+      outflows: number,
+      net: number,
+      end = stamp(30),
+    ) {
+      const outlook = await report(stamp(0), end)
+      assert.deepEqual(
+        outlook.metrics.map((item) => Number(item.value)),
+        [inflows, outflows, net],
+      )
+      for (const [chartKey, direction, amount] of [
+        ["first", "Inflow", inflows],
+        ["second", "Outflow", outflows],
+      ] as const) {
+        assert.equal(
+          outlook.chart.reduce((sum, row) => sum + Number(row[chartKey]), 0),
+          amount,
+        )
+        assert.equal(
+          outlook.rows
+            .filter((row) => row.included && row.cells[4] === direction)
+            .reduce((sum, row) => sum + Number(row.cells[5]), 0),
+          amount,
+        )
+      }
+      return outlook
+    }
+    await expectForecast(150000, 110000, 40000)
+    assert.equal(
+      (await expectForecast(150000, 110000, 40000, stamp(60))).reporting
+        .aggregation,
+      "monthly",
+    )
+    await json(
+      await send("/invoices/" + forecastInvoice.id + "/payments", "POST", {
+        amount: "20000.00",
+        paidAt: stamp(0),
+        idempotencyKey: randomUUID(),
+      }),
+      201,
+    )
+    await expectForecast(130000, 110000, 20000)
+    const expensesBeforeForecast = await prisma.expense.count()
+    const paymentPath = "/" + bill.id + "/payments"
+    const payment = {
+      amount: "10000.00",
+      reference: "Forecast wire",
+      method: "Bank transfer",
+      paidOn: stamp(0),
+      verified: true,
+      idempotencyKey: randomUUID(),
+      evidence: {
+        uploadId: randomUUID(),
+        name: "paid.pdf",
+        mimeType: "application/pdf",
+        content: Buffer.from("%PDF-1.4\n%%EOF\n").toString("base64"),
+      },
+    }
+    const paid = await json<{
+      bill: { version: number }
+      paymentId: string
+      expenseId: string
+    }>(await vendor(paymentPath, payment), 201)
+    await json(await vendor(paymentPath, payment))
+    assert.equal(await prisma.expense.count(), expensesBeforeForecast + 1)
+    await expectForecast(130000, 100000, 30000)
+    await json(await schedulePayroll(stamp(40), 1))
+    await expectForecast(130000, 20000, 110000)
+    await expectForecast(130000, 100000, 30000, stamp(60))
+    await json(await schedulePayroll(null, 2))
+    const unscheduledForecast = await expectForecast(130000, 20000, 110000)
+    assert.ok(
+      unscheduledForecast.rows.some(
+        (row) => row.status === "Unscheduled" && row.cells[5] === "80000.00",
+      ),
+    )
+    await json(
+      await vendor(paymentPath + "/" + paid.paymentId + "/reverse", {
+        version: paid.bill.version,
+        reason: "QA correction",
+      }),
+    )
+    await expectForecast(130000, 30000, 100000)
+    assert.equal(await prisma.expense.count(), expensesBeforeForecast + 1)
+    assert.equal(
+      (
+        await prisma.payrollRunCalculation.findUniqueOrThrow({
+          where: { id: payroll.calculation.id },
+        })
+      ).netTotal.toFixed(2),
+      "80000.00",
     )
   },
 )

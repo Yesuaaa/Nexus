@@ -42,7 +42,7 @@ type Activity = {
   status: string
   included: boolean
   cutoff?: string
-  collectionBasis?: string
+  schedulingBasis: string
   contractualDueDate?: string
 }
 
@@ -155,7 +155,7 @@ export async function billingCashPlanning({
       direction: "Inflow",
       amount,
       verifiedSettlements: summary.collected,
-      collectionBasis: scheduledDate
+      schedulingBasis: scheduledDate
         ? "Manually scheduled"
         : "Invoice due date",
       contractualDueDate: day(invoice.dueDate),
@@ -200,6 +200,9 @@ export async function billingCashPlanning({
       verifiedSettlements: obligation.confirmed,
       included,
       cutoff: obligation.cutoffTo,
+      schedulingBasis: date
+        ? "Payroll payment schedule"
+        : "No expected payment date",
     })
   }
 
@@ -227,6 +230,9 @@ export async function billingCashPlanning({
       direction: "Outflow",
       amount: bill.outstanding,
       verifiedSettlements: bill.paid.toFixed(2),
+      schedulingBasis: date
+        ? "Vendor bill due date"
+        : "No vendor bill due date",
       status: !date
         ? "Unscheduled"
         : pastDue
@@ -277,7 +283,9 @@ export async function billingCashPlanning({
     "Direction",
     "Outstanding Amount",
     "Planning Status",
+    "Scheduling Basis",
   ]
+  const expectedOutflows = scheduled.plus(vendorScheduled)
   return {
     reporting: {
       from: day(start),
@@ -285,6 +293,7 @@ export async function billingCashPlanning({
       asOf: observedOn,
       effectiveFrom,
       effectiveTo,
+      aggregation: monthly ? "monthly" : "daily",
     },
     columns,
     total: matching.length,
@@ -299,7 +308,8 @@ export async function billingCashPlanning({
       status: row.status,
       included: row.included,
       cutoff: row.cutoff,
-      collectionBasis: row.collectionBasis,
+      collectionBasis:
+        row.direction === "Inflow" ? row.schedulingBasis : undefined,
       contractualDueDate: row.contractualDueDate,
       verifiedSettlements: row.verifiedSettlements,
       cells: [
@@ -310,38 +320,33 @@ export async function billingCashPlanning({
         row.direction,
         row.amount.toFixed(2),
         row.status,
+        row.schedulingBasis,
       ],
     })),
     metrics: [
       {
-        label: "Expected Collections",
+        label: "Expected Inflows",
         value: expected.toFixed(2),
         money: true,
         description:
           "Outstanding invoices by expected date or contractual due date",
       },
       {
-        label: "Scheduled Payroll Outflows",
-        value: scheduled.toFixed(2),
+        label: "Expected Outflows",
+        value: expectedOutflows.toFixed(2),
         money: true,
-        description: "Outstanding payroll by expected payment date",
+        description: "Scheduled payroll and vendor balances in this window",
       },
       {
-        label: "Scheduled Vendor Outflows",
-        value: vendorScheduled.toFixed(2),
+        label: "Projected Net Movement",
+        value: expected.minus(expectedOutflows).toFixed(2),
         money: true,
-        description: "Outstanding vendor bills by due date",
-      },
-      {
-        label: "Projected Net Cash Movement",
-        value: expected.minus(scheduled).minus(vendorScheduled).toFixed(2),
-        money: true,
-        description: "Partial projection based on documented dates",
+        description: "Expected inflows minus expected outflows",
       },
     ],
     chartTitle: "Cash Flow Projection",
     breakdownTitle: "Financial obligations breakdown",
-    series: ["Expected collections", "Scheduled outflows"] as [string, string],
+    series: ["Expected inflows", "Expected outflows"] as [string, string],
     chart: [...new Set([...buckets.keys(), ...outflowBuckets.keys()])]
       .sort()
       .map((label) => ({

@@ -9,6 +9,7 @@ configureRegressionTest()
 test.setTimeout(90_000)
 
 const title = "Project Financial Performance"
+const sidebarLabel = "Projects"
 const root = "/billing-finance/reports/revenue"
 const path = root + "/project-financial-performance"
 const api = "**/api/billing/reports/project-financial-performance"
@@ -178,10 +179,15 @@ for (const appearance of ["light", "dark"] as const) {
     await expect(
       page.getByRole("button", { name: "Revenue", exact: true }),
     ).toHaveAttribute("aria-expanded", "true")
-    await page.getByRole("link", { name: title, exact: true }).click()
+    await page
+      .getByRole("complementary", { name: "Primary navigation" })
+      .getByRole("link", { name: sidebarLabel, exact: true })
+      .click()
     await expect(page).toHaveURL(path)
     await expect(
-      page.getByRole("link", { name: title, exact: true }),
+      page
+        .getByRole("complementary", { name: "Primary navigation" })
+        .getByRole("link", { name: sidebarLabel, exact: true }),
     ).toHaveAttribute("aria-current", "page")
     await expect(
       page.getByRole("link", { name: "Revenue Overview", exact: true }),
@@ -295,7 +301,9 @@ test("Project Financial Performance requires Reports access", async ({
     page.getByRole("heading", { name: title, exact: true }),
   ).toHaveCount(0)
   await expect(
-    page.getByRole("link", { name: title, exact: true }),
+    page
+      .getByRole("complementary", { name: "Primary navigation" })
+      .getByRole("link", { name: sidebarLabel, exact: true }),
   ).toHaveCount(0)
   expect(requests).toBe(0)
 })
@@ -411,6 +419,6 @@ test("collapsed Reports opens the project report and exposes Overview menu label
       fullPage: true,
     })
   }
-  await menu.getByRole("menuitem", { name: title, exact: true }).click()
+  await menu.getByRole("menuitem", { name: sidebarLabel, exact: true }).click()
   await expect(page).toHaveURL(path)
 })

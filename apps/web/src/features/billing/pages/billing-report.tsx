@@ -96,6 +96,7 @@ type Dashboard = {
   hasSimulatorActivity?: boolean
   hasConfirmedPayouts?: boolean
   reporting?: {
+    aggregation?: "daily" | "monthly"
     from: string
     to: string
     asOf?: string
@@ -121,7 +122,6 @@ type Dashboard = {
     included?: boolean
     cutoff?: string
     verifiedSettlements?: string
-    collectionBasis?: string
     contractualDueDate?: string
     reference?: string
   }[]
@@ -132,7 +132,7 @@ const reportingBasis: Record<string, string> = {
   "Project Financial Performance":
     "Revenue uses eligible issued invoice totals by issue date. Expenses use recorded expense dates. Project tags do not establish direct cost classification. Missing expenses do not establish zero costs. Labor and overhead allocations are unavailable. Attribution coverage measures recorded activity only. This report does not measure full project profitability.",
   "Cash Planning":
-    "Collections use expected dates when set and contractual invoice due dates otherwise. Overdue and unscheduled balances stay outside dated projections. Payroll uses expected payment dates and vendor bills use outstanding balances by due date. The projection is partial and excludes simulator activity.",
+    "Projected Net Movement is expected inflows minus expected outflows. This partial forecast does not report cash balances or profit. Collections use expected dates when set and contractual invoice due dates otherwise. Overdue and unscheduled balances stay outside dated projections. Payroll uses expected payment dates and vendor bills use outstanding balances by due date. The projection is partial and excludes simulator activity.",
   Revenue:
     "Invoices are grouped by issue date. Collections are grouped by payment date. Outstanding balances reflect current invoice balances.",
   Collections:
@@ -212,6 +212,7 @@ type ProjectSortKey = (typeof projectSortOptions)[number]["key"]
 const planningPeriods = [
   { value: "next-7", label: "Next 7 Days" },
   { value: "next-30", label: "Next 30 Days" },
+  { value: "next-60", label: "Next 60 Days" },
   { value: "next-90", label: "Next 90 Days" },
   { value: "month", label: "This Month" },
   { value: "next-month", label: "Next Month" },
@@ -869,7 +870,7 @@ export function BillingReport({ title }: { title: string }) {
   const revenueGrid = cn(
     "grid items-center gap-2 max-[560px]:gap-1",
     isPlanning
-      ? "grid-cols-[minmax(0,0.9fr)_minmax(0,1.15fr)_minmax(0,1.65fr)_minmax(0,1fr)_minmax(0,1.25fr)_minmax(0,0.65fr)_minmax(0,1.1fr)_4.5rem]"
+      ? "grid-cols-[minmax(0,0.9fr)_minmax(0,1.15fr)_minmax(0,1.65fr)_minmax(0,1fr)_minmax(0,1.25fr)_minmax(0,0.65fr)_minmax(0,1.1fr)_minmax(0,1.35fr)_4.5rem]"
       : "grid-cols-[repeat(var(--report-columns),minmax(0,1fr))]",
   )
   const detailGrid = cn(
@@ -1094,23 +1095,13 @@ export function BillingReport({ title }: { title: string }) {
                   </dd>
                 </div>
               ))}
-              {selectedPlanning.collectionBasis && (
-                <>
-                  <div>
-                    <dt className="text-muted-foreground">
-                      Collection date source
-                    </dt>
-                    <dd className="m-0">{selectedPlanning.collectionBasis}</dd>
-                  </div>
-                  <div>
-                    <dt className="text-muted-foreground">
-                      Contractual due date
-                    </dt>
-                    <dd className="m-0">
-                      {selectedPlanning.contractualDueDate}
-                    </dd>
-                  </div>
-                </>
+              {selectedPlanning.contractualDueDate && (
+                <div>
+                  <dt className="text-muted-foreground">
+                    Contractual due date
+                  </dt>
+                  <dd className="m-0">{selectedPlanning.contractualDueDate}</dd>
+                </div>
               )}
               {selectedPlanning.verifiedSettlements !== undefined && (
                 <div>
@@ -1418,7 +1409,8 @@ export function BillingReport({ title }: { title: string }) {
               data.reporting.effectiveFrom <= data.reporting.effectiveTo
                 ? `Planning window ${data.reporting.effectiveFrom} to ${data.reporting.effectiveTo}.`
                 : "This range contains no future planning dates."}{" "}
-              As of {data.reporting.asOf} (Manila).
+              As of {data.reporting.asOf} (Manila). Dates are inclusive. Table
+              filters apply to records and CSV.
             </p>
           )}
           <KpiCards
@@ -1444,7 +1436,11 @@ export function BillingReport({ title }: { title: string }) {
             unavailable={false}
             showCharts={false}
             variant="compact"
-            className="grid-cols-2 lg:grid-cols-4 max-[380px]:grid-cols-1"
+            className={
+              isPlanning
+                ? "grid-cols-1 sm:grid-cols-3"
+                : "grid-cols-2 lg:grid-cols-4 max-[380px]:grid-cols-1"
+            }
           />
           <div className="grid min-w-0 gap-4 lg:grid-cols-3">
             <OverviewPanel
@@ -1454,7 +1450,9 @@ export function BillingReport({ title }: { title: string }) {
                 isProjectFinancial
                   ? "Projects on this table page. Missing expense records do not establish zero project costs."
                   : isPlanning
-                    ? "Projected collections and scheduled outflows by expected date."
+                    ? data.reporting?.aggregation === "monthly"
+                      ? "Expected inflows and outflows by month."
+                      : "Expected inflows and outflows by day."
                     : data.aging.length
                       ? "Days past due; current balances included in 0–30 days"
                       : "Monthly totals for the selected period"
@@ -1486,6 +1484,11 @@ export function BillingReport({ title }: { title: string }) {
               ) : chartHasData ? (
                 <MonthlyComparison
                   series={data.series}
+                  formatValue={
+                    isPlanning
+                      ? (value) => formatPayrollMoney(value.toFixed(2))
+                      : undefined
+                  }
                   rows={data.chart.map((row) => ({
                     label: row.label,
                     first: Number(row.first),
@@ -1496,7 +1499,7 @@ export function BillingReport({ title }: { title: string }) {
                 <EmptyState
                   title={
                     isPlanning
-                      ? "No expected collections in this window"
+                      ? "No scheduled movement in this window"
                       : "No activity in this period"
                   }
                   description="Try selecting a broader reporting range."

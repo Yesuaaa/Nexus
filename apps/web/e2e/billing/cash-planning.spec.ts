@@ -14,7 +14,6 @@ const route = "/billing-finance/reports/cash-planning"
 const rows = [
   {
     id: "invoice-source",
-    collectionBasis: "Manually scheduled",
     contractualDueDate: today,
     included: true,
     cells: [
@@ -25,6 +24,7 @@ const rows = [
       "Inflow",
       "10250.13",
       "Due today",
+      "Manually scheduled",
     ],
   },
   {
@@ -39,40 +39,49 @@ const rows = [
       "Outflow",
       "8000.20",
       "Unscheduled",
+      "No expected payment date",
+    ],
+  },
+  {
+    id: "vendor-source",
+    included: true,
+    cells: [
+      today,
+      "VB-2026-0001",
+      "Supply House",
+      "Vendor bill",
+      "Outflow",
+      "3000.00",
+      "Due today",
+      "Vendor bill due date",
     ],
   },
 ]
 const metrics = [
   {
-    label: "Expected Collections",
+    label: "Expected Inflows",
     value: "10250.13",
     money: true,
     description: "Outstanding invoices by due date",
   },
   {
-    label: "Scheduled Payroll Outflows",
-    value: "—",
-    money: false,
-    description: "Payment dates unavailable",
-  },
-  {
-    label: "Other Planned Outflows",
-    value: "—",
-    money: false,
-    description: "Unpaid expense commitments unavailable",
-  },
-  {
-    label: "Projected Net Cash Movement",
-    value: "10250.13",
+    label: "Expected Outflows",
+    value: "3000.00",
     money: true,
-    description: "Partial projection based on documented dates",
+    description: "Scheduled payroll and vendor balances in this window",
+  },
+  {
+    label: "Projected Net Movement",
+    value: "7250.13",
+    money: true,
+    description: "Expected inflows minus expected outflows",
   },
 ]
 
 for (const appearance of ["light", "dark"] as const) {
   test(`Cash Planning displays projected activity in ${appearance} mode`, async ({
     page,
-  }) => {
+  }, info) => {
     await page.setViewportSize({ width: 1440, height: 1000 })
     await restoreSession(page, "ADMIN", {
       account: { adminPageAccess: ["billing-reports:read"] },
@@ -99,11 +108,12 @@ for (const appearance of ["light", "dark"] as const) {
             metrics,
             chartTitle: "Cash Flow Projection",
             breakdownTitle: "Financial obligations breakdown",
-            series: ["Expected collections"],
-            chart: [{ label: today, first: "10250.13", second: "0" }],
+            series: ["Expected inflows", "Expected outflows"],
+            chart: [{ label: today, first: "10250.13", second: "3000.00" }],
             aging: [],
             breakdown: [
               { label: "Upcoming client collections", value: "10250.13" },
+              { label: "Scheduled vendor obligations", value: "3000.00" },
               { label: "Overdue client collections", value: "950.05" },
               { label: "Unscheduled payroll obligations", value: "8000.20" },
             ],
@@ -115,6 +125,7 @@ for (const appearance of ["light", "dark"] as const) {
               "Direction",
               "Outstanding Amount",
               "Planning Status",
+              "Scheduling Basis",
             ],
             rows: visible,
             total: visible.length,
@@ -148,12 +159,25 @@ for (const appearance of ["light", "dark"] as const) {
     expect(query.get("from")).toBe(today)
     expect(query.get("to")).toBe(next30)
     await expect(
-      page.getByText("Partial projection based on documented dates"),
+      page.getByText("Expected inflows minus expected outflows", {
+        exact: true,
+      }),
     ).toBeVisible()
+    const chartBucket = page.getByRole("img", {
+      name: /expected inflows.*expected outflows/i,
+    })
+    await expect(chartBucket).toHaveAccessibleName(/₱10,250.13.*₱3,000.00/)
     await page.screenshot({
-      path: `test-results/phase-5-3/cash-planning-${appearance}.png`,
+      path: info.outputPath(`cash-planning-desktop-${appearance}.png`),
       fullPage: true,
     })
+    await page.setViewportSize({ width: 390, height: 844 })
+    await expect(table.getByText("Manually scheduled")).toBeVisible()
+    await page.screenshot({
+      path: info.outputPath(`cash-planning-mobile-${appearance}.png`),
+      fullPage: true,
+    })
+    await page.setViewportSize({ width: 1440, height: 1000 })
     const basis = page.getByRole("button", { name: "Reporting basis" })
     await basis.focus()
     await expect(page.getByRole("tooltip")).toContainText(
@@ -187,6 +211,12 @@ for (const appearance of ["light", "dark"] as const) {
       .getByRole("option", { name: "Outstanding amount, highest first" })
       .click()
     await expect.poll(() => query.get("sortBy")).toBe("amount")
+    await page.getByRole("combobox", { name: "Reporting period" }).click()
+    await page.getByRole("option", { name: "Next 60 Days" }).click()
+    const next60 = new Date(Date.parse(today + "T00:00:00Z") + 59 * 86400000)
+      .toISOString()
+      .slice(0, 10)
+    await expect.poll(() => query.get("to")).toBe(next60)
     await page.getByRole("combobox", { name: "Reporting period" }).click()
     await page.getByRole("option", { name: "Custom Range" }).click()
     await expect(page.getByLabel("From", { exact: true })).toHaveValue(today)
