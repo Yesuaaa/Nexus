@@ -109,3 +109,110 @@ test(
     assert.equal(invalid.status, 400)
   },
 )
+
+test(
+  "the catalog refresh publishes the replacement services and preserves booking history",
+  { timeout: 120_000 },
+  async (t) => {
+    const migration = "20261207100000_replace_legacy_service_catalog"
+    const { db, prisma, base } = await startPgliteApp(t, {
+      migrate: (database) =>
+        applyMigrations(database, (name) => name < migration),
+    })
+    const sql = await readMigration(migration)
+    await db.exec(sql)
+    assert.equal(await prisma.service.count(), 0)
+
+    const old = await prisma.service.create({
+      data: {
+        name: "Social Media Management",
+        description:
+          "Plan, publish, and monitor social media content across client channels.",
+      },
+    })
+    await prisma.service.create({
+      data: { name: "Graphic Design", description: "A customized listing." },
+    })
+    const brand = await prisma.service.create({
+      data: {
+        name: "Brand Identity Design",
+        description: "An initial listing",
+      },
+    })
+    const client = await prisma.user.create({
+      data: { email: "catalog@example.com", passwordHash: "unused" },
+    })
+    const booking = await prisma.serviceRequest.create({
+      data: {
+        serviceId: old.id,
+        clientId: client.id,
+        title: "Existing booking",
+      },
+    })
+
+    await prisma.department.create({
+      data: { name: "Advertising", code: "ADV" },
+    })
+    await assert.rejects(
+      db.exec(sql),
+      /Missing department for catalog refresh: CS/,
+    )
+    assert.equal(await prisma.service.count(), 3)
+    assert.equal(
+      (await prisma.service.findUniqueOrThrow({ where: { id: brand.id } }))
+        .description,
+      brand.description,
+    )
+    await prisma.department.createMany({
+      data: [
+        { name: "Customer Success", code: "CS" },
+        { name: "Information Technology", code: "IT" },
+        { name: "Marketing", code: "MKT" },
+        { name: "SEO", code: "SEO" },
+      ],
+    })
+    await db.exec(sql)
+    await db.exec(sql)
+
+    const response = await fetch(`${base}/public/services`)
+    assert.equal(response.status, 200)
+    const { services } = (await response.json()) as {
+      services: { name: string }[]
+    }
+    assert.deepEqual(services.map(({ name }) => name).sort(), [
+      "Brand Identity Design",
+      "Customer Onboarding",
+      "Graphic Design",
+      "Landing Page Optimization",
+      "Marketing Analytics & Reporting",
+      "Technical SEO Audit",
+    ])
+    assert.equal(
+      (await fetch(`${base}/public/services/${old.slug}`)).status,
+      404,
+    )
+    const historicalBooking = await prisma.serviceRequest.findUniqueOrThrow({
+      where: { id: booking.id },
+      include: { service: true },
+    })
+    assert.equal(historicalBooking.service.id, old.id)
+    assert.equal(historicalBooking.service.isActive, false)
+
+    const updatedBrand = await prisma.service.findUniqueOrThrow({
+      where: { id: brand.id },
+      include: { departments: true, packages: true, keyBenefits: true },
+    })
+    assert.equal(updatedBrand.slug, brand.slug)
+    assert.deepEqual(
+      updatedBrand.departments.map(({ code }) => code),
+      ["ADV"],
+    )
+    assert.equal(updatedBrand.packages.length, 3)
+    assert.equal(
+      updatedBrand.packages.find(({ isRecommended }) => isRecommended)?.name,
+      "Standard",
+    )
+    assert.equal(updatedBrand.keyBenefits.length, 3)
+    assert.match(updatedBrand.imagePath ?? "", /^services\/.+\.webp$/)
+  },
+)
