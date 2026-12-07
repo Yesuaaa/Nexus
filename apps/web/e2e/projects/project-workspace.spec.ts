@@ -3209,7 +3209,7 @@ test("client project workspace shows milestones and conversation handoff on mobi
   )
   await expect(
     page.getByRole("link", { name: "Open project chat", exact: true }),
-  ).toHaveAttribute("href", "/messages?project=project-1")
+  ).toHaveAttribute("href", "/messages?project=project-1&workspace=project-1")
   await expect(page.getByRole("button", { name: "Mark complete" })).toHaveCount(
     0,
   )

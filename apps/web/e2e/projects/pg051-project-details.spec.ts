@@ -424,7 +424,7 @@ test("PG-051-T018 renders scoped related records and destination links", async (
   ).toBeVisible()
   await expect(
     page.getByRole("link", { name: "Open project chat" }),
-  ).toHaveAttribute("href", "/messages?project=pg051-a")
+  ).toHaveAttribute("href", "/messages?project=pg051-a&workspace=pg051-a")
   await page.route("**" + endpoint + "/deliverables/child-a/file", (route) =>
     route.fulfill({ contentType: "text/plain", body: "abcde" }),
   )
