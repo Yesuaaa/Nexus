@@ -399,3 +399,92 @@ test("[PG-016-F001-A002-T002] obsolete billing responses stay retired and an exp
     old.release()
   }
 })
+
+for (const appearance of ["light", "dark"] as const) {
+  test(`PG-016 proof dialog keyboard containment and text contrast in ${appearance}`, async ({
+    page,
+  }) => {
+    await setup(page, [proof("proof")])
+    await page.route("**/api/auth/settings", (request) =>
+      request.fulfill({ json: { preferences: { appearance }, sessions: [] } }),
+    )
+    await page.route(
+      "**/api/request-workflows/request/files/file-proof",
+      (request) => request.fulfill({ contentType: "image/png", body: png }),
+    )
+    await page.goto(route)
+    await expect(page.locator("body")).toHaveAttribute(
+      "data-portal-appearance",
+      appearance,
+    )
+    const trigger = page.getByRole("button", {
+      name: "View proof",
+      exact: true,
+    })
+    await trigger.focus()
+    await trigger.press("Enter")
+    const dialog = page.getByRole("dialog", {
+      name: "Payment proof",
+      exact: true,
+    })
+    await expect(dialog).toBeVisible()
+    const download = dialog.getByRole("button", {
+      name: "Download proof",
+      exact: true,
+    })
+    await expect(download).toBeEnabled()
+    for (const key of ["Tab", "Shift+Tab"]) {
+      for (let i = 0; i < 6; i++) {
+        await page.keyboard.press(key)
+        expect(
+          await dialog.evaluate((node) =>
+            node.contains(document.activeElement),
+          ),
+        ).toBe(true)
+      }
+    }
+    for (const [name, node] of [
+      ["dialog title", dialog.getByRole("heading", { name: "Payment proof" })],
+      ["download control", download],
+    ] as const) {
+      const ratio = await node.evaluate((element) => {
+        const canvas = document.createElement("canvas")
+        canvas.width = canvas.height = 1
+        const ctx = canvas.getContext("2d")!
+        const pixel = () => [...ctx.getImageData(0, 0, 1, 1).data.slice(0, 3)]
+        const ancestry: Element[] = []
+        for (
+          let node: Element | null = element;
+          node;
+          node = node.parentElement
+        )
+          ancestry.unshift(node)
+        ctx.fillStyle = "white"
+        ctx.fillRect(0, 0, 1, 1)
+        for (const node of ancestry) {
+          ctx.fillStyle = getComputedStyle(node).backgroundColor
+          ctx.fillRect(0, 0, 1, 1)
+        }
+        const background = pixel()
+        ctx.fillStyle = getComputedStyle(element).color
+        ctx.fillRect(0, 0, 1, 1)
+        const foreground = pixel()
+        const luminance = (rgb: number[]) => {
+          const [red, green, blue] = rgb.map((value) => {
+            const n = value / 255
+            return n <= 0.04045 ? n / 12.92 : ((n + 0.055) / 1.055) ** 2.4
+          })
+          return 0.2126 * red! + 0.7152 * green! + 0.0722 * blue!
+        }
+        const a = luminance(foreground)
+        const b = luminance(background)
+        return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)
+      })
+      console.log(`${appearance} ${name}: ${ratio.toFixed(2)}:1`)
+      expect(ratio, name).toBeGreaterThanOrEqual(4.5)
+    }
+    await page.keyboard.press("Escape")
+    await expect(dialog).toHaveCount(0)
+    await expect(trigger).toBeFocused()
+  })
+}
