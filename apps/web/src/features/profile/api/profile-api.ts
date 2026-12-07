@@ -18,6 +18,7 @@ export type SpecialistProfile = {
   projects: PortfolioProject[]
 }
 export type Profile = {
+  about?: string
   imageUrl?: string | null
   bannerUrl?: string | null
   user: Account
@@ -48,6 +49,12 @@ export function savePersonalProfile(fullName: string, contactNumber: string) {
   return apiRequest<Profile>("/api/auth/profile", {
     method: "PATCH",
     body: JSON.stringify({ fullName, contactNumber }),
+  })
+}
+export function saveProfileAbout(about: string) {
+  return apiRequest<Profile>("/api/auth/profile", {
+    method: "PATCH",
+    body: JSON.stringify({ about }),
   })
 }
 export function saveSpecialistProfile(data: SpecialistProfile) {

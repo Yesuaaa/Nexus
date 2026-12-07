@@ -86,9 +86,6 @@ const secondaryButtonClass = `inline-flex h-[34px] flex-none cursor-pointer item
 const removeButtonClass = `inline-flex cursor-pointer items-center gap-1 rounded-sm border-0 bg-transparent p-0 text-xs font-semibold text-[color:var(--portal-danger,#b4234d)] ${focusRing}`
 const cardClass =
   "grid gap-3 rounded-lg border border-[color:var(--portal-border,#e8ebef)] p-3.5"
-// Shared popup style: no border/ring, soft navy-tinted shadow
-const menuContentClass =
-  "z-[130] border-0 bg-[var(--portal-elevated,white)] p-1 ring-0 shadow-[0_8px_24px_rgb(18_36_73_/_14%)]"
 const imageTypes = ["image/jpeg", "image/png", "image/webp"]
 const maxImageBytes = 2 * 1024 * 1024
 const formSteps = [
@@ -174,7 +171,7 @@ function DraggablePackageCard({
       aria-describedby="package-reorder-help"
       disabled={disabled}
       className={cn(
-        "inline-flex size-10 shrink-0 touch-none cursor-grab items-center justify-center rounded-lg text-[#65718a] hover:bg-[#eef3ff] active:cursor-grabbing disabled:cursor-default disabled:opacity-40",
+        "inline-flex size-10 shrink-0 touch-none cursor-grab items-center justify-center rounded-lg text-[color:var(--portal-muted-foreground,#65718a)] hover:bg-[var(--portal-selected,#eef3ff)] active:cursor-grabbing disabled:cursor-default disabled:opacity-40",
         focusRing,
       )}
       onPointerDown={(event) => controls.start(event)}
@@ -207,7 +204,7 @@ function DraggablePackageCard({
           ? { duration: 0 }
           : { type: "tween", duration: 0.25, ease: "easeOut" }
       }
-      className="relative overflow-hidden rounded-lg border border-[#dce3ee] bg-background"
+      className="relative overflow-hidden rounded-lg border border-[color:var(--portal-border,#dce3ee)] bg-background"
     >
       {children(grip)}
     </Reorder.Item>
@@ -234,7 +231,7 @@ function StepIntro({
       <div className="min-w-0">
         <p
           id={id}
-          className="m-0 text-[13px] font-[650] tracking-[-0.01em] text-foreground"
+          className="m-0 text-[13px] font-[650] tracking-[-0.01em] text-[color:var(--portal-selected-text,#243c69)]"
         >
           {title}
         </p>
@@ -855,7 +852,7 @@ export function ServiceFormDialog({
                       >
                         <SelectValue />
                       </SelectTrigger>
-                      <SelectContent className={menuContentClass}>
+                      <SelectContent className="border-[color:var(--portal-control-border,#d6dfec)]">
                         {serviceIconOptions.map((option) => (
                           <SelectItem key={option.value} value={option.value}>
                             <span className="flex items-center gap-2">
@@ -898,10 +895,8 @@ export function ServiceFormDialog({
                       </DropdownMenuTrigger>
                       <DropdownMenuContent
                         align="start"
-                        className={cn(
-                          menuContentClass,
-                          "w-[var(--radix-dropdown-menu-trigger-width)]",
-                        )}
+                        variant="compact"
+                        className="border-[color:var(--portal-control-border,#d6dfec)]"
                       >
                         {departments.map((department) => (
                           <DropdownMenuCheckboxItem
@@ -1247,7 +1242,7 @@ export function ServiceFormDialog({
                                   size={16}
                                   aria-hidden="true"
                                   className={cn(
-                                    "shrink-0 text-[#526686] transition-transform",
+                                    "shrink-0 text-[color:var(--portal-secondary-text,#526686)] transition-transform",
                                     !collapsed && "rotate-180",
                                   )}
                                 />
@@ -1255,7 +1250,7 @@ export function ServiceFormDialog({
                                   <span className="block truncate text-sm font-semibold text-foreground">
                                     {packageName}
                                   </span>
-                                  <span className="mt-0.5 block truncate text-xs text-[#65718a]">
+                                  <span className="mt-0.5 block truncate text-xs text-[color:var(--portal-muted-foreground,#65718a)]">
                                     {priceSummary}
                                   </span>
                                 </span>
@@ -1329,13 +1324,13 @@ export function ServiceFormDialog({
                             >
                               <fieldset
                                 disabled={collapsed}
-                                className="m-0 grid min-w-0 gap-5 border-0 border-t border-[#e8ebef] px-4 py-4"
+                                className="m-0 grid min-w-0 gap-5 border-0 border-t border-[color:var(--portal-border,#e8ebef)] px-4 py-4"
                               >
                                 <section
                                   className="grid gap-3"
                                   aria-label={`General information for ${packageName}`}
                                 >
-                                  <h4 className="m-0 text-xs font-semibold text-[#243c69]">
+                                  <h4 className="m-0 text-xs font-semibold text-[color:var(--portal-selected-text,#243c69)]">
                                     General Information
                                   </h4>
                                   <div className={fieldClass}>
@@ -1409,7 +1404,7 @@ export function ServiceFormDialog({
                                             type="button"
                                             aria-label={`Remove feature ${featureIndex + 1} from ${packageName}`}
                                             className={cn(
-                                              "inline-flex size-9 shrink-0 items-center justify-center rounded-lg text-[#b4234d] hover:bg-[#fff1f3]",
+                                              "inline-flex size-9 shrink-0 items-center justify-center rounded-lg text-[color:var(--portal-danger,#b4234d)] hover:bg-[var(--portal-danger-hover,#fff1f3)]",
                                               focusRing,
                                             )}
                                             onClick={() => {
@@ -1457,10 +1452,10 @@ export function ServiceFormDialog({
                                   </div>
                                 </section>
                                 <section
-                                  className="grid gap-3 border-t border-[#e8ebef] pt-4"
+                                  className="grid gap-3 border-t border-[color:var(--portal-border,#e8ebef)] pt-4"
                                   aria-label={`Pricing for ${packageName}`}
                                 >
-                                  <h4 className="m-0 text-xs font-semibold text-[#243c69]">
+                                  <h4 className="m-0 text-xs font-semibold text-[color:var(--portal-selected-text,#243c69)]">
                                     Pricing
                                   </h4>
                                   <div className={fieldClass}>
@@ -1519,10 +1514,10 @@ export function ServiceFormDialog({
                                   />
                                 </section>
                                 <section
-                                  className="grid gap-3 border-t border-[#e8ebef] pt-4"
+                                  className="grid gap-3 border-t border-[color:var(--portal-border,#e8ebef)] pt-4"
                                   aria-label={`Visibility and presentation for ${packageName}`}
                                 >
-                                  <h4 className="m-0 text-xs font-semibold text-[#243c69]">
+                                  <h4 className="m-0 text-xs font-semibold text-[color:var(--portal-selected-text,#243c69)]">
                                     Visibility &amp; Presentation
                                   </h4>
                                   <div className="flex flex-wrap gap-x-5 gap-y-2 text-xs">

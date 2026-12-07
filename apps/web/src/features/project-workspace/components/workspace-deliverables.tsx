@@ -84,6 +84,7 @@ import {
 } from "../api/project-workspace-api"
 import {
   deliverableStatusClass,
+  deliverableDisplayStatus,
   deliverableStatusLabel,
   deliverableStatusTone,
 } from "./deliverable-status"
@@ -438,10 +439,10 @@ function DeliverableDetailsPanel({
           <span
             className={cn(
               "mt-3 inline-flex rounded-md px-2.5 py-1 text-[11px] font-medium",
-              deliverableStatusClass(row.deliverable.deliveryStatus),
+              deliverableStatusClass(deliverableDisplayStatus(row.deliverable)),
             )}
           >
-            {deliverableStatusLabel(row.deliverable.deliveryStatus)}
+            {deliverableStatusLabel(deliverableDisplayStatus(row.deliverable))}
           </span>
         </div>
         <DetailList layout="stacked">
@@ -456,6 +457,13 @@ function DeliverableDetailsPanel({
               "No description has been added yet."}
           </p>
         </SidePanelSection>
+        {row.deliverable.clientReview?.note && (
+          <SidePanelSection title="Client feedback">
+            <p className="m-0 whitespace-pre-wrap break-words text-xs leading-6">
+              {row.deliverable.clientReview.note}
+            </p>
+          </SidePanelSection>
+        )}
         {row.deliverable.rejectionReason && (
           <section className="rounded-lg border border-[color:var(--portal-danger-border,#f3c8cb)] bg-[var(--portal-danger-hover,#fff5f5)] p-3">
             <h3 className="m-0 text-xs font-semibold text-[color:var(--portal-danger,#9f2d35)]">
@@ -1143,10 +1151,14 @@ export function WorkspaceDeliverables({
                       Status:
                     </span>
                     <Pill
-                      tone={deliverableStatusTone(deliverable.deliveryStatus)}
+                      tone={deliverableStatusTone(
+                        deliverableDisplayStatus(deliverable),
+                      )}
                       className="align-middle"
                     >
-                      {deliverableStatusLabel(deliverable.deliveryStatus)}
+                      {deliverableStatusLabel(
+                        deliverableDisplayStatus(deliverable),
+                      )}
                     </Pill>
                   </ResponsiveDataTableCell>
                   <ResponsiveDataTableCell className={deliverableCells[4]}>

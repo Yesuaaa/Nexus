@@ -108,8 +108,6 @@ export function validateTeamDraft(draft: TeamDraft): TeamFieldErrors {
   if (description) {
     if (description.length > DEPARTMENT_DESCRIPTION_MAX_LENGTH) {
       errors.description = `Team description must be ${DEPARTMENT_DESCRIPTION_MAX_LENGTH} characters or fewer`
-    } else if (!isValidDescriptionText(description)) {
-      errors.description = "Team description cannot contain numbers or symbols"
     }
   }
 

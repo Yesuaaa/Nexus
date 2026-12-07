@@ -84,7 +84,7 @@ export function useEmployeeTable({
             employee.contactNumber,
           ].some((value) => value?.toLowerCase().includes(query))),
     )
-    const valueFor = (employee: Employee): string => {
+    const valueFor = (employee: Employee): string | null => {
       switch (sortKey) {
         case "name":
           return employee.fullName
@@ -98,25 +98,28 @@ export function useEmployeeTable({
         }
         case "startDate":
           return (
-            (archiveView ? employee.accountDeletedAt : employee.startDate) ?? ""
+            (archiveView ? employee.accountDeletedAt : employee.startDate) ??
+            null
           )
       }
     }
     return filtered.sort((left, right) => {
       const leftValue = valueFor(left)
       const rightValue = valueFor(right)
-      // Keep missing values last in either direction.
+      // Keep missing employment details last in either direction.
       if (!leftValue && rightValue) return 1
       if (leftValue && !rightValue) return -1
-      const comparison = leftValue.localeCompare(rightValue, undefined, {
-        sensitivity: "base",
-        numeric: true,
-      })
-      return (
-        comparison * (direction === "asc" ? 1 : -1) ||
-        left.fullName.localeCompare(right.fullName) ||
+      const comparison =
+        (leftValue ?? "").localeCompare(rightValue ?? "", undefined, {
+          sensitivity: "base",
+          numeric: true,
+        }) ||
+        left.fullName.localeCompare(right.fullName, undefined, {
+          sensitivity: "base",
+          numeric: true,
+        }) ||
         left.id.localeCompare(right.id)
-      )
+      return comparison * (direction === "asc" ? 1 : -1)
     })
   }, [
     directory.data,

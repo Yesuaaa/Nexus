@@ -3,6 +3,7 @@
 import { useId, useState } from "react"
 import Link from "next/link"
 import { usePathname, useSearchParams } from "next/navigation"
+import { readWorkspaceMessageContext } from "@/features/request-conversations/model/workspace-messages"
 import {
   CalendarDays,
   Clock3,
@@ -851,12 +852,19 @@ export function Sidebar({
   const searchParams = useSearchParams()
   const mainNavigation = getNavigationPolicies(account, "main")
   const isClient = account.role === "USER"
+  const workspaceMessages = readWorkspaceMessageContext(
+    pathname,
+    searchParams,
+    account.role,
+  )
   const clientProjectSegment = isClient
     ? pathname.match(/^\/projects\/([^/]+)(?:\/deliverables\/[^/]+)?$/)?.[1]
     : undefined
   const clientProjectId = clientProjectSegment
     ? decodeURIComponent(clientProjectSegment)
-    : null
+    : isClient
+      ? (workspaceMessages?.workspaceId ?? null)
+      : null
   const staffWorkspaceMatch =
     account.role === "STAFF" &&
     pathname !== "/project-workspace/overview" &&
@@ -865,13 +873,19 @@ export function Sidebar({
       : null
   const staffProjectId = staffWorkspaceMatch?.[1]
     ? decodeURIComponent(staffWorkspaceMatch[1])
-    : null
+    : account.role === "STAFF"
+      ? (workspaceMessages?.workspaceId ?? null)
+      : null
   const administrativeProjectId =
     account.role === "SUPERADMIN" && pathname === "/module/project-management"
       ? searchParams.get("project")
       : null
   const projectBackQuery = new URLSearchParams(searchParams.toString())
   projectBackQuery.delete("tab")
+  if (workspaceMessages) {
+    projectBackQuery.delete("project")
+    projectBackQuery.delete("workspace")
+  }
   const projectBackHref = staffProjectId
     ? `/project-workspace${projectBackQuery.size ? `?${projectBackQuery}` : ""}`
     : administrativeProjectId

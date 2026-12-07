@@ -396,7 +396,7 @@ export function ConversationMeetingCard({
             <Pill tone="neutral">General consultation</Pill>
           )}
         </div>
-        <div className="rounded-xl border border-[#e0e6ef] bg-[#f5f6f9] p-3">
+        <div className="rounded-xl border border-[color:var(--portal-border,#e0e6ef)] bg-[var(--portal-control-surface,#f5f6f9)] p-3">
           <div className="flex items-start gap-2.5">
             <Clock3
               size={14}
@@ -416,7 +416,7 @@ export function ConversationMeetingCard({
               </p>
             </div>
           </div>
-          <div className="mt-3 flex items-center gap-2 border-t border-[#e0e6ef] pt-3">
+          <div className="mt-3 flex items-center gap-2 border-t border-[color:var(--portal-border,#e0e6ef)] pt-3">
             {meetingUrl ? (
               <Link2
                 size={14}
@@ -454,7 +454,7 @@ export function ConversationMeetingCard({
             href={meetingUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="flex min-h-9 items-center justify-center gap-2 rounded-lg bg-[var(--portal-brand,#203f8c)] px-3 py-2 font-semibold text-white no-underline hover:bg-[#193576]"
+            className="flex min-h-9 items-center justify-center gap-2 rounded-lg bg-[var(--portal-brand,#203f8c)] px-3 py-2 font-semibold text-white no-underline hover:bg-[var(--portal-brand-hover,#193576)]"
           >
             <Video size={15} aria-hidden="true" />
             Join meeting
@@ -497,7 +497,7 @@ export function ConversationMeetingCard({
         )}
         {scheduled && canAct && (
           <>
-            <div className="-mx-4 flex flex-wrap justify-end gap-2 border-t border-[#e8ebef] px-4 pt-3">
+            <div className="-mx-4 flex flex-wrap justify-end gap-2 border-t border-[color:var(--portal-border,#e8ebef)] px-4 pt-3">
               {isManager ? (
                 <>
                   <Button
@@ -525,7 +525,7 @@ export function ConversationMeetingCard({
                   </Button>
                   <Button
                     variant="outline"
-                    className="h-9 gap-1.5 border-[#f0c5cd] bg-[#fff2f4] px-3 text-[11px] text-[#a32940] hover:bg-[#ffe2e7] hover:text-[#842034]"
+                    className="h-9 gap-1.5 border-[color:var(--portal-danger-border,#f0c5cd)] bg-[var(--portal-danger-hover,#fff2f4)] px-3 text-[11px] text-[color:var(--portal-danger,#a32940)] hover:bg-[var(--portal-danger-hover,#ffe2e7)] hover:text-[color:var(--portal-danger,#842034)]"
                     disabled={busy}
                     onClick={() => void act({ type: "CANCEL" })}
                   >
@@ -555,7 +555,7 @@ export function ConversationMeetingCard({
         >
           <DialogContent
             className="max-h-[85dvh] w-[calc(100%-32px)] max-w-md overflow-y-auto rounded-xl border-[color:var(--portal-border,#dce3ee)] bg-[var(--portal-elevated,white)] text-[color:var(--portal-foreground,#182235)]"
-            overlayClassName="bg-[#14213d]/35"
+            overlayClassName="bg-[var(--portal-backdrop,rgb(20_33_61_/_35%))]"
             showCloseButton={!busy}
             onEscapeKeyDown={(event) => {
               if (busy) event.preventDefault()
@@ -618,7 +618,7 @@ export function ConversationMeetingCard({
                   <ScheduleFields key={meeting.version} meeting={meeting} />
                 )}
                 {error && <Alert variant="text">{error}</Alert>}
-                <div className="flex flex-wrap justify-end gap-2 border-t border-[#e8ebef] pt-3">
+                <div className="flex flex-wrap justify-end gap-2 border-t border-[color:var(--portal-border,#e8ebef)] pt-3">
                   <Button
                     type="button"
                     variant="outline"

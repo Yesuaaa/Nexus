@@ -1667,6 +1667,16 @@ test(
       async () => {
         const booking = await activeBooking("nex014")
         const path = `/projects/${booking.project.id}`
+        const staffEmployee = await prisma.employee.findFirstOrThrow({
+          where: { userId: staff.id },
+        })
+        await prisma.projectStaff.create({
+          data: {
+            projectId: booking.project.id,
+            employeeId: staffEmployee.id,
+            approvedById: head.id,
+          },
+        })
         async function delivery(key: string, visible: boolean) {
           const file = await prisma.workflowFile.create({
             data: {
@@ -1798,6 +1808,26 @@ test(
             ?.clientReviews[0]?.status,
           "REVISION_REQUESTED",
         )
+        const staffWorkspace = await api(
+          `/project-workspace/${booking.project.id}`,
+          staff.id,
+        )
+        assert.equal(staffWorkspace.status, 200)
+        const { workstreams } = (await staffWorkspace.json()) as {
+          workstreams: {
+            milestones: {
+              id: string
+              clientReview: { status: string; note: string | null } | null
+            }[]
+          }[]
+        }
+        const milestones = workstreams.flatMap((stream) => stream.milestones)
+        const clientReview = (id: string) =>
+          milestones.find((milestone) => milestone.id === id)?.clientReview
+        assert.equal(clientReview(shared.id)?.status, "APPROVED")
+        assert.equal(clientReview(revision.id)?.status, "REVISION_REQUESTED")
+        assert.equal(clientReview(revision.id)?.note, "Improve contrast")
+        assert.equal(clientReview(internal.id), null)
         await prisma.project.update({
           where: { id: booking.project.id },
           data: { status: "CANCELLED" },

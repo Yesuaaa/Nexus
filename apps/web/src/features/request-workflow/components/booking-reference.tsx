@@ -23,7 +23,7 @@ export function BookingReference({
       className={cn(
         inline
           ? "flex min-w-0 flex-wrap items-center gap-2 text-xs text-muted-foreground"
-          : "relative -mx-4 border-b border-[#e1e6ee] px-4 pb-3 pr-[72px]",
+          : "relative -mx-4 border-b border-[color:var(--portal-border,#e1e6ee)] px-4 pb-3 pr-[72px]",
         className,
       )}
     >
@@ -33,7 +33,9 @@ export function BookingReference({
       >
         <dt
           className={
-            inline ? undefined : "text-sm font-semibold text-[#182235]"
+            inline
+              ? undefined
+              : "text-sm font-semibold text-[color:var(--portal-foreground,#182235)]"
           }
         >
           {serviceName}
@@ -41,7 +43,8 @@ export function BookingReference({
         <dd
           className={cn(
             "m-0 min-w-0 break-all",
-            !inline && "text-[10px] text-[#52627a]",
+            !inline &&
+              "text-[10px] text-[color:var(--portal-secondary-text,#52627a)]",
           )}
         >
           {reference}
@@ -54,7 +57,7 @@ export function BookingReference({
         className={
           inline
             ? undefined
-            : "absolute right-4 bottom-1 h-8 gap-1 px-1 text-[10px] text-[#203f8c]"
+            : "absolute right-4 bottom-1 h-8 gap-1 px-1 text-[10px] text-[color:var(--portal-selected-text,#203f8c)]"
         }
         onClick={async () => {
           try {

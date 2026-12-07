@@ -278,9 +278,10 @@ export function ProfileOverview({
       ) : (
         <div className="grid min-w-0 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_280px]">
           <div className="grid min-w-0 gap-5">
-            <Card title="About" onEdit={specialist ? onEditAbout : undefined}>
+            <Card title="About" onEdit={onEditAbout}>
               <p className="m-0 text-sm leading-7 whitespace-pre-wrap text-[color:var(--portal-secondary-text,#52627a)] [overflow-wrap:anywhere]">
-                {specialist?.bio ||
+                {profile.about ||
+                  specialist?.bio ||
                   (user.role === "STAFF"
                     ? "Introduce yourself, your experience, and how you help clients."
                     : "Manage your contact details and account information from your profile.")}
