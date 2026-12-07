@@ -109,8 +109,7 @@ test("booking cancellation and invoice payments share an eligibility boundary", 
       const rejected = await invoice.pay()
       assert.equal(rejected.status, 409)
       assert.deepEqual(await rejected.json(), {
-        error:
-          "Payments cannot be recorded for closed or cancelled service requests",
+        error: "Closed or cancelled service requests cannot be invoiced",
       })
       assert.equal(
         await prisma.invoicePayment.count({ where: { invoiceId: invoice.id } }),

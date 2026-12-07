@@ -1235,7 +1235,7 @@ const writes: Tool[] = [
     kind: "write",
     roles: bothRoles,
     description:
-      "As the assigned payment verifier, verify or reject submitted payment proof (payment status SUBMITTED); have the admin check the proof file in the portal first. A rejection needs a note, which the client sees. Version comes from get_service_request_workflow.",
+      "For an assigned verifier checking an older payment request, explain that commencement payments use Xendit checkout.",
     parameters: object({
       requestId: text("Service request id."),
       requestLabel: text("Request title or reference, for the confirmation."),
@@ -1279,9 +1279,7 @@ const writes: Tool[] = [
       const input = args(value)
       const result = await readWorkflow(input, read, "verifyPayment")
       if ("problem" in result) return result.problem
-      return get(get(result.workflow, "payment"), "status") === "SUBMITTED"
-        ? null
-        : "No payment proof is awaiting verification on this request."
+      return "Use Xendit checkout for commencement payment."
     },
     sample: {
       requestId: "atlas-catalog-missing-id",

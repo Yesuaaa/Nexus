@@ -1,4 +1,4 @@
-# Converyn
+# Nexus Starter
 
 A pnpm workspace with an independent web frontend, API, and mobile app:
 
@@ -10,7 +10,7 @@ A pnpm workspace with an independent web frontend, API, and mobile app:
 
 The browser calls the API over HTTP. Prisma and database credentials exist only in `apps/api`.
 
-Start with the [documentation index](docs/README.md) for deployment, database setup, testing, roles, and feature guides.
+Feature development records and their dates live in [docs/features](docs/features/README.md). See [Employee Management (Admin)](docs/features/employee-management.md) for the feature's access rules, validation, and department integration.
 
 ## Requirements
 
@@ -20,25 +20,67 @@ Start with the [documentation index](docs/README.md) for deployment, database se
 
 ## Run locally
 
-1. Install dependencies with `pnpm install`.
-2. If the files are missing, copy `docker.env.example` to root `.env` and `apps/api/.env.example` to `apps/api/.env`. Generate a local `JWT_SECRET` using the command in the API template and put it in both files.
-3. Start PostgreSQL and apply the checked-in migrations.
+```sh
+pnpm install
+copy docker.env.example .env
+copy apps/api/.env.example apps/api/.env
+```
+
+On macOS or Linux, use `cp` instead of `copy`. Generate a local `JWT_SECRET` using the command in `apps/api/.env.example` and set it in both files. Set `DEV_SEED_PASSWORD` in `apps/api/.env` to a strong local password if you want the four starter accounts.
 
 ```sh
 docker compose up -d --wait db
 pnpm --filter @nexus/api exec prisma migrate deploy
+pnpm --filter @nexus/api db:seed:dev
+pnpm dev
 ```
 
-4. For the optional starter accounts, set `DEV_SEED_PASSWORD` in `apps/api/.env` and run `pnpm --filter @nexus/api db:seed:dev`. It creates the Superadmin, Admin, Staff, and Client accounts with `@nexus.test` addresses on the local `nexus_dev` database.
-5. Run `pnpm dev` and open http://localhost:5173. Next.js forwards `/api` requests to Express on port 3001. Check `/api/health` for process health and `/api/ready` for database and schema readiness.
+The optional seed creates `superadmin@nexus.test`, `admin@nexus.test`, `staff@nexus.test`, and `client@nexus.test` with the shared local password. It can fill missing starter accounts and preserves existing credentials. It accepts only the local `nexus_dev` database in development mode and refuses a database with other accounts.
 
-For local image uploads, set the API's Supabase Storage variables to a development bucket. The [database guide](docs/prismaGuide.md) covers environment files, migrations, seeds, and health checks.
+Open http://localhost:5173. Next.js forwards `/api` to the API on port 3001. `/api/health` checks process liveness, `/api/db-check` checks PostgreSQL connectivity, and `/api/ready` also verifies the required schema and migration history. Optional frontend settings are documented in `apps/web/.env.example`.
+
+Service and profile images use Supabase Storage. For local image uploads, set `SUPABASE_URL`, `SUPABASE_SECRET_KEY`, and `SUPABASE_SERVICE_IMAGES_BUCKET` in the API environment. Use a development bucket and keep the key server-side. Request chat refreshes periodically with local PostgreSQL because the database does not publish Supabase Realtime broadcasts.
+
+For verified TLS, download the database CA certificate from Supabase **Database Settings → SSL Configuration**. Set `sslmode=verify-full` and `sslrootcert=<URL-encoded absolute path to the certificate>` on both URLs. For example, a certificate saved as `C:\certs\supabase-ca.crt` uses `sslrootcert=C%3A%2Fcerts%2Fsupabase-ca.crt`. The `pg` driver currently treats `sslmode=require` as `verify-full` and emits a warning; changing only the mode does not fix an untrusted certificate. If your organization installs its CA in the Windows certificate store, Node 24 can also use it when launched with `NODE_USE_SYSTEM_CA=1`.
+
+The `ExampleItem` model in `apps/api/prisma/schema.prisma` is a placeholder for your own data model.
+
+The account pages are at `/login` and `/register`. They use the project's shadcn/ui Button, Input, and Label components and submit to the API. Field validation appears beside inputs, while Sileo shows sign-in and account outcome toasts. Successful sign-in plays the GSAP EXP loader before opening `/dashboard`; the success toast appears after the loader exits. Registration opens the dashboard directly. The registration form saves the full name and contact number, so apply the newest migration before using it. The three community photos in `apps/web/public/auth` are temporary local assets. Social icons on the form are visual placeholders; only email and password sign-in is available.
+
+Frontend code remains organized by feature under `apps/web/src/features`. Within each feature, group code by responsibility: `pages`, `components`, `api`, `hooks`, `providers`, `model`, `content`, and `styles`, creating only the folders needed. Auth owns its API calls, form schema, types, localized copy, account loading, and components. Dashboard is an empty page; accounts owns account management; departments owns department and membership management; status retains the starter health checks. The shared portal shell lives in `components/layout`, shadcn/ui primitives in `components/ui`, and cross-feature utilities in `lib`. See [File structure](docs/filestructure.md#frontend-feature-responsibilities) for the convention and examples for future features. Run `pnpm --filter @nexus/web test` for auth API and validation checks.
+
+`apps/web/src/app` defines the Next.js App Router routes. Route entry points, the root layout, the dashboard, and the 404 page are Server Components. Interactive forms, portal account loading, navigation, and management screens use Client Components. The root auth provider persists the GSAP loader and Sileo toasts across navigation. The `(portal)` layout loads the account and provides it to feature components through context; `components/layout/role-layout.tsx` selects Superadmin, Admin, Staff, or Client layouts while reusing the existing shell and permission-based navigation. Client maps to the API's unchanged `USER` role. Existing URLs remain `/`, `/login`, `/register`, `/dashboard`, `/accounts`, and `/departments`.
+
+Authentication still uses the existing session-storage bearer token and Express endpoints. Account loading and frontend redirects therefore run on the client after hydration; the server renders a neutral loading state for protected pages. The API remains responsible for authorizing every operation. No cookie/session migration, backend changes, database changes, or duplicated Next.js authentication endpoints are introduced.
+
+Browser regression checks use isolated API mocks or real Express/PGlite fixtures and never write to the configured live database. Install Chromium once with `pnpm --filter @nexus/web exec playwright install chromium`, then run `pnpm --filter @nexus/web test:e2e`. Playwright builds the current frontend before starting its test server on port 5273. Close an existing Playwright test server before starting another run so the suite cannot reuse an outdated build. To use an installed Chrome browser instead, set `PLAYWRIGHT_CHANNEL=chrome` in your shell before running the tests.
+
+API tests and the real Attendance browser fixture compile through the existing TypeScript configuration and run with native Node, avoiding `tsx` startup restrictions. `pnpm test:api` runs all offline backend tests; `pnpm --filter @nexus/api test tests/request-workflow.test.ts` selects a suite. See [test regression recovery](docs/features/testing-regression-recovery.md) for the runner, fixture routing and resolved historical failures.
+
+The API follows the same feature layout under `apps/api/src/features`: auth owns credentials, sessions, and login limits; users owns account administration and role rules; health owns service checks. `app.ts` mounts the routes and handles HTTP errors, `index.ts` starts the server, and `lib/db.ts` provides Prisma access. `apps/api/prisma/seed/seed.ts` is the Prisma seed entry point. Run `pnpm --filter @nexus/api test` for backend checks.
 
 ## Backend authentication
 
-The web app stores access and refresh tokens in `sessionStorage`. Express checks the current account, session, and permissions on each authenticated request. See the [session contract](docs/session.md) and [role matrix](docs/rbac.md).
+The API stores users and sessions in PostgreSQL. Apply the migrations above before using these endpoints. New passwords require at least 12 characters. Registration always creates a `USER`; a client-supplied role is ignored. Roles are `SUPERADMIN`, `ADMIN`, `STAFF`, and `USER` in API requests and responses. Their fixed permissions are documented in [docs/rbac.md](docs/rbac.md).
 
-See [file structure](docs/filestructure.md) for where code belongs and the [testing guide](docs/backend-regression-review.md) for fixtures and commands.
+Set `BOOTSTRAP_EMAIL` and `BOOTSTRAP_PASSWORD` in the API environment, then run `pnpm --filter @nexus/api db:seed` to create the first Superadmin. The seed skips creation if a Superadmin already exists, so it is safe to rerun. It will not change an existing account or password. Remove the bootstrap credentials from the environment afterward. An existing Superadmin can promote other accounts through the role endpoint. Prisma 7 only runs seeds when `prisma db seed` is invoked explicitly; applying migrations does not run the seed.
+
+To seed a separate Admin account, set `ADMIN_BOOTSTRAP_EMAIL` and `ADMIN_BOOTSTRAP_PASSWORD` (at least 12 characters) in the API environment and run the same seed command. The Admin seed is skipped unless these variables are set. It creates an `ADMIN` account if the email is unused, skips an existing `ADMIN`, and fails if that email belongs to another role. It never changes an existing account or password. Remove the Admin bootstrap credentials after seeding.
+
+| Method  | Endpoint                    | Access            | Purpose                                   |
+| ------- | --------------------------- | ----------------- | ----------------------------------------- |
+| `POST`  | `/api/auth/register`        | Public            | Create a User and session                 |
+| `POST`  | `/api/auth/login`           | Public            | Create a session                          |
+| `GET`   | `/api/auth/me`              | Signed in         | Get the current account and permissions   |
+| `POST`  | `/api/auth/logout`          | Signed in         | Revoke the current session                |
+| `POST`  | `/api/auth/change-password` | Signed in         | Change password and revoke all sessions   |
+| `GET`   | `/api/users`                | Admin, Superadmin | Search, filter, and page through accounts |
+| `POST`  | `/api/users`                | Admin, Superadmin | Create an account within role limits      |
+| `PATCH` | `/api/users/:id/role`       | Admin, Superadmin | Change an account's role                  |
+
+Log in with JSON such as `{"email":"person@example.com","password":"a long password"}`. Registration also accepts `fullName` and `contactNumber`. Both return `{ "token", "user", "expiresIn" }`; the user includes effective permissions. Send the token on protected requests with `Authorization: Bearer <token>`. Sessions expire after seven days. `change-password` takes `currentPassword` and `newPassword`; the client must log in again after it succeeds. `GET /api/users` accepts `search`, `role`, and `page` query parameters and returns 20 accounts per page. `POST /api/users` requires `email`, `fullName`, `password`, and `role`; `contactNumber` is optional. The role endpoint takes `{ "role": "STAFF" }`.
+
+Admins can change Staff and User accounts between those two roles. Superadmins can assign any role. Nobody can change their own role through the API. Role changes take effect on existing sessions at the next request. Keep bearer tokens out of browser persistent storage when possible, and serve deployed clients and the API over HTTPS. The API has a per-process login attempt limit; use a shared rate limiter if running multiple API replicas.
 
 ## Docker
 
@@ -59,7 +101,7 @@ Change `WEB_PORT`, `API_PORT`, or `POSTGRES_PORT` in `.env` to use other host po
 
 ### Production release with Docker Compose
 
-Use `compose.prod.yaml` with an authorized PostgreSQL database local to the deployment environment. Supply `JWT_SECRET`, `PROD_WEB_ORIGIN`, and the writable `DATABASE_URL` from the host's secret store. Set `DIRECT_URL` for a separate migration role. You may omit it when the runtime connection itself has migration privileges. Both connections must reach the same database and the `public` schema. Use the [hosted release workflow](#release-on-render-vercel-and-supabase) for Supabase.
+When releasing from `main`, use `compose.prod.yaml` on the deployment host and supply production credentials from its secret store. A push to `main` runs CI. Set `JWT_SECRET`, `PROD_WEB_ORIGIN` to the public site origin, and `DATABASE_URL` to the writable runtime database in the `public` schema. For Supabase, use the transaction pooler with `pgbouncer=true` for `DATABASE_URL` and a direct or session-pooled connection with migration privileges for `DIRECT_URL`. You may omit `DIRECT_URL` when the runtime URL itself is a direct connection with migration privileges. Apply verified TLS settings on both connections. The API image includes the Supabase 2021 root CA. See the [Prisma guide](docs/prismaGuide.md) for connection settings.
 
 The runtime role needs its application grants and `SELECT` on `public._prisma_migrations`. If this is the first release with separate roles, arrange those grants before startup. If the migration job creates the ledger and its postflight reports missing access, verify the completed migration state, grant `SELECT` on the ledger to the runtime role, and rerun the job while ingress is paused.
 
@@ -81,7 +123,7 @@ The runtime role needs its application grants and `SELECT` on `public._prisma_mi
 
 4. Check that `migrate` exited `0` and every API replica is healthy. Check `/api/ready` through the web origin and run the release smoke checks before resuming ingress. The web listener defaults to port `8080`. The production API returns `503` on application routes when its schema or migration ledger is incompatible, including after a restart. The API drains requests for up to 12 seconds on SIGTERM or SIGINT, with a 20-second container stop allowance.
 
-### Local migration failure and recovery
+### Migration failure and recovery
 
 Keep ingress paused and web/API stopped if the migration job exits nonzero. Use `docker compose -f compose.prod.yaml logs migrate` to identify the failed stage and any reported Prisma error code. In a restricted operator session, use the same release checkout and verified `DIRECT_URL` with `pnpm --filter @nexus/api exec prisma migrate status`. If the ledger exists, inspect the unresolved entries for the affected database:
 
@@ -109,11 +151,7 @@ Deploy `apps/web` to a Next.js-compatible Node.js host or Vercel with the reposi
 
 Set the server-only `API_PROXY_TARGET` before building to the Express API origin, such as `https://api.example.com`. Rewrites are resolved at build time, so rebuild when this target changes. Docker builds default to `http://api:3001` through a build argument of the same name. Leave `NEXT_PUBLIC_API_URL` empty to use same-origin `/api` calls, or set it at build time to a public API origin for direct browser requests. Direct requests require `WEB_ORIGIN` on the API to match the frontend's origin. Existing local `VITE_API_URL` settings must be renamed to `NEXT_PUBLIC_API_URL`.
 
-Deploy `apps/api` to a Node.js host with its production dependencies, built `dist`, the matching `prisma/migrations` directory, and `DATABASE_URL`. Set `NODE_ENV=production` and `WEB_ORIGIN` to the web app's public origin. After the migration job succeeds, start the API with `pnpm --filter @nexus/api start` and wait for `/api/ready` before enabling traffic. Keep database credentials on the API host and in the release job's secrets.
-
-### Release on Render, Vercel, and Supabase
-
-Follow the [deployment and data reset guide](docs/deployment.md) for Vercel and Render configuration, the GitHub database release workflow, and the optional Supabase reset that keeps five accounts.
+Deploy `apps/api` to a Node.js host with its production dependencies, built `dist`, the matching `prisma/migrations` directory, and `DATABASE_URL`. Set `NODE_ENV=production` and `WEB_ORIGIN` to the web app's public origin. Use the same gated release order as above. Drain old traffic, then run `pnpm --filter @nexus/api exec node scripts/deploy-migrations.mjs` once from the built release checkout with Prisma CLI installed and both database URLs set as described above. After the job succeeds, start the API with `pnpm --filter @nexus/api start` and wait for `/api/ready` before enabling traffic. Keep database credentials out of `NEXT_PUBLIC_` variables.
 
 ## Commands
 

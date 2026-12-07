@@ -7,6 +7,7 @@ import { serviceLogContext } from "../../../src/features/service-operation-logs/
 import { handleError } from "../../../src/shared/error-handler.js"
 import { HttpError, fail } from "../../../src/shared/http-error.js"
 import { closeServer, startPgliteApp } from "../../support/pglite-app.js"
+import { pg036EmbeddedSentinel } from "../../support/pg036-payroll-documents.js"
 import {
   prepareServiceLogDetails,
   readServiceLogChanges,
@@ -64,7 +65,7 @@ async function readerFixture(t: TestContext) {
     "DIRECT_URL",
     "SHADOW_DATABASE_URL",
   ]) {
-    assert.equal(process.env[variable] === "pglite-only-pg043", true)
+    assert.equal(process.env[variable], pg036EmbeddedSentinel)
   }
   const { prisma, base } = await startPgliteApp(t)
   assert.equal(

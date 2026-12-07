@@ -4,7 +4,7 @@ Developed: 2026-11-15
 
 ## Audit and implementation
 
-This phase addresses [Phase 4A finding A01](https://github.com/Yesuaaa/Nexus/blob/0db651266154d1e08f012039773d8792e8a44a25/docs/features/superadmin-comprehensive-authorization-audit.md#a01--staff-department-reads-expose-cross-department-workforce-information). The current working tree and department list, detail, candidate, member and team routes were inspected before implementation. Existing uncommitted Phase 2A–3D work is preserved.
+This phase addresses [Phase 4A finding A01](superadmin-comprehensive-authorization-audit.md#a01--staff-department-reads-expose-cross-department-workforce-information). The current working tree and department list, detail, candidate, member and team routes were inspected before implementation. Existing uncommitted Phase 2A–3D work is preserved.
 
 The legitimate consumers establish two separate purposes:
 

@@ -25,6 +25,7 @@ test(
           role,
           isActive,
         },
+        select: { id: true },
       })
     }
     const requester = await account("requester")

@@ -5,6 +5,7 @@ import { hashPassword } from "../src/features/auth/auth.password.js"
 import {
   recordAppliedMigrations,
   startPgliteApp,
+  upcomingEmployeeStartDate,
 } from "./support/pglite-app.js"
 
 test(
@@ -258,7 +259,7 @@ test(
           contactNumber: "09123456789",
           position: "Designer",
           employmentType: "CONTRACT",
-          startDate: "2026-01-15T00:00:00.000Z",
+          startDate: upcomingEmployeeStartDate(),
           status: "ACTIVE",
           password,
           departmentId: department.id,

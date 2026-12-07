@@ -12,11 +12,9 @@ The overview shows total, pending-review, in-review, and closed requests across 
 
 Service Management configures pricing on each package. Pricing template management and assignment are retired. Existing template-backed services retain their pricing until an editor saves their prefilled Standard service package, and historical request pricing remains unchanged.
 
-Active services stay visible in the catalog. Clients can start a new booking when at least one linked department has an active department head. When there is no eligible head, the booking control is disabled and the service page shows **Booking is temporarily unavailable** below it. Clients can still save existing drafts. Previously submitted requests stay in the client's history and appear in the Request Inbox when a head is assigned to a linked department.
-
 ## API integration
 
-All five routes require authentication and the `USER` role. The service list and detail responses include `bookingAvailable`. Both booking submission routes return `409` for a new booking when no linked department has an active head.
+All five routes require authentication and the `USER` role:
 
 | Method | Route                                  | Purpose                                                                |
 | ------ | -------------------------------------- | ---------------------------------------------------------------------- |

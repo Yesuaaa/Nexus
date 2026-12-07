@@ -4,7 +4,7 @@ Developed: 2026-11-15
 
 ## Audit and implemented authorization
 
-This phase resolves the permission-design concern in [Phase 4A finding A03](https://github.com/Yesuaaa/Nexus/blob/0db651266154d1e08f012039773d8792e8a44a25/docs/features/superadmin-comprehensive-authorization-audit.md#a03--client-creation-still-uses-a-read-permission-as-write-authority). The current working tree, Phase 4B.1–4B.2 changes, fixed-role permission catalog, Client router/repository, form/page controls and existing tests were reviewed before changes. All previous uncommitted work is preserved.
+This phase resolves the permission-design concern in [Phase 4A finding A03](superadmin-comprehensive-authorization-audit.md#a03--client-creation-still-uses-a-read-permission-as-write-authority). The current working tree, Phase 4B.1–4B.2 changes, fixed-role permission catalog, Client router/repository, form/page controls and existing tests were reviewed before changes. All previous uncommitted work is preserved.
 
 The Client router already required an active authenticated session and `clients:read` globally. POST shared that read guard without a create-specific check; PATCH additionally required Superadmin, as did DELETE. Only Admin/Superadmin currently receive Client directory access, so A03 was a least-privilege design gap rather than an existing Staff privilege escalation.
 

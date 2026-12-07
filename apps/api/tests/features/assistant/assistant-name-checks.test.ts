@@ -571,6 +571,11 @@ test(
         /no longer exists/,
       )
 
+      await prisma.user.update({
+        where: { id: harbor.id },
+        data: { isActive: false },
+      })
+
       await ok(
         "delete_client_account",
         { clientId: harbor.id, clientName: "Harbor Name Check Co." },

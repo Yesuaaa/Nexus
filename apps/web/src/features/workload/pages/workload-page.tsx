@@ -19,6 +19,7 @@ import {
 import { WorkloadKpiCards } from "../components/workload-kpi-cards"
 import {
   getWorkloadMetrics as metrics,
+  roundUtilization,
   type WorkloadStaff as Staff,
   type WorkloadAssignment as Assignment,
 } from "../model/workload"
@@ -778,7 +779,7 @@ export function WorkloadPage({
                       " / " +
                       capacity +
                       " hrs (" +
-                      Math.round((assignedHours / capacity) * 100) +
+                      roundUtilization(assignedHours, capacity) +
                       "%) · " +
                       (assignedHours > capacity
                         ? assignedHours - capacity + " hrs over capacity"

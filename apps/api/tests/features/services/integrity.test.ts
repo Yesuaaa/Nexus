@@ -103,56 +103,29 @@ test(
       },
     )
 
-    await t.test("pricing at the Decimal(12,2) maximum persists", async () => {
-      const input = {
-        name: "Database Decimal Maximum Service",
-        description: "Pricing at the database decimal maximum",
-        departmentIds: [department.id],
-        isActive: true,
-        pricingTemplate: {
-          name: "Database Decimal Maximum Template",
-          pricingModel: "FIXED",
-          currency: "PHP",
-          amount: 9_999_999_999.99,
-          billingInterval: null,
-          isPublic: true,
-        },
-      }
-      assert.equal(validateServiceInput(input).error, undefined)
-
-      const response = await request("/services", "POST", input)
-      const result = {
-        status: response.status,
-        serviceCount: await prisma.service.count({
-          where: { name: input.name },
-        }),
-        templateCount: await prisma.pricingTemplate.count({
-          where: { name: input.pricingTemplate.name },
-        }),
-      }
-      assert.deepEqual(result, {
-        status: 201,
-        serviceCount: 1,
-        templateCount: 1,
-      })
+    const fixedPackage = (amount: number) => ({
+      name: "Fixed price package",
+      description: "Service at the pricing boundary",
+      includedFeatures: ["One deliverable"],
+      pricingModel: "FIXED",
+      currency: "PHP",
+      amount,
+      billingInterval: null,
+      isPricingPublic: true,
+      isActive: true,
+      isRecommended: false,
+      displayOrder: 0,
     })
 
     await t.test(
-      "pricing above the Decimal(12,2) maximum is rejected before persistence",
+      "package pricing at the Decimal(12,2) maximum persists",
       async () => {
         const input = {
-          name: "Out of Range Service",
-          description: "Pricing above the database decimal maximum",
+          name: "Database Decimal Maximum Service",
+          description: "Pricing at the database decimal maximum",
           departmentIds: [department.id],
           isActive: true,
-          pricingTemplate: {
-            name: "Out of Range Template",
-            pricingModel: "FIXED",
-            currency: "PHP",
-            amount: 10_000_000_000,
-            billingInterval: null,
-            isPublic: true,
-          },
+          packages: [fixedPackage(9_999_999_999.99)],
         }
         assert.equal(validateServiceInput(input).error, undefined)
 
@@ -162,13 +135,43 @@ test(
           serviceCount: await prisma.service.count({
             where: { name: input.name },
           }),
-          templateCount: await prisma.pricingTemplate.count({
-            where: { name: input.pricingTemplate.name },
+          packageCount: await prisma.servicePackage.count({
+            where: { service: { name: input.name } },
+          }),
+        }
+        assert.deepEqual(result, {
+          status: 201,
+          serviceCount: 1,
+          packageCount: 1,
+        })
+      },
+    )
+
+    await t.test(
+      "pricing above the Decimal(12,2) maximum is rejected before persistence",
+      async () => {
+        const input = {
+          name: "Out of Range Service",
+          description: "Pricing above the database decimal maximum",
+          departmentIds: [department.id],
+          isActive: true,
+          packages: [fixedPackage(10_000_000_000)],
+        }
+        assert.equal(validateServiceInput(input).error, undefined)
+
+        const response = await request("/services", "POST", input)
+        const result = {
+          status: response.status,
+          serviceCount: await prisma.service.count({
+            where: { name: input.name },
+          }),
+          packageCount: await prisma.servicePackage.count({
+            where: { service: { name: input.name } },
           }),
         }
         assert.deepEqual(
           result,
-          { status: 400, serviceCount: 0, templateCount: 0 },
+          { status: 400, serviceCount: 0, packageCount: 0 },
           "Out-of-range pricing should be rejected as invalid input instead of failing during persistence",
         )
       },

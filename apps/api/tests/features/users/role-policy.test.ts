@@ -28,27 +28,34 @@ test("fixed roles have the expected permissions", () => {
   const staff = [...common, Permission.DEPARTMENTS_READ]
   const admin = [
     ...staff,
+    Permission.DEPARTMENTS_DETAILS,
+    Permission.DEPARTMENTS_CREATE,
     Permission.DEPARTMENTS_MANAGE,
     Permission.DEPARTMENTS_DELETE,
+    Permission.EMPLOYEES_READ,
+    Permission.EMPLOYEES_CREATE,
+    Permission.EMPLOYEES_MANAGE,
+    Permission.WORKFORCE_READ,
+    Permission.WORKFORCE_MANAGE,
     Permission.SERVICES_READ,
+    Permission.SERVICES_CREATE,
     Permission.SERVICES_MANAGE,
     Permission.SERVICE_INQUIRIES_READ,
     Permission.SERVICE_INQUIRIES_MANAGE,
     Permission.CLIENTS_READ,
     Permission.CLIENTS_CREATE,
-    Permission.EMPLOYEES_READ,
-    Permission.EMPLOYEES_MANAGE,
+    Permission.PAYROLL_READ,
+    Permission.BILLING_READ,
   ]
   assert.deepEqual(permissionsFor(Role.USER), common)
   assert.deepEqual(permissionsFor(Role.STAFF), staff)
   assert.deepEqual(permissionsFor(Role.ADMIN), [
     ...admin,
-    "payroll:read",
-    "payroll:manage",
+    Permission.PAYROLL_MANAGE,
+    Permission.BILLING_MANAGE,
   ])
   assert.deepEqual(permissionsFor(Role.SUPERADMIN), [
     ...admin,
-    "payroll:read",
     Permission.ACCOUNTS_READ,
     Permission.ACCOUNTS_RESET_PASSWORD,
     Permission.ACCOUNTS_CREATE_BASIC,

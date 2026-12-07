@@ -16,6 +16,7 @@ import { PGlite } from "@electric-sql/pglite"
 import { PGLiteSocketServer } from "@electric-sql/pglite-socket"
 import { createApp } from "../../src/app.js"
 import { disconnectPrisma, getPrisma } from "../../src/lib/db.js"
+import { manilaCalendarDay } from "../../src/shared/calendar-date.js"
 import {
   setServiceImageStorageForTests,
   type ServiceImageStorage,
@@ -25,6 +26,12 @@ export const migrationsDirectory = new URL(
   "../../prisma/migrations/",
   import.meta.url,
 )
+
+/** A valid hire date for API fixtures, including across Manila midnight. */
+export function upcomingEmployeeStartDate() {
+  const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000)
+  return manilaCalendarDay(tomorrow).toISOString()
+}
 
 /** Migration directory names in the order Prisma applies them. */
 export async function migrationNames() {

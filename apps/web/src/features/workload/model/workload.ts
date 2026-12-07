@@ -47,6 +47,12 @@ export type WorkloadPlanning = {
   overlaps: { firstId: string; secondId: string }[]
 }
 
+export function roundUtilization(assigned: number, capacity: number) {
+  const percentage = (assigned / capacity) * 100
+  // Decimal hours can put an exact half a floating-point step below the tie.
+  return Math.round(percentage + percentage * Number.EPSILON)
+}
+
 export function getWorkloadMetrics(s: WorkloadStaff) {
   const capacity = s.capacity
     ? Math.max(0, s.capacity.scheduledHours - s.capacity.timeOffHours)
@@ -55,7 +61,7 @@ export function getWorkloadMetrics(s: WorkloadStaff) {
   const unknown = s.assignments.some((a) => a.weeklyHours === null)
   const utilization =
     capacity !== null && capacity > 0
-      ? Math.round((assigned / capacity) * 100)
+      ? roundUtilization(assigned, capacity)
       : null
   const availability =
     s.status !== "ACTIVE"

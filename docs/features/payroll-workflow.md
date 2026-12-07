@@ -218,7 +218,10 @@ The current prototype's stopping point is an approved immutable payroll, publish
 ## Technical references and limits
 
 - [Disbursement model and local setup](payroll-disbursement-foundation.md).
-- [Payroll database and recovery verification](../payroll-outstanding-risk-closure-9.5.md).
+- [Reconciliation decisions and independent review](../payroll-reconciliation-7.3.md).
+- [Reports and exports](../payroll-reports-8.2.md).
+- [Settings readiness and audit visibility](../payroll-administration-8.3.md).
+- [Final audit and verification history](../payroll-final-pre-push-audit.md).
 
 Hosted database privileges/TLS, deployed migration state, live payment integration, a response lost after a proven commit, and attendance corrections racing calculation are not certified by this guide. The historical one-off invalid-reference HTTP 500 remains unattributed despite passing subsequent cases. See the final audit for evidence boundaries and current warnings.
 

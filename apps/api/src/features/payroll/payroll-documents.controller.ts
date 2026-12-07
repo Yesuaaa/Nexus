@@ -784,9 +784,10 @@ async function editStaffRequest(
       }
       changedFields.push("description")
     }
-    if (current.payslip?.id !== payslipId) {
+    const relatedPayslipId = current.payslip?.id ?? null
+    if (relatedPayslipId !== payslipId) {
       changes.payslipId = {
-        before: current.payslip?.id ?? null,
+        before: relatedPayslipId,
         after: payslipId,
       }
       changedFields.push("payslipId")
