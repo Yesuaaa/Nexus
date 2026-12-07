@@ -963,7 +963,11 @@ billingRouter.patch("/expenses/:id", async (request, response) => {
 billingRouter.delete("/expenses/:id", async (request, response) => {
   if (!hasBillingCapability(request.auth!.user, BillingCapability.MANAGE))
     fail(403, "Billing management access is required")
-  await deleteExpense(String(request.params.id), request.auth!.user.id)
+  await deleteExpense(
+    String(request.params.id),
+    request.auth!.user.id,
+    request.body?.version,
+  )
   response.json({ ok: true })
 })
 
@@ -1283,6 +1287,7 @@ billingRouter.post("/invoices/:id/cancel", async (request, response) => {
     invoice: await cancelInvoice(
       String(request.params.id),
       request.auth!.user.id,
+      request.body?.version,
     ),
   })
 })

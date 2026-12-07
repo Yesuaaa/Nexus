@@ -389,7 +389,17 @@ test(
           row.status === "CANCELLED" &&
           (!("status" in current) || current.status !== "CANCELLED")
         )
-          await post(`/billing/invoices/${current.id}/cancel`, {}, 200)
+          await post(
+            `/billing/invoices/${current.id}/cancel`,
+            {
+              version: (
+                await prisma.invoice.findUniqueOrThrow({
+                  where: { id: current.id },
+                })
+              ).version,
+            },
+            200,
+          )
         if (row.paid)
           await post(
             `/billing/invoices/${current.id}/payments`,

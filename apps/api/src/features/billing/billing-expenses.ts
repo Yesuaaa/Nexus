@@ -326,8 +326,14 @@ export async function editExpense(
     return expense
   })
 }
-export async function deleteExpense(id: string, actorId: string) {
+export async function deleteExpense(
+  id: string,
+  actorId: string,
+  version: unknown,
+) {
   if (!isRecordId(id)) fail(400, "Invalid expense reference")
+  if (!Number.isSafeInteger(version) || (version as number) < 0)
+    fail(400, "Invalid expense version")
   await getPrisma()!.$transaction(async (tx) => {
     await lockRows(tx, "Expense", id)
     const current = await tx.expense.findUnique({
@@ -335,6 +341,8 @@ export async function deleteExpense(id: string, actorId: string) {
       include: expenseRelations,
     })
     if (!current) fail(404, "Expense not found")
+    if (current.version !== version)
+      fail(409, "Expense changed; refresh and retry")
     if (current.vendorBillPayment)
       fail(409, "Correct this expense through its vendor bill")
     await tx.expense.delete({ where: { id } })

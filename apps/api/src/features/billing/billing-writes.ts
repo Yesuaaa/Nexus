@@ -337,8 +337,16 @@ export async function eligibleCommencement(id: string) {
     reference: payment.reference,
   }
 }
-export async function cancelInvoice(id: string, actorId: string) {
+export async function cancelInvoice(
+  id: string,
+  actorId: string,
+  version: unknown,
+) {
+  if (!Number.isSafeInteger(version) || (version as number) < 0)
+    fail(400, "Invalid invoice version")
   return withInvoice(id, async (tx, invoice) => {
+    if (invoice.version !== version)
+      fail(409, "Invoice changed; refresh and retry")
     await requireNoLiveInvoiceCheckout(tx, { invoiceId: id })
     if (
       invoice.status === "CANCELLED" ||

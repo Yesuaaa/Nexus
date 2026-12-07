@@ -1,0 +1,25 @@
+(node:24916) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+
+(node:33324) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+
+[1/2] [chromium] › e2e\billing\stale-write-remediation.spec.ts:7:3 › two Admin sessions review fresh invoice and expense data after a stale write in dark
+[2/2] [chromium] › e2e\billing\stale-write-remediation.spec.ts:7:3 › two Admin sessions review fresh invoice and expense data after a stale write in light
+  2 passed (23.1s)
+
+Running 2 tests using 2 workers
+
+
+
+(node:22612) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:26144) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+
+[1/2] [chromium] › e2e\billing\stale-write-remediation.spec.ts:7:3 › two Admin sessions review fresh invoice and expense data after a stale write in light
+[2/2] [chromium] › e2e\billing\stale-write-remediation.spec.ts:7:3 › two Admin sessions review fresh invoice and expense data after a stale write in dark
+  2 passed (11.8s)

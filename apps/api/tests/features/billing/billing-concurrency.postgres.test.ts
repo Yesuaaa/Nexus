@@ -198,7 +198,7 @@ test(
     )
     const race = await Promise.all([
       post(second.id, "payments", payment()),
-      post(second.id, "cancel", {}),
+      post(second.id, "cancel", { version: second.version }),
     ])
     assert.deepEqual(race.map((response) => response.status).sort(), [
       race.some((response) => response.status === 201) ? 201 : 200,

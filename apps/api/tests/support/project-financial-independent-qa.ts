@@ -339,8 +339,12 @@ export async function auditProjectFinancialFixture({
   assert.equal(reassigned.coverage.expenseCoverage, "90.91")
   assert.equal(reassigned.coverage.totalExpenses, "0.11")
   assert.equal(
-    (await request(`/billing/expenses/${before.id}`, { method: "DELETE" }))
-      .status,
+    (
+      await request(`/billing/expenses/${before.id}`, {
+        method: "DELETE",
+        body: JSON.stringify({ version: before.version + 1 }),
+      })
+    ).status,
     200,
   )
   const deleted = await get<Report>(path + "/dashboard" + october)
@@ -494,12 +498,15 @@ export async function auditProjectFinancialFixture({
   )
   const separate = await submit({ ...payload, idempotencyKey: separateKey })
   assert.equal(separate.status, 201)
-  const separateBody = (await separate.json()) as { expense: { id: string } }
+  const separateBody = (await separate.json()) as {
+    expense: { id: string; version: number }
+  }
   assert.notEqual(separateBody.expense.id, expenseId)
   assert.equal(
     (
       await request(`/billing/expenses/${separateBody.expense.id}`, {
         method: "DELETE",
+        body: JSON.stringify({ version: separateBody.expense.version }),
       })
     ).status,
     200,

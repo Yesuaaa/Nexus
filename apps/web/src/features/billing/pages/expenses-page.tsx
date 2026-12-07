@@ -685,13 +685,20 @@ export function ExpensesPage({ description }: { description: string }) {
     try {
       await apiRequest(
         `/api/billing/expenses/${encodeURIComponent(deleting.id)}`,
-        { method: "DELETE" },
+        {
+          method: "DELETE",
+          body: JSON.stringify({ version: deleting.version }),
+        },
       )
       setDeleting(null)
       if (data?.rows.length === 1 && page > 1) setPage(page - 1)
       else result.retry()
     } catch (reason) {
       setError(errorMessage(reason, "Could not delete expense."))
+      if (reason instanceof ApiError && reason.status === 409) {
+        setDeleting(null)
+        result.retry()
+      }
     } finally {
       setPending(false)
     }
@@ -761,6 +768,7 @@ export function ExpensesPage({ description }: { description: string }) {
         }
       />
       {openError && <Alert>{openError}</Alert>}
+      {error && !deleting && <Alert>{error}</Alert>}
       <div className="mt-5 grid min-w-0 gap-5">
         <KpiCards
           valueWeight="medium"
@@ -962,7 +970,10 @@ export function ExpensesPage({ description }: { description: string }) {
                               size={null}
                               variant="rowAction"
                               aria-label={`Delete ${expense.description}`}
-                              onClick={() => setDeleting(expense)}
+                              onClick={() => {
+                                setError("")
+                                setDeleting(expense)
+                              }}
                             >
                               <Trash2 size={14} aria-hidden="true" />
                               <HoverTooltip>Delete expense</HoverTooltip>

@@ -100,7 +100,7 @@ test(
         await fetch(`${base}/billing/invoices/${invoice.id}/cancel`, {
           method: "POST",
           headers,
-          body: "{}",
+          body: JSON.stringify({ version: invoice.version }),
         })
       ).status,
       200,
@@ -201,7 +201,13 @@ test(
       ).status,
       400,
     )
-    assert.equal((await send("cancel", {})).status, 409)
+    const paidInvoice = await prisma.invoice.findUniqueOrThrow({
+      where: { id: invoice.id },
+    })
+    assert.equal(
+      (await send("cancel", { version: paidInvoice.version })).status,
+      409,
+    )
     const finalPayment = await send("payments", {
       ...input,
       amount: "69.75",
@@ -796,7 +802,11 @@ test(
       where: { id: admin.id },
       data: { role: Role.ADMIN },
     })
-    assert.equal((await send(`/${expense.id}`, "DELETE")).status, 200)
+    assert.equal(
+      (await send(`/${expense.id}`, "DELETE", { version: expense.version + 1 }))
+        .status,
+      200,
+    )
     assert.equal(await prisma.expense.count(), 0)
     assert.equal(await prisma.expenseReceipt.count(), 0)
     assert.equal(

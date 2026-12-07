@@ -20,7 +20,7 @@ import { MoneyInput } from "@/components/ui/money-input"
 import { DateInput } from "@/components/ui/date-input"
 import { FormInput, FormTextarea } from "@/components/ui/form-input"
 import { ConfirmationDialog } from "@/components/ui/confirmation-dialog"
-import { apiRequest } from "@/features/auth/api/auth-api"
+import { ApiError, apiRequest } from "@/features/auth/api/auth-api"
 import { errorMessage } from "@/lib/error-message"
 import { useAsyncResource } from "@/lib/use-async-resource"
 import { FilterSelect } from "@/components/ui/filter-select"
@@ -87,7 +87,7 @@ export type BillingInvoice = {
   } | null
 }
 export function InvoicePanel({
-  invoice,
+  invoice: openedInvoice,
   canManage,
   onClose,
   onChanged,
@@ -102,6 +102,9 @@ export function InvoicePanel({
   onReplace: (invoice: BillingInvoice) => void
 }) {
   const panel = useSidePanel(onClose)
+  const [refreshedInvoice, setRefreshedInvoice] =
+    useState<BillingInvoice | null>(null)
+  const invoice = refreshedInvoice ?? openedInvoice
   const [confirmation, setConfirmation] = useState<
     "issue" | "cancel" | "commencement" | null
   >(null)
@@ -158,6 +161,26 @@ export function InvoicePanel({
       panel.close()
     } catch (reason) {
       setError(errorMessage(reason, "Couldn't update this invoice."))
+      if (
+        action === "cancel" &&
+        reason instanceof ApiError &&
+        reason.status === 409
+      ) {
+        onChanged()
+        try {
+          const { rows } = await apiRequest<{ rows: BillingInvoice[] }>(
+            "/api/billing/invoices?" + new URLSearchParams({ id: invoice.id }),
+          )
+          if (rows[0]) {
+            setRefreshedInvoice(rows[0])
+            setConfirmation(null)
+          }
+        } catch {
+          setError(
+            "Couldn't refresh the invoice. Close it and reopen it to review the latest details.",
+          )
+        }
+      }
     } finally {
       setPending(false)
     }
@@ -465,11 +488,9 @@ export function InvoicePanel({
           onConfirm={() =>
             void send(
               confirmation,
-              confirmation === "issue"
-                ? { version: invoice.version }
-                : confirmation === "commencement"
-                  ? { workflowPaymentId: eligible.data?.payment?.id }
-                  : {},
+              confirmation === "commencement"
+                ? { workflowPaymentId: eligible.data?.payment?.id }
+                : { version: invoice.version },
             )
           }
         />
