@@ -1,0 +1,221 @@
+import { expect, test } from "@playwright/test"
+import type { Employee } from "../../src/features/employees/api/employees-api"
+import {
+  configureRegressionTest,
+  live,
+  restoreSession,
+} from "../regression-support"
+
+configureRegressionTest()
+
+test.describe("Employee management", () => {
+  test.skip(live, "Live mode uses the supplied accounts against the real API")
+
+  test("debounces unmatched search and shows the table skeleton until it resolves", async ({
+    page,
+  }) => {
+    await restoreSession(page, "ADMIN")
+    const requests: string[] = []
+    page.on("request", (request) => {
+      const url = new URL(request.url())
+      if (url.pathname === "/api/employees") requests.push(url.search)
+    })
+    await page.goto("/employees")
+    await expect(page.getByRole("row", { name: /Alex Employee/ })).toBeVisible()
+
+    const initialRequests = requests.length
+    await page.clock.install()
+    await page.clock.pauseAt(new Date(Date.now() + 1000))
+    await page
+      .getByRole("searchbox", { name: "Search employees" })
+      .fill("Missing employee")
+    const table = page.getByRole("table", { name: "Employees" })
+    await expect(table.getByRole("status")).toHaveText("Loading employees…")
+    const skeletonRows = table.getByRole("rowgroup").nth(1).getByRole("row")
+    await expect(skeletonRows).toHaveCount(10)
+    for (const row of await skeletonRows.all())
+      await expect(row.getByRole("cell")).toHaveCount(8)
+
+    await page.clock.runFor(199)
+    await expect(table.getByRole("status")).toHaveText("Loading employees…")
+    await page.clock.runFor(1)
+    await expect(
+      table.getByRole("status").filter({
+        hasText: "No results for “Missing employee” found.",
+      }),
+    ).toBeVisible()
+    expect(requests).toHaveLength(initialRequests)
+  })
+
+  test("employee contact search matches the stored international number", async ({
+    page,
+  }) => {
+    const employee: Employee = {
+      id: "employee-contact-search",
+      employeeId: "EXP-100",
+      fullName: "Alex Employee",
+      email: "alex@example.com",
+      contactNumber: "+639171234567",
+      position: "Designer",
+      employmentType: "FULL_TIME",
+      status: "ACTIVE",
+      startDate: "2026-01-15",
+      departmentId: null,
+      teamId: null,
+      department: null,
+      team: null,
+      hasAccount: true,
+      accountIsActive: true,
+      createdAt: "2026-01-15T00:00:00Z",
+      updatedAt: "2026-01-15T00:00:00Z",
+    }
+    await restoreSession(page, "ADMIN", { initialEmployees: [employee] })
+    await page.goto("/employees")
+    const row = page.getByRole("row", { name: /Alex Employee/ })
+    await expect(row).toBeVisible()
+    await page
+      .getByRole("searchbox", { name: "Search employees" })
+      .fill("639171234567")
+    await expect(
+      page.getByRole("table", { name: "Employees" }),
+    ).toHaveAttribute("aria-busy", "false")
+    await expect(row).toBeVisible()
+    await expect(
+      page.getByText("Showing 1–1 of 1", { exact: true }),
+    ).toBeVisible()
+  })
+
+  test("employee search keeps the summary in sync with the debounced rows", async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" })
+    const employees: Employee[] = ["Alex Employee", "Second Employee"].map(
+      (fullName, index) => ({
+        id: `employee-${index + 1}`,
+        employeeId: `EXP-00${index + 1}`,
+        fullName,
+        email: `employee${index}@example.com`,
+        contactNumber: "09123456789",
+        position: "Designer",
+        employmentType: "FULL_TIME",
+        status: "ACTIVE",
+        startDate: "2026-01-15",
+        departmentId: null,
+        teamId: null,
+        department: null,
+        team: null,
+        hasAccount: true,
+        accountIsActive: true,
+        createdAt: "2026-01-15T00:00:00Z",
+        updatedAt: "2026-01-15T00:00:00Z",
+      }),
+    )
+    await restoreSession(page, "ADMIN", { initialEmployees: employees })
+    await page.goto("/employees")
+    await expect(
+      page.getByText("Showing 1–2 of 2", { exact: true }),
+    ).toBeVisible()
+    const start = new Date("2026-11-27T00:00:00Z")
+    await page.clock.install({ time: start })
+    await page.clock.pauseAt(new Date(start.getTime() + 1000))
+    await page
+      .getByRole("searchbox", { name: "Search employees" })
+      .fill("Second")
+    const table = page.getByRole("table", { name: "Employees" })
+    await page.clock.runFor(199)
+    await expect(table.getByRole("status")).toHaveText("Loading employees…")
+    await expect(page.getByText(/^Showing \d/)).toHaveCount(0)
+    await page.clock.runFor(1)
+    await expect(
+      page.getByText("Showing 1–1 of 1", { exact: true }),
+    ).toBeVisible()
+    await expect(
+      page.getByRole("row", { name: /Second Employee/ }),
+    ).toBeVisible()
+  })
+
+  for (const width of [1440, 390]) {
+    test(`employee row menus close the previous menu at ${width}px`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 900 })
+      const employees: Employee[] = ["Alex Employee", "Second Employee"].map(
+        (fullName, index) => ({
+          id: `employee-${index + 1}`,
+          employeeId: `EXP-00${index + 1}`,
+          fullName,
+          email: `employee${index}@example.com`,
+          contactNumber: "09123456789",
+          position: "Designer",
+          employmentType: "FULL_TIME",
+          status: "ACTIVE",
+          startDate: "2026-01-15",
+          departmentId: null,
+          teamId: null,
+          department: null,
+          team: null,
+          hasAccount: true,
+          accountIsActive: true,
+          createdAt: "2026-01-15T00:00:00Z",
+          updatedAt: "2026-01-15T00:00:00Z",
+        }),
+      )
+      await restoreSession(page, "ADMIN", { initialEmployees: employees })
+      await page.goto("/employees")
+      const first = page.getByRole("button", {
+        name: "More actions for Alex Employee",
+        exact: true,
+      })
+      const second = page.getByRole("button", {
+        name: "More actions for Second Employee",
+        exact: true,
+      })
+      await second.click()
+      await expect(page.getByRole("menu")).toHaveCount(1)
+      await expect(second).toHaveAttribute("aria-expanded", "true")
+      await first.click()
+      await expect(page.getByRole("menu")).toHaveCount(1)
+      await expect(
+        page.getByRole("menu", {
+          name: "Actions for Alex Employee",
+          exact: true,
+        }),
+      ).toBeVisible()
+      await expect(first).toHaveAttribute("aria-expanded", "true")
+      await expect(second).toHaveAttribute("aria-expanded", "false")
+      await page.keyboard.press("Escape")
+      await expect(page.getByRole("menu")).toHaveCount(0)
+      await expect(first).toBeFocused()
+    })
+  }
+
+  test("employee search, details, and login retirement controls preserve HR records", async ({
+    page,
+  }) => {
+    await restoreSession(page, "ADMIN")
+    await page.goto("/employees")
+    await page
+      .getByRole("button", { name: "More actions for Alex Employee" })
+      .click()
+    await page
+      .getByRole("menuitem", { name: "View Employee", exact: true })
+      .click()
+    await expect(page.getByRole("dialog")).toContainText("EMP-001")
+    await expect(page.getByRole("dialog")).toContainText(
+      "alex.employee@example.com",
+    )
+    await page.getByRole("button", { name: "Close employee details" }).click()
+    await page
+      .getByRole("button", { name: "More actions for Alex Employee" })
+      .click()
+    await expect(
+      page.getByRole("menuitem", { name: "Deactivate account" }),
+    ).toBeVisible()
+    await expect(
+      page.getByRole("menuitem", { name: "Archive account", exact: true }),
+    ).toBeDisabled()
+    await page.keyboard.press("Escape")
+    await page.getByPlaceholder("Search name, ID, email…").fill("EMP-001")
+    await expect(page.getByText("Alex Employee", { exact: true })).toBeVisible()
+  })
+})

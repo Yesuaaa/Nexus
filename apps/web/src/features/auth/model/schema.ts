@@ -1,0 +1,89 @@
+import {
+  NAME_PATTERN,
+  PASSWORD_MAX_BYTES,
+  PH_MOBILE_PATTERN,
+  isValidEmail,
+  passwordIssue,
+} from "../../../lib/validation.ts"
+import type { AuthCopy } from "../content/auth-copy"
+import type { AuthMode } from "./types"
+
+export type Field =
+  "fullName" | "contactNumber" | "email" | "password" | "confirmPassword"
+export type AuthFormValues = Record<Field, string>
+type FieldErrors = Partial<Record<Field, string>>
+
+export const fieldIds: Record<Field, string> = {
+  fullName: "full-name",
+  contactNumber: "contact-number",
+  email: "email",
+  password: "password",
+  confirmPassword: "confirm-password",
+}
+
+type FieldInteraction =
+  | { type: "focus"; field: Field }
+  | { type: "blur"; field: Field; invalid: boolean }
+
+export function visibleFieldAfterInteraction(
+  current: Field | null,
+  interaction: FieldInteraction,
+): Field | null {
+  if (interaction.type === "focus") return current
+  if (interaction.invalid) return interaction.field
+  return current === interaction.field ? null : current
+}
+
+export function validateAuth(
+  mode: AuthMode,
+  values: AuthFormValues,
+  copy: AuthCopy,
+): FieldErrors {
+  const errors: FieldErrors = {}
+  const email = values.email.trim()
+
+  if (mode === "register") {
+    const name = values.fullName.trim()
+    const contact = values.contactNumber.trim()
+    if (!name) errors.fullName = copy.nameRequired
+    else if (name.length < 2 || name.length > 100)
+      errors.fullName = copy.nameLength
+    else if (!NAME_PATTERN.test(name)) errors.fullName = copy.nameInvalid
+
+    if (!contact) errors.contactNumber = copy.contactRequired
+    else if (!PH_MOBILE_PATTERN.test(contact))
+      errors.contactNumber = copy.contactInvalid
+  }
+
+  if (!email) errors.email = copy.emailRequired
+  else if (
+    mode === "register"
+      ? !isValidEmail(email)
+      : email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
+  )
+    errors.email = copy.emailInvalid
+
+  if (!values.password) errors.password = copy.passwordRequired
+  else if (mode === "register") {
+    const issue = passwordIssue(values.password, {
+      short: copy.passwordShort,
+      long: copy.passwordLong,
+      uppercase: copy.passwordCapital,
+      lowercase: copy.passwordLowercase,
+      number: copy.passwordNumber,
+      special: copy.passwordSpecial,
+    })
+    if (issue) errors.password = issue
+  } else if (
+    new TextEncoder().encode(values.password).length > PASSWORD_MAX_BYTES
+  )
+    errors.password = copy.passwordLong
+
+  if (mode === "register") {
+    if (!values.confirmPassword) errors.confirmPassword = copy.confirmRequired
+    else if (values.confirmPassword !== values.password)
+      errors.confirmPassword = copy.passwordMismatch
+  }
+
+  return errors
+}

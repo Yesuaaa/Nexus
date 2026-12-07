@@ -36,6 +36,11 @@ With Gitleaks installed, scan committed history locally:
 gitleaks git . --redact --log-opts="--all"
 ```
 
+The repository's `.gitleaksignore` records exact fingerprints for historical
+false positives from offline tests that use request deduplication and payroll
+simulator idempotency keys. CI loads this file from its read-only repository mount
+and continues to scan all files and commits for new findings.
+
 History scanning does not check uncommitted files. CI detects committed secrets
 after they reach GitHub; it does not prevent the original push. If a real secret
 is found, revoke or rotate it before removing it from code. Do not suppress it

@@ -1,0 +1,863 @@
+"use client"
+import { useEffect, useRef, useState, type FormEvent } from "react"
+import Link from "next/link"
+import {
+  ArrowUpRight,
+  Banknote,
+  ChevronDown,
+  Plus,
+  Receipt,
+  Tags,
+  Pencil,
+  Trash2,
+} from "lucide-react"
+import { PageHeader } from "@/components/layout/page-header"
+import {
+  apiRequest,
+  apiStreamRequest,
+  downloadAuthenticatedFile,
+} from "@/features/auth/api/auth-api"
+import { readFileBase64 } from "@/lib/file-base64"
+import { usePortalAccount } from "@/features/auth/providers/account-context"
+import {
+  canManageBilling,
+  canUseAdminPage,
+} from "@/features/auth/model/permissions"
+import { useAsyncResource } from "@/lib/use-async-resource"
+import { errorMessage } from "@/lib/error-message"
+import {
+  SidePanel,
+  SidePanelHeader,
+  SidePanelBody,
+  SidePanelButton,
+  SidePanelFooter,
+  useSidePanel,
+} from "@/components/ui/side-panel"
+import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+} from "@/components/ui/dropdown-menu"
+import { Button } from "@/components/ui/button"
+import { Checkbox } from "@/components/ui/checkbox"
+import { Alert } from "@/components/ui/alert"
+import { FormInput, FormTextarea } from "@/components/ui/form-input"
+import { MoneyInput } from "@/components/ui/money-input"
+import { DateInput } from "@/components/ui/date-input"
+import { SearchField } from "@/components/ui/search-field"
+import { useTableSearchQuery } from "@/components/ui/use-table-search-query"
+import { EmptyState } from "@/components/ui/empty-state"
+import { ConfirmationDialog } from "@/components/ui/confirmation-dialog"
+import {
+  ClearFiltersButton,
+  FilterSelect,
+  filterBarClass,
+  filterSelectTriggerClass,
+  filterSelectLabelWrapClass,
+} from "@/components/ui/filter-select"
+import { KpiCards } from "@/components/ui/kpi-cards"
+import { HoverTooltip } from "@/components/ui/hover-tooltip"
+import { Pill } from "@/components/ui/pill"
+import { Skeleton } from "@/components/ui/skeleton"
+import { DataTableSkeletonRows } from "@/components/ui/data-table-skeleton"
+import { day, expenseCategoryTone, money } from "../model/format"
+import {
+  DataTableErrorRow,
+  ResponsiveDataTable,
+  ResponsiveDataTableBody,
+  ResponsiveDataTableCell,
+  ResponsiveDataTableColumnHeader,
+  ResponsiveDataTableHeader,
+  ResponsiveDataTableRow,
+} from "@/components/ui/responsive-data-table"
+import {
+  TablePaginationFooter,
+  pageRange,
+} from "@/components/ui/table-pagination-footer"
+
+type Expense = {
+  id: string
+  description: string
+  category: string
+  amount: string
+  expenseDate: string
+  vendor: string | null
+  reference: string | null
+  note: string | null
+  version: number
+  project?: ExpenseProject | null
+  receipt?: { name: string } | null
+  createdBy: { fullName: string | null; email: string }
+}
+type ExpenseProject = { id: string; name: string }
+
+function ExpenseProjectPicker({
+  project,
+  onChange,
+  filter = false,
+}: {
+  project: ExpenseProject | null
+  onChange: (project: ExpenseProject | null) => void
+  filter?: boolean
+}) {
+  const [open, setOpen] = useState(false)
+  const [search, setSearch] = useState("")
+  const projectMenu = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!open) return
+    const frame = requestAnimationFrame(() => {
+      projectMenu.current?.querySelector("input")?.focus()
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [open])
+  const { query, pending } = useTableSearchQuery(search)
+  const projects = useAsyncResource(
+    (signal) =>
+      apiRequest<ExpenseProject[]>(
+        `/api/billing/expense-projects?${new URLSearchParams({ search: query })}`,
+        { signal },
+      ),
+    [query],
+    { enabled: open, fallbackError: "Could not search projects." },
+  )
+  const loading = pending || projects.loading
+  const available = loading || projects.error ? [] : (projects.data ?? [])
+  const emptyLabel = filter ? "All projects" : "No project"
+  return (
+    <DropdownMenu
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next)
+        if (!next) setSearch("")
+      }}
+    >
+      <DropdownMenuTrigger asChild>
+        <Button
+          type="button"
+          variant="outline"
+          size="panel"
+          aria-label={filter ? "Filter expenses by project" : "Expense project"}
+          className={
+            filterSelectTriggerClass +
+            " " +
+            filterSelectLabelWrapClass +
+            " min-w-0 max-w-full justify-between font-normal"
+          }
+        >
+          <span className="text-left">{project?.name ?? emptyLabel}</span>
+          <ChevronDown
+            className="size-4 shrink-0 opacity-50"
+            aria-hidden="true"
+          />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent
+        align="start"
+        className="w-[min(22rem,calc(100vw-16px))]"
+        ref={projectMenu}
+      >
+        <div className="p-1">
+          <SearchField
+            fullWidth
+            label="Search projects"
+            placeholder="Search projects…"
+            maxLength={100}
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Escape" || event.key === "Tab") return
+              if (event.key === "ArrowDown") {
+                event.preventDefault()
+                projectMenu.current
+                  ?.querySelector<HTMLElement>('[role="menuitemradio"]')
+                  ?.focus()
+              }
+              if (event.key === "Enter") event.preventDefault()
+              event.stopPropagation()
+            }}
+          />
+        </div>
+        <DropdownMenuRadioGroup
+          value={project?.id ?? ""}
+          onValueChange={(id) => {
+            onChange(available.find((option) => option.id === id) ?? null)
+          }}
+        >
+          <DropdownMenuRadioItem value="" className="text-xs">
+            {emptyLabel}
+          </DropdownMenuRadioItem>
+          {available.map((option) => (
+            <DropdownMenuRadioItem
+              key={option.id}
+              value={option.id}
+              className="text-xs [overflow-wrap:anywhere]"
+            >
+              {option.name}
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+        {loading && (
+          <div role="status" className="grid gap-2 px-2 py-2">
+            <span className="sr-only">Searching projects…</span>
+            {[0, 1, 2].map((row) => (
+              <Skeleton key={row} className="h-8 w-full" />
+            ))}
+          </div>
+        )}
+        {!loading && projects.error && <Alert>{projects.error}</Alert>}
+        {!loading && !projects.error && available.length === 0 && (
+          <p role="status" className="px-2 py-2 text-xs">
+            No matching projects.
+          </p>
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+type ExpensePage = {
+  rows: Expense[]
+  total: number
+  pageSize: number
+  summary: { amount: string; topCategory: string | null }
+  categories: string[]
+}
+
+const metricIcon = "text-[#294a9b]"
+function ExpenseReceiptPanel({
+  expense,
+  onClose,
+}: {
+  expense: Expense
+  onClose: () => void
+}) {
+  const panel = useSidePanel(onClose)
+  const path = `/api/billing/expenses/${encodeURIComponent(expense.id)}/receipt`
+  const result = useAsyncResource(
+    async (signal) => {
+      const response = await apiStreamRequest(path, { signal })
+      const file = await response.blob()
+      if (!["application/pdf", "image/png", "image/jpeg"].includes(file.type))
+        throw new Error("Unsupported receipt format.")
+      signal.throwIfAborted()
+      return URL.createObjectURL(file)
+    },
+    [path],
+    { fallbackError: "Could not open the receipt." },
+  )
+  const url = result.data
+  useEffect(
+    () => () => {
+      if (url) URL.revokeObjectURL(url)
+    },
+    [url],
+  )
+  const [error, setError] = useState("")
+  return (
+    <SidePanel open={panel.open} onOpenChange={panel.onOpenChange}>
+      <SidePanelHeader
+        title="Expense receipt"
+        eyebrow="Expense"
+        description={expense.receipt?.name ?? ""}
+      />
+      <SidePanelBody density="compact">
+        {result.loading && <p role="status">Loading receipt…</p>}
+        {result.error && <Alert>{result.error}</Alert>}
+        {error && <Alert>{error}</Alert>}
+        {url && !result.error && (
+          <iframe
+            title="Receipt preview"
+            src={url}
+            className="min-h-96 w-full rounded-lg border border-border"
+          />
+        )}
+        <SidePanelButton
+          type="button"
+          variant="secondary"
+          onClick={() => {
+            setError("")
+            void downloadAuthenticatedFile(
+              path,
+              expense.receipt?.name ?? "receipt",
+            ).catch((reason) =>
+              setError(errorMessage(reason, "Could not download receipt.")),
+            )
+          }}
+        >
+          Download receipt
+        </SidePanelButton>
+      </SidePanelBody>
+    </SidePanel>
+  )
+}
+function ExpenseForm({
+  expense,
+  onClose,
+  onSaved,
+}: {
+  expense?: Expense
+  onClose: () => void
+  onSaved: () => void
+}) {
+  const panel = useSidePanel(onClose)
+  const [description, setDescription] = useState(expense?.description ?? "")
+  const [category, setCategory] = useState(expense?.category ?? "")
+  const [value, setValue] = useState(expense?.amount ?? "")
+  const [date, setDate] = useState(expense?.expenseDate.slice(0, 10) ?? "")
+  const [vendor, setVendor] = useState(expense?.vendor ?? "")
+  const [reference, setReference] = useState(expense?.reference ?? "")
+  const [note, setNote] = useState(expense?.note ?? "")
+  const [project, setProject] = useState(expense?.project ?? null)
+  const [receipt, setReceipt] = useState<File | null>(null)
+  const [removeReceipt, setRemoveReceipt] = useState(false)
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState("")
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setPending(true)
+    setError("")
+    try {
+      if (receipt && (!receipt.size || receipt.size > 5 * 1024 * 1024))
+        throw new Error("Choose a nonempty receipt up to 5 MB.")
+      const attachment = receipt
+        ? {
+            uploadId: crypto.randomUUID(),
+            name: receipt.name,
+            mimeType:
+              receipt.type ||
+              (/\.pdf$/i.test(receipt.name)
+                ? "application/pdf"
+                : /\.png$/i.test(receipt.name)
+                  ? "image/png"
+                  : "image/jpeg"),
+            content: await readFileBase64(receipt),
+          }
+        : removeReceipt
+          ? null
+          : undefined
+      await apiRequest(
+        expense
+          ? `/api/billing/expenses/${encodeURIComponent(expense.id)}`
+          : "/api/billing/expenses",
+        {
+          method: expense ? "PATCH" : "POST",
+          body: JSON.stringify({
+            description,
+            category,
+            amount: value,
+            expenseDate: date,
+            vendor,
+            reference,
+            note,
+            projectId: project?.id ?? null,
+            receipt: attachment,
+            ...(expense ? { version: expense.version } : {}),
+          }),
+        },
+      )
+      onSaved()
+      panel.close()
+    } catch (reason) {
+      setError(errorMessage(reason, "Could not save expense."))
+    } finally {
+      setPending(false)
+    }
+  }
+  return (
+    <SidePanel
+      open={panel.open}
+      onOpenChange={panel.onOpenChange}
+      busy={pending}
+    >
+      <SidePanelHeader
+        title={expense ? "Edit expense" : "Record expense"}
+        description="Record an operational expense."
+      />
+      <form className="flex min-h-0 flex-1 flex-col" onSubmit={submit}>
+        <SidePanelBody density="compact">
+          <label htmlFor="expense-description">Description</label>
+          <FormInput
+            id="expense-description"
+            required
+            maxLength={1000}
+            value={description}
+            onChange={(event) => setDescription(event.target.value)}
+          />
+          <ExpenseProjectPicker project={project} onChange={setProject} />
+          <label htmlFor="expense-receipt">
+            Receipt (optional, up to 5 MB)
+          </label>
+          <FormInput
+            id="expense-receipt"
+            type="file"
+            accept=".pdf,.png,.jpg,.jpeg"
+            onChange={(event) => setReceipt(event.target.files?.[0] ?? null)}
+          />
+          {expense?.receipt && (
+            <label className="flex items-center gap-2">
+              <Checkbox
+                checked={removeReceipt}
+                disabled={Boolean(receipt)}
+                onChange={(event) => setRemoveReceipt(event.target.checked)}
+              />
+              Remove {expense.receipt.name}
+            </label>
+          )}
+          <label htmlFor="expense-category">Category</label>
+          <FormInput
+            id="expense-category"
+            required
+            maxLength={100}
+            value={category}
+            onChange={(event) => setCategory(event.target.value)}
+          />
+          <label htmlFor="expense-amount">Amount (PHP)</label>
+          <MoneyInput
+            id="expense-amount"
+            value={value}
+            onValueChange={setValue}
+            requirePositive
+          />
+          <label htmlFor="expense-date">Expense date</label>
+          <DateInput
+            id="expense-date"
+            required
+            value={date}
+            onChange={(event) => setDate(event.target.value)}
+          />
+          <label htmlFor="expense-vendor">Vendor (optional)</label>
+          <FormInput
+            id="expense-vendor"
+            maxLength={300}
+            value={vendor}
+            onChange={(event) => setVendor(event.target.value)}
+          />
+          <label htmlFor="expense-reference">Reference (optional)</label>
+          <FormInput
+            id="expense-reference"
+            maxLength={300}
+            value={reference}
+            onChange={(event) => setReference(event.target.value)}
+          />
+          <label htmlFor="expense-note">Note (optional)</label>
+          <FormTextarea
+            id="expense-note"
+            maxLength={2000}
+            value={note}
+            onChange={(event) => setNote(event.target.value)}
+          />
+          {error && <Alert>{error}</Alert>}
+        </SidePanelBody>
+        <SidePanelFooter>
+          <SidePanelButton
+            type="button"
+            variant="secondary"
+            onClick={() => panel.close()}
+            disabled={pending}
+          >
+            Cancel
+          </SidePanelButton>
+          <SidePanelButton type="submit" disabled={pending}>
+            {pending ? "Saving…" : "Save expense"}
+          </SidePanelButton>
+        </SidePanelFooter>
+      </form>
+    </SidePanel>
+  )
+}
+export function ExpensesPage({ description }: { description: string }) {
+  const account = usePortalAccount()
+  const canCreate =
+    canManageBilling(account) &&
+    canUseAdminPage(account, "billing-expenses", "create")
+  const canEdit =
+    canManageBilling(account) &&
+    canUseAdminPage(account, "billing-expenses", "edit")
+  const canDelete =
+    canManageBilling(account) &&
+    canUseAdminPage(account, "billing-expenses", "delete")
+  const canManage = canEdit || canDelete
+  const [search, setSearch] = useState("")
+  const [category, setCategory] = useState("")
+  const [project, setProject] = useState<ExpenseProject | null>(null)
+  const projectId = project?.id ?? ""
+  const [from, setFrom] = useState("")
+  const [to, setTo] = useState("")
+  const [page, setPage] = useState(1)
+  const [editing, setEditing] = useState<Expense | "new" | null>(null)
+  const [receiptPreview, setReceiptPreview] = useState<Expense | null>(null)
+  const [deleting, setDeleting] = useState<Expense | null>(null)
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState("")
+  const { query, pending: searchPending } = useTableSearchQuery(search)
+  const invalidRange = Boolean(from && to && from > to)
+  const filtered = Boolean(search || category || from || to || projectId)
+  function clearFilters() {
+    setSearch("")
+    setCategory("")
+    setProject(null)
+    setFrom("")
+    setTo("")
+    setPage(1)
+  }
+  const result = useAsyncResource(
+    (signal) =>
+      apiRequest<ExpensePage>(
+        `/api/billing/expenses?${new URLSearchParams({ page: String(page), search: query, category, from, to, projectId })}`,
+        { signal },
+      ),
+    [page, query, category, from, to, projectId],
+    { enabled: !invalidRange, fallbackError: "Could not load expenses." },
+  )
+  const data =
+    !invalidRange && !result.loading && !result.error ? result.data : undefined
+  async function remove() {
+    if (!deleting) return
+    setPending(true)
+    setError("")
+    try {
+      await apiRequest(
+        `/api/billing/expenses/${encodeURIComponent(deleting.id)}`,
+        { method: "DELETE" },
+      )
+      setDeleting(null)
+      if (data?.rows.length === 1 && page > 1) setPage(page - 1)
+      else result.retry()
+    } catch (reason) {
+      setError(errorMessage(reason, "Could not delete expense."))
+    } finally {
+      setPending(false)
+    }
+  }
+  const grid = `grid items-center gap-3 @max-[720px]:grid-cols-2 ${
+    canManage
+      ? "grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(6rem,1fr)_minmax(6rem,1fr)_minmax(0,1fr)_5rem]"
+      : "grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(6rem,1fr)_minmax(6rem,1fr)_minmax(0,1fr)]"
+  }`
+  const columns = [
+    "Description",
+    "Category",
+    "Amount",
+    "Date",
+    "Created by",
+    ...(canManage ? ["Actions"] : []),
+  ]
+  const metrics = [
+    {
+      label: "Total Expenses",
+      value: 0,
+      formattedValue: data?.summary ? money(data.summary.amount) : undefined,
+      description: "Selected filters",
+      icon: Banknote,
+      iconClassName: metricIcon,
+    },
+    {
+      label: "Expense Records",
+      value: data?.total ?? 0,
+      description: "Matching records",
+      icon: Receipt,
+      iconClassName: metricIcon,
+    },
+    {
+      label: "Top Category",
+      value: 0,
+      formattedValue: (
+        <span className="text-base [overflow-wrap:anywhere]">
+          {data?.summary?.topCategory ?? "No matching category"}
+        </span>
+      ),
+      description: "Highest expenditure",
+      icon: Tags,
+      iconClassName: metricIcon,
+    },
+  ]
+  return (
+    <>
+      <PageHeader
+        title="Expenses"
+        description={description}
+        mobileActions="stack"
+        actions={
+          <div className="flex flex-wrap gap-2">
+            {canUseAdminPage(account, "billing-reports", "read") && (
+              <Button asChild variant="brandOutline" size="header">
+                <Link href="/billing-finance/reports/expense-summary">
+                  View Expense Summary
+                  <ArrowUpRight aria-hidden="true" />
+                </Link>
+              </Button>
+            )}
+            {canCreate && (
+              <Button
+                variant="brand"
+                size="header"
+                onClick={() => setEditing("new")}
+              >
+                <Plus aria-hidden="true" />
+                Add Expense
+              </Button>
+            )}
+          </div>
+        }
+      />
+      <div className="mt-5 grid min-w-0 gap-5">
+        <KpiCards
+          valueWeight="medium"
+          label="Expense totals"
+          metrics={metrics}
+          pending={result.loading}
+          unavailable={!data?.summary}
+          showCharts={false}
+          variant="compact"
+          className="sm:grid-cols-3"
+        />
+        <section aria-label="Expense records" className="min-w-0">
+          <div className={`${filterBarClass} pb-4`}>
+            <SearchField
+              label="Search expenses"
+              placeholder="Search expenses..."
+              value={search}
+              onChange={(event) => {
+                setSearch(event.target.value)
+                setPage(1)
+              }}
+            />
+            <ExpenseProjectPicker
+              filter
+              project={project}
+              onChange={(value) => {
+                setProject(value)
+                setPage(1)
+              }}
+            />
+            <FilterSelect
+              adaptiveWidth
+              label="Expense category"
+              value={category}
+              options={[
+                { value: "", label: "All Categories" },
+                ...[
+                  ...new Set([
+                    ...(result.data?.categories ?? []),
+                    ...(category ? [category] : []),
+                  ]),
+                ].map((value) => ({ value, label: value })),
+              ]}
+              onChange={(value) => {
+                setCategory(value)
+                setPage(1)
+              }}
+            />
+            <div className="grid min-w-0 grid-cols-2 gap-2.5">
+              <DateInput
+                aria-label="From date"
+                triggerLabel={from ? `From ${day(from)}` : "From date"}
+                triggerSize="toolbar"
+                value={from}
+                onDateSelect={(value) => {
+                  setFrom(value)
+                  setPage(1)
+                }}
+              />
+              <DateInput
+                aria-label="To date"
+                triggerLabel={to ? `To ${day(to)}` : "To date"}
+                triggerSize="toolbar"
+                value={to}
+                onDateSelect={(value) => {
+                  setTo(value)
+                  setPage(1)
+                }}
+              />
+            </div>
+            {filtered && <ClearFiltersButton onClear={clearFilters} />}
+          </div>
+          <ResponsiveDataTable
+            label="Expenses"
+            aria-busy={searchPending || result.loading}
+            className="text-xs"
+          >
+            <ResponsiveDataTableHeader
+              className="@max-[720px]:sr-only"
+              rowClassName={grid}
+            >
+              {columns.map((label) => (
+                <ResponsiveDataTableColumnHeader
+                  key={label}
+                  className={
+                    label === "Amount"
+                      ? "text-right"
+                      : ["Category", "Date", "Actions"].includes(label)
+                        ? "text-center"
+                        : undefined
+                  }
+                >
+                  {label}
+                </ResponsiveDataTableColumnHeader>
+              ))}
+            </ResponsiveDataTableHeader>
+            <ResponsiveDataTableBody>
+              {searchPending || result.loading ? (
+                <DataTableSkeletonRows
+                  label="expenses"
+                  rowClassName={`${grid} px-4 py-3`}
+                  cellClassNames={columns.map(() => "")}
+                />
+              ) : invalidRange ? (
+                <ResponsiveDataTableRow>
+                  <ResponsiveDataTableCell
+                    aria-colspan={columns.length}
+                    className="p-4"
+                  >
+                    <Alert>
+                      Choose an end date on or after the start date.
+                    </Alert>
+                  </ResponsiveDataTableCell>
+                </ResponsiveDataTableRow>
+              ) : result.error ? (
+                <DataTableErrorRow
+                  message={result.error}
+                  onRetry={result.retry}
+                  colSpan={columns.length}
+                />
+              ) : !data?.rows.length ? (
+                <ResponsiveDataTableRow>
+                  <ResponsiveDataTableCell
+                    aria-colspan={columns.length}
+                    className="p-4"
+                  >
+                    <EmptyState
+                      title={
+                        filtered
+                          ? "No expenses match these filters"
+                          : "No expenses recorded"
+                      }
+                      description={
+                        filtered
+                          ? undefined
+                          : "Recorded expenses will appear here."
+                      }
+                    />
+                  </ResponsiveDataTableCell>
+                </ResponsiveDataTableRow>
+              ) : (
+                data.rows.map((expense) => (
+                  <ResponsiveDataTableRow
+                    key={expense.id}
+                    variant="directory"
+                    className={grid}
+                  >
+                    <ResponsiveDataTableCell className="min-w-0 font-medium [overflow-wrap:anywhere]">
+                      {expense.description}
+                      {expense.project && (
+                        <p className="text-xs text-muted-foreground">
+                          Project: {expense.project.name}
+                        </p>
+                      )}
+                      {expense.receipt && (
+                        <Button
+                          type="button"
+                          size="panel"
+                          variant="outline"
+                          onClick={() => setReceiptPreview(expense)}
+                        >
+                          View {expense.receipt.name}
+                        </Button>
+                      )}
+                    </ResponsiveDataTableCell>
+                    <ResponsiveDataTableCell className="min-w-0 text-center @max-[720px]:text-left">
+                      <Pill tone={expenseCategoryTone(expense.category ?? "")}>
+                        {expense.category || "Uncategorized"}
+                      </Pill>
+                    </ResponsiveDataTableCell>
+                    <ResponsiveDataTableCell className="text-right tabular-nums @max-[720px]:text-left">
+                      {money(expense.amount)}
+                    </ResponsiveDataTableCell>
+                    <ResponsiveDataTableCell className="text-center @max-[720px]:text-left">
+                      {day(expense.expenseDate.slice(0, 10))}
+                    </ResponsiveDataTableCell>
+                    <ResponsiveDataTableCell className="min-w-0 [overflow-wrap:anywhere]">
+                      <span className="hidden text-muted-foreground @max-[720px]:inline">
+                        Created by:{" "}
+                      </span>
+                      {expense.createdBy.fullName || expense.createdBy.email}
+                    </ResponsiveDataTableCell>
+                    {canManage && (
+                      <ResponsiveDataTableCell>
+                        <div className="flex flex-wrap justify-center gap-1 @max-[720px]:justify-start">
+                          {canEdit && (
+                            <Button
+                              size={null}
+                              variant="rowAction"
+                              aria-label={`Edit ${expense.description}`}
+                              onClick={() => setEditing(expense)}
+                            >
+                              <Pencil size={14} aria-hidden="true" />
+                              <HoverTooltip>Edit expense</HoverTooltip>
+                            </Button>
+                          )}
+                          {canDelete && (
+                            <Button
+                              size={null}
+                              variant="rowAction"
+                              aria-label={`Delete ${expense.description}`}
+                              onClick={() => setDeleting(expense)}
+                            >
+                              <Trash2 size={14} aria-hidden="true" />
+                              <HoverTooltip>Delete expense</HoverTooltip>
+                            </Button>
+                          )}
+                        </div>
+                      </ResponsiveDataTableCell>
+                    )}
+                  </ResponsiveDataTableRow>
+                ))
+              )}
+            </ResponsiveDataTableBody>
+          </ResponsiveDataTable>
+          {!invalidRange && result.data && !result.error && (
+            <TablePaginationFooter
+              {...pageRange(page, result.data.pageSize, result.data.total)}
+              total={result.data.total}
+              page={page}
+              totalPages={Math.ceil(result.data.total / result.data.pageSize)}
+              label="Expense pages"
+              onPageChange={setPage}
+              disabled={searchPending || result.loading}
+            />
+          )}
+        </section>
+      </div>
+      {receiptPreview && (
+        <ExpenseReceiptPanel
+          expense={receiptPreview}
+          onClose={() => setReceiptPreview(null)}
+        />
+      )}
+      {editing && (
+        <ExpenseForm
+          expense={editing === "new" ? undefined : editing}
+          onClose={() => setEditing(null)}
+          onSaved={result.retry}
+        />
+      )}
+      {deleting && (
+        <ConfirmationDialog
+          title="Delete expense?"
+          subject={deleting.description}
+          description="This permanently removes the expense record."
+          confirmLabel="Delete expense"
+          pendingLabel="Deleting…"
+          pending={pending}
+          error={error}
+          onClose={() => {
+            setDeleting(null)
+            setError("")
+          }}
+          onConfirm={() => void remove()}
+        />
+      )}
+    </>
+  )
+}

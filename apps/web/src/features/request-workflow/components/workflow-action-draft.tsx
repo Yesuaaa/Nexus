@@ -1,0 +1,306 @@
+"use client"
+
+import { Checkbox } from "@/components/ui/checkbox"
+
+import { FormInput, FormTextarea } from "@/components/ui/form-input"
+
+import { Form } from "@/components/ui/form"
+
+import type { ReactNode } from "react"
+import { Button } from "@/components/ui/button"
+import type { WorkflowControls } from "../hooks/use-request-workflow"
+import type { Workflow, WorkflowAction } from "../model/workflow"
+import {
+  QuotationApproverField,
+  WorkflowField,
+  workflowButton,
+} from "./workflow-primitives"
+import { WorkflowDraftFrame } from "./workflow-draft-frame"
+import { QuotationForm } from "./quotation-form"
+import {
+  WorkflowDraftFooter,
+  draftSecondaryButton,
+  draftPrimaryButton,
+} from "./workflow-draft-footer"
+
+export type WorkflowDraftAction =
+  "request-information" | "quotation" | "internal-note"
+
+type WorkflowActionDraftProps = {
+  action: WorkflowDraftAction
+  workflow: Workflow
+  controls: WorkflowControls
+  onClose: () => void
+}
+
+function DraftForm({
+  controls,
+  label,
+  onClose,
+  closeOnSave = true,
+  action,
+  children,
+  fullBleed = false,
+}: {
+  controls: WorkflowControls
+  label: string
+  onClose: () => void
+  closeOnSave?: boolean
+  action: (data: FormData) => WorkflowAction
+  children: ReactNode
+  fullBleed?: boolean
+}) {
+  return (
+    <Form
+      className="space-y-3"
+      onSubmit={async (event) => {
+        event.preventDefault()
+        const saved = await controls.act(
+          action(new FormData(event.currentTarget)),
+        )
+        if (saved && closeOnSave) onClose()
+      }}
+    >
+      {children}
+      <WorkflowDraftFooter fullBleed={fullBleed}>
+        <Button
+          type="button"
+          variant="outline"
+          className={draftSecondaryButton}
+          onClick={onClose}
+        >
+          Cancel
+        </Button>
+        <Button
+          variant="brand"
+          className={draftPrimaryButton}
+          disabled={controls.busy}
+        >
+          {controls.busy ? "Saving…" : label}
+        </Button>
+      </WorkflowDraftFooter>
+    </Form>
+  )
+}
+
+export function WorkflowActionDraft({
+  action,
+  workflow,
+  controls,
+  onClose,
+}: WorkflowActionDraftProps) {
+  if (action === "request-information") {
+    return (
+      <WorkflowDraftFrame
+        booking={workflow.request}
+        title="Request information"
+        status="Draft · Not sent"
+        description="What information do you need from the client?"
+        onClose={onClose}
+        meetingLayout
+      >
+        <DraftForm
+          controls={controls}
+          label="Send request"
+          onClose={onClose}
+          fullBleed
+          action={(data) => ({
+            type: "REQUEST_REQUIREMENT",
+            title: String(data.get("title")),
+            details: String(data.get("details") || ""),
+            mandatory: data.get("mandatory") === "on",
+          })}
+        >
+          <WorkflowField label="Requirement title">
+            <FormInput
+              name="title"
+              required
+              maxLength={200}
+              placeholder="e.g. Site access details"
+            />
+          </WorkflowField>
+          <WorkflowField label="Request detail information (required)">
+            <FormTextarea
+              name="details"
+              required
+              onChange={(event) =>
+                event.currentTarget.setCustomValidity(
+                  event.currentTarget.value.trim()
+                    ? ""
+                    : "Enter request detail information.",
+                )
+              }
+              rows={3}
+              maxLength={4000}
+              placeholder="e.g. Please provide site address, access instructions, and any induction requirements."
+            />
+          </WorkflowField>
+          <label className="flex min-h-8 items-center gap-2 text-[11px] font-medium text-[color:var(--portal-foreground,#203047)]">
+            <Checkbox name="mandatory" defaultChecked />
+            Required before activation
+          </label>
+        </DraftForm>
+      </WorkflowDraftFrame>
+    )
+  }
+
+  if (action === "quotation") {
+    if (workflow.state === "CONSULTATION") {
+      const pendingRequirements = workflow.requirements.filter(
+        (requirement) =>
+          requirement.mandatory && requirement.status !== "COMPLETED",
+      ).length
+      const consultationIncomplete =
+        workflow.consultationRequired &&
+        !(
+          workflow.consultationComplete ??
+          workflow.consultations.some(
+            (consultation) => consultation.status === "COMPLETED",
+          )
+        )
+      const canPrepare = pendingRequirements === 0 && !consultationIncomplete
+
+      return (
+        <WorkflowDraftFrame
+          booking={workflow.request}
+          title="Prepare quotation"
+          status="Draft · Not sent"
+          description="Review the request requirements before moving to quotation."
+          onClose={onClose}
+          meetingLayout
+        >
+          <div className="space-y-3">
+            {!canPrepare && (
+              <p className="m-0 rounded-lg bg-[var(--portal-elevated,#f6f8fc)] px-3 py-2 text-[11px] leading-5 text-[color:var(--portal-secondary-text,#52627a)]">
+                {pendingRequirements > 0 &&
+                  `${pendingRequirements} required ${pendingRequirements === 1 ? "item is" : "items are"} still incomplete. `}
+                {consultationIncomplete &&
+                  "Complete the required consultation before preparing a quotation."}
+              </p>
+            )}
+            <WorkflowDraftFooter fullBleed>
+              <Button
+                type="button"
+                variant="outline"
+                className="h-9 min-w-[92px] text-[11px]"
+                onClick={onClose}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                variant="brand"
+                className={`${workflowButton} min-w-[150px]`}
+                disabled={controls.busy || !canPrepare}
+                onClick={async () => {
+                  await controls.act({ type: "PREPARE_QUOTATION" })
+                }}
+              >
+                {controls.busy ? "Checking…" : "Continue to quotation"}
+              </Button>
+            </WorkflowDraftFooter>
+          </div>
+        </WorkflowDraftFrame>
+      )
+    }
+
+    const internal = workflow.internal
+    if (
+      workflow.permissions.manage &&
+      workflow.quotationApprovalRequired &&
+      internal &&
+      !internal.approvers.some(({ id }) => id === internal.quotationApproverId)
+    )
+      return (
+        <WorkflowDraftFrame
+          booking={workflow.request}
+          title="Assign a quotation approver"
+          description="This service requires internal approval before the client receives the quotation."
+          onClose={onClose}
+          meetingLayout
+        >
+          <DraftForm
+            controls={controls}
+            label="Assign and continue"
+            onClose={onClose}
+            closeOnSave={false}
+            fullBleed
+            action={(data) => ({
+              type: "ASSIGN_APPROVERS",
+              quotationApproverId: String(data.get("quotationApproverId")),
+            })}
+          >
+            <QuotationApproverField approvers={internal.approvers} />
+            {!internal.approvers.length && (
+              <p role="status">
+                An active Admin or Superadmin is required to approve this
+                quotation.
+              </p>
+            )}
+          </DraftForm>
+        </WorkflowDraftFrame>
+      )
+
+    return (
+      <WorkflowDraftFrame
+        booking={workflow.request}
+        title="Prepare quotation"
+        status="Draft · Not sent"
+        description="Add scope and pricing details, then review before sending."
+        onClose={onClose}
+        meetingLayout
+        expanded
+      >
+        <QuotationForm
+          workflow={workflow}
+          controls={controls}
+          onComplete={onClose}
+          onCancel={onClose}
+          compact
+        />
+      </WorkflowDraftFrame>
+    )
+  }
+
+  const mutable = !["ACTIVE_PROJECT", "DECLINED", "CANCELLED"].includes(
+    workflow.state,
+  )
+  return (
+    <WorkflowDraftFrame
+      booking={workflow.request}
+      title="Internal note"
+      internal
+      description="Add a private note for your team about this request."
+      onClose={onClose}
+    >
+      {mutable ? (
+        <DraftForm
+          controls={controls}
+          label="Save note"
+          onClose={onClose}
+          action={(data) => ({
+            type: "INTERNAL_NOTE",
+            note: String(data.get("note")),
+          })}
+        >
+          <WorkflowField label="Note for your team">
+            <FormTextarea
+              name="note"
+              required
+              rows={4}
+              maxLength={2000}
+              placeholder="Add context for staff working on this request…"
+            />
+          </WorkflowField>
+          <p className="m-0 text-[10px] leading-5 text-[color:var(--portal-secondary-text,#52627a)]">
+            Visible to staff only. The client will not see this note.
+          </p>
+        </DraftForm>
+      ) : (
+        <p className="m-0 rounded-lg bg-[var(--portal-elevated,#f6f8fc)] px-3 py-2 text-[11px] text-[color:var(--portal-secondary-text,#52627a)]">
+          Notes can’t be added after this request is closed.
+        </p>
+      )}
+    </WorkflowDraftFrame>
+  )
+}

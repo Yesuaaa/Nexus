@@ -1,0 +1,841 @@
+import { Router, type Request } from "express"
+import { isRecordId } from "../../shared/validation.js"
+import { readInvoiceDocument } from "./invoice-document.js"
+import { renderInvoicePdf } from "./invoice-pdf.js"
+import { Prisma } from "../../generated/prisma/client.js"
+import { requireAuth } from "../auth/auth.middleware.js"
+import {
+  BillingCapability,
+  hasBillingCapability,
+} from "../auth/auth.capabilities.js"
+import { fail } from "../../shared/http-error.js"
+import { paginate, parsePage } from "../../shared/query/pagination.js"
+import { parseQueryString } from "../../shared/query-helpers.js"
+import {
+  invoiceSummary,
+  invoiceWorkflowPaymentSelect,
+} from "./billing-summary.js"
+import { getPrisma } from "../../lib/db.js"
+import { manilaCalendarDay } from "../../shared/calendar-date.js"
+import { listCollections } from "./billing-collections.js"
+import { billingOverview } from "./billing-overview.js"
+import { reportCsv } from "../../shared/report-csv.js"
+import { billingReport } from "./billing-reports.js"
+import {
+  billingDashboard,
+  isRevenueSortKey,
+  type RevenueSort,
+} from "./billing-dashboard.js"
+import {
+  getBillingSettings,
+  updateBillingSettings,
+  createPaymentMethod,
+  deletePaymentMethod,
+} from "./billing-settings.js"
+import {
+  listExpenses,
+  readExpenseReceipt,
+  createExpense,
+  editExpense,
+  deleteExpense,
+} from "./billing-expenses.js"
+import {
+  allocateCommencement,
+  cancelInvoice,
+  issueInvoice,
+  eligibleCommencement,
+  createInvoice,
+  editInvoice,
+  recordInvoicePayment,
+  unbillableRequestStatuses,
+} from "./billing-writes.js"
+
+import {
+  invoiceSimulatorEnabled,
+  listInvoiceCheckouts,
+} from "./invoice-checkout.js"
+
+import {
+  invoiceDeliveryHistory,
+  sendInvoiceLocally,
+} from "./invoice-delivery.js"
+
+import {
+  listRecurringSchedules,
+  listRecurringCycles,
+  saveRecurringSchedule,
+  changeRecurringStatus,
+  generateRecurringCycle,
+} from "./recurring-invoices.js"
+
+export const billingRouter = Router()
+billingRouter.use(requireAuth, guardAdminPages(billingPageGrants))
+billingRouter.use((request, _response, next) => {
+  if (!hasBillingCapability(request.auth!.user, BillingCapability.READ))
+    fail(403, "Billing access is required")
+  next()
+})
+
+billingRouter.get("/payments/reconciliation", async (request, response) => {
+  const enabled = invoiceSimulatorEnabled()
+  const page = parsePage(request.query.page)
+  const filter = parseQueryString(request.query.filter)
+  if (page === null || filter === null || (filter && filter !== "exceptions"))
+    fail(400, "Invalid reconciliation filter")
+  response.set("Cache-Control", "private, no-store")
+  return response.json(
+    enabled
+      ? {
+          enabled,
+          ...(await listInvoiceCheckouts(page, filter === "exceptions")),
+        }
+      : { enabled, rows: [], total: 0, page, pageSize: 10 },
+  )
+})
+
+billingRouter.get("/recurring", async (request, response) => {
+  const page = parsePage(request.query.page)
+  const search = parseQueryString(request.query.search)
+  const status = parseQueryString(request.query.status)
+  const sort = parseQueryString(request.query.sort)
+  if (
+    page === null ||
+    search === null ||
+    search.length > 200 ||
+    status === null ||
+    !["", "ACTIVE", "PAUSED", "ENDED"].includes(status) ||
+    sort === null ||
+    !["", "next", "name"].includes(sort)
+  ) {
+    fail(400, "Invalid recurring schedule filters")
+  }
+  response.set("Cache-Control", "private, no-store")
+  response.json(await listRecurringSchedules(page, search, status, sort))
+})
+billingRouter.get("/recurring/:id/cycles", async (request, response) => {
+  const id = String(request.params.id)
+  const page = parsePage(request.query.page)
+  if (!isRecordId(id) || page === null)
+    fail(400, "Invalid recurring cycle query")
+  response.set("Cache-Control", "private, no-store")
+  response.json(await listRecurringCycles(id, page))
+})
+billingRouter.post("/recurring", async (request, response) => {
+  const actor = request.auth!.user
+  if (!hasBillingCapability(actor, BillingCapability.MANAGE))
+    fail(403, "Billing management access is required")
+  response
+    .status(201)
+    .json(await saveRecurringSchedule(actor.id, request.body ?? {}))
+})
+billingRouter.patch("/recurring/:id", async (request, response) => {
+  const actor = request.auth!.user
+  if (!hasBillingCapability(actor, BillingCapability.MANAGE))
+    fail(403, "Billing management access is required")
+  const id = String(request.params.id)
+  if (!isRecordId(id)) fail(400, "Invalid recurring schedule")
+  response.json(await saveRecurringSchedule(actor.id, request.body ?? {}, id))
+})
+billingRouter.post("/recurring/:id/:action", async (request, response) => {
+  const actor = request.auth!.user
+  if (!hasBillingCapability(actor, BillingCapability.MANAGE))
+    fail(403, "Billing management access is required")
+  const id = String(request.params.id)
+  if (!isRecordId(id)) fail(400, "Invalid recurring schedule")
+  if (request.params.action === "status")
+    return response.json(
+      await changeRecurringStatus(id, actor.id, request.body ?? {}),
+    )
+  if (request.params.action !== "retry") fail(404, "Recurring action not found")
+  const version = request.body?.version
+  if (!Number.isSafeInteger(version) || version < 0)
+    fail(400, "Invalid schedule version")
+  return response.json({
+    invoice: await generateRecurringCycle(id, new Date(), version),
+  })
+})
+
+billingRouter.get("/requests", async (request, response) => {
+  const page = parsePage(request.query.page)
+  const search = parseQueryString(request.query.search)
+  if (page === null || search === null || search.length > 200)
+    fail(400, "Invalid request search")
+  const where: Prisma.ServiceRequestWhereInput = {
+    status: { notIn: [...unbillableRequestStatuses] },
+    ...(search
+      ? {
+          OR: [
+            { title: { contains: search, mode: "insensitive" } },
+            { referenceNumber: { contains: search, mode: "insensitive" } },
+            {
+              client: { fullName: { contains: search, mode: "insensitive" } },
+            },
+          ],
+        }
+      : {}),
+  }
+  const result = await paginate(page, {
+    rows: (db, window) =>
+      db.serviceRequest.findMany({
+        where,
+        ...window,
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        select: {
+          id: true,
+          title: true,
+          referenceNumber: true,
+          client: { select: { fullName: true, email: true } },
+          project: { select: { id: true, name: true } },
+          workflow: {
+            select: {
+              quotations: {
+                where: { status: "ACCEPTED" },
+                select: { id: true, total: true, currency: true },
+                orderBy: { version: "desc" },
+                take: 1,
+              },
+            },
+          },
+        },
+      }),
+    count: (db) => db.serviceRequest.count({ where }),
+  })
+  response.set("Cache-Control", "private, no-store")
+  response.json(result)
+})
+
+billingRouter.get("/payments", async (request, response) => {
+  const id = parseQueryString(request.query.id)
+  const page = parsePage(request.query.page)
+  const search = parseQueryString(request.query.search)
+  const source = parseQueryString(request.query.source)
+  const allocation = parseQueryString(request.query.allocation)
+  const status = parseQueryString(request.query.status)
+  if (
+    id === null ||
+    id.length > 200 ||
+    page === null ||
+    search === null ||
+    search.length > 200 ||
+    source === null ||
+    !["", "COMMENCEMENT", "INVOICE"].includes(source) ||
+    allocation === null ||
+    !["", "ALLOCATED", "UNALLOCATED"].includes(allocation) ||
+    status === null ||
+    ![
+      "",
+      "PENDING",
+      "SUBMITTED",
+      "VERIFIED",
+      "RECORDED",
+      "TEST",
+      "REFUNDED",
+      "PARTIALLY_REFUNDED",
+    ].includes(status)
+  )
+    fail(400, "Invalid payment filters")
+  response.set("Cache-Control", "private, no-store")
+  response.json(
+    await listCollections(page, search, source, allocation, status, id),
+  )
+})
+
+billingRouter.get("/payments/summary", async (_request, response) => {
+  const { totals } = await billingOverview()
+  response.set("Cache-Control", "private, no-store")
+  response.json({
+    collected: totals.collected,
+    unallocated: totals.unallocated,
+    allocated: new Prisma.Decimal(totals.collected)
+      .minus(totals.unallocated)
+      .toFixed(2),
+  })
+})
+
+billingRouter.get("/overview", async (_request, response) => {
+  response.set("Cache-Control", "private, no-store")
+  response.json(await billingOverview())
+})
+
+billingRouter.get("/overview/export", async (request, response) => {
+  const months = request.query.months ?? "6"
+  if (months !== "3" && months !== "6") fail(400, "Invalid chart period")
+  const { totals, performance, topClients, outstandingInvoices, activity } =
+    await billingOverview()
+  const rows = [
+    ...[
+      ["Total billed", totals.invoiced],
+      ["Total collected", totals.collected],
+      ["Outstanding receivables", totals.outstanding],
+      ["Current receivables", totals.current],
+      ["Overdue receivables", totals.overdue],
+      ["Unallocated collections", totals.unallocated],
+      ["Total expenses", totals.expenses],
+      ["Net collections", totals.netCollections],
+      ["Monthly expenses", totals.monthlyExpenses],
+    ].map(([label, amount]) => ["Overview", "", "", label, "", amount]),
+    ...performance.slice(-Number(months)).flatMap((row) => [
+      [
+        "Financial performance",
+        row.month,
+        "",
+        "Collections",
+        "",
+        row.collections,
+      ],
+      ["Financial performance", row.month, "", "Expenses", "", row.expenses],
+    ]),
+    ...topClients.map((row) => [
+      "Top client balances",
+      "",
+      "",
+      row.clientName,
+      "",
+      row.balance,
+    ]),
+    ...outstandingInvoices.map((row) => [
+      "Outstanding invoices",
+      row.dueDate.toISOString().slice(0, 10),
+      row.invoiceNumber,
+      row.clientName,
+      row.status,
+      row.outstanding,
+    ]),
+    ...activity.map((row) => [
+      "Recent activity",
+      row.date.toISOString(),
+      row.reference,
+      row.description,
+      row.status,
+      row.amount,
+    ]),
+  ]
+  response
+    .set("Cache-Control", "private, no-store")
+    .attachment("converyn-billing-overview.csv")
+    .type("text/csv; charset=utf-8")
+    .send(
+      reportCsv(
+        [
+          "Section",
+          "Date / period",
+          "Reference",
+          "Description",
+          "Status",
+          "Amount (PHP)",
+        ],
+        rows.map((cells) => ({ cells })),
+      ),
+    )
+})
+
+billingRouter.get("/settings", async (_request, response) => {
+  response.set("Cache-Control", "private, no-store")
+  response.json(await getBillingSettings())
+})
+billingRouter.patch("/settings", async (request, response) => {
+  if (!hasBillingCapability(request.auth!.user, BillingCapability.MANAGE))
+    fail(403, "Billing management access is required")
+  if (
+    !request.body ||
+    typeof request.body !== "object" ||
+    Array.isArray(request.body)
+  )
+    fail(400, "Invalid configuration")
+  response.json({
+    configuration: await updateBillingSettings(
+      request.auth!.user.id,
+      request.body as Record<string, unknown>,
+    ),
+  })
+})
+billingRouter.post("/payment-methods", async (request, response) => {
+  if (!hasBillingCapability(request.auth!.user, BillingCapability.MANAGE))
+    fail(403, "Billing management access is required")
+  response.status(201).json({
+    method: await createPaymentMethod(
+      request.auth!.user.id,
+      request.body?.label,
+    ),
+  })
+})
+billingRouter.delete("/payment-methods/:id", async (request, response) => {
+  if (!hasBillingCapability(request.auth!.user, BillingCapability.MANAGE))
+    fail(403, "Billing management access is required")
+  await deletePaymentMethod(request.auth!.user.id, String(request.params.id))
+  response.json({ ok: true })
+})
+
+const detailFilters: Record<string, Record<string, readonly string[]>> = {
+  revenue: {
+    clientId: [],
+    status: ["ISSUED", "PARTIALLY_PAID", "PAID", "OVERDUE"],
+  },
+  collections: {
+    source: ["Invoice payment", "Commencement"],
+    allocation: ["Allocated", "Unallocated"],
+  },
+  receivables: { clientId: [], status: ["CURRENT", "OVERDUE"] },
+  "expense-summary": { category: [], projectId: [] },
+}
+
+function reportQuery(request: Request) {
+  const kind = String(request.params.kind)
+  if (!Object.hasOwn(detailFilters, kind)) fail(404, "Report not found")
+  const from = parseQueryString(request.query.from)
+  const to = parseQueryString(request.query.to)
+  if (from === null || to === null) fail(400, "Invalid report date range")
+  const filters: Record<string, string> = {}
+  for (const key of [
+    "search",
+    "clientId",
+    "status",
+    "source",
+    "allocation",
+    "category",
+    "projectId",
+  ]) {
+    const value = parseQueryString(request.query[key])
+    const allowed = key === "search" ? [] : detailFilters[kind][key]
+    if (
+      value === null ||
+      value.length > 200 ||
+      (value && (!allowed || (allowed.length && !allowed.includes(value))))
+    )
+      fail(400, "Invalid report filter")
+    filters[key] = value
+  }
+  const sortBy = parseQueryString(request.query.sortBy)
+  const sortOrder = parseQueryString(request.query.sortOrder)
+  let sort: RevenueSort | undefined
+  if (sortBy !== "" || sortOrder !== "") {
+    if (
+      kind !== "revenue" ||
+      !sortBy ||
+      !isRevenueSortKey(sortBy) ||
+      (sortOrder !== "asc" && sortOrder !== "desc")
+    )
+      fail(400, "Invalid report sort")
+    sort = { key: sortBy, direction: sortOrder }
+  }
+  return { kind, from, to, filters, sort }
+}
+
+billingRouter.get("/reports/:kind/dashboard", async (request, response) => {
+  const { kind, from, to, filters, sort } = reportQuery(request)
+  const page = parsePage(request.query.page)
+  if (page === null) fail(400, "Invalid report page")
+  response.set("Cache-Control", "private, no-store")
+  response.json(await billingDashboard(kind, from, to, filters, page, sort))
+})
+
+billingRouter.get("/reports/:kind/export", async (request, response) => {
+  const { kind, from, to, filters, sort } = reportQuery(request)
+  const report = await billingDashboard(
+    kind,
+    from,
+    to,
+    filters,
+    undefined,
+    sort,
+  )
+  response.set("Cache-Control", "private, no-store")
+  response
+    .attachment(`converyn-${kind}.csv`)
+    .type("text/csv; charset=utf-8")
+    .send(reportCsv(report.columns, report.rows))
+})
+
+billingRouter.get("/reports/:kind", async (request, response) => {
+  const from = parseQueryString(request.query.from)
+  const to = parseQueryString(request.query.to)
+  if (from === null || to === null) fail(400, "Invalid report date range")
+  response.set("Cache-Control", "private, no-store")
+  response.json(await billingReport(String(request.params.kind), from, to))
+})
+
+billingRouter.get("/expense-projects", async (request, response) => {
+  const search = parseQueryString(request.query.search)
+  if (search === null || search.length > 100)
+    fail(400, "Invalid project search")
+  response.set("Cache-Control", "private, no-store")
+  response.json(
+    await getPrisma()!.project.findMany({
+      where: { name: { contains: search, mode: "insensitive" } },
+      select: { id: true, name: true },
+      orderBy: [{ name: "asc" }, { id: "asc" }],
+      take: 25,
+    }),
+  )
+})
+
+billingRouter.get("/expenses/:id/receipt", async (request, response) => {
+  const receipt = await readExpenseReceipt(String(request.params.id))
+  response.set({
+    "Cache-Control": "private, no-store",
+    "X-Content-Type-Options": "nosniff",
+  })
+  response
+    .attachment(receipt.name)
+    .type(receipt.mimeType)
+    .send(Buffer.from(receipt.data))
+})
+
+billingRouter.get("/expenses", async (request, response) => {
+  const page = parsePage(request.query.page)
+  const search = parseQueryString(request.query.search)
+  const category = parseQueryString(request.query.category)
+  const projectId = parseQueryString(request.query.projectId)
+  const from = parseQueryString(request.query.from)
+  const to = parseQueryString(request.query.to)
+  if (
+    page === null ||
+    search === null ||
+    category === null ||
+    projectId === null ||
+    (projectId !== "" && !isRecordId(projectId)) ||
+    from === null ||
+    to === null ||
+    search.length > 200 ||
+    category.length > 100
+  )
+    fail(400, "Invalid expense filters")
+  response.set("Cache-Control", "private, no-store")
+  response.json(await listExpenses(page, search, category, from, to, projectId))
+})
+billingRouter.post("/expenses", async (request, response) => {
+  if (!hasBillingCapability(request.auth!.user, BillingCapability.MANAGE))
+    fail(403, "Billing management access is required")
+  if (
+    !request.body ||
+    typeof request.body !== "object" ||
+    Array.isArray(request.body)
+  )
+    fail(400, "Invalid expense")
+  response.status(201).json({
+    expense: await createExpense(
+      request.auth!.user.id,
+      request.body as Record<string, unknown>,
+    ),
+  })
+})
+billingRouter.patch("/expenses/:id", async (request, response) => {
+  if (!hasBillingCapability(request.auth!.user, BillingCapability.MANAGE))
+    fail(403, "Billing management access is required")
+  if (
+    !request.body ||
+    typeof request.body !== "object" ||
+    Array.isArray(request.body)
+  )
+    fail(400, "Invalid expense")
+  response.json({
+    expense: await editExpense(
+      String(request.params.id),
+      request.auth!.user.id,
+      request.body as Record<string, unknown>,
+    ),
+  })
+})
+billingRouter.delete("/expenses/:id", async (request, response) => {
+  if (!hasBillingCapability(request.auth!.user, BillingCapability.MANAGE))
+    fail(403, "Billing management access is required")
+  await deleteExpense(String(request.params.id), request.auth!.user.id)
+  response.json({ ok: true })
+})
+
+billingRouter.get("/invoice-clients", async (_request, response) => {
+  const rows = await getPrisma()!.invoice.findMany({
+    distinct: ["clientId"],
+    select: {
+      clientId: true,
+      client: { select: { fullName: true, email: true } },
+    },
+    orderBy: { clientId: "asc" },
+  })
+  response.set("Cache-Control", "private, no-store")
+  response.json(
+    rows
+      .map(({ clientId, client }) => ({
+        id: clientId,
+        label: client.fullName || client.email,
+      }))
+      .sort((a, b) => a.label.localeCompare(b.label)),
+  )
+})
+
+billingRouter.get("/invoices", async (request, response) => {
+  const id = parseQueryString(request.query.id)
+  const page = parsePage(request.query.page)
+  const search = parseQueryString(request.query.search)
+  const status = parseQueryString(request.query.status)
+  const clientId = parseQueryString(request.query.clientId)
+  const due = parseQueryString(request.query.due)
+  if (
+    id === null ||
+    id.length > 200 ||
+    page === null ||
+    search === null ||
+    search.length > 200 ||
+    status === null ||
+    ![
+      "",
+      "DRAFT",
+      "ISSUED",
+      "CANCELLED",
+      "PAID",
+      "PARTIALLY_PAID",
+      "OVERDUE",
+    ].includes(status) ||
+    clientId === null ||
+    clientId.length > 200 ||
+    due === null ||
+    !["", "PAST", "NEXT_30"].includes(due)
+  )
+    fail(400, "Invalid invoice search")
+  const today = manilaCalendarDay()
+  const end = new Date(today.getTime() + 30 * 86400000)
+  const derived = ["PAID", "PARTIALLY_PAID", "OVERDUE"].includes(status)
+  const where: Prisma.InvoiceWhereInput = {
+    ...(id ? { id } : {}),
+    ...(status
+      ? {
+          status: (derived ? "ISSUED" : status) as
+            "DRAFT" | "ISSUED" | "CANCELLED",
+        }
+      : {}),
+    ...(clientId ? { clientId } : {}),
+    ...(due === "PAST"
+      ? { dueDate: { lt: today } }
+      : due === "NEXT_30"
+        ? { dueDate: { gte: today, lte: end } }
+        : {}),
+    ...(search
+      ? {
+          OR: [
+            { invoiceNumber: { contains: search, mode: "insensitive" } },
+            { description: { contains: search, mode: "insensitive" } },
+          ],
+        }
+      : {}),
+  }
+  if (derived) {
+    const matches = await getPrisma()!.invoice.findMany({
+      where,
+      select: {
+        id: true,
+        total: true,
+        currency: true,
+        status: true,
+        dueDate: true,
+        payments: { select: { amount: true } },
+        workflowPayment: { select: invoiceWorkflowPaymentSelect },
+      },
+    })
+    where.id = {
+      in: matches
+        .filter((invoice) => invoiceSummary(invoice).displayStatus === status)
+        .map((invoice) => invoice.id),
+    }
+  }
+  const result = await paginate(page, {
+    rows: (db, window) =>
+      db.invoice.findMany({
+        where,
+        ...window,
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        include: {
+          client: {
+            select: { id: true, email: true, fullName: true },
+          },
+          request: {
+            select: {
+              id: true,
+              title: true,
+              referenceNumber: true,
+              service: { select: { name: true } },
+              status: true,
+              project: { select: { id: true, name: true } },
+            },
+          },
+          payments: true,
+          workflowPayment: true,
+        },
+      }),
+    count: (db) => db.invoice.count({ where }),
+  })
+  response.set("Cache-Control", "private, no-store")
+  response.json({
+    ...result,
+    rows: result.rows.map((invoice) => {
+      const snapshot =
+        invoice.status === "ISSUED" &&
+        invoice.issuedSnapshot &&
+        typeof invoice.issuedSnapshot === "object" &&
+        !Array.isArray(invoice.issuedSnapshot)
+          ? invoice.issuedSnapshot
+          : null
+      const snapshotValue = (key: string) =>
+        snapshot && typeof snapshot[key] === "string"
+          ? (snapshot[key] as string)
+          : null
+      const clientName =
+        snapshot &&
+        Object.hasOwn(snapshot, "clientName") &&
+        snapshot.clientName === null
+          ? null
+          : (snapshotValue("clientName") ?? invoice.client.fullName)
+      return {
+        ...invoice,
+        itemization:
+          snapshot && Object.hasOwn(snapshot, "itemization")
+            ? snapshot.itemization
+            : invoice.itemization,
+        client: {
+          ...invoice.client,
+          fullName: clientName,
+          email: snapshotValue("clientEmail") ?? invoice.client.email,
+        },
+        request: {
+          ...invoice.request,
+          title: snapshotValue("requestTitle") ?? invoice.request.title,
+          service: {
+            name: snapshotValue("serviceName") ?? invoice.request.service.name,
+          },
+          project: invoice.request.project
+            ? {
+                ...invoice.request.project,
+                name:
+                  snapshotValue("projectName") ?? invoice.request.project.name,
+              }
+            : null,
+        },
+        ...invoiceSummary(invoice),
+      }
+    }),
+  })
+})
+
+billingRouter.get("/invoices/:id/delivery", async (request, response) => {
+  const id = String(request.params.id)
+  const page = parsePage(request.query.page)
+  if (!isRecordId(id) || page === null)
+    fail(400, "Invalid invoice delivery query")
+  response.set("Cache-Control", "private, no-store")
+  response.json(await invoiceDeliveryHistory(id, page))
+})
+billingRouter.post("/invoices/:id/delivery", async (request, response) => {
+  if (!hasBillingCapability(request.auth!.user, BillingCapability.MANAGE))
+    fail(403, "Billing management access is required")
+  response.set("Cache-Control", "private, no-store")
+  const result = await sendInvoiceLocally(
+    String(request.params.id),
+    request.auth!.user.id,
+    request.body?.key,
+    request.body?.recipient,
+  )
+  response.json({ outcome: result?.outcome, failure: result?.failure })
+})
+
+billingRouter.get("/invoices/:id/pdf", async (request, response) => {
+  const invoice = await readInvoiceDocument(String(request.params.id))
+  response.set("Cache-Control", "private, no-store")
+  response
+    .attachment(invoice.invoiceNumber + ".pdf")
+    .type("application/pdf")
+    .send(Buffer.from(renderInvoicePdf(invoice)))
+})
+
+billingRouter.post("/invoices", async (request, response) => {
+  if (!hasBillingCapability(request.auth!.user, BillingCapability.MANAGE))
+    fail(403, "Billing management access is required")
+  if (
+    !request.body ||
+    typeof request.body !== "object" ||
+    Array.isArray(request.body)
+  )
+    fail(400, "Invalid invoice")
+  response.status(201).json({
+    invoice: await createInvoice(
+      request.auth!.user.id,
+      request.body as Record<string, unknown>,
+    ),
+  })
+})
+
+billingRouter.patch("/invoices/:id", async (request, response) => {
+  if (!hasBillingCapability(request.auth!.user, BillingCapability.MANAGE))
+    fail(403, "Billing management access is required")
+  if (
+    !request.body ||
+    typeof request.body !== "object" ||
+    Array.isArray(request.body)
+  )
+    fail(400, "Invalid invoice")
+  response.json({
+    invoice: await editInvoice(
+      String(request.params.id),
+      request.auth!.user.id,
+      request.body as Record<string, unknown>,
+    ),
+  })
+})
+
+billingRouter.post("/invoices/:id/payments", async (request, response) => {
+  if (!hasBillingCapability(request.auth!.user, BillingCapability.MANAGE))
+    fail(403, "Billing management access is required")
+  if (
+    !request.body ||
+    typeof request.body !== "object" ||
+    Array.isArray(request.body)
+  )
+    fail(400, "Invalid payment")
+  const result = await recordInvoicePayment(
+    String(request.params.id),
+    request.auth!.user.id,
+    request.body as Record<string, unknown>,
+  )
+  response.status(result.created ? 201 : 200).json(result)
+})
+
+billingRouter.post("/invoices/:id/commencement", async (request, response) => {
+  if (!hasBillingCapability(request.auth!.user, BillingCapability.MANAGE))
+    fail(403, "Billing management access is required")
+  const result = await allocateCommencement(
+    String(request.params.id),
+    request.auth!.user.id,
+    request.body?.workflowPaymentId,
+  )
+  response.json(result)
+})
+
+billingRouter.get("/invoices/:id/commencement", async (request, response) => {
+  response.set("Cache-Control", "private, no-store")
+  response.json({
+    payment: await eligibleCommencement(String(request.params.id)),
+  })
+})
+
+billingRouter.post("/invoices/:id/cancel", async (request, response) => {
+  if (!hasBillingCapability(request.auth!.user, BillingCapability.MANAGE))
+    fail(403, "Billing management access is required")
+  response.json({
+    invoice: await cancelInvoice(
+      String(request.params.id),
+      request.auth!.user.id,
+    ),
+  })
+})
+
+billingRouter.post("/invoices/:id/issue", async (request, response) => {
+  if (!hasBillingCapability(request.auth!.user, BillingCapability.MANAGE))
+    fail(403, "Billing management access is required")
+  response.json({
+    invoice: await issueInvoice(
+      String(request.params.id),
+      request.auth!.user.id,
+      request.body?.version,
+    ),
+  })
+})
+import { guardAdminPages } from "../auth/admin-page.middleware.js"
+import { billingPageGrants } from "../auth/finance-page-access.js"

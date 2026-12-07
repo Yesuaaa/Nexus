@@ -20,7 +20,7 @@ jobs:
     name: ${{ matrix.check.name }}
     if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: ${{ matrix.check.timeout || 15 }}
     strategy:
       fail-fast: false
       matrix:
@@ -31,6 +31,9 @@ jobs:
             command: pnpm lint
           - name: Typecheck and build
             command: pnpm typecheck && pnpm build
+          - name: API and web unit tests
+            command: pnpm test:unit
+            timeout: 25
     steps:
       - name: Check out repository
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
@@ -69,6 +72,7 @@ jobs:
           -v "$GITHUB_WORKSPACE:/repo:ro"
           ghcr.io/gitleaks/gitleaks:v8.30.0
           git /repo --redact --no-banner --log-opts="--all"
+          --gitleaks-ignore-path=/repo/.gitleaksignore
 
   dependencies:
     name: Dependency scan

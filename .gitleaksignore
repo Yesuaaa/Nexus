@@ -1,0 +1,44 @@
+# Non-secret UUID used as a request deduplication key in an offline test fixture.
+# Historical findings are scoped to exact fingerprints.
+ba51e389f5576d73dbee28dc76f8df2b39072c7e:apps/api/src/client-requests.test.ts:generic-api-key:205
+
+# Non-secret idempotency keys used by the payroll simulator's offline tests.
+69c99158869d54cf98b7c9969496f8e932324b1b:apps/api/tests/features/payroll/phase5.test.ts:generic-api-key:389
+69c99158869d54cf98b7c9969496f8e932324b1b:apps/api/tests/features/payroll/phase5.test.ts:generic-api-key:448
+
+# Four independently verified synthetic idempotency keys in historical offline billing tests.
+# The source file is absent from the current trees. No production credential exposure was found.
+7fbf2b2737051eea03ceabe6895da86f2e1c359f:apps/api/tests/features/billing/billing-read.test.ts:generic-api-key:99
+7fbf2b2737051eea03ceabe6895da86f2e1c359f:apps/api/tests/features/billing/billing-read.test.ts:generic-api-key:274
+7fbf2b2737051eea03ceabe6895da86f2e1c359f:apps/api/tests/features/billing/billing-read.test.ts:generic-api-key:411
+7fbf2b2737051eea03ceabe6895da86f2e1c359f:apps/api/tests/features/billing/billing-read.test.ts:generic-api-key:516
+
+# Synthetic request and idempotency keys in attendance and billing test fixtures.
+2a1add0fa01ce94b434ad6736d9e0b934788f6b4:apps/api/tests/support/pg032-logs.ts:generic-api-key:55
+e9b972f737538e6d69d0dda3ea27c9c55070effa:apps/api/tests/features/billing/billing-read.test.ts:generic-api-key:356
+338f8acb7c3ab3f25f220d2e810f860041bae60a:apps/api/tests/features/billing/invoice-delivery.test.ts:generic-api-key:81
+6b0002258cea0c9209957d59e33c7e1973d5166a:apps/api/tests/features/billing/invoice-checkout.test.ts:generic-api-key:116
+3aaf3c7d286746bd922761d8835a4fa49196d616:apps/api/tests/features/billing/billing-read.test.ts:generic-api-key:305
+# Synthetic request key used to test omission of private fields from attendance audit responses.
+2a1add0fa01ce94b434ad6736d9e0b934788f6b4:apps/api/tests/support/pg032-logs.ts:generic-api-key:55
+
+# Synthetic idempotency keys in historical offline billing tests for invoice reads, delivery, and checkout.
+e9b972f737538e6d69d0dda3ea27c9c55070effa:apps/api/tests/features/billing/billing-read.test.ts:generic-api-key:356
+338f8acb7c3ab3f25f220d2e810f860041bae60a:apps/api/tests/features/billing/invoice-delivery.test.ts:generic-api-key:81
+6b0002258cea0c9209957d59e33c7e1973d5166a:apps/api/tests/features/billing/invoice-checkout.test.ts:generic-api-key:116
+3aaf3c7d286746bd922761d8835a4fa49196d616:apps/api/tests/features/billing/billing-read.test.ts:generic-api-key:305
+
+# Synthetic idempotency key for the PG-035 offline payroll disbursement simulation.
+11188f090650b1730c61f4ca7876e684696ece1b:apps/api/tests/support/pg035-disbursements.ts:generic-api-key:15
+
+# Synthetic compensation snapshot marker in the PG-045 payroll response privacy fixture.
+8a46a0bcb8afea1027110bfd6687f1274048a3ab:apps/api/tests/support/pg045-payroll.ts:generic-api-key:102
+
+# Synthetic private field marker in the PG-043 service-operation log response privacy test.
+6255e1b330797f45362200a3f205f3b4810fb965:apps/api/tests/features/service-operation-logs/pg043.test.ts:generic-api-key:381
+
+# Synthetic invalid session token used to verify a 401 response in the offline PG-053 test.
+72c95ef19b167e81906636cbbebae62d50273e41:apps/api/tests/pg053-project-workspace.test.ts:generic-api-key:68
+
+# Disposable PostgreSQL container example in the PG-055 test plan. The password is passed via the environment.
+937c942b94b4795797de1faea1172f935e648575:docs/qa/page-verification/phase-2/PG-055/PG-055_UNIT_API_E2E_PLAN.md:generic-api-key:44

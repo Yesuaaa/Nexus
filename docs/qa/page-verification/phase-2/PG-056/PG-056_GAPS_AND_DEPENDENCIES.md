@@ -1,0 +1,19 @@
+# PG-056 Gaps and Dependencies
+
+- PG-056-C001 · Product and Security own the duplicate response policy. Existing 409 and explicit copy reveal address registration status. A generic response would require an explicit contract and distinct tests for status, response, and externally observable behavior. Preserve current duplicate 409 characterization.
+- PG-056-C002 · Product and Auth own recovery after user commit when session creation or acknowledgement fails. A duplicate error and an explicitly recoverable registration flow are competing behaviors. Acceptance must state row deltas, safe acknowledgement and repeat handling. Preserve user uniqueness and session integrity as mandatory.
+- Server normalizes case and outer whitespace. Unicode canonical-equivalence beyond that transformation is unspecified. Current behavior is characterized against exact normalized strings.
+- Browser validation, server validation and storage constraints are independent. No verification, provider notification or CAPTCHA is called by the producer. Session geolocation must be disabled and external fetch blocked.
+- Native provider availability remains to be assessed in separately authorized Phase 2.2. Runtime launches, local DB, Docker, migration and cleanup require explicit chat authorization and normal approval.
+- PG-028 remains OPEN. Resolve actual DATABASE_URL, DIRECT_URL, shadow targets, process env, dotenv, child config and fallback precedence before each connection-capable command. Verify owned resource name, attempt label, bind address, catalog name and role. Abort on ambiguity. Preserve only synthetic rows and sanitized evidence.
+- Archive exact command, exit, source/schema revision, attempt, assertions and variants from the first attempt. Record raw correlation identifiers without credentials, errors with values removed, and redacted independent observer evidence. Verify original and archived SHA-256 and the manifest before deleting verified owned sources.
+- Assertion consistency: denied and duplicate attempts compare complete applicable state. Successful user/session production compares only unrelated rows and expected deltas separately. Failed nested write permits committed User with zero new sessions. T019 uses separate completion and teardown variants. No exact browser request count is imposed outside the controlled submit hold.
+- Historical PG-055 closeout and earlier gate/custody gaps remain in the ledger and original reports. Entry branch 293-test-full-system-audit-for-verifying-recent-changes, HEAD 937c942b94b4795797de1faea1172f935e648575. One intervening PG-055 test/doc commit. Entry status clean and index digest b22cb182cea6501853b76e3e10eb0838d592b1d1.
+
+## Static quality gates and custody
+
+- `pnpm format` and `pnpm typecheck`: NOT RUN. The first rewrites the workspace. The second runs Next type generation and Prisma generation. Those workspace-wide writes are outside the static phase custody established here.
+- `pnpm lint` and `pnpm format:check`: wrapper exit 1, blocked before script dispatch by ERR_PNPM_STORE_DIR_OPEN_OPERATION_LOCK (access denied on the package-manager store lock).
+- Direct `node node_modules/eslint/bin/eslint.js . --max-warnings 0` and `node node_modules/prettier/bin/prettier.cjs --check .`: exit 0. Scoped Prettier is also run after final report edits.
+- API and web compiler-only checks with `--noEmit --incremental false`: both exit 0, using existing generated assets. These are distinct from the generation-bearing package typecheck scripts.
+- Read-only tracked and cached whitespace checks are recorded at closeout. The ledger entry bytes were backed up independently and verified by SHA-256 (84397B4676FC6AC69697BE46F57C4959B019771403209E88C8969A6E7FE3E35C). A concurrent .gitleaksignore edit appeared after the clean entry baseline and was preserved.

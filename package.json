@@ -10,7 +10,13 @@
     "dev": "pnpm -r --parallel dev",
     "build": "pnpm -r build",
     "typecheck": "pnpm -r typecheck",
+    "test": "node scripts/tests/run-all.mjs",
+    "test:unit": "node scripts/tests/run-all.mjs --no-e2e",
+    "test:api": "node scripts/tests/run-api.mjs",
+    "test:web": "node scripts/tests/run-web.mjs",
+    "test:e2e": "node scripts/tests/run-e2e.mjs",
     "start:api": "pnpm --filter @nexus/api start",
+    "start:web": "pnpm --filter @nexus/web start",
     "preview:web": "pnpm --filter @nexus/web preview",
     "db:generate": "pnpm --filter @nexus/api db:generate",
     "db:migrate": "pnpm --filter @nexus/api db:migrate",
@@ -24,5 +30,8 @@
     "globals": "^16.5.0",
     "prettier": "^3.9.10",
     "typescript-eslint": "^8.72.0"
+  },
+  "dependencies": {
+    "lucide-react": "^1.61.0"
   }
 }

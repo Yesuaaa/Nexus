@@ -1,0 +1,56 @@
+services:
+  migrate:
+    build:
+      context: .
+      target: migrate
+    environment:
+      DATABASE_URL: "${DATABASE_URL:?Set DATABASE_URL to a PostgreSQL connection URL}"
+      DIRECT_URL: "${DIRECT_URL:-}"
+    restart: "no"
+
+  api:
+    build:
+      context: .
+      target: api
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      PORT: "3001"
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET to a random base64url key of at least 32 bytes}
+      DATABASE_URL: "${DATABASE_URL:?Set DATABASE_URL to a PostgreSQL connection URL}"
+      SESSION_GEOLOCATION: ${SESSION_GEOLOCATION:-}
+      TRUST_PROXY: ${TRUST_PROXY:-}
+      WEB_ORIGIN: ${PROD_WEB_ORIGIN:-http://localhost:8080}
+      WORKFLOW_XENDIT_LIVE_ENABLED: "${WORKFLOW_XENDIT_LIVE_ENABLED:-false}"
+      XENDIT_LIVE_SECRET_KEY: ${XENDIT_LIVE_SECRET_KEY:-}
+      XENDIT_LIVE_WEBHOOK_TOKEN: ${XENDIT_LIVE_WEBHOOK_TOKEN:-}
+      XENDIT_LIVE_PUBLIC_API_ORIGIN: ${XENDIT_LIVE_PUBLIC_API_ORIGIN:-}
+      SUPABASE_URL: ${SUPABASE_URL:-}
+      SUPABASE_SECRET_KEY: ${SUPABASE_SECRET_KEY:-}
+      SUPABASE_SERVICE_IMAGES_BUCKET: ${SUPABASE_SERVICE_IMAGES_BUCKET:-service-images}
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3001/api/ready').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 8s
+      retries: 5
+      start_period: 20s
+    stop_grace_period: 20s
+    restart: unless-stopped
+
+  web:
+    build:
+      context: .
+      target: web
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "${PROD_WEB_PORT:-8080}:5173"
+    restart: unless-stopped

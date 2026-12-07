@@ -1,0 +1,219 @@
+"use client"
+
+import { Form } from "@/components/ui/form"
+
+import { useRef, useState, type FormEvent } from "react"
+import { useRouter } from "next/navigation"
+import { LoaderCircle, TriangleAlert } from "lucide-react"
+import { sileo } from "@/lib/toast"
+import { Alert } from "@/components/ui/alert"
+import {
+  SidePanelBody,
+  SidePanelButton,
+  SidePanelFooter,
+  SidePanelHeader,
+} from "@/components/ui/side-panel"
+import { PasswordInput } from "@/components/ui/password-input"
+import { PasswordRequirements } from "@/components/ui/password-requirements"
+import { RequiredMark } from "@/components/ui/required-mark"
+import { ApiError, clearToken } from "@/features/auth/api/auth-api"
+import type { Account } from "@/features/auth/model/types"
+import { changeAccountPassword } from "../api/accounts-api"
+import { passwordIssue } from "@/lib/validation"
+import { accountField } from "../styles/account-styles"
+import { errorMessage } from "@/lib/error-message"
+
+const fields = [
+  { name: "newPassword", label: "New password" },
+  { name: "confirmation", label: "Confirm new password" },
+] as const
+
+const compositionMessage =
+  "Include uppercase, lowercase, a number and a special character."
+const passwordMessages = {
+  short: "Use at least 12 characters.",
+  long: "Use no more than 1,024 bytes.",
+  uppercase: compositionMessage,
+  lowercase: compositionMessage,
+  number: compositionMessage,
+  special: compositionMessage,
+}
+
+type Field = (typeof fields)[number]["name"]
+type Values = Record<Field, string>
+
+export function ChangePasswordForm({
+  account,
+  onClose,
+}: {
+  account: Pick<Account, "id" | "email">
+  onClose: () => void
+}) {
+  const router = useRouter()
+  const [values, setValues] = useState<Values>({
+    newPassword: "",
+    confirmation: "",
+  })
+  const [errors, setErrors] = useState<Partial<Record<Field, string>>>({})
+  const [error, setError] = useState("")
+  const [saving, setSaving] = useState(false)
+  const savingRef = useRef(false)
+  const errorToast = useRef<string | null>(null)
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (savingRef.current) return
+    const form = event.currentTarget
+    const nextErrors: Partial<Record<Field, string>> = {}
+    const passwordError = passwordIssue(values.newPassword, passwordMessages)
+    if (passwordError) nextErrors.newPassword = passwordError
+    if (!values.confirmation)
+      nextErrors.confirmation = "Confirm your new password."
+    else if (values.newPassword !== values.confirmation)
+      nextErrors.confirmation = "Passwords do not match."
+    setErrors(nextErrors)
+    setError("")
+    if (errorToast.current) {
+      sileo.dismiss(errorToast.current)
+      errorToast.current = null
+    }
+    const invalidField = fields.find(({ name }) => nextErrors[name])
+    if (invalidField) {
+      form
+        .querySelector<HTMLInputElement>(`[name="${invalidField.name}"]`)
+        ?.focus()
+      return
+    }
+
+    savingRef.current = true
+    setSaving(true)
+    try {
+      await changeAccountPassword(account.id, values.newPassword)
+      setValues({ newPassword: "", confirmation: "" })
+      sileo.success({
+        title: "Password changed",
+        description: `The password for ${account.email} has been changed. Their active sessions have been signed out.`,
+      })
+      onClose()
+    } catch (caught) {
+      if (caught instanceof ApiError && caught.status === 401) {
+        clearToken()
+        router.replace("/login")
+        return
+      }
+      const message = errorMessage(
+        caught,
+        "Couldn't change the account password. Please try again.",
+      )
+      setError(message)
+      errorToast.current = await sileo.error({
+        title: "Couldn't change password",
+        description: message,
+      })
+      savingRef.current = false
+      setSaving(false)
+    }
+  }
+
+  return (
+    <>
+      <SidePanelHeader
+        title="Change account password"
+        description={`Set a new password for ${account.email}.`}
+        wrapDescription
+        closeDisabled={saving}
+      />
+      <Form
+        className="flex min-h-0 flex-1 flex-col"
+        noValidate
+        onSubmit={(event) => void handleSubmit(event)}
+        aria-busy={saving}
+      >
+        <SidePanelBody>
+          <p className="m-0 flex items-center gap-2 rounded-lg bg-[var(--portal-warning-surface,#fff3d4)] p-3 text-xs text-[color:var(--portal-warning,#805316)]">
+            <TriangleAlert size={16} aria-hidden="true" />
+            Saving signs this account out on all devices.
+          </p>
+          <fieldset
+            disabled={saving}
+            className="m-0 grid min-w-0 gap-4 border-0 p-0"
+          >
+            {fields.map(({ name, label }) => (
+              <div key={name} className={accountField}>
+                <label
+                  htmlFor={`change-${name}`}
+                  className="text-xs font-semibold"
+                >
+                  {label} <RequiredMark />
+                </label>
+                <PasswordInput
+                  className="bg-[var(--portal-control-disabled,#f1f5f8)]"
+                  toggleLabel={label.toLowerCase()}
+                  id={`change-${name}`}
+                  name={name}
+                  autoComplete="new-password"
+                  required
+                  value={values[name]}
+                  onChange={(event) => {
+                    setValues((current) => ({
+                      ...current,
+                      [name]: event.target.value,
+                    }))
+                    setErrors((current) => ({
+                      ...current,
+                      [name]: undefined,
+                    }))
+                    setError("")
+                  }}
+                  aria-invalid={Boolean(errors[name])}
+                  aria-describedby={
+                    [
+                      name === "newPassword" && "change-password-hint",
+                      errors[name] && `change-${name}-error`,
+                    ]
+                      .filter(Boolean)
+                      .join(" ") || undefined
+                  }
+                />
+                {name === "newPassword" && (
+                  <PasswordRequirements
+                    password={values.newPassword}
+                    id="change-password-hint"
+                  />
+                )}
+                {errors[name] && (
+                  <p
+                    id={`change-${name}-error`}
+                    className="m-0 text-xs text-[color:var(--portal-danger,#bc3649)]"
+                  >
+                    {errors[name]}
+                  </p>
+                )}
+              </div>
+            ))}
+            {error && <Alert>{error}</Alert>}
+          </fieldset>
+        </SidePanelBody>
+        <SidePanelFooter className="bg-[var(--portal-control-disabled,#f1f5f8)]">
+          <SidePanelButton
+            variant="secondary"
+            disabled={saving}
+            onClick={onClose}
+          >
+            Cancel
+          </SidePanelButton>
+          <SidePanelButton type="submit" disabled={saving}>
+            {saving && (
+              <LoaderCircle
+                size={14}
+                className="animate-spin motion-reduce:animate-none"
+                aria-hidden="true"
+              />
+            )}
+            {saving ? "Changing password..." : "Change password"}
+          </SidePanelButton>
+        </SidePanelFooter>
+      </Form>
+    </>
+  )
+}

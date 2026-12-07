@@ -1,11 +1,29 @@
-@import "tailwindcss";
+@import "tailwindcss" source(none);
+@import "./theme.css";
+
+/* Public routes and persistent UI only; portal utilities load with its layout. */
+@source "./app";
+@source not "./app/(portal)";
+@source "./components/ui";
+@source "./features/auth";
+@source "./features/legal";
+@source "./features/landing";
+@source "./features/projects/components/project-showcase-card.tsx";
+@source "./features/projects/components/project-scroll-image.tsx";
+@source "./features/public-services";
+@source "./features/services/components/service-card.tsx";
+@source "./features/services/components/service-pagination.tsx";
+@source "./features/not-found";
+@source "./lib";
 
 :root {
-  font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+  font-family:
+    var(--font-inter), "Inter Variable", ui-sans-serif, system-ui, sans-serif;
   color-scheme: light;
-  --background: oklch(0.985 0.002 250);
-  --foreground: oklch(0.18 0.01 250);
-  --card: oklch(1 0 0);
+  --background: #f3f7f9;
+  --portal-canvas: #eaeff1;
+  --foreground: #070f1f;
+  --card: #fafafa;
   --muted: oklch(0.955 0.004 250);
   --muted-foreground: oklch(0.48 0.015 250);
   --border: oklch(0.9 0.007 250);
@@ -13,23 +31,8 @@
   --primary: oklch(0.23 0.025 250);
   --primary-foreground: oklch(0.99 0 0);
   --accent: oklch(0.94 0.01 250);
-  --accent-foreground: oklch(0.22 0.025 250);
+  --accent-foreground: var(--foreground);
   --ring: oklch(0.6 0.06 250);
-}
-
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --color-card: var(--card);
-  --color-muted: var(--muted);
-  --color-muted-foreground: var(--muted-foreground);
-  --color-border: var(--border);
-  --color-input: var(--input);
-  --color-primary: var(--primary);
-  --color-primary-foreground: var(--primary-foreground);
-  --color-accent: var(--accent);
-  --color-accent-foreground: var(--accent-foreground);
-  --color-ring: var(--ring);
 }
 
 * {
@@ -37,4 +40,259 @@
 }
 body {
   margin: 0;
+  background: var(--background);
+  color: var(--foreground);
+}
+
+/*
+ * Other animations use Motion (motion/react). These two stay in CSS on
+ * purpose: auth entries must play before JavaScript loads (Motion would
+ * render the sign-in form invisible until hydration), and the page
+ * transitions below animate ::view-transition pseudo-elements, which React
+ * components cannot reach.
+ */
+.auth-form-enter {
+  animation: auth-form-in 450ms ease-out;
+}
+.auth-hero-enter {
+  animation: auth-hero-in 450ms ease-out;
+}
+.auth-photo-enter {
+  animation: auth-photo-in 1s ease-in-out;
+}
+@keyframes auth-form-in {
+  from {
+    opacity: 0;
+    transform: translateX(-24px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+@keyframes auth-hero-in {
+  from {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@keyframes auth-photo-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .auth-form-enter,
+  .auth-hero-enter,
+  .auth-photo-enter {
+    animation: none;
+  }
+}
+
+/* Non-auto standard values override WebKit scrollbar parts, including buttons. */
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-color: #3f6fd9 #e8eef8;
+    scrollbar-width: thin;
+  }
+}
+
+*::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+*::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+*::-webkit-scrollbar-track {
+  border-radius: 9999px;
+  background: #e8eef8;
+}
+
+*::-webkit-scrollbar-thumb {
+  border: 2px solid #e8eef8;
+  border-radius: 9999px;
+  background: #3f6fd9;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: #203f8c;
+}
+
+[data-sileo-viewport] {
+  font-family:
+    var(--font-inter), "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --sileo-state-success: #86efac;
+  --sileo-state-loading: #cbd5e1;
+  --sileo-state-error: #fda4af;
+  --sileo-state-warning: #fde047;
+  --sileo-state-info: #93c5fd;
+  --sileo-state-action: #ffffff;
+}
+
+[data-sileo-title].exp-toast-title {
+  color: #ffffff;
+  font-size: 0.875rem;
+  font-weight: 700;
+  text-transform: none;
+}
+
+[data-sileo-description].exp-toast-description {
+  color: #d4e0f8;
+}
+
+[data-sileo-viewport][data-position="top-center"]
+  [data-sileo-description].exp-toast-description {
+  text-align: center;
+}
+
+[data-sileo-toast] [data-sileo-svg] {
+  filter: drop-shadow(0 8px 20px rgb(23 39 53 / 14%));
+}
+
+/* Center auth toasts above the form near the top of the page. */
+.auth-toast-region [data-sileo-viewport][data-position="top-center"] {
+  left: 78.5%;
+}
+
+@media (width < 1100px) {
+  .auth-toast-region [data-sileo-viewport][data-position="top-center"] {
+    left: 76%;
+  }
+}
+
+@media (width < 850px) {
+  .auth-toast-region [data-sileo-viewport][data-position="top-center"] {
+    left: 50%;
+  }
+}
+
+@media (width < 374px) {
+  .auth-toast-region [data-sileo-viewport][data-position="top-center"] {
+    transform: translateX(-50%) scale(calc((100vw - 24px) / 350px));
+    transform-origin: top center;
+  }
+}
+
+/*
+ * Phones scroll without drawn scrollbars (touch browsers overlay them anyway);
+ * this keeps narrow desktop windows and device previews from showing
+ * classic scrollbars. Scrolling itself is unchanged.
+ */
+@media (max-width: 767px) {
+  * {
+    scrollbar-width: none;
+  }
+  *::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+/*
+ * Portal page transitions (ModuleTransition + Link transitionTypes).
+ * Navigation slides left by default; links tagged as back slide right. The old
+ * page leaves fast, the new one fades in after it; sidebar and topbar sit
+ * outside the transition and stay put.
+ */
+::view-transition {
+  pointer-events: none;
+}
+
+[data-services-hero-animating] [data-services-hero-copy],
+[data-services-hero-animating] [data-services-hero-surface],
+[data-services-hero-animating] [data-services-hero-card],
+[data-services-hero-animating] [data-services-hero-destination] a {
+  opacity: 0;
+}
+[data-services-hero-animating] [data-services-hero-navbar] {
+  background-color: var(--services-hero-navbar-color) !important;
+  border-bottom-color: var(--landing-line) !important;
+  box-shadow: 0 4px 16px rgb(7 15 31 / 6%) !important;
+  transition: none !important;
+}
+[data-services-hero-returning] [data-services-hero-return-reveal] {
+  opacity: 0;
+}
+[data-services-hero-returning] [data-projects-hero-return-copy],
+[data-services-hero-returning] [data-projects-hero-stats] {
+  opacity: 0;
+}
+
+[data-projects-hero-animating] [data-projects-hero-destination] {
+  opacity: var(--projects-hero-destination-opacity, 0);
+}
+[data-projects-hero-returning] [data-projects-hero-origin] {
+  opacity: 0;
+}
+[data-projects-hero-returning]
+  [data-services-hero-origin]
+  [data-projects-reveal],
+[data-projects-hero-returning]
+  [data-services-hero-origin]
+  > [data-services-hero-return-reveal] {
+  opacity: 0;
+}
+
+::view-transition-old(.nav-forward) {
+  --slide-offset: -48px;
+  animation:
+    150ms ease-in both module-fade reverse,
+    360ms cubic-bezier(0.32, 0.72, 0, 1) both module-slide reverse;
+}
+::view-transition-new(.nav-forward) {
+  --slide-offset: 48px;
+  animation:
+    210ms ease-out 150ms both module-fade,
+    360ms cubic-bezier(0.32, 0.72, 0, 1) both module-slide;
+}
+::view-transition-old(.nav-back) {
+  --slide-offset: 48px;
+  animation:
+    150ms ease-in both module-fade reverse,
+    360ms cubic-bezier(0.32, 0.72, 0, 1) both module-slide reverse;
+}
+::view-transition-new(.nav-back) {
+  --slide-offset: -48px;
+  animation:
+    210ms ease-out 150ms both module-fade,
+    360ms cubic-bezier(0.32, 0.72, 0, 1) both module-slide;
+}
+
+@keyframes module-fade {
+  from {
+    opacity: 0;
+    filter: blur(2px);
+  }
+  to {
+    opacity: 1;
+    filter: blur(0);
+  }
+}
+@keyframes module-slide {
+  from {
+    translate: var(--slide-offset);
+  }
+  to {
+    translate: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(*),
+  ::view-transition-new(*),
+  ::view-transition-group(*) {
+    animation-duration: 0s !important;
+    animation-delay: 0s !important;
+  }
 }
