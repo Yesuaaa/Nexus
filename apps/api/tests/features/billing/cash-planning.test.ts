@@ -161,11 +161,11 @@ test(
     assert.equal(report.reporting.asOf, stamp(0))
     assert.deepEqual(
       report.metrics.map(({ value }) => value),
-      ["81.31", "0.00", "—", "81.31"],
+      ["81.31", "0.00", "0.00", "81.31"],
     )
     assert.deepEqual(
       report.breakdown.map(({ value }) => value),
-      ["81.31", "7.25", "0.00", "0.00", "100.10"],
+      ["0.00", "0.00", "0.00", "81.31", "7.25", "0.00", "0.00", "100.10"],
     )
     assert.deepEqual(
       report.chart.map(({ first }) => first),

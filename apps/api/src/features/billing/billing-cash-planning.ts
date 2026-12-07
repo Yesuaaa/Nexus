@@ -1,3 +1,4 @@
+import { outstandingVendorBills } from "./vendor-bills.js"
 import { Prisma } from "../../generated/prisma/client.js"
 import { getPrisma } from "../../lib/db.js"
 import { manilaCalendarDay } from "../../shared/calendar-date.js"
@@ -13,7 +14,11 @@ import { paymentDate } from "./billing-writes.js"
 const zero = new Prisma.Decimal(0)
 const day = (date: Date) => date.toISOString().slice(0, 10)
 const dayMs = 86400000
-export const planningTypes = ["Client invoice", "Approved payroll"]
+export const planningTypes = [
+  "Client invoice",
+  "Approved payroll",
+  "Vendor bill",
+]
 export const planningDirections = ["Inflow", "Outflow"]
 export const planningStatuses = [
   "Upcoming",
@@ -23,7 +28,7 @@ export const planningStatuses = [
 ]
 export const planningSortKeys = ["expectedDate", "amount", "reference"]
 export const planningBasis =
-  "Invoice due dates are collection assumptions. Payroll outflows use expected payment dates from approved payroll schedules. Recorded expenses do not identify unpaid commitments. Overdue and unscheduled balances are outside the dated projection. Simulator activity is excluded."
+  "Invoice due dates are collection assumptions. Payroll outflows use expected payment dates from approved payroll schedules. Vendor bills use outstanding verified balances by due date. Overdue and unscheduled balances are outside the dated projection. Simulator activity is excluded."
 
 type Activity = {
   id: string
@@ -70,7 +75,7 @@ export async function billingCashPlanning({
   if (start > end) fail(400, "Invalid planning date range")
   const effectiveFrom = day(start < today ? today : start)
   const effectiveTo = day(end)
-  const [invoices, payroll] = await Promise.all([
+  const [invoices, payroll, vendorBills] = await Promise.all([
     getPrisma()!.invoice.findMany({
       where: {
         status: "ISSUED",
@@ -94,6 +99,7 @@ export async function billingCashPlanning({
       to: "9999-12-31",
       asOf: observedOn,
     }),
+    outstandingVendorBills(),
   ])
   const records: Activity[] = []
   let expected = zero
@@ -101,7 +107,10 @@ export async function billingCashPlanning({
   let unscheduled = zero
   let scheduled = zero
   let payrollOverdue = zero
-  const payrollBuckets = new Map<string, Prisma.Decimal>()
+  let vendorScheduled = zero
+  let vendorOverdue = zero
+  let vendorUnscheduled = zero
+  const outflowBuckets = new Map<string, Prisma.Decimal>()
   const buckets = new Map<string, Prisma.Decimal>()
   const monthly =
     (end.getTime() - Math.max(today.getTime(), start.getTime())) / dayMs > 30
@@ -150,7 +159,7 @@ export async function billingCashPlanning({
     if (included) {
       scheduled = scheduled.plus(amount)
       const key = monthly ? date.slice(0, 7) : date
-      payrollBuckets.set(key, (payrollBuckets.get(key) ?? zero).plus(amount))
+      outflowBuckets.set(key, (outflowBuckets.get(key) ?? zero).plus(amount))
     }
     records.push({
       id,
@@ -169,6 +178,41 @@ export async function billingCashPlanning({
       verifiedSettlements: obligation.confirmed,
       included,
       cutoff: obligation.cutoffTo,
+    })
+  }
+
+  for (const bill of vendorBills) {
+    const date = bill.dueDate ? day(bill.dueDate) : ""
+    const pastDue = date !== "" && date < observedOn
+    const included = date !== "" && date >= effectiveFrom && date <= effectiveTo
+    if (date && !pastDue && !included) continue
+    if (!date) vendorUnscheduled = vendorUnscheduled.plus(bill.outstanding)
+    else if (pastDue) vendorOverdue = vendorOverdue.plus(bill.outstanding)
+    else if (included) {
+      vendorScheduled = vendorScheduled.plus(bill.outstanding)
+      const key = monthly ? date.slice(0, 7) : date
+      outflowBuckets.set(
+        key,
+        (outflowBuckets.get(key) ?? zero).plus(bill.outstanding),
+      )
+    }
+    records.push({
+      id: bill.id,
+      date,
+      reference: bill.reference,
+      description: bill.vendorName,
+      type: "Vendor bill",
+      direction: "Outflow",
+      amount: bill.outstanding,
+      verifiedSettlements: bill.paid.toFixed(2),
+      status: !date
+        ? "Unscheduled"
+        : pastDue
+          ? "Overdue"
+          : date === observedOn
+            ? "Due today"
+            : "Upcoming",
+      included,
     })
   }
 
@@ -258,33 +302,39 @@ export async function billingCashPlanning({
         description: "Outstanding payroll by expected payment date",
       },
       {
-        label: "Other Planned Outflows",
-        value: "—",
-        money: false,
-        description: "Unpaid expense commitments unavailable",
+        label: "Scheduled Vendor Outflows",
+        value: vendorScheduled.toFixed(2),
+        money: true,
+        description: "Outstanding vendor bills by due date",
       },
       {
         label: "Projected Net Cash Movement",
-        value: expected.minus(scheduled).toFixed(2),
+        value: expected.minus(scheduled).minus(vendorScheduled).toFixed(2),
         money: true,
         description: "Partial projection based on documented dates",
       },
     ],
     chartTitle: "Cash Flow Projection",
     breakdownTitle: "Financial obligations breakdown",
-    series: ["Expected collections", "Scheduled payroll outflows"] as [
-      string,
-      string,
-    ],
-    chart: [...new Set([...buckets.keys(), ...payrollBuckets.keys()])]
+    series: ["Expected collections", "Scheduled outflows"] as [string, string],
+    chart: [...new Set([...buckets.keys(), ...outflowBuckets.keys()])]
       .sort()
       .map((label) => ({
         label,
         first: (buckets.get(label) ?? zero).toFixed(2),
-        second: (payrollBuckets.get(label) ?? zero).toFixed(2),
+        second: (outflowBuckets.get(label) ?? zero).toFixed(2),
       })),
     aging: [],
     breakdown: [
+      {
+        label: "Scheduled vendor obligations",
+        value: vendorScheduled.toFixed(2),
+      },
+      { label: "Overdue vendor obligations", value: vendorOverdue.toFixed(2) },
+      {
+        label: "Unscheduled vendor obligations",
+        value: vendorUnscheduled.toFixed(2),
+      },
       { label: "Upcoming client collections", value: expected.toFixed(2) },
       { label: "Overdue client collections", value: overdue.toFixed(2) },
       { label: "Scheduled payroll outflows", value: scheduled.toFixed(2) },

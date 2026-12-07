@@ -95,18 +95,23 @@ type Expense = {
   version: number
   project?: ExpenseProject | null
   receipt?: { name: string } | null
+  vendorBillPayment?: { id: string } | null
   createdBy: { fullName: string | null; email: string }
 }
-type ExpenseProject = { id: string; name: string; label?: string }
+export type ExpenseProject = { id: string; name: string; label?: string }
 
-function ExpenseProjectPicker({
+export function ExpenseProjectPicker({
   project,
   onChange,
   filter = false,
+  endpoint = "/api/billing/expense-projects",
+  label,
 }: {
   project: ExpenseProject | null
   onChange: (project: ExpenseProject | null) => void
   filter?: boolean
+  endpoint?: string
+  label?: string
 }) {
   const [open, setOpen] = useState(false)
   const [search, setSearch] = useState("")
@@ -122,7 +127,7 @@ function ExpenseProjectPicker({
   const projects = useAsyncResource(
     (signal) =>
       apiRequest<ExpenseProject[]>(
-        `/api/billing/expense-projects?${new URLSearchParams({ search: query })}`,
+        `${endpoint}?${new URLSearchParams({ search: query })}`,
         { signal },
       ),
     [query],
@@ -144,7 +149,9 @@ function ExpenseProjectPicker({
           type="button"
           variant="outline"
           size="panel"
-          aria-label={filter ? "Filter expenses by project" : "Expense project"}
+          aria-label={
+            label ?? (filter ? "Filter expenses by project" : "Expense project")
+          }
           className={
             filterSelectTriggerClass +
             " " +
@@ -924,7 +931,7 @@ export function ExpensesPage({ description }: { description: string }) {
                     {canManage && (
                       <ResponsiveDataTableCell>
                         <div className="flex flex-wrap justify-center gap-1 @max-[720px]:justify-start">
-                          {canEdit && (
+                          {canEdit && !expense.vendorBillPayment && (
                             <Button
                               size={null}
                               variant="rowAction"
@@ -935,7 +942,7 @@ export function ExpensesPage({ description }: { description: string }) {
                               <HoverTooltip>Edit expense</HoverTooltip>
                             </Button>
                           )}
-                          {canDelete && (
+                          {canDelete && !expense.vendorBillPayment && (
                             <Button
                               size={null}
                               variant="rowAction"

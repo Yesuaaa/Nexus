@@ -1,3 +1,4 @@
+import { recordedExpenseWhere } from "./recorded-expense.js"
 import { Prisma } from "../../generated/prisma/client.js"
 import { getPrisma } from "../../lib/db.js"
 import { manilaCalendarDay } from "../../shared/calendar-date.js"
@@ -152,7 +153,7 @@ export async function billingDashboard(
         ],
       }),
       db.expense.findMany({
-        where: { expenseDate: range },
+        where: { ...recordedExpenseWhere, expenseDate: range },
         include: {
           createdBy: { select: { fullName: true, email: true } },
           project: { select: billingProjectLabelSelect },

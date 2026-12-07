@@ -1,3 +1,4 @@
+import { recordedExpenseWhere } from "./recorded-expense.js"
 import { Prisma } from "../../generated/prisma/client.js"
 import { getPrisma } from "../../lib/db.js"
 import {
@@ -86,6 +87,7 @@ export async function billingOverview() {
           orderBy: [{ paidAt: "desc" }, { id: "desc" }],
         }),
         prisma.expense.findMany({
+          where: recordedExpenseWhere,
           orderBy: [{ expenseDate: "desc" }, { id: "desc" }],
         }),
       ],

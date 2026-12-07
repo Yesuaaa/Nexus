@@ -130,7 +130,7 @@ const reportingBasis: Record<string, string> = {
   "Project Financial Performance":
     "Revenue uses eligible issued invoice totals by issue date. Expenses use recorded expense dates. Project tags do not establish direct cost classification. Missing expenses do not establish zero costs. Labor and overhead allocations are unavailable. Attribution coverage measures recorded activity only. This report does not measure full project profitability.",
   "Cash Planning":
-    "Invoice due dates are collection assumptions. Overdue and unscheduled balances stay outside dated projections. Payroll uses expected payment dates, and expense records do not identify unpaid commitments. The projection is partial and excludes simulator activity.",
+    "Invoice due dates are collection assumptions. Overdue and unscheduled balances stay outside dated projections. Payroll uses expected payment dates and vendor bills use outstanding balances by due date. The projection is partial and excludes simulator activity.",
   Revenue:
     "Invoices are grouped by issue date. Collections are grouped by payment date. Outstanding balances reflect current invoice balances.",
   Collections:
@@ -238,7 +238,7 @@ const detailFilters: Record<
     {
       key: "type",
       label: "Activity type",
-      choices: options(["Client invoice", "Approved payroll"]),
+      choices: options(["Client invoice", "Approved payroll", "Vendor bill"]),
     },
     {
       key: "direction",
@@ -1137,6 +1137,19 @@ export function BillingReport({ title }: { title: string }) {
                     </Button>
                   )}
                 </>
+              ) : selectedPlanning.cells[3] === "Vendor bill" ? (
+                canAccessRoute(
+                  account,
+                  "/billing-finance/management/vendor-bills",
+                ) && (
+                  <Button asChild variant="outline" size="sm">
+                    <Link
+                      href={`/billing-finance/management/vendor-bills?search=${encodeURIComponent(selectedPlanning.cells[1])}`}
+                    >
+                      Open Vendor Bills
+                    </Link>
+                  </Button>
+                )
               ) : canAccessRoute(
                   account,
                   "/billing-finance/management/invoices",

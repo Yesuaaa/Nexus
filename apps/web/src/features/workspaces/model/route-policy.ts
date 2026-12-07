@@ -836,6 +836,7 @@ export const billingWorkspacePages = {
   "/billing-finance/overview": "billing-overview",
   "/billing-finance/management/invoices": "billing-invoices",
   "/billing-finance/management/payments": "billing-payments",
+  "/billing-finance/management/vendor-bills": "billing-vendor-bills",
   "/billing-finance/management/recurring-billing": "billing-recurring",
   "/billing-finance/reports/expenses/records": "billing-expenses",
   "/billing-finance/reports/expenses/overview": "billing-reports",
@@ -897,7 +898,10 @@ export function canAccessRoute(account: Account, pathname: string): boolean {
       canUseAdminPage(account, "billing-reports", "read")
     )
   const grant = pageGrant(pathname)
-  return !grant || canUseAdminPage(account, grant, "read")
+  return (
+    !grant ||
+    canUseAdminPage(account, grant, "read", grant !== "billing-vendor-bills")
+  )
 }
 
 export function isRouteDenied(account: Account, pathname: string): boolean {

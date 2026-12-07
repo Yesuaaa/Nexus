@@ -58,6 +58,7 @@ import { InvoicePanel, type BillingInvoice } from "../components/invoice-panel"
 import { InvoiceDraftPanel } from "../components/invoice-draft-panel"
 import { PaymentsPage } from "./payments-page"
 import { BillingOverview } from "./billing-overview"
+import { VendorBillsPage } from "./vendor-bills-page"
 import { ExpensesPage } from "./expenses-page"
 import { BillingReport } from "./billing-report"
 import { BillingSettings } from "./billing-settings"
@@ -445,6 +446,7 @@ export function BillingPage({
         title !== "Expenses" &&
         title !== "Expense Records" &&
         title !== "Recurring Billing" &&
+        title !== "Vendor Bills" &&
         !invoices && (
           <PageHeader
             title={title}
@@ -468,6 +470,8 @@ export function BillingPage({
         <BillingOverview description={description} />
       ) : title === "Recurring Billing" ? (
         <RecurringBillingPage description={description} />
+      ) : title === "Vendor Bills" ? (
+        <VendorBillsPage description={description} />
       ) : title === "Payments" ? (
         <PaymentsPage />
       ) : title === "Expenses" ? (

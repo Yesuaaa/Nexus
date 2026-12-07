@@ -14,6 +14,10 @@ const pages: Record<string, [string, string]> = {
     "Payments",
     "Review collections and their allocation to invoices.",
   ],
+  "management/vendor-bills": [
+    "Vendor Bills",
+    "Manage supplier obligations and record verified payments.",
+  ],
   "management/recurring-billing": [
     "Recurring Billing",
     "Manage schedules that generate monthly invoice drafts.",

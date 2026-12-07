@@ -693,6 +693,7 @@ export function Sidebar({
               links: [
                 link("management/invoices", "Invoices"),
                 link("management/payments", "Payments"),
+                link("management/vendor-bills", "Vendor Bills"),
                 link("management/recurring-billing", "Recurring Billing"),
               ],
             },

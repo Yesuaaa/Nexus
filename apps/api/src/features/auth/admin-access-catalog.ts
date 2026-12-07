@@ -144,6 +144,7 @@ export const adminAccessPages: readonly Page[] = [
   billing("overview", "Overview", ["read"]),
   billing("invoices", "Invoices", ["read", "create", "edit"]),
   billing("payments", "Payments", ["read"]),
+  billing("vendor-bills", "Vendor Bills", ["read", "create", "edit"]),
   billing("recurring", "Recurring Invoices", ["read", "create", "edit"]),
   billing("expenses", "Expenses", ["read", "create", "edit", "delete"]),
   billing("reports", "Reports", ["read"]),

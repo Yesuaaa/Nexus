@@ -1,3 +1,4 @@
+import { recordedExpenseWhere } from "./recorded-expense.js"
 import { Prisma } from "../../generated/prisma/client.js"
 import { getPrisma } from "../../lib/db.js"
 import { PAGE_SIZE, pageWindow } from "../../shared/query/pagination.js"
@@ -82,7 +83,11 @@ export async function billingProjectFinancial({
         orderBy: [{ issueDate: "asc" }, { id: "asc" }],
       }),
       getPrisma()!.expense.findMany({
-        where: { expenseDate: range, ...(projectId ? { projectId } : {}) },
+        where: {
+          ...recordedExpenseWhere,
+          expenseDate: range,
+          ...(projectId ? { projectId } : {}),
+        },
         select: {
           id: true,
           reference: true,

@@ -45,6 +45,10 @@ const billingBreadcrumbs: Record<string, NavigationBreadcrumb[]> = {
     { label: "Management", href: "/billing-finance/management" },
     { label: "Payments" },
   ],
+  "/billing-finance/management/vendor-bills": [
+    { label: "Management", href: "/billing-finance/management" },
+    { label: "Vendor Bills" },
+  ],
   "/billing-finance/management/recurring-billing": [
     { label: "Management", href: "/billing-finance/management" },
     { label: "Recurring Billing" },

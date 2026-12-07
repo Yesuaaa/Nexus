@@ -1,3 +1,13 @@
+import {
+  changeVendorBill,
+  findBillingVendors,
+  listVendorBills,
+  recordVendorBillPayment,
+  reverseVendorBillPayment,
+  saveVendorBill,
+  vendorBillDocument,
+  vendorPaymentEvidence,
+} from "./vendor-bills.js"
 import { Router, type Request } from "express"
 import { isRecordId } from "../../shared/validation.js"
 import { readInvoiceDocument } from "./invoice-document.js"
@@ -730,25 +740,153 @@ billingRouter.get("/reports/:kind", async (request, response) => {
   response.json(await billingReport(String(request.params.kind), from, to))
 })
 
-billingRouter.get("/expense-projects", async (request, response) => {
-  const search = parseQueryString(request.query.search)
-  if (search === null || search.length > 100)
-    fail(400, "Invalid project search")
+const vendorBillId = (value: unknown) => {
+  if (!isRecordId(value)) fail(400, "Invalid vendor bill reference")
+  return value
+}
+
+function vendorBillWriter(request: Request) {
+  const actor = request.auth!.user
+  if (
+    actor.role !== "ADMIN" ||
+    !hasBillingCapability(actor, BillingCapability.MANAGE)
+  )
+    fail(403, "Vendor bill management access is required")
+  return actor.id
+}
+
+billingRouter.use("/vendor-bills", (request, response, next) => {
+  const actor = request.auth!.user
+  const action = ["GET", "HEAD"].includes(request.method)
+    ? "read"
+    : request.method === "POST" && request.path === "/"
+      ? "create"
+      : "edit"
+  if (
+    !["ADMIN", "SUPERADMIN"].includes(actor.role) ||
+    !allowsAdminPage(actor, "billing-vendor-bills", action, false)
+  )
+    fail(403, "Vendor bill access is required")
   response.set("Cache-Control", "private, no-store")
-  const projects = await getPrisma()!.project.findMany({
-    where: { name: { contains: search, mode: "insensitive" } },
-    select: billingProjectLabelSelect,
-    orderBy: [{ name: "asc" }, { id: "asc" }],
-    take: 25,
-  })
+  next()
+})
+
+billingRouter.get("/vendor-bills", async (request, response) => {
+  const page = parsePage(request.query.page)
+  const search = parseQueryString(request.query.search)
+  const state = parseQueryString(request.query.state)
+  if (
+    page === null ||
+    search === null ||
+    search.length > 200 ||
+    (state !== "" &&
+      state !== "DRAFT" &&
+      state !== "OPEN" &&
+      state !== "VOIDED")
+  )
+    fail(400, "Invalid vendor bill filters")
+  response.json(await listVendorBills(page, search, state))
+})
+billingRouter.get("/vendor-bills/vendors", async (request, response) => {
+  const search = parseQueryString(request.query.search)
+  if (search === null || search.length > 200) fail(400, "Invalid vendor search")
+  response.json(await findBillingVendors(search))
+})
+billingRouter.get("/vendor-bills/:id/document", async (request, response) => {
+  const file = await vendorBillDocument(vendorBillId(request.params.id))
+  response
+    .set("X-Content-Type-Options", "nosniff")
+    .attachment(file.name)
+    .type(file.mimeType)
+    .send(Buffer.from(file.data))
+})
+billingRouter.get(
+  "/vendor-bills/:id/payments/:paymentId/evidence",
+  async (request, response) => {
+    const file = await vendorPaymentEvidence(
+      vendorBillId(request.params.id),
+      vendorBillId(request.params.paymentId),
+    )
+    response
+      .set("X-Content-Type-Options", "nosniff")
+      .attachment(file.name)
+      .type(file.mimeType)
+      .send(Buffer.from(file.data))
+  },
+)
+billingRouter.post("/vendor-bills", async (request, response) => {
+  response
+    .status(201)
+    .json(await saveVendorBill(vendorBillWriter(request), request.body ?? {}))
+})
+billingRouter.patch("/vendor-bills/:id", async (request, response) => {
   response.json(
-    projects.map((project) => ({
-      id: project.id,
-      name: project.name,
-      label: billingProjectLabel(project),
-    })),
+    await saveVendorBill(
+      vendorBillWriter(request),
+      request.body ?? {},
+      vendorBillId(request.params.id),
+    ),
   )
 })
+for (const action of ["confirm", "void", "due-date"] as const) {
+  billingRouter.post(
+    "/vendor-bills/:id/" + action,
+    async (request, response) => {
+      response.json(
+        await changeVendorBill(
+          vendorBillWriter(request),
+          vendorBillId(request.params.id),
+          action,
+          request.body ?? {},
+        ),
+      )
+    },
+  )
+}
+billingRouter.post("/vendor-bills/:id/payments", async (request, response) => {
+  const result = await recordVendorBillPayment(
+    vendorBillWriter(request),
+    vendorBillId(request.params.id),
+    request.body ?? {},
+  )
+  response.status(result.created ? 201 : 200).json(result)
+})
+billingRouter.post(
+  "/vendor-bills/:id/payments/:paymentId/reverse",
+  async (request, response) => {
+    response.json(
+      await reverseVendorBillPayment(
+        vendorBillWriter(request),
+        vendorBillId(request.params.id),
+        vendorBillId(request.params.paymentId),
+        request.body ?? {},
+      ),
+    )
+  },
+)
+
+billingRouter.get(
+  ["/expense-projects", "/vendor-bills/projects"],
+  async (request, response) => {
+    const search = parseQueryString(request.query.search)
+    if (search === null || search.length > 100)
+      fail(400, "Invalid project search")
+    response.set("Cache-Control", "private, no-store")
+    const projects = await getPrisma()!.project.findMany({
+      where: { name: { contains: search, mode: "insensitive" } },
+      select: billingProjectLabelSelect,
+      orderBy: [{ name: "asc" }, { id: "asc" }],
+      take: 25,
+    })
+    response.json(
+      projects.map((project) => ({
+        id: project.id,
+        name: project.name,
+        label: billingProjectLabel(project),
+      })),
+    )
+  },
+)
 
 billingRouter.get("/expenses/:id/receipt", async (request, response) => {
   const receipt = await readExpenseReceipt(String(request.params.id))

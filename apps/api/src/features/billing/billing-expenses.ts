@@ -1,3 +1,4 @@
+import { recordedExpenseWhere } from "./recorded-expense.js"
 import { createHash } from "node:crypto"
 import { Prisma } from "../../generated/prisma/client.js"
 import { getPrisma } from "../../lib/db.js"
@@ -9,7 +10,7 @@ import { writeServiceLog } from "../service-operation-logs/log-writer.js"
 import { amount, optionalText, paymentDate } from "./billing-writes.js"
 import { parseWorkflowUpload } from "../request-workflow/workflow.files.js"
 
-function receiptInput(input: unknown) {
+export function receiptInput(input: unknown) {
   if (input === undefined || input === null) return input
   const { name, mimeType, data } = parseWorkflowUpload(input)
   if (!["application/pdf", "image/png", "image/jpeg"].includes(mimeType))
@@ -26,7 +27,7 @@ export async function readExpenseReceipt(id: string) {
   return receipt
 }
 
-async function validateProject(
+export async function validateProject(
   tx: Prisma.TransactionClient,
   projectId: string | null | undefined,
 ) {
@@ -41,6 +42,7 @@ async function validateProject(
 }
 
 const expenseRelations = {
+  vendorBillPayment: { select: { id: true } },
   project: { select: { id: true, name: true } },
   receipt: { select: { name: true, mimeType: true } },
 } satisfies Prisma.ExpenseInclude
@@ -76,6 +78,7 @@ export async function listExpenses(
   const end = to ? paymentDate(to, "end date") : undefined
   if (start && end && start > end) fail(400, "Invalid date range")
   const where: Prisma.ExpenseWhereInput = {
+    AND: [recordedExpenseWhere],
     ...(projectId ? { projectId } : {}),
     ...(category
       ? { category: { equals: category, mode: "insensitive" } }
@@ -118,7 +121,7 @@ export async function listExpenses(
       })
       const categories = await tx.expense.groupBy({
         by: ["category"],
-        where: { category: { not: "" } },
+        where: { ...recordedExpenseWhere, category: { not: "" } },
         orderBy: { category: "asc" },
       })
       return {
@@ -189,39 +192,7 @@ export async function createExpense(
           fail(409, "The expense for this submission is no longer available")
         return { expense, created: false }
       }
-      await validateProject(tx, data.projectId)
-      const expense = await tx.expense.create({
-        data: {
-          ...data,
-          createdById: actorId,
-          ...(receipt ? { receipt: { create: receipt } } : {}),
-        },
-      })
-      await writeServiceLog(
-        tx,
-        "EXPENSE_CREATED",
-        expense.id,
-        undefined,
-        actorId,
-        undefined,
-        {
-          targetLabel: expense.description,
-          changes: [
-            {
-              field: "Amount",
-              before: null,
-              after: `PHP ${expense.amount.toFixed(2)}`,
-            },
-            { field: "Category", before: null, after: expense.category },
-            { field: "Project", before: null, after: expense.projectId },
-            {
-              field: "Receipt",
-              before: null,
-              after: receipt ? "Attached" : null,
-            },
-          ],
-        },
-      )
+      const expense = await writeExpense(tx, actorId, data, receipt)
       // Keep the original ID on the receipt after deletion so old retries cannot recreate it.
       await tx.expenseCreationReceipt.update({
         where: { actorId_key: identity },
@@ -232,6 +203,48 @@ export async function createExpense(
     { isolationLevel: "ReadCommitted" },
   )
 }
+export async function writeExpense(
+  tx: Prisma.TransactionClient,
+  actorId: string,
+  data: ReturnType<typeof parseExpense>,
+  receipt?: ReturnType<typeof receiptInput>,
+) {
+  await validateProject(tx, data.projectId)
+  const expense = await tx.expense.create({
+    data: {
+      ...data,
+      createdById: actorId,
+      ...(receipt ? { receipt: { create: receipt } } : {}),
+    },
+  })
+  await writeServiceLog(
+    tx,
+    "EXPENSE_CREATED",
+    expense.id,
+    undefined,
+    actorId,
+    undefined,
+    {
+      targetLabel: expense.description,
+      changes: [
+        {
+          field: "Amount",
+          before: null,
+          after: `PHP ${expense.amount.toFixed(2)}`,
+        },
+        { field: "Category", before: null, after: expense.category },
+        { field: "Project", before: null, after: expense.projectId },
+        {
+          field: "Receipt",
+          before: null,
+          after: receipt ? "Attached" : null,
+        },
+      ],
+    },
+  )
+  return expense
+}
+
 export async function editExpense(
   id: string,
   actorId: string,
@@ -252,6 +265,8 @@ export async function editExpense(
       include: expenseRelations,
     })
     if (!current) fail(404, "Expense not found")
+    if (current.vendorBillPayment)
+      fail(409, "Correct this expense through its vendor bill")
     if (current.version !== input.version)
       fail(409, "Expense changed; refresh and retry")
     await validateProject(tx, data.projectId)
@@ -320,6 +335,8 @@ export async function deleteExpense(id: string, actorId: string) {
       include: expenseRelations,
     })
     if (!current) fail(404, "Expense not found")
+    if (current.vendorBillPayment)
+      fail(409, "Correct this expense through its vendor bill")
     await tx.expense.delete({ where: { id } })
     await writeServiceLog(
       tx,
