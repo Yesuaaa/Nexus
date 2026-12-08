@@ -49,3 +49,9 @@ e9b972f737538e6d69d0dda3ea27c9c55070effa:apps/api/tests/features/billing/billing
 
 # Synthetic Xendit key used with mocked payment-provider requests in the PG-057 inbox test.
 105f0df2d28343e6dcc7ff4cce66821e7af01d70:apps/api/tests/request-inbox.test.ts:generic-api-key:283
+
+# Synthetic submission key in the PG-059 request parser test.
+b269c9287e4b31262dd9a8df07923b5b44cb3cbd:apps/api/tests/features/client-services/pg059-parser.test.ts:generic-api-key:79
+
+# PG-059 documentation describes session validation without including a token value.
+b269c9287e4b31262dd9a8df07923b5b44cb3cbd:docs/qa/page-verification/phase-2/PG-059/PG-059_FUNCTIONAL_DISCOVERY.md:generic-api-key:18
