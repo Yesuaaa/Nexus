@@ -300,7 +300,7 @@ test("history renders the manager lifecycle statuses", async ({ page }) => {
   const table = page.getByRole("table")
   for (const label of [
     "Pending",
-    "Under Review",
+    "Under Consultation",
     "Activated",
     "Cancelled",
     "Concluded",
@@ -377,7 +377,7 @@ test("request history refreshes explicitly and keeps details status aligned with
     .filter({ visible: true })
     .click()
   await page.getByRole("menuitem", { name: "View request" }).click()
-  await expect(page.getByRole("dialog")).toContainText("Under Review")
+  await expect(page.getByRole("dialog")).toContainText("Under Consultation")
   await page
     .getByRole("dialog")
     .getByRole("button", { name: "Close", exact: true })
@@ -386,7 +386,7 @@ test("request history refreshes explicitly and keeps details status aligned with
   await expect(
     page
       .getByRole("region", { name: "Request history" })
-      .getByText("Under Review", { exact: true })
+      .getByText("Under Consultation", { exact: true })
       .filter({ visible: true }),
   ).toBeVisible()
   await expect(page.getByRole("dialog")).toHaveCount(0)
@@ -399,4 +399,106 @@ test("request history refreshes explicitly and keeps details status aligned with
       .last(),
   ).toBeVisible()
   if (process.env.PG059_MODE === "mock") await verifyPg059Refresh(page)
+})
+
+test("appearance toggle shows unavailable cursor while saving and reload keeps dark loading screen", async ({
+  page,
+}) => {
+  await session(page)
+  let savedAppearance: "light" | "dark" = "light"
+  let releasePatch: (() => void) | null = null
+  let delayMe = false
+  let releaseMe: (() => void) | null = null
+  await page.route("**/api/client/service-requests?*", (route) =>
+    route.fulfill({
+      json: {
+        requests: [],
+        total: 0,
+        page: 1,
+        pageSize: 10,
+        summary: {
+          total: 0,
+          pending: 0,
+          inProgress: 0,
+          completed: 0,
+          cancelled: 0,
+        },
+      },
+    }),
+  )
+  await page.route("**/api/auth/settings", async (route) => {
+    if (route.request().method() === "PATCH") {
+      const body = route.request().postDataJSON() as {
+        appearance: "light" | "dark"
+      }
+      await new Promise<void>((resolve) => {
+        releasePatch = resolve
+      })
+      savedAppearance = body.appearance
+      return route.fulfill({ json: { appearance: savedAppearance } })
+    }
+    return route.fulfill({
+      json: {
+        preferences: { ...defaultPreferences, appearance: savedAppearance },
+      },
+    })
+  })
+  await page.route("**/api/auth/me", async (route) => {
+    if (delayMe) {
+      await new Promise<void>((resolve) => {
+        releaseMe = resolve
+      })
+    }
+    return route.fulfill({
+      json: {
+        user: {
+          id: "client-a",
+          email: "client@example.com",
+          fullName: "Client A",
+          role: "USER",
+          isActive: true,
+          permissions: ["dashboard:read", "profile:read"],
+          createdAt: timestamp,
+        },
+      },
+    })
+  })
+
+  await page.goto("/service-requests")
+  const toggleDark = page.getByRole("button", {
+    name: "Switch to dark mode",
+    exact: true,
+  })
+  await expect(toggleDark).toBeEnabled()
+  await toggleDark.click()
+
+  const toggleLight = page.getByRole("button", {
+    name: "Switch to light mode",
+    exact: true,
+  })
+  await expect(toggleLight).toBeDisabled()
+  await expect
+    .poll(() =>
+      toggleLight.evaluate((button) => getComputedStyle(button).cursor),
+    )
+    .toBe("not-allowed")
+  releasePatch?.()
+  await expect(toggleLight).toBeEnabled()
+
+  delayMe = true
+  const reloadPromise = page.reload()
+  const loadingStatus = page.getByRole("status").filter({
+    hasText: "Loading your account…",
+  })
+  await expect(loadingStatus).toBeVisible()
+  await expect(page.locator("body")).toHaveAttribute(
+    "data-portal-appearance",
+    "dark",
+  )
+  releaseMe?.()
+  await reloadPromise
+  await expect(page.locator("body")).toHaveAttribute(
+    "data-portal-appearance",
+    "dark",
+  )
 })

@@ -37,7 +37,11 @@ export type InternalConversationHistory = {
     InternalParticipant,
     "fullName" | "imageUrl" | "position" | "department"
   >
-  participants?: { id: string; fullName: string | null }[]
+  participants?: {
+    id: string
+    fullName: string | null
+    imageUrl?: string | null
+  }[]
   project?: ProjectConversationDetails
   canSubmitDeliverables?: boolean
   deliverables?: Pick<

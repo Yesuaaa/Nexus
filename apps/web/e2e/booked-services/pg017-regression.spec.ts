@@ -221,7 +221,9 @@ test("[PG-017-F001-A006-T002] successful empty list, search and status states ar
   await page
     .getByRole("combobox", { name: "Filter bookings by status", exact: true })
     .click()
-  await page.getByRole("option", { name: "Under Review", exact: true }).click()
+  await page
+    .getByRole("option", { name: "Under Consultation", exact: true })
+    .click()
   await expect(
     table(page).getByText("No booked services match the selected filters.", {
       exact: true,
@@ -244,12 +246,12 @@ test("[PG-017-F001-A007-T002] list refresh updates an already open detail", asyn
   // The modal covers Refresh; the source-supported focus refresh uses the same list hook.
   await page.evaluate(() => window.dispatchEvent(new Event("focus")))
   await expect(
-    dialog(page).getByText("Under Review", { exact: true }),
+    dialog(page).getByText("Under Consultation", { exact: true }),
   ).toBeVisible()
   expect(state.detailIds.length).toBeGreaterThan(before)
   await page.keyboard.press("Escape")
   await expect(
-    table(page).getByText("Under Review", { exact: true }),
+    table(page).getByText("Under Consultation", { exact: true }),
   ).toBeVisible()
 })
 

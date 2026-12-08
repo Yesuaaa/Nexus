@@ -318,8 +318,8 @@ test("[PG-008-F001-A003-T002] policy search trims terms, resets pages, matches t
       requests.push({ search, page: url.searchParams.get("page") })
       const filtered = search
         ? fixtures.filter(({ name, timeZone }) =>
-            `${name} ${timeZone}`.toLowerCase().includes(search.toLowerCase()),
-          )
+          `${name} ${timeZone}`.toLowerCase().includes(search.toLowerCase()),
+        )
         : fixtures
       const pageNumber = Number(url.searchParams.get("page") ?? 1)
       await route.fulfill({ json: policyPage(filtered, pageNumber) })
@@ -959,4 +959,67 @@ test("policy assignment retries only employees that still need assignment", asyn
       effectiveFrom: "2026-11-16",
     },
   ])
+})
+
+test("flexible policy management enforces whole-integer work hours", async ({
+  page,
+}) => {
+  await restoreSession(page, "ADMIN")
+  const createdPayloads: {
+    scheduleMode: string
+    days: { weekday: number; isWorkingDay: boolean; requiredMinutes: number }[]
+  }[] = []
+  await page.route("**/api/attendance/**", async (route) => {
+    const request = route.request()
+    const url = new URL(request.url())
+    if (
+      request.method() === "GET" &&
+      url.pathname === "/api/attendance/policies"
+    ) {
+      return route.fulfill({ json: policyPage([], 1) })
+    }
+    if (
+      request.method() === "POST" &&
+      url.pathname === "/api/attendance/policies"
+    ) {
+      const body = request.postDataJSON() as (typeof createdPayloads)[number]
+      createdPayloads.push(body)
+      return route.fulfill({
+        status: 201,
+        json: {
+          policy: policyFixture("created-integer-policy", "Integer Policy", {
+            days: body.days,
+          }),
+        },
+      })
+    }
+    return route.fallback()
+  })
+
+  await page.goto("/attendance/policies/management")
+  await page.getByRole("button", { name: "Create policy", exact: true }).click()
+  await page
+    .getByLabel("Policy name", { exact: true })
+    .fill("Integer Policy")
+  await page.getByRole("checkbox", { name: "Monday", exact: true }).check()
+
+  const mondayHours = page.getByLabel("Monday required hours", {
+    exact: true,
+  })
+  await expect(mondayHours).toHaveAttribute("step", "1")
+  await expect(mondayHours).toHaveAttribute("inputmode", "numeric")
+  await mondayHours.selectText()
+  await mondayHours.pressSequentially("1.5")
+  await expect(mondayHours).toHaveValue("15")
+  await mondayHours.fill("8")
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Create policy", exact: true })
+    .click()
+  await expect(page.getByRole("dialog")).toHaveCount(0)
+  expect(createdPayloads).toHaveLength(1)
+  expect(createdPayloads[0]?.scheduleMode).toBe("FLEXIBLE")
+  expect(
+    createdPayloads[0]?.days.find((day) => day.weekday === 1)?.requiredMinutes,
+  ).toBe(480)
 })

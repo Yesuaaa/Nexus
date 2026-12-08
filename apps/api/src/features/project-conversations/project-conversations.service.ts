@@ -2,6 +2,7 @@ import type { Prisma } from "../../generated/prisma/client.js"
 import { getPrisma } from "../../lib/db.js"
 import { activeAccount, activeStaff } from "../../shared/query/accounts.js"
 import { ServiceRequestsError } from "../service-requests/service-requests.service.js"
+import { userImageUrl } from "../services/service-image-storage.js"
 import { readDeliverableCard } from "./deliverable-messages.js"
 import { lockRows } from "../../shared/db/locks.js"
 import { afterReadMarker } from "../../shared/query/conversation-read.js"
@@ -77,7 +78,7 @@ const conversationSelect = {
       workflow: { select: { state: true } },
     },
   },
-  client: { select: { id: true, fullName: true } },
+  client: { select: { id: true, fullName: true, profileImagePath: true } },
   staff: {
     where: {
       employee: {
@@ -86,7 +87,14 @@ const conversationSelect = {
       },
     },
     select: {
-      employee: { select: { user: { select: { id: true, fullName: true } } } },
+      employee: {
+        select: {
+          profileImageUrl: true,
+          user: {
+            select: { id: true, fullName: true, profileImagePath: true },
+          },
+        },
+      },
     },
   },
 } satisfies Prisma.ProjectSelect
@@ -97,9 +105,24 @@ type ChatProject = Prisma.ProjectGetPayload<{
 
 function summary(project: ChatProject) {
   const participants = [
-    project.client,
+    {
+      id: project.client.id,
+      fullName: project.client.fullName,
+      imageUrl: userImageUrl(project.client),
+    },
     ...project.staff.flatMap(({ employee }) =>
-      employee.user ? [employee.user] : [],
+      employee.user
+        ? [
+            {
+              id: employee.user.id,
+              fullName: employee.user.fullName,
+              imageUrl: userImageUrl({
+                ...employee.user,
+                employee: { profileImageUrl: employee.profileImageUrl },
+              }),
+            },
+          ]
+        : [],
     ),
   ]
   return {

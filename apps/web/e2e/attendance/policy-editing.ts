@@ -53,7 +53,14 @@ export function policyEditingTests() {
       .getByLabel("Policy name", { exact: true })
       .fill("Updated lifecycle policy")
     await page.getByRole("checkbox", { name: "Monday", exact: true }).check()
-    await page.getByLabel("Monday required hours", { exact: true }).fill("6")
+    const mondayHours = page.getByLabel("Monday required hours", {
+      exact: true,
+    })
+    await expect(mondayHours).toHaveAttribute("step", "1")
+    await mondayHours.selectText()
+    await mondayHours.pressSequentially("1.5")
+    await expect(mondayHours).toHaveValue("15")
+    await mondayHours.fill("6")
     await page.getByRole("button", { name: "Save policy", exact: true }).click()
     await expect(page.getByRole("dialog")).toHaveCount(0)
     const updated = page

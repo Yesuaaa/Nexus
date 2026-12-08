@@ -103,6 +103,16 @@ test(
           (await request(path, "PATCH", { ...edited, timeZone: "UTC" })).status,
           409,
         )
+        const fractional = {
+          ...edited,
+          scheduleMode: "FLEXIBLE" as const,
+          days: edited.days.map((day) => ({ ...day, requiredMinutes: 450 })),
+        }
+        assert.equal(
+          (await request("/policies", "POST", fractional)).status,
+          400,
+        )
+        assert.equal((await request(path, "PATCH", fractional)).status, 400)
         const response = await request(path, "PATCH", edited)
         assert.equal(response.status, 200, await response.clone().text())
         const result = (await response.json()) as {
