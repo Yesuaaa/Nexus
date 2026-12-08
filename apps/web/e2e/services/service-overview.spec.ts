@@ -122,6 +122,22 @@ for (const role of ["ADMIN", "SUPERADMIN"] as const) {
     await page.getByLabel("Filter by department").click()
     await page.getByRole("option", { name: "Marketing" }).click()
     await expect(page.getByText("Showing 1–6 of 6 services")).toBeVisible()
+    const footer = page
+      .getByRole("table", { name: "Service requirements" })
+      .locator("tfoot tr")
+    await expect(footer.getByRole("cell")).toHaveText([
+      "Catalog total",
+      "6",
+      "12",
+      "0",
+      "0",
+      "18",
+      "10 of 12 priced",
+      "",
+    ])
+    for (const value of ["12", "18", "10 / 12"]) {
+      await expect(figures.getByText(value, { exact: true })).toBeVisible()
+    }
   })
 }
 
@@ -157,6 +173,21 @@ test("catalog errors can be retried without showing fabricated metrics", async (
   await expect(
     page.getByRole("region", { name: "Service figures" }),
   ).toContainText("Data unavailable")
+  await expect(
+    page.getByText("Pricing data unavailable", { exact: true }),
+  ).toBeVisible()
+  await expect(
+    page.getByText("Package data unavailable", { exact: true }),
+  ).toBeVisible()
+  await expect(
+    page.getByText("Service data unavailable", { exact: true }),
+  ).toBeVisible()
+  await expect(
+    page.getByRole("table", { name: "Service requirements" }).locator("tfoot"),
+  ).toHaveCount(0)
+  await expect(
+    page.getByRole("navigation", { name: "Service pages" }),
+  ).toHaveCount(0)
   fails = false
   await page.getByRole("button", { name: "Try again" }).click()
   await expect(
