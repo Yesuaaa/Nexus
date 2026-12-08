@@ -1,6 +1,0 @@
-﻿PG-063 native infrastructure preflight
-Command: docker --context desktop-linux image inspect postgres:16 --format {{.Id}}
-Verified effective context desktop-linux with no environment overrides and local Docker Desktop named pipe. Operation reads local image metadata only. No image pull, database, provider, or container launch. Datasource targets explicitly non-DSNs.
-
-permission denied while trying to connect to the docker API at npipe:////./pipe/dockerDesktopLinuxEngine
-Numeric exit: 1
