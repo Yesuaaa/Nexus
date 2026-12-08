@@ -229,17 +229,24 @@ export async function getProjectWorkspaceOverview(userId: string) {
               task.value->>'status' AS task_status,
               CASE
                 WHEN task.value->>'dueDate' ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
-                  AND SUBSTRING(task.value->>'dueDate', 1, 4) BETWEEN '0001' AND '9999'
-                  AND SUBSTRING(task.value->>'dueDate', 6, 2) BETWEEN '01' AND '12'
-                  AND SUBSTRING(task.value->>'dueDate', 9, 2) BETWEEN '01' AND '31'
-                THEN CASE
-                  WHEN TO_CHAR(
-                    TO_DATE(task.value->>'dueDate', 'YYYY-MM-DD'),
-                    'YYYY-MM-DD'
-                  ) = task.value->>'dueDate'
-                    THEN task.value->>'dueDate'
-                  ELSE NULL
-                END
+                  AND SUBSTRING(task.value->>'dueDate', 1, 4)::int BETWEEN 1 AND 9999
+                  AND SUBSTRING(task.value->>'dueDate', 6, 2)::int BETWEEN 1 AND 12
+                  AND SUBSTRING(task.value->>'dueDate', 9, 2)::int BETWEEN 1 AND (
+                    CASE
+                      WHEN SUBSTRING(task.value->>'dueDate', 6, 2)::int IN (4, 6, 9, 11) THEN 30
+                      WHEN SUBSTRING(task.value->>'dueDate', 6, 2)::int = 2 THEN
+                        CASE
+                          WHEN (
+                            SUBSTRING(task.value->>'dueDate', 1, 4)::int % 4 = 0
+                            AND SUBSTRING(task.value->>'dueDate', 1, 4)::int % 100 <> 0
+                          ) OR SUBSTRING(task.value->>'dueDate', 1, 4)::int % 400 = 0
+                            THEN 29
+                          ELSE 28
+                        END
+                      ELSE 31
+                    END
+                  )
+                THEN task.value->>'dueDate'
                 ELSE NULL
               END AS due_date
             FROM valid_plans p
