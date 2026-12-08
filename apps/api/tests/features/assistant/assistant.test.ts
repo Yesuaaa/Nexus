@@ -398,6 +398,7 @@ test(
               call("cancel_invoice_draft", {
                 invoiceId: "missing-invoice",
                 invoiceNumber: "INV-000999",
+                version: 0,
               }),
             ],
           }),

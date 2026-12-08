@@ -1,3 +1,4 @@
+import { recordedExpenseWhere } from "./recorded-expense.js"
 import { Prisma } from "../../generated/prisma/client.js"
 import { getPrisma } from "../../lib/db.js"
 import { fail } from "../../shared/http-error.js"
@@ -57,7 +58,7 @@ export async function billingReport(kind: string, from: string, to: string) {
   if (kind === "expense-summary") {
     const rows = await db.expense.groupBy({
       by: ["category", "expenseDate"],
-      where: { expenseDate: range },
+      where: { ...recordedExpenseWhere, expenseDate: range },
       _sum: { amount: true },
       orderBy: { category: "asc" },
     })

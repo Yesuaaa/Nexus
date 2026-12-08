@@ -83,9 +83,14 @@ payrollRouter.get(
     response.set("Cache-Control", "private, no-store")
     if (format === undefined) {
       response.attachment("payroll-" + filters.kind + ".csv")
-      response
-        .type("text/csv; charset=utf-8")
-        .send(payrollReportCsv(report.columns, report.rows))
+      response.type("text/csv; charset=utf-8").send(
+        payrollReportCsv(
+          [...report.columns, "Payroll reference"],
+          report.rows.map(({ cells, runReference }) => ({
+            cells: [...cells, runReference ?? ""],
+          })),
+        ),
+      )
       return
     }
     const file = serializePayrollExport(filters, report, format)
@@ -405,6 +410,22 @@ for (const action of ["submit", "approve", "reject"] as const) {
     },
   )
 }
+payrollRouter.patch(
+  "/runs/:runId/payment-schedule",
+  requirePermission(Permission.PAYROLL_MANAGE),
+  async (request, response) => {
+    if (request.auth!.user.role !== "ADMIN")
+      fail(403, "Payroll management access is required")
+    response.json(
+      await payrollRunsService.updatePaymentSchedule(
+        request.auth!,
+        String(request.params.runId),
+        request.body ?? {},
+      ),
+    )
+  },
+)
+
 payrollRouter.get(
   "/runs/:runId",
   requirePermission(Permission.PAYROLL_READ),

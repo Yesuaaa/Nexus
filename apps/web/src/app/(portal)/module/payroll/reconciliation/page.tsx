@@ -93,6 +93,7 @@ type Employee = {
 
 type Page<T> = { rows: T[]; total: number; page: number; pageSize: number }
 type Result = {
+  runReference?: string
   period: string
   revision: number
   status: string
@@ -627,8 +628,13 @@ function ReconciliationDashboard() {
   )
   const runOptions = eligible.map((run) => ({
     value: run.id,
-    label:
-      run.period.cutoffLabel + " · Revision " + run.latestCalculation!.revision,
+    label: [
+      run.reference,
+      run.period.cutoffLabel,
+      "Revision " + run.latestCalculation!.revision,
+    ]
+      .filter(Boolean)
+      .join(" · "),
   }))
   if (runId && !runOptions.some(({ value }) => value === runId)) {
     runOptions.unshift({
@@ -940,7 +946,9 @@ function ReconciliationDashboard() {
               <SidePanelSection title="Approved revision">
                 <DetailList>
                   <DetailItem label="Payroll period">{data.period}</DetailItem>
-                  <DetailItem label="Payroll run">{runId}</DetailItem>
+                  <DetailItem label="Payroll run">
+                    {data?.runReference ?? runId}
+                  </DetailItem>
                   <DetailItem label="Revision">{data.revision}</DetailItem>
                   <DetailItem label="Approval event">
                     {data.approval.id}

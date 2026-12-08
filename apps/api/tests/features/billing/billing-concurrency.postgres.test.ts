@@ -114,6 +114,58 @@ test(
         },
         body: JSON.stringify(body),
       })
+    const expensePayload = {
+      idempotencyKey: randomUUID(),
+      description: "Concurrent expense",
+      category: "QA",
+      amount: "8.27",
+      expenseDate: "2026-11-24",
+      receipt: {
+        uploadId: randomUUID(),
+        name: "receipt.pdf",
+        mimeType: "application/pdf",
+        content: Buffer.from("%PDF-1.4\n%%EOF\n").toString("base64"),
+      },
+    }
+    const submitExpense = (body: object) =>
+      fetch(`${origin}/api/billing/expenses`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(body),
+      })
+    const expenseResponses = await Promise.all([
+      submitExpense(expensePayload),
+      submitExpense(expensePayload),
+    ])
+    assert.deepEqual(
+      expenseResponses.map(({ status }) => status).sort(),
+      [200, 201],
+    )
+    const expenseResults = await Promise.all(
+      expenseResponses.map(
+        (response) => response.json() as Promise<{ expense: { id: string } }>,
+      ),
+    )
+    const expenseId = expenseResults[0]!.expense.id
+    assert.equal(expenseResults[1]?.expense.id, expenseId)
+    assert.equal(await prisma.expense.count(), 1)
+    assert.equal(await prisma.expenseCreationReceipt.count(), 1)
+    assert.equal(await prisma.expenseReceipt.count({ where: { expenseId } }), 1)
+    assert.equal(
+      await prisma.serviceOperationLog.count({
+        where: { event: "EXPENSE_CREATED", subjectId: expenseId },
+      }),
+      1,
+    )
+    const changed = await submitExpense({ ...expensePayload, amount: "8.28" })
+    assert.equal(changed.status, 409)
+    assert.equal(await prisma.expense.count(), 1)
+    t.diagnostic(
+      "Concurrent expense requests returned 200 and 201 for the same ID, with one expense, claim, receipt and creation audit event",
+    )
     const payment = () => ({
       amount: "80.00",
       paidAt: "2026-11-24",
@@ -146,7 +198,7 @@ test(
     )
     const race = await Promise.all([
       post(second.id, "payments", payment()),
-      post(second.id, "cancel", {}),
+      post(second.id, "cancel", { version: second.version }),
     ])
     assert.deepEqual(race.map((response) => response.status).sort(), [
       race.some((response) => response.status === 201) ? 201 : 200,

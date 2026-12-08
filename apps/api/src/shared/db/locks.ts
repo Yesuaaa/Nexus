@@ -36,6 +36,8 @@ export type LockableTable =
   | "Invoice"
   | "RecurringInvoiceSchedule"
   | "Expense"
+  | "BillingVendor"
+  | "VendorBill"
   | "BillingConfiguration"
   | "BillingPaymentMethod"
   | "Department"
@@ -69,6 +71,8 @@ const lockableTables: ReadonlySet<string> = new Set<LockableTable>([
   "Invoice",
   "RecurringInvoiceSchedule",
   "Expense",
+  "BillingVendor",
+  "VendorBill",
   "BillingConfiguration",
   "BillingPaymentMethod",
   "Department",

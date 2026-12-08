@@ -1,3 +1,4 @@
+import { recordedExpenseWhere } from "./recorded-expense.js"
 import { Prisma } from "../../generated/prisma/client.js"
 import { getPrisma } from "../../lib/db.js"
 import { manilaCalendarDay } from "../../shared/calendar-date.js"
@@ -11,6 +12,10 @@ import {
   invoiceSummary,
   invoiceWorkflowPaymentSelect,
 } from "./billing-summary.js"
+import {
+  billingProjectLabel,
+  billingProjectLabelSelect,
+} from "./billing-project-label.js"
 import { paymentDate } from "./billing-writes.js"
 
 const revenueSortIndexes = {
@@ -25,6 +30,12 @@ const revenueSortIndexes = {
 
 type RevenueSortKey = keyof typeof revenueSortIndexes
 export type RevenueSort = { key: RevenueSortKey; direction: "asc" | "desc" }
+const expenseSortIndexes = { expenseDate: 4, amount: 3, category: 2 } as const
+type ExpenseSortKey = keyof typeof expenseSortIndexes
+export type ExpenseSort = { key: ExpenseSortKey; direction: "asc" | "desc" }
+export function isExpenseSortKey(value: string): value is ExpenseSortKey {
+  return Object.hasOwn(expenseSortIndexes, value)
+}
 
 export function isRevenueSortKey(value: string): value is RevenueSortKey {
   return Object.hasOwn(revenueSortIndexes, value)
@@ -54,6 +65,14 @@ function compareRevenue(a: string, b: string, key: RevenueSortKey) {
   }
 }
 
+export function billingReportDateRange(from: string, to: string) {
+  const start = from ? paymentDate(from, "start date") : undefined
+  const end = to ? paymentDate(to, "end date") : undefined
+  if (start && end && start > end) fail(400, "Invalid date range")
+  const next = end ? new Date(end.getTime() + 86400000) : undefined
+  return start || end ? { gte: start, lt: next } : undefined
+}
+
 /** Read-only report data; date-only fields and verification timestamps follow the existing report rules. */
 export async function billingDashboard(
   kind: string,
@@ -61,24 +80,21 @@ export async function billingDashboard(
   to: string,
   filters: Record<string, string>,
   page?: number,
-  sort?: RevenueSort,
+  sort?: RevenueSort | ExpenseSort,
 ) {
   if (
     !["revenue", "collections", "receivables", "expense-summary"].includes(kind)
   )
     fail(404, "Report not found")
-  const start = from ? paymentDate(from, "start date") : undefined
-  const end = to ? paymentDate(to, "end date") : undefined
-  if (start && end && start > end) fail(400, "Invalid date range")
-  const next = end ? new Date(end.getTime() + 86400000) : undefined
-  const range = start || end ? { gte: start, lt: next } : undefined
-  const timestamps =
-    start || end
-      ? {
-          gte: start && new Date(start.getTime() - 28800000),
-          lt: next && new Date(next.getTime() - 28800000),
-        }
-      : undefined
+  const range = billingReportDateRange(from, to)
+  const start = range?.gte
+  const next = range?.lt
+  const timestamps = range
+    ? {
+        gte: start && new Date(start.getTime() - 28800000),
+        lt: next && new Date(next.getTime() - 28800000),
+      }
+    : undefined
   const db = getPrisma()!
   const [invoices, manual, workflow, expenses, refunds] = await db.$transaction(
     [
@@ -137,10 +153,10 @@ export async function billingDashboard(
         ],
       }),
       db.expense.findMany({
-        where: { expenseDate: range },
+        where: { ...recordedExpenseWhere, expenseDate: range },
         include: {
           createdBy: { select: { fullName: true, email: true } },
-          project: { select: { name: true } },
+          project: { select: billingProjectLabelSelect },
         },
         orderBy: [{ expenseDate: "desc" }, { id: "desc" }],
       }),
@@ -182,9 +198,21 @@ export async function billingDashboard(
     string,
     { first: Prisma.Decimal; second: Prisma.Decimal }
   >()
-  const groups = new Map<string, Prisma.Decimal>()
-  const addGroup = (label: string, value: Prisma.Decimal) =>
-    groups.set(label, (groups.get(label) ?? zero()).plus(value))
+  const groups = new Map<
+    string,
+    { label: string; value: Prisma.Decimal; context?: string }
+  >()
+  const addGroup = (
+    label: string,
+    value: Prisma.Decimal,
+    key = label,
+    context?: string,
+  ) =>
+    groups.set(key, {
+      label,
+      context,
+      value: (groups.get(key)?.value ?? zero()).plus(value),
+    })
   const addMonth = (
     date: Date | null,
     value: Prisma.Decimal,
@@ -233,6 +261,7 @@ export async function billingDashboard(
     status?: string
     clientId?: string
     projectId?: string | null
+    projectLabel?: string
   }[]
   let columns: string[]
   let series: [string, string] = ["Billed", "Collected"]
@@ -247,7 +276,7 @@ export async function billingDashboard(
       metric("Average Invoice", billed.div(invoices.length), "Issued invoices")
     for (const row of invoices) {
       addMonth(row.issueDate, row.total, "first")
-      addGroup(name(row.client), row.total)
+      addGroup(name(row.client), row.total, row.clientId, row.client.email)
     }
     for (const row of manual) addMonth(row.paidAt, row.amount, "second")
     for (const row of validWorkflow)
@@ -465,6 +494,7 @@ export async function billingDashboard(
     rows = expenses.map((row) => ({
       id: row.id,
       projectId: row.projectId,
+      projectLabel: row.project ? billingProjectLabel(row.project) : undefined,
       cells: [
         row.reference || "—",
         row.description,
@@ -477,6 +507,19 @@ export async function billingDashboard(
       ],
     }))
   }
+  const groupLabelCounts = new Map<string, number>()
+  for (const { label } of groups.values())
+    groupLabelCounts.set(label, (groupLabelCounts.get(label) ?? 0) + 1)
+  const groupLabel = ({
+    label,
+    context,
+  }: {
+    label: string
+    context?: string
+  }) =>
+    context && (groupLabelCounts.get(label) ?? 0) > 1
+      ? `${label} · ${context}`
+      : label
   const facet = (values: [string, string][]) =>
     [...new Map(values)]
       .sort(
@@ -485,9 +528,11 @@ export async function billingDashboard(
       .map(([value, label]) => ({ value, label }))
   const facets = {
     clientId: facet(
-      rows.flatMap((row) =>
-        row.clientId ? [[row.clientId, row.cells[1]]] : [],
-      ),
+      rows.flatMap((row) => {
+        if (!row.clientId) return []
+        const group = kind === "revenue" ? groups.get(row.clientId) : undefined
+        return [[row.clientId, group ? groupLabel(group) : row.cells[1]]]
+      }),
     ),
     category:
       kind === "expense-summary"
@@ -495,7 +540,9 @@ export async function billingDashboard(
         : [],
     projectId: facet(
       rows.flatMap((row) =>
-        row.projectId ? [[row.projectId, row.cells[6]]] : [],
+        row.projectId && row.projectLabel
+          ? [[row.projectId, row.projectLabel]]
+          : [],
       ),
     ),
   }
@@ -514,12 +561,24 @@ export async function billingDashboard(
       (!filters.category || row.cells[2] === filters.category) &&
       (!filters.projectId || row.projectId === filters.projectId),
   )
-  if (kind === "revenue" && sort) {
+  if (kind === "revenue" && sort && isRevenueSortKey(sort.key)) {
+    const key = sort.key
     const index = revenueSortIndexes[sort.key]
     const direction = sort.direction === "asc" ? 1 : -1
     matching.sort(
+      (a, b) => direction * compareRevenue(a.cells[index], b.cells[index], key),
+    )
+  }
+  if (kind === "expense-summary" && sort && isExpenseSortKey(sort.key)) {
+    const key = sort.key
+    const index = expenseSortIndexes[key]
+    const direction = sort.direction === "asc" ? 1 : -1
+    matching.sort(
       (a, b) =>
-        direction * compareRevenue(a.cells[index], b.cells[index], sort.key),
+        direction *
+        (key === "amount"
+          ? new Prisma.Decimal(a.cells[index]).comparedTo(b.cells[index])
+          : a.cells[index].localeCompare(b.cells[index], "en-PH")),
     )
   }
   const safePage = Math.min(
@@ -542,9 +601,12 @@ export async function billingDashboard(
       ? matching
       : matching.slice(skip, skip + take)
     ).map(({ id, cells, status }) => ({ id, cells, status })),
-    breakdown: [...groups]
-      .sort((a, b) => b[1].comparedTo(a[1]))
-      .map(([label, value]) => ({ label, value: value.toFixed(2) })),
+    breakdown: [...groups.values()]
+      .sort((a, b) => b.value.comparedTo(a.value))
+      .map((group) => ({
+        label: groupLabel(group),
+        value: group.value.toFixed(2),
+      })),
     chart: [...monthly]
       .sort(([a], [b]) => a.localeCompare(b))
       .map(([label, value]) => ({

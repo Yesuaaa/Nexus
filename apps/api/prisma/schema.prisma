@@ -106,6 +106,7 @@ enum WorkforceManagementAction {
   PAYROLL_RECALCULATED
   PAYROLL_CALCULATION_FAILED
   PAYROLL_PREFERENCES_UPDATED
+  PAYROLL_PAYMENT_SCHEDULE_CHANGED
 }
 
 enum WorkforceManagementOrigin {
@@ -495,9 +496,15 @@ model User {
   createdPayrollRuns                PayrollRun[]                      @relation("PayrollRunCreator")
   payrollCalculations               PayrollRunCalculation[]           @relation("PayrollCalculationCreator")
   billingInvoices                   Invoice[]                         @relation("InvoiceClient")
+  invoiceCollectionSchedules InvoiceCollectionSchedule[]
   createdBillingInvoices            Invoice[]                         @relation("InvoiceCreator")
   createdInvoicePayments            InvoicePayment[]                  @relation("InvoicePaymentCreator")
   createdExpenses                   Expense[]                         @relation("ExpenseCreator")
+  createdBillingVendors              BillingVendor[]
+  createdVendorBills                 VendorBill[]
+  recordedVendorBillPayments         VendorBillPayment[]
+  reversedVendorBillPayments         VendorBillPaymentReversal[]
+  updatedPayrollPaymentSchedules     PayrollPaymentSchedule[]
 
   @@index([departmentId])
   @@index([teamId])
@@ -861,6 +868,7 @@ model InternalMessage {
 
 model Project {
   expenses          Expense[]
+  vendorBills       VendorBill[]
   id                String                    @id @default(cuid())
   clientId          String
   client            User                      @relation(fields: [clientId], references: [id], onDelete: Restrict)
@@ -1084,6 +1092,7 @@ model PayrollPeriod {
 
 model PayrollRun {
   id               String                  @id @default(cuid())
+  reference        String                  @unique @default(dbgenerated("''::text"))
   periodId         String                  @unique(map: "payroll_run_period_uq")
   period           PayrollPeriod           @relation(fields: [periodId], references: [id], onDelete: Restrict)
   status           PayrollRunStatus        @default(DRAFT)
@@ -1097,7 +1106,13 @@ model PayrollRun {
   @@index([status, createdAt], map: "payroll_run_status_created_idx")
 }
 
+model PayrollRunReferenceCounter {
+  year Int @id
+  value BigInt
+}
+
 model PayrollRunCalculation {
+  paymentSchedule           PayrollPaymentSchedule?
   reconciliationExceptions PayrollReconciliationException[]
   disbursement             PayrollDisbursementBatch?
   id                       String                           @id @default(cuid())
@@ -1122,6 +1137,16 @@ model PayrollRunCalculation {
   @@unique([runId, revision], map: "payroll_run_calculation_revision_uq")
   @@index([runId, revision], map: "payroll_run_calculation_history_idx")
   @@index([status, calculatedAt], map: "payroll_run_calculation_status_idx")
+}
+
+model PayrollPaymentSchedule {
+  calculationId       String                @id
+  calculation         PayrollRunCalculation @relation(fields: [calculationId], references: [id], onDelete: Restrict)
+  expectedPaymentDate DateTime?             @db.Date
+  version             Int                   @default(1)
+  updatedAt           DateTime              @updatedAt @db.Timestamptz(3)
+  updatedById         String
+  updatedBy           User                  @relation(fields: [updatedById], references: [id], onDelete: Restrict)
 }
 
 model PayrollApprovalEvent {
@@ -1355,6 +1380,8 @@ model WorkflowPaymentRefund {
 }
 
 model Invoice {
+  creationReceipt ExpenseCreationReceipt?
+  collectionSchedule InvoiceCollectionSchedule?
   recurringCycle    RecurringInvoiceCycle?
   recurringTerms    String? @db.VarChar(2000)
   id                String             @id @default(cuid())
@@ -1389,6 +1416,16 @@ model Invoice {
 
   @@index([requestId, createdAt])
   @@index([clientId, createdAt])
+}
+
+model InvoiceCollectionSchedule {
+  invoiceId              String    @id
+  invoice                Invoice   @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+  expectedCollectionDate DateTime? @db.Date
+  version                Int       @default(1)
+  updatedById            String
+  updatedBy              User      @relation(fields: [updatedById], references: [id], onDelete: Restrict)
+  updatedAt              DateTime  @updatedAt @db.Timestamptz(3)
 }
 
 model RecurringInvoiceSchedule {
@@ -1526,6 +1563,7 @@ model Expense {
   projectId   String?
   project     Project?        @relation(fields: [projectId], references: [id], onDelete: Restrict)
   receipt     ExpenseReceipt?
+  vendorBillPayment VendorBillPayment?
   id          String          @id @default(cuid())
   description String          @db.VarChar(1000)
   category    String          @db.VarChar(100)
@@ -1544,6 +1582,101 @@ model Expense {
   @@index([expenseDate, id])
   @@index([category, expenseDate])
   @@index([projectId, expenseDate])
+}
+
+enum VendorBillState {
+  DRAFT
+  OPEN
+  VOIDED
+}
+
+model BillingVendor {
+  id            String      @id @default(cuid())
+  name          String      @db.VarChar(300)
+  normalizedKey String      @unique @db.VarChar(300)
+  createdById   String
+  createdBy     User        @relation(fields: [createdById], references: [id], onDelete: Restrict)
+  createdAt     DateTime    @default(now())
+  bills         VendorBill[]
+}
+
+model VendorBill {
+  id               String          @id @default(cuid())
+  reference        String          @unique @db.VarChar(40)
+  vendorId         String
+  vendor           BillingVendor   @relation(fields: [vendorId], references: [id], onDelete: Restrict)
+  vendorName       String          @db.VarChar(300)
+  invoiceReference String          @db.VarChar(300)
+  invoiceKey       String          @db.VarChar(300)
+  description      String          @db.VarChar(1000)
+  category         String          @db.VarChar(100)
+  amount           Decimal         @db.Decimal(12, 2)
+  currency         String          @default("PHP") @db.VarChar(3)
+  billDate         DateTime        @db.Date
+  dueDate          DateTime?       @db.Date
+  projectId        String?
+  project          Project?        @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  state            VendorBillState @default(DRAFT)
+  version          Int             @default(0)
+  createdById      String
+  createdBy        User            @relation(fields: [createdById], references: [id], onDelete: Restrict)
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+  document         VendorBillDocument?
+  payments         VendorBillPayment[]
+
+  @@unique([vendorId, invoiceKey])
+  @@index([state, dueDate, id])
+}
+
+model VendorBillDocument {
+  billId   String     @id
+  bill     VendorBill @relation(fields: [billId], references: [id], onDelete: Restrict)
+  name     String
+  mimeType String
+  data     Bytes
+}
+
+model VendorBillPayment {
+  id             String                    @id @default(cuid())
+  billId         String
+  bill           VendorBill                @relation(fields: [billId], references: [id], onDelete: Restrict)
+  expenseId      String                    @unique
+  expense        Expense                   @relation(fields: [expenseId], references: [id], onDelete: Restrict)
+  amount         Decimal                   @db.Decimal(12, 2)
+  paidOn         DateTime                  @db.Date
+  method         String                    @db.VarChar(100)
+  reference      String                    @db.VarChar(300)
+  actorId        String
+  actor          User                      @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  key            String                    @db.Uuid
+  payloadHash    String                    @db.VarChar(64)
+  createdAt      DateTime                  @default(now())
+  reversal       VendorBillPaymentReversal?
+
+  @@unique([actorId, key])
+  @@index([billId, paidOn])
+}
+
+model VendorBillPaymentReversal {
+  paymentId String            @id
+  payment   VendorBillPayment @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  actorId   String
+  actor     User              @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  reason    String            @db.VarChar(500)
+  createdAt DateTime          @default(now())
+}
+
+model ExpenseCreationReceipt {
+  actorId     String
+  key         String  @db.Uuid
+  payloadHash String  @db.VarChar(64)
+  expenseId   String?
+  operation   String @default("EXPENSE")
+  invoiceId   String? @unique
+  invoice     Invoice? @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+
+  @@id([actorId, key])
 }
 
 model ExpenseReceipt {

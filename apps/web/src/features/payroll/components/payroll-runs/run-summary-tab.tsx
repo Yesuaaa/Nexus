@@ -1,5 +1,14 @@
 "use client"
 
+import { useId, useState } from "react"
+import { ConfirmationDialog } from "@/components/ui/confirmation-dialog"
+import { DateInput } from "@/components/ui/date-input"
+import { FormTextarea } from "@/components/ui/form-input"
+import { errorMessage } from "@/lib/error-message"
+import {
+  updatePayrollPaymentSchedule,
+  type PayrollCalculationSummary,
+} from "../../api/payroll-runs-api"
 import { CircleAlert, RefreshCw } from "lucide-react"
 import { Alert } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
@@ -103,6 +112,21 @@ export function RunSummaryTab({
           }
         />
       )}
+      {summary && (data.status === "APPROVED" || summary.paymentSchedule) && (
+        <PaymentSchedule
+          key={summary.id + ":" + (summary.paymentSchedule?.version ?? 0)}
+          run={data}
+          revision={summary}
+          canEdit={
+            details.canManage &&
+            !details.approvals &&
+            data.status === "APPROVED" &&
+            summary.id === data.latestCalculation?.id &&
+            Number(data.paymentScheduleOutstanding) > 0
+          }
+          onSaved={details.run.retry}
+        />
+      )}
       {data.calculationHistory.length > 1 && (
         <SidePanelSection title="Calculation history">
           <div className="flex flex-wrap gap-2">
@@ -123,5 +147,179 @@ export function RunSummaryTab({
         </SidePanelSection>
       )}
     </>
+  )
+}
+
+/** Schedule controls and recent audit history for the selected revision. */
+function PaymentSchedule({
+  run,
+  revision,
+  canEdit,
+  onSaved,
+}: {
+  run: PayrollRun
+  revision: PayrollCalculationSummary
+  canEdit: boolean
+  onSaved: () => void
+}) {
+  const dateId = useId()
+  const reasonId = useId()
+  const current = revision.paymentSchedule
+  const expected = current?.expectedPaymentDate?.slice(0, 10) ?? ""
+  const today = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Manila",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date())
+  const [date, setDate] = useState(expected)
+  const [reason, setReason] = useState("")
+  const [action, setAction] = useState<"save" | "remove" | null>(null)
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState("")
+  const history =
+    run.paymentScheduleHistory?.filter(
+      ({ changes }) => changes.calculationId === revision.id,
+    ) ?? []
+  const status =
+    revision.id === run.latestCalculation?.id &&
+    run.paymentScheduleOutstanding === "0.00"
+      ? "Settled"
+      : !expected
+        ? "Unscheduled"
+        : expected < today
+          ? "Overdue"
+          : "Scheduled"
+
+  async function save() {
+    if (!action || pending) return
+    if (expected && reason.trim().length < 5) {
+      setError("Enter a reason of at least 5 characters.")
+      return
+    }
+    setPending(true)
+    setError("")
+    try {
+      await updatePayrollPaymentSchedule(run.id, {
+        calculationId: revision.id,
+        expectedPaymentDate: action === "remove" ? null : date,
+        version: current?.version ?? 0,
+        reason,
+      })
+      setAction(null)
+      onSaved()
+    } catch (error) {
+      setError(errorMessage(error, "Couldn't update the payment schedule."))
+    } finally {
+      setPending(false)
+    }
+  }
+
+  return (
+    <SidePanelSection
+      title="Payment schedule"
+      action={
+        <Pill tone={status === "Overdue" ? "danger" : "neutral"}>{status}</Pill>
+      }
+    >
+      <DetailList>
+        <DetailItem label="Expected payment date">{expected || "—"}</DetailItem>
+      </DetailList>
+      {canEdit && (
+        <div className="flex flex-wrap items-end gap-2">
+          <div className="min-w-0">
+            <label htmlFor={dateId} className="mb-1 block text-xs">
+              New expected payment date
+            </label>
+            <DateInput
+              id={dateId}
+              min={today}
+              value={date}
+              onChange={(event) => setDate(event.target.value)}
+            />
+          </div>
+          <Button
+            size="sm"
+            disabled={!date || date === expected || date < today}
+            onClick={() => {
+              setError("")
+              setAction("save")
+            }}
+          >
+            {expected ? "Reschedule" : "Set payment date"}
+          </Button>
+          {expected && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setError("")
+                setAction("remove")
+              }}
+            >
+              Remove date
+            </Button>
+          )}
+        </div>
+      )}
+      {history.length > 0 && (
+        <ul
+          aria-label="Recent payment schedule changes"
+          className="space-y-2 text-xs text-muted-foreground"
+        >
+          {history.map(({ id, createdAt, changes }) => (
+            <li key={id}>
+              <time dateTime={createdAt}>
+                {new Date(createdAt).toLocaleString("en-PH", {
+                  timeZone: "Asia/Manila",
+                })}
+              </time>
+              {" · "}
+              {changes.expectedPaymentDate.before ?? "Unscheduled"}
+              {" → "}
+              {changes.expectedPaymentDate.after ?? "Unscheduled"}
+              {changes.reason && <p>{changes.reason}</p>}
+            </li>
+          ))}
+        </ul>
+      )}
+      {action && (
+        <ConfirmationDialog
+          title={
+            action === "remove"
+              ? "Remove expected payment date?"
+              : "Save expected payment date?"
+          }
+          description={
+            action === "remove"
+              ? "The outstanding balance will return to unscheduled payroll."
+              : date
+          }
+          confirmLabel={action === "remove" ? "Remove date" : "Save date"}
+          pendingLabel="Saving…"
+          pending={pending}
+          destructive={action === "remove"}
+          error={error}
+          onClose={() => {
+            setAction(null)
+            setReason("")
+            setError("")
+          }}
+          onConfirm={() => void save()}
+        >
+          {expected && (
+            <div className="mt-3 space-y-1">
+              <label htmlFor={reasonId}>Reason</label>
+              <FormTextarea
+                id={reasonId}
+                value={reason}
+                maxLength={500}
+                onChange={(event) => setReason(event.target.value)}
+              />
+            </div>
+          )}
+        </ConfirmationDialog>
+      )}
+    </SidePanelSection>
   )
 }

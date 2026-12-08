@@ -20,7 +20,7 @@ const TabsList = React.forwardRef<
     ref={ref}
     className={cn(
       variant === "underline"
-        ? "flex h-auto w-full flex-none items-center justify-start gap-5 overflow-x-auto border-b border-[color:var(--portal-border,#eceef1)] px-6 max-[560px]:px-5"
+        ? "flex h-auto w-full flex-none items-center justify-start gap-5 overflow-x-auto border-b border-[color:var(--portal-border,#eceef1)] px-6 max-[560px]:flex-wrap max-[560px]:gap-x-4 max-[560px]:gap-y-0 max-[560px]:px-3"
         : "inline-flex h-9 items-center justify-center rounded-lg bg-muted p-1 text-muted-foreground",
       className,
     )}

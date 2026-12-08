@@ -172,8 +172,7 @@ test("inbox filters, paginates, retains drafts and saves reviews", async ({
     path: testInfo.outputPath("inquiries-mobile.png"),
     fullPage: true,
   })
-  await page.getByRole("button", { name: "Account menu" }).click()
-  await page.getByRole("menuitemradio", { name: "Dark Mode" }).click()
+  await page.getByRole("button", { name: "Switch to dark mode" }).click()
   await expect(page.locator("body")).toHaveAttribute(
     "data-portal-appearance",
     "dark",
