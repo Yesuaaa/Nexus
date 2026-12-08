@@ -162,7 +162,7 @@ try {
             --env "PAYROLL_POSTGRES_TEST_PASSWORD=$password" --env NODE_ENV=test `
             --env "PAYROLL_POSTGRES_TEST_UPGRADE=$upgradeMode" `
             --env NODE_OPTIONS=--trace-deprecation $image `
-            sh -ec 'pnpm exec prisma generate && node scripts/run-tests.mjs tests/features/payroll/postgres-concurrency.integration.ts'
+            sh -ec 'pnpm exec prisma generate && node scripts/run-tests.mjs --payroll-postgres tests/features/payroll/postgres-concurrency.integration.ts'
     }
 }
 catch {

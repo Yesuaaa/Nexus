@@ -196,6 +196,22 @@ export async function verifyPayrollSettlement(
     )
     if (!reversesId && paid.plus(amount).gt(item.netAmount))
       fail(409, "Payment exceeds the outstanding obligation")
+    if (
+      reversesId &&
+      (await tx.payrollDeductionEvidence.findFirst({
+        where: {
+          kind: "COLLECTION",
+          reversesId: null,
+          reversal: { is: null },
+          installment: { component: { itemId } },
+        },
+        select: { id: true },
+      }))
+    )
+      fail(
+        409,
+        "Reverse the verified deduction collections before reversing salary settlement",
+      )
     const record = await tx.payrollVerifiedSettlement.create({
       data: {
         itemId,

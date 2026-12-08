@@ -5,6 +5,23 @@ import {
   verifiedSettlementSelect,
 } from "../billing/billing-payroll-settlements.js"
 import { verifiedObligationBalance } from "./payroll-phase-one-evidence.js"
+import {
+  applyEmployeeLoanRepayments,
+  revalidateEmployeeLoanApproval,
+} from "./payroll-employee-loans.js"
+import {
+  applyStatutoryContributions,
+  revalidateStatutoryApproval,
+} from "./payroll-statutory-contributions.js"
+import {
+  applyWithholdingTax,
+  revalidateWithholdingApproval,
+} from "./payroll-withholding-tax.js"
+import {
+  deductionBalances,
+  revalidateDeductionApproval,
+  applyCarryForwardAllocations,
+} from "./payroll-deduction-ledger.js"
 import { approvedSnapshotWhere } from "./payroll-approved-snapshot.js"
 import {
   allowanceClaimSlots,
@@ -19,7 +36,7 @@ import {
   WorkforceManagementAction,
   WorkforceManagementOrigin,
   WorkforceManagementSubject,
-  type Prisma,
+  Prisma,
 } from "../../generated/prisma/client.js"
 import { getPrisma } from "../../lib/db.js"
 import { fail, HttpError } from "../../shared/http-error.js"
@@ -105,6 +122,26 @@ const runInclude = {
 const itemInclude = {
   components: {
     orderBy: [{ componentType: "asc" }, { name: "asc" }],
+    include: {
+      deductionInstallment: {
+        include: {
+          evidence: {
+            select: { kind: true, amount: true, reversesId: true },
+          },
+          carryForwards: {
+            select: {
+              applied: {
+                include: {
+                  evidence: {
+                    select: { kind: true, amount: true, reversesId: true },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    },
   },
   payslip: {
     select: {
@@ -424,6 +461,13 @@ function itemView<
       name: string
       amount: Prisma.Decimal | null
       metadata: Prisma.JsonValue
+      deductionInstallment:
+        | (Parameters<typeof deductionBalances>[0] & {
+            carryForwards: {
+              applied: Parameters<typeof deductionBalances>[0] | null
+            }[]
+          })
+        | null
     }[]
   },
 >(value: T) {
@@ -460,15 +504,38 @@ function itemView<
         ? "PUBLISHED"
         : "GENERATED"
       : "NOT_GENERATED",
-    components: value.components.map((component) => ({
-      id: component.id,
-      componentType: component.componentType,
-      status: component.status,
-      sourceId: component.sourceId,
-      name: component.name,
-      amount: component.amount ? moneyString(component.amount) : null,
-      metadata: component.metadata,
-    })),
+    components: value.components.map((component) => {
+      const installment = component.deductionInstallment
+      const balances = installment ? deductionBalances(installment) : null
+      const carried = installment?.carryForwards.reduce(
+        (sum, entry) =>
+          sum.plus(
+            entry.applied ? deductionBalances(entry.applied).collected : 0,
+          ),
+        new Prisma.Decimal(0),
+      )
+      return {
+        id: component.id,
+        componentType: component.componentType,
+        status: component.status,
+        sourceId: component.sourceId,
+        name: component.name,
+        amount: component.amount ? moneyString(component.amount) : null,
+        metadata: component.metadata,
+        ...(installment && balances
+          ? {
+              deduction: {
+                approved: installment.approved.toFixed(2),
+                collected: balances.collected.toFixed(2),
+                outstanding: balances.outstanding
+                  .minus(carried ?? 0)
+                  .toFixed(2),
+                remitted: balances.remitted.toFixed(2),
+              },
+            }
+          : {}),
+      }
+    }),
   }
 }
 
@@ -600,6 +667,8 @@ function inputForEmployee(
         allowanceAllocation: PayrollEmployeeCalculationInput["compensationVersions"][number]["components"][number]["allowanceAllocation"]
         allowanceProration: PayrollEmployeeCalculationInput["compensationVersions"][number]["components"][number]["allowanceProration"]
         allowanceLineageId: string | null
+        deductionRule: Prisma.JsonValue
+        deductionLineageId: string | null
         name: string
         amount: Prisma.Decimal
         calculationType: "FIXED"
@@ -700,12 +769,17 @@ function inputForEmployee(
         allowanceAllocation,
         allowanceProration,
         allowanceLineageId,
+        deductionRule,
+        deductionLineageId,
       }) => ({
         id,
         type,
         name,
         calculationType,
         amount: amount.toFixed(2),
+        ...(deductionRule !== null
+          ? { deductionRule, deductionLineageId }
+          : {}),
         ...(allowanceBasis
           ? {
               allowanceBasis,
@@ -969,12 +1043,37 @@ export const payrollRunsService = {
         )
       if (action !== "reject") {
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(848234, 1)`
+        await revalidateStatutoryApproval(
+          tx,
+          run,
+          revision.id,
+          action === "approve",
+        )
+        await revalidateWithholdingApproval(
+          tx,
+          run,
+          revision.id,
+          action === "approve",
+        )
         await revalidateAllowanceApproval(
           tx,
           run,
           revision,
           action === "approve",
         )
+        await revalidateDeductionApproval(
+          tx,
+          run,
+          revision,
+          action === "approve",
+        )
+        if (!run.transitionTargetRunId)
+          await revalidateEmployeeLoanApproval(
+            tx,
+            run.period,
+            revision.id,
+            action === "approve",
+          )
         const overlap = {
           startDate: { lte: run.period.endDate },
           endDate: { gte: run.period.startDate },
@@ -1084,6 +1183,11 @@ export const payrollRunsService = {
             ? "PAYROLL_APPROVED"
             : "PAYROLL_REJECTED"
       await tx.payrollRun.update({ where: { id: runId }, data: { status } })
+      if (action === "reject")
+        await tx.payrollDeductionCarryForward.updateMany({
+          where: { targetRunId: runId, releasedAt: null, applied: null },
+          data: { releasedAt: new Date() },
+        })
       await recordApprovalEvent(tx, auth, runId, calculationId, event, reason)
       return runView(
         await tx.payrollRun.findUniqueOrThrow({
@@ -1853,6 +1957,13 @@ export const payrollRunsService = {
                 version.components.some(({ allowanceBasis }) => allowanceBasis),
               ),
             )
+          const hasClassifiedDeduction =
+            !adjustment &&
+            inputs.some((input) =>
+              input.allowanceVersions?.some(({ components }) =>
+                components.some(({ deductionLineageId }) => deductionLineageId),
+              ),
+            )
           const allowanceWindows = hasClassifiedAllowance
             ? (
                 await tx.payrollPeriod.findMany({
@@ -1915,6 +2026,18 @@ export const payrollRunsService = {
             )
           if (!results.length)
             fail(409, "No uncovered eligible monthly salary dates remain")
+          const statutoryTableVersion = await applyStatutoryContributions(
+            tx,
+            run,
+            results,
+          )
+          await applyWithholdingTax(tx, run, results)
+          const hasCarryForward =
+            !adjustment &&
+            (await applyCarryForwardAllocations(tx, runId, results))
+          const hasLoanRepayments =
+            !adjustment &&
+            (await applyEmployeeLoanRepayments(tx, run.period, results))
           for (const result of results) {
             const claims = result.components.flatMap(({ metadata }) =>
               allowanceClaimSlots(metadata),
@@ -1989,13 +2112,21 @@ export const payrollRunsService = {
               reviewItemCount: reviewCount,
               blockedItemCount: blockedCount,
               inputSnapshot: {
+                ...(statutoryTableVersion ? { statutoryTableVersion } : {}),
                 algorithmVersion: adjustment
                   ? "monthly-transition-1"
-                  : hasClassifiedAllowance
-                    ? "allowance-1"
-                    : run.period.configuration.frequency === "SEMI_MONTHLY"
-                      ? "monthly-base-3"
-                      : "conservative-1",
+                  : hasLoanRepayments
+                    ? "employee-loan-1"
+                    : hasCarryForward
+                      ? "deduction-carry-forward-1"
+                      : hasClassifiedDeduction
+                        ? "recurring-deduction-1"
+                        : hasClassifiedAllowance
+                          ? "allowance-1"
+                          : run.period.configuration.frequency ===
+                              "SEMI_MONTHLY"
+                            ? "monthly-base-3"
+                            : "conservative-1",
                 period: {
                   id: run.period.id,
                   startDate: dateKey(run.period.startDate),

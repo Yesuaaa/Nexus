@@ -1,5 +1,9 @@
 import { isRecordId, isUuidV4 } from "../../shared/validation.js"
 import {
+  parseDeductionRule,
+  type DeductionRule,
+} from "./payroll-deduction-rules.js"
+import {
   CompensationComponentType,
   AllowanceAmountBasis,
   AllowanceCutoffAllocation,
@@ -22,6 +26,8 @@ export type CompensationVersionInput = {
     allowanceAllocation?: AllowanceCutoffAllocation
     allowanceProration?: AllowanceProration
     allowanceLineageId?: string
+    deductionRule?: DeductionRule
+    deductionLineageId?: string
   }[]
 }
 
@@ -125,6 +131,8 @@ export function validateCompensationVersion(
         "allowanceAllocation",
         "allowanceProration",
         "allowanceLineageId",
+        "deductionRule",
+        "deductionLineageId",
       ]) ||
       ["type", "name", "amount"].some((key) => !Object.hasOwn(component, key))
     )
@@ -170,10 +178,31 @@ export function validateCompensationVersion(
         error:
           "Choose an amount basis, cutoff allocation and proration for the allowance",
       }
+    const deduction =
+      Object.hasOwn(component, "deductionRule") ||
+      Object.hasOwn(component, "deductionLineageId")
+    const deductionRule = deduction
+      ? parseDeductionRule(component.deductionRule)
+      : null
+    if (
+      deduction &&
+      (component.type !== "RECURRING_DEDUCTION" ||
+        !deductionRule ||
+        (Object.hasOwn(component, "deductionLineageId") &&
+          !isUuidV4(component.deductionLineageId)))
+    )
+      return {
+        error:
+          "Enter a complete authorization and collection rule for the deduction",
+      }
     components.push({
       type: component.type as CompensationComponentType,
       name: component.name.trim(),
       amount,
+      ...(deductionRule ? { deductionRule } : {}),
+      ...(typeof component.deductionLineageId === "string"
+        ? { deductionLineageId: component.deductionLineageId.toLowerCase() }
+        : {}),
       ...(classified
         ? {
             allowanceBasis: component.allowanceBasis as AllowanceAmountBasis,

@@ -6,6 +6,19 @@ export type AllowanceBasis = "MONTHLY" | "PER_CUTOFF"
 export type AllowanceAllocation =
   "BOTH_CUTOFFS" | "FIRST_CUTOFF_ONLY" | "SECOND_CUTOFF_ONLY"
 export type AllowanceProration = "PRORATABLE" | "NON_PRORATABLE"
+export type RecurringDeductionRule = {
+  basis: AllowanceBasis
+  allocation: AllowanceAllocation
+  proration: AllowanceProration
+  legalBasis: string
+  authorizationReference: string
+  recipient: string
+  authorizationStatus: "AUTHORIZED" | "REVOKED"
+  authorizedFrom: string
+  authorizedThrough: string | null
+  allowPartial: boolean
+  allowCarryForward: boolean
+}
 export type PayrollFrequency = "MONTHLY" | "SEMI_MONTHLY"
 export type CompensationConfigurationStatus =
   "CONFIGURED" | "NOT_CONFIGURED" | "FUTURE_REVISION"
@@ -15,6 +28,8 @@ export type CompensationComponent = {
   allowanceAllocation?: AllowanceAllocation | null
   allowanceProration?: AllowanceProration | null
   allowanceLineageId?: string | null
+  deductionRule?: Partial<RecurringDeductionRule>
+  deductionLineageId?: string | null
   id?: string
   type: CompensationComponentType
   name: string

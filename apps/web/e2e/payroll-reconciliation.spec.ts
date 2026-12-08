@@ -3,6 +3,198 @@ import { configureRegressionTest, restoreSession } from "./regression-support"
 
 configureRegressionTest()
 
+test("Admin records zero-net withholding evidence and reverses it in mobile reconciliation", async ({
+  page,
+}) => {
+  await restoreSession(page, "ADMIN")
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.emulateMedia({ colorScheme: "dark" })
+  const run = {
+    id: "deduction-run",
+    status: "APPROVED",
+    period: { cutoffLabel: "December first" },
+    latestCalculation: { revision: 1 },
+  }
+  await page.route("**/api/payroll/runs?**", (route) =>
+    route.fulfill({ json: { rows: [run], page: 1, pageSize: 10, total: 1 } }),
+  )
+  await page.route(
+    "**/api/payroll/runs/deduction-run/reconciliation?**",
+    (route) =>
+      route.fulfill({
+        json: {
+          period: "December first",
+          revision: 1,
+          status: "MATCHED",
+          approval: { id: "approval-1" },
+          batch: null,
+          amounts: {
+            approved: "0",
+            allocated: "0",
+            simulatedConfirmed: "0",
+            realPaid: "0",
+            pending: "0",
+            failed: "0",
+            unresolved: "0",
+          },
+          employees: { rows: [], total: 0, page: 1, pageSize: 10 },
+          exceptions: { rows: [], total: 0, page: 1, pageSize: 10 },
+        },
+      }),
+  )
+  await page.route(
+    "**/api/payroll/runs/deduction-run/reconciliation/verified-settlements",
+    (route) => route.fulfill({ json: { rows: [] } }),
+  )
+  const writes: Record<string, unknown>[] = []
+  const allocations: Record<string, unknown>[] = []
+  await page.route(
+    "**/api/payroll/runs/deduction-run/reconciliation/deductions/carry-forward**",
+    (route) => {
+      if (route.request().method() === "POST") {
+        allocations.push(route.request().postDataJSON())
+        return route.fulfill({ status: 201, json: { id: "allocation-1" } })
+      }
+      return route.fulfill({
+        json: {
+          rows: [
+            {
+              id: "later-run",
+              reference: "PAY-LATER",
+              period: "December second",
+              available: "500.00",
+            },
+          ],
+        },
+      })
+    },
+  )
+  await page.route(
+    "**/api/payroll/runs/deduction-run/reconciliation/deductions",
+    async (route) => {
+      if (route.request().method() === "POST") {
+        writes.push(route.request().postDataJSON())
+        return route.fulfill({
+          status: 201,
+          json: { id: "event-" + writes.length },
+        })
+      }
+      const collected = writes.length === 1
+      return route.fulfill({
+        json: {
+          rows: [
+            {
+              id: "installment-1",
+              scheduled: "1500.00",
+              approved: "1000.00",
+              collected: collected ? "1000.00" : "0.00",
+              outstanding: collected ? "500.00" : "1500.00",
+              pendingRemittance: collected ? "1000.00" : "0.00",
+              carryForwardEligible: true,
+              carryForwardAvailable: allocations.length ? "200.00" : "500.00",
+              carryForwards: allocations.map((entry) => ({
+                id: "allocation-1",
+                amount: entry.amount,
+                releasedAt: null,
+                targetRun: { status: "CALCULATED", reference: "PAY-LATER" },
+                applied: null,
+              })),
+              component: {
+                name: "Equipment",
+                item: {
+                  id: "item-1",
+                  employeeNameSnapshot: "Morgan Payroll",
+                  calculationId: "revision-1",
+                  netAmount: "0.00",
+                },
+              },
+              evidence: writes.map((event, index) => ({
+                ...event,
+                id: "event-" + (index + 1),
+              })),
+            },
+          ],
+        },
+      })
+    },
+  )
+  await page.goto("/module/payroll/reconciliation?run=deduction-run")
+  await page.getByRole("button", { name: "Open deduction collections" }).click()
+  await page.getByRole("combobox", { name: "Deduction installment" }).click()
+  await page.getByRole("option", { name: "Morgan Payroll · Equipment" }).click()
+  await page.getByRole("button", { name: "Add verified evidence" }).click()
+  await page.getByLabel("Evidence amount").fill("1000")
+  async function fillEvidence(reference: string) {
+    await page.getByLabel("Evidence date").fill("2026-12-01")
+    await page.getByLabel("Evidence reference").fill(reference)
+    await page
+      .getByLabel("Supporting evidence")
+      .fill("Synthetic payroll statement")
+    await page
+      .getByLabel("Verification reason")
+      .fill("Verified synthetic evidence")
+    await page
+      .getByRole("checkbox", {
+        name: "I verified this evidence against the actual transaction.",
+      })
+      .check()
+  }
+  await fillEvidence("collection-1")
+  await page.getByRole("button", { name: "Record evidence" }).click()
+  await expect(
+    page.getByRole("button", { name: "Reverse collection-1" }),
+  ).toBeVisible()
+  expect(writes[0]).toMatchObject({
+    amount: "1000.00",
+    kind: "COLLECTION",
+    settlementId: null,
+    confirmedLive: true,
+  })
+  await expect(page.getByText("₱500.00", { exact: true })).toBeVisible()
+  await page.getByRole("button", { name: "Allocate carry-forward" }).click()
+  await page.getByRole("combobox", { name: "Target payroll run" }).click()
+  await page
+    .getByRole("option", { name: "PAY-LATER · December second" })
+    .click()
+  await page.getByLabel("Carry-forward amount").fill("300")
+  await page
+    .getByLabel("Allocation reason")
+    .fill("Synthetic authorized carry-forward")
+  await page
+    .getByRole("checkbox", {
+      name: "I verified the authorization for continued collection.",
+    })
+    .check()
+  await page
+    .getByRole("button", { name: "Confirm carry-forward allocation" })
+    .click()
+  await expect(
+    page.getByText(/PAY-LATER.*₱300.00 allocated.*Reserved/),
+  ).toBeVisible()
+  expect(allocations).toEqual([
+    {
+      installmentId: "installment-1",
+      targetRunId: "later-run",
+      amount: "300.00",
+      reason: "Synthetic authorized carry-forward",
+      confirmed: true,
+    },
+  ])
+  await page.getByRole("button", { name: "Reverse collection-1" }).click()
+  await fillEvidence("reversal-1")
+  await page.getByRole("button", { name: "Confirm reversal" }).click()
+  await expect(
+    page.getByText("reversal-1 · Verified synthetic evidence"),
+  ).toBeVisible()
+  expect(writes[1]).toMatchObject({ amount: "1000.00", reversesId: "event-1" })
+  await expect(
+    page.getByRole("button", { name: "Reverse collection-1" }),
+  ).toHaveCount(0)
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
+    .toBeLessThanOrEqual(390)
+})
+
 test("Reconciliation separates simulator outcomes and opens employee evidence", async ({
   page,
 }) => {

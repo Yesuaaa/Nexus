@@ -601,7 +601,12 @@ for (const kind of ["cancel", "pending", "pre-commit error"] as const) {
         await expect(review(page)).toBeFocused()
         await review(page).click()
         await expect(cancelConfirmation).toBeFocused()
-        await page.keyboard.press("Escape")
+        await confirmation(page).evaluate((dialog) =>
+          Promise.allSettled(
+            dialog.getAnimations().map((animation) => animation.finished),
+          ),
+        )
+        await cancelConfirmation.press("Escape")
         await expect(confirmation(page)).toBeHidden()
         await expect(review(page)).toBeFocused()
         await panel(page)

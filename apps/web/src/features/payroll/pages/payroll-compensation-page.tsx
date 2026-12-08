@@ -78,9 +78,11 @@ import {
   type CompensationVersion,
   type PayrollCompensationRow,
   type PayrollPayType,
+  type RecurringDeductionRule,
   type CompensationConfigurationStatus,
 } from "../api/payroll-api"
 import { getCurrentPayrollPeriod } from "../api/payroll-runs-api"
+import { EmployeeLoans } from "../components/payroll-runs/employee-loans"
 import { formatPayrollMoney } from "../model/money"
 
 const payTypes: { value: PayrollPayType | ""; label: string }[] = [
@@ -471,6 +473,8 @@ type ComponentDraft = {
   allowanceAllocation?: AllowanceAllocation
   allowanceProration?: AllowanceProration
   allowanceLineageId?: string
+  deductionRule?: Partial<RecurringDeductionRule>
+  deductionLineageId?: string
 }
 
 const allowanceOptions = {
@@ -495,6 +499,34 @@ const allowanceLabels = {
   allowanceProration: "Proration",
 } as const
 
+const deductionOptions = {
+  basis: allowanceOptions.allowanceBasis,
+  allocation: allowanceOptions.allowanceAllocation,
+  proration: allowanceOptions.allowanceProration,
+  authorizationStatus: [
+    ["AUTHORIZED", "Active"],
+    ["REVOKED", "Inactive"],
+  ],
+} as const
+
+const deductionLabels = {
+  basis: "Deduction amount basis",
+  allocation: "Deduction cutoff allocation",
+  proration: "Deduction proration",
+  authorizationStatus: "Deduction authorization status",
+} as const
+
+const deductionText = {
+  recipient: "Deduction recipient",
+  legalBasis: "Deduction legal basis",
+  authorizationReference: "Employee authorization reference",
+} as const
+
+const deductionPolicy = {
+  allowPartial: "Partial collection",
+  allowCarryForward: "Carry-forward permission",
+} as const
+
 function allowanceRuleSummary(
   component: CompensationVersion["components"][number],
 ) {
@@ -506,6 +538,29 @@ function allowanceRuleSummary(
           ([value]) => value === component[field],
         )?.[1],
     )
+    .filter(Boolean)
+    .join(" · ")
+}
+
+function deductionRuleSummary(
+  rule: Partial<RecurringDeductionRule> | undefined,
+) {
+  if (!rule) return "Unclassified deduction"
+  return [
+    ...Object.entries(deductionOptions).map(
+      ([field, options]) =>
+        options.find(
+          ([value]) => value === rule[field as keyof typeof deductionOptions],
+        )?.[1],
+    ),
+    rule.recipient,
+    rule.authorizedFrom &&
+      (rule.authorizedThrough
+        ? formatDate(rule.authorizedFrom) +
+          " – " +
+          formatDate(rule.authorizedThrough)
+        : "Authorized from " + formatDate(rule.authorizedFrom)),
+  ]
     .filter(Boolean)
     .join(" · ")
 }
@@ -589,6 +644,8 @@ function CompensationPanel({
           allowanceAllocation,
           allowanceProration,
           allowanceLineageId,
+          deductionRule,
+          deductionLineageId,
         }) => ({
           key: nextComponentKey.current++,
           type,
@@ -598,6 +655,8 @@ function CompensationPanel({
           allowanceAllocation: allowanceAllocation ?? undefined,
           allowanceProration: allowanceProration ?? undefined,
           allowanceLineageId: allowanceLineageId ?? undefined,
+          deductionRule,
+          deductionLineageId: deductionLineageId ?? undefined,
         }),
       ) ?? [],
     )
@@ -614,6 +673,19 @@ function CompensationPanel({
     setComponents((rows) =>
       rows.map((row, rowIndex) =>
         rowIndex === index ? { ...row, ...update } : row,
+      ),
+    )
+  }
+
+  function updateDeduction(
+    index: number,
+    update: Partial<RecurringDeductionRule>,
+  ) {
+    setComponents((rows) =>
+      rows.map((row, rowIndex) =>
+        rowIndex === index
+          ? { ...row, deductionRule: { ...row.deductionRule, ...update } }
+          : row,
       ),
     )
   }
@@ -675,6 +747,29 @@ function CompensationPanel({
       )
       return
     }
+    if (
+      components.some(
+        ({ deductionRule: rule }) =>
+          rule &&
+          (!rule.basis ||
+            !rule.allocation ||
+            !rule.proration ||
+            !rule.authorizationStatus ||
+            !rule.authorizedFrom ||
+            !rule.recipient?.trim() ||
+            !rule.legalBasis?.trim() ||
+            !rule.authorizationReference?.trim() ||
+            typeof rule.allowPartial !== "boolean" ||
+            typeof rule.allowCarryForward !== "boolean" ||
+            (rule.authorizedThrough &&
+              rule.authorizedThrough < rule.authorizedFrom)),
+      )
+    ) {
+      setFormError(
+        "Complete the deduction rule, authorization dates, and collection policies.",
+      )
+      return
+    }
     setFormError("")
     setRevision({
       payType,
@@ -691,6 +786,8 @@ function CompensationPanel({
           allowanceAllocation,
           allowanceProration,
           allowanceLineageId,
+          deductionRule,
+          deductionLineageId,
         }) => ({
           type,
           name: name.trim(),
@@ -702,7 +799,9 @@ function CompensationPanel({
                 allowanceProration,
                 allowanceLineageId,
               }
-            : {}),
+            : deductionRule
+              ? { deductionRule, deductionLineageId }
+              : {}),
         }),
       ),
     })
@@ -869,9 +968,11 @@ function CompensationPanel({
                       className="grid gap-1 text-[11px] font-medium"
                       htmlFor={`component-amount-${index}`}
                     >
-                      {component.allowanceBasis === "MONTHLY"
+                      {(component.allowanceBasis ??
+                        component.deductionRule?.basis) === "MONTHLY"
                         ? "Amount (PHP per month)"
-                        : component.allowanceBasis === "PER_CUTOFF"
+                        : (component.allowanceBasis ??
+                              component.deductionRule?.basis) === "PER_CUTOFF"
                           ? "Amount (PHP per cutoff)"
                           : "Amount (PHP)"}
                       <MoneyInput
@@ -935,6 +1036,161 @@ function CompensationPanel({
                         ))}
                       </div>
                     )}
+                    {component.type === "RECURRING_DEDUCTION" && (
+                      <div className="grid gap-2 sm:col-span-3">
+                        {frequency === "MONTHLY" &&
+                          component.deductionRule?.basis &&
+                          (component.deductionRule.basis === "PER_CUTOFF" ||
+                            (component.deductionRule.allocation &&
+                              component.deductionRule.allocation !==
+                                "BOTH_CUTOFFS")) && (
+                            <Alert variant="text">
+                              This deduction rule is incompatible with a Monthly
+                              payroll run.
+                            </Alert>
+                          )}
+                        {component.deductionRule ? (
+                          <div className="grid gap-2 sm:grid-cols-2">
+                            {(
+                              Object.keys(
+                                deductionOptions,
+                              ) as (keyof typeof deductionOptions)[]
+                            ).map((field) => (
+                              <label
+                                key={field}
+                                className="grid min-w-0 gap-1 text-[11px] font-medium"
+                              >
+                                {deductionLabels[field]}
+                                <Select
+                                  value={component.deductionRule?.[field] ?? ""}
+                                  onValueChange={(value) =>
+                                    updateDeduction(index, { [field]: value })
+                                  }
+                                >
+                                  <SelectTrigger
+                                    aria-label={deductionLabels[field]}
+                                  >
+                                    <SelectValue placeholder="Choose a value" />
+                                  </SelectTrigger>
+                                  <SelectContent>
+                                    {deductionOptions[field].map(
+                                      ([value, label]) => (
+                                        <SelectItem key={value} value={value}>
+                                          {label}
+                                        </SelectItem>
+                                      ),
+                                    )}
+                                  </SelectContent>
+                                </Select>
+                              </label>
+                            ))}
+                            {(
+                              Object.keys(
+                                deductionText,
+                              ) as (keyof typeof deductionText)[]
+                            ).map((field) => (
+                              <label
+                                key={field}
+                                className="grid gap-1 text-[11px] font-medium"
+                              >
+                                {deductionText[field]}
+                                <FormInput
+                                  maxLength={250}
+                                  value={component.deductionRule?.[field] ?? ""}
+                                  onChange={(event) =>
+                                    updateDeduction(index, {
+                                      [field]: event.target.value,
+                                    })
+                                  }
+                                />
+                              </label>
+                            ))}
+                            <label className="grid gap-1 text-[11px] font-medium">
+                              Authorization starts
+                              <DateInput
+                                value={
+                                  component.deductionRule.authorizedFrom ?? ""
+                                }
+                                onChange={(event) =>
+                                  updateDeduction(index, {
+                                    authorizedFrom: event.target.value,
+                                  })
+                                }
+                              />
+                            </label>
+                            <label className="grid gap-1 text-[11px] font-medium">
+                              Authorization ends
+                              <DateInput
+                                value={
+                                  component.deductionRule.authorizedThrough ??
+                                  ""
+                                }
+                                onChange={(event) =>
+                                  updateDeduction(index, {
+                                    authorizedThrough:
+                                      event.target.value || null,
+                                  })
+                                }
+                              />
+                            </label>
+                            {(
+                              Object.keys(
+                                deductionPolicy,
+                              ) as (keyof typeof deductionPolicy)[]
+                            ).map((field) => (
+                              <label
+                                key={field}
+                                className="grid gap-1 text-[11px] font-medium"
+                              >
+                                {deductionPolicy[field]}
+                                <Select
+                                  value={
+                                    component.deductionRule?.[
+                                      field
+                                    ]?.toString() ?? ""
+                                  }
+                                  onValueChange={(value) =>
+                                    updateDeduction(index, {
+                                      [field]: value === "true",
+                                    })
+                                  }
+                                >
+                                  <SelectTrigger
+                                    aria-label={deductionPolicy[field]}
+                                  >
+                                    <SelectValue placeholder="Choose a policy" />
+                                  </SelectTrigger>
+                                  <SelectContent>
+                                    <SelectItem value="true">
+                                      Permitted
+                                    </SelectItem>
+                                    <SelectItem value="false">
+                                      Prohibited
+                                    </SelectItem>
+                                  </SelectContent>
+                                </Select>
+                              </label>
+                            ))}
+                          </div>
+                        ) : (
+                          <div className="flex flex-wrap items-center gap-2">
+                            <Pill tone="neutral">Unclassified deduction</Pill>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              onClick={() =>
+                                updateDeduction(index, {
+                                  authorizedThrough: null,
+                                })
+                              }
+                            >
+                              Configure deduction
+                            </Button>
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </div>
                 ))}
                 <div className="flex flex-wrap gap-2 sm:col-span-2">
@@ -990,6 +1246,9 @@ function CompensationPanel({
                 </TabsTrigger>
                 <TabsTrigger value="history" variant="underline">
                   History
+                </TabsTrigger>
+                <TabsTrigger value="loans" variant="underline">
+                  Employee loans
                 </TabsTrigger>
               </TabsList>
               <SidePanelBody>
@@ -1111,6 +1370,12 @@ function CompensationPanel({
                     )}
                   </SidePanelSection>
                 </TabsContent>
+                <TabsContent value="loans" className="mt-0 min-w-0">
+                  <EmployeeLoans
+                    employeeId={employeeId}
+                    canManage={canManage}
+                  />
+                </TabsContent>
               </SidePanelBody>
             </Tabs>
             <SidePanelFooter>
@@ -1181,9 +1446,13 @@ function CompensationHistoryItem({
             <li key={component.id ?? `${component.type}-${component.name}`}>
               {component.type === "ALLOWANCE" ? "Allowance" : "Deduction"}:{" "}
               {component.name} · {formatPayrollMoney(component.amount)}
-              {component.type === "ALLOWANCE" && (
-                <span> · {allowanceRuleSummary(component)}</span>
-              )}
+              <span>
+                {" "}
+                ·{" "}
+                {component.type === "ALLOWANCE"
+                  ? allowanceRuleSummary(component)
+                  : deductionRuleSummary(component.deductionRule)}
+              </span>
             </li>
           ))}
         </ul>

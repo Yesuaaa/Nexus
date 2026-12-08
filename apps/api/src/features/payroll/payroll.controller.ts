@@ -42,6 +42,27 @@ import {
   verifyPayrollSettlement,
 } from "./payroll-phase-one-evidence.js"
 import { payrollRunsService } from "./payroll-runs.service.js"
+import {
+  createEmployeeLoan,
+  listEmployeeLoans,
+  stopEmployeeLoan,
+  changeEmployeeLoan,
+} from "./payroll-employee-loans.js"
+import {
+  listStatutoryBases,
+  recordStatutoryBasis,
+} from "./payroll-statutory-contributions.js"
+import {
+  listWithholdingInputs,
+  recordWithholdingInputs,
+} from "./payroll-withholding-tax.js"
+import {
+  listDeductionInstallments,
+  recordDeductionEvidence,
+  requestDeductionCarryForward,
+  listCarryForwardTargets,
+  releaseDeductionCarryForward,
+} from "./payroll-deduction-ledger.js"
 import { isPayrollSimulatorEnabled } from "./payroll-simulator.js"
 import { livePayrollDisbursements } from "./payroll-xendit-payout.js"
 import {
@@ -536,6 +557,82 @@ payrollRouter.post(
   },
 )
 payrollRouter.get(
+  "/runs/:runId/reconciliation/deductions",
+  requirePermission(Permission.PAYROLL_READ),
+  async (request, response) => {
+    response.set("Cache-Control", "private, no-store")
+    response.json({
+      rows: await listDeductionInstallments(String(request.params.runId)),
+    })
+  },
+)
+
+payrollRouter.post(
+  "/runs/:runId/reconciliation/deductions/carry-forward",
+  requirePermission(Permission.PAYROLL_MANAGE),
+  async (request, response) => {
+    response
+      .status(201)
+      .json(
+        await requestDeductionCarryForward(
+          request.auth!,
+          String(request.params.runId),
+          request.body,
+        ),
+      )
+  },
+)
+
+payrollRouter.get(
+  "/runs/:runId/reconciliation/deductions/carry-forward",
+  requirePermission(Permission.PAYROLL_READ),
+  async (request, response) => {
+    const installmentId = request.query.installmentId
+    if (!isRecordId(installmentId)) fail(400, "Select a deduction installment.")
+    response.set("Cache-Control", "private, no-store")
+    response.json({
+      rows: await listCarryForwardTargets(
+        String(request.params.runId),
+        installmentId,
+      ),
+    })
+  },
+)
+
+payrollRouter.post(
+  "/runs/:runId/reconciliation/deductions/carry-forward/:allocationId/release",
+  requirePermission(Permission.PAYROLL_MANAGE),
+  async (request, response) => {
+    const allocationId = request.params.allocationId
+    if (!isRecordId(allocationId))
+      fail(400, "Select a carry-forward allocation.")
+    response.json(
+      await releaseDeductionCarryForward(
+        request.auth!,
+        String(request.params.runId),
+        allocationId,
+      ),
+    )
+  },
+)
+
+payrollRouter.post(
+  "/runs/:runId/reconciliation/deductions",
+  requirePermission(Permission.PAYROLL_MANAGE),
+  async (request, response) => {
+    response
+      .status(201)
+      .json(
+        await recordDeductionEvidence(
+          request.auth!,
+          String(request.params.runId),
+          request.body,
+        ),
+      )
+  },
+)
+
+payrollRouter.get(
   "/runs/:runId/reconciliation/verified-settlements",
   requirePermission(Permission.PAYROLL_READ),
   async (request, response) => {
@@ -559,6 +656,132 @@ payrollRouter.post(
       )
   },
 )
+payrollRouter.get(
+  "/compensation/:employeeId/loans",
+  requirePermission(Permission.PAYROLL_READ),
+  async (request, response) => {
+    response.set("Cache-Control", "private, no-store")
+    response.json({
+      rows: await listEmployeeLoans(String(request.params.employeeId)),
+    })
+  },
+)
+
+payrollRouter.post(
+  "/compensation/:employeeId/loans",
+  requirePermission(Permission.PAYROLL_MANAGE),
+  async (request, response) => {
+    response.set("Cache-Control", "private, no-store")
+    response
+      .status(201)
+      .json(
+        await createEmployeeLoan(
+          request.auth!,
+          String(request.params.employeeId),
+          request.body,
+        ),
+      )
+  },
+)
+
+payrollRouter.post(
+  "/compensation/:employeeId/loans/:loanId/stop",
+  requirePermission(Permission.PAYROLL_MANAGE),
+  async (request, response) => {
+    const loanId = request.params.loanId
+    if (!isRecordId(loanId)) fail(400, "Select an employee loan.")
+    response
+      .status(201)
+      .json(
+        await stopEmployeeLoan(
+          request.auth!,
+          String(request.params.employeeId),
+          loanId,
+          request.body,
+        ),
+      )
+  },
+)
+
+payrollRouter.post(
+  "/compensation/:employeeId/loans/:loanId/changes",
+  requirePermission(Permission.PAYROLL_MANAGE),
+  async (request, response) => {
+    const { loanId } = request.params
+    if (!isRecordId(loanId)) fail(400, "Select an employee loan.")
+    response
+      .status(201)
+      .json(
+        await changeEmployeeLoan(
+          request.auth!,
+          String(request.params.employeeId),
+          loanId,
+          request.body,
+        ),
+      )
+  },
+)
+
+payrollRouter.get(
+  "/runs/:runId/withholding-inputs/:employeeId",
+  requirePermission(Permission.PAYROLL_READ),
+  async (request, response) => {
+    response.set("Cache-Control", "private, no-store")
+    response.json({
+      rows: await listWithholdingInputs(
+        String(request.params.runId),
+        String(request.params.employeeId),
+      ),
+    })
+  },
+)
+
+payrollRouter.post(
+  "/runs/:runId/withholding-inputs/:employeeId",
+  requirePermission(Permission.PAYROLL_MANAGE),
+  async (request, response) => {
+    response.set("Cache-Control", "private, no-store")
+    response
+      .status(201)
+      .json(
+        await recordWithholdingInputs(
+          request.auth!,
+          String(request.params.runId),
+          String(request.params.employeeId),
+          request.body,
+        ),
+      )
+  },
+)
+
+payrollRouter.get(
+  "/compensation/:employeeId/statutory-bases",
+  requirePermission(Permission.PAYROLL_READ),
+  async (request, response) => {
+    response.set("Cache-Control", "private, no-store")
+    response.json({
+      rows: await listStatutoryBases(String(request.params.employeeId)),
+    })
+  },
+)
+
+payrollRouter.post(
+  "/compensation/:employeeId/statutory-bases",
+  requirePermission(Permission.PAYROLL_MANAGE),
+  async (request, response) => {
+    response.set("Cache-Control", "private, no-store")
+    response
+      .status(201)
+      .json(
+        await recordStatutoryBasis(
+          request.auth!,
+          String(request.params.employeeId),
+          request.body,
+        ),
+      )
+  },
+)
+
 payrollRouter.get(
   "/compensation/:employeeId/history",
   requirePermission(Permission.PAYROLL_READ),

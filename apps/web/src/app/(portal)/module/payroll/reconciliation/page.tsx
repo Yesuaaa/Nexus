@@ -46,6 +46,7 @@ import {
   canUseAdminPage,
 } from "@/features/auth/model/permissions"
 import { PayrollTransitionReview } from "@/features/payroll/components/payroll-runs/payroll-transition-review"
+import { PayrollDeductionReview } from "@/features/payroll/components/payroll-runs/payroll-deduction-review"
 import { usePortalAccount } from "@/features/auth/providers/account-context"
 import { listPayrollRuns } from "@/features/payroll/api/payroll-runs-api"
 import { formatPayrollMoney } from "@/features/payroll/model/money"
@@ -591,6 +592,7 @@ function ReconciliationDashboard() {
     canUseAdminPage(account, "payroll-reconciliation", "edit")
   const runId = params.get("run") ?? ""
   const [showTransition, setShowTransition] = useState(false)
+  const [deductionRun, setDeductionRun] = useState("")
   const [runPage, setRunPage] = useState(1)
   const [runSearch, setRunSearch] = useState("")
   const { query: runQuery, pending: runPending } =
@@ -766,6 +768,24 @@ function ReconciliationDashboard() {
         {resource.error && (
           <SidePanelError message={resource.error} onRetry={resource.retry} />
         )}
+        {runId &&
+          (deductionRun === runId ? (
+            <PayrollDeductionReview
+              key={runId}
+              runId={runId}
+              canEdit={manage}
+            />
+          ) : (
+            <div>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setDeductionRun(runId)}
+              >
+                Open deduction collections
+              </Button>
+            </div>
+          ))}
         {runId && !resource.error && (
           <>
             <SidePanelSection

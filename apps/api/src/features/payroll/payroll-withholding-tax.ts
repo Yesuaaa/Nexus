@@ -1,0 +1,762 @@
+import { Prisma } from "../../generated/prisma/client.js"
+import { getPrisma } from "../../lib/db.js"
+import { fail } from "../../shared/http-error.js"
+import { createManagementOperation } from "../../shared/management-history.js"
+import type { AuthContext } from "../auth/auth.middleware.js"
+import { paymentDate } from "../billing/billing-writes.js"
+import { writeWorkforceManagementChange } from "../employees/workforce-management-history.js"
+import type { PayrollEmployeeCalculationResult } from "./payroll-calculator.js"
+import { nominalMonthlyPeriod, semiMonthlyCutoff } from "./payroll-periods.js"
+import { statutoryTable } from "./payroll-statutory-contributions.js"
+
+const zero = new Prisma.Decimal(0)
+const day = (date: Date) => date.toISOString().slice(0, 10)
+const php = /^(?:0|[1-9]\d{0,11})(?:\.\d{1,2})?$/
+export const taxTableVersion = "BIR-annex-E-2026-v1"
+export const annualBenefitCeiling = new Prisma.Decimal(90000)
+const annexE =
+  "https://bir-cdn.bir.gov.ph/local/pdf/Annex%20E%20RR%2011-2018.pdf"
+const monthly = [
+  [20833, 33332, "0.00", "0.15"],
+  [33333, 66666, "1875.00", "0.20"],
+  [66667, 166666, "8541.80", "0.25"],
+  [166667, 666666, "33541.80", "0.30"],
+  [666667, Infinity, "183541.80", "0.35"],
+] as const
+const semiMonthly = [
+  [10417, 16666, "0.00", "0.15"],
+  [16667, 33332, "937.50", "0.20"],
+  [33333, 83332, "4270.70", "0.25"],
+  [83333, 333332, "16770.70", "0.30"],
+  [333333, Infinity, "91770.70", "0.35"],
+] as const
+const annual = [
+  [250000, "0.00", "0.15"],
+  [400000, "22500.00", "0.20"],
+  [800000, "102500.00", "0.25"],
+  [2000000, "402500.00", "0.30"],
+  [8000000, "2202500.00", "0.35"],
+] as const
+
+const round = (value: Prisma.Decimal) =>
+  value.toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP)
+
+export function periodicWithholding(
+  taxable: Prisma.Decimal,
+  frequency: "MONTHLY" | "SEMI_MONTHLY",
+) {
+  const brackets = frequency === "MONTHLY" ? monthly : semiMonthly
+  if (taxable.lte(brackets[0][0])) return zero
+  const bracket = brackets.find(
+    ([floor, ceiling]) =>
+      taxable.gte(floor) && (ceiling === Infinity || taxable.lte(ceiling)),
+  )
+  return bracket
+    ? round(taxable.minus(bracket[0]).mul(bracket[3]).plus(bracket[2]))
+    : null
+}
+
+export function annualIncomeTax(taxable: Prisma.Decimal) {
+  const bracket = [...annual].reverse().find(([floor]) => taxable.gt(floor))
+  return bracket
+    ? round(taxable.minus(bracket[0]).mul(bracket[2]).plus(bracket[1]))
+    : zero
+}
+
+export const fixedDeMinimisLimits = {
+  DEPENDENT_MEDICAL_MONTHLY: { cap: 333, monthly: true },
+  RICE: { cap: 2500, monthly: true },
+  UNIFORM: { cap: 8000, monthly: false },
+  MEDICAL_ASSISTANCE: { cap: 12000, monthly: false },
+  LAUNDRY: { cap: 400, monthly: true },
+  ACHIEVEMENT_AWARD: { cap: 12000, monthly: false },
+  HOLIDAY_GIFT: { cap: 6000, monthly: false },
+  CBA_PRODUCTIVITY: { cap: 12000, monthly: false },
+} as const
+
+type Category = keyof typeof fixedDeMinimisLimits
+type AllowanceClass = "REGULAR" | "SUPPLEMENTARY" | "ANNUAL_BENEFIT" | Category
+type Classification = { sourceId: string; kind: AllowanceClass }
+
+function object(value: unknown) {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {}
+}
+
+function reference(value: unknown, label: string) {
+  if (
+    typeof value !== "string" ||
+    !value.trim() ||
+    value.trim().length > 250 ||
+    value.includes("\0")
+  )
+    fail(400, `Enter a verified ${label} reference.`)
+  return value.trim()
+}
+
+function money(value: unknown, label: string) {
+  if (typeof value !== "string" || !php.test(value))
+    fail(400, `Enter an exact PHP amount for ${label}.`)
+  return new Prisma.Decimal(value).toFixed(2)
+}
+
+function validateDetails(input: Record<string, unknown>) {
+  if (input.confirmed !== true)
+    fail(
+      400,
+      "Confirm that the tax classification and payment information were verified.",
+    )
+  if (
+    !Array.isArray(input.classifications) ||
+    input.classifications.length > 100
+  )
+    fail(400, "Classify each allowance in the payroll calculation.")
+  const classifications = input.classifications.map(
+    (entry: unknown): Classification => {
+      const { sourceId, kind } = object(entry)
+      if (
+        typeof kind !== "string" ||
+        (kind !== "REGULAR" &&
+          kind !== "SUPPLEMENTARY" &&
+          kind !== "ANNUAL_BENEFIT" &&
+          !Object.hasOwn(fixedDeMinimisLimits, kind))
+      )
+        fail(400, "Select a supported compensation classification.")
+      return {
+        sourceId: reference(sourceId, "compensation component"),
+        kind: kind as AllowanceClass,
+      }
+    },
+  )
+  if (
+    new Set(classifications.map(({ sourceId }) => sourceId)).size !==
+    classifications.length
+  )
+    fail(400, "Classify each compensation component only once.")
+  if (input.mode !== "PERIODIC" && input.mode !== "YEAR_END")
+    fail(400, "Select a periodic or year-end tax calculation.")
+  if (input.wageStatus !== "REGULAR" && input.wageStatus !== "VERIFIED_MWE")
+    fail(400, "Record the verified wage classification.")
+  if (!Object.hasOwn(input, "previousEmployer"))
+    fail(
+      400,
+      "Confirm whether a previous employer paid compensation this year.",
+    )
+  const previous = object(input.previousEmployer)
+  const previousEmployer =
+    input.previousEmployer === null
+      ? null
+      : {
+          reference: reference(previous.reference, "BIR Form 2316"),
+          taxable: money(
+            previous.taxable,
+            "previous-employer taxable compensation",
+          ),
+          withheld: money(previous.withheld, "previous-employer withholding"),
+          exemptBenefits: money(
+            previous.exemptBenefits,
+            "previous-employer exempt annual benefits",
+          ),
+        }
+  const yearEnd = object(input.yearEnd)
+  return {
+    mode: input.mode,
+    wageStatus: input.wageStatus,
+    wageOrderReference:
+      input.wageStatus === "VERIFIED_MWE"
+        ? reference(
+            input.wageOrderReference,
+            "minimum wage order and eligibility",
+          )
+        : null,
+    minimumWageForPeriod:
+      input.wageStatus === "VERIFIED_MWE"
+        ? money(
+            input.minimumWageForPeriod,
+            "verified statutory minimum wage for this payroll period",
+          )
+        : null,
+    openingBenefitExemption: money(
+      input.openingBenefitExemption,
+      "verified annual benefits exemption already used outside this ledger",
+    ),
+    verifiedDeMinimisHistory: input.verifiedDeMinimisHistory === true,
+    classifications,
+    previousEmployer,
+    yearEnd:
+      input.mode === "YEAR_END"
+        ? {
+            taxable: money(
+              yearEnd.taxable,
+              "verified prior taxable compensation from this employer",
+            ),
+            withheld: money(
+              yearEnd.withheld,
+              "verified prior withholding from this employer",
+            ),
+            reference: reference(
+              yearEnd.reference,
+              "year-to-date payroll and withholding evidence",
+            ),
+          }
+        : null,
+  }
+}
+
+type TaxDetails = ReturnType<typeof validateDetails>
+
+export async function recordWithholdingInputs(
+  auth: AuthContext,
+  runId: string,
+  employeeId: string,
+  value: unknown,
+) {
+  const input = object(value)
+  const details = validateDetails(input)
+  if (
+    new Prisma.Decimal(details.openingBenefitExemption).gt(annualBenefitCeiling)
+  )
+    fail(400, "The opening benefit exemption cannot exceed PHP 90,000.")
+  const evidenceReference = reference(
+    input.evidenceReference,
+    "payroll tax evidence",
+  )
+  const payDate = paymentDate(input.payDate, "pay date")
+  if (payDate.getUTCFullYear() !== 2026)
+    fail(400, "Select a pay date in the verified 2026 tax year.")
+  return getPrisma()!.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(848225, hashtext(${runId}))`
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(848234, 1)`
+    const run = await tx.payrollRun.findUnique({
+      where: { id: runId },
+      include: { period: true },
+    })
+    if (!run) fail(404, "Payroll run not found.")
+    if (
+      !["DRAFT", "CALCULATED", "REJECTED"].includes(run.status) ||
+      run.transitionTargetRunId
+    )
+      fail(409, "Record tax inputs for an open regular payroll run.")
+    if (
+      payDate < run.period.endDate ||
+      run.period.startDate.getUTCFullYear() !== 2026
+    )
+      fail(
+        400,
+        "The verified pay date must be on or after the end of a 2026 payroll period.",
+      )
+    if (
+      !(await tx.employee.findUnique({
+        where: { id: employeeId },
+        select: { id: true },
+      }))
+    )
+      fail(404, "Employee not found.")
+    const prior = await tx.payrollTaxInput.findFirst({
+      where: { runId, employeeId },
+      orderBy: { revision: "desc" },
+      select: { id: true, revision: true },
+    })
+    const recorded = await tx.payrollTaxInput.create({
+      data: {
+        runId,
+        employeeId,
+        payDate,
+        evidenceReference,
+        createdById: auth.user.id,
+        revision: (prior?.revision ?? 0) + 1,
+        details,
+      },
+    })
+    await writeWorkforceManagementChange(tx, createManagementOperation(auth), {
+      action: "VERSION_CREATED",
+      origin: "PAYROLL_MANAGEMENT",
+      subjectType: "COMPENSATION",
+      subjectId: employeeId,
+      changedFields: ["previousVersionId", "versionId", "reason"],
+      changes: {
+        previousVersionId: prior?.id ?? null,
+        versionId: recorded.id,
+        reason: "Recorded verified withholding tax inputs",
+      },
+    })
+    return recorded
+  })
+}
+
+export function listWithholdingInputs(runId: string, employeeId: string) {
+  return getPrisma()!.payrollTaxInput.findMany({
+    where: { runId, employeeId },
+    orderBy: { revision: "desc" },
+  })
+}
+
+type Run = {
+  id: string
+  transitionTargetRunId: string | null
+  period: {
+    startDate: Date
+    endDate: Date
+    configuration: {
+      frequency: "MONTHLY" | "SEMI_MONTHLY"
+      firstCutoffDay: number | null
+    }
+  }
+}
+type TaxComponent = {
+  componentType: string
+  status: string
+  sourceId: string | null
+  amount: Prisma.Decimal | string | null
+  metadata: unknown
+}
+type TaxInput = Prisma.PayrollTaxInputGetPayload<object>
+
+async function inputsFor(
+  tx: Prisma.TransactionClient,
+  run: Run,
+  ids: string[],
+) {
+  const rows = await tx.payrollTaxInput.findMany({
+    where: {
+      employeeId: { in: ids },
+      run: { period: { startDate: { lte: run.period.startDate } } },
+    },
+    orderBy: [{ revision: "desc" }, { id: "desc" }],
+  })
+  const active = new Map<string, TaxInput | null>()
+  for (const row of rows) {
+    if (!active.has(row.employeeId)) active.set(row.employeeId, null)
+    if (row.runId === run.id && !active.get(row.employeeId))
+      active.set(row.employeeId, row)
+  }
+  return active
+}
+
+export function remainingAnnualBenefitExemption(
+  opening: Prisma.Decimal,
+  used: Prisma.Decimal,
+) {
+  return Prisma.Decimal.max(
+    zero,
+    annualBenefitCeiling.minus(opening).minus(used),
+  )
+}
+
+async function withholdingPlan(
+  tx: Prisma.TransactionClient,
+  run: Run,
+  employeeId: string,
+  input: TaxInput | null | undefined,
+  components: TaxComponent[],
+  gross: Prisma.Decimal,
+) {
+  if (input === undefined) return { inactive: true } as const
+  const blocked = (issue: string) => ({ issue })
+  if (run.transitionTargetRunId || !input)
+    return blocked(
+      "Record verified withholding inputs for this regular payroll run.",
+    )
+  const start = day(run.period.startDate)
+  const end = day(run.period.endDate)
+  const month = nominalMonthlyPeriod(start)
+  const { frequency, firstCutoffDay } = run.period.configuration
+  const period =
+    frequency === "SEMI_MONTHLY" && firstCutoffDay !== null
+      ? semiMonthlyCutoff(start, firstCutoffDay)
+      : month
+  if (start !== period.startDate || end !== period.endDate)
+    return blocked("Withholding on a shortened payroll period requires review.")
+  const payDate = day(input.payDate)
+  if (
+    payDate.slice(0, 4) !== "2026" ||
+    start.slice(0, 4) !== "2026" ||
+    payDate < end
+  )
+    return blocked(
+      "The payment date is outside the verified withholding table coverage.",
+    )
+  const details = input.details as unknown as TaxDetails
+  if (
+    details.mode === "YEAR_END" &&
+    (!payDate.startsWith("2026-12") || end !== "2026-12-31")
+  )
+    return blocked(
+      "Year-end reconciliation requires the verified last regular December payroll.",
+    )
+  if (details.mode !== "YEAR_END" && end === "2026-12-31")
+    return blocked(
+      "The last December payroll requires verified annual reconciliation inputs.",
+    )
+  if (details.previousEmployer && details.mode !== "YEAR_END")
+    return blocked(
+      "Previous-employer compensation requires the cumulative average method during the year. Review this payroll.",
+    )
+  const mandatory = components.filter(
+    ({ metadata, status, componentType }) =>
+      componentType === "DEDUCTION" &&
+      status === "CALCULATED" &&
+      typeof object(metadata).statutoryAgency === "string" &&
+      object(metadata).statutoryTable === statutoryTable.version,
+  )
+  const agencies = new Set(
+    mandatory.map(({ metadata }) => object(metadata).statutoryAgency),
+  )
+  if (
+    mandatory.length !== 3 ||
+    !["SSS", "PHILHEALTH", "PAGIBIG"].every((agency) => agencies.has(agency)) ||
+    mandatory.some(({ amount }) => amount === null)
+  )
+    return blocked(
+      "Complete the verified SSS, PhilHealth, and Pag-IBIG calculation before withholding tax.",
+    )
+  const mandatoryEmployee = mandatory.reduce(
+    (sum, { amount }) => sum.plus(amount!),
+    zero,
+  )
+  const earnings = components.filter(
+    ({ componentType }) =>
+      componentType === "BASE_EARNING" || componentType === "ALLOWANCE",
+  )
+  if (
+    !earnings.length ||
+    earnings.some(
+      ({ status, amount }) => status !== "CALCULATED" || amount === null,
+    ) ||
+    !earnings.reduce((sum, { amount }) => sum.plus(amount!), zero).eq(gross)
+  )
+    return blocked("The classified earnings do not reconcile to payroll gross.")
+  const allowances = earnings.filter(
+    ({ componentType }) => componentType === "ALLOWANCE",
+  )
+  const classifications = new Map(
+    details.classifications.map(({ sourceId, kind }) => [sourceId, kind]),
+  )
+  if (
+    allowances.some(
+      ({ sourceId }) => !sourceId || !classifications.has(sourceId),
+    ) ||
+    classifications.size !==
+      new Set(allowances.map(({ sourceId }) => sourceId)).size
+  )
+    return blocked("Classify all allowances in the current payroll revision.")
+
+  const opening = new Prisma.Decimal(details.openingBenefitExemption)
+  if (
+    details.previousEmployer &&
+    new Prisma.Decimal(details.previousEmployer.exemptBenefits).gt(opening)
+  )
+    return blocked(
+      "Include the exempt benefits from the verified BIR Form 2316 in the opening annual balance.",
+    )
+  const history = await tx.payrollTaxSnapshot.findMany({
+    where: { employeeId, year: 2026 },
+  })
+  if (
+    history.some(
+      (row) =>
+        row.annualized ||
+        row.payDate >= input.payDate ||
+        !row.openingBenefitExemption.eq(opening),
+    )
+  )
+    return blocked(
+      "Review the annual opening balance or payment sequence before approving withholding.",
+    )
+  const used = history.reduce(
+    (sum, row) => sum.plus(row.benefitExemption),
+    zero,
+  )
+  const categoryExemptions: Partial<Record<Category, string>> = {}
+  const categoryAmounts = new Map<Category, Prisma.Decimal>()
+  const mwe = details.wageStatus === "VERIFIED_MWE"
+  const base = earnings
+    .filter(({ componentType }) => componentType === "BASE_EARNING")
+    .reduce((sum, { amount }) => sum.plus(amount!), zero)
+  if (
+    mwe &&
+    (!details.minimumWageForPeriod ||
+      !base.gt(0) ||
+      !base.eq(details.minimumWageForPeriod))
+  )
+    return blocked(
+      "The base earnings do not match the verified minimum wage amount for this pay period.",
+    )
+  let regular = mwe ? zero : base
+  let supplementary = zero
+  let annualBenefits = zero
+  for (const { sourceId, amount } of allowances) {
+    const kind = classifications.get(sourceId!)!
+    if (kind === "REGULAR") regular = regular.plus(amount!)
+    else if (kind === "SUPPLEMENTARY")
+      supplementary = supplementary.plus(amount!)
+    else if (kind === "ANNUAL_BENEFIT")
+      annualBenefits = annualBenefits.plus(amount!)
+    else
+      categoryAmounts.set(
+        kind,
+        (categoryAmounts.get(kind) ?? zero).plus(amount!),
+      )
+  }
+  if (categoryAmounts.size && payDate < "2026-01-06")
+    return blocked(
+      "The updated de minimis limits do not cover this payment date.",
+    )
+  if (
+    categoryAmounts.size &&
+    (!details.verifiedDeMinimisHistory ||
+      !opening.isZero() ||
+      details.previousEmployer)
+  )
+    return blocked(
+      "Verify prior category usage before applying a de minimis cap to imported history.",
+    )
+  for (const [category, amount] of categoryAmounts) {
+    const rule = fixedDeMinimisLimits[category]
+    const claimed = history.reduce((sum, row) => {
+      if (rule.monthly && day(row.payDate).slice(0, 7) !== payDate.slice(0, 7))
+        return sum
+      const entry = object(object(row.details).categoryExemptions)[category]
+      return sum.plus(typeof entry === "string" ? entry : 0)
+    }, zero)
+    const exempt = Prisma.Decimal.min(
+      amount,
+      Prisma.Decimal.max(zero, new Prisma.Decimal(rule.cap).minus(claimed)),
+    )
+    categoryExemptions[category] = exempt.toFixed(2)
+    annualBenefits = annualBenefits.plus(amount.minus(exempt))
+  }
+  const benefitExemption = Prisma.Decimal.min(
+    annualBenefits,
+    remainingAnnualBenefitExemption(opening, used),
+  )
+  supplementary = supplementary.plus(annualBenefits.minus(benefitExemption))
+  if (mwe && (regular.gt(0) || supplementary.gt(0) || details.previousEmployer))
+    return blocked(
+      "Mixed taxable compensation for a minimum wage earner requires review.",
+    )
+  const taxableRegular = mwe
+    ? zero
+    : Prisma.Decimal.max(zero, regular.minus(mandatoryEmployee))
+  const taxable = mwe
+    ? zero
+    : Prisma.Decimal.max(
+        zero,
+        regular.plus(supplementary).minus(mandatoryEmployee),
+      )
+  let tax
+  let annualTaxable: string | null = null
+  let annualTaxDue: string | null = null
+  if (details.yearEnd) {
+    if (
+      await tx.payrollTaxInput.findFirst({
+        where: {
+          employeeId,
+          payDate: { gte: new Date("2026-01-01"), lt: input.payDate },
+          run: {
+            status: { in: ["DRAFT", "CALCULATED", "PENDING_APPROVAL"] },
+            period: { endDate: { lt: run.period.startDate } },
+          },
+        },
+        select: { id: true },
+      })
+    )
+      return blocked(
+        "Resolve earlier open withholding runs before year-end reconciliation.",
+      )
+    const confirmedTaxable = new Prisma.Decimal(details.yearEnd.taxable)
+    const confirmedWithheld = new Prisma.Decimal(details.yearEnd.withheld)
+    const approvedTaxable = history.reduce(
+      (sum, row) => sum.plus(String(object(row.details).taxable)),
+      zero,
+    )
+    const approvedWithheld = history.reduce(
+      (sum, row) => sum.plus(String(object(row.details).withholding)),
+      zero,
+    )
+    if (
+      confirmedTaxable.lt(approvedTaxable) ||
+      confirmedWithheld.lt(approvedWithheld)
+    )
+      return blocked(
+        "Verified year-to-date amounts are below the recorded approved payroll totals.",
+      )
+    const combined = confirmedTaxable
+      .plus(taxable)
+      .plus(details.previousEmployer?.taxable ?? 0)
+    const liability = annualIncomeTax(combined)
+    tax = liability
+      .minus(confirmedWithheld)
+      .minus(details.previousEmployer?.withheld ?? 0)
+    if (tax.lt(0))
+      return blocked(
+        "Annual reconciliation is due a tax refund. Review it outside automatic payroll withholding.",
+      )
+    annualTaxable = combined.toFixed(2)
+    annualTaxDue = liability.toFixed(2)
+  } else {
+    const baseline = periodicWithholding(taxableRegular, frequency)
+    if (
+      supplementary.gt(0) &&
+      (!baseline?.gt(0) || supplementary.gte(taxableRegular))
+    )
+      return blocked(
+        "This supplementary compensation requires the cumulative average method.",
+      )
+    tax = periodicWithholding(taxable, frequency)
+    if (tax === null)
+      return blocked(
+        "The taxable amount falls between printed Annex E brackets. Review the centavo treatment.",
+      )
+  }
+  const withholding = tax.toFixed(2)
+  const metadata = {
+    withholdingTable: taxTableVersion,
+    withholdingSource: annexE,
+    taxInputId: input.id,
+    payDate,
+    taxable: taxable.toFixed(2),
+    taxableRegular: taxableRegular.toFixed(2),
+    taxableSupplementary: supplementary.toFixed(2),
+    mandatoryEmployee: mandatoryEmployee.toFixed(2),
+    withholding,
+    annualTaxable,
+    annualTaxDue,
+    benefitExemption: benefitExemption.toFixed(2),
+    annualBenefitUsed: opening.plus(used).plus(benefitExemption).toFixed(2),
+    taxMethod: details.mode,
+    wageStatus: details.wageStatus,
+    wageOrderReference: details.wageOrderReference,
+    minimumWageForPeriod: details.minimumWageForPeriod,
+  }
+  return { tax, opening, benefitExemption, metadata, categoryExemptions }
+}
+
+export async function applyWithholdingTax(
+  tx: Prisma.TransactionClient,
+  run: Run,
+  results: PayrollEmployeeCalculationResult[],
+) {
+  const inputs = await inputsFor(
+    tx,
+    run,
+    results.map(({ employee }) => employee.id),
+  )
+  for (const item of results) {
+    if (
+      item.status !== "CALCULATED" ||
+      item.grossAmount === null ||
+      item.netAmount === null ||
+      item.deductionsAmount === null
+    )
+      continue
+    const plan = await withholdingPlan(
+      tx,
+      run,
+      item.employee.id,
+      inputs.get(item.employee.id),
+      item.components,
+      new Prisma.Decimal(item.grossAmount),
+    )
+    if ("inactive" in plan) continue
+    if ("issue" in plan || plan.tax.gt(item.netAmount)) {
+      item.status = "BLOCKED"
+      item.grossAmount = item.netAmount = item.deductionsAmount = null
+      item.blocks.push({
+        code: "WITHHOLDING_REVIEW_REQUIRED",
+        message:
+          "issue" in plan
+            ? plan.issue!
+            : "Available pay does not cover the required withholding.",
+      })
+      continue
+    }
+    item.netAmount = new Prisma.Decimal(item.netAmount)
+      .minus(plan.tax)
+      .toFixed(2)
+    item.deductionsAmount = new Prisma.Decimal(item.deductionsAmount)
+      .plus(plan.tax)
+      .toFixed(2)
+    item.components.push({
+      componentType: "DEDUCTION",
+      status: "CALCULATED",
+      sourceId: plan.metadata.taxInputId,
+      name: "BIR withholding tax",
+      amount: plan.tax.toFixed(2),
+      metadata: plan.metadata,
+    })
+  }
+}
+
+export async function revalidateWithholdingApproval(
+  tx: Prisma.TransactionClient,
+  run: Run,
+  calculationId: string,
+  approve: boolean,
+) {
+  const items = await tx.payrollRunItem.findMany({
+    where: { calculationId },
+    include: { components: true },
+  })
+  const inputs = await inputsFor(
+    tx,
+    run,
+    items.map(({ employeeId }) => employeeId),
+  )
+  for (const item of items) {
+    const input = inputs.get(item.employeeId)
+    const lines = item.components.filter(
+      ({ metadata }) => typeof object(metadata).withholdingTable === "string",
+    )
+    if (input === undefined && !lines.length) continue
+    const plan =
+      item.grossAmount === null
+        ? null
+        : await withholdingPlan(
+            tx,
+            run,
+            item.employeeId,
+            input,
+            item.components,
+            item.grossAmount,
+          )
+    const [line] = lines
+    if (
+      !plan ||
+      "inactive" in plan ||
+      "issue" in plan ||
+      !input ||
+      lines.length !== 1 ||
+      !line?.amount?.eq(plan.tax) ||
+      line.status !== "CALCULATED" ||
+      Object.entries(plan.metadata).some(
+        ([key, value]) => object(line.metadata)[key] !== value,
+      )
+    )
+      fail(
+        409,
+        plan && "issue" in plan
+          ? plan.issue!
+          : "Withholding tax inputs changed. Recalculate payroll.",
+      )
+    if (approve)
+      await tx.payrollTaxSnapshot.create({
+        data: {
+          employeeId: item.employeeId,
+          runId: run.id,
+          inputId: input.id,
+          componentId: line.id,
+          year: 2026,
+          payDate: input.payDate,
+          annualized: plan.metadata.taxMethod === "YEAR_END",
+          openingBenefitExemption: plan.opening,
+          benefitExemption: plan.benefitExemption,
+          details: {
+            ...plan.metadata,
+            categoryExemptions: plan.categoryExemptions,
+          },
+        },
+      })
+  }
+}

@@ -18,6 +18,10 @@ import {
 export function PayrollItemBreakdown({ item }: { item: PayrollRunItem }) {
   const expectedCount = item.attendanceSnapshot.expectedWorkdays.length
   const recordedCount = item.attendanceSnapshot.workdays.length
+  const hasDeductionPreview = item.components.some(
+    ({ metadata, deduction }) =>
+      typeof metadata.deductionLineageId === "string" && !deduction,
+  )
   return (
     <SidePanelSection title={`${item.employeeName} · calculation breakdown`}>
       <div className="flex flex-wrap items-center gap-2">
@@ -32,10 +36,16 @@ export function PayrollItemBreakdown({ item }: { item: PayrollRunItem }) {
         <DetailItem label="Known gross">
           {formatMoney(item.grossAmount)}
         </DetailItem>
-        <DetailItem label="Known deductions">
+        <DetailItem
+          label={
+            hasDeductionPreview ? "Proposed deductions" : "Known deductions"
+          }
+        >
           {formatMoney(item.deductionsAmount)}
         </DetailItem>
-        <DetailItem label="Known net">{formatMoney(item.netAmount)}</DetailItem>
+        <DetailItem label={hasDeductionPreview ? "Projected net" : "Known net"}>
+          {formatMoney(item.netAmount)}
+        </DetailItem>
         <DetailItem label="Compensation versions">
           {item.compensationSnapshot.length}
         </DetailItem>
@@ -118,6 +128,105 @@ export function PayrollItemBreakdown({ item }: { item: PayrollRunItem }) {
                         ? ` · source ${component.sourceId}`
                         : ""}
                     </span>
+                    {typeof component.metadata.withholdingTable ===
+                      "string" && (
+                      <p className="m-0 text-xs text-muted-foreground">
+                        {component.metadata.taxMethod === "YEAR_END"
+                          ? "Year-end reconciliation"
+                          : "Periodic withholding"}
+                        {" · Taxable compensation "}
+                        {formatMoney(String(component.metadata.taxable))}
+                        {" · Mandatory employee contributions "}
+                        {formatMoney(
+                          String(component.metadata.mandatoryEmployee),
+                        )}
+                        {" · Annual benefit exemption used "}
+                        {formatMoney(
+                          String(component.metadata.annualBenefitUsed),
+                        )}
+                      </p>
+                    )}
+                    {typeof component.metadata.statutoryAgency === "string" && (
+                      <p className="m-0 text-xs text-muted-foreground">
+                        Contribution month{" "}
+                        {String(component.metadata.statutoryMonth).slice(0, 7)}{" "}
+                        · Employer expense and agency liability{" "}
+                        {formatMoney(String(component.metadata.employerShare))}{" "}
+                        · Monthly employee share{" "}
+                        {formatMoney(
+                          String(component.metadata.monthlyEmployeeShare),
+                        )}{" "}
+                        · Monthly employer share{" "}
+                        {formatMoney(
+                          String(component.metadata.monthlyEmployerShare),
+                        )}
+                      </p>
+                    )}
+                    {component.componentType === "DEDUCTION" &&
+                      typeof component.metadata.scheduled === "string" &&
+                      typeof component.metadata.proposedCollection ===
+                        "string" &&
+                      typeof component.metadata.outstanding === "string" && (
+                        <span className="block text-[10px] text-muted-foreground">
+                          {formatMoney(component.metadata.scheduled)} scheduled
+                          · {formatMoney(component.metadata.proposedCollection)}{" "}
+                          proposed ·{" "}
+                          {formatMoney(
+                            component.deduction?.outstanding ??
+                              component.metadata.outstanding,
+                          )}{" "}
+                          outstanding
+                          {component.deduction && (
+                            <>
+                              {" "}
+                              · {formatMoney(component.deduction.approved)}{" "}
+                              approved ·{" "}
+                              {formatMoney(component.deduction.collected)}{" "}
+                              verified ·{" "}
+                              {formatMoney(component.deduction.remitted)}{" "}
+                              remitted
+                            </>
+                          )}
+                          {typeof component.metadata.allocation ===
+                            "string" && (
+                            <>
+                              {" "}
+                              ·{" "}
+                              {component.metadata.allocation
+                                .toLowerCase()
+                                .replaceAll("_", " ")}
+                              {" · "}
+                              {String(component.metadata.proration)
+                                .toLowerCase()
+                                .replaceAll("_", " ")}
+                              {" · "}
+                              {String(component.metadata.eligibleDays)}/
+                              {String(component.metadata.nominalDays)} eligible
+                              days
+                              {" · "}
+                              {String(
+                                component.metadata.authorizationStatus,
+                              ).toLowerCase()}
+                            </>
+                          )}
+                        </span>
+                      )}
+                    {typeof component.metadata.sourcePayrollRevisionId ===
+                      "string" && (
+                      <span className="block break-all text-[10px] text-muted-foreground">
+                        Carry-forward from revision{" "}
+                        {component.metadata.sourcePayrollRevisionId}
+                        {component.deduction && (
+                          <>
+                            {" "}
+                            · {formatMoney(component.deduction.collected)}{" "}
+                            verified ·{" "}
+                            {formatMoney(component.deduction.outstanding)}{" "}
+                            outstanding
+                          </>
+                        )}
+                      </span>
+                    )}
                     {component.componentType === "ALLOWANCE" &&
                       component.metadata.allowanceLineageId && (
                         <span className="block text-[10px] text-muted-foreground">
@@ -147,7 +256,8 @@ export function PayrollItemBreakdown({ item }: { item: PayrollRunItem }) {
                       )}
                   </span>
                   <span className="flex-none font-semibold tabular-nums">
-                    {component.amount === null
+                    {component.status === "UNRESOLVED" ||
+                    component.amount === null
                       ? "Unresolved"
                       : formatMoney(component.amount)}
                   </span>

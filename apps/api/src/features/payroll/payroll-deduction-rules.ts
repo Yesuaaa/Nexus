@@ -30,7 +30,9 @@ function validDate(value: unknown): value is string {
   if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value))
     return false
   const date = new Date(value + "T00:00:00Z")
-  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value
+  return (
+    Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value
+  )
 }
 
 function validText(value: unknown): value is string {
@@ -61,10 +63,12 @@ export function parseDeductionRule(value: unknown): DeductionRule | null {
     !validText(rule.legalBasis) ||
     !validText(rule.authorizationReference) ||
     !validText(rule.recipient) ||
-    (rule.authorizationStatus !== "AUTHORIZED" && rule.authorizationStatus !== "REVOKED") ||
+    (rule.authorizationStatus !== "AUTHORIZED" &&
+      rule.authorizationStatus !== "REVOKED") ||
     !validDate(rule.authorizedFrom) ||
     (rule.authorizedThrough !== null &&
-      (!validDate(rule.authorizedThrough) || rule.authorizedThrough < rule.authorizedFrom)) ||
+      (!validDate(rule.authorizedThrough) ||
+        rule.authorizedThrough < rule.authorizedFrom)) ||
     typeof rule.allowPartial !== "boolean" ||
     typeof rule.allowCarryForward !== "boolean"
   )
@@ -86,18 +90,28 @@ export function parseDeductionRule(value: unknown): DeductionRule | null {
 
 export function planDeductionCollections(
   available: bigint,
-  deductions: { scheduled: bigint; allowPartial: boolean; allowCarryForward: boolean }[],
+  deductions: {
+    scheduled: bigint
+    allowPartial: boolean
+    allowCarryForward: boolean
+  }[],
 ) {
   const total = deductions.reduce((sum, { scheduled }) => sum + scheduled, 0n)
   const availablePay = available > 0n ? available : 0n
   const affordable = total <= availablePay
-  const competing = deductions.filter(({ scheduled }) => scheduled > 0n).length > 1
+  const competing =
+    deductions.filter(({ scheduled }) => scheduled > 0n).length > 1
   return deductions.map(({ scheduled, allowPartial, allowCarryForward }) => {
     const collected = affordable
       ? scheduled
-      : !competing && allowPartial && allowCarryForward && scheduled > 0n
+      : !competing && allowPartial && scheduled > 0n
         ? availablePay
         : 0n
-    return { scheduled, collected, outstanding: scheduled - collected }
+    return {
+      scheduled,
+      collected,
+      outstanding: scheduled - collected,
+      carryForwardEligible: allowCarryForward && scheduled > collected,
+    }
   })
 }

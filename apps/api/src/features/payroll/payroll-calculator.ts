@@ -714,16 +714,25 @@ function planRecurringDeductions(input: PayrollEmployeeCalculationInput) {
       : semiMonthlyCutoff(period.startDate, period.firstCutoffDay!)
   const dayMs = 86_400_000
   const days = Array.from(
-    { length: (Date.parse(cutoff.endDate) - Date.parse(cutoff.startDate)) / dayMs + 1 },
-    (_, index) => new Date(Date.parse(cutoff.startDate) + index * dayMs).toISOString().slice(0, 10),
+    {
+      length:
+        (Date.parse(cutoff.endDate) - Date.parse(cutoff.startDate)) / dayMs + 1,
+    },
+    (_, index) =>
+      new Date(Date.parse(cutoff.startDate) + index * dayMs)
+        .toISOString()
+        .slice(0, 10),
   )
   const history = employee.employmentPeriods ?? []
-  const groups = new Map<string, {
-    component: PayrollCompensationComponentInput
-    version: PayrollCompensationVersionInput
-    rule: DeductionRule
-    amount: bigint
-  }[]>()
+  const groups = new Map<
+    string,
+    {
+      component: PayrollCompensationComponentInput
+      version: PayrollCompensationVersionInput
+      rule: DeductionRule
+      amount: bigint
+    }[]
+  >()
   const issues: PayrollCalculationIssue[] = []
   const plans: {
     component: PayrollCompensationComponentInput
@@ -731,28 +740,56 @@ function planRecurringDeductions(input: PayrollEmployeeCalculationInput) {
     scheduled: bigint
     allowPartial: boolean
     allowCarryForward: boolean
+    metadata: PayrollCalculationComponent["metadata"]
   }[] = []
   for (const version of input.allowanceVersions ?? input.compensationVersions) {
-    if (version.effectiveFrom > cutoff.endDate ||
-      (version.effectiveTo && version.effectiveTo < cutoff.startDate))
+    if (
+      version.effectiveFrom > cutoff.endDate ||
+      (version.effectiveTo && version.effectiveTo < cutoff.startDate)
+    )
       continue
     for (const component of version.components) {
-      if (component.type !== "RECURRING_DEDUCTION" || component.deductionRule == null)
+      if (
+        component.type !== "RECURRING_DEDUCTION" ||
+        component.deductionRule == null
+      )
         continue
       const rule = parseDeductionRule(component.deductionRule)
       const lineage = component.deductionLineageId
       const amount = cents(component.amount)
-      if (!rule || !lineage || amount === null || version.currency !== period.currency) {
-        issues.push(issue("DEDUCTION_RULE_INVALID", "Review the recurring deduction configuration.", component.id))
+      if (
+        !rule ||
+        !lineage ||
+        amount === null ||
+        version.currency !== period.currency
+      ) {
+        issues.push(
+          issue(
+            "DEDUCTION_RULE_INVALID",
+            "Review the recurring deduction configuration.",
+            component.id,
+          ),
+        )
         continue
       }
-      if (period.frequency === "MONTHLY" &&
-        (rule.basis !== "MONTHLY" || rule.allocation !== "BOTH_CUTOFFS")) {
-        issues.push(issue("DEDUCTION_SCHEDULE_INCOMPATIBLE", "The deduction is incompatible with the saved Monthly schedule.", component.id))
+      if (
+        period.frequency === "MONTHLY" &&
+        (rule.basis !== "MONTHLY" || rule.allocation !== "BOTH_CUTOFFS")
+      ) {
+        issues.push(
+          issue(
+            "DEDUCTION_SCHEDULE_INCOMPATIBLE",
+            "The deduction is incompatible with the saved Monthly schedule.",
+            component.id,
+          ),
+        )
         continue
       }
-      if (rule.allocation !== "BOTH_CUTOFFS" &&
-        rule.allocation !== (cutoff.first ? "FIRST_CUTOFF_ONLY" : "SECOND_CUTOFF_ONLY"))
+      if (
+        rule.allocation !== "BOTH_CUTOFFS" &&
+        rule.allocation !==
+          (cutoff.first ? "FIRST_CUTOFF_ONLY" : "SECOND_CUTOFF_ONLY")
+      )
         continue
       const entries = groups.get(lineage) ?? []
       entries.push({ component, version, rule, amount })
@@ -760,55 +797,129 @@ function planRecurringDeductions(input: PayrollEmployeeCalculationInput) {
     }
   }
   if (!groups.size) return { plans, issues }
-  const employmentOn = (day: string) => history.filter(
-    ({ startDate, lastEmployedDate }) =>
-      startDate <= day && (lastEmployedDate === null || day <= lastEmployedDate),
-  )
-  if (!history.length || history.some(({ verified }) => !verified) ||
-    days.some((day) => employmentOn(day).length > 1)) {
-    issues.push(issue("DEDUCTION_EMPLOYMENT_UNVERIFIED", "Verified, nonoverlapping employment is required for recurring deductions."))
+  const employmentOn = (day: string) =>
+    history.filter(
+      ({ startDate, lastEmployedDate }) =>
+        startDate <= day &&
+        (lastEmployedDate === null || day <= lastEmployedDate),
+    )
+  if (
+    !history.length ||
+    history.some(({ verified }) => !verified) ||
+    days.some((day) => employmentOn(day).length > 1)
+  ) {
+    issues.push(
+      issue(
+        "DEDUCTION_EMPLOYMENT_UNVERIFIED",
+        "Verified, nonoverlapping employment is required for recurring deductions.",
+      ),
+    )
     return { plans, issues }
   }
   for (const [lineage, entries] of groups) {
     const active = days.flatMap((day) =>
       employmentOn(day).length === 1
-        ? entries.filter(({ version }) => dateIsCovered(version, day)).map((entry) => ({ ...entry, day }))
+        ? entries
+            .filter(({ version }) => dateIsCovered(version, day))
+            .map((entry) => ({ ...entry, day }))
         : [],
     )
     const first = active[0]
     if (!first) continue
-    if (new Set(active.map(({ day }) => day)).size !== active.length ||
-      active.some(({ rule }) => rule.proration !== first.rule.proration)) {
-      issues.push(issue("DEDUCTION_RULE_CONFLICT", "Review overlapping or incompatible deduction versions.", lineage))
+    if (
+      new Set(active.map(({ day }) => day)).size !== active.length ||
+      active.some(({ rule }) => rule.proration !== first.rule.proration)
+    ) {
+      issues.push(
+        issue(
+          "DEDUCTION_RULE_CONFLICT",
+          "Review overlapping or incompatible deduction versions.",
+          lineage,
+        ),
+      )
       continue
     }
-    const inRun = ({ day }: { day: string }) => day >= period.startDate && day <= period.endDate
+    const inRun = ({ day }: { day: string }) =>
+      day >= period.startDate && day <= period.endDate
     const nonProratable = first.rule.proration === "NON_PRORATABLE"
     const due = nonProratable ? [first].filter(inRun) : active.filter(inRun)
     if (!due.length) continue
-    if (due.some(({ rule, day }) =>
-      rule.authorizationStatus !== "AUTHORIZED" ||
-      rule.authorizedFrom > day ||
-      (rule.authorizedThrough !== null && rule.authorizedThrough < day))) {
-      issues.push(issue("DEDUCTION_AUTHORIZATION_REQUIRED", "The deduction needs a current authorization.", lineage))
+    if (
+      due.some(
+        ({ rule }) =>
+          rule.recipient !== first.rule.recipient ||
+          rule.legalBasis !== first.rule.legalBasis ||
+          rule.authorizationReference !== first.rule.authorizationReference,
+      )
+    ) {
+      issues.push(
+        issue(
+          "DEDUCTION_AUTHORIZATION_CHANGED",
+          "Review changes to the deduction recipient or authorization within this cutoff.",
+          lineage,
+        ),
+      )
+      continue
+    }
+    if (
+      due.some(
+        ({ rule, day }) =>
+          rule.authorizationStatus !== "AUTHORIZED" ||
+          rule.authorizedFrom > day ||
+          (rule.authorizedThrough !== null && rule.authorizedThrough < day),
+      )
+    ) {
+      issues.push(
+        issue(
+          "DEDUCTION_AUTHORIZATION_REQUIRED",
+          "The deduction needs a current authorization.",
+          lineage,
+        ),
+      )
       continue
     }
     const split = (rule: DeductionRule) =>
-      period.frequency === "SEMI_MONTHLY" && rule.basis === "MONTHLY" && rule.allocation === "BOTH_CUTOFFS"
-    const unchangedFull = period.startDate === cutoff.startDate && period.endDate === cutoff.endDate &&
-      (nonProratable || (due.length === days.length && due.every(({ rule, amount }) =>
-        split(rule) && amount === first.amount)))
-    const numerator = due.reduce((sum, { rule, amount }) => sum + amount * (split(rule) ? 1n : 2n), 0n)
+      period.frequency === "SEMI_MONTHLY" &&
+      rule.basis === "MONTHLY" &&
+      rule.allocation === "BOTH_CUTOFFS"
+    const unchangedFull =
+      period.startDate === cutoff.startDate &&
+      period.endDate === cutoff.endDate &&
+      (nonProratable ||
+        (due.length === days.length &&
+          due.every(
+            ({ rule, amount }) => split(rule) && amount === first.amount,
+          )))
+    const numerator = due.reduce(
+      (sum, { rule, amount }) => sum + amount * (split(rule) ? 1n : 2n),
+      0n,
+    )
     const denominator = (nonProratable ? 1n : BigInt(days.length)) * 2n
-    const scheduled = unchangedFull && split(first.rule) && cutoff.first
-      ? numerator / denominator
-      : roundedQuotient(numerator, denominator)
+    const scheduled =
+      unchangedFull && split(first.rule) && cutoff.first
+        ? numerator / denominator
+        : roundedQuotient(numerator, denominator)
     plans.push({
       component: first.component,
       lineage,
       scheduled,
       allowPartial: due.every(({ rule }) => rule.allowPartial),
       allowCarryForward: due.every(({ rule }) => rule.allowCarryForward),
+      metadata: {
+        nominalMonth: month.startDate,
+        installmentSlots:
+          period.frequency === "MONTHLY" ? "1,2" : cutoff.first ? "1" : "2",
+        coverageFrom: due[0]!.day,
+        coverageThrough: due.at(-1)!.day,
+        authorizationStatus: first.rule.authorizationStatus,
+        recipient: first.rule.recipient,
+        allocation: first.rule.allocation,
+        proration: first.rule.proration,
+        eligibleDays: due.length,
+        nominalDays: days.length,
+        numerator: numerator.toString(),
+        denominator: denominator.toString(),
+      },
     })
   }
   return { plans, issues }
@@ -1607,7 +1718,10 @@ export function calculatePayrollEmployee(
   for (const version of componentVersions) {
     for (const component of version.components) {
       if (hasAllowanceRule(component)) continue
-      if (component.type === "RECURRING_DEDUCTION" && component.deductionRule != null)
+      if (
+        component.type === "RECURRING_DEDUCTION" &&
+        component.deductionRule != null
+      )
         continue
       const amount = cents(component.amount)
       if (
@@ -1654,35 +1768,53 @@ export function calculatePayrollEmployee(
     }
   }
   const grossCents = baseCents + allowanceCents
-  if (!adjustment && validPeriod &&
+  if (
+    !adjustment &&
+    validPeriod &&
     (frequency === "MONTHLY" ||
       (Number.isInteger(input.period.firstCutoffDay) &&
-        input.period.firstCutoffDay! >= 1 && input.period.firstCutoffDay! <= 27))) {
+        input.period.firstCutoffDay! >= 1 &&
+        input.period.firstCutoffDay! <= 27))
+  ) {
     const { plans, issues } = planRecurringDeductions(input)
     for (const problem of issues) addIssue(blocks, problem)
-    const collections = planDeductionCollections(grossCents - deductionCents, plans)
-    collections.forEach(({ scheduled, collected, outstanding }, index) => {
-      const { component, lineage } = plans[index]!
-      deductionCents += collected
-      components.push({
-        componentType: "DEDUCTION",
-        status: "UNRESOLVED",
-        sourceId: component.id,
-        name: component.name,
-        amount: money(collected),
-        metadata: {
-          deductionLineageId: lineage,
-          scheduled: money(scheduled),
-          proposedCollection: money(collected),
-          outstanding: money(outstanding),
-        },
-      })
-      addIssue(warnings, issue(
-        "DEDUCTION_COLLECTION_NOT_AVAILABLE",
-        "The configured deduction requires transactional collection tracking before approval.",
-        lineage,
-      ))
-    })
+    const collections = planDeductionCollections(
+      grossCents - deductionCents,
+      plans,
+    )
+    if (
+      collections.filter(({ scheduled }) => scheduled > 0n).length > 1 &&
+      collections.some(({ outstanding }) => outstanding > 0n)
+    )
+      addIssue(
+        blocks,
+        issue(
+          "DEDUCTION_PRIORITY_REQUIRED",
+          "Available pay cannot cover competing deductions. Review the allocation before approval.",
+        ),
+      )
+    collections.forEach(
+      ({ scheduled, collected, outstanding, carryForwardEligible }, index) => {
+        const { component, lineage, metadata } = plans[index]!
+        if (scheduled === 0n) return
+        deductionCents += collected
+        components.push({
+          componentType: "DEDUCTION",
+          status: "CALCULATED",
+          sourceId: component.id,
+          name: component.name,
+          amount: money(collected),
+          metadata: {
+            deductionLineageId: lineage,
+            scheduled: money(scheduled),
+            proposedCollection: money(collected),
+            outstanding: money(outstanding),
+            carryForwardEligible,
+            ...metadata,
+          },
+        })
+      },
+    )
   }
   const netCents = grossCents - deductionCents
   if (grossCents > MAX_CENTS || deductionCents > MAX_CENTS)

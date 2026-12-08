@@ -145,6 +145,12 @@ export type PayrollCalculationIssue = {
 }
 
 export type PayrollRunItemComponent = {
+  deduction?: {
+    approved: string
+    collected: string
+    outstanding: string
+    remitted: string
+  }
   id: string
   componentType: "BASE_EARNING" | "ALLOWANCE" | "DEDUCTION"
   status: "CALCULATED" | "UNRESOLVED"

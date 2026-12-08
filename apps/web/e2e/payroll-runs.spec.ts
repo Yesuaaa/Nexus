@@ -1332,6 +1332,57 @@ for (const scenario of [
                 grossAmount: revision.grossTotal,
                 deductionsAmount: "1250.00",
                 netAmount: revision.netTotal,
+                components: [
+                  {
+                    id: "deduction-line",
+                    componentType: "DEDUCTION",
+                    status: "CALCULATED",
+                    sourceId: "deduction-source",
+                    name: "Equipment withholding",
+                    amount: "649.95",
+                    metadata: {
+                      deductionLineageId: "fixture-deduction",
+                      scheduled: "1500.00",
+                      proposedCollection: "649.95",
+                      outstanding: "850.05",
+                      allocation: "FIRST_CUTOFF_ONLY",
+                      proration: "PRORATABLE",
+                      eligibleDays: 7,
+                      nominalDays: 10,
+                      authorizationStatus: "AUTHORIZED",
+                    },
+                  },
+                  {
+                    id: "statutory-line",
+                    componentType: "DEDUCTION",
+                    status: "CALCULATED",
+                    sourceId: "statutory-basis",
+                    name: "SSS employee contribution",
+                    amount: "500.00",
+                    metadata: {
+                      statutoryAgency: "SSS",
+                      statutoryMonth: "2026-11-01",
+                      employerShare: "1010.00",
+                      monthlyEmployeeShare: "500.00",
+                      monthlyEmployerShare: "1010.00",
+                    },
+                  },
+                  {
+                    id: "withholding-line",
+                    componentType: "DEDUCTION",
+                    status: "CALCULATED",
+                    sourceId: "tax-certification",
+                    name: "BIR withholding tax",
+                    amount: "100.05",
+                    metadata: {
+                      withholdingTable: "BIR-annex-E-2026-v1",
+                      taxable: "21500.00",
+                      taxMethod: "PERIODIC",
+                      mandatoryEmployee: "500.00",
+                      annualBenefitUsed: "20000.00",
+                    },
+                  },
+                ],
               },
             ],
             total: 1,
@@ -1461,6 +1512,27 @@ for (const scenario of [
           name: "Morgan Payroll calculation breakdown",
         }),
       ).toContainText("₱40,750.00")
+      await expect(
+        page.getByText(
+          /₱1,500\.00 scheduled.*₱649\.95 proposed.*₱850\.05 outstanding/,
+        ),
+      ).toBeVisible()
+      await expect(
+        page.getByText("SSS employee contribution", { exact: true }),
+      ).toBeVisible()
+      await expect(
+        page.getByText(
+          /Employer expense and agency liability ₱1,010\.00.*Monthly employee share ₱500\.00/,
+        ),
+      ).toBeVisible()
+      await expect(
+        page.getByText("BIR withholding tax", { exact: true }),
+      ).toBeVisible()
+      await expect(
+        page.getByText(
+          /Taxable compensation ₱21,500\.00.*Mandatory employee contributions ₱500\.00.*Annual benefit exemption used ₱20,000\.00/,
+        ),
+      ).toBeVisible()
       await page.getByRole("button", { name: "Back to employees" }).click()
       await expect
         .poll(() => employeeTable.evaluate((table) => table.scrollLeft))

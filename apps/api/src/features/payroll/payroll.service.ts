@@ -44,6 +44,8 @@ const compensationSelect = {
       allowanceAllocation: true,
       allowanceProration: true,
       allowanceLineageId: true,
+      deductionRule: true,
+      deductionLineageId: true,
     },
     orderBy: [{ type: "asc" }, { name: "asc" }],
   },
@@ -89,17 +91,22 @@ function mapComponent(component: {
   allowanceProration:
     CompensationVersionInput["components"][number]["allowanceProration"] | null
   allowanceLineageId: string | null
+  deductionRule: Prisma.JsonValue
+  deductionLineageId: string | null
 }) {
   const {
     allowanceBasis,
     allowanceAllocation,
     allowanceProration,
     allowanceLineageId,
+    deductionRule,
+    deductionLineageId,
     ...fixed
   } = component
   return {
     ...fixed,
     amount: component.amount.toFixed(2),
+    ...(deductionRule !== null ? { deductionRule, deductionLineageId } : {}),
     ...(allowanceBasis
       ? {
           allowanceBasis,
@@ -385,6 +392,27 @@ export const payrollService = {
           409,
           "Reload the latest compensation version before carrying forward allowances",
         )
+      const deductionLineages = input.components.flatMap(
+        ({ deductionLineageId }) =>
+          deductionLineageId ? [deductionLineageId] : [],
+      )
+      if (new Set(deductionLineages).size !== deductionLineages.length)
+        fail(400, "A deduction can only appear once in a compensation version")
+      if (
+        deductionLineages.length &&
+        (!previous ||
+          (await tx.compensationComponent.count({
+            where: {
+              compensationId: previous.id,
+              type: "RECURRING_DEDUCTION",
+              deductionLineageId: { in: deductionLineages },
+            },
+          })) !== deductionLineages.length)
+      )
+        fail(
+          409,
+          "Reload the latest compensation version before carrying forward deductions",
+        )
       if (previous)
         await tx.employeeCompensation.update({
           where: { id: previous.id },
@@ -402,6 +430,12 @@ export const payrollService = {
           components: {
             create: input.components.map((component) => ({
               ...component,
+              ...(component.deductionRule
+                ? {
+                    deductionLineageId:
+                      component.deductionLineageId ?? randomUUID(),
+                  }
+                : {}),
               ...(component.allowanceBasis
                 ? {
                     allowanceLineageId:
