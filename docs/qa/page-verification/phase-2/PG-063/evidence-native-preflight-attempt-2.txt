@@ -1,5 +1,0 @@
-﻿PG-063 native infrastructure preflight attempt 2
-Verified local Docker Desktop Linux named pipe and no overrides. Metadata-only image inspect. No container creation, pulls, database I/O, provider operations or external endpoints. Datasource targets non-DSNs.
-Command: docker --context desktop-linux image inspect postgres:16 --format {{.Id}}
-sha256:3950ad7c3148ca2175ef1b6c36c9efbf78957ae8fbe8b3a5d7c35af50500382f
-Numeric exit: 0

@@ -1,6 +1,0 @@
-﻿PG-063 T010/T014 attempt 1, revision 74cfad2937128ef1a3e3ebe474558b7efabb1146
-Command: node scripts/run-tests.mjs --test-isolation=none "--test-name-pattern=PG-063.T0(10|14)" tests/features/workload/pg063.test.ts
-Preflight: initial non-DSNs; child embedded-only sentinels. Owned in-memory PGlite migrated internally; harness constructs verified ephemeral loopback socket and Express before Prisma or HTTP connections. No dotenv loaded. Workload routes do not call providers; payment flags false in child and provider/proxy keys removed. Session tokens generated for synthetic fixtures and never archived.
-tests/features/workload/pg063.test.ts(101,9): error TS7034: Variable 'expectedCommitments' implicitly has type 'any[]' in some locations where its type cannot be determined.
-tests/features/workload/pg063.test.ts(122,107): error TS7005: Variable 'expectedCommitments' implicitly has an 'any[]' type.
-Numeric exit: 2

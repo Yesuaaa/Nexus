@@ -1,8 +1,0 @@
-﻿PG-063 owned-resource absence checks
-Preflight: exact recorded attempt labels, effective local Docker named pipe verified, database/direct/shadow non-DSNs, no database or provider connections. Metadata inventory only.
-docker ps and volume ls for label=converyn.qa.attempt=pg063-ad45b93188fa exits 0/0, containers=0, volumes=0
-docker ps and volume ls for label=converyn.qa.attempt=pg063-06c1a0b290f4 exits 0/0, containers=0, volumes=0
-docker ps and volume ls for label=converyn.qa.attempt=pg063-15d403a47916 exits 0/0, containers=0, volumes=0
-docker ps and volume ls for label=converyn.qa.attempt=pg063-55827104b95f exits 0/0, containers=0, volumes=0
-docker ps and volume ls for label=converyn.qa.attempt=pg063-83d84408e076 exits 0/0, containers=0, volumes=0
-Numeric exit: 0
