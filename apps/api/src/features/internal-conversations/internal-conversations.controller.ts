@@ -78,7 +78,7 @@ internalConversationsRouter.param(
 )
 internalConversationsRouter.post(
   "/:id/typing",
-  authRateLimit({ production: 60 }),
+  authRateLimit(60),
   conversationTyping(async (userId, id) => {
     const access = await getInternalConversationAccess(userId, id)
     return { id, canSend: access.canSend }

@@ -1,4 +1,3 @@
-import type { CheckoutReturnTarget } from "../request-workflow/checkout-return.js"
 import { randomUUID } from "node:crypto"
 import { Prisma, type InvoiceCheckout } from "../../generated/prisma/client.js"
 import { getPrisma } from "../../lib/db.js"
@@ -126,7 +125,6 @@ export async function actOnXenditInvoice(
   clientId: string,
   action: "start" | "check",
   config: Config,
-  returnTarget: CheckoutReturnTarget = "web",
 ) {
   return withInvoice(
     invoiceId,
@@ -184,7 +182,7 @@ export async function actOnXenditInvoice(
       if (!config.isTest)
         await requireInvoiceCollectionCapacity(tx, invoice, outstanding)
       const reference = `INVOICE-${randomUUID()}`
-      const returnUrl = `${config.publicApiOrigin}/api/webhooks/xendit/invoice-return/${invoiceId}${returnTarget === "mobile" ? "?returnTarget=mobile" : ""}`
+      const returnUrl = `${config.publicApiOrigin}/api/webhooks/xendit/invoice-return/${invoiceId}`
       const attempt = {
         reference,
         amount: outstanding,

@@ -125,28 +125,22 @@ export function createInquiryConversationsRouter(
   router.post("/services/:serviceId/messages", send)
   router.get("/:id", history)
   router.post("/:id/messages", send)
-  router.post(
-    "/:id/typing",
-    authRateLimit({ production: 60 }),
-    async (request, response) => {
-      const id = String(request.params.id)
-      await getInquiryStreamAccess(request.auth!.user, id)
-      const [available] = await getPrisma()!.$queryRaw<
-        { available: boolean }[]
-      >`
+  router.post("/:id/typing", authRateLimit(60), async (request, response) => {
+    const id = String(request.params.id)
+    await getInquiryStreamAccess(request.auth!.user, id)
+    const [available] = await getPrisma()!.$queryRaw<{ available: boolean }[]>`
       SELECT to_regprocedure('realtime.send(jsonb,text,text,boolean)') IS NOT NULL AS available
     `
-      if (available?.available) {
-        await getPrisma()!.$executeRaw`
+    if (available?.available) {
+      await getPrisma()!.$executeRaw`
         SELECT realtime.send(
           jsonb_build_object('senderId', ${request.auth!.user.id}::text),
           'typing', ${`inquiry-conversation:${id}`}, true
         )
       `
-      }
-      response.status(204).end()
-    },
-  )
+    }
+    response.status(204).end()
+  })
   router.patch("/:id/read", async (request, response) => {
     const input: unknown = request.body
     if (

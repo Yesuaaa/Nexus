@@ -94,10 +94,6 @@ test(
       ownerProjectIds.filter((id) => id !== "p22-planned").sort(),
     )
     assert.ok(!summaries.some(({ name }) => name.includes("confidential")))
-    assert.equal(
-      summaries.find(({ id }) => id === "p22-cancelled")?.status,
-      "CANCELLED",
-    )
     assert.ok(
       summaries.every(
         (summary) =>

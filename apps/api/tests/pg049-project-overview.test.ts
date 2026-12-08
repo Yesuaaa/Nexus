@@ -206,7 +206,7 @@ test("PG-049-T006 validates supported and invalid work-plan shapes", async (t) =
   assert.equal(totals.completedTasks, 1)
 })
 
-test("PG-049-T007 excludes work plans with missing required keys", async (t) => {
+test("PG-049-T007 characterizes SQL missing-key behavior independently", async (t) => {
   const s = await setup(t, false)
   await s.add("one", departments.a, "PLANNED")
   const phase = plan(1, 1).phases[0],
@@ -214,11 +214,16 @@ test("PG-049-T007 excludes work plans with missing required keys", async (t) => 
   const omit = (x: Record<string, unknown>, key: string) =>
     Object.fromEntries(Object.entries(x).filter(([k]) => k !== key))
   for (const [label, entry, expected] of [
-    ["phase-id", omit(phase, "id"), 0],
-    ["phase-title", omit(phase, "title"), 0],
+    ["phase-id", omit(phase, "id"), 1],
+    ["phase-title", omit(phase, "title"), 1],
     ["tasks", omit(phase, "tasks"), 0],
     ...["id", "title", "role", "status"].map(
-      (key) => [key, { ...phase, tasks: [omit(task, key)] }, 0] as const,
+      (key) =>
+        [
+          key,
+          { ...phase, tasks: [omit(task, key)] },
+          key === "status" ? 0 : 1,
+        ] as const,
     ),
     ["json-null", { ...phase, title: null }, 0],
     ["duplicate-null", { ...omit(phase, "id"), tasks: [omit(task, "id")] }, 0],

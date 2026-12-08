@@ -6,7 +6,7 @@ import { authRateLimit } from "../auth/auth.limiter.js"
 import { publicServicesService } from "./public-services.service.js"
 
 export const publicServicesRouter = Router()
-publicServicesRouter.use(authRateLimit({ production: 90 }))
+publicServicesRouter.use(authRateLimit(90))
 publicServicesRouter.get("/services", async (request, response) => {
   response.json(
     await publicServicesService.list(
@@ -23,7 +23,7 @@ publicServicesRouter.get("/services/:id", async (request, response) => {
 })
 publicServicesRouter.post(
   "/services/:id/inquiries",
-  authRateLimit({ production: 3 }),
+  authRateLimit(3),
   json({ limit: "32kb" }),
   async (request, response) => {
     const result = await publicServicesService.submit(

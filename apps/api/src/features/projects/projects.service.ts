@@ -62,7 +62,17 @@ function visibleScope(
   projectId: string,
 ): Prisma.ProjectWhereInput {
   return {
-    OR: [clientProjectScope(userId), contributorScope(userId, projectId)],
+    OR: [
+      {
+        clientId: userId,
+        client: { ...activeAccount, role: "USER" },
+        OR: [
+          { requestId: null, status: { not: "PLANNED" } },
+          { requestId: { not: null }, startDate: { not: null } },
+        ],
+      },
+      contributorScope(userId, projectId),
+    ],
   }
 }
 

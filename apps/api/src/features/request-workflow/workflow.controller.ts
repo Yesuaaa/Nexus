@@ -1,9 +1,7 @@
-import { checkoutReturnTarget, sendCheckoutReturn } from "./checkout-return.js"
 import { parsePage } from "../../shared/query/pagination.js"
 import { listClientOutstandingActions } from "./workflow.client-actions.js"
 import { json, Router } from "express"
 import { recordIdParam } from "../../shared/validation.js"
-import { authRateLimit } from "../auth/auth.limiter.js"
 import { requireAuth } from "../auth/auth.middleware.js"
 import { uploadWorkflowFile, downloadWorkflowFile } from "./workflow.files.js"
 import {
@@ -62,18 +60,11 @@ xenditWebhookRouter.post(
 )
 xenditWebhookRouter.param("id", recordIdParam("Invalid record ID"))
 xenditWebhookRouter.get("/invoice-return/:id", (request, response) => {
-  sendCheckoutReturn(
-    response,
-    checkoutReturnTarget(request.query.returnTarget),
-    `nexus://billing-logs?invoice=${encodeURIComponent(request.params.id)}`,
-    invoiceXenditReturn(request.params.id),
-  )
+  response.redirect(303, invoiceXenditReturn(request.params.id))
 })
 xenditWebhookRouter.get("/return/:id/:result", (request, response) => {
-  sendCheckoutReturn(
-    response,
-    checkoutReturnTarget(request.query.returnTarget),
-    `nexus://requests/${encodeURIComponent(request.params.id)}?checkout=return`,
+  response.redirect(
+    303,
     xenditMessagesReturn(request.params.id, request.params.result),
   )
 })
@@ -156,7 +147,6 @@ requestWorkflowRouter.post(
     if (user.role !== "USER")
       return response.status(403).json({ error: "Client access required" })
     const { action, reference } = request.body ?? {}
-    const returnTarget = checkoutReturnTarget(request.body?.returnTarget)
     const config = xenditConfig()
     response.set("Cache-Control", "private, no-store")
     if (config) {
@@ -170,7 +160,6 @@ requestWorkflowRouter.post(
           user.id,
           action,
           config,
-          returnTarget,
         ),
       )
     }
@@ -224,13 +213,11 @@ requestWorkflowRouter.get("/:id", async (request, response) => {
 })
 requestWorkflowRouter.post(
   "/:id/xendit/checkout",
-  json({ limit: "2kb" }),
   async (request, response) => {
     response.json(
       await startXenditCheckout(
         request.auth!.user.id,
         String(request.params.id),
-        checkoutReturnTarget(request.body?.returnTarget),
       ),
     )
   },
@@ -242,7 +229,6 @@ requestWorkflowRouter.post("/:id/xendit/check", async (request, response) => {
 })
 requestWorkflowRouter.post(
   "/:id/actions",
-  authRateLimit({ production: 120, development: 300 }),
   json({ limit: "64kb" }),
   async (request, response) => {
     response.json(
@@ -256,7 +242,6 @@ requestWorkflowRouter.post(
 )
 requestWorkflowRouter.post(
   "/:id/files",
-  authRateLimit({ production: 40, development: 200 }),
   json({ limit: "7mb" }),
   async (request, response) => {
     response.status(201).json({

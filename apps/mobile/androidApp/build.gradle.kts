@@ -1,5 +1,4 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
-import java.net.URI
 
 plugins {
     alias(libs.plugins.androidApplication)
@@ -20,17 +19,6 @@ dependencies {
     debugImplementation(libs.compose.uiTooling)
 }
 
-val nexusApiBaseUrl = providers.gradleProperty("NEXUS_API_BASE_URL").orElse(providers.environmentVariable("NEXUS_API_BASE_URL")).getOrElse("")
-val nexusSupportEmail = providers.gradleProperty("NEXUS_SUPPORT_EMAIL").orElse(providers.environmentVariable("NEXUS_SUPPORT_EMAIL")).getOrElse("")
-val validateReleaseEnvironment = tasks.register("validateReleaseEnvironment") {
-    doLast {
-        val uri = runCatching { URI(nexusApiBaseUrl) }.getOrNull()
-        require(uri != null && uri.scheme == "https" && !uri.host.isNullOrBlank() && uri.host !in setOf("localhost", "127.0.0.1", "10.0.2.2", "[::1]") && !uri.host.endsWith(".localhost") && uri.rawUserInfo == null && uri.rawQuery == null && uri.rawFragment == null && uri.path in listOf("", "/")) { "Set NEXUS_API_BASE_URL to a remote HTTPS origin for release." }
-        require(nexusSupportEmail.contains('@') && !nexusSupportEmail.endsWith(".test") && !nexusSupportEmail.endsWith(".example") && !nexusSupportEmail.endsWith("@example.com")) { "Set NEXUS_SUPPORT_EMAIL to the production inbox." }
-    }
-}
-tasks.configureEach { if (name == "preReleaseBuild") dependsOn(validateReleaseEnvironment) }
-
 android {
     namespace = "com.nexus.app"
     compileSdk = libs.versions.android.compileSdk.get().toInt()
@@ -48,13 +36,7 @@ android {
         }
     }
     buildTypes {
-        debug {
-            resValue("string", "nexus_api_base_url", nexusApiBaseUrl.ifBlank { "http://localhost:3001" })
-            resValue("string", "nexus_support_email", nexusSupportEmail.ifBlank { "support@exp.test" })
-        }
         release {
-            resValue("string", "nexus_api_base_url", nexusApiBaseUrl)
-            resValue("string", "nexus_support_email", nexusSupportEmail)
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
@@ -68,6 +50,5 @@ android {
     }
     buildFeatures {
         compose = true
-        resValues = true
     }
 }

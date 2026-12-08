@@ -507,6 +507,7 @@ export function WorkflowContextPanel({
                       <Checkbox
                         name="mandatory"
                         defaultChecked
+                        
                       />
                       Required before activation
                     </label>

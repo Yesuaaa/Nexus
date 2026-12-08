@@ -1,5 +1,3 @@
-import { safeLog } from "../../shared/safe-logger.js"
-import { requestId } from "../../shared/request-context.js"
 import type { RequestHandler } from "express"
 import { getPrisma } from "../../lib/db.js"
 import { activeAccount } from "../../shared/query/accounts.js"
@@ -92,10 +90,9 @@ export function conversationEvents(
           event("access-revoked")
         else {
           event("reconnecting")
-          safeLog(
-            "error",
-            "conversation.stream_check_failed",
-            { requestId: requestId(response), conversationId },
+          console.error(
+            "Conversation stream check failed:",
+            conversationId,
             error,
           )
         }

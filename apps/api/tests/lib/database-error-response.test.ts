@@ -170,11 +170,14 @@ test("database failures use the production HTTP error contract", async (t) => {
       const newLogs = log.mock.calls.slice(before)
       assert.equal(newLogs.length, scenario.status >= 500 ? 1 : 0)
       if (newLogs.length) {
-        const entry = JSON.parse(String(newLogs[0].arguments[0]))
-        assert.equal(entry.event, "api.request_failed")
-        assert.equal(entry.correlationId, correlationId)
-        assert.equal(entry.endpoint, `GET /api/test/${index}`)
-        assert.equal(entry.status, scenario.status)
+        assert.deepEqual(newLogs[0].arguments.slice(0, 2), [
+          "API request failed",
+          {
+            correlationId,
+            endpoint: `GET /api/test/${index}`,
+            status: scenario.status,
+          },
+        ])
       }
     })
   }

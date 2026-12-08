@@ -1,4 +1,3 @@
-import { clientRequestSelect } from "../client-services/client-services.repository.js"
 import type { Prisma } from "../../generated/prisma/client.js"
 import { writeServiceLog } from "../service-operation-logs/log-writer.js"
 import { auditText } from "../service-operation-logs/audit-context.js"
@@ -95,7 +94,12 @@ export async function listClientBookings(
 export async function getClientBooking(clientId: string, id: string) {
   const serviceRequest = await getPrisma()!.serviceRequest.findFirst({
     where: { id, clientId },
-    select: clientRequestSelect,
+    select: {
+      ...bookingSelect,
+      projectGoals: true,
+      projectRequirements: true,
+      additionalDetails: true,
+    },
   })
   if (!serviceRequest)
     throw new ServiceRequestsError(404, "Booked service not found")
@@ -109,15 +113,9 @@ async function findExisting(clientId: string, input: ServiceRequestInput) {
     },
   })
   if (!existing) return null
-  const packageMatches = input.packageId
-    ? existing.packageId === input.packageId
-    : input.packageTier
-      ? existing.packageName?.toLowerCase() === input.packageTier.toLowerCase()
-      : existing.packageId === null
-
   if (
     existing.serviceId !== input.serviceId ||
-    !packageMatches ||
+    existing.packageId !== input.packageId ||
     existing.preferredSpecialistId !== input.preferredSpecialistId ||
     existing.projectGoals !== input.goals ||
     existing.projectRequirements !== input.requirements ||
@@ -168,18 +166,10 @@ export async function submitServiceRequest(clientId: string, body: unknown) {
           )
         const selectedPackage = input.packageId
           ? service.packages.find((item) => item.id === input.packageId)
-          : input.packageTier
-            ? service.packages.find(
-                (item) =>
-                  item.name.toLowerCase() === input.packageTier!.toLowerCase(),
-              )
-            : null
+          : null
         if (
           (input.packageId && !selectedPackage) ||
-          (input.packageTier && !selectedPackage) ||
-          (!input.packageId &&
-            !input.packageTier &&
-            service.packages.length > 0)
+          (!input.packageId && service.packages.length > 0)
         )
           throw new ServiceRequestsError(
             409,

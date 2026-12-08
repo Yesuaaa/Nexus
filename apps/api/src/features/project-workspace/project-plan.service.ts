@@ -341,15 +341,16 @@ export async function mutateKanbanColumn(
   input: unknown,
 ) {
   const workspace = await getProjectWorkspace(userId, workspaceId)
-  if (!workspace.canManage)
+  if (
+    !workspace.canManage ||
+    (workspace.kind === "group" && !workspace.canRename)
+  )
     throw new ServiceRequestsError(403, "You cannot manage workspace columns")
   const project = workspace.workstreams.find(
     (stream) => !terminalProjectStatuses.includes(stream.status),
   )
   if (!project)
     throw new ServiceRequestsError(409, "Archived projects cannot be edited")
-  if (workspace.kind === "group" && !workspace.canRename)
-    throw new ServiceRequestsError(403, "You cannot manage workspace columns")
   const name =
     input &&
     typeof input === "object" &&

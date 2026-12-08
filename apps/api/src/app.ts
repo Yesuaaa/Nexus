@@ -50,7 +50,6 @@ import { projectWorkspaceRouter } from "./features/project-workspace/project-wor
 import { projectManagementRouter } from "./features/admin-project-management/project-management.controller.js"
 import { createProjectConversationsRouter } from "./features/project-conversations/project-conversations.controller.js"
 import { devErrorInterceptor, handleError } from "./shared/error-handler.js"
-import { requestContext } from "./shared/request-context.js"
 
 import { workloadRouter } from "./features/workload/workload.controller.js"
 import { createAttendanceRouter } from "./features/attendance/routes.js"
@@ -73,14 +72,8 @@ export function createApp(
   const app = express()
   app.set("trust proxy", trustedProxyAddresses(process.env.TRUST_PROXY))
   app.disable("x-powered-by")
-  app.use(requestContext)
   app.use(securityHeaders)
-  app.use(
-    cors({
-      origin: process.env.WEB_ORIGIN || "http://localhost:5173",
-      exposedHeaders: ["X-Request-Id"],
-    }),
-  )
+  app.use(cors({ origin: process.env.WEB_ORIGIN || "http://localhost:5173" }))
   app.use(
     "/api/service-images",
     express.static(localServiceImageDirectory, {
@@ -121,7 +114,7 @@ export function createApp(
   app.use(
     "/api/auth/profile/images",
     requireAuth,
-    authRateLimit({ production: 20 }),
+    authRateLimit(20),
     express.json({ limit: "3mb" }),
   )
   app.use(
@@ -209,8 +202,6 @@ export function createApp(
 
 const securityHeaders: express.RequestHandler = (_request, response, next) => {
   response.setHeader("X-Content-Type-Options", "nosniff")
-  response.setHeader("X-Frame-Options", "DENY")
-  response.setHeader("Referrer-Policy", "no-referrer")
   next()
 }
 

@@ -1,47 +1,48 @@
 package com.nexus.app
 
-import androidx.compose.runtime.Composable
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.safeContentPadding
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.*
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.repeatOnLifecycle
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.awaitCancellation
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
-import com.nexus.app.core.components.NexusFeedback
-import com.nexus.app.core.components.NexusResponsive
-import com.nexus.app.core.di.appModule
-import com.nexus.app.core.theme.NexusTheme
-import com.nexus.app.navigation.AppNavHost
-import org.koin.compose.KoinApplication
+import org.jetbrains.compose.resources.painterResource
+
+import nexusmobile.shared.generated.resources.Res
+import nexusmobile.shared.generated.resources.compose_multiplatform
 
 @Composable
 @Preview
 fun App() {
-    KoinApplication(application = { modules(appModule) }) {
-        val session = org.koin.compose.koinInject<com.nexus.app.core.session.SessionManager>()
-        val repository = org.koin.compose.koinInject<com.nexus.app.features.profile.api.ProfileRepository>()
-        val account by session.state.collectAsState()
-        val lifecycle = LocalLifecycleOwner.current.lifecycle
-        LaunchedEffect(account.user?.id, account.generation, lifecycle) {
-            val id = account.user?.id
-            val generation = account.generation
-            com.nexus.app.core.config.UserPreferences.reset()
-            if (id != null) lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-                try {
-                    val preferences = repository.settings().preferences
-                    if (session.generation == generation && session.state.value.user?.id == id)
-                        com.nexus.app.core.config.UserPreferences.current = preferences
-                } catch (error: CancellationException) { throw error }
-                  catch (_: Exception) { /* Keep the current appearance while offline. */ }
-                awaitCancellation()
+    MaterialTheme {
+        var showContent by remember { mutableStateOf(false) }
+        Column(
+            modifier = Modifier
+                .background(MaterialTheme.colorScheme.primaryContainer)
+                .safeContentPadding()
+                .fillMaxSize(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Button(onClick = { showContent = !showContent }) {
+                Text("Click me!")
             }
-        }
-        NexusTheme {
-            CompositionLocalProvider(com.nexus.app.core.config.LocalUserPreferences provides com.nexus.app.core.config.UserPreferences.current) {
-            NexusResponsive {
-                NexusFeedback { AppNavHost() }
-            }
+            AnimatedVisibility(showContent) {
+                val greeting = remember { Greeting().greet() }
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Image(painterResource(Res.drawable.compose_multiplatform), null)
+                    Text("Compose: $greeting")
+                }
             }
         }
     }

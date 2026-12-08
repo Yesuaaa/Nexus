@@ -233,13 +233,11 @@ export async function getProjectWorkspaceOverview(userId: string) {
                   AND SUBSTRING(task.value->>'dueDate', 6, 2) BETWEEN '01' AND '12'
                   AND SUBSTRING(task.value->>'dueDate', 9, 2) BETWEEN '01' AND '31'
                 THEN CASE
-                  WHEN SUBSTRING(task.value->>'dueDate', 9, 2)::int <= EXTRACT(DAY FROM (
-                    MAKE_DATE(
-                      SUBSTRING(task.value->>'dueDate', 1, 4)::int,
-                      SUBSTRING(task.value->>'dueDate', 6, 2)::int,
-                      1
-                    ) + INTERVAL '1 month - 1 day'
-                  )) THEN task.value->>'dueDate'
+                  WHEN TO_CHAR(
+                    TO_DATE(task.value->>'dueDate', 'YYYY-MM-DD'),
+                    'YYYY-MM-DD'
+                  ) = task.value->>'dueDate'
+                    THEN task.value->>'dueDate'
                   ELSE NULL
                 END
                 ELSE NULL

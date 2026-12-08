@@ -2,11 +2,6 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-    <key>CFBundleURLTypes</key><array><dict><key>CFBundleURLName</key><string>com.nexus.app</string><key>CFBundleURLSchemes</key><array><string>nexus</string></array></dict></array>
-    <key>NEXUS_API_BASE_URL</key><string>$(NEXUS_API_BASE_URL)</string>
-    <key>NEXUS_SUPPORT_EMAIL</key><string>$(NEXUS_SUPPORT_EMAIL)</string>
-	<key>CFBundleDisplayName</key>
-	<string>Converyn</string>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
 </dict>

@@ -84,8 +84,6 @@ function ClientInvoiceDetails({
   refreshInvoices: () => void
 }) {
   const panel = useSidePanel(onClose)
-  const params = useSearchParams()
-  const returnedFromCheckout = params.get("invoice") === invoice.id
   const path = `${invoicePath}/${encodeURIComponent(invoice.id)}`
   const result = useAsyncResource(
     (signal) => apiRequest<InvoiceDetail>(path, { signal }),
@@ -160,19 +158,6 @@ function ClientInvoiceDetails({
         description="Invoice details and payment history"
       />
       <SidePanelBody density="compact">
-        {returnedFromCheckout && (
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => {
-              window.location.assign(
-                `nexus://billing-logs?invoice=${encodeURIComponent(invoice.id)}`,
-              )
-            }}
-          >
-            Open in Converyn mobile
-          </Button>
-        )}
         {result.loading ? (
           <p role="status">Loading invoice details…</p>
         ) : result.error ? (

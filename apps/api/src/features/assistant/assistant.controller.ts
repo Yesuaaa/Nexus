@@ -90,67 +90,63 @@ assistantRouter.get("/status", (_request, response) => {
   response.json({ configured: Boolean(config), model: config?.model ?? null })
 })
 
-assistantRouter.post(
-  "/chat",
-  authRateLimit({ production: 20 }),
-  async (request, response) => {
-    const config = assistantConfig()
-    if (!config)
-      fail(
-        503,
-        "The AI assistant isn't set up yet. Add OPENAI_API_KEY to apps/api/.env.local and restart the API.",
-      )
-    const messages = parseMessages(request.body)
-    const role = assistantRole(request)
-    if (!role) fail(403, "Insufficient permissions")
-    const retryAfter = chatQuota(request.auth!.user.id)
-    if (retryAfter !== null) {
-      response.setHeader("Retry-After", String(retryAfter))
-      response.status(429).json({
-        error:
-          retryAfter > 60
-            ? "You've reached today's Atlas limit. Try again tomorrow."
-            : `You're sending messages too quickly. Try again in ${retryAfter} seconds.`,
-      })
-      return
-    }
-    const chat = {
-      config,
-      user: request.auth!.user,
-      role,
-      authorization: request.header("authorization")!,
-      apiOrigin: apiOrigin(request, config.apiOrigin),
-      messages,
-    }
-    if (
-      request.accepts(["application/json", "application/x-ndjson"]) !==
-      "application/x-ndjson"
-    ) {
-      response.json(await runAssistantChat(chat))
-      return
-    }
-    response.status(200)
-    response.setHeader("Content-Type", "application/x-ndjson; charset=utf-8")
-    response.setHeader("X-Accel-Buffering", "no")
-    response.flushHeaders()
-    const send = (event: Record<string, unknown>) =>
-      response.write(`${JSON.stringify(event)}\n`)
-    try {
-      const result = await runAssistantChat({
-        ...chat,
-        onProgress: (activity) => send({ type: "status", activity }),
-      })
-      send({ type: "done", ...result })
-    } catch (error) {
-      const known = error instanceof HttpError
-      if (!known) console.error("Atlas chat failed", error)
-      send({
-        type: "error",
-        status: known ? error.status : 500,
-        error: known ? error.message : "Something went wrong. Try again.",
-      })
-    } finally {
-      response.end()
-    }
-  },
-)
+assistantRouter.post("/chat", authRateLimit(20), async (request, response) => {
+  const config = assistantConfig()
+  if (!config)
+    fail(
+      503,
+      "The AI assistant isn't set up yet. Add OPENAI_API_KEY to apps/api/.env.local and restart the API.",
+    )
+  const messages = parseMessages(request.body)
+  const role = assistantRole(request)
+  if (!role) fail(403, "Insufficient permissions")
+  const retryAfter = chatQuota(request.auth!.user.id)
+  if (retryAfter !== null) {
+    response.setHeader("Retry-After", String(retryAfter))
+    response.status(429).json({
+      error:
+        retryAfter > 60
+          ? "You've reached today's Atlas limit. Try again tomorrow."
+          : `You're sending messages too quickly. Try again in ${retryAfter} seconds.`,
+    })
+    return
+  }
+  const chat = {
+    config,
+    user: request.auth!.user,
+    role,
+    authorization: request.header("authorization")!,
+    apiOrigin: apiOrigin(request, config.apiOrigin),
+    messages,
+  }
+  if (
+    request.accepts(["application/json", "application/x-ndjson"]) !==
+    "application/x-ndjson"
+  ) {
+    response.json(await runAssistantChat(chat))
+    return
+  }
+  response.status(200)
+  response.setHeader("Content-Type", "application/x-ndjson; charset=utf-8")
+  response.setHeader("X-Accel-Buffering", "no")
+  response.flushHeaders()
+  const send = (event: Record<string, unknown>) =>
+    response.write(`${JSON.stringify(event)}\n`)
+  try {
+    const result = await runAssistantChat({
+      ...chat,
+      onProgress: (activity) => send({ type: "status", activity }),
+    })
+    send({ type: "done", ...result })
+  } catch (error) {
+    const known = error instanceof HttpError
+    if (!known) console.error("Atlas chat failed", error)
+    send({
+      type: "error",
+      status: known ? error.status : 500,
+      error: known ? error.message : "Something went wrong. Try again.",
+    })
+  } finally {
+    response.end()
+  }
+})

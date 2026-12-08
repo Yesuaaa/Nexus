@@ -1,13 +1,11 @@
-import { Router, type RequestHandler, type Response } from "express"
+import { Router, type RequestHandler } from "express"
 import { getPrisma } from "../../lib/db.js"
-import { requestId } from "../../shared/request-context.js"
-import { safeLog } from "../../shared/safe-logger.js"
 import {
   checkSchemaReadiness,
   databaseProbeOptions,
 } from "./schema-readiness.js"
 
-async function checkDatabase(response: Response) {
+async function checkDatabase() {
   try {
     const prisma = getPrisma()
     if (!prisma) return "not-configured" as const
@@ -18,11 +16,9 @@ async function checkDatabase(response: Response) {
     }, databaseProbeOptions)
     return "ok" as const
   } catch (error: unknown) {
-    safeLog(
-      "error",
-      "health.database_check_failed",
-      { requestId: requestId(response) },
-      error,
+    console.error(
+      "Database health check failed",
+      error instanceof Error ? error.name : "unknown error",
     )
     return "unavailable" as const
   }
@@ -52,7 +48,7 @@ export function createHealthRouter(
   })
 
   healthRouter.get("/db-check", async (_request, response) => {
-    const result = await checkDatabase(response)
+    const result = await checkDatabase()
     if (result === "ok") {
       response.json({ status: "ok" })
       return

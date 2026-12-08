@@ -39,7 +39,7 @@ export function createRequestConversationsRouter(
   router.use(requireAuth)
   router.post(
     "/:id/typing",
-    authRateLimit({ production: 60 }),
+    authRateLimit(60),
     conversationTyping(async (userId, id) => {
       const access = await getConversationAccess(userId, id)
       return { id: access.conversation.id, canSend: access.canSend }
@@ -47,12 +47,12 @@ export function createRequestConversationsRouter(
   )
   router.get("/", async (request, response) => {
     const before = request.query.before
-    const { view } = request.query
-    if (view !== undefined && view !== "active" && view !== "archived")
+    const view = request.query.view ?? "active"
+    if (view !== "active" && view !== "archived")
       return response.status(400).json({ error: "Invalid conversation view" })
     if (!isOptionalRecordId(before))
       return response.status(400).json({ error: "Invalid conversation cursor" })
-    response.json(await listConversations(request.auth!.user.id, before, view))
+    response.json(await listConversations(request.auth!.user.id, before))
   })
   router.param("id", recordIdParam("Invalid request id"))
   router.param("messageId", recordIdParam("Invalid message id"))
@@ -140,43 +140,39 @@ export function createRequestConversationsRouter(
       ),
     )
   })
-  router.post(
-    "/:id/messages",
-    authRateLimit({ production: 60, development: 300 }),
-    async (request, response) => {
-      const input: unknown = request.body
-      if (
-        !input ||
-        typeof input !== "object" ||
-        !("body" in input) ||
-        !isMessageBody(input.body) ||
-        !("clientMessageId" in input) ||
-        !isUuidV4(input.clientMessageId) ||
-        ("bookingId" in input &&
-          input.bookingId !== null &&
-          !isRecordId(input.bookingId)) ||
-        ("replyToId" in input &&
-          input.replyToId !== null &&
-          !isRecordId(input.replyToId))
-      )
-        return response.status(400).json({
-          error: "Enter a message of 1–4000 characters and a valid message ID",
-        })
-      const message = await sendConversationMessage(
-        request.auth!.user.id,
-        String(request.params.id),
-        input.body.trim(),
-        input.clientMessageId,
-        "bookingId" in input && typeof input.bookingId === "string"
-          ? input.bookingId
-          : null,
-        "replyToId" in input && typeof input.replyToId === "string"
-          ? input.replyToId
-          : null,
-      )
-      response.status(201).json({ message })
-    },
-  )
+  router.post("/:id/messages", async (request, response) => {
+    const input: unknown = request.body
+    if (
+      !input ||
+      typeof input !== "object" ||
+      !("body" in input) ||
+      !isMessageBody(input.body) ||
+      !("clientMessageId" in input) ||
+      !isUuidV4(input.clientMessageId) ||
+      ("bookingId" in input &&
+        input.bookingId !== null &&
+        !isRecordId(input.bookingId)) ||
+      ("replyToId" in input &&
+        input.replyToId !== null &&
+        !isRecordId(input.replyToId))
+    )
+      return response.status(400).json({
+        error: "Enter a message of 1–4000 characters and a valid message ID",
+      })
+    const message = await sendConversationMessage(
+      request.auth!.user.id,
+      String(request.params.id),
+      input.body.trim(),
+      input.clientMessageId,
+      "bookingId" in input && typeof input.bookingId === "string"
+        ? input.bookingId
+        : null,
+      "replyToId" in input && typeof input.replyToId === "string"
+        ? input.replyToId
+        : null,
+    )
+    response.status(201).json({ message })
+  })
   router.patch("/:id/messages/:messageId", async (request, response) => {
     if (!["USER", "STAFF"].includes(request.auth!.user.role))
       return response.status(403).json({

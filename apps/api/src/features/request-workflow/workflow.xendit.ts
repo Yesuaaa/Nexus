@@ -1,4 +1,3 @@
-import type { CheckoutReturnTarget } from "./checkout-return.js"
 import { randomUUID } from "node:crypto"
 import { Prisma, type WorkflowPayment } from "../../generated/prisma/client.js"
 import { getPrisma } from "../../lib/db.js"
@@ -87,11 +86,7 @@ export function xenditMessagesReturn(requestId: string, result: string) {
   return url.href
 }
 
-export async function startXenditCheckout(
-  userId: string,
-  requestId: string,
-  returnTarget: CheckoutReturnTarget = "web",
-) {
+export async function startXenditCheckout(userId: string, requestId: string) {
   const { apiKey, publicApiOrigin, isTest } = requireCheckoutConfig()
   // Session creation is serialized per booking. Only a saved session URL can be returned.
   return getPrisma()!.$transaction(
@@ -168,8 +163,8 @@ export async function startXenditCheckout(
         amount: payment.amount.toNumber(),
         allowed_payment_channels: ["CARDS"],
         description: "Commencement payment",
-        success_return_url: `${checkoutReturn}/success${returnTarget === "mobile" ? "?returnTarget=mobile" : ""}`,
-        cancel_return_url: `${checkoutReturn}/cancelled${returnTarget === "mobile" ? "?returnTarget=mobile" : ""}`,
+        success_return_url: `${checkoutReturn}/success`,
+        cancel_return_url: `${checkoutReturn}/cancelled`,
       })
       requireMatchingSession(payment, session)
       if (session.status !== "ACTIVE" || session.reference_id !== reference)

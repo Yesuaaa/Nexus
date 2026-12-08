@@ -14,7 +14,6 @@ pnpm-lock.yaml
 .pnpm-store/
 .localappdata/
 .local-testing/
-.claude/
 .tmp/performance/
 .env
 .env.*

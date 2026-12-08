@@ -66,19 +66,6 @@ export function XenditCheckout({
 
   return (
     <div className="grid gap-2">
-      {(result === "success" || result === "cancelled") && (
-        <Button
-          type="button"
-          variant="outline"
-          onClick={() => {
-            window.location.assign(
-              `nexus://requests/${encodeURIComponent(requestId)}?checkout=return`,
-            )
-          }}
-        >
-          Open in Converyn mobile
-        </Button>
-      )}
       <p className="m-0 text-xs" role="status">
         {confirming
           ? isTest

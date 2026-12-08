@@ -3,7 +3,6 @@ import { mkdir, unlink, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { createClient, type SupabaseClient } from "@supabase/supabase-js"
 import { safeHttpsUrl } from "../../shared/validation.js"
-import { safeLog } from "../../shared/safe-logger.js"
 
 const defaultBucket = "service-images"
 const maxImageBytes = 2 * 1024 * 1024
@@ -127,10 +126,8 @@ function supabaseStorage({
           ? await client.storage.updateBucket(bucket, options)
           : await client.storage.createBucket(bucket, options)
       if (result.error) {
-        safeLog(
-          "error",
-          "storage.service_image_bucket_setup_failed",
-          { bucket },
+        console.error(
+          "Supabase service image bucket setup failed",
           result.error,
         )
         throw new ServiceImageStorageError(
@@ -163,12 +160,7 @@ function supabaseStorage({
           upsert: false,
         })
       if (error) {
-        safeLog(
-          "error",
-          "storage.service_image_upload_failed",
-          { bucket, mimeType: `image/${subtype}` },
-          error,
-        )
+        console.error("Supabase service image upload failed", error)
         throw new ServiceImageStorageError(
           "The service image could not be uploaded. Please try again.",
         )
@@ -204,12 +196,7 @@ function supabaseStorage({
     async remove(path) {
       const { error } = await client.storage.from(bucket).remove([path])
       if (error) {
-        safeLog(
-          "error",
-          "storage.service_image_removal_failed",
-          { bucket },
-          error,
-        )
+        console.error("Supabase service image removal failed", error)
         throw new ServiceImageStorageError(
           "The previous service image could not be removed",
         )
