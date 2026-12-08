@@ -318,8 +318,8 @@ test("[PG-008-F001-A003-T002] policy search trims terms, resets pages, matches t
       requests.push({ search, page: url.searchParams.get("page") })
       const filtered = search
         ? fixtures.filter(({ name, timeZone }) =>
-          `${name} ${timeZone}`.toLowerCase().includes(search.toLowerCase()),
-        )
+            `${name} ${timeZone}`.toLowerCase().includes(search.toLowerCase()),
+          )
         : fixtures
       const pageNumber = Number(url.searchParams.get("page") ?? 1)
       await route.fulfill({ json: policyPage(filtered, pageNumber) })
@@ -998,9 +998,7 @@ test("flexible policy management enforces whole-integer work hours", async ({
 
   await page.goto("/attendance/policies/management")
   await page.getByRole("button", { name: "Create policy", exact: true }).click()
-  await page
-    .getByLabel("Policy name", { exact: true })
-    .fill("Integer Policy")
+  await page.getByLabel("Policy name", { exact: true }).fill("Integer Policy")
   await page.getByRole("checkbox", { name: "Monday", exact: true }).check()
 
   const mondayHours = page.getByLabel("Monday required hours", {
