@@ -1,3 +1,4 @@
+import { assertOfflineBootstrapEnvironment } from "./support/offline-environment.js"
 import assert from "node:assert/strict"
 import { createHash, randomBytes, scryptSync } from "node:crypto"
 import { test, type TestContext } from "node:test"
@@ -12,8 +13,7 @@ import { startPgliteApp } from "./support/pglite-app.js"
 let sourceOrdinal = 0
 
 async function fixture(t: TestContext) {
-  for (const name of ["DATABASE_URL", "DIRECT_URL", "SHADOW_DATABASE_URL"])
-    assert.equal(process.env[name] === undefined, true, `no ambient ${name}`)
+  assertOfflineBootstrapEnvironment()
   const geolocation = process.env.SESSION_GEOLOCATION
   process.env.SESSION_GEOLOCATION = "disabled"
   t.after(() => {

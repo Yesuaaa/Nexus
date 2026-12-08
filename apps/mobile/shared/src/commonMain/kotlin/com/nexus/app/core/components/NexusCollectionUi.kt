@@ -26,6 +26,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nexus.app.core.theme.NexusColors
@@ -97,20 +98,21 @@ fun NexusCollectionMenu(options: List<Pair<String, String>>, selected: String, o
     }
     val menuWidth = with(density) { widest.toDp() } + if (plain) 24.dp else 48.dp
     Box(modifier) {
-        Surface(onClick = { expanded = true }, modifier = Modifier.width(menuWidth).onSizeChanged { anchorWidth = it.width }
+        Surface(onClick = { expanded = true }, modifier = Modifier.widthIn(max = menuWidth).onSizeChanged { anchorWidth = it.width }
             .then(if (plain) Modifier else Modifier.dropdownShadow()), color = if (plain) Color.Transparent else Color.White,
             shape = RoundedCornerShape(8.dp)) {
             Row(Modifier.heightIn(min = 40.dp).padding(horizontal = if (plain) 0.dp else 12.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(label, fontSize = if (plain) 11.sp else 12.sp, maxLines = 1,
-                    color = Color.Black)
-                if (!plain) Icon(Icons.Outlined.KeyboardArrowDown, null, Modifier.size(17.dp), tint = Color.Black)
+                Text(label, Modifier.weight(1f, fill = false), fontSize = if (plain) 11.sp else 12.sp, maxLines = 1,
+                    overflow = TextOverflow.Ellipsis, color = if (plain) NexusCollectionStyle.Muted else NexusColors.TextPrimary)
+                Icon(Icons.Outlined.KeyboardArrowDown, null, Modifier.size(if (plain) 15.dp else 17.dp),
+                    tint = if (plain) NexusCollectionStyle.Muted else NexusColors.TextPrimary)
             }
         }
-        DropdownMenu(expanded, { expanded = false }, modifier = Modifier.width(with(density) { anchorWidth.toDp() }),
+        DropdownMenu(expanded, { expanded = false }, modifier = Modifier.widthIn(min = with(density) { anchorWidth.toDp() }, max = 260.dp),
             containerColor = Color.White, tonalElevation = 0.dp, shape = RoundedCornerShape(8.dp)) {
             options.forEach { (value, title) -> DropdownMenuItem(text = {
-                Text(title, fontSize = 13.sp, color = Color.Black)
+                Text(title, fontSize = 13.sp, color = NexusColors.TextPrimary)
             }, onClick = { expanded = false; onSelect(value) }) }
         }
     }

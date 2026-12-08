@@ -22,8 +22,7 @@ export const clientProjectScope = (
   client: { ...activeAccount, role: "USER" },
   OR: [
     { requestId: { not: null }, startDate: { not: null } },
-    { requestId: null, startDate: { not: null } },
-    { requestId: null, status: { notIn: ["PLANNED", "CANCELLED"] } },
+    { requestId: null, status: { not: "PLANNED" } },
   ],
 })
 

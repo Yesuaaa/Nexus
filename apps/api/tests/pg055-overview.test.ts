@@ -1,4 +1,5 @@
-﻿import assert from "node:assert/strict"
+import { assertOfflineBootstrapEnvironment } from "./support/offline-environment.js"
+import assert from "node:assert/strict"
 import { test, type TestContext } from "node:test"
 import { PrismaPg } from "@prisma/adapter-pg"
 import { issueSession } from "../src/features/auth/auth.service.js"
@@ -8,9 +9,7 @@ import { startPgliteApp } from "./support/pglite-app.js"
 async function fixture(t: TestContext) {
   assert.equal(process.env.NODE_ENV, "test")
   assert.equal(process.env.PAYROLL_LOCAL_SIMULATOR, "false")
-  for (const key of ["DATABASE_URL", "DIRECT_URL", "SHADOW_DATABASE_URL"]) {
-    assert.equal(process.env[key], undefined, key)
-  }
+  assertOfflineBootstrapEnvironment()
   const app = await startPgliteApp(t)
   const actors = await seedPg053(app.prisma, "pg055")
   async function overview(token?: string) {

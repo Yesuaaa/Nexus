@@ -15,10 +15,16 @@ import com.nexus.app.features.booking.components.BookingProgress
 
 @Composable
 fun ServicesHero(onBookedRequests: () -> Unit = {}, onDrafts: () -> Unit = {}, draftCount: Int = 0, step: Int = 1) {
-    val title = when (step) { 2 -> "Choose Your Package"; 3 -> "Project Requirements"; else -> "Build Your Brand with Converyn" }
+    val title = when (step) {
+        2 -> "Choose Your Package"
+        3 -> "Project Requirements"
+        4 -> "Who would you like to work with?"
+        else -> "Build Your Brand with Converyn"
+    }
     val description = when (step) {
         2 -> "Find the right package for your goals. We'll help bring your vision to life."
         3 -> "Share your goals, requirements, and expected timeline so we can understand your project."
+        4 -> "Choose a preferred specialist or let the department match the right team member for your project."
         else -> "Discover digital services crafted to amplify your presence and turn ideas into business impact."
     }
     Surface(Modifier.fillMaxWidth(), color = NexusColors.PrimaryBlue, shape = RoundedCornerShape(20.dp), shadowElevation = 5.dp) {

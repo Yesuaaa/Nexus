@@ -125,13 +125,13 @@ fun ServicesScreen(
     }
     LazyColumn(
         modifier.fillMaxSize().background(NexusCollectionStyle.Background).imePadding(),
-        contentPadding = PaddingValues(start = if (state.step in 2..3) 12.dp else 24.dp, end = if (state.step in 2..3) 12.dp else 24.dp,
+        contentPadding = PaddingValues(start = if (state.step in 2..4) 12.dp else 24.dp, end = if (state.step in 2..4) 12.dp else 24.dp,
             top = when {
                 state.receipt != null -> 24.dp
                 state.step > 1 -> 0.dp
                 else -> 20.dp
             }, bottom = 20.dp + LocalNexusBottomPadding.current),
-        verticalArrangement = Arrangement.spacedBy(if (state.step in 2..3) 14.dp else 20.dp)
+        verticalArrangement = Arrangement.spacedBy(if (state.step in 2..4) 14.dp else 20.dp)
     ) {
         if (state.receipt != null) {
             val receipt = state.receipt!!
@@ -248,9 +248,8 @@ fun ServicesScreen(
                     Icon(Icons.Outlined.ArrowBack, null, Modifier.size(16.dp))
                     Text(" Back")
                 }
-                if (state.step == 4) PageHeading("Who would you like to work with?")
             }
-            item { if (state.step in 2..3) ServicesHero(step = state.step) else BookingProgress(state.step) }
+            item { ServicesHero(step = state.step) }
             if (state.step == 2 && service != null) {
                 item { BookingPanel("") {
                     SelectionRow(serviceIcon(service), "Selected service", service.name, service.departments.firstOrNull()?.name, highlighted = true)

@@ -9,7 +9,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.*
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -29,6 +35,7 @@ import nexusmobile.shared.generated.resources.empty_projects_search
 import nexusmobile.shared.generated.resources.empty_projects_active
 import nexusmobile.shared.generated.resources.empty_projects_completed
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ClientProjectsScreen(
     onNewRequest: () -> Unit,
@@ -38,6 +45,10 @@ fun ClientProjectsScreen(
     viewModel: ClientProjectsViewModel = koinViewModel()
 ) {
     val state by viewModel.state.collectAsState()
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(viewModel, lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { viewModel.load() }
+    }
     val scrollState = rememberScrollState()
     if (state.loading && state.rawProjects.isEmpty()) {
         NexusSkeletonPage(SkeletonLayout.PROJECTS, modifier)
@@ -46,8 +57,24 @@ fun ClientProjectsScreen(
 
     val statusOptions = listOf("ALL" to "All Statuses", "ACTIVE" to "Active", "COMPLETED" to "Completed", "SHARED" to "Shared")
     val sortOptions = listOf("NEWEST" to "Latest", "OLDEST" to "Oldest")
+    val refreshState = rememberPullToRefreshState()
+    PullToRefreshBox(
+        isRefreshing = state.loading,
+        onRefresh = viewModel::load,
+        state = refreshState,
+        indicator = {
+            PullToRefreshDefaults.Indicator(
+                state = refreshState,
+                isRefreshing = state.loading,
+                modifier = Modifier.align(Alignment.TopCenter),
+                containerColor = Color.White,
+                color = NexusColors.PrimaryBlue,
+            )
+        },
+        modifier = modifier.fillMaxSize().background(NexusCollectionStyle.Background),
+    ) {
     Column(
-        modifier = modifier.fillMaxSize().background(NexusCollectionStyle.Background).imePadding()
+        modifier = Modifier.fillMaxSize().imePadding()
             .verticalScroll(scrollState)
             .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 16.dp + LocalNexusBottomPadding.current),
         verticalArrangement = Arrangement.spacedBy(16.dp)
@@ -267,6 +294,7 @@ fun ClientProjectsScreen(
             NexusCollectionPagination("Showing ${state.fromItem}–${state.toItem} of ${state.visibleProjects.size}",
                 state.currentPage, state.totalPages, !state.loading, viewModel::onPageChange)
         }
+    }
     }
 
     // Quick-View Drawer / Bottom Sheet

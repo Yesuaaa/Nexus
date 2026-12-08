@@ -6,6 +6,7 @@ import com.nexus.app.core.components.SkeletonLayout
 import com.nexus.app.core.components.NexusDialogButton
 import com.nexus.app.core.components.NexusAlertDialog
 import com.nexus.app.core.theme.NexusButtonShape
+import com.nexus.app.core.network.resolveMediaUrl
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ScrollState
 import androidx.compose.ui.focus.onFocusChanged
@@ -191,7 +192,7 @@ fun ProfileScreen(
     Surface(shape = RoundedCornerShape(6.dp), color = Color.White, border = BorderStroke(1.dp, NexusColors.Border)) {
         Column {
             Box(Modifier.fillMaxWidth().height(148.dp).background(blue)) {
-                if (profile?.bannerUrl != null) AsyncImage(profile.bannerUrl, "Cover banner", Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                if (profile?.bannerUrl != null) AsyncImage(resolveMediaUrl(profile.bannerUrl), "Cover banner", Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                 else {
                     Box(Modifier.size(180.dp).offset(160.dp, 60.dp).background(Color.White.copy(alpha = .05f), CircleShape))
                     Box(Modifier.size(150.dp).offset(240.dp, (-40).dp).background(Color.White.copy(alpha = .05f), CircleShape))
@@ -203,7 +204,7 @@ fun ProfileScreen(
             Column(Modifier.padding(horizontal = 16.dp).offset(y = (-36).dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Box {
                     Box(Modifier.size(84.dp).clip(CircleShape).background(Color(0xFFE9EFF9)).clickable(onClick = images), contentAlignment = Alignment.Center) {
-                        if (profile?.imageUrl != null) AsyncImage(profile.imageUrl, "Profile picture", Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                        if (profile?.imageUrl != null) AsyncImage(resolveMediaUrl(profile.imageUrl), "Profile picture", Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                         else Text((user.fullName ?: user.email).take(1).uppercase(), fontSize = 28.sp, color = blue)
                     }
                     IconButton(onClick = images, modifier = Modifier.align(Alignment.BottomEnd).size(32.dp).background(Color.White, CircleShape)) { Icon(Icons.Outlined.PhotoCamera, "Edit profile photo", Modifier.size(16.dp), tint = blue) }
@@ -281,7 +282,7 @@ private fun roleLabel(role: String) = when (role) { "USER" -> "Client"; "SUPERAD
             val modifier = if (isAvatar) Modifier.size(96.dp).clip(CircleShape) else Modifier.fillMaxWidth().height(132.dp).clip(RoundedCornerShape(6.dp))
             Box(modifier.background(Color(0xFFE9EFF9)), contentAlignment = Alignment.Center) {
                 val image: Any? = draft?.bytes ?: if (isAvatar) profile.imageUrl else profile.bannerUrl
-                if (image != null) AsyncImage(image, if (isAvatar) "Profile picture preview" else "Banner preview", Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                if (image != null) AsyncImage(if (image is String) resolveMediaUrl(image) else image, if (isAvatar) "Profile picture preview" else "Banner preview", Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                 else Icon(if (isAvatar) Icons.Outlined.PersonOutline else Icons.Outlined.AddPhotoAlternate, null, tint = muted)
             }
             OutlinedButton(onClick = {

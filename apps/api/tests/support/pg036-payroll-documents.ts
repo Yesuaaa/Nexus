@@ -70,8 +70,9 @@ export async function pg036App(t: TestContext) {
   if (process.env.PAYROLL_LOCAL_SIMULATOR === undefined)
     process.env.PAYROLL_LOCAL_SIMULATOR = "false"
   if (process.env.DATABASE_URL === undefined)
-    process.env.DATABASE_URL = embedded
-  if (process.env.DIRECT_URL === undefined) process.env.DIRECT_URL = embedded
+    process.env.DATABASE_URL = pg036EmbeddedSentinel
+  if (process.env.DIRECT_URL === undefined)
+    process.env.DIRECT_URL = pg036EmbeddedSentinel
   requirePg036Embedded()
   const app = await startPgliteApp(t)
   await verifyPg036Embedded(app.prisma)

@@ -163,10 +163,10 @@ fun AppNavHost(modifier: Modifier = Modifier) {
     val coroutineScope = rememberCoroutineScope()
     val toast = LocalNexusToast.current
 
-    val notificationViewModel: NotificationsViewModel = koinViewModel()
+    val sessionState by session.state.collectAsState()
+    val notificationViewModel: NotificationsViewModel = koinViewModel(key = "notifications-${sessionState.generation}")
     val notificationState by notificationViewModel.state.collectAsState()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    val sessionState by session.state.collectAsState()
     val conversationsViewModel: ConversationsViewModel = koinViewModel(key = "header-conversations-${sessionState.generation}")
     val conversationsState by conversationsViewModel.state.collectAsState()
     val user = sessionState.user
@@ -479,7 +479,8 @@ fun AppNavHost(modifier: Modifier = Modifier) {
                         com.nexus.app.features.projects.screens.ClientProjectsScreen(
                             onNewRequest = { navController.switchTab(Routes.SERVICES) },
                             onOpenProject = { navController.navigate("projects/$it/details") },
-                            onProjectChat = { navController.navigate("projects/$it/chat") }
+                            onProjectChat = { navController.navigate("projects/$it/chat") },
+                            viewModel = koinViewModel(key = "client-projects-${sessionState.generation}"),
                         )
                     }
                     composable(Routes.PROJECT_DETAILS) { entry ->
@@ -525,14 +526,17 @@ fun AppNavHost(modifier: Modifier = Modifier) {
                             onProject = { navController.navigate("projects/$it/overview") },
                             onDeliverable = { navController.navigate("projects/$it/overview?tab=DELIVERABLES") },
                             onRequest = { navController.navigate("request/$it") },
+                            onWorkflow = { id, docs -> navController.navigate("workflow/$id?documents=$docs") },
                             onConversation = { id, project -> navController.navigate(if (project) "projects/$id/chat" else "chat/$id") },
                             onBookService = { navController.navigate("services/book/$it") },
+                            viewModel = koinViewModel(key = "dashboard-${sessionState.generation}"),
                         )
                     }
                     composable(Routes.SERVICES) {
                         ServicesScreen(
                             onBookedRequests = { navController.switchTab(Routes.BOOKED_REQUESTS) },
-                            onRequestCreated = { id -> navController.navigate("request/$id") }
+                            onRequestCreated = { id -> navController.navigate("request/$id") },
+                            viewModel = koinViewModel(key = "services-${sessionState.generation}"),
                         )
                     }
                     composable(Routes.BOOK_SERVICE) { entry ->
@@ -540,12 +544,14 @@ fun AppNavHost(modifier: Modifier = Modifier) {
                             initialServiceId = entry.arguments?.getString("serviceId"),
                             onBookedRequests = { navController.switchTab(Routes.BOOKED_REQUESTS) },
                             onRequestCreated = { id -> navController.navigate("request/$id") },
+                            viewModel = koinViewModel(key = "book-service-${sessionState.generation}"),
                         )
                     }
                     composable(Routes.BOOKED_REQUESTS) {
                         BookedRequestsScreen(
                             onNewRequestClick = { navController.switchTab(Routes.SERVICES) },
                             onOpenMessages = { navController.navigate("chat/$it") },
+                            viewModel = koinViewModel(key = "booked-requests-${sessionState.generation}"),
                         )
                     }
                     composable(Routes.REQUEST_DETAIL) { entry ->
@@ -554,6 +560,7 @@ fun AppNavHost(modifier: Modifier = Modifier) {
                             initialRequestId = entry.arguments?.getString("requestId"),
                             onBackFromDetails = { navController.popBackStack() },
                             onOpenMessages = { navController.navigate("chat/$it") },
+                            viewModel = koinViewModel(key = "request-detail-${sessionState.generation}"),
                         )
                     }
                     composable(Routes.BILLING_LOGS) {

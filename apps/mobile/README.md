@@ -345,3 +345,30 @@ header so its content remains visible. They report sign-in,
 registration, logout, and request failures, survive navigation, can be dismissed,
 and announce their text to accessibility services. Local validation and
 registration input/duplicate-email errors stay inline, matching the web flow.
+
+## API origins and Phase 1 verification
+
+Use `BuildInfo.apiOrigin` for API requests and relative media. Android configuration
+reads `-PNEXUS_API_BASE_URL` before the environment variable of the same name.
+Debug defaults to `http://localhost:3001`; run `adb reverse tcp:3001 tcp:3001`.
+For the emulator without ADB reverse, use `-PNEXUS_API_BASE_URL=http://10.0.2.2:3001`.
+Release builds require an explicit remote HTTPS origin, for example:
+
+```sh
+./gradlew :androidApp:assembleRelease -PNEXUS_API_BASE_URL=https://api.example.com
+```
+
+For Xcode, set `NEXUS_API_BASE_URL` in configuration or pass it on the xcodebuild
+command line. Leave Debug empty to use localhost; Release must be explicit.
+The prebuild rejects credentials, non-origin paths, query/fragment, unresolved
+placeholders and local hosts. Shared runtime validation also fails closed.
+Android main resources deny cleartext; only Debug permits the named development
+hosts. iOS Release retains ATS restrictions; local allowances live in the Debug plist.
+
+Run `python scripts/test-api-origin.py` and `python scripts/test-release-origin.py`
+from this directory for the Xcode prebuild validator and actual Android release guard.
+These helpers use synthetic origins and do not access an API or live database.
+The macOS CI additions are unexecuted for the local candidate; a Mac is still
+required for iOS tests, framework/app compilation and runtime smoke evidence.
+See [USER parity](../../docs/features/mobile-client-parity.md) and
+[Phase 1 verification](../../docs/testing/verification/mobile-phase1-376.md).

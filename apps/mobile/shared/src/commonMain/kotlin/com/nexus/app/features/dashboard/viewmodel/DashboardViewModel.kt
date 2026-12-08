@@ -3,20 +3,21 @@ package com.nexus.app.features.dashboard.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.nexus.app.features.booked_requests.api.BookedRequestsRepository
-import com.nexus.app.features.booking.model.RequestFilters
 import com.nexus.app.features.conversations.api.ClientCommunicationRepository
 import com.nexus.app.features.dashboard.model.*
 import com.nexus.app.features.projects.api.ProjectsRepository
+import com.nexus.app.features.workflow.api.WorkflowRepository
+import com.nexus.app.features.workflow.model.ClientOutstandingAction
+import io.ktor.http.decodeURLPart
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
 
 /** Composes the same client endpoints used by the other mobile pages. */
 class DashboardViewModel(
     private val projects: ProjectsRepository,
     private val requests: BookedRequestsRepository,
     private val communication: ClientCommunicationRepository,
+    private val workflows: WorkflowRepository,
 ) : ViewModel() {
     private val mutable = MutableStateFlow(DashboardState())
     val state = mutable.asStateFlow()
@@ -30,17 +31,6 @@ class DashboardViewModel(
                 val list = async { read("projects") {
                     val values = projects.listClientProjects()
                     mutable.update { it.copy(projects = values) }
-                    val limit = Semaphore(3)
-                    val reviews = values.filter { it.status in setOf("IN_PROGRESS", "ON_HOLD") && it.deliverableCount > 0 }
-                        .map { summary -> async { limit.withPermit {
-                            read("deliverables") {
-                                val detail = projects.get(summary.id)
-                                detail.deliverables.filter { deliverable ->
-                                    deliverable.clientReviews.firstOrNull()?.takeIf { it.workflowFileId == deliverable.workflowFile.id } == null
-                                }.map { deliverable -> DashboardAction("Review your deliverable", "${detail.name} · ${deliverable.title}", "Open deliverable", projectId = detail.id) }
-                            }.orEmpty()
-                        } } }.awaitAll().flatten()
-                    mutable.update { it.copy(deliverables = reviews) }
                 } }
                 val calendar = async { read("calendar") {
                     val values = projects.calendar()
@@ -50,9 +40,9 @@ class DashboardViewModel(
                     val values = requests.getClientRequests().getOrThrow()
                     mutable.update { it.copy(requests = values) }
                 } }
-                val input = async { read("needs input") {
-                    val values = requests.getClientRequests(RequestFilters(status = "AWAITING_CLIENT_INFO")).getOrThrow()
-                    mutable.update { it.copy(inputRequests = values.requests, inputRequestCount = values.total) }
+                val actions = async { read("actions") {
+                    val page = workflows.outstandingActions(1)
+                    mutable.update { it.copy(actions = page.actions.map(::toDashboardAction), actionCount = page.total) }
                 } }
                 val inbox = async { read("team messages") {
                     val values = communication.conversations(false)
@@ -65,14 +55,14 @@ class DashboardViewModel(
                 } }
                 val team = async { read("project team") {
                     val values = communication.projectConversations()
-                    val messages = values.conversations.mapNotNull { row -> row.lastMessage?.let { message ->
+                    val messages = values.conversations.mapNotNull { row -> row.lastMessage?.takeIf { it.deletedAt == null }?.let { message ->
                         DashboardMessage(row.id, true, row.name, message.body ?: "Shared a deliverable", message.createdAt,
                             row.unreadCount, initials(row.name))
                     } }
                     mutable.update { it.copy(teams = values.conversations.associate { row -> row.id to row.participants.mapNotNull { person -> person.fullName?.let(::initials) } },
                         messages = it.messages.filter { message -> !message.project } + messages) }
                 } }
-                awaitAll(list, calendar, bookings, input, inbox, team)
+                awaitAll(list, calendar, bookings, actions, inbox, team)
             }
             mutable.update { it.copy(loading = false, loaded = true) }
         }
@@ -83,5 +73,51 @@ class DashboardViewModel(
     catch (_: Exception) { mutable.update { it.copy(errors = it.errors + section) }; null }
 }
 
-private fun initials(name: String): String = name.trim().split(Regex("\\s+"))
+internal fun toDashboardAction(item: ClientOutstandingAction): DashboardAction {
+    val context = listOfNotNull(
+        item.service.takeIf { it.isNotBlank() },
+        item.reference?.takeIf { it.isNotBlank() },
+        item.reason.takeIf { it.isNotBlank() },
+    ).joinToString(" · ")
+    val deliverableProjectId = item.destination
+        ?.takeIf { it.startsWith("/projects/") }
+        ?.removePrefix("/projects/")
+        ?.substringBefore("/")
+        ?.let { runCatching { it.decodeURLPart() }.getOrDefault(it) }
+        ?.takeIf { it.matches(Regex("[A-Za-z0-9_-]{1,80}")) }
+    if (deliverableProjectId != null) {
+        return DashboardAction(
+            id = item.id,
+            title = item.title.ifBlank { "Review your deliverable" },
+            context = context,
+            action = "Open deliverable",
+            projectId = deliverableProjectId,
+        )
+    }
+    if (item.id.startsWith("info:")) {
+        return DashboardAction(
+            id = item.id,
+            title = item.title.ifBlank { "Provide the requested information" },
+            context = context,
+            action = "Review request",
+            requestId = item.requestId,
+        )
+    }
+    val (cta, docs) = when {
+        item.id.startsWith("quotation:") -> "Review quotation" to true
+        item.id.startsWith("agreement:") -> "Sign agreement" to true
+        item.id.startsWith("payment:") -> "Complete payment" to true
+        else -> "Provide details" to false
+    }
+    return DashboardAction(
+        id = item.id,
+        title = item.title.ifBlank { "Action required" },
+        context = context,
+        action = cta,
+        workflowId = item.requestId,
+        documents = docs,
+    )
+}
+
+internal fun initials(name: String): String = name.trim().split(Regex("\\s+"))
     .take(2).mapNotNull { it.firstOrNull()?.uppercaseChar() }.joinToString("")

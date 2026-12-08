@@ -46,7 +46,8 @@ fun DashboardScreen(
     onRequests: () -> Unit = {},
     onProjects: () -> Unit = {}, onCalendar: () -> Unit = {}, onInbox: () -> Unit = {},
     onProject: (String) -> Unit = {}, onDeliverable: (String) -> Unit = {},
-    onRequest: (String) -> Unit = {}, onConversation: (String, Boolean) -> Unit = { _, _ -> },
+    onRequest: (String) -> Unit = {}, onWorkflow: (String, Boolean) -> Unit = { _, _ -> },
+    onConversation: (String, Boolean) -> Unit = { _, _ -> },
     onBookService: (String) -> Unit = {}, viewModel: DashboardViewModel = koinViewModel(),
 ) {
     val state by viewModel.state.collectAsState()
@@ -65,7 +66,7 @@ fun DashboardScreen(
             Text(if (name == null) "Welcome back!" else "Welcome back, $name!", fontSize = 20.sp,
                 lineHeight = 28.sp, fontWeight = FontWeight.SemiBold, color = Ink)
             Copy(when {
-                state.errors.any { it in setOf("projects", "needs input", "deliverables") } -> "Some updates couldn't be loaded."
+                "actions" in state.errors -> "Some updates couldn't be loaded."
                 state.actionCount == 0 -> "You're all caught up."
                 state.actionCount == 1 -> "1 item needs your response."
                 else -> "${state.actionCount} items need your response."
@@ -109,17 +110,23 @@ fun DashboardScreen(
                 }
                 Column {
                     Heading("Needs Your Input")
-                    Copy(if (state.errors.any { it in setOf("projects", "needs input", "deliverables") }) "Some updates unavailable"
+                    Copy(if ("actions" in state.errors) "Some updates unavailable"
                         else "${state.actionCount} ${if (state.actionCount == 1) "action" else "actions"}")
                 }
             }
-            if (state.actions.isEmpty()) Copy(if (state.errors.any { it in setOf("projects", "deliverables", "needs input") })
+            if (state.actions.isEmpty()) Copy(if ("actions" in state.errors)
                 "Your action items couldn't be fully loaded." else "No items need your response right now.")
             state.actions.take(3).forEach { action ->
                 Surface(color = Color(0xFFFFFEFA), shape = RoundedCornerShape(10.dp)) {
                     Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Heading(action.title, 14); Copy(action.context)
-                        TextButton(onClick = { action.projectId?.let(onDeliverable) ?: action.requestId?.let(onRequest) },
+                        TextButton(onClick = {
+                            when {
+                                action.projectId != null -> onDeliverable(action.projectId)
+                                action.workflowId != null -> onWorkflow(action.workflowId, action.documents)
+                                action.requestId != null -> onRequest(action.requestId)
+                            }
+                        },
                             modifier = Modifier.align(Alignment.Start), contentPadding = PaddingValues(0.dp)) {
                             Text("${action.action}  ›", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Blue)
                         }
@@ -157,7 +164,8 @@ fun DashboardScreen(
                     Text("›", color = Blue)
                 }
                 DashboardStatus(request.status)
-                Metadata(Icons.Outlined.CalendarMonth, "Requested ${displayDate(request.createdAt)} · ${runCatching { calendarTime(request.createdAt) }.getOrDefault("")} PHT")
+                val requestedTime = runCatching { calendarTime(request.createdAt) }.getOrDefault("")
+                Metadata(Icons.Outlined.CalendarMonth, if (requestedTime.isBlank()) "Requested ${displayDate(request.createdAt)}" else "Requested ${displayDate(request.createdAt)} · $requestedTime PHT")
                 Metadata(Icons.Outlined.PersonOutline, request.preferredSpecialistName?.let { "Preferred: $it" } ?: request.packageName ?: "Standard service")
             } }
         }
@@ -188,7 +196,7 @@ fun DashboardScreen(
                         }
                         Text(message.preview, color = Muted, fontSize = 12.sp, lineHeight = 17.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
-                    if (message.unread > 0) Badge(containerColor = Blue) { Text(message.unread.toString(), color = Color.White) }
+                    if (message.unread > 0) Badge(containerColor = Blue) { Text(if (message.unread > 99) "99+" else message.unread.toString(), color = Color.White) }
                     Text("›", color = Blue)
                 }
             } }

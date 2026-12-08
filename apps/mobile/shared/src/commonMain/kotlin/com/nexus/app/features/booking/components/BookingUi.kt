@@ -92,13 +92,14 @@ fun ServiceImage(
     modifier: Modifier = Modifier,
     fallbackIcon: ImageVector = Icons.Outlined.WorkOutline,
 ) {
+    val safeUrl = resolveSafeImageUrl(url)
     Box(modifier.background(NexusColors.SurfaceHover), contentAlignment = Alignment.Center) {
-        if (url.isNullOrBlank()) {
+        if (safeUrl == null) {
             Icon(fallbackIcon, description, tint = NexusColors.PrimaryBlue,
                 modifier = Modifier.size(32.dp))
         } else {
             SubcomposeAsyncImage(
-                model = if (url.startsWith("/")) ApiEndpoints.DEFAULT_BASE_URL + url else url,
+                model = safeUrl,
                 contentDescription = description, contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
                 loading = { NexusSkeletonPlaceholder(Modifier.fillMaxSize()) },
@@ -110,6 +111,9 @@ fun ServiceImage(
         }
     }
 }
+
+internal fun resolveSafeImageUrl(raw: String?, origin: () -> String = { ApiEndpoints.DEFAULT_BASE_URL }): String? =
+    com.nexus.app.core.network.resolveMediaUrl(raw, origin)
 
 @Composable
 fun FilterMenu(label: String, options: List<Pair<String, String>>, enabled: Boolean = true, modifier: Modifier = Modifier,
