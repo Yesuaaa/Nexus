@@ -80,6 +80,31 @@ export type PayrollCalculationSummary = {
 
 export type PayrollRun = {
   id: string
+  transitionTargetRunId?: string
+  obligationBalances?: {
+    itemId: string
+    approved: string
+    paid: string
+    outstanding: string
+    state: string
+  }[]
+  transitionReview?: {
+    employment?: {
+      employeeId: string
+      periods: {
+        id: string
+        startDate: string
+        lastEmployedDate: string | null
+        verified: boolean
+      }[]
+    }[]
+    transitionObligations?: {
+      itemId: string
+      employeeId: string
+      coveredDays: string[]
+      state: string
+    }[]
+  } | null
   reference?: string
   status: PayrollRunStatus
   calculationCount: number
@@ -284,6 +309,60 @@ export function getPayrollRun(runId: string, signal?: AbortSignal) {
   return apiRequest<PayrollRun>(
     `/api/payroll/runs/${encodeURIComponent(runId)}`,
     { signal },
+  )
+}
+
+export type VerifiedPayrollSettlement = {
+  id: string
+  itemId: string
+  amount: string
+  paymentDate: string
+  method: string
+  reference: string
+  evidence: string
+  reversesId: string | null
+  verifiedAt: string
+  verifiedById: string
+}
+
+function reconciliationPath(runId: string, resource: string) {
+  return `/api/payroll/runs/${encodeURIComponent(runId)}/reconciliation/${resource}`
+}
+
+export function getPayrollAdjustment(runId: string, signal: AbortSignal) {
+  return apiRequest<PayrollRun | null>(
+    reconciliationPath(runId, "transition-adjustment"),
+    { signal },
+  )
+}
+
+export function preparePayrollAdjustment(runId: string) {
+  return apiRequest<PayrollRun>(
+    reconciliationPath(runId, "transition-adjustment"),
+    { method: "POST" },
+  )
+}
+
+export function listVerifiedPayrollSettlements(
+  runId: string,
+  signal: AbortSignal,
+) {
+  return apiRequest<{ rows: VerifiedPayrollSettlement[] }>(
+    reconciliationPath(runId, "verified-settlements"),
+    { signal },
+  )
+}
+
+export function recordVerifiedPayrollSettlement(
+  runId: string,
+  body: Record<string, string | boolean | null>,
+) {
+  return apiRequest<VerifiedPayrollSettlement>(
+    reconciliationPath(runId, "verified-settlements"),
+    {
+      method: "POST",
+      body: JSON.stringify(body),
+    },
   )
 }
 

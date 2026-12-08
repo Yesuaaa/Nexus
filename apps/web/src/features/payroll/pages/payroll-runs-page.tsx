@@ -347,6 +347,9 @@ export function PayrollRunsPage({
                       <span className="block truncate font-semibold">
                         {run.period.cutoffLabel}
                       </span>
+                      {run.transitionTargetRunId && (
+                        <Pill tone="info">Transition adjustment</Pill>
+                      )}
                       {run.reference && (
                         <span className="block text-muted-foreground">
                           {run.reference}

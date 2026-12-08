@@ -35,6 +35,12 @@ import {
   validatePayrollConfiguration,
 } from "./payroll.schema.js"
 import { payrollService } from "./payroll.service.js"
+import {
+  listEmploymentPeriods,
+  listVerifiedPayrollSettlements,
+  verifyEmploymentPeriod,
+  verifyPayrollSettlement,
+} from "./payroll-phase-one-evidence.js"
 import { payrollRunsService } from "./payroll-runs.service.js"
 import { isPayrollSimulatorEnabled } from "./payroll-simulator.js"
 import { livePayrollDisbursements } from "./payroll-xendit-payout.js"
@@ -217,6 +223,31 @@ payrollRouter.post(
 )
 
 payrollRouter.param("runId", recordIdParam("Invalid payroll run reference"))
+
+payrollRouter.get(
+  "/runs/:runId/reconciliation/transition-adjustment",
+  requirePermission(Permission.PAYROLL_READ),
+  async (request, response) => {
+    response.json(
+      await payrollRunsService.getTransitionAdjustment(
+        String(request.params.runId),
+      ),
+    )
+  },
+)
+
+payrollRouter.post(
+  "/runs/:runId/reconciliation/transition-adjustment",
+  requirePermission(Permission.PAYROLL_MANAGE),
+  async (request, response) => {
+    response.json(
+      await payrollRunsService.prepareTransitionAdjustment(
+        request.auth!,
+        String(request.params.runId),
+      ),
+    )
+  },
+)
 
 payrollRouter.get(
   "/runs/:runId/reconciliation",
@@ -480,6 +511,54 @@ payrollRouter.get(
 )
 
 payrollRouter.param("employeeId", recordIdParam("Invalid employee reference"))
+payrollRouter.get(
+  "/compensation/:employeeId/employment-periods",
+  requirePermission(Permission.PAYROLL_READ),
+  async (request, response) => {
+    response.json({
+      rows: await listEmploymentPeriods(String(request.params.employeeId)),
+    })
+  },
+)
+payrollRouter.post(
+  "/compensation/:employeeId/employment-periods",
+  requirePermission(Permission.PAYROLL_MANAGE),
+  async (request, response) => {
+    response
+      .status(201)
+      .json(
+        await verifyEmploymentPeriod(
+          request.auth!,
+          String(request.params.employeeId),
+          request.body,
+        ),
+      )
+  },
+)
+payrollRouter.get(
+  "/runs/:runId/reconciliation/verified-settlements",
+  requirePermission(Permission.PAYROLL_READ),
+  async (request, response) => {
+    response.json({
+      rows: await listVerifiedPayrollSettlements(String(request.params.runId)),
+    })
+  },
+)
+payrollRouter.post(
+  "/runs/:runId/reconciliation/verified-settlements",
+  requirePermission(Permission.PAYROLL_MANAGE),
+  async (request, response) => {
+    response
+      .status(201)
+      .json(
+        await verifyPayrollSettlement(
+          request.auth!,
+          String(request.params.runId),
+          request.body,
+        ),
+      )
+  },
+)
 payrollRouter.get(
   "/compensation/:employeeId/history",
   requirePermission(Permission.PAYROLL_READ),

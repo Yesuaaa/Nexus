@@ -318,6 +318,7 @@ export const payrollService = {
     const prisma = getPrisma()!
     const operation = payrollOperation(auth)
     return prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock_shared(848234, 1)`
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(848221, hashtext(${employeeId}))`
       const employee = await tx.employee.findUnique({
         where: { id: employeeId },

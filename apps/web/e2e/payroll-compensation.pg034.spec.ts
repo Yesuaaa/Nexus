@@ -177,7 +177,7 @@ async function choose(page: Page, label: string, value: string) {
 }
 
 async function typeDraft(page: Page, reason = "Synthetic reason") {
-  await choose(page, "Pay type", "Monthly")
+  await choose(page, "Rate basis", "Monthly")
   await page.getByLabel("Base rate (PHP)").fill("42000.10")
   await page.getByLabel("Reason for change").fill(reason)
 }

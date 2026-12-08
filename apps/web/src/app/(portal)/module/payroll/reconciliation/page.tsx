@@ -41,7 +41,11 @@ import {
 } from "@/components/ui/table-pagination-footer"
 import { useTableSearchQuery } from "@/components/ui/use-table-search-query"
 import { apiRequest } from "@/features/auth/api/auth-api"
-import { canManagePayroll } from "@/features/auth/model/permissions"
+import {
+  canManagePayroll,
+  canUseAdminPage,
+} from "@/features/auth/model/permissions"
+import { PayrollTransitionReview } from "@/features/payroll/components/payroll-runs/payroll-transition-review"
 import { usePortalAccount } from "@/features/auth/providers/account-context"
 import { listPayrollRuns } from "@/features/payroll/api/payroll-runs-api"
 import { formatPayrollMoney } from "@/features/payroll/model/money"
@@ -93,6 +97,7 @@ type Employee = {
 
 type Page<T> = { rows: T[]; total: number; page: number; pageSize: number }
 type Result = {
+  outstanding?: string
   runReference?: string
   period: string
   revision: number
@@ -350,11 +355,13 @@ function ExceptionInvestigation({
   path,
   manage,
   onRefresh,
+  onDecisionOpenChange,
 }: {
   entry: Exception
   path: string
   manage: boolean
   onRefresh: () => void
+  onDecisionOpenChange: (open: boolean) => void
 }) {
   const [action, setAction] = useState("")
   const [reason, setReason] = useState("")
@@ -446,6 +453,7 @@ function ExceptionInvestigation({
               variant="outline"
               onClick={() => {
                 setAction(next)
+                onDecisionOpenChange(true)
                 setRequestId(crypto.randomUUID())
                 setReason("")
                 setSelection("")
@@ -528,7 +536,10 @@ function ExceptionInvestigation({
           pending={saving}
           destructive={false}
           error={error}
-          onClose={() => setAction("")}
+          onClose={() => {
+            setAction("")
+            onDecisionOpenChange(false)
+          }}
           onConfirm={submit}
         >
           <div className="mt-4 grid gap-3">
@@ -574,8 +585,12 @@ function ExceptionInvestigation({
 
 function ReconciliationDashboard() {
   const params = useSearchParams()
-  const manage = canManagePayroll(usePortalAccount())
+  const account = usePortalAccount()
+  const manage =
+    canManagePayroll(account) &&
+    canUseAdminPage(account, "payroll-reconciliation", "edit")
   const runId = params.get("run") ?? ""
+  const [showTransition, setShowTransition] = useState(false)
   const [runPage, setRunPage] = useState(1)
   const [runSearch, setRunSearch] = useState("")
   const { query: runQuery, pending: runPending } =
@@ -591,6 +606,7 @@ function ReconciliationDashboard() {
     { employee: Employee } | { exception: Exception } | null
   >(null)
   const [recording, setRecording] = useState(false)
+  const [decisionOpen, setDecisionOpen] = useState(false)
   const runs = useAsyncResource(
     (signal) =>
       listPayrollRuns({
@@ -671,6 +687,29 @@ function ReconciliationDashboard() {
         description="Review approved payroll amounts, payout outcomes, and discrepancies."
       />
       <div className="mt-[18px] grid min-w-0 gap-5 max-[767px]:mt-[14px]">
+        {showTransition || params.get("review") === "transition" ? (
+          <PayrollTransitionReview
+            linkedRunId={runId}
+            onChanged={resource.retry}
+          />
+        ) : (
+          <SidePanelSection
+            title="Payroll Transition Adjustments"
+            action={
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setShowTransition(true)}
+              >
+                Open transition review
+              </Button>
+            }
+          >
+            <p className="m-0 text-xs text-muted-foreground">
+              Review linked adjustments and verified payment evidence.
+            </p>
+          </SidePanelSection>
+        )}
         <div className={filterBarClass}>
           <SearchField
             label="Search approved periods"
@@ -693,6 +732,7 @@ function ReconciliationDashboard() {
               setPage(1)
               setExceptionPage(1)
               setSelected(null)
+              setDecisionOpen(false)
               const url = new URL(window.location.href)
               if (value) url.searchParams.set("run", value)
               else url.searchParams.delete("run")
@@ -745,6 +785,13 @@ function ReconciliationDashboard() {
               }
             >
               {data && <AmountDetails amounts={data.amounts} />}
+              {data?.outstanding != null && (
+                <DetailList>
+                  <DetailItem label="Outstanding after verified payments">
+                    {formatPayrollMoney(data.outstanding)}
+                  </DetailItem>
+                </DetailList>
+              )}
               {data && !data.batch && (
                 <Alert>No disbursement records yet.</Alert>
               )}
@@ -923,8 +970,12 @@ function ReconciliationDashboard() {
         {selected && data && (
           <SidePanel
             open
+            dismissible={!decisionOpen}
             onOpenChange={(open) => {
-              if (!open) setSelected(null)
+              if (!open) {
+                setSelected(null)
+                setDecisionOpen(false)
+              }
             }}
           >
             <SidePanelHeader
@@ -1011,11 +1062,13 @@ function ReconciliationDashboard() {
                 <SidePanelSection title={label(selected.exception.category)}>
                   <ExceptionEvidence entry={selected.exception} />
                   <ExceptionInvestigation
+                    onDecisionOpenChange={setDecisionOpen}
                     entry={selected.exception}
                     path={path}
                     manage={manage}
                     onRefresh={() => {
                       setSelected(null)
+                      setDecisionOpen(false)
                       resource.retry()
                     }}
                   />
@@ -1025,7 +1078,10 @@ function ReconciliationDashboard() {
             <SidePanelFooter>
               <SidePanelButton
                 variant="secondary"
-                onClick={() => setSelected(null)}
+                onClick={() => {
+                  setSelected(null)
+                  setDecisionOpen(false)
+                }}
               >
                 Close
               </SidePanelButton>

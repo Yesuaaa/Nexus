@@ -32,7 +32,11 @@ const expectedTriggers = [
   },
 ] as const
 
-const protectedTables = expectedTriggers.map(({ table }) => table)
+const protectedTables = [
+  ...expectedTriggers.map(({ table }) => table),
+  "PayrollEmploymentPeriod",
+  "PayrollVerifiedSettlement",
+]
 
 export type PayrollAuditStatus =
   "PASS" | "FAIL" | "UNVERIFIED" | "NOT APPLICABLE"
@@ -564,8 +568,23 @@ export async function auditPayrollDatabasePermissions(
       )
       const ownershipIssue =
         owners.length > 0 || inheritedObjectOwners.length > 0
+      const evidenceRights = tables.filter(
+        (table) =>
+          table.table_name === "PayrollVerifiedSettlement" ||
+          table.table_name === "PayrollEmploymentPeriod",
+      )
+      const evidencePrivilegeIssue = evidenceRights.some(
+        (table) =>
+          !table.can_select ||
+          !table.can_insert ||
+          table.can_delete ||
+          (table.table_name === "PayrollVerifiedSettlement"
+            ? table.can_update
+            : !table.can_update),
+      )
       const dangerousRights =
         missingGuardTables.length > 0 ||
+        evidencePrivilegeIssue ||
         ownershipIssue ||
         truncatable.length > 0 ||
         triggerCreators.length > 0 ||
@@ -576,7 +595,7 @@ export async function auditPayrollDatabasePermissions(
           "financial-table-privileges",
           dangerousRights ? "FAIL" : "PASS",
           dangerousRights
-            ? "The role can alter protected objects, truncate Payroll records, add triggers, create objects in a protected schema/database, or required tables are missing."
+            ? "Required Payroll tables or grants are missing, or the role has unsafe Payroll or evidence privileges."
             : "Payroll objects are not owned or alterable by the runtime role; no TRUNCATE or trigger-creation privilege was found.",
           [
             ...tables.map(

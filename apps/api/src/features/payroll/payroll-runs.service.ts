@@ -2,8 +2,9 @@ import { optionalText, paymentDate } from "../billing/billing-writes.js"
 import {
   approvedPayrollObligations,
   isPayablePayrollItem,
-  payrollSettlements,
+  verifiedSettlementSelect,
 } from "../billing/billing-payroll-settlements.js"
+import { verifiedObligationBalance } from "./payroll-phase-one-evidence.js"
 import { approvedSnapshotWhere } from "./payroll-approved-snapshot.js"
 import { isRecordId } from "../../shared/validation.js"
 import { randomUUID } from "node:crypto"
@@ -28,8 +29,13 @@ import { attendanceWorkdayInclude } from "../attendance/attendance.repository.js
 import { manilaToday } from "./payroll.service.js"
 import {
   generatePayrollPeriodCandidates,
+  nominalMonthlyPeriod,
   type PayrollPeriodConfiguration,
 } from "./payroll-periods.js"
+import {
+  readTransitionEvidence,
+  salaryDays,
+} from "./payroll-transition-evidence.js"
 import {
   calculatePayrollEmployee,
   type PayrollEmployeeCalculationInput,
@@ -213,6 +219,7 @@ function runView<
   T extends {
     id: string
     reference: string
+    transitionTargetRunId?: string | null
     status: string
     calculationCount: number
     createdAt: Date
@@ -261,6 +268,9 @@ function runView<
   return {
     id: value.id,
     reference: value.reference,
+    ...(value.transitionTargetRunId
+      ? { transitionTargetRunId: value.transitionTargetRunId }
+      : {}),
     status: value.status,
     calculationCount: value.calculationCount,
     demoSelfApprovalEnabled: false,
@@ -551,6 +561,7 @@ function inputForEmployee(
     endDate: Date
     configuration: {
       frequency: "MONTHLY" | "SEMI_MONTHLY"
+      firstCutoffDay: number | null
       currency: string
     }
   },
@@ -561,6 +572,13 @@ function inputForEmployee(
     employmentType: PayrollEmployeeCalculationInput["employee"]["employmentType"]
     status: PayrollEmployeeCalculationInput["employee"]["status"]
     startDate: Date | null
+    payrollEmploymentPeriods: {
+      id: string
+      startDate: Date
+      lastEmployedDate: Date | null
+      verifiedAt: Date | null
+      verifiedById: string | null
+    }[]
     compensations: {
       id: string
       payType: PayrollEmployeeCalculationInput["compensationVersions"][number]["payType"]
@@ -658,6 +676,7 @@ function inputForEmployee(
       startDate,
       endDate,
       frequency: period.configuration.frequency,
+      firstCutoffDay: period.configuration.firstCutoffDay,
       currency: period.configuration.currency.trim(),
     },
     employee: {
@@ -667,6 +686,16 @@ function inputForEmployee(
       employmentType: employee.employmentType,
       status: employee.status,
       startDate: employee.startDate ? dateKey(employee.startDate) : null,
+      employmentPeriods: employee.payrollEmploymentPeriods.map(
+        (employment) => ({
+          id: employment.id,
+          startDate: dateKey(employment.startDate),
+          lastEmployedDate: employment.lastEmployedDate
+            ? dateKey(employment.lastEmployedDate)
+            : null,
+          verified: Boolean(employment.verifiedAt && employment.verifiedById),
+        }),
+      ),
     },
     compensationVersions: employee.compensations.map((version) => ({
       id: version.id,
@@ -782,19 +811,30 @@ export const payrollRunsService = {
           revision: true,
           run: { select: { calculationCount: true } },
           items: {
-            select: { id: true, netAmount: true, status: true, currency: true },
+            select: {
+              id: true,
+              netAmount: true,
+              status: true,
+              currency: true,
+              verifiedSettlements: {
+                where: { paymentDate: { lte: today } },
+                select: verifiedSettlementSelect,
+              },
+            },
           },
           paymentSchedule: true,
         },
       })
       if (!revision || revision.revision !== revision.run.calculationCount)
         fail(409, "Only the current approved payroll revision can be scheduled")
-      const asOf = today.toISOString().slice(0, 10)
-      const obligations = approvedPayrollObligations(revision.items)
+      approvedPayrollObligations(revision.items)
       if (
-        !payrollSettlements(asOf, asOf, asOf)
-          .balance(obligations)
-          .outstanding.gt(0)
+        !revision.items.some((item) =>
+          verifiedObligationBalance(
+            item.netAmount!,
+            item.verifiedSettlements,
+          ).outstanding.gt(0),
+        )
       )
         fail(409, "Only outstanding payroll can be scheduled")
       const current = revision.paymentSchedule
@@ -890,6 +930,102 @@ export const payrollRunsService = {
           403,
           "The run preparer and calculation author cannot approve this revision",
         )
+      if (action !== "reject") {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(848234, 1)`
+        const overlap = {
+          startDate: { lte: run.period.endDate },
+          endDate: { gte: run.period.startDate },
+        }
+        if (run.transitionTargetRunId) {
+          const employmentChanged = await tx.payrollEmploymentPeriod.findFirst({
+            where: {
+              updatedAt: { gt: revision.calculatedAt },
+              startDate: { lte: run.period.endDate },
+              OR: [
+                { lastEmployedDate: null },
+                { lastEmployedDate: { gte: run.period.startDate } },
+              ],
+            },
+            select: { id: true },
+          })
+          const compensationChanged = await tx.employeeCompensation.findFirst({
+            where: {
+              updatedAt: { gt: revision.calculatedAt },
+              effectiveFrom: { lte: run.period.endDate },
+              OR: [
+                { effectiveTo: null },
+                { effectiveTo: { gte: run.period.startDate } },
+              ],
+            },
+            select: { id: true },
+          })
+          if (employmentChanged || compensationChanged)
+            fail(
+              409,
+              "Employment or compensation changed. Reject the pending revision or recalculate the draft.",
+            )
+          if (
+            await tx.payrollRun.findFirst({
+              where: {
+                id: { not: runId },
+                status: { in: ["DRAFT", "CALCULATED", "PENDING_APPROVAL"] },
+                period: overlap,
+              },
+              select: { id: true },
+            })
+          )
+            fail(
+              409,
+              "Resolve overlapping draft payroll before approving this adjustment",
+            )
+          const items = await tx.payrollRunItem.findMany({
+            where: { calculationId },
+            select: {
+              employeeId: true,
+              components: {
+                where: { componentType: "BASE_EARNING" },
+                select: { metadata: true },
+              },
+            },
+          })
+          const evidence = await readTransitionEvidence(
+            tx,
+            {
+              ...run.period,
+              adjustment: true,
+            },
+            items.map(({ employeeId }) => employeeId),
+          )
+          for (const item of items) {
+            const coverage = evidence.coverage.get(item.employeeId) ?? {}
+            const days = item.components.flatMap(({ metadata }) =>
+              salaryDays(
+                metadata,
+                dateKey(run.period.startDate),
+                dateKey(run.period.endDate),
+              ),
+            )
+            if (!days.length || days.some((day) => coverage[day]))
+              fail(
+                409,
+                "Approved payroll coverage changed. Reject the pending revision or recalculate the draft.",
+              )
+          }
+        } else if (
+          await tx.payrollRun.findFirst({
+            where: {
+              transitionTargetRunId: { not: null },
+              status: "APPROVED",
+              period: overlap,
+            },
+            select: { id: true },
+          })
+        )
+          fail(
+            409,
+            "An approved transition adjustment already covers part of this payroll period",
+          )
+      }
       const status =
         action === "submit"
           ? "PENDING_APPROVAL"
@@ -959,7 +1095,8 @@ export const payrollRunsService = {
       return { today: dateKey(today), candidate: null, period: null }
     const period = await prisma.payrollPeriod.findUnique({
       where: {
-        configurationId_startDate_endDate: {
+        configurationId_startDate_endDate_isTransitionAdjustment: {
+          isTransitionAdjustment: false,
           configurationId: candidate.configurationId,
           startDate: dateFromKey(candidate.startDate),
           endDate: dateFromKey(candidate.endDate),
@@ -1012,7 +1149,8 @@ export const payrollRunsService = {
         let createdCount = 0
         for (const candidate of candidates) {
           const key = {
-            configurationId_startDate_endDate: {
+            configurationId_startDate_endDate_isTransitionAdjustment: {
+              isTransitionAdjustment: false,
               configurationId: candidate.configurationId,
               startDate: dateFromKey(candidate.startDate),
               endDate: dateFromKey(candidate.endDate),
@@ -1126,12 +1264,15 @@ export const payrollRunsService = {
     const operation = payrollOperation(auth)
     const created = await prisma.$transaction(
       async (tx) => {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock_shared(848234, 1)`
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(848224, hashtext(${periodId}))`
         const period = await tx.payrollPeriod.findUnique({
           where: { id: periodId },
-          select: { id: true },
+          select: { id: true, isTransitionAdjustment: true },
         })
         if (!period) fail(404, "Payroll period not found")
+        if (period.isTransitionAdjustment)
+          fail(409, "Create the adjustment from its target run")
         if (await tx.payrollRun.findUnique({ where: { periodId } }))
           fail(409, "A payroll run already exists for this period")
         const run = await tx.payrollRun.create({
@@ -1155,6 +1296,91 @@ export const payrollRunsService = {
     return runView(created)
   },
 
+  async prepareTransitionAdjustment(auth: AuthContext, targetId: string) {
+    const adjustment = await getPrisma()!.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock_shared(848222, 1)`
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock_shared(848234, 1)`
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(848233, hashtext(${targetId}))`
+      const existing = await tx.payrollRun.findUnique({
+        where: { transitionTargetRunId: targetId },
+        include: runInclude,
+      })
+      if (existing) return existing
+      const target = await tx.payrollRun.findUnique({
+        where: { id: targetId },
+        include: { period: { include: { configuration: true } } },
+      })
+      if (!target) fail(404, "Target payroll run not found")
+      const start = target.period.startDate
+      if (
+        target.period.configuration.frequency !== "SEMI_MONTHLY" ||
+        dateKey(target.period.configuration.effectiveFrom) !== dateKey(start)
+      )
+        fail(409, "Select the first run of the new semi-monthly schedule")
+      const endDate = new Date(start.getTime() - 86_400_000)
+      const source = await tx.payrollConfiguration.findFirst({
+        where: { effectiveTo: endDate, effectiveFrom: { lte: endDate } },
+        orderBy: { effectiveFrom: "desc" },
+      })
+      if (source?.frequency !== "MONTHLY")
+        fail(409, "No immediately preceding monthly schedule was found")
+      const nominal = nominalMonthlyPeriod(dateKey(start))
+      const nominalStart = dateFromKey(nominal.startDate)
+      if (endDate < nominalStart)
+        fail(
+          409,
+          "The schedule starts on a month boundary with no shortened prior month",
+        )
+      const startDate =
+        source.effectiveFrom > nominalStart
+          ? source.effectiveFrom
+          : nominalStart
+      const data = {
+        configurationId: source.id,
+        startDate,
+        endDate,
+        isTransitionAdjustment: true,
+      }
+      const period = await tx.payrollPeriod.upsert({
+        where: {
+          configurationId_startDate_endDate_isTransitionAdjustment: data,
+        },
+        create: {
+          ...data,
+          cutoffLabel: `Transition adjustment · ${dateKey(startDate)} to ${dateKey(endDate)}`,
+          createdById: auth.user.id,
+        },
+        update: {},
+      })
+      const run = await tx.payrollRun.create({
+        data: {
+          transitionTargetRunId: targetId,
+          periodId: period.id,
+          createdById: auth.user.id,
+        },
+        include: runInclude,
+      })
+      await writeWorkforceManagementChange(tx, payrollOperation(auth), {
+        action: WorkforceManagementAction.PAYROLL_RUN_CREATED,
+        origin: WorkforceManagementOrigin.PAYROLL_MANAGEMENT,
+        subjectType: WorkforceManagementSubject.PAYROLL_RUN,
+        subjectId: run.id,
+        changedFields: ["periodId", "runReference"],
+        changes: { periodId: period.id, runReference: run.reference },
+      })
+      return run
+    })
+    return { ...runView(adjustment), transitionTargetRunId: targetId }
+  },
+
+  async getTransitionAdjustment(targetId: string) {
+    const adjustment = await getPrisma()!.payrollRun.findUnique({
+      where: { transitionTargetRunId: targetId },
+      include: runInclude,
+    })
+    return adjustment ? runView(adjustment) : null
+  },
+
   async getRun(runId: string) {
     const run = await getPrisma()!.payrollRun.findUnique({
       where: { id: runId },
@@ -1166,7 +1392,6 @@ export const payrollRunsService = {
       view.latestCalculation ? [view.latestCalculation.id] : [],
     )
     const current = view.latestCalculation
-    const asOf = dateKey(manilaToday())
     const balanceItems =
       run.status === "APPROVED" &&
       current?.approvalEvents.some(
@@ -1174,7 +1399,16 @@ export const payrollRunsService = {
       )
         ? await getPrisma()!.payrollRunItem.findMany({
             where: { calculationId: current.id },
-            select: { id: true, netAmount: true, status: true, currency: true },
+            select: {
+              id: true,
+              netAmount: true,
+              status: true,
+              currency: true,
+              verifiedSettlements: {
+                where: { paymentDate: { lte: manilaToday() } },
+                select: verifiedSettlementSelect,
+              },
+            },
           })
         : null
     const history = await getPrisma()!.workforceManagementChange.findMany({
@@ -1192,6 +1426,29 @@ export const payrollRunsService = {
         actorAccountId: true,
       },
     })
+    const transitionReview =
+      run.transitionTargetRunId && current
+        ? await getPrisma()!.payrollRunCalculation.findUnique({
+            where: { id: current.id },
+            select: { inputSnapshot: true },
+          })
+        : null
+    const obligationBalances = balanceItems?.flatMap((item) => {
+      if (!isPayablePayrollItem(item)) return []
+      const balance = verifiedObligationBalance(
+        item.netAmount,
+        item.verifiedSettlements,
+      )
+      return [
+        {
+          itemId: item.id,
+          approved: balance.approved.toFixed(2),
+          paid: balance.paid.toFixed(2),
+          outstanding: balance.outstanding.toFixed(2),
+          state: balance.state,
+        },
+      ]
+    })
     return {
       ...applyPayslipSummary(
         view,
@@ -1200,11 +1457,18 @@ export const payrollRunsService = {
           : undefined,
       ),
       paymentScheduleHistory: history,
+      obligationBalances,
+      transitionReview: transitionReview?.inputSnapshot ?? null,
       paymentScheduleOutstanding:
         balanceItems?.length && balanceItems.every(isPayablePayrollItem)
-          ? payrollSettlements(asOf, asOf, asOf)
-              .balance(approvedPayrollObligations(balanceItems))
-              .outstanding.toFixed(2)
+          ? sumMoney(
+              balanceItems.map((item) =>
+                verifiedObligationBalance(
+                  item.netAmount!,
+                  item.verifiedSettlements,
+                ).outstanding.toFixed(2),
+              ),
+            )
           : null,
     }
   },
@@ -1329,12 +1593,55 @@ export const payrollRunsService = {
             },
           })
           if (!run) fail(404, "Payroll run not found")
+          const adjustment = Boolean(run.transitionTargetRunId)
+          if (adjustment)
+            await tx.$executeRaw`SELECT pg_advisory_xact_lock(848234, 1)`
+          if (
+            adjustment &&
+            (await tx.payrollRun.findFirst({
+              where: {
+                id: { not: run.id },
+                status: { in: ["DRAFT", "CALCULATED", "PENDING_APPROVAL"] },
+                period: {
+                  startDate: { lte: run.period.endDate },
+                  endDate: { gte: run.period.startDate },
+                },
+              },
+              select: { id: true },
+            }))
+          )
+            fail(
+              409,
+              "Resolve overlapping draft payroll before calculating the adjustment",
+            )
+          if (
+            run.period.configuration.frequency === "SEMI_MONTHLY" &&
+            (await tx.payrollRun.findFirst({
+              where: {
+                id: { not: run.id },
+                period: {
+                  startDate: { lte: run.period.endDate },
+                  endDate: { gte: run.period.startDate },
+                },
+              },
+              select: { id: true },
+            }))
+          )
+            fail(
+              409,
+              "Resolve overlapping payroll runs before calculating this cutoff",
+            )
           const previousCalculationId = run.calculations[0]?.id ?? null
           const employees = await tx.employee.findMany({
             where: {
               OR: [
                 { startDate: null },
                 { startDate: { lte: run.period.endDate } },
+                {
+                  payrollEmploymentPeriods: {
+                    some: { startDate: { lte: run.period.endDate } },
+                  },
+                },
               ],
             },
             orderBy: [{ fullName: "asc" }, { id: "asc" }],
@@ -1345,6 +1652,16 @@ export const payrollRunsService = {
               employmentType: true,
               status: true,
               startDate: true,
+              payrollEmploymentPeriods: {
+                select: {
+                  id: true,
+                  startDate: true,
+                  lastEmployedDate: true,
+                  verifiedAt: true,
+                  verifiedById: true,
+                },
+                orderBy: { startDate: "asc" },
+              },
               compensations: {
                 where: {
                   effectiveFrom: { lte: run.period.endDate },
@@ -1409,10 +1726,76 @@ export const payrollRunsService = {
             endDate: run.period.endDate,
             configuration: run.period.configuration,
           }
-          const inputs = employees.map((employee) =>
-            inputForEmployee(period, employee),
+          const inputs = employees
+            .map((employee) => inputForEmployee(period, employee))
+            .filter(({ employee, compensationVersions }) => {
+              const history = employee.employmentPeriods ?? []
+              if (
+                adjustment &&
+                compensationVersions.length &&
+                compensationVersions.every(
+                  ({ payType }) => payType !== "MONTHLY",
+                )
+              )
+                return false
+              if (
+                !adjustment &&
+                (period.configuration.frequency !== "SEMI_MONTHLY" ||
+                  (compensationVersions.length &&
+                    compensationVersions.every(
+                      ({ payType }) => payType !== "MONTHLY",
+                    )))
+              )
+                return true
+              return (
+                !history.length ||
+                history.some(
+                  ({ verified, startDate, lastEmployedDate }) =>
+                    !verified ||
+                    (startDate <= dateKey(period.endDate) &&
+                      (!lastEmployedDate ||
+                        lastEmployedDate >= dateKey(period.startDate))),
+                )
+              )
+            })
+          if (!inputs.length)
+            fail(409, "No employees are eligible for this payroll period")
+          const transitionEvidence = await readTransitionEvidence(
+            tx,
+            {
+              ...period,
+              configurationId: run.period.configurationId,
+              adjustment,
+            },
+            inputs.map(({ employee }) => employee.id),
           )
-          const results = inputs.map(calculatePayrollEmployee)
+          for (const input of inputs) {
+            input.period.transitionAdjustment = adjustment
+            input.period.transitionCoverage = transitionEvidence.coverage.get(
+              input.employee.id,
+            )
+            input.period.transitionReviewStart = transitionEvidence.reviewStart
+            input.period.nextScheduleId = transitionEvidence.nextScheduleId
+            if (adjustment)
+              input.attendance = {
+                policyMissing: false,
+                expectedWorkdays: [],
+                workdays: [],
+                overtimeAdjustments: [],
+              }
+          }
+          const results = inputs
+            .map(calculatePayrollEmployee)
+            .filter(
+              (item) =>
+                !adjustment ||
+                item.status !== "CALCULATED" ||
+                item.components.some(
+                  ({ componentType }) => componentType === "BASE_EARNING",
+                ),
+            )
+          if (!results.length)
+            fail(409, "No uncovered eligible monthly salary dates remain")
           const calculatedCount = results.filter(
             (item) => item.status === "CALCULATED",
           ).length
@@ -1457,7 +1840,11 @@ export const payrollRunsService = {
               reviewItemCount: reviewCount,
               blockedItemCount: blockedCount,
               inputSnapshot: {
-                algorithmVersion: "conservative-1",
+                algorithmVersion: adjustment
+                  ? "monthly-transition-1"
+                  : run.period.configuration.frequency === "SEMI_MONTHLY"
+                    ? "monthly-base-3"
+                    : "conservative-1",
                 period: {
                   id: run.period.id,
                   startDate: dateKey(run.period.startDate),
@@ -1468,6 +1855,20 @@ export const payrollRunsService = {
                   currency: run.period.configuration.currency.trim(),
                 },
                 employeeCount: results.length,
+                ...(adjustment ||
+                run.period.configuration.frequency === "SEMI_MONTHLY"
+                  ? {
+                      employment: inputs.map(({ employee }) => ({
+                        employeeId: employee.id,
+                        periods: employee.employmentPeriods ?? [],
+                      })),
+                      transitionObligations: transitionEvidence.obligations,
+                      transitionReviewStart:
+                        transitionEvidence.reviewStart ?? null,
+                      nextScheduleId: transitionEvidence.nextScheduleId ?? null,
+                      transitionTargetRunId: run.transitionTargetRunId,
+                    }
+                  : {}),
                 totalsIncludeOnly:
                   "CALCULATED items; review and blocked results are excluded",
               },

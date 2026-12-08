@@ -1,5 +1,9 @@
 "use client"
 
+import Link from "next/link"
+import { Button } from "@/components/ui/button"
+import { canUseAdminPage } from "@/features/auth/model/permissions"
+import { usePortalAccount } from "@/features/auth/providers/account-context"
 import { EmptyState } from "@/components/ui/empty-state"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Pill } from "@/components/ui/pill"
@@ -38,6 +42,7 @@ export function PayrollRunDetailsPanel({
   onClose: () => void
   onChanged: () => void
 }) {
+  const account = usePortalAccount()
   const details = usePayrollRunDetails({
     runId,
     approvalRevisionId,
@@ -103,6 +108,16 @@ export function PayrollRunDetailsPanel({
               }
             />
             <SidePanelBody ref={runBodyRef}>
+              {run.data?.transitionTargetRunId &&
+                canUseAdminPage(account, "payroll-reconciliation", "read") && (
+                  <Button asChild variant="outline">
+                    <Link
+                      href={`/module/payroll/reconciliation?run=${encodeURIComponent(run.data.id)}&review=transition`}
+                    >
+                      Review transition evidence
+                    </Link>
+                  </Button>
+                )}
               {run.loading ? (
                 <div aria-busy="true">
                   <span className="sr-only" role="status">

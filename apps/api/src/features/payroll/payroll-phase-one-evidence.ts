@@ -1,0 +1,221 @@
+import type { AuthContext } from "../auth/auth.middleware.js"
+import { paymentDate } from "../billing/billing-writes.js"
+import { verifiedObligationBalance } from "../billing/billing-payroll-settlements.js"
+export { verifiedObligationBalance } from "../billing/billing-payroll-settlements.js"
+import { writeWorkforceManagementChange } from "../employees/workforce-management-history.js"
+import { getPrisma } from "../../lib/db.js"
+import { fail } from "../../shared/http-error.js"
+import { createManagementOperation } from "../../shared/management-history.js"
+import { isRecordId } from "../../shared/validation.js"
+import { Prisma } from "../../generated/prisma/client.js"
+import { approvedSnapshotWhere } from "./payroll-approved-snapshot.js"
+import { manilaToday } from "./payroll.service.js"
+
+function bodyObject(value: unknown): Record<string, unknown> {
+  if (!value || typeof value !== "object" || Array.isArray(value))
+    fail(400, "Enter a valid evidence record")
+  return value as Record<string, unknown>
+}
+
+function requiredText(value: unknown, label: string, max: number) {
+  if (
+    typeof value !== "string" ||
+    !value.trim() ||
+    value.trim().length > max ||
+    value.includes("\0")
+  )
+    fail(400, `Enter a valid ${label}`)
+  return value.trim()
+}
+
+export function listEmploymentPeriods(employeeId: string) {
+  return getPrisma()!.payrollEmploymentPeriod.findMany({
+    where: { employeeId },
+    orderBy: { startDate: "asc" },
+  })
+}
+
+export function listVerifiedPayrollSettlements(runId: string) {
+  return getPrisma()!.payrollVerifiedSettlement.findMany({
+    where: { item: { calculation: { runId } } },
+    orderBy: [{ paymentDate: "asc" }, { id: "asc" }],
+  })
+}
+
+export async function verifyEmploymentPeriod(
+  auth: AuthContext,
+  employeeId: string,
+  body: unknown,
+) {
+  const input = bodyObject(body)
+  const startDate = paymentDate(input.startDate, "employment start date")
+  const lastEmployedDate =
+    input.lastEmployedDate === null
+      ? null
+      : paymentDate(input.lastEmployedDate, "last employed date")
+  if (lastEmployedDate && lastEmployedDate < startDate)
+    fail(400, "Last employed date cannot precede the start date")
+  const separationReason = lastEmployedDate
+    ? requiredText(input.separationReason, "separation reason", 500)
+    : null
+  const reason = requiredText(input.reason, "verification reason", 500)
+  if (reason.length < 3)
+    fail(400, "Enter a verification reason of at least three characters")
+  return getPrisma()!.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock_shared(848234, 1)`
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(848231, hashtext(${employeeId}))`
+    if (
+      !(await tx.employee.findUnique({
+        where: { id: employeeId },
+        select: { id: true },
+      }))
+    )
+      fail(404, "Employee not found")
+    const current = await tx.payrollEmploymentPeriod.findUnique({
+      where: { employeeId_startDate: { employeeId, startDate } },
+    })
+    const overlap = await tx.payrollEmploymentPeriod.findFirst({
+      where: {
+        employeeId,
+        ...(current ? { id: { not: current.id } } : {}),
+        ...(lastEmployedDate ? { startDate: { lte: lastEmployedDate } } : {}),
+        OR: [
+          { lastEmployedDate: null },
+          { lastEmployedDate: { gte: startDate } },
+        ],
+      },
+    })
+    if (overlap) fail(409, "Employment periods cannot overlap")
+    if (current?.lastEmployedDate && current.verifiedAt)
+      fail(409, "This verified closed employment period already exists")
+    const data = {
+      lastEmployedDate,
+      separationReason,
+      verifiedById: auth.user.id,
+      verifiedAt: new Date(),
+    }
+    const record = current
+      ? await tx.payrollEmploymentPeriod.update({
+          where: { id: current.id },
+          data,
+        })
+      : await tx.payrollEmploymentPeriod.create({
+          data: { employeeId, startDate, ...data },
+        })
+    await writeWorkforceManagementChange(tx, createManagementOperation(auth), {
+      action: "VERSION_CREATED",
+      origin: "PAYROLL_MANAGEMENT",
+      subjectType: "PAYROLL_EMPLOYMENT_PERIOD",
+      subjectId: employeeId,
+      changedFields: ["previousVersionId", "versionId", "reason"],
+      changes: {
+        previousVersionId: current?.id ?? null,
+        versionId: record.id,
+        reason,
+      },
+    })
+    return record
+  })
+}
+
+export async function verifyPayrollSettlement(
+  auth: AuthContext,
+  runId: string,
+  body: unknown,
+) {
+  const input = bodyObject(body)
+  const itemId = input.itemId
+  const reversesId = input.reversesId ?? null
+  if (!isRecordId(itemId) || (reversesId !== null && !isRecordId(reversesId)))
+    fail(400, "Enter valid payroll obligation and reversal references")
+  if (
+    typeof input.amount !== "string" ||
+    !/^\d{1,12}(\.\d{1,2})?$/.test(input.amount)
+  )
+    fail(400, "Enter an exact PHP amount")
+  const amount = new Prisma.Decimal(input.amount)
+  if (!amount.gt(0)) fail(400, "Settlement must be positive")
+  const paymentDay = paymentDate(input.paymentDate, "payment date")
+  if (paymentDay > manilaToday())
+    fail(400, "Verification requires an actual payment date")
+  const method = requiredText(input.method, "payment method", 80)
+  if (!["BANK_TRANSFER", "CASH", "CHECK", "OTHER_LIVE"].includes(method))
+    fail(400, "Choose a supported live payment method")
+  const reference = requiredText(
+    input.reference,
+    "external transaction reference",
+    160,
+  )
+  const evidence = requiredText(input.evidence, "supporting evidence", 2000)
+  const reason = requiredText(input.reason, "verification reason", 500)
+  if (reason.length < 3 || input.confirmedLive !== true)
+    fail(400, "Confirm that the supporting evidence is for a real payment")
+  return getPrisma()!.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(848225, hashtext(${runId}))`
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(848235, hashtext(${reference}))`
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(848232, hashtext(${itemId}))`
+    if (
+      await tx.payrollVerifiedSettlement.findUnique({
+        where: { reference },
+        select: { id: true },
+      })
+    )
+      fail(409, "This settlement reference has already been verified")
+    const item = await tx.payrollRunItem.findFirst({
+      where: {
+        id: itemId,
+        status: "CALCULATED",
+        currency: "PHP",
+        calculation: {
+          is: { ...approvedSnapshotWhere, runId, run: { status: "APPROVED" } },
+        },
+      },
+      select: { netAmount: true, verifiedSettlements: true },
+    })
+    if (!item?.netAmount) fail(404, "Approved payroll obligation not found")
+    const original = item.verifiedSettlements.find(
+      (entry) => entry.id === reversesId,
+    )
+    if (
+      reversesId &&
+      (!original ||
+        original.reversesId ||
+        paymentDay < original.paymentDate ||
+        !amount.eq(original.amount) ||
+        item.verifiedSettlements.some(
+          (entry) => entry.reversesId === reversesId,
+        ))
+    )
+      fail(
+        409,
+        "Reversal must match an unreversed verified payment on this obligation",
+      )
+    const { paid } = verifiedObligationBalance(
+      item.netAmount,
+      item.verifiedSettlements,
+    )
+    if (!reversesId && paid.plus(amount).gt(item.netAmount))
+      fail(409, "Payment exceeds the outstanding obligation")
+    const record = await tx.payrollVerifiedSettlement.create({
+      data: {
+        itemId,
+        amount,
+        paymentDate: paymentDay,
+        method,
+        reference,
+        evidence,
+        verifiedById: auth.user.id,
+        reversesId,
+      },
+    })
+    await writeWorkforceManagementChange(tx, createManagementOperation(auth), {
+      action: "VERSION_CREATED",
+      origin: "PAYROLL_MANAGEMENT",
+      subjectType: "PAYROLL_VERIFIED_SETTLEMENT",
+      subjectId: itemId,
+      changedFields: ["previousVersionId", "versionId", "reason"],
+      changes: { previousVersionId: reversesId, versionId: record.id, reason },
+    })
+    return record
+  })
+}

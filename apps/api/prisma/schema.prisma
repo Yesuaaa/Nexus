@@ -73,6 +73,8 @@ enum AccountManagementOrigin {
 }
 
 enum WorkforceManagementSubject {
+  PAYROLL_EMPLOYMENT_PERIOD
+  PAYROLL_VERIFIED_SETTLEMENT
   PAYROLL_REQUEST
   EMPLOYEE
   DEPARTMENT
@@ -968,6 +970,7 @@ model Team {
 }
 
 model Employee {
+  payrollEmploymentPeriods PayrollEmploymentPeriod[]
   attendanceAdjustments    AttendanceAdjustment[]
   attendanceAudit          AttendanceAudit[]
   attendanceAssignments    AttendancePolicyAssignment[]
@@ -1009,6 +1012,21 @@ model Employee {
   @@index([status])
   @@index([employmentType])
   @@index([fullName])
+}
+
+model PayrollEmploymentPeriod {
+  id               String    @id @default(cuid())
+  employeeId       String
+  employee         Employee  @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  startDate        DateTime  @db.Date
+  lastEmployedDate DateTime? @db.Date
+  separationReason String?   @db.VarChar(500)
+  verifiedById     String?
+  verifiedAt       DateTime? @db.Timestamptz(3)
+  createdAt        DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime  @updatedAt @db.Timestamptz(3)
+
+  @@unique([employeeId, startDate])
 }
 
 model EmployeeCompensation {
@@ -1073,6 +1091,7 @@ model PayrollConfiguration {
 }
 
 model PayrollPeriod {
+  isTransitionAdjustment Boolean              @default(false)
   id              String               @id @default(cuid())
   configurationId String
   configuration   PayrollConfiguration @relation(fields: [configurationId], references: [id], onDelete: Restrict)
@@ -1085,12 +1104,15 @@ model PayrollPeriod {
   createdAt       DateTime             @default(now()) @db.Timestamptz(3)
   run             PayrollRun?
 
-  @@unique([configurationId, startDate, endDate], map: "payroll_period_configuration_boundary_uq")
+  @@unique([configurationId, startDate, endDate, isTransitionAdjustment], map: "payroll_period_configuration_boundary_uq")
   @@index([startDate, endDate], map: "payroll_period_date_range_idx")
   @@index([configurationId, startDate], map: "payroll_period_configuration_start_idx")
 }
 
 model PayrollRun {
+  transitionTargetRunId String?                 @unique
+  transitionTargetRun   PayrollRun?             @relation("PayrollTransitionAdjustment", fields: [transitionTargetRunId], references: [id], onDelete: Restrict)
+  transitionAdjustment  PayrollRun?             @relation("PayrollTransitionAdjustment")
   id               String                  @id @default(cuid())
   reference        String                  @unique @default(dbgenerated("''::text"))
   periodId         String                  @unique(map: "payroll_run_period_uq")
@@ -1163,6 +1185,7 @@ model PayrollApprovalEvent {
 }
 
 model PayrollRunItem {
+  verifiedSettlements    PayrollVerifiedSettlement[]
   payout                 PayrollDisbursementItem?
   id                     String                    @id @default(cuid())
   calculationId          String
@@ -1187,6 +1210,24 @@ model PayrollRunItem {
   @@unique([calculationId, employeeId], map: "payroll_run_item_calculation_employee_uq")
   @@index([calculationId, status], map: "payroll_run_item_status_idx")
   @@index([employeeId, calculationId], map: "payroll_run_item_employee_idx")
+}
+
+model PayrollVerifiedSettlement {
+  id           String                     @id @default(cuid())
+  itemId       String
+  item         PayrollRunItem             @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  amount       Decimal                    @db.Decimal(14, 2)
+  paymentDate  DateTime                   @db.Date
+  method       String                     @db.VarChar(80)
+  reference    String                     @unique @db.VarChar(160)
+  evidence     String                     @db.VarChar(2000)
+  verifiedById String
+  verifiedAt   DateTime                   @default(now()) @db.Timestamptz(3)
+  reversesId   String?                    @unique
+  reverses     PayrollVerifiedSettlement? @relation("SettlementReversal", fields: [reversesId], references: [id], onDelete: Restrict)
+  reversal     PayrollVerifiedSettlement? @relation("SettlementReversal")
+
+  @@index([itemId, paymentDate])
 }
 
 model PayrollRunItemComponent {

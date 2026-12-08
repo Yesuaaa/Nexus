@@ -99,7 +99,7 @@ async function configureCompensation(
   await expect(
     panel.getByRole("heading", { name: "New compensation version" }),
   ).toBeVisible()
-  await panel.getByRole("combobox", { name: "Pay type" }).click()
+  await panel.getByRole("combobox", { name: "Rate basis" }).click()
   await page.getByRole("option", { name: "Monthly", exact: true }).click()
   await panel.getByLabel("Base rate (PHP)").fill(baseRate)
   await panel.getByLabel("Effective from").fill(periodDate)

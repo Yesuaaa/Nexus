@@ -1,5 +1,6 @@
 import { attendanceWorkedMilliseconds } from "../attendance/attendance.validation.js"
 import { attendanceWorkDate } from "../attendance/attendance.validation.js"
+import { nominalMonthlyPeriod, semiMonthlyCutoff } from "./payroll-periods.js"
 
 type PayType = "MONTHLY" | "DAILY" | "HOURLY"
 type Frequency = "MONTHLY" | "SEMI_MONTHLY"
@@ -45,6 +46,11 @@ export type PayrollEmployeeCalculationInput = {
     startDate: string
     endDate: string
     frequency: Frequency
+    firstCutoffDay?: number | null
+    transitionCoverage?: { [day: string]: number }
+    transitionAdjustment?: boolean
+    transitionReviewStart?: string
+    nextScheduleId?: string
     currency: string
   }
   employee: {
@@ -54,6 +60,12 @@ export type PayrollEmployeeCalculationInput = {
     employmentType: EmploymentType
     status: EmployeeStatus
     startDate: string | null
+    employmentPeriods?: {
+      id: string
+      startDate: string
+      lastEmployedDate: string | null
+      verified: boolean
+    }[]
   }
   compensationVersions: PayrollCompensationVersionInput[]
   attendance: {
@@ -348,6 +360,18 @@ export function calculatePayrollEmployee(
   const blocks: PayrollCalculationIssue[] = []
   const employee = { ...input.employee }
   const { startDate, endDate, frequency, currency } = input.period
+  const adjustment = input.period.transitionAdjustment === true
+  const verifiedEligibility =
+    adjustment ||
+    (frequency === "SEMI_MONTHLY" &&
+      compensationSnapshot.some((version) => version.payType === "MONTHLY"))
+  const employmentPeriods = employee.employmentPeriods ?? []
+  const employedOn = (day: string) =>
+    employmentPeriods.filter(
+      (period) =>
+        period.startDate <= day &&
+        (!period.lastEmployedDate || day <= period.lastEmployedDate),
+    )
   const validPeriod =
     validDateKey(startDate) && validDateKey(endDate) && startDate <= endDate
 
@@ -375,7 +399,7 @@ export function calculatePayrollEmployee(
       compensationSnapshot,
       attendanceSnapshot,
     }
-  if (!validDateKey(employee.startDate ?? ""))
+  if (!verifiedEligibility && !validDateKey(employee.startDate ?? ""))
     addIssue(
       blocks,
       issue(
@@ -383,7 +407,11 @@ export function calculatePayrollEmployee(
         "The employee start date is missing or invalid.",
       ),
     )
-  if (employee.startDate && employee.startDate > endDate)
+  if (
+    !verifiedEligibility &&
+    employee.startDate &&
+    employee.startDate > endDate
+  )
     addIssue(
       blocks,
       issue(
@@ -391,7 +419,7 @@ export function calculatePayrollEmployee(
         "The employee starts after this payroll period.",
       ),
     )
-  if (employee.status === "INACTIVE")
+  if (!verifiedEligibility && employee.status === "INACTIVE")
     addIssue(
       blocks,
       issue(
@@ -399,7 +427,7 @@ export function calculatePayrollEmployee(
         "The employee has no recorded end date to establish period eligibility.",
       ),
     )
-  if (employee.status === "ON_LEAVE")
+  if (!adjustment && employee.status === "ON_LEAVE")
     addIssue(
       blocks,
       issue(
@@ -409,7 +437,7 @@ export function calculatePayrollEmployee(
     )
 
   const hasCompensation = compensationSnapshot.length > 0
-  if (!hasCompensation)
+  if (!adjustment && !hasCompensation)
     addIssue(
       blocks,
       issue(
@@ -624,6 +652,8 @@ export function calculatePayrollEmployee(
 
   let baseCents = 0n
   if (
+    frequency === "MONTHLY" &&
+    !adjustment &&
     employee.startDate &&
     employee.startDate > startDate &&
     compensationSnapshot.some((v) => v.payType === "MONTHLY")
@@ -646,7 +676,7 @@ export function calculatePayrollEmployee(
       version.effectiveFrom <= startDate &&
       (version.effectiveTo === null || version.effectiveTo >= endDate),
   )
-  if (hasCompensation && versionsIntersecting.length === 0)
+  if (!adjustment && hasCompensation && versionsIntersecting.length === 0)
     addIssue(
       blocks,
       issue(
@@ -658,7 +688,7 @@ export function calculatePayrollEmployee(
   const intersectingPayTypes = new Set(
     versionsIntersecting.map(({ payType }) => payType),
   )
-  if (intersectingPayTypes.size > 1)
+  if (!adjustment && intersectingPayTypes.size > 1)
     addIssue(
       blocks,
       issue(
@@ -667,11 +697,11 @@ export function calculatePayrollEmployee(
       ),
     )
 
-  if (intersectingPayTypes.has("MONTHLY")) {
+  if (adjustment || intersectingPayTypes.has("MONTHLY")) {
     const monthlyVersions = versionsIntersecting.filter(
       (version) => version.payType === "MONTHLY",
     )
-    if (monthlyVersions.length === 0) {
+    if (!adjustment && monthlyVersions.length === 0) {
       addIssue(
         blocks,
         issue(
@@ -679,14 +709,214 @@ export function calculatePayrollEmployee(
           "No monthly compensation covers this payroll period.",
         ),
       )
-    } else if (frequency !== "MONTHLY") {
-      addIssue(
-        blocks,
-        issue(
-          "MONTHLY_SEMIMONTHLY_UNSUPPORTED",
-          "Monthly salary cannot be divided across semi-monthly runs without a configured allocation rule.",
-        ),
-      )
+    } else if (adjustment || frequency === "SEMI_MONTHLY") {
+      const cutoffDay = input.period.firstCutoffDay
+      if (
+        !validPeriod ||
+        (!adjustment &&
+          (cutoffDay == null ||
+            !Number.isInteger(cutoffDay) ||
+            cutoffDay < 1 ||
+            cutoffDay > 27))
+      ) {
+        addIssue(
+          blocks,
+          issue(
+            "SEMI_MONTHLY_CUTOFF_INVALID",
+            "A valid first cutoff day is required.",
+          ),
+        )
+      } else {
+        const cutoff = adjustment
+          ? { ...nominalMonthlyPeriod(startDate), first: false }
+          : semiMonthlyCutoff(startDate, cutoffDay!)
+        if (endDate > cutoff.endDate) {
+          addIssue(
+            blocks,
+            issue(
+              "SEMI_MONTHLY_CUTOFF_INVALID",
+              "The payroll period spans more than one cutoff.",
+            ),
+          )
+        } else if (!blocks.length) {
+          if (
+            !employmentPeriods.length ||
+            employmentPeriods.some(
+              (employment) =>
+                !employment.verified ||
+                !validDateKey(employment.startDate) ||
+                (employment.lastEmployedDate !== null &&
+                  (!validDateKey(employment.lastEmployedDate) ||
+                    employment.lastEmployedDate < employment.startDate)),
+            )
+          )
+            addIssue(
+              blocks,
+              issue(
+                "EMPLOYMENT_HISTORY_UNVERIFIED",
+                "Verified employment periods are required for semi-monthly salary.",
+              ),
+            )
+          const dayMs = 86_400_000
+          const normalDays = BigInt(
+            (Date.parse(cutoff.endDate) - Date.parse(cutoff.startDate)) /
+              dayMs +
+              1,
+          )
+          let numerator = 0n
+          const segments: {
+            versionId: string
+            startDate: string
+            endDate: string
+            days: number
+          }[] = []
+          for (
+            let time = Date.parse(startDate);
+            time <= Date.parse(endDate);
+            time += dayMs
+          ) {
+            const day = new Date(time).toISOString().slice(0, 10)
+            const employment = employedOn(day)
+            if (employment.length > 1) {
+              addIssue(
+                blocks,
+                issue(
+                  "EMPLOYMENT_HISTORY_OVERLAP",
+                  "Employment periods overlap.",
+                  day,
+                ),
+              )
+              continue
+            }
+            if (!employment.length) continue
+            if (adjustment) {
+              const covered = input.period.transitionCoverage?.[day] ?? 0
+              if (covered > 1)
+                addIssue(
+                  blocks,
+                  issue(
+                    "TRANSITION_OBLIGATION_OVERLAP",
+                    "Approved payroll coverage is ambiguous or overlaps on this date.",
+                    day,
+                  ),
+                )
+              if (covered) continue
+            }
+            const applicable = (
+              adjustment ? versionsIntersecting : monthlyVersions
+            ).filter((version) => dateIsCovered(version, day))
+            const version = applicable[0]
+            if (applicable.length !== 1 || !version) {
+              addIssue(
+                blocks,
+                issue(
+                  applicable.length
+                    ? "COMPENSATION_OVERLAP"
+                    : "COMPENSATION_GAP",
+                  applicable.length
+                    ? "More than one monthly rate applies on this date."
+                    : "No monthly rate applies on this date.",
+                  day,
+                ),
+              )
+              continue
+            }
+            if (version.payType !== "MONTHLY") {
+              addIssue(
+                blocks,
+                issue(
+                  "TRANSITION_MONTHLY_RATE_REQUIRED",
+                  "An eligible adjustment date needs a monthly compensation rate.",
+                  day,
+                ),
+              )
+              continue
+            }
+            numerator += cents(version.baseRate)!
+            const previous = segments.at(-1)
+            if (
+              previous?.versionId === version.id &&
+              Date.parse(previous.endDate) === time - dayMs
+            ) {
+              previous.endDate = day
+              previous.days++
+            } else {
+              segments.push({
+                versionId: version.id,
+                startDate: day,
+                endDate: day,
+                days: 1,
+              })
+            }
+          }
+          if (!blocks.length && !segments.length && !adjustment)
+            addIssue(
+              blocks,
+              issue(
+                "NO_ELIGIBLE_EMPLOYMENT_DAYS",
+                "No eligible employment days fall in this cutoff.",
+              ),
+            )
+          if (!blocks.length && segments.length) {
+            const fullUnchanged =
+              segments.length === 1 && BigInt(segments[0]!.days) === normalDays
+            baseCents =
+              fullUnchanged && cutoff.first
+                ? numerator / (2n * normalDays)
+                : roundedQuotient(
+                    numerator,
+                    (adjustment ? 1n : 2n) * normalDays,
+                  )
+            components.push({
+              componentType: "BASE_EARNING",
+              status: "CALCULATED",
+              sourceId: segments.length === 1 ? segments[0]!.versionId : null,
+              name: adjustment
+                ? "Monthly transition base pay"
+                : "Monthly base pay",
+              amount: money(baseCents),
+              metadata: {
+                payType: "MONTHLY",
+                nominalStartDate: cutoff.startDate,
+                nominalEndDate: cutoff.endDate,
+                cutoff: adjustment ? null : cutoff.first ? 1 : 2,
+                normalDays: Number(normalDays),
+                formula: adjustment
+                  ? "MONTHLY_SALARY_X_ELIGIBLE_DAYS_OVER_MONTH_DAYS"
+                  : "HALF_MONTHLY_SALARY_X_ELIGIBLE_DAYS_OVER_CUTOFF_DAYS",
+                eligibleStartDate: segments[0]!.startDate,
+                eligibleEndDate: segments.at(-1)!.endDate,
+                rounding: fullUnchanged && cutoff.first ? "DOWN" : "HALF_UP",
+                salarySegments: JSON.stringify(segments),
+              },
+            })
+            for (
+              let time = Date.parse(
+                input.period.transitionReviewStart ?? cutoff.startDate,
+              );
+              !adjustment && time <= Date.parse(cutoff.endDate);
+              time += dayMs
+            ) {
+              const day = new Date(time).toISOString().slice(0, 10)
+              if (day > endDate && input.period.nextScheduleId) continue
+              if (
+                (day >= startDate && day <= endDate) ||
+                !employedOn(day).length
+              )
+                continue
+              if (input.period.transitionCoverage?.[day] === 1) continue
+              addIssue(
+                warnings,
+                issue(
+                  "PAYROLL_TRANSITION_RECONCILIATION_REQUIRED",
+                  "This date must be covered by exactly one approved payroll obligation before approval.",
+                  day,
+                ),
+              )
+            }
+          }
+        }
+      }
     } else if (!periodIsFullCalendarMonth(startDate, endDate)) {
       addIssue(
         blocks,
@@ -722,6 +952,7 @@ export function calculatePayrollEmployee(
 
   const unitVersions = versionsIntersecting.filter(
     (version) =>
+      !adjustment &&
       (version.payType === "DAILY" || version.payType === "HOURLY") &&
       !intersectingPayTypes.has("MONTHLY"),
   )
@@ -886,9 +1117,11 @@ export function calculatePayrollEmployee(
     frequency === "MONTHLY" &&
     periodIsFullCalendarMonth(startDate, endDate) &&
     coveringVersions.length === 1
-  const componentVersions = componentEligible
-    ? coveringVersions
-    : versionsIntersecting
+  const componentVersions = adjustment
+    ? []
+    : componentEligible
+      ? coveringVersions
+      : versionsIntersecting
   for (const version of componentVersions) {
     for (const component of version.components) {
       const amount = cents(component.amount)

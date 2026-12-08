@@ -77,10 +77,11 @@ import {
   type PayrollPayType,
   type CompensationConfigurationStatus,
 } from "../api/payroll-api"
+import { getCurrentPayrollPeriod } from "../api/payroll-runs-api"
 import { formatPayrollMoney } from "../model/money"
 
 const payTypes: { value: PayrollPayType | ""; label: string }[] = [
-  { value: "", label: "All pay types" },
+  { value: "", label: "All rate bases" },
   { value: "MONTHLY", label: "Monthly" },
   { value: "DAILY", label: "Daily" },
   { value: "HOURLY", label: "Hourly" },
@@ -314,7 +315,7 @@ export function PayrollCompensationPage() {
                   "Employee",
                   "Department",
                   "Employment type",
-                  "Pay type",
+                  "Rate basis",
                   "Base rate",
                   "Effective date",
                   "Status",
@@ -378,7 +379,7 @@ export function PayrollCompensationPage() {
                       </ResponsiveDataTableCell>
                       <ResponsiveDataTableCell className="text-xs @max-[820px]:col-start-1 @max-[820px]:row-start-2">
                         <span className="mr-1.5 hidden text-[color:var(--portal-muted-foreground,#65718a)] @max-[820px]:inline">
-                          Pay type
+                          Rate basis
                         </span>
                         {payTypeLabel(row.compensation?.payType)}
                       </ResponsiveDataTableCell>
@@ -476,6 +477,7 @@ function CompensationPanel({
   onClose: () => void
   onSaved: () => void
 }) {
+  const schedule = useAsyncResource(getCurrentPayrollPeriod, [])
   const panel = useAsyncResource(
     async (signal) => {
       const [details, history] = await Promise.all([
@@ -504,6 +506,23 @@ function CompensationPanel({
   const current = panel.data?.details.current
   const future = panel.data?.details.future
   const history = panel.data?.history ?? []
+  const frequency = schedule.data?.candidate?.frequency
+  const paySchedule = (
+    <div className="grid gap-1 text-xs">
+      <span>
+        Current pay schedule:{" "}
+        {schedule.loading
+          ? "Loading…"
+          : schedule.error
+            ? "Unavailable"
+            : frequency === "SEMI_MONTHLY"
+              ? "Semi-monthly (twice a month)"
+              : frequency === "MONTHLY"
+                ? "Monthly (once a month)"
+                : "No active schedule"}
+      </span>
+    </div>
+  )
 
   function beginEdit() {
     const source = current ?? future
@@ -566,7 +585,7 @@ function CompensationPanel({
     event.preventDefault()
     if (pending) return
     if (!payType) {
-      setFormError("Choose a pay type before continuing.")
+      setFormError("Choose a rate basis before continuing.")
       return
     }
     const reason = event.currentTarget.querySelector<HTMLTextAreaElement>(
@@ -663,7 +682,7 @@ function CompensationPanel({
                   className="grid gap-1.5 text-xs font-medium"
                   htmlFor="payroll-pay-type"
                 >
-                  Pay type
+                  Rate basis
                   <Select
                     value={payType}
                     onValueChange={(value) =>
@@ -672,10 +691,10 @@ function CompensationPanel({
                   >
                     <SelectTrigger
                       id="payroll-pay-type"
-                      aria-label="Pay type"
+                      aria-label="Rate basis"
                       className="h-10"
                     >
-                      <SelectValue placeholder="Choose a pay type" />
+                      <SelectValue placeholder="Choose a rate basis" />
                     </SelectTrigger>
                     <SelectContent>
                       <SelectItem value="MONTHLY">Monthly</SelectItem>
@@ -688,7 +707,10 @@ function CompensationPanel({
                   className="grid gap-1.5 text-xs font-medium"
                   htmlFor="payroll-base-rate"
                 >
-                  Base rate (PHP)
+                  Base rate (PHP
+                  {payType === "MONTHLY" && " per month"}
+                  {payType === "DAILY" && " per day"}
+                  {payType === "HOURLY" && " per hour"})
                   <MoneyInput
                     id="payroll-base-rate"
                     value={baseRate}
@@ -696,6 +718,7 @@ function CompensationPanel({
                     requirePositive
                   />
                 </label>
+                {paySchedule}
                 <label
                   className="grid gap-1.5 text-xs font-medium"
                   htmlFor="payroll-effective-from"
@@ -878,7 +901,7 @@ function CompensationPanel({
                   >
                     {current ? (
                       <DetailList>
-                        <DetailItem label="Pay type">
+                        <DetailItem label="Rate basis">
                           {payTypeLabel(current.payType)}
                         </DetailItem>
                         <DetailItem label="Base rate">
@@ -898,13 +921,14 @@ function CompensationPanel({
                       </p>
                     )}
                   </SidePanelSection>
+                  {paySchedule}
                   {future && (
                     <SidePanelSection title="Next scheduled revision">
                       <DetailList>
                         <DetailItem label="Effective from">
                           {formatDate(future.effectiveFrom)}
                         </DetailItem>
-                        <DetailItem label="Pay type">
+                        <DetailItem label="Rate basis">
                           {payTypeLabel(future.payType)}
                         </DetailItem>
                         <DetailItem label="Base rate">

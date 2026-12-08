@@ -6,6 +6,11 @@ import { getPrisma } from "../../lib/db.js"
 import { fail } from "../../shared/http-error.js"
 import { PAGE_SIZE, pageWindow } from "../../shared/query/pagination.js"
 import { approvedRevision } from "./payroll-documents.controller.js"
+import {
+  verifiedObligationBalance,
+  verifiedSettlementSelect,
+} from "../billing/billing-payroll-settlements.js"
+import { manilaToday } from "./payroll.service.js"
 
 const zero = new Prisma.Decimal(0)
 type Amount = Prisma.Decimal
@@ -13,6 +18,8 @@ type Amount = Prisma.Decimal
 type Obligation = {
   id: string
   amount: Amount
+  approvedAmount?: Amount
+  realPaid?: Amount
   employeeName?: string
   employeeNumber?: string
 }
@@ -59,6 +66,7 @@ export function evaluateReconciliation(
   let verifiedCount = 0
   const totals = {
     approved: zero,
+    realPaid: zero,
     allocated: zero,
     simulatedConfirmed: zero,
     pending: zero,
@@ -66,7 +74,14 @@ export function evaluateReconciliation(
     unresolved: zero,
   }
   const rows = obligations.map(
-    ({ id, amount, employeeName, employeeNumber }) => {
+    ({
+      id,
+      amount,
+      approvedAmount = amount,
+      realPaid = zero,
+      employeeName,
+      employeeNumber,
+    }) => {
       const payout = byObligation.get(id)
       const attempt = payout?.attempt
       const allocated = payout?.amount ?? zero
@@ -96,7 +111,8 @@ export function evaluateReconciliation(
       }
       const matched = !category && (amount.isZero() || confirmed.eq(amount))
       if (matched && amount.gt(0)) verifiedCount++
-      totals.approved = totals.approved.plus(amount)
+      totals.approved = totals.approved.plus(approvedAmount)
+      totals.realPaid = totals.realPaid.plus(realPaid)
       totals.allocated = totals.allocated.plus(allocated)
       totals.simulatedConfirmed = totals.simulatedConfirmed.plus(confirmed)
       totals.pending = totals.pending.plus(pending)
@@ -116,9 +132,9 @@ export function evaluateReconciliation(
               ? "PENDING"
               : "NOT_STARTED",
         amounts: {
-          approved: amount.toFixed(2),
+          approved: approvedAmount.toFixed(2),
           allocated: allocated.toFixed(2),
-          realPaid: "0.00",
+          realPaid: realPaid.toFixed(2),
           simulatedConfirmed: confirmed.toFixed(2),
           pending: pending.toFixed(2),
           failed: failed.toFixed(2),
@@ -141,7 +157,7 @@ export function evaluateReconciliation(
     amounts: {
       approved: totals.approved.toFixed(2),
       allocated: totals.allocated.toFixed(2),
-      realPaid: "0.00",
+      realPaid: totals.realPaid.toFixed(2),
       simulatedConfirmed: totals.simulatedConfirmed.toFixed(2),
       pending: totals.pending.toFixed(2),
       failed: totals.failed.toFixed(2),
@@ -167,6 +183,19 @@ async function evaluateRun(tx: Prisma.TransactionClient, runId: string) {
     where: { calculationId: revision.id },
     select: { id: true, status: true, createdAt: true },
   })
+  const paymentRows = await tx.payrollRunItem.findMany({
+    where: { calculationId: revision.id },
+    select: {
+      id: true,
+      verifiedSettlements: {
+        where: { paymentDate: { lte: manilaToday() } },
+        select: verifiedSettlementSelect,
+      },
+    },
+  })
+  const settlements = new Map(
+    paymentRows.map(({ id, verifiedSettlements }) => [id, verifiedSettlements]),
+  )
   const obligations = revision.items.map((item) => {
     if (
       item.status !== "CALCULATED" ||
@@ -175,9 +204,17 @@ async function evaluateRun(tx: Prisma.TransactionClient, runId: string) {
       item.currency.trim() !== "PHP"
     )
       fail(409, "The approved snapshot contains invalid payable amounts")
+    const balance = verifiedObligationBalance(
+      item.netAmount,
+      settlements.get(item.id) ?? [],
+    )
+    if (balance.inconsistent)
+      fail(409, "Verified settlement evidence needs review")
     return {
       id: item.id,
-      amount: item.netAmount,
+      amount: balance.outstanding,
+      approvedAmount: balance.approved,
+      realPaid: balance.paid,
       employeeName: item.employeeNameSnapshot,
       employeeNumber: item.employeeNumberSnapshot,
     }
@@ -207,7 +244,14 @@ async function evaluateRun(tx: Prisma.TransactionClient, runId: string) {
     revision: revision.revision,
     approval,
     batch,
-    ...evaluateReconciliation(obligations, payouts, batch?.id),
+    outstanding: obligations
+      .reduce((total, item) => total.plus(item.amount), zero)
+      .toFixed(2),
+    ...evaluateReconciliation(
+      obligations,
+      batch?.status === "CANCELLED" ? [] : payouts,
+      batch?.status === "CANCELLED" ? undefined : batch?.id,
+    ),
   }
 }
 

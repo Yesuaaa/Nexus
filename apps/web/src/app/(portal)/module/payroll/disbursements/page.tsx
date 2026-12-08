@@ -61,7 +61,10 @@ import {
   pageRange,
 } from "@/components/ui/table-pagination-footer"
 import { apiRequest } from "@/features/auth/api/auth-api"
-import { canManagePayroll } from "@/features/auth/model/permissions"
+import {
+  canManagePayroll,
+  canUseAdminPage,
+} from "@/features/auth/model/permissions"
 import { usePortalAccount } from "@/features/auth/providers/account-context"
 import { listPayrollRuns } from "@/features/payroll/api/payroll-runs-api"
 import { errorMessage } from "@/lib/error-message"
@@ -94,6 +97,14 @@ type Batch = {
   createdAt: string
 }
 type Detail = Batch & {
+  settlement?: {
+    approved: string
+    paid: string
+    outstanding: string
+    available: string
+    allocated: string
+    stale: boolean
+  }
   simulatorEnabled: boolean
   xenditSandboxEnabled?: boolean
   itemsPage: {
@@ -111,6 +122,7 @@ type Detail = Batch & {
     employeeNumberSnapshot: string
     employeeEmail: string | null
     approvedNet: string
+    amount?: string
     destination: { kind: string; masked: string } | null
     attempt: { outcome: string } | null
     xenditPayout?: { providerId: string | null; status: string } | null
@@ -199,7 +211,13 @@ function payoutTone(status: string) {
 }
 
 export default function DisbursementsPage() {
-  const manage = canManagePayroll(usePortalAccount())
+  const account = usePortalAccount()
+  const manage =
+    canManagePayroll(account) &&
+    canUseAdminPage(account, "payroll-disbursements", "edit")
+  const canPrepare =
+    canManagePayroll(account) &&
+    canUseAdminPage(account, "payroll-disbursements", "create")
   const [search, setSearch] = useState("")
   const [status, setStatus] = useState("")
   const [page, setPage] = useState(1)
@@ -259,7 +277,7 @@ export default function DisbursementsPage() {
       }),
     [runQuery],
     {
-      enabled: manage && !runSearchPending,
+      enabled: canPrepare && !runSearchPending,
       fallbackError: "Couldn't load approved runs.",
     },
   )
@@ -397,7 +415,7 @@ export default function DisbursementsPage() {
         title="Disbursements"
         description="Prepare, review, and track employee payroll disbursements."
         actions={
-          manage ? (
+          canPrepare ? (
             <PageHeaderButton
               type="button"
               disabled={busy}
@@ -797,9 +815,33 @@ export default function DisbursementsPage() {
                         </DetailItem>
                         <DetailItem label="Approved net pay">
                           <span className="font-semibold tabular-nums text-[color:var(--portal-foreground,#101d35)]">
-                            {formatPayrollMoney(batch.totalNet)}
+                            {formatPayrollMoney(
+                              batch.settlement?.approved ?? batch.totalNet,
+                            )}
                           </span>
                         </DetailItem>
+                        {batch.settlement && (
+                          <>
+                            <DetailItem label="Verified paid">
+                              {formatPayrollMoney(batch.settlement.paid)}
+                            </DetailItem>
+                            <DetailItem label="Outstanding">
+                              {formatPayrollMoney(batch.settlement.outstanding)}
+                            </DetailItem>
+                            <DetailItem label="Allocated to this batch">
+                              {formatPayrollMoney(batch.settlement.allocated)}
+                            </DetailItem>
+                            <DetailItem label="Available for disbursement">
+                              {formatPayrollMoney(batch.settlement.available)}
+                            </DetailItem>
+                            {batch.settlement.stale && (
+                              <DetailItem label="Batch status">
+                                Balance changed. Cancel this batch and prepare
+                                it again.
+                              </DetailItem>
+                            )}
+                          </>
+                        )}
                         <DetailItem label="Proposed payout">
                           <span className="font-semibold tabular-nums text-[color:var(--portal-secondary-text,#52627a)]">
                             {formatPayrollMoney(batch.proposedAmount)}
@@ -1047,7 +1089,9 @@ export default function DisbursementsPage() {
                                       </span>
                                     </ResponsiveDataTableCell>
                                     <ResponsiveDataTableCell className="whitespace-nowrap text-right tabular-nums">
-                                      {formatPayrollMoney(item.approvedNet)}
+                                      {formatPayrollMoney(
+                                        item.amount ?? item.approvedNet,
+                                      )}
                                     </ResponsiveDataTableCell>
                                     <ResponsiveDataTableCell
                                       className="min-w-0 truncate text-[10px] text-[color:var(--portal-secondary-text,#52627a)]"
@@ -1259,7 +1303,7 @@ export default function DisbursementsPage() {
                 </SidePanelButton>
                 {batch.status === "DRAFT" && (
                   <SidePanelButton
-                    disabled={busy}
+                    disabled={busy || batch.settlement?.stale}
                     onClick={() =>
                       void mutate("/" + batch.id + "/validate", undefined, {
                         title: "Batch validated",

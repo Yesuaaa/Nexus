@@ -228,7 +228,7 @@ test("Admin creates effective-dated compensation and payroll schedule revisions"
   const baseRate = page.getByLabel("Base rate (PHP)")
   await expect(baseRate).toHaveValue("72,500.10")
   // PG-034-F005-A002-T014 extends the original draft and confirmation assertions.
-  await expect(page.getByRole("combobox", { name: "Pay type" })).toContainText(
+  await expect(page.getByRole("combobox", { name: "Rate basis" })).toContainText(
     "Monthly",
   )
   await expect(page.getByLabel("Effective from")).toHaveValue("2026-05-01")

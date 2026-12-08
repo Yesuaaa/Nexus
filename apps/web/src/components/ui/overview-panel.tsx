@@ -15,6 +15,7 @@ import { cn } from "@/lib/utils"
 /** A titled card for an overview page's secondary stats. */
 export function OverviewPanel({
   title,
+  accessibleLabel,
   description,
   inlineDescription = false,
   action,
@@ -24,6 +25,7 @@ export function OverviewPanel({
   children,
 }: {
   title: string
+  accessibleLabel?: string
   description?: string
   inlineDescription?: boolean
   action?: ReactNode
@@ -35,7 +37,8 @@ export function OverviewPanel({
   const headingId = useId()
   return (
     <section
-      aria-labelledby={headingId}
+      aria-labelledby={accessibleLabel ? undefined : headingId}
+      aria-label={accessibleLabel}
       className={cn(
         "portal-content-card min-w-0 border",
         variant === "table" ? "rounded-lg" : "rounded-xl",

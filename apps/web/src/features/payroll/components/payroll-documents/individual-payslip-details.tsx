@@ -19,6 +19,7 @@ import { Pill } from "@/components/ui/pill"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { humanizeEnum } from "@/lib/format"
 import { formatPayrollMoney } from "../../model/money"
+import { formatPayrollDate } from "../../model/period-format"
 import {
   type Payslip,
   money,
@@ -59,7 +60,14 @@ export function IndividualPayslipDetails({
   )
   const status = slip.publishedAt ? "PUBLISHED" : "GENERATED"
   const staff = Boolean(onRaiseConcern)
-  const period = `${staff ? payrollPeriodLabel(slip.period.cutoffLabel) : slip.period.cutoffLabel} · Revision ${slip.revision}`
+  const nominalPeriod = staff
+    ? payrollPeriodLabel(slip.period.cutoffLabel)
+    : slip.period.cutoffLabel
+  const coverage =
+    slip.period.startDate && slip.period.endDate
+      ? `${formatPayrollDate(slip.period.startDate)} – ${formatPayrollDate(slip.period.endDate)}`
+      : nominalPeriod
+  const period = `${coverage} · ${nominalPeriod} · Revision ${slip.revision}`
   const amount = (value: string) =>
     staff ? money(slip, value) : formatPayrollMoney(value)
   const totals = (

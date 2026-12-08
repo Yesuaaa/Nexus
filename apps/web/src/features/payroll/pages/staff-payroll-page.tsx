@@ -91,15 +91,16 @@ function LatestPayslip({
 
   return (
     <OverviewPanel
-      title={payrollPeriodLabel(payslip.period.cutoffLabel)}
-      description={
+      accessibleLabel={payrollPeriodLabel(payslip.period.cutoffLabel)}
+      title={
         payslip.period.startDate && payslip.period.endDate
           ? payDate.formatRange(
               new Date(payslip.period.startDate),
               new Date(payslip.period.endDate),
             )
-          : undefined
+          : payrollPeriodLabel(payslip.period.cutoffLabel)
       }
+      description={payrollPeriodLabel(payslip.period.cutoffLabel)}
       inlineDescription
       action={
         payslip.publishedAt && (

@@ -382,3 +382,156 @@ test("Admin reviews a recorded exception through the shared confirmation form", 
     expect(observations).toBe(2)
   })
 })
+
+test("transition reviewer exposes saved coverage and settlement evidence without edit controls for Superadmin", async ({
+  page,
+}) => {
+  await restoreSession(page, "SUPERADMIN")
+  const target = {
+    id: "run-target",
+    reference: "PAY-2026-001",
+    status: "CALCULATED",
+    period: {
+      frequency: "SEMI_MONTHLY",
+      cutoffLabel: "Dec 1–10",
+      startDate: "2026-12-08",
+      endDate: "2026-12-10",
+    },
+  }
+  const adjustment = {
+    id: "run-adjustment",
+    reference: "PAY-2026-002",
+    status: "APPROVED",
+    transitionTargetRunId: target.id,
+    period: {
+      frequency: "MONTHLY",
+      cutoffLabel: "Transition adjustment",
+      startDate: "2026-12-01",
+      endDate: "2026-12-07",
+    },
+    latestCalculation: { id: "revision-1", revision: 1, netTotal: "6187.10" },
+    paymentScheduleOutstanding: "2187.10",
+    obligationBalances: [
+      {
+        itemId: "item-1",
+        approved: "6187.10",
+        paid: "4000.00",
+        outstanding: "2187.10",
+        state: "PARTIALLY_PAID",
+      },
+    ],
+    transitionReview: {
+      employment: [
+        {
+          employeeId: "employee-1",
+          periods: [
+            {
+              id: "history-1",
+              startDate: "2026-12-01",
+              lastEmployedDate: null,
+              verified: true,
+            },
+          ],
+        },
+      ],
+    },
+  }
+  await page.route("**/api/payroll/runs?**", (route) =>
+    route.fulfill({
+      json: { rows: [target], page: 1, pageSize: 10, total: 1 },
+    }),
+  )
+  await page.route("**/api/payroll/runs/run-target", (route) =>
+    route.fulfill({ json: target }),
+  )
+  await page.route("**/api/payroll/runs/run-adjustment", (route) =>
+    route.fulfill({ json: adjustment }),
+  )
+  await page.route(
+    "**/api/payroll/runs/run-target/reconciliation/transition-adjustment",
+    (route) => route.fulfill({ json: adjustment }),
+  )
+  await page.route("**/api/payroll/runs/run-adjustment/items?**", (route) =>
+    route.fulfill({
+      json: {
+        rows: [
+          {
+            id: "item-1",
+            employeeId: "employee-1",
+            employeeName: "Morgan Payroll",
+            compensationSnapshot: [
+              {
+                id: "comp-1",
+                baseRate: "27400.00",
+                effectiveFrom: "2026-12-01",
+              },
+            ],
+            components: [
+              {
+                id: "line-1",
+                name: "Monthly transition base pay",
+                amount: "6187.10",
+                metadata: {
+                  nominalStartDate: "2026-12-01",
+                  normalDays: 31,
+                  rounding: "HALF_UP",
+                  salarySegments: JSON.stringify([
+                    {
+                      versionId: "comp-1",
+                      startDate: "2026-12-01",
+                      endDate: "2026-12-07",
+                      days: 7,
+                    },
+                  ]),
+                },
+              },
+            ],
+          },
+        ],
+        page: 1,
+        pageSize: 10,
+        total: 1,
+      },
+    }),
+  )
+  await page.route(
+    "**/api/payroll/runs/run-adjustment/reconciliation/verified-settlements",
+    (route) =>
+      route.fulfill({
+        json: {
+          rows: [
+            {
+              id: "payment-1",
+              itemId: "item-1",
+              amount: "4000.00",
+              paymentDate: "2026-12-08",
+              reference: "bank-fixture",
+              evidence: "Fixture statement",
+              reversesId: null,
+            },
+          ],
+        },
+      }),
+  )
+  await page.route(
+    "**/api/payroll/runs/run-target/reconciliation?**",
+    (route) =>
+      route.fulfill({ status: 409, json: { error: "Run not approved" } }),
+  )
+  await page.goto(
+    "/module/payroll/reconciliation?run=run-target&review=transition",
+  )
+  await expect(
+    page.getByRole("heading", { name: "Payroll Transition Adjustments" }),
+  ).toBeVisible()
+  await page.getByRole("combobox", { name: "Employee breakdown" }).click()
+  await page.getByRole("option", { name: "Morgan Payroll" }).click()
+  await expect(page.getByText(/7 eligible days/)).toBeVisible()
+  await expect(page.getByText(/bank-fixture/)).toBeVisible()
+  await expect(
+    page.getByRole("button", { name: "View linked target run" }),
+  ).toBeVisible()
+  await expect(
+    page.getByRole("button", { name: "Record verified payment" }),
+  ).toHaveCount(0)
+})

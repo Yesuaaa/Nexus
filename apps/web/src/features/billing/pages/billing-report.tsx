@@ -83,6 +83,7 @@ export type ReportMetric = {
   money: boolean
 }
 type PayrollRecord = {
+  classification?: string
   expectedPaymentDate?: string | null
   schedulingStatus?: string
 
@@ -1323,7 +1324,7 @@ export function BillingReport({
           }}
         >
           <SidePanelHeader
-            title="Payroll run"
+            title={selectedPayroll.payroll.classification ?? "Payroll run"}
             eyebrow={selectedPayroll.cells[0]}
             description={selectedPayroll.payroll.cutoffLabel}
             meta={
