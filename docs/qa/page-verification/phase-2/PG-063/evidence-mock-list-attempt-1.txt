@@ -1,0 +1,18 @@
+﻿PG-063 mocked browser discovery only
+Command: node node_modules/@playwright/test/cli.js test --config playwright.pg063.config.ts --list
+Preflight: config does not load dotenv, no webServer, test discovery only, no browser or application launch, non-DSN targets, live mode disabled and runtime base origin absent.
+Listing tests:
+  [chromium] › auth\portal-regression.spec.ts:13:3 › SUPERADMIN opens settings without losing its session and cannot open head-only workload
+  [chromium] › auth\portal-regression.spec.ts:13:3 › ADMIN opens settings without losing its session and cannot open head-only workload
+  [chromium] › auth\portal-regression.spec.ts:13:3 › STAFF opens settings without losing its session and cannot open head-only workload
+  [chromium] › auth\portal-regression.spec.ts:13:3 › USER opens settings without losing its session and cannot open head-only workload
+  [chromium] › auth\portal-regression.spec.ts:44:1 › department head opens workload with a Monday query and retains access after reload
+  [chromium] › staff-workload\page-16-regression.spec.ts:88:1 › [P16-WEB-001] workload read failure exposes retry and recovers
+  [chromium] › staff-workload\page-16-regression.spec.ts:137:1 › [P16-WEB-002] rejected capacity write keeps values for retry
+  [chromium] › staff-workload\page-16-regression.spec.ts:207:1 › [P16-WEB-003] clearing search resets pagination to page one
+  [chromium] › staff-workload\page-16-regression.spec.ts:266:1 › [P16-WEB-004] team and availability filters select matching staff
+  [chromium] › staff-workload\pg063.spec.ts:59:1 › PG-063 T006 shows department-wide workload metrics
+  [chromium] › staff-workload\staff-workload.spec.ts:5:1 › department head manages capacity and reviews real allocation state
+  [chromium] › staff-workload\staff-workload.spec.ts:503:1 › department head can reassign or remove allocations for former staff
+Total: 12 tests in 4 files
+Numeric exit: 0

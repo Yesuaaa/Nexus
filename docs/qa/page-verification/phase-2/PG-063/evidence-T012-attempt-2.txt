@@ -1,0 +1,26 @@
+﻿PG-063 T012 attempt 2
+Revision 74cfad2937128ef1a3e3ebe474558b7efabb1146
+Command: node scripts/run-tests.mjs --test-isolation=none --test-name-pattern=PG-063.T012 tests/features/workload/pg063.test.ts
+Preflight: explicit non-DSNs, child embedded-only sentinels, test-owned in-memory PGlite and local ephemeral socket and Express. Prisma connects only once owned socket exists. No dotenv loading. Payment switches disabled by runner and provider paths unused. Audit expectation now distinguishes immutable week on update from recorded week on create.
+▶ PG-063 T012 validates capacity boundaries and protects stored state
+  ✔ V093 (256.0936ms)
+  ✔ V094 (144.092ms)
+  ✔ V095 (128.361ms)
+  ✔ V096 (115.4807ms)
+  ✔ V097 (103.8873ms)
+  ✔ V098 (109.1716ms)
+  ✔ V099 (106.1481ms)
+  ✔ V100 (98.5357ms)
+  ✔ V101 (119.0866ms)
+  ✔ V102 foreign (102.4708ms)
+  ✔ V102 missing (131.2075ms)
+✔ PG-063 T012 validates capacity boundaries and protects stored state (3880.1821ms)
+ℹ tests 12
+ℹ suites 0
+ℹ pass 12
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 4858.864
+Numeric exit: 0

@@ -1,0 +1,86 @@
+﻿PG-063 T020–T022 mocked Chromium attempt 1
+Revision 74cfad2937128ef1a3e3ebe474558b7efabb1146
+Preflight: Owned mirror and updated spec hash verified, dotenv-free app and parent dirs, owned output and TEMP, installed dependency junctions accessed for runtime reads, three database targets non-DSNs and not used, external credentials and proxies removed, telemetry and geolocation disabled. Next rewrite may target only the owned non-forwarding stub selected at startup. No Express or external provider is used.
+Commands: node pg063-owned-stub.cjs; node node_modules/next/dist/bin/next dev --webpack --hostname 127.0.0.1 --port 51980; node node_modules/@playwright/test/cli.js test --config playwright.pg063.config.ts --grep PG-063.targeted.dialog --output test-results-pg063-dialog
+Stub loopback verified as PID 25548 on port 49354
+Browser preflight: verified task-owned Next loopback PID 25832; live mode disabled; test-scoped API mocks; no real credentials; output in owned mirror.
+
+Running 1 test using 1 worker
+
+(node:7064) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+PG-063 supporting 390 Edit capacity Escape verified
+PG-063 supporting 390 Edit capacity Cancel verified
+PG-063 supporting 390 Assign to project Escape verified
+PG-063 supporting 390 Assign to project Cancel verified
+PG-063 supporting 390 Unassign Escape verified
+PG-063 supporting 390 Unassign Cancel verified
+PG-063 supporting 559 Edit capacity Escape verified
+PG-063 supporting 559 Edit capacity Cancel verified
+PG-063 supporting 559 Assign to project Escape verified
+PG-063 supporting 559 Assign to project Cancel verified
+PG-063 supporting 559 Unassign Escape verified
+PG-063 supporting 559 Unassign Cancel verified
+PG-063 supporting 560 Edit capacity Escape verified
+PG-063 supporting 560 Edit capacity Cancel verified
+PG-063 supporting 560 Assign to project Escape verified
+PG-063 supporting 560 Assign to project Cancel verified
+PG-063 supporting 560 Unassign Escape verified
+PG-063 supporting 560 Unassign Cancel verified
+PG-063 supporting 767 Edit capacity Escape verified
+PG-063 supporting 767 Edit capacity Cancel verified
+PG-063 supporting 767 Assign to project Escape verified
+PG-063 supporting 767 Assign to project Cancel verified
+PG-063 supporting 767 Unassign Escape verified
+PG-063 supporting 767 Unassign Cancel verified
+PG-063 supporting 768 Edit capacity Escape verified
+PG-063 supporting 768 Edit capacity Cancel verified
+PG-063 supporting 768 Assign to project Escape verified
+PG-063 supporting 768 Assign to project Cancel verified
+PG-063 supporting 768 Unassign Escape verified
+PG-063 supporting 768 Unassign Cancel verified
+PG-063 supporting 1440 Edit capacity Escape verified
+PG-063 supporting 1440 Edit capacity Cancel verified
+PG-063 supporting 1440 Assign to project Escape verified
+PG-063 supporting 1440 Assign to project Cancel verified
+PG-063 supporting 1440 Unassign Escape verified
+PG-063 supporting 1440 Unassign Cancel verified
+  ok 1 [chromium] › e2e\staff-workload\pg063.spec.ts:65:1 › PG-063 targeted dialog containment supporting checks (1.1m)
+
+  1 passed (1.1m)
+Playwright exit 0
+Owned PID 22296 exit  (may be forced)
+Owned PID 25548 exit  (may be forced)
+Owned PID 25832 exit  (may be forced)
+Owned log stub.target8.stdout
+OWNED_STUB 49354
+Owned log stub.target8.stderr
+Owned log next.target8.stdout
+â–² Next.js 16.4.6 (webpack)
+- Local:         http://127.0.0.1:51980
+- Network:       http://127.0.0.1:51980
+âœ“ Ready in 736ms
+âœ“ Running next.config.ts took 57ms
+
+  We detected TypeScript in your project and reconfigured your tsconfig.json file for you.
+  The following suggested values were added to your tsconfig.json. These values can be changed to fit your project's needs:
+
+  	- include was updated to add '.next-pg063-containment/types/**/*.ts'
+  	- include was updated to add '.next-pg063-containment/dev/types/**/*.ts'
+
+
+â—‹ Compiling /(portal)/staff-workload/page ...
+ GET /staff-workload 200 in 13.1s (next.js: 12.5s, proxy.ts: 145ms, application-code: 426ms)
+ GET /staff-workload 200 in 63ms (next.js: 6ms, proxy.ts: 8ms, application-code: 48ms)
+ GET /staff-workload 200 in 61ms (next.js: 6ms, proxy.ts: 8ms, application-code: 48ms)
+ GET /staff-workload 200 in 58ms (next.js: 6ms, proxy.ts: 9ms, application-code: 43ms)
+ GET /staff-workload 200 in 43ms (next.js: 4ms, proxy.ts: 6ms, application-code: 33ms)
+ GET /staff-workload 200 in 45ms (next.js: 3ms, proxy.ts: 5ms, application-code: 37ms)
+Owned log next.target8.stderr
+[browser] You have Reduced Motion enabled on your device. Animations may not appear as expected.. For more information and steps for solving, visit https://motion.dev/troubleshooting/reduced-motion-disabled (src\components\ui\menu-motion.tsx:15:43)
+[browser] You have Reduced Motion enabled on your device. Animations may not appear as expected.. For more information and steps for solving, visit https://motion.dev/troubleshooting/reduced-motion-disabled (src\components\ui\menu-motion.tsx:15:43)
+[browser] You have Reduced Motion enabled on your device. Animations may not appear as expected.. For more information and steps for solving, visit https://motion.dev/troubleshooting/reduced-motion-disabled (src\components\ui\menu-motion.tsx:15:43)
+[browser] You have Reduced Motion enabled on your device. Animations may not appear as expected.. For more information and steps for solving, visit https://motion.dev/troubleshooting/reduced-motion-disabled (src\components\ui\menu-motion.tsx:15:43)
+[browser] You have Reduced Motion enabled on your device. Animations may not appear as expected.. For more information and steps for solving, visit https://motion.dev/troubleshooting/reduced-motion-disabled (src\components\ui\menu-motion.tsx:15:43)
+[browser] You have Reduced Motion enabled on your device. Animations may not appear as expected.. For more information and steps for solving, visit https://motion.dev/troubleshooting/reduced-motion-disabled (src\components\ui\menu-motion.tsx:15:43)
+Wrapper numeric exit 0

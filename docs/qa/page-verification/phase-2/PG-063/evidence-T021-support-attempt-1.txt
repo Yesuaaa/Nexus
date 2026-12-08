@@ -1,0 +1,70 @@
+﻿PG-063 T020–T022 mocked Chromium attempt 1
+Revision 74cfad2937128ef1a3e3ebe474558b7efabb1146
+Preflight: Owned mirror and updated spec hash verified, dotenv-free app and parent dirs, owned output and TEMP, installed dependency junctions accessed for runtime reads, three database targets non-DSNs and not used, external credentials and proxies removed, telemetry and geolocation disabled. Next rewrite may target only the owned non-forwarding stub selected at startup. No Express or external provider is used.
+Commands: node pg063-owned-stub.cjs; node node_modules/next/dist/bin/next dev --webpack --hostname 127.0.0.1 --port 51978; node node_modules/@playwright/test/cli.js test --config playwright.pg063.config.ts --grep PG-063.targeted.details --output test-results-pg063-details
+Stub loopback verified as PID 1540 on port 58556
+Browser preflight: verified task-owned Next loopback PID 28564; live mode disabled; test-scoped API mocks; no real credentials; output in owned mirror.
+
+Running 1 test using 1 worker
+
+(node:10584) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  x  1 [chromium] › e2e\staff-workload\pg063.spec.ts:65:1 › PG-063 targeted details and replacement supporting checks (23.9s)
+
+
+  1) [chromium] › e2e\staff-workload\pg063.spec.ts:65:1 › PG-063 targeted details and replacement supporting checks › V160 replacement account remount clears open details 
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: getByRole('button', { name: /Replacement Head/ })
+    Expected: visible
+    Timeout: 5000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" getByRole('button', { name: /Replacement Head/ }) with timeout 5000ms
+      - waiting for getByRole('button', { name: /Replacement Head/ })
+
+
+      104 |     expect((await fresh).status()).toBe(200)
+      105 |     await expect(page.getByRole("region", { name: "Staff workload table" }).getByText("Replacement Staff", { exact: true })).toBeVisible()
+    > 106 |     await expect(page.getByRole("button", { name: /Replacement Head/ })).toBeVisible()
+          |                                                                          ^
+      107 |     await expect(opener).toHaveCount(0)
+      108 |     await expect(details).toHaveCount(0)
+      109 |   })
+        at C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-a9df5653b22c436a9ed9173088af11e5\apps\web\e2e\staff-workload\pg063.spec.ts:106:74
+        at C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-a9df5653b22c436a9ed9173088af11e5\apps\web\e2e\staff-workload\pg063.spec.ts:99:3
+
+    Error Context: test-results-pg063-details\staff-workload-pg063-PG-06-1b958-placement-supporting-checks-chromium\error-context.md
+
+  1 failed
+    [chromium] › e2e\staff-workload\pg063.spec.ts:65:1 › PG-063 targeted details and replacement supporting checks 
+Playwright exit 1
+Owned PID 1540 exit  (may be forced)
+Owned PID 9900 exit  (may be forced)
+Owned PID 28564 exit  (may be forced)
+Owned log stub.target6.stdout
+OWNED_STUB 58556
+Owned log stub.target6.stderr
+Owned log next.target6.stdout
+â–² Next.js 16.4.6 (webpack)
+- Local:         http://127.0.0.1:51978
+- Network:       http://127.0.0.1:51978
+âœ“ Ready in 915ms
+âœ“ Running next.config.ts took 73ms
+
+  We detected TypeScript in your project and reconfigured your tsconfig.json file for you.
+  The following suggested values were added to your tsconfig.json. These values can be changed to fit your project's needs:
+
+  	- include was updated to add '.next-pg063-details/types/**/*.ts'
+  	- include was updated to add '.next-pg063-details/dev/types/**/*.ts'
+
+
+â—‹ Compiling /(portal)/staff-workload/page ...
+ GET /staff-workload 200 in 13.7s (next.js: 13.2s, proxy.ts: 137ms, application-code: 389ms)
+ GET /staff-workload 200 in 55ms (next.js: 6ms, proxy.ts: 7ms, application-code: 42ms)
+Owned log next.target6.stderr
+[browser] You have Reduced Motion enabled on your device. Animations may not appear as expected.. For more information and steps for solving, visit https://motion.dev/troubleshooting/reduced-motion-disabled (src\components\ui\menu-motion.tsx:15:43)
+[browser] You have Reduced Motion enabled on your device. Animations may not appear as expected.. For more information and steps for solving, visit https://motion.dev/troubleshooting/reduced-motion-disabled (src\components\ui\menu-motion.tsx:15:43)
+Wrapper numeric exit 1

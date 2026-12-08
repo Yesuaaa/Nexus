@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test"
 import {
   configureRegressionTest,
+  accountFor,
   live,
   restoreSession,
   storedTokens,
@@ -38,6 +39,10 @@ for (const role of ["SUPERADMIN", "ADMIN", "STAFF", "USER"] as const) {
     await expect(
       page.getByRole("link", { name: "Workflow Approvals", exact: true }),
     ).toHaveCount(0)
+    await test.step("PG-063 T001 A003 denied navigation entry", async () => {
+      await page.goto("/module/project-management")
+      await expect(page.locator('a[href="/staff-workload"]')).toHaveCount(0)
+    })
   })
 }
 
@@ -75,4 +80,70 @@ test("department head opens workload with a Monday query and retains access afte
   ).toBeVisible()
   await expect.poll(() => reads).toBeGreaterThan(1)
   expect(await storedTokens(page)).toEqual(["test-session", "test-refresh"])
+  await test.step("PG-063 V007 A003 admitted navigation entry", async () => {
+    await expect(
+      page.getByRole("link", { name: "Staff Workload", exact: true }),
+    ).toHaveAttribute("href", "/staff-workload")
+  })
+  await test.step("PG-063 V001 A001–A003 anonymous lane", async () => {
+    const tab = await page.context().newPage()
+    try {
+      const workload: string[] = []
+      tab.on("request", (request) => {
+        if (new URL(request.url()).pathname === "/api/workload")
+          workload.push(request.url())
+      })
+      await tab.route("**/api/**", (route) =>
+        route.fulfill({
+          status: 401,
+          json: { error: "Authentication required" },
+        }),
+      )
+      await tab.goto("/staff-workload")
+      await expect(tab).toHaveURL(/\/login(?:\?|$)/)
+      expect(workload).toEqual([])
+      await expect(tab.locator('a[href="/staff-workload"]')).toHaveCount(0)
+    } finally {
+      await tab.close()
+    }
+  })
+  await test.step("PG-063 V004 A001–A003 former head on fresh portal read", async () => {
+    const tab = await page.context().newPage()
+    try {
+      await restoreSession(tab, "STAFF", {
+        account: { headOf: { id: "design", name: "Design" } },
+      })
+      await tab.route("**/api/workload?*", (route) =>
+        route.fulfill({
+          json: {
+            department: { id: "design", name: "Design" },
+            week: new URL(route.request().url()).searchParams.get("week"),
+            staff: [],
+            projects: [],
+          },
+        }),
+      )
+      await tab.goto("/staff-workload")
+      await expect(
+        tab.getByRole("heading", { name: "Staff Workload", exact: true }),
+      ).toBeVisible()
+      const workload: string[] = []
+      tab.on("request", (request) => {
+        if (new URL(request.url()).pathname === "/api/workload")
+          workload.push(request.url())
+      })
+      await tab.route("**/api/auth/me", (route) =>
+        route.fulfill({
+          json: { user: { ...accountFor("STAFF"), headOf: null } },
+        }),
+      )
+      await tab.reload()
+      await expect(tab).toHaveURL(/\/module$/)
+      expect(workload).toEqual([])
+      await tab.goto("/module/project-management")
+      await expect(tab.locator('a[href="/staff-workload"]')).toHaveCount(0)
+    } finally {
+      await tab.close()
+    }
+  })
 })

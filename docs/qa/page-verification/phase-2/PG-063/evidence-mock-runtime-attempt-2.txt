@@ -1,0 +1,31 @@
+﻿PG-063 mock runtime attempt 2
+Revision 74cfad2937128ef1a3e3ebe474558b7efabb1146
+Preflight: 860 mirror inputs hash-confirmed, dotenv-free app and parent dirs, owned output and TEMP, installed dependency junctions accessed for runtime reads, three database targets non-DSNs and not used, external credentials and proxies removed, telemetry and geolocation disabled. Next rewrite may target only the owned non-forwarding stub selected at startup. No Express or external provider is used.
+Commands: node pg063-owned-stub.cjs; node node_modules/next/dist/bin/next dev --webpack --hostname 127.0.0.1 --port 51963; node node_modules/@playwright/test/cli.js test --config playwright.pg063.config.ts --output test-results-pg063-attempt2
+Stub loopback verified as PID 11792 on port 54006
+Browser preflight: verified task-owned Next loopback PID 14184; live mode disabled; test-scoped API mocks; no real credentials; output in owned mirror.
+Error: Cannot find module 'C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-c12927fec1834f558801d8cc1746a197\apps\api\src\features\modules\module-registry.json' imported from C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-c12927fec1834f558801d8cc1746a197\apps\web\src\features\workspaces\model\module-registry.ts
+    at eval (<anonymous>:1:1)
+Error: Cannot find module 'C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-c12927fec1834f558801d8cc1746a197\apps\api\src\features\modules\module-registry.json' imported from C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-c12927fec1834f558801d8cc1746a197\apps\web\src\features\workspaces\model\module-registry.ts
+    at eval (<anonymous>:1:1)
+Error: Cannot find module 'C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-c12927fec1834f558801d8cc1746a197\apps\api\src\features\modules\module-registry.json' imported from C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-c12927fec1834f558801d8cc1746a197\apps\web\src\features\workspaces\model\module-registry.ts
+    at eval (<anonymous>:1:1)
+Error: Cannot find module 'C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-c12927fec1834f558801d8cc1746a197\apps\api\src\features\modules\module-registry.json' imported from C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-c12927fec1834f558801d8cc1746a197\apps\web\src\features\workspaces\model\module-registry.ts
+    at eval (<anonymous>:1:1)
+Error: No tests found
+
+Playwright exit 1
+Owned PID 5848 exit  (may be forced)
+Owned PID 11792 exit  (may be forced)
+Owned PID 14184 exit  (may be forced)
+Owned log stub.attempt2.stdout
+OWNED_STUB 54006
+Owned log stub.attempt2.stderr
+Owned log next.attempt2.stdout
+â–² Next.js 16.4.6 (webpack)
+- Local:         http://127.0.0.1:51963
+- Network:       http://127.0.0.1:51963
+âœ“ Ready in 681ms
+âœ“ Running next.config.ts took 62ms
+Owned log next.attempt2.stderr
+Wrapper numeric exit 1

@@ -1,0 +1,102 @@
+﻿PG-063 T020–T022 mocked Chromium attempt 1
+Revision 74cfad2937128ef1a3e3ebe474558b7efabb1146
+Preflight: Owned mirror and updated spec hash verified, dotenv-free app and parent dirs, owned output and TEMP, installed dependency junctions accessed for runtime reads, three database targets non-DSNs and not used, external credentials and proxies removed, telemetry and geolocation disabled. Next rewrite may target only the owned non-forwarding stub selected at startup. No Express or external provider is used.
+Commands: node pg063-owned-stub.cjs; node node_modules/next/dist/bin/next dev --webpack --hostname 127.0.0.1 --port 51981; node node_modules/@playwright/test/cli.js test --config playwright.pg063.config.ts --grep PG-063.targeted.assignment --output test-results-pg063-assignment
+Stub loopback verified as PID 9768 on port 60066
+Browser preflight: verified task-owned Next loopback PID 25152; live mode disabled; test-scoped API mocks; no real credentials; output in owned mirror.
+
+Running 1 test using 1 worker
+
+(node:8176) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+PG-063 supporting V166 verified
+PG-063 supporting V167 verified
+  x  1 [chromium] › e2e\staff-workload\pg063.spec.ts:65:1 › PG-063 targeted assignment validation supporting checks (26.7s)
+
+
+  1) [chromium] › e2e\staff-workload\pg063.spec.ts:65:1 › PG-063 targeted assignment validation supporting checks › V164 
+
+    AggregateError: Independent assignment validation
+
+      107 |     }
+      108 |   }
+    > 109 |   if (failures.length) throw new AggregateError(failures, "Independent assignment validation")
+          |                              ^
+      110 | })
+      111 |
+      112 | test("PG-063 targeted dialog containment supporting checks", async ({
+        at C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-a9df5653b22c436a9ed9173088af11e5\apps\web\e2e\staff-workload\pg063.spec.ts:109:30
+
+    Error: V164: expect(locator).toBeFocused() failed
+
+    Locator:  getByRole('dialog', { name: 'Assign staff', exact: true }).getByRole('combobox', { name: 'Project', exact: true })
+    Expected: focused
+    Received: inactive
+    Timeout:  5000ms
+
+    Call log:
+      - Expect "toBeFocused" getByRole('dialog', { name: 'Assign staff', exact: true }).getByRole('combobox', { name: 'Project', exact: true }) with timeout 5000ms
+      - waiting for getByRole('dialog', { name: 'Assign staff', exact: true }).getByRole('combobox', { name: 'Project', exact: true })
+        14 × locator resolved to <button dir="ltr" type="button" role="combobox" data-state="closed" data-placeholder="" aria-required="true" aria-label="Project" aria-expanded="false" aria-autocomplete="none" class="flex items-center justify-between gap-2 whitespace-nowrap border [body[data-internal-controls=true]_&]:shadow-none ring-offset-background focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50 [&>span]:min-w-0 w-full min-w-0 rounded-lg border-[color:var(--portal-border,#e1e4ea)] b…>…</button>
+           - unexpected value "inactive"
+
+
+      398 |
+      399 | function laneFailure(id: string, error: unknown) {
+    > 400 |   return new Error(
+          |          ^
+      401 |     `${id}: ${error instanceof Error ? error.message : String(error)}`,
+      402 |     { cause: error },
+      403 |   )
+        at laneFailure (C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-a9df5653b22c436a9ed9173088af11e5\apps\web\e2e\staff-workload\pg063.spec.ts:400:10)
+        at C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-a9df5653b22c436a9ed9173088af11e5\apps\web\e2e\staff-workload\pg063.spec.ts:104:21
+    [cause]: Error: expect(locator).toBeFocused() failed
+
+    Locator:  getByRole('dialog', { name: 'Assign staff', exact: true }).getByRole('combobox', { name: 'Project', exact: true })
+    Expected: focused
+    Received: inactive
+    Timeout:  5000ms
+
+    Call log:
+      - Expect "toBeFocused" getByRole('dialog', { name: 'Assign staff', exact: true }).getByRole('combobox', { name: 'Project', exact: true }) with timeout 5000ms
+      - waiting for getByRole('dialog', { name: 'Assign staff', exact: true }).getByRole('combobox', { name: 'Project', exact: true })
+        14 × locator resolved to <button dir="ltr" type="button" role="combobox" data-state="closed" data-placeholder="" aria-required="true" aria-label="Project" aria-expanded="false" aria-autocomplete="none" class="flex items-center justify-between gap-2 whitespace-nowrap border [body[data-internal-controls=true]_&]:shadow-none ring-offset-background focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50 [&>span]:min-w-0 w-full min-w-0 rounded-lg border-[color:var(--portal-border,#e1e4ea)] b…>…</button>
+           - unexpected value "inactive"
+
+        at C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-a9df5653b22c436a9ed9173088af11e5\apps\web\e2e\staff-workload\pg063.spec.ts:99:37
+        at C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-a9df5653b22c436a9ed9173088af11e5\apps\web\e2e\staff-workload\pg063.spec.ts:73:7
+
+    Error Context: test-results-pg063-assignment\staff-workload-pg063-PG-06-c3a05-alidation-supporting-checks-chromium\error-context.md
+
+  1 failed
+    [chromium] › e2e\staff-workload\pg063.spec.ts:65:1 › PG-063 targeted assignment validation supporting checks 
+Playwright exit 1
+Owned PID 9768 exit  (may be forced)
+Owned PID 9916 exit  (may be forced)
+Owned PID 25152 exit  (may be forced)
+Owned log stub.target9.stdout
+OWNED_STUB 60066
+Owned log stub.target9.stderr
+Owned log next.target9.stdout
+â–² Next.js 16.4.6 (webpack)
+- Local:         http://127.0.0.1:51981
+- Network:       http://127.0.0.1:51981
+âœ“ Ready in 712ms
+âœ“ Running next.config.ts took 53ms
+
+  We detected TypeScript in your project and reconfigured your tsconfig.json file for you.
+  The following suggested values were added to your tsconfig.json. These values can be changed to fit your project's needs:
+
+  	- include was updated to add '.next-pg063-assignment/types/**/*.ts'
+  	- include was updated to add '.next-pg063-assignment/dev/types/**/*.ts'
+
+
+â—‹ Compiling /(portal)/staff-workload/page ...
+ GET /staff-workload 200 in 11.8s (next.js: 11.3s, proxy.ts: 95ms, application-code: 374ms)
+ GET /staff-workload 200 in 45ms (next.js: 3ms, proxy.ts: 5ms, application-code: 36ms)
+ GET /staff-workload 200 in 42ms (next.js: 4ms, proxy.ts: 6ms, application-code: 32ms)
+Owned log next.target9.stderr
+[browser] You have Reduced Motion enabled on your device. Animations may not appear as expected.. For more information and steps for solving, visit https://motion.dev/troubleshooting/reduced-motion-disabled (src\components\ui\menu-motion.tsx:15:43)
+[browser] You have Reduced Motion enabled on your device. Animations may not appear as expected.. For more information and steps for solving, visit https://motion.dev/troubleshooting/reduced-motion-disabled (src\components\ui\menu-motion.tsx:15:43)
+[browser] You have Reduced Motion enabled on your device. Animations may not appear as expected.. For more information and steps for solving, visit https://motion.dev/troubleshooting/reduced-motion-disabled (src\components\ui\menu-motion.tsx:15:43)
+Wrapper numeric exit 1

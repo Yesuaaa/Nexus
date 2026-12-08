@@ -1,0 +1,12 @@
+▲ Next.js 16.4.6 (webpack)
+- Local:         http://127.0.0.1:51966
+- Network:       http://127.0.0.1:51966
+✓ Ready in 643ms
+✓ Running next.config.ts took 51ms
+
+○ Compiling /(portal)/staff-workload/page ...
+ GET /staff-workload 200 in 5.7s (next.js: 5.3s, proxy.ts: 87ms, application-code: 381ms)
+ GET /staff-workload 200 in 45ms (next.js: 4ms, proxy.ts: 6ms, application-code: 35ms)
+ GET /staff-workload 200 in 44ms (next.js: 3ms, proxy.ts: 5ms, application-code: 36ms)
+ GET /staff-workload 200 in 39ms (next.js: 4ms, proxy.ts: 5ms, application-code: 30ms)
+ GET /staff-workload 200 in 35ms (next.js: 3ms, proxy.ts: 5ms, application-code: 27ms)

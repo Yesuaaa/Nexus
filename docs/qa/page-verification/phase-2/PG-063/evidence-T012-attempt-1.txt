@@ -1,0 +1,92 @@
+﻿PG-063 T012 attempt 1
+Revision 74cfad2937128ef1a3e3ebe474558b7efabb1146
+Command: node scripts/run-tests.mjs --test-isolation=none --test-name-pattern=PG-063.T012 tests/features/workload/pg063.test.ts
+Preflight: explicit non-DSNs, embedded-only sentinels in Node test child. startPgliteApp owns in-memory migrated PGlite and the loopback Express/socket listeners on kernel-assigned ports. Prisma opens after ownership exists. No dotenv loading. Workload capacity path updates its own fixture data and audit only. Provider credentials and proxy unset; payment simulator switches false.
+▶ PG-063 T012 validates capacity boundaries and protects stored state
+  ✔ V093 (250.0714ms)
+  ✖ V094 (97.17ms)
+  ✖ V095 (93.4414ms)
+  ✔ V096 (103.7123ms)
+  ✔ V097 (108.9975ms)
+  ✔ V098 (100.3023ms)
+  ✔ V099 (105.9884ms)
+  ✔ V100 (101.4262ms)
+  ✔ V101 (115.1097ms)
+  ✔ V102 foreign (179.0331ms)
+  ✔ V102 missing (105.8366ms)
+✖ PG-063 T012 validates capacity boundaries and protects stored state (3675.1218ms)
+ℹ tests 12
+ℹ suites 0
+ℹ pass 9
+ℹ fail 3
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 4622.3579
+
+✖ failing tests:
+
+test at tests\features\workload\pg063.test.js:48:17
+✖ V094 (97.17ms)
+  AssertionError [ERR_ASSERTION]: A042
+  + actual - expected
+  
+    [
+      {
+  -     after: '2026-11-09',
+  -     before: '2026-11-09',
+  -     field: 'Week'
+  -   },
+  -   {
+        after: 168,
+        before: 0,
+        field: 'Scheduled hours'
+      },
+      {
+  
+      at TestContext.<anonymous> (file:///C:/Users/ADMIN/Documents/Thesis/Nexus/apps/api/.test-build/run-eERlx5/apps/api/tests/features/workload/pg063.test.js:66:20)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1313:7)
+      at async TestContext.<anonymous> (file:///C:/Users/ADMIN/Documents/Thesis/Nexus/apps/api/.test-build/run-eERlx5/apps/api/tests/features/workload/pg063.test.js:48:9)
+      at async Test.run (node:internal/test_runner/test:1313:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:385:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: [Array],
+    expected: [Array],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests\features\workload\pg063.test.js:48:17
+✖ V095 (93.4414ms)
+  AssertionError [ERR_ASSERTION]: A042
+  + actual - expected
+  
+    [
+      {
+  -     after: '2026-11-09',
+  -     before: '2026-11-09',
+  -     field: 'Week'
+  -   },
+  -   {
+        after: 37.1,
+        before: 168,
+        field: 'Scheduled hours'
+      },
+      {
+  
+      at TestContext.<anonymous> (file:///C:/Users/ADMIN/Documents/Thesis/Nexus/apps/api/.test-build/run-eERlx5/apps/api/tests/features/workload/pg063.test.js:66:20)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1313:7)
+      at async TestContext.<anonymous> (file:///C:/Users/ADMIN/Documents/Thesis/Nexus/apps/api/.test-build/run-eERlx5/apps/api/tests/features/workload/pg063.test.js:48:9)
+      at async Test.run (node:internal/test_runner/test:1313:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:385:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: [Array],
+    expected: [Array],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+Numeric exit: 1

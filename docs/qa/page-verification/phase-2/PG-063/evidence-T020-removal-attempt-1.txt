@@ -1,0 +1,57 @@
+﻿PG-063 T020–T022 mocked Chromium attempt 1
+Revision 74cfad2937128ef1a3e3ebe474558b7efabb1146
+Preflight: Owned mirror and updated spec hash verified, dotenv-free app and parent dirs, owned output and TEMP, installed dependency junctions accessed for runtime reads, three database targets non-DSNs and not used, external credentials and proxies removed, telemetry and geolocation disabled. Next rewrite may target only the owned non-forwarding stub selected at startup. No Express or external provider is used.
+Commands: node pg063-owned-stub.cjs; node node_modules/next/dist/bin/next dev --webpack --hostname 127.0.0.1 --port 51982; node node_modules/@playwright/test/cli.js test --config playwright.pg063.config.ts --grep PG-063.targeted.removal --output test-results-pg063-removal
+Stub loopback verified as PID 11036 on port 60652
+Browser preflight: verified task-owned Next loopback PID 8616; live mode disabled; test-scoped API mocks; no real credentials; output in owned mirror.
+
+Running 1 test using 1 worker
+
+(node:2224) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+PG-063 supporting 390px removal verified; focus after removal: More actions for Alice
+PG-063 supporting 559px removal verified; focus after removal: More actions for Alice
+PG-063 supporting 560px removal verified; focus after removal: More actions for Alice
+PG-063 supporting 767px removal verified; focus after removal: More actions for Alice
+PG-063 supporting 768px removal verified; focus after removal: More actions for Alice
+PG-063 supporting 1440px removal verified; focus after removal: More actions for Alice
+  ok 1 [chromium] › e2e\staff-workload\pg063.spec.ts:65:1 › PG-063 targeted removal navigation supporting checks (27.0s)
+
+  1 passed (28.1s)
+Playwright exit 0
+Owned PID 8616 exit  (may be forced)
+Owned PID 11036 exit  (may be forced)
+Owned PID 23308 exit  (may be forced)
+Owned log stub.target10.stdout
+OWNED_STUB 60652
+Owned log stub.target10.stderr
+Owned log next.target10.stdout
+â–² Next.js 16.4.6 (webpack)
+- Local:         http://127.0.0.1:51982
+- Network:       http://127.0.0.1:51982
+âœ“ Ready in 684ms
+âœ“ Running next.config.ts took 54ms
+
+  We detected TypeScript in your project and reconfigured your tsconfig.json file for you.
+  The following suggested values were added to your tsconfig.json. These values can be changed to fit your project's needs:
+
+  	- include was updated to add '.next-pg063-removal/types/**/*.ts'
+  	- include was updated to add '.next-pg063-removal/dev/types/**/*.ts'
+
+
+â—‹ Compiling /(portal)/staff-workload/page ...
+ GET /staff-workload 200 in 11.8s (next.js: 11.3s, proxy.ts: 94ms, application-code: 378ms)
+ GET /staff-workload 200 in 49ms (next.js: 5ms, proxy.ts: 8ms, application-code: 36ms)
+ GET /staff-workload 200 in 42ms (next.js: 4ms, proxy.ts: 6ms, application-code: 32ms)
+ GET /staff-workload 200 in 47ms (next.js: 4ms, proxy.ts: 5ms, application-code: 38ms)
+ GET /staff-workload 200 in 36ms (next.js: 3ms, proxy.ts: 5ms, application-code: 27ms)
+ GET /staff-workload 200 in 43ms (next.js: 4ms, proxy.ts: 7ms, application-code: 32ms)
+[?25h
+Owned log next.target10.stderr
+[browser] You have Reduced Motion enabled on your device. Animations may not appear as expected.. For more information and steps for solving, visit https://motion.dev/troubleshooting/reduced-motion-disabled (src\components\ui\menu-motion.tsx:15:43)
+[browser] You have Reduced Motion enabled on your device. Animations may not appear as expected.. For more information and steps for solving, visit https://motion.dev/troubleshooting/reduced-motion-disabled (src\components\ui\menu-motion.tsx:15:43)
+[browser] You have Reduced Motion enabled on your device. Animations may not appear as expected.. For more information and steps for solving, visit https://motion.dev/troubleshooting/reduced-motion-disabled (src\components\ui\menu-motion.tsx:15:43)
+[browser] You have Reduced Motion enabled on your device. Animations may not appear as expected.. For more information and steps for solving, visit https://motion.dev/troubleshooting/reduced-motion-disabled (src\components\ui\menu-motion.tsx:15:43)
+[browser] You have Reduced Motion enabled on your device. Animations may not appear as expected.. For more information and steps for solving, visit https://motion.dev/troubleshooting/reduced-motion-disabled (src\components\ui\menu-motion.tsx:15:43)
+[browser] You have Reduced Motion enabled on your device. Animations may not appear as expected.. For more information and steps for solving, visit https://motion.dev/troubleshooting/reduced-motion-disabled (src\components\ui\menu-motion.tsx:15:43)
+Wrapper numeric exit 0

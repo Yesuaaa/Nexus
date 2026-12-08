@@ -1,0 +1,23 @@
+﻿PG-063 T003 attempt 1
+Revision 74cfad2937128ef1a3e3ebe474558b7efabb1146
+Command: node scripts/run-tests.mjs --test-isolation=none tests/features/workload/pg063.test.ts
+Preflight: explicit non-DSNs, child runner replaces with embedded-only sentinels. startPgliteApp owns memory DB and binds socket and Express to ephemeral local ports. Prisma is initialized after socket ownership exists and DIRECT_URL removed by harness. No dotenv loading or external providers on workload GET fixture path. Synthetic accounts use issueSession directly. Payments and proxy configuration disabled.
+▶ PG-063 T003 workload roster uses current scoped STAFF accounts
+  ✔ V038 active, on-leave and inactive employees (48.3404ms)
+  ✔ V039 no linked account (45.2252ms)
+  ▶ V040 disabled and deleted accounts
+    ✔ disabled (43.8255ms)
+    ✔ deleted (38.7487ms)
+  ✔ V040 disabled and deleted accounts (83.0738ms)
+  ✔ V041 linked USER (39.729ms)
+  ✔ V042 foreign department, team and capacity do not enter roster (46.6549ms)
+✔ PG-063 T003 workload roster uses current scoped STAFF accounts (2559.9794ms)
+ℹ tests 8
+ℹ suites 0
+ℹ pass 8
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 3455.1531
+Numeric exit: 0

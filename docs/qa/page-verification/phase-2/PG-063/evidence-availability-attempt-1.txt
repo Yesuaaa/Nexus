@@ -1,0 +1,20 @@
+﻿PG-063 retained availability parent attempt 1
+Revision 74cfad2937128ef1a3e3ebe474558b7efabb1146
+Command: node scripts/run-tests.mjs --test-isolation=none tests/features/workload/availability.test.ts
+Preflight: non-DSNs at entry, embedded-only child sentinels. Test creates and owns migrated in-memory PGlite and ephemeral loopback socket and Express. No dotenv loading, external calendars, notifications or providers. Calendar service reads use synthetic fixture persistence.
+▶ workload uses HR policy context without inventing availability
+  ✔ effective policy dates preserve flexible daily targets and rest days (131.7515ms)
+  ✔ known busy times and overlaps belong only to the current head (84.0985ms)
+  ✔ shared calendar queries retain completed history without turning it into workload commitments (93.4008ms)
+  ✔ clock-in and overnight actual hours do not alter planning or allocations (126.0414ms)
+  ✔ existing head-only permission is rechecked server-side (47.0099ms)
+✔ workload uses HR policy context without inventing availability (3068.4623ms)
+ℹ tests 6
+ℹ suites 0
+ℹ pass 6
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 4024.3339
+Numeric exit: 0

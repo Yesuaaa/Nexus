@@ -1,0 +1,13 @@
+▲ Next.js 16.4.6 (webpack)
+- Local:         http://127.0.0.1:51965
+- Network:       http://127.0.0.1:51965
+✓ Ready in 641ms
+✓ Running next.config.ts took 50ms
+
+  We detected TypeScript in your project and reconfigured your tsconfig.json file for you.
+  The following suggested values were added to your tsconfig.json. These values can be changed to fit your project's needs:
+
+  	- include was updated to add '.next-pg063-rewrite/types/**/*.ts'
+  	- include was updated to add '.next-pg063-rewrite/dev/types/**/*.ts'
+
+

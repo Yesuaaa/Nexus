@@ -1,0 +1,33 @@
+﻿PG-063 mock runtime attempt 6; T019 retained declarations with A063 additions
+Revision 74cfad2937128ef1a3e3ebe474558b7efabb1146
+Preflight: 860 mirror inputs hash-confirmed, dotenv-free app and parent dirs, owned output and TEMP, installed dependency junctions accessed for runtime reads, three database targets non-DSNs and not used, external credentials and proxies removed, telemetry and geolocation disabled. Next rewrite may target only the owned non-forwarding stub selected at startup. No Express or external provider is used.
+Commands: node pg063-owned-stub.cjs; node node_modules/next/dist/bin/next dev --webpack --hostname 127.0.0.1 --port 51968; node node_modules/@playwright/test/cli.js test --config playwright.pg063.config.ts staff-workload/staff-workload.spec.ts --output test-results-pg063-attempt6
+Stub loopback verified as PID 26896 on port 52663
+Browser preflight: verified task-owned Next loopback PID 21184; live mode disabled; test-scoped API mocks; no real credentials; output in owned mirror.
+
+Running 2 tests using 1 worker
+
+(node:15076) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ok 1 [chromium] › e2e\staff-workload\staff-workload.spec.ts:5:1 › department head manages capacity and reviews real allocation state (19.9s)
+  ok 2 [chromium] › e2e\staff-workload\staff-workload.spec.ts:507:1 › department head can reassign or remove allocations for former staff (1.8s)
+
+  2 passed (22.4s)
+Playwright exit 0
+Owned PID 9264 exit  (may be forced)
+Owned PID 21184 exit  (may be forced)
+Owned PID 26896 exit  (may be forced)
+Owned log stub.attempt6.stdout
+OWNED_STUB 52663
+Owned log stub.attempt6.stderr
+Owned log next.attempt6.stdout
+â–² Next.js 16.4.6 (webpack)
+- Local:         http://127.0.0.1:51968
+- Network:       http://127.0.0.1:51968
+âœ“ Ready in 623ms
+âœ“ Running next.config.ts took 52ms
+
+ GET /staff-workload 200 in 3.7s (next.js: 3.2s, proxy.ts: 82ms, application-code: 361ms)
+ GET /staff-workload 200 in 44ms (next.js: 6ms, proxy.ts: 5ms, application-code: 33ms)
+Owned log next.attempt6.stderr
+Wrapper numeric exit 0
