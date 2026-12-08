@@ -1,5 +1,9 @@
 package com.nexus.app.features.conversations.components
 
+import com.nexus.app.core.theme.NexusButtonHeight
+
+import com.nexus.app.core.theme.NexusCardShape
+
 import com.nexus.app.core.components.NexusDialogButton
 import com.nexus.app.core.components.NexusAlertDialog
 import androidx.compose.foundation.BorderStroke
@@ -11,13 +15,13 @@ import com.nexus.app.features.conversations.model.ConversationMeeting
 import kotlinx.coroutines.launch
 import kotlinx.datetime.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Assignment
 import androidx.compose.material.icons.outlined.Event
 import androidx.compose.material.icons.outlined.ReceiptLong
 import androidx.compose.material.icons.outlined.RocketLaunch
 import androidx.compose.material.icons.outlined.VerifiedUser
+import androidx.compose.material.icons.outlined.UploadFile
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -48,6 +52,7 @@ fun ChatWorkflowForms(
     onDocuments: () -> Unit,
     onFile: (WorkflowFile) -> Unit,
     onOpenProject: ((String) -> Unit)? = null,
+    onUpload: (() -> Unit)? = null,
 ) {
     val writable = workflow.permissions.isClient && workflow.state !in setOf(
         "PENDING_REVIEW", "CANCELLED", "DECLINED", "ACTIVE_PROJECT", "ON_HOLD"
@@ -60,12 +65,32 @@ fun ChatWorkflowForms(
     workflow.requirements.forEach { requirement ->
         key(workflow.request.id, requirement.id) {
             var response by rememberSaveable(requirement.submission) { mutableStateOf(requirement.submission.orEmpty()) }
-            DocumentFrame(requirement.title, Icons.Outlined.Assignment, humanStatus(requirement.status), requirement.status == "COMPLETED") {
+            DocumentFrame("Additional information", Icons.Outlined.Assignment, humanStatus(requirement.status), requirement.status == "COMPLETED") {
+                Text(workflow.request.serviceName, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = ConversationStyle.Ink)
+                Text(workflow.request.referenceNumber ?: workflow.request.id, fontSize = 10.sp, color = ConversationStyle.Muted)
+                HorizontalDivider(color = ConversationStyle.Divider)
+                Text(requirement.title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = ConversationStyle.Navy)
                 requirement.details?.takeIf { it.isNotBlank() }?.let { Text(it, fontSize = 13.sp, color = ConversationStyle.Ink) }
                 if (writable && requirement.status !in setOf("SUBMITTED", "COMPLETED")) {
-                    OutlinedTextField(response, { response = it.take(4000) }, modifier = Modifier.fillMaxWidth(),
-                        enabled = !busy, label = { Text("Your response") }, shape = NexusButtonShape)
+                    Text("Your response", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = ConversationStyle.Ink)
+                    OutlinedTextField(response, { response = it.take(4000) }, modifier = Modifier.fillMaxWidth().heightIn(min = 112.dp),
+                        enabled = !busy, minLines = 4, maxLines = 8,
+                        placeholder = { Text("Enter details or notes for the team...", fontSize = 12.sp, color = ConversationStyle.Muted) },
+                        colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = ConversationStyle.Notice,
+                            unfocusedContainerColor = ConversationStyle.Notice, unfocusedBorderColor = Color.Transparent), shape = NexusButtonShape)
+                    if (onUpload != null) {
+                        Text("Supporting documents", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = ConversationStyle.Ink)
+                        OutlinedButton(onClick = onUpload, enabled = !busy, shape = NexusButtonShape,
+                            border = BorderStroke(1.dp, ConversationStyle.Border)) {
+                            Icon(Icons.Outlined.UploadFile, null, Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(if (selectedFileId == null) "Upload document" else "Replace selected document", fontSize = 12.sp)
+                        }
+                        workflow.files.find { it.id == selectedFileId }?.let { file -> FileAttachmentCard(file) { onFile(file) } }
+                        Text("PDF, Word, PNG, JPG or text files up to 5 MB each.", fontSize = 10.sp, color = ConversationStyle.Muted)
+                    }
                     Button(shape = NexusButtonShape, colors = primaryColors,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = NexusButtonHeight),
                         enabled = !busy && (response.isNotBlank() || selectedFileId != null),
                         onClick = { action("SUBMIT_REQUIREMENT", buildMap {
                             put("requirementId", requirement.id)
@@ -130,7 +155,7 @@ fun ChatWorkflowForms(
                     )
                 }
                 quote.decisionNote?.takeIf { it.isNotBlank() }?.let { decisionNote ->
-                    Surface(color = ConversationStyle.Background, shape = RoundedCornerShape(6.dp)) {
+                    Surface(color = ConversationStyle.Background, shape = NexusCardShape) {
                         Text(decisionNote, Modifier.fillMaxWidth().padding(10.dp), fontSize = 12.sp, color = ConversationStyle.Ink)
                     }
                 }
@@ -216,7 +241,7 @@ fun ChatWorkflowForms(
             }
         }
     }
-    Surface(shape = RoundedCornerShape(12.dp), color = Color.White, border = BorderStroke(1.dp, Color(0xFFD8E1EF))) {
+    Surface(shape = NexusCardShape, color = Color.White, border = BorderStroke(1.dp, Color(0xFFD8E1EF))) {
         Text(workflow.nextAction, Modifier.padding(12.dp), fontSize = 12.sp, color = ConversationStyle.Muted)
     }
 }
@@ -249,14 +274,14 @@ fun ConversationMeetingCard(
         val isLink = meeting.location.startsWith("https://", true) || meeting.location.startsWith("http://", true)
         if (isLink) TextButton(onClick = {
             linkError = runCatching { uriHandler.openUri(meeting.location) }.exceptionOrNull()?.let { "Unable to open this meeting link." }
-        }) { Text("Join meeting: ${meeting.location}") }
+        }, shape = NexusButtonShape) { Text("Join meeting: ${meeting.location}") }
         else Text(meeting.location, fontSize = 13.sp, color = ConversationStyle.Muted)
         linkError?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 12.sp) }
         if (meeting.bookings.isEmpty()) Text("General meeting ? No specific service", fontSize = 11.sp, color = ConversationStyle.Muted)
         else Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("Related services", fontSize = 12.sp, color = ConversationStyle.Muted)
             meeting.bookings.forEach { related ->
-                Surface(shape = RoundedCornerShape(6.dp), color = ConversationStyle.Notice) {
+                Surface(shape = NexusCardShape, color = ConversationStyle.Notice) {
                     Text("${related.booking.service.name} ? ${related.booking.referenceNumber ?: related.booking.id}",
                         Modifier.padding(8.dp), fontSize = 11.sp, color = ConversationStyle.Navy)
                 }

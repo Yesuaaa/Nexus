@@ -298,7 +298,7 @@ fun AppNavHost(modifier: Modifier = Modifier) {
         Routes.NOTIFICATIONS -> "Notifications"
         Routes.MESSAGES -> "Messages"
         Routes.CHAT -> "Chat"
-        Routes.WORKFLOW -> "Request details"
+        Routes.WORKFLOW -> "Message details"
         Routes.HELP -> "Help & Support"
         Routes.PROFILE, Routes.SETTINGS -> accountTitle
         else -> ""
@@ -444,15 +444,26 @@ fun AppNavHost(modifier: Modifier = Modifier) {
                     }
                     composable(Routes.WORKFLOW, arguments = listOf(navArgument("conversationId") { nullable = true; defaultValue = null }, navArgument("documents") { type = NavType.BoolType; defaultValue = false })) { entry ->
                         val id = entry.arguments?.getString("requestId") ?: return@composable
-                        com.nexus.app.features.workflow.screens.WorkflowScreen(id, onBack = { navController.popBackStack() }, conversationId = entry.arguments?.getString("conversationId"), initialDocuments = entry.arguments?.getBoolean("documents") ?: false,
-                            onOpenThread = { bookingId ->
-                                val chatEntry = navController.previousBackStackEntry?.takeIf { it.destination.route == Routes.CHAT }
-                                if (chatEntry != null) {
-                                    chatEntry.savedStateHandle["selectedBookingId"] = bookingId
-                                    navController.popBackStack()
+                        val conversationId = entry.arguments?.getString("conversationId")
+                        val chatRoute = "chat/${conversationId ?: id}"
+                        var selectedBookingId by remember(id) { mutableStateOf(id) }
+                        fun returnToChat(bookingId: String = selectedBookingId) {
+                            val chatEntry = runCatching { navController.getBackStackEntry(chatRoute) }.getOrNull()
+                            if (chatEntry != null) {
+                                chatEntry.savedStateHandle["selectedBookingId"] = bookingId
+                                navController.popBackStack(chatRoute, inclusive = false)
+                            } else {
+                                navController.navigate(chatRoute) {
+                                    popUpTo(Routes.WORKFLOW) { inclusive = true }
+                                    launchSingleTop = true
                                 }
-                            },
+                                navController.currentBackStackEntry?.savedStateHandle?.set("selectedBookingId", bookingId)
+                            }
+                        }
+                        com.nexus.app.features.workflow.screens.WorkflowScreen(id, onBack = { returnToChat() }, conversationId = conversationId, initialDocuments = entry.arguments?.getBoolean("documents") ?: false,
+                            onOpenThread = { returnToChat(it) },
                             onBookingSelected = { bookingId ->
+                                selectedBookingId = bookingId
                                 navController.previousBackStackEntry?.takeIf { it.destination.route == Routes.CHAT }
                                     ?.savedStateHandle?.set("selectedBookingId", bookingId)
                             })
@@ -519,6 +530,7 @@ fun AppNavHost(modifier: Modifier = Modifier) {
                         DashboardScreen(
                             accountName = user?.fullName,
                             onRequests = { navController.switchTab(Routes.BOOKED_REQUESTS) },
+                            onNewRequest = { navController.switchTab(Routes.SERVICES) },
                             onProjects = { navController.switchTab(Routes.PROJECTS) },
                             onCalendar = { navController.switchTab(Routes.CALENDAR) },
                             onInbox = { navController.navigate(Routes.MESSAGES) },

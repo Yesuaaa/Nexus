@@ -1,5 +1,7 @@
 package com.nexus.app.features.auth.screens
 
+import com.nexus.app.core.theme.NexusButtonShape
+
 import com.nexus.app.core.components.NexusDialogButton
 import com.nexus.app.core.components.NexusAlertDialog
 import androidx.compose.foundation.layout.*
@@ -39,6 +41,7 @@ fun LoginScreen(onLoggedIn: (AuthUser) -> Unit, onNavigateToRegister: () -> Unit
                         onClick = { recovery = true },
                         enabled = !state.submitting,
                         contentPadding = PaddingValues(horizontal = 0.dp, vertical = 12.dp),
+                        shape = NexusButtonShape,
                     ) {
                         Text("Forgot password?", fontSize = 13.sp, lineHeight = 18.sp,
                             fontWeight = FontWeight.SemiBold, color = AuthPalette.Blue)

@@ -1,10 +1,13 @@
 package com.nexus.app.features.projects.screens
 
+import com.nexus.app.core.theme.NexusButtonShape
+
+import com.nexus.app.core.theme.NexusCardShape
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ChevronLeft
 import androidx.compose.material.icons.outlined.ChevronRight
@@ -69,7 +72,7 @@ fun CalendarScreen(onBooking: () -> Unit, onEvent: (CalendarEvent) -> Unit, view
         ProjectCard {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("${monthNames[month.monthNumber - 1]} ${month.year}", Modifier.weight(1f), color = NexusColors.TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                TextButton(onClick = { selectedValue = today.toString(); monthValue = LocalDate(today.year, today.monthNumber, 1).toString() }) { Text("Today", fontSize = 12.sp) }
+                TextButton(onClick = { selectedValue = today.toString(); monthValue = LocalDate(today.year, today.monthNumber, 1).toString() }, shape = NexusButtonShape) { Text("Today", fontSize = 12.sp) }
                 IconButton(onClick = { monthValue = month.minus(DatePeriod(months = 1)).toString() }, modifier = Modifier.size(40.dp)) {
                     Icon(Icons.Outlined.ChevronLeft, "Previous month", tint = NexusColors.PrimaryBlue)
                 }
@@ -85,7 +88,7 @@ fun CalendarScreen(onBooking: () -> Unit, onEvent: (CalendarEvent) -> Unit, view
                     week.forEach { date ->
                         val chosen = date == selected
                         val events = byDate[date].orEmpty()
-                        Column(Modifier.weight(1f).heightIn(min = 44.dp).clip(RoundedCornerShape(6.dp))
+                        Column(Modifier.weight(1f).heightIn(min = 44.dp).clip(NexusCardShape)
                             .background(if (chosen) NexusColors.PrimaryBlue else if (events.isNotEmpty()) Color(0xFFE2ECFF) else Color.Transparent)
                             .semantics { contentDescription = "$date, ${events.size} events${if (chosen) ", selected" else ""}" }
                             .clickable { selectedValue = date.toString(); if (date.monthNumber != month.monthNumber) monthValue = LocalDate(date.year, date.monthNumber, 1).toString() }
@@ -160,7 +163,7 @@ private fun EventRow(event: CalendarEvent, onEvent: (CalendarEvent) -> Unit) {
         }
     }
     var joinError by remember(event.id, event.location) { mutableStateOf<String?>(null) }
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp)).clickable { onEvent(event) }.padding(vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(Modifier.fillMaxWidth().clip(NexusCardShape).clickable { onEvent(event) }.padding(vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text("${monthNames[calendarDate(event.startsAt).monthNumber - 1].take(3)} ${calendarDate(event.startsAt).dayOfMonth} · ${event.title}", color = eventColor(event.type), fontSize = 14.sp, fontWeight = FontWeight.Medium)
         ProjectCopy("${calendarTime(event.startsAt)}${event.endsAt?.let { " – ${calendarTime(it)}" }.orEmpty()} · ${event.context}")
         event.location?.takeIf { it.isNotBlank() }?.let { ProjectCopy(it) }

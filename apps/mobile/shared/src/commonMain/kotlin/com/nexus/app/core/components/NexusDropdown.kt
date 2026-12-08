@@ -1,5 +1,10 @@
 package com.nexus.app.core.components
 
+import com.nexus.app.core.theme.NexusButtonHeight
+
+import com.nexus.app.core.theme.NexusButtonShape
+
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -8,7 +13,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
@@ -54,7 +58,7 @@ fun NexusDropdown(
     val scope = rememberCoroutineScope()
     val bringIntoView = remember { BringIntoViewRequester() }
     val scroll = rememberScrollState()
-    val shape = RoundedCornerShape(8.dp)
+    val shape = NexusButtonShape
     val position = remember(density, scrollable) {
         val gap = with(density) { 4.dp.roundToPx() }
         object : PopupPositionProvider {
@@ -82,8 +86,8 @@ fun NexusDropdown(
                 }
             },
             enabled = enabled,
-            modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp).dropdownShadow(),
-            shape = RoundedCornerShape(8.dp),
+            modifier = Modifier.fillMaxWidth().heightIn(min = NexusButtonHeight).dropdownShadow(),
+            shape = NexusButtonShape,
             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
             border = BorderStroke(1.dp, NexusColors.Border),
             colors = ButtonDefaults.outlinedButtonColors(containerColor = Color.White, contentColor = Color.Black)
@@ -103,7 +107,7 @@ fun NexusDropdown(
                 color = Color.White,
                 border = BorderStroke(1.dp, NexusColors.Border),
                 tonalElevation = 0.dp,
-                shadowElevation = 6.dp
+                shadowElevation = 4.dp
             ) {
                 val menuModifier = if (scrollable) Modifier.heightIn(max = minOf(if (options.size >= 5) 220.dp else 228.dp, availableHeight)) else Modifier
                 Box(menuModifier) {
@@ -117,7 +121,8 @@ fun NexusDropdown(
                                     .padding(horizontal = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(text, Modifier.weight(1f), color = Color.Black, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(text, Modifier.weight(1f), color = Color.Black, fontSize = 13.sp,
+                                    fontWeight = FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 if (selected) Icon(Icons.Outlined.Check, null, Modifier.padding(start = 8.dp).size(18.dp), tint = Color.Black)
                             }
                         }

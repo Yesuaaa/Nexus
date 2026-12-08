@@ -1,5 +1,8 @@
 package com.nexus.app.core.components
 
+import com.nexus.app.core.theme.NexusCardShape
+import com.nexus.app.core.theme.NexusButtonShape
+
 import androidx.compose.foundation.background
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
@@ -9,7 +12,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material3.*
@@ -39,9 +41,9 @@ object NexusCollectionStyle {
 
 @Composable
 fun NexusCollectionStats(items: List<Pair<Int, String>>) {
-    Surface(Modifier.fillMaxWidth().shadow(8.dp, RoundedCornerShape(18.dp),
+    Surface(Modifier.fillMaxWidth().shadow(8.dp, NexusCardShape,
         ambientColor = NexusColors.PrimaryBlue.copy(alpha = .07f), spotColor = NexusColors.PrimaryBlue.copy(alpha = .07f)),
-        shape = RoundedCornerShape(18.dp), color = Color.White) {
+        shape = NexusCardShape, color = Color.White) {
         Row(Modifier.height(IntrinsicSize.Min).padding(vertical = 12.dp)) {
             items.forEachIndexed { index, (count, label) ->
                 if (index > 0) VerticalDivider(Modifier.fillMaxHeight(), color = NexusCollectionStyle.Divider)
@@ -58,20 +60,20 @@ fun NexusCollectionStats(items: List<Pair<Int, String>>) {
 
 @Composable
 fun NexusFilterTabs(options: List<Pair<String, String>>, selected: String, onSelect: (String) -> Unit) {
-    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp), color = Color(0xFFE4E9F5)) {
+    Surface(Modifier.fillMaxWidth(), shape = NexusCardShape, color = Color(0xFFE4E9F5)) {
         BoxWithConstraints(Modifier.padding(4.dp)) {
             val tabWidth = maxWidth / options.size.coerceAtLeast(1)
             val selectedIndex = options.indexOfFirst { it.first == selected }
             val offset by animateDpAsState(tabWidth * selectedIndex.coerceAtLeast(0),
                 tween(240, easing = FastOutSlowInEasing), label = "Selected filter")
             if (selectedIndex >= 0) Surface(Modifier.offset(x = offset).width(tabWidth).height(36.dp),
-                shape = RoundedCornerShape(9.dp), color = Color.White, shadowElevation = 2.dp) {}
+                shape = NexusButtonShape, color = Color.White, shadowElevation = 2.dp) {}
             Row(Modifier.selectableGroup()) {
             options.forEach { (value, label) ->
                 val active = value == selected
                 Surface(Modifier.weight(1f).heightIn(min = 36.dp)
                     .selectable(active, role = Role.Tab, onClick = { if (!active) onSelect(value) }),
-                    shape = RoundedCornerShape(9.dp), color = Color.Transparent) {
+                    shape = NexusButtonShape, color = Color.Transparent) {
                     Box(Modifier.padding(horizontal = 3.dp, vertical = 9.dp), contentAlignment = Alignment.Center) {
                         Text(label, fontSize = 11.sp, lineHeight = 16.sp, textAlign = TextAlign.Center,
                             color = if (active) NexusColors.PrimaryBlue else NexusCollectionStyle.Muted,
@@ -99,18 +101,19 @@ fun NexusCollectionMenu(options: List<Pair<String, String>>, selected: String, o
     Box(modifier) {
         Surface(onClick = { expanded = true }, modifier = Modifier.width(menuWidth).onSizeChanged { anchorWidth = it.width }
             .then(if (plain) Modifier else Modifier.dropdownShadow()), color = if (plain) Color.Transparent else Color.White,
-            shape = RoundedCornerShape(8.dp)) {
+               shape = NexusButtonShape,
+           ) {
             Row(Modifier.heightIn(min = 40.dp).padding(horizontal = if (plain) 0.dp else 12.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(label, fontSize = if (plain) 11.sp else 12.sp, maxLines = 1,
-                    color = Color.Black)
+                    color = Color.Black, fontWeight = FontWeight.Normal)
                 if (!plain) Icon(Icons.Outlined.KeyboardArrowDown, null, Modifier.size(17.dp), tint = Color.Black)
             }
         }
         DropdownMenu(expanded, { expanded = false }, modifier = Modifier.width(with(density) { anchorWidth.toDp() }),
-            containerColor = Color.White, tonalElevation = 0.dp, shape = RoundedCornerShape(8.dp)) {
+            containerColor = Color.White, tonalElevation = 0.dp, shadowElevation = 4.dp, shape = NexusButtonShape) {
             options.forEach { (value, title) -> DropdownMenuItem(text = {
-                Text(title, fontSize = 13.sp, color = Color.Black)
+                Text(title, fontSize = 13.sp, color = Color.Black, fontWeight = FontWeight.Normal)
             }, onClick = { expanded = false; onSelect(value) }) }
         }
     }
@@ -119,9 +122,9 @@ fun NexusCollectionMenu(options: List<Pair<String, String>>, selected: String, o
 @Composable
 fun NexusCollectionEmpty(icon: ImageVector, title: String, description: String,
     action: String? = null, onAction: () -> Unit = {}) {
-    Surface(Modifier.fillMaxWidth().shadow(10.dp, RoundedCornerShape(20.dp),
+    Surface(Modifier.fillMaxWidth().shadow(10.dp, NexusCardShape,
         ambientColor = NexusColors.PrimaryBlue.copy(alpha = .07f), spotColor = NexusColors.PrimaryBlue.copy(alpha = .07f)),
-        color = Color.White, shape = RoundedCornerShape(20.dp)) {
+        color = Color.White, shape = NexusCardShape) {
         Column(Modifier.fillMaxWidth().heightIn(min = if (action == null) 220.dp else 285.dp).padding(horizontal = 20.dp, vertical = 28.dp),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically)) {
             Box(Modifier.size(80.dp).background(Color(0xFFF4F6FC), CircleShape), contentAlignment = Alignment.Center) {

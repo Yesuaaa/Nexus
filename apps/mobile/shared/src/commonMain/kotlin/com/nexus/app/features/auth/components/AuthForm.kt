@@ -1,10 +1,14 @@
 package com.nexus.app.features.auth.components
 
+import com.nexus.app.core.theme.NexusButtonHeight
+
+import com.nexus.app.core.theme.NexusButtonShape
+
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -77,7 +81,7 @@ fun AuthTextField(
         focused -> AuthPalette.Blue
         else -> AuthPalette.Border
     }
-    val shape = RoundedCornerShape(8.dp)
+    val shape = NexusButtonShape
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(label, color = AuthPalette.Ink, fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold)
         BasicTextField(
@@ -140,8 +144,8 @@ fun AuthButton(text: String, loading: Boolean, onClick: () -> Unit) {
     Button(
         onClick = onClick,
         enabled = !loading,
-        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
-        shape = RoundedCornerShape(8.dp),
+        modifier = Modifier.fillMaxWidth().heightIn(min = NexusButtonHeight),
+        shape = NexusButtonShape,
         colors = ButtonDefaults.buttonColors(
             containerColor = AuthPalette.Blue,
             contentColor = Color.White,

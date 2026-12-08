@@ -1,11 +1,12 @@
 package com.nexus.app.core.components
 
+import com.nexus.app.core.theme.NexusCardShape
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -23,9 +24,9 @@ fun KpiCard(
 ) {
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
+            .clip(NexusCardShape)
             .background(NexusColors.Background)
-            .border(width = 1.dp, color = NexusColors.Border, shape = RoundedCornerShape(12.dp))
+            .border(width = 1.dp, color = NexusColors.Border, shape = NexusCardShape)
             .padding(horizontal = 12.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {

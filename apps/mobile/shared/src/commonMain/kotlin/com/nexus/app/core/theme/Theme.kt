@@ -1,6 +1,5 @@
 package com.nexus.app.core.theme
 
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.lightColorScheme
@@ -29,9 +28,11 @@ private val LightColorScheme = lightColorScheme(
 )
 
 val NexusShapes = Shapes(
-    small = RoundedCornerShape(8.dp),
-    medium = RoundedCornerShape(12.dp),
-    large = RoundedCornerShape(16.dp)
+    extraSmall = NexusButtonShape,
+    small = NexusButtonShape,
+    medium = NexusCardShape,
+    large = NexusCardShape,
+    extraLarge = NexusCardShape,
 )
 
 @Composable

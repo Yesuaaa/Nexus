@@ -1,5 +1,9 @@
 package com.nexus.app.features.projects.screens
 
+import com.nexus.app.core.theme.NexusButtonShape
+
+import com.nexus.app.core.theme.NexusCardShape
+
 import com.nexus.app.core.components.LocalNexusBottomPadding
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -29,7 +33,7 @@ internal fun ProjectPage(content: @Composable ColumnScope.() -> Unit) {
 }
 @Composable
 internal fun ProjectCard(content: @Composable ColumnScope.() -> Unit) {
-    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), color = Color.White, border = BorderStroke(1.dp, NexusColors.Border)) {
+    Surface(Modifier.fillMaxWidth(), shape = NexusCardShape, color = Color.White, border = BorderStroke(1.dp, NexusColors.Border)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
     }
 }
@@ -57,7 +61,7 @@ internal fun ProjectStatus(status: String) {
 @Composable
 internal fun ProjectProgressBar(completed: Int, total: Int) {
     val fraction = progressFraction(completed, total)
-    Surface(color = Color(0xFFE2ECFF), shape = RoundedCornerShape(8.dp), border = BorderStroke(1.dp, Color(0xFFACC8F5))) {
+    Surface(color = Color(0xFFE2ECFF), shape = NexusCardShape, border = BorderStroke(1.dp, Color(0xFFACC8F5))) {
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("Overall progress", fontSize = 12.sp, color = NexusColors.TextPrimary)
@@ -73,13 +77,13 @@ internal fun ProjectFeedback(state: ProjectsState, retry: () -> Unit) {
     state.error?.let { error ->
         ProjectCard {
             Text(error, color = NexusColors.ErrorRed, fontSize = 13.sp)
-            TextButton(onClick = retry, enabled = !state.loading && !state.saving) { Text("Retry") }
+            TextButton(onClick = retry, enabled = !state.loading && !state.saving, shape = NexusButtonShape) { Text("Retry") }
         }
     }
 }
 @Composable
 internal fun ProjectBack(label: String, onBack: () -> Unit, enabled: Boolean = true) {
-    TextButton(onClick = onBack, enabled = enabled, contentPadding = PaddingValues(0.dp)) { Text("←  $label", fontSize = 13.sp, color = NexusColors.PrimaryBlue) }
+    TextButton(onClick = onBack, enabled = enabled, contentPadding = PaddingValues(0.dp), shape = NexusButtonShape) { Text("←  $label", fontSize = 13.sp, color = NexusColors.PrimaryBlue) }
 }
 
 @Composable
@@ -87,7 +91,7 @@ internal fun ProjectTextArea(value: String, onValueChange: (String) -> Unit, lab
     placeholder: String = "", enabled: Boolean = true, isError: Boolean = false) {
     OutlinedTextField(value, onValueChange, Modifier.fillMaxWidth(), label = { Text(label, fontSize = 13.sp) },
         placeholder = { Text(placeholder, fontSize = 13.sp) }, enabled = enabled, isError = isError,
-        minLines = 8, maxLines = 18, shape = RoundedCornerShape(8.dp),
+        minLines = 8, maxLines = 18, shape = NexusButtonShape,
         colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = NexusColors.PrimaryBlue,
             unfocusedBorderColor = NexusColors.Border, focusedContainerColor = Color.White, unfocusedContainerColor = Color.White))
 }

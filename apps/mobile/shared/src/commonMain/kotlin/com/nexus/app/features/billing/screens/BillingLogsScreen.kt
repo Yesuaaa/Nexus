@@ -1,5 +1,7 @@
 package com.nexus.app.features.billing.screens
 
+import com.nexus.app.core.theme.NexusCardShape
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -106,7 +108,7 @@ fun BillingLogsScreen(
 
             state.error != null -> {
                 Surface(
-                    shape = RoundedCornerShape(10.dp),
+                    shape = NexusCardShape,
                     color = NexusColors.ErrorLightBg,
                     border = BorderStroke(1.dp, NexusColors.ErrorRed.copy(alpha = 0.25f)),
                     modifier = Modifier.fillMaxWidth()
@@ -182,7 +184,7 @@ private fun DueNextSection(
             EmptyBillingCard("No payments due.")
         } else {
             Surface(
-                shape = RoundedCornerShape(12.dp),
+                shape = NexusCardShape,
                 color = DueCardBackground,
                 border = BorderStroke(1.dp, DueCardBorder),
                 modifier = Modifier.fillMaxWidth()
@@ -278,7 +280,7 @@ private fun PaymentHistorySection(
             EmptyBillingCard("No payment history yet.")
         } else {
             Surface(
-                shape = RoundedCornerShape(12.dp),
+                shape = NexusCardShape,
                 color = NexusColors.Background,
                 border = BorderStroke(1.dp, NexusColors.Border),
                 modifier = Modifier.fillMaxWidth()
@@ -354,7 +356,7 @@ private fun PaymentHistorySection(
 @Composable
 private fun EmptyBillingCard(message: String) {
     Surface(
-        shape = RoundedCornerShape(10.dp),
+        shape = NexusCardShape,
         color = NexusColors.Background,
         border = BorderStroke(1.dp, NexusColors.Border),
         modifier = Modifier.fillMaxWidth()
@@ -398,7 +400,7 @@ fun PaymentDetailsDialog(
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
         Surface(
-            shape = RoundedCornerShape(14.dp),
+            shape = NexusCardShape,
             color = NexusColors.Background,
             border = BorderStroke(1.dp, NexusColors.Border),
             modifier = Modifier
@@ -469,7 +471,7 @@ fun PaymentDetailsDialog(
                 val metadataRows = buildMetadataRows(payment)
                 if (metadataRows.isNotEmpty() || payment.proofFile != null) {
                     Surface(
-                        shape = RoundedCornerShape(10.dp),
+                        shape = NexusCardShape,
                         color = NexusColors.Background,
                         border = BorderStroke(1.dp, NexusColors.Border),
                         modifier = Modifier.fillMaxWidth()
@@ -635,8 +637,8 @@ private fun ProofAttachmentSection(
                             contentScale = ContentScale.Crop,
                             modifier = Modifier
                                 .size(72.dp)
-                                .clip(RoundedCornerShape(8.dp))
-                                .border(1.dp, NexusColors.Border, RoundedCornerShape(8.dp))
+                                .clip(NexusCardShape)
+                                .border(1.dp, NexusColors.Border, NexusCardShape)
                                 .clickable { onToggleExpand() }
                         )
                     }
@@ -662,8 +664,8 @@ private fun ProofAttachmentSection(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(max = 280.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .border(1.dp, NexusColors.Border, RoundedCornerShape(8.dp))
+                    .clip(NexusCardShape)
+                    .border(1.dp, NexusColors.Border, NexusCardShape)
             )
         }
     }
