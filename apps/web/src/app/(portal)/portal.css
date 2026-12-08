@@ -8,8 +8,8 @@ body[data-portal-appearance="dark"]
   --border: #242d3d;
   --portal-border: var(--border);
   --portal-control-border: var(--portal-border);
-  --portal-surface-border: #3b485c;
-  --portal-table-divider: #303c50;
+  --portal-surface-border: #2b3546;
+  --portal-table-divider: #273142;
 }
 
 @layer utilities {
