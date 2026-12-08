@@ -133,7 +133,16 @@ export function IndividualPayslipDetails({
   )
 
   return (
-    <SidePanel open={panel.open} onOpenChange={panel.onOpenChange}>
+    <SidePanel
+      open={panel.open}
+      onOpenChange={panel.onOpenChange}
+      onEscapeKeyDown={(event) => {
+        if (previewSession.open) {
+          event.preventDefault()
+          setPreviewSession((session) => ({ ...session, open: false }))
+        }
+      }}
+    >
       <SidePanelHeader
         title={staff ? "Payslip details" : "Payslip Details"}
         description={period}
@@ -207,7 +216,13 @@ export function IndividualPayslipDetails({
               Raise a concern about this payslip
             </SidePanelButton>
           ) : (
-            <SidePanelButton variant="secondary" onClick={openPreview}>
+            <SidePanelButton
+              variant="secondary"
+              onClick={(event) => {
+                event.currentTarget.focus()
+                openPreview()
+              }}
+            >
               Preview PDF
             </SidePanelButton>
           )}

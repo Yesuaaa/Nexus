@@ -124,6 +124,10 @@ test(
     await db.query(
       await readMigration("20261207040000_restore_unique_offline_receipt"),
     )
+    for (const name of await migrationNames()) {
+      if (name > "20261207040000_restore_unique_offline_receipt")
+        await db.query(await readMigration(name))
+    }
     assert.deepEqual(await readInvoice(), beforeMigration)
     assert.equal(await prisma.serviceOperationLog.count(), beforeLogs)
     assert.equal(await prisma.invoiceCollectionSchedule.count(), 0)
@@ -473,6 +477,198 @@ test(
       1,
     )
 
+    type FinanceTotals = {
+      invoiced: string
+      collected: string
+      outstanding: string
+      expenses: string
+      netCollections: string
+    }
+    const financeTotals = async () =>
+      (await json<{ totals: FinanceTotals }>(await send("/overview"))).totals
+    const reportTotals = async () =>
+      Promise.all(
+        ["revenue", "collections", "expense-summary", "receivables"].map(
+          async (name) => {
+            const query = new URLSearchParams({
+              from: stamp(-30),
+              to: stamp(1),
+            })
+            const response = await json<{ metrics: { value: string }[] }>(
+              await send(`/reports/${name}/dashboard?${query}`),
+            )
+            return response.metrics[0]!.value
+          },
+        ),
+      )
+    const cents = (value: string) => {
+      const negative = value.startsWith("-")
+      const [whole, fraction = ""] = value.replace(/^-/, "").split(".")
+      const amount = BigInt(whole!) * 100n + BigInt(fraction.padEnd(2, "0"))
+      return negative ? -amount : amount
+    }
+    const financeBaseline = await financeTotals()
+    const reportBaseline = await reportTotals()
+    async function expectFinanceDelta(
+      invoiced: bigint,
+      collected: bigint,
+      outstanding: bigint,
+      expenses: bigint,
+    ) {
+      const storedInvoice = await prisma.invoice.findUniqueOrThrow({
+        where: { id: forecastInvoice.id },
+        include: { payments: true },
+      })
+      const storedCollected = storedInvoice.payments.reduce(
+        (total, payment) => total + cents(payment.amount.toFixed(2)),
+        0n,
+      )
+      assert.equal(cents(storedInvoice.total.toFixed(2)), invoiced)
+      assert.equal(storedCollected, collected)
+      assert.equal(invoiced - storedCollected, outstanding)
+      const document = await readInvoiceDocument(
+        forecastInvoice.id,
+        client.user.id,
+      )
+      assert.equal(cents(document.total), invoiced)
+      const invoicePdf = await request(
+        base,
+        client,
+        `/request-workflows/billing/invoices/${forecastInvoice.id}/pdf`,
+      )
+      assert.equal(invoicePdf.status, 200)
+      const pdfText = Buffer.from(await invoicePdf.arrayBuffer()).toString(
+        "latin1",
+      )
+      assert.ok(pdfText.includes("150,000.00"))
+      assert.ok(pdfText.includes("Balance due at issue"))
+      const storedBill = await prisma.vendorBill.findUniqueOrThrow({
+        where: { id: bill.id },
+        include: { payments: { include: { reversal: true } } },
+      })
+      const storedVendorPayments = storedBill.payments
+        .filter((payment) => !payment.reversal)
+        .reduce(
+          (total, payment) => total + cents(payment.amount.toFixed(2)),
+          0n,
+        )
+      assert.equal(storedVendorPayments, expenses)
+      const actual = await financeTotals()
+      assert.deepEqual(
+        [
+          cents(actual.invoiced) - cents(financeBaseline.invoiced),
+          cents(actual.collected) - cents(financeBaseline.collected),
+          cents(actual.outstanding) - cents(financeBaseline.outstanding),
+          cents(actual.expenses) - cents(financeBaseline.expenses),
+          cents(actual.netCollections) - cents(financeBaseline.netCollections),
+        ],
+        [invoiced, collected, outstanding, expenses, collected - expenses],
+      )
+      const reports = await reportTotals()
+      assert.deepEqual(
+        reports.map(
+          (value, index) => cents(value) - cents(reportBaseline[index]!),
+        ),
+        [invoiced, collected, expenses, outstanding],
+      )
+      const projectReport = await json<{
+        rows: { id: string; cells: string[] }[]
+      }>(
+        await send(
+          `/reports/project-financial-performance/dashboard?from=${stamp(-30)}&to=${stamp(1)}`,
+        ),
+      )
+      const projectRow = projectReport.rows.find((row) => row.id === project.id)
+      assert.ok(projectRow)
+      assert.equal(cents(projectRow.cells[3]!), invoiced)
+      assert.equal(cents(projectRow.cells[5]!), expenses)
+      const detail = await json<{ cells: string[] }>(
+        await send(
+          `/reports/project-financial-performance/projects/${project.id}?from=${stamp(-30)}&to=${stamp(1)}`,
+        ),
+      )
+      assert.equal(cents(detail.cells[3]!), invoiced)
+      assert.equal(cents(detail.cells[5]!), expenses)
+      const query = new URLSearchParams({ from: stamp(-30), to: stamp(1) })
+      const exportResponse = await send(`/reports/revenue/export?${query}`)
+      assert.equal(exportResponse.status, 200)
+      const csv = await exportResponse.text()
+      const invoiceRow = csv
+        .split("\r\n")
+        .find((row) => row.startsWith(`"${forecastInvoice.invoiceNumber}",`))
+      assert.ok(invoiceRow)
+      const amount = (value: bigint) =>
+        `${value / 100n}.${(value % 100n).toString().padStart(2, "0")}`
+      assert.ok(
+        invoiceRow.includes(
+          `"${amount(invoiced)}","${amount(collected)}","${amount(outstanding)}"`,
+        ),
+      )
+      const planningExport = await send(
+        `/reports/cash-planning/export?from=${stamp(-30)}&to=${stamp(60)}`,
+      )
+      assert.equal(planningExport.status, 200)
+      const planningInvoice = (await planningExport.text())
+        .split("\r\n")
+        .find((row) => row.includes(`"${forecastInvoice.invoiceNumber}"`))
+      if (outstanding === 0n) assert.equal(planningInvoice, undefined)
+      else {
+        assert.ok(planningInvoice)
+        assert.ok(planningInvoice.includes(`"${amount(outstanding)}"`))
+      }
+      const receivablesExport = await send(
+        `/reports/receivables/export?${query}`,
+      )
+      assert.equal(receivablesExport.status, 200)
+      const receivableInvoice = (await receivablesExport.text())
+        .split("\r\n")
+        .find((row) => row.includes(`"${forecastInvoice.invoiceNumber}"`))
+      if (outstanding === 0n) assert.equal(receivableInvoice, undefined)
+      else {
+        assert.ok(receivableInvoice)
+        assert.ok(receivableInvoice.includes(`"${amount(outstanding)}"`))
+      }
+      const projectExport = await send(
+        `/reports/project-financial-performance/export?${query}`,
+      )
+      assert.equal(projectExport.status, 200)
+      const projectCsvRow = (await projectExport.text())
+        .split("\r\n")
+        .find((row) => row.startsWith(`"${project.id}",`))
+      assert.ok(projectCsvRow)
+      assert.ok(projectCsvRow.includes(`"${amount(invoiced)}"`))
+      assert.ok(projectCsvRow.includes(`"${amount(expenses)}"`))
+      const collectionsResponse = await send(
+        `/reports/collections/export?${query}`,
+      )
+      assert.equal(collectionsResponse.status, 200)
+      const collectionRows = (await collectionsResponse.text())
+        .split("\r\n")
+        .filter((row) => row.includes(`"${forecastInvoice.invoiceNumber}"`))
+      assert.equal(
+        collectionRows.length,
+        collected === 0n ? 0 : collected === 2000000n ? 1 : 2,
+      )
+      if (collected > 0n)
+        assert.ok(collectionRows.some((row) => row.includes('"20000.00"')))
+      if (collected === 15000000n)
+        assert.ok(collectionRows.some((row) => row.includes('"130000.00"')))
+
+      const expenseResponse = await send(
+        `/reports/expense-summary/export?${query}`,
+      )
+      assert.equal(expenseResponse.status, 200)
+      const expenseCsv = await expenseResponse.text()
+      assert.equal(
+        expenseCsv.includes('"Forecast wire"'),
+        expenses === 1000000n,
+      )
+      assert.equal(
+        expenseCsv.includes('"QA final mixed-fixture vendor settlement"'),
+        expenses === 3000000n,
+      )
+    }
+
     const vendorAdmin = await account(prisma, "forecast-vendor")
     await prisma.user.update({
       where: { id: vendorAdmin.user.id },
@@ -486,12 +682,20 @@ test(
     })
     const vendor = (suffix: string, body: Record<string, unknown>) =>
       request(base, vendorAdmin, "/billing/vendor-bills" + suffix, "POST", body)
+    const project = await prisma.project.create({
+      data: {
+        clientId: client.user.id,
+        requestId: work.id,
+        name: "Mixed QA project",
+      },
+    })
     const bill = await json<{ id: string }>(
       await vendor("", {
         vendor: "Forecast Supplies",
         invoiceReference: "FORECAST-01",
         description: "Planning fixture",
         category: "Supplies",
+        projectId: project.id,
         amount: "30000.00",
         billDate: stamp(-4),
         dueDate: stamp(4),
@@ -499,19 +703,30 @@ test(
       201,
     )
     await json(await vendor("/" + bill.id + "/confirm", { version: 0 }))
-    const forecastInvoice = await prisma.invoice.create({
-      data: {
-        invoiceNumber: "QA-FORECAST",
-        requestId: work.id,
-        clientId: client.user.id,
-        description: "Consolidated forecast",
-        total: "150000.00",
-        issueDate: dayAt(-10),
-        dueDate: dayAt(-1),
-        createdById: admin.user.id,
-        status: "ISSUED",
-      },
-    })
+    const forecastDraft = {
+      idempotencyKey: randomUUID(),
+      requestId: work.id,
+      projectId: project.id,
+      description: "Consolidated forecast",
+      items: [
+        { description: "Forecast work", quantity: 1, unitPrice: "150000.00" },
+      ],
+      issueDate: stamp(-10),
+      dueDate: stamp(-1),
+    }
+    const forecastCreated = await json<{
+      invoice: { id: string; invoiceNumber: string; version: number }
+    }>(await send("/invoices", "POST", forecastDraft), 201)
+    const forecastReplay = await json<{ invoice: { id: string } }>(
+      await send("/invoices", "POST", forecastDraft),
+    )
+    assert.equal(forecastReplay.invoice.id, forecastCreated.invoice.id)
+    const forecastInvoice = forecastCreated.invoice
+    await json(
+      await send(`/invoices/${forecastInvoice.id}/issue`, "POST", {
+        version: forecastInvoice.version,
+      }),
+    )
     await json(
       await send(
         "/invoices/" + forecastInvoice.id + "/collection-schedule",
@@ -588,20 +803,29 @@ test(
       return outlook
     }
     await expectForecast(150000, 110000, 40000)
+    await expectFinanceDelta(15000000n, 0n, 15000000n, 0n)
     assert.equal(
       (await expectForecast(150000, 110000, 40000, stamp(60))).reporting
         .aggregation,
       "monthly",
     )
+    const partialCollection = {
+      amount: "20000.00",
+      paidAt: stamp(0),
+      idempotencyKey: randomUUID(),
+    }
+    const partialPath = "/invoices/" + forecastInvoice.id + "/payments"
+    await json(await send(partialPath, "POST", partialCollection), 201)
+    await json(await send(partialPath, "POST", partialCollection))
     await json(
-      await send("/invoices/" + forecastInvoice.id + "/payments", "POST", {
-        amount: "20000.00",
-        paidAt: stamp(0),
-        idempotencyKey: randomUUID(),
-      }),
-      201,
+      await send(
+        "/invoices/" + forecastInvoice.id + "/collection-schedule",
+        "PATCH",
+        { expectedCollectionDate: stamp(5), version: 1 },
+      ),
     )
     await expectForecast(130000, 110000, 20000)
+    await expectFinanceDelta(15000000n, 2000000n, 13000000n, 0n)
     const expensesBeforeForecast = await prisma.expense.count()
     const paymentPath = "/" + bill.id + "/payments"
     const payment = {
@@ -626,6 +850,7 @@ test(
     await json(await vendor(paymentPath, payment))
     assert.equal(await prisma.expense.count(), expensesBeforeForecast + 1)
     await expectForecast(130000, 100000, 30000)
+    await expectFinanceDelta(15000000n, 2000000n, 13000000n, 1000000n)
     await json(await schedulePayroll(stamp(40), 1))
     await expectForecast(130000, 20000, 110000)
     await expectForecast(130000, 100000, 30000, stamp(60))
@@ -643,6 +868,7 @@ test(
       }),
     )
     await expectForecast(130000, 30000, 100000)
+    await expectFinanceDelta(15000000n, 2000000n, 13000000n, 0n)
     assert.equal(await prisma.expense.count(), expensesBeforeForecast + 1)
     assert.equal(
       (
@@ -651,6 +877,170 @@ test(
         })
       ).netTotal.toFixed(2),
       "80000.00",
+    )
+
+    const forecastInvoicePath = "/invoices/" + forecastInvoice.id
+    const finalCollection = {
+      amount: "130000.00",
+      paidAt: stamp(0),
+      idempotencyKey: randomUUID(),
+      reference: "QA final mixed-fixture collection",
+    }
+    await json(
+      await send(forecastInvoicePath + "/payments", "POST", finalCollection),
+      201,
+    )
+    await json(
+      await send(forecastInvoicePath + "/payments", "POST", finalCollection),
+    )
+    assert.equal(
+      (
+        await prisma.invoice.findUniqueOrThrow({
+          where: { id: forecastInvoice.id },
+          select: { _count: { select: { payments: true } } },
+        })
+      )._count.payments,
+      2,
+    )
+    const finalVendorPayment = {
+      ...payment,
+      amount: "30000.00",
+      reference: "QA final mixed-fixture vendor settlement",
+      idempotencyKey: randomUUID(),
+      evidence: { ...payment.evidence, uploadId: randomUUID() },
+    }
+    const finalPaid = await json<{
+      bill: { version: number }
+      paymentId: string
+      expenseId: string
+    }>(await vendor(paymentPath, finalVendorPayment), 201)
+    await json(await vendor(paymentPath, finalVendorPayment))
+    assert.equal(await prisma.expense.count(), expensesBeforeForecast + 2)
+    await expectFinanceDelta(15000000n, 15000000n, 0n, 3000000n)
+    for (const days of [7, 30, 60, 90]) {
+      const settled = await expectForecast(0, 0, 0, stamp(days - 1))
+      assert.ok(
+        settled.rows.some(
+          (row) => row.status === "Unscheduled" && row.cells[5] === "80000.00",
+        ),
+      )
+    }
+    await json(
+      await vendor(`${paymentPath}/${finalPaid.paymentId}/reverse`, {
+        version: finalPaid.bill.version,
+        reason: "QA final payment correction",
+      }),
+    )
+    const preservedPayment = await prisma.vendorBillPayment.findUniqueOrThrow({
+      where: { id: finalPaid.paymentId },
+      include: { reversal: true, expense: { include: { receipt: true } } },
+    })
+    assert.ok(preservedPayment.reversal)
+    assert.equal(preservedPayment.expense.id, finalPaid.expenseId)
+    assert.ok(preservedPayment.expense.receipt)
+    await expectFinanceDelta(15000000n, 15000000n, 0n, 0n)
+    await expectForecast(0, 30000, -30000)
+    const coveragePath = `/reports/project-financial-performance/dashboard?from=${stamp(-30)}&to=${stamp(1)}`
+    type Coverage = {
+      totalRevenue: string
+      attributedRevenue: string
+      totalExpenses: string
+      taggedExpenses: string
+      revenueCoverage: string | null
+      expenseCoverage: string | null
+    }
+    const coverageBefore = (
+      await json<{ coverage: Coverage }>(await send(coveragePath))
+    ).coverage
+    const unallocatedDraft = await json<{
+      invoice: { id: string; version: number }
+    }>(
+      await send("/invoices", "POST", {
+        requestId: work.id,
+        description: "Unattributed fixture invoice",
+        items: [
+          {
+            description: "Unattributed work",
+            quantity: 1,
+            unitPrice: "37000.00",
+          },
+        ],
+        issueDate: stamp(-10),
+        dueDate: stamp(4),
+        idempotencyKey: randomUUID(),
+      }),
+      201,
+    )
+    await json(
+      await send(`/invoices/${unallocatedDraft.invoice.id}/issue`, "POST", {
+        version: unallocatedDraft.invoice.version,
+      }),
+    )
+    const unallocatedExpense = await json<{ expense: { id: string } }>(
+      await send("/expenses", "POST", {
+        description: "Unallocated fixture expense",
+        category: "Other",
+        amount: "18000.00",
+        expenseDate: stamp(0),
+        idempotencyKey: randomUUID(),
+      }),
+      201,
+    )
+    const coverageAfter = (
+      await json<{ coverage: Coverage }>(await send(coveragePath))
+    ).coverage
+    assert.deepEqual(
+      [
+        cents(coverageAfter.totalRevenue) - cents(coverageBefore.totalRevenue),
+        cents(coverageAfter.attributedRevenue) -
+          cents(coverageBefore.attributedRevenue),
+        cents(coverageAfter.totalExpenses) -
+          cents(coverageBefore.totalExpenses),
+        cents(coverageAfter.taggedExpenses) -
+          cents(coverageBefore.taggedExpenses),
+      ],
+      [3700000n, 0n, 1800000n, 0n],
+    )
+    const coveragePercent = (part: bigint, total: bigint) => {
+      if (total === 0n) return null
+      const hundredths = (part * 10000n + total / 2n) / total
+      return `${hundredths / 100n}.${(hundredths % 100n).toString().padStart(2, "0")}`
+    }
+    assert.equal(
+      coverageAfter.revenueCoverage,
+      coveragePercent(
+        cents(coverageAfter.attributedRevenue),
+        cents(coverageAfter.totalRevenue),
+      ),
+    )
+    assert.equal(
+      coverageAfter.expenseCoverage,
+      coveragePercent(
+        cents(coverageAfter.taggedExpenses),
+        cents(coverageAfter.totalExpenses),
+      ),
+    )
+    t.diagnostic(
+      `Synthetic trace: invoice=${forecastInvoice.id}, project=${project.id}, bill=${bill.id}, payrollCalculation=${payroll.calculation.id}, partialVendorPayment=${paid.paymentId}, finalVendorPayment=${finalPaid.paymentId}, finalExpense=${finalPaid.expenseId}`,
+    )
+    t.diagnostic(
+      `Unallocated trace: invoice=${unallocatedDraft.invoice.id}, expense=${unallocatedExpense.expense.id}`,
+    )
+    const tracePayments = await prisma.invoicePayment.findMany({
+      where: { invoiceId: forecastInvoice.id },
+      select: { id: true, amount: true },
+      orderBy: { amount: "asc" },
+    })
+    const traceAudit = await prisma.serviceOperationLog.findMany({
+      where: { subjectId: { in: [forecastInvoice.id, bill.id] } },
+      select: { id: true, event: true },
+      orderBy: { createdAt: "asc" },
+    })
+    t.diagnostic(
+      `Synthetic invoice payments: ${tracePayments.map((entry) => `${entry.id}=${entry.amount.toFixed(2)}`).join(", ")}`,
+    )
+    t.diagnostic(
+      `Synthetic audit events: ${traceAudit.map((entry) => `${entry.id}=${entry.event}`).join(", ")}`,
     )
   },
 )

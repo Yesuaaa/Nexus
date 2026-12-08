@@ -37,12 +37,12 @@ The phase required no schema change. Database tests use disposable fixtures.
 
 | Screen                          | Light                                                                  | Dark                                                                 |
 | ------------------------------- | ---------------------------------------------------------------------- | -------------------------------------------------------------------- |
-| Payroll Report before Phase 5.2 | [Light](../apps/web/test-results/phase-5-1/payroll-report-light.png)   | [Dark](../apps/web/test-results/phase-5-1/payroll-report-dark.png)   |
-| Payroll Report after Phase 5.2  | [Light](../apps/web/test-results/phase-5-2/payroll-report-light.png)   | [Dark](../apps/web/test-results/phase-5-2/payroll-report-dark.png)   |
-| Expense Overview                | [Light](../apps/web/test-results/phase-5-2/expense-overview-light.png) | [Dark](../apps/web/test-results/phase-5-2/expense-overview-dark.png) |
-| Expense Records                 | [Light](../apps/web/test-results/phase-5-2/expense-records-light.png)  | [Dark](../apps/web/test-results/phase-5-2/expense-records-dark.png)  |
+| Payroll Report before Phase 5.2 | [Light](../../apps/web/test-results/phase-5-1/payroll-report-light.png)   | [Dark](../../apps/web/test-results/phase-5-1/payroll-report-dark.png)   |
+| Payroll Report after Phase 5.2  | [Light](../../apps/web/test-results/phase-5-2/payroll-report-light.png)   | [Dark](../../apps/web/test-results/phase-5-2/payroll-report-dark.png)   |
+| Expense Overview                | [Light](../../apps/web/test-results/phase-5-2/expense-overview-light.png) | [Dark](../../apps/web/test-results/phase-5-2/expense-overview-dark.png) |
+| Expense Records                 | [Light](../../apps/web/test-results/phase-5-2/expense-records-light.png)  | [Dark](../../apps/web/test-results/phase-5-2/expense-records-dark.png)  |
 
-[Payroll Reconciliation header action](../apps/web/test-results/phase-5-2/payroll-reconciliation-action.png)
+[Payroll Reconciliation header action](../../apps/web/test-results/phase-5-2/payroll-reconciliation-action.png)
 
 ## Verification results
 

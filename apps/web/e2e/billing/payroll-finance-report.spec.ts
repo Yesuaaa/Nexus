@@ -182,6 +182,9 @@ for (const appearance of ["light", "dark"] as const) {
       page.getByRole("link", { name: "Open in Payroll" }),
     ).toHaveCount(0)
     await page.keyboard.press("Escape")
+    await expect(page.getByRole("dialog", { name: "Payroll run" })).toHaveCount(
+      0,
+    )
     await expect(page.getByLabel("Outstanding as of")).toHaveCount(0)
     await expect(page.getByLabel("From", { exact: true })).toHaveCount(0)
     await page.getByRole("combobox", { name: "Reporting period" }).click()
@@ -203,6 +206,10 @@ for (const appearance of ["light", "dark"] as const) {
     await page.getByRole("combobox", { name: "Reporting period" }).click()
     await page.getByRole("option", { name: "Choose Month" }).click()
     await page.getByLabel("Month", { exact: true }).fill("2026-11")
+    await page.getByLabel("Month", { exact: true }).blur()
+    await expect(page.getByLabel("Month", { exact: true })).toHaveValue(
+      "2026-11",
+    )
     await expect
       .poll(() =>
         ["from", "to"].map((key) => seen.at(-1)?.searchParams.get(key)),
@@ -270,6 +277,7 @@ test("Finance payroll reporting denies an admin with only Overview access", asyn
   await expect(
     page.getByRole("heading", { name: "Monthly Payroll" }),
   ).toHaveCount(0)
+  await page.waitForLoadState("networkidle")
   await page.goto("/billing-finance/reports/payroll")
   await expect(page).not.toHaveURL(/\/reports\/payroll$/)
   expect(payrollRequests).toEqual([])
@@ -377,12 +385,14 @@ test("Monthly Payroll shows the shared empty state only without payroll activity
   })
   await page.goto("/billing-finance/overview")
   await expect(empty).toBeVisible()
+  await page.waitForLoadState("networkidle")
   total = 1
   await page.reload()
   await expect(
     page.getByText("Approved Payroll", { exact: true }),
   ).toBeVisible()
   await expect(empty).toHaveCount(0)
+  await page.waitForLoadState("networkidle")
   total = 0
   hasConfirmedPayouts = true
   await page.reload()

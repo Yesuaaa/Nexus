@@ -356,7 +356,10 @@ function Invoices() {
                         variant="rowAction"
                         size={null}
                         aria-label={`View invoice ${invoice.invoiceNumber}`}
-                        onClick={() => setSelected(invoice)}
+                        onClick={(event) => {
+                          event.currentTarget.focus()
+                          setSelected(invoice)
+                        }}
                       >
                         <Eye size={14} aria-hidden="true" />
                       </Button>

@@ -47,8 +47,8 @@ Labeled test bill `VB-E9967DDD07BA4BAA` (`SMOKE-VENDOR-32E61F95`) projected ₱2
 
 Browser fixtures stub API responses. PostgreSQL and embedded API tests verify the real transaction and report behavior.
 
-- [Desktop light mode](../apps/web/test-results/phase-5-3-2-2/billing-vendor-bills-Vendo-83ea4-ified-payment-in-light-mode-chromium/vendor-bills-light.png)
-- [Mobile dark mode](../apps/web/test-results/phase-5-3-2-2/billing-vendor-bills-Vendo-4c5ac-rified-payment-in-dark-mode-chromium/vendor-bills-dark.png)
+- [Desktop light mode](../../apps/web/test-results/phase-5-3-2-2/billing-vendor-bills-Vendo-83ea4-ified-payment-in-light-mode-chromium/vendor-bills-light.png)
+- [Mobile dark mode](../../apps/web/test-results/phase-5-3-2-2/billing-vendor-bills-Vendo-4c5ac-rified-payment-in-dark-mode-chromium/vendor-bills-dark.png)
 
 ## Reuse and architectural deviations
 

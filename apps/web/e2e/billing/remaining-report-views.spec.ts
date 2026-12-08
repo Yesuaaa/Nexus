@@ -209,6 +209,7 @@ for (const role of ["STAFF", "USER", "ADMIN"] as const) {
       await expect(page).not.toHaveURL(/\/reports\/[^/]+\/records/, {
         timeout: 15000,
       })
+      await page.waitForLoadState("networkidle")
     }
     expect(requests).toEqual([])
   })

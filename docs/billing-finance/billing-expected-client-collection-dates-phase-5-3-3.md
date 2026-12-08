@@ -17,7 +17,7 @@ The architecture review found no existing authoritative invoice collection sched
 | `version`                  | Positive counter enforced by a database check. A missing row has API version 0. Clearing an existing date preserves the row and increments the version. |
 | `updatedById`, `updatedAt` | Latest editor and edit time. The actor foreign key uses restrictive deletion.                                                                           |
 
-Migration `20261207030000_invoice_collection_schedule` adds the table and its constraints. It runs no backfill and performs no updates to existing invoice or payment rows. The foreign keys require locks on the referenced invoice and user tables while the constraints are added. Apply during an ordinary deployment window where those locks can be acquired promptly. [Prisma schema](../apps/api/prisma/schema.prisma) · [Migration SQL](../apps/api/prisma/migrations/20261207030000_invoice_collection_schedule/migration.sql)
+Migration `20261207030000_invoice_collection_schedule` adds the table and its constraints. It runs no backfill and performs no updates to existing invoice or payment rows. The foreign keys require locks on the referenced invoice and user tables while the constraints are added. Apply during an ordinary deployment window where those locks can be acquired promptly. [Prisma schema](../../apps/api/prisma/schema.prisma) · [Migration SQL](../../apps/api/prisma/migrations/20261207030000_invoice_collection_schedule/migration.sql)
 
 ### PostgreSQL verification
 
@@ -31,7 +31,7 @@ Invoice Details displays the contractual due date separately. An Admin with Bill
 
 The schedule API requires authentication, Billing read, and Invoice read for an Admin or Superadmin. Writes require the Admin role, Billing management, and Invoice edit. Reports-only Admins can see projections where they have Reports access. Staff, Clients, and unauthenticated requests cannot retrieve or change the schedule. The client invoice API and PDF exclude schedule fields. The audit projection requires both access to Service Operations logs and authorized Invoice read to return schedule events.
 
-The mutation reuses the service-request and invoice locks used by billing writes. It rechecks eligibility and the submitted schedule version after acquiring those locks. Two concurrent changes from the same version produce one success and one HTTP 409. A no-op preserves the version and produces no audit entry. Real changes atomically write the date transition, actor, timestamp, and invoice reference to the existing service-operation log. [Schedule service](../apps/api/src/features/billing/invoice-collection-schedule.ts) · [Invoice Details controls](../apps/web/src/features/billing/components/invoice-collection-schedule-section.tsx)
+The mutation reuses the service-request and invoice locks used by billing writes. It rechecks eligibility and the submitted schedule version after acquiring those locks. Two concurrent changes from the same version produce one success and one HTTP 409. A no-op preserves the version and produces no audit entry. Real changes atomically write the date transition, actor, timestamp, and invoice reference to the existing service-operation log. [Schedule service](../../apps/api/src/features/billing/invoice-collection-schedule.ts) · [Invoice Details controls](../../apps/web/src/features/billing/components/invoice-collection-schedule-section.tsx)
 
 ## Cash Planning and reconciliation
 
@@ -47,7 +47,7 @@ Cash Planning uses the same Decimal balance calculation as the invoice. Recorded
 | D. Remaining ₱20,000 paid              | Invoice removed from Cash Planning. Existing schedule and audit history retained.                                                                            |
 | E. Date cleared while outstanding      | One ₱30,000 inflow at the contractual due date. A second fixture returned to overdue when its contractual date was past.                                     |
 
-The scenarios used offsets from the Manila test day to preserve the brief's ten-day spacing and keep the tests independent of their run date. Receivables kept using the contractual due date when an overdue invoice moved to today's projected inflows. At Manila midnight, a stored expected date moved from Due today to Overdue. The API also verified inclusive date windows, stale clears, and the effect of simultaneous scheduling and settlement. Scheduling leaves **Net Collections = Total Collected − Total Expenses** unchanged. [Cash Planning calculation](../apps/api/src/features/billing/billing-cash-planning.ts) · [PostgreSQL reconciliation test](../apps/api/tests/features/billing/invoice-collection-schedule.test.ts)
+The scenarios used offsets from the Manila test day to preserve the brief's ten-day spacing and keep the tests independent of their run date. Receivables kept using the contractual due date when an overdue invoice moved to today's projected inflows. At Manila midnight, a stored expected date moved from Due today to Overdue. The API also verified inclusive date windows, stale clears, and the effect of simultaneous scheduling and settlement. Scheduling leaves **Net Collections = Total Collected − Total Expenses** unchanged. [Cash Planning calculation](../../apps/api/src/features/billing/billing-cash-planning.ts) · [PostgreSQL reconciliation test](../../apps/api/tests/features/billing/invoice-collection-schedule.test.ts)
 
 ## Reuse
 
@@ -71,10 +71,10 @@ The new schedule service owns the planning-only data contract and version compar
 | Chromium                                                                                                                                | 7 passed. Invoice Details at 1280px and 390px in light and dark modes. Cash Planning inspection, reporting filters, CSV affordance, and route permissions. |
 | TypeScript, ESLint, Prettier, and Git whitespace checks                                                                                 | Passed for this phase.                                                                                                                                     |
 
-- [Desktop light](../apps/web/test-results/phase-5-3-3/billing-invoice-collection-52943-ing-at-1280px-in-light-mode-chromium/collection-1280-light.png)
-- [Desktop dark](../apps/web/test-results/phase-5-3-3/billing-invoice-collection-b1ae3-ling-at-1280px-in-dark-mode-chromium/collection-1280-dark.png)
-- [Mobile light](../apps/web/test-results/phase-5-3-3/billing-invoice-collection-bc1d3-ling-at-390px-in-light-mode-chromium/collection-390-light.png)
-- [Mobile dark](../apps/web/test-results/phase-5-3-3/billing-invoice-collection-ea5b2-uling-at-390px-in-dark-mode-chromium/collection-390-dark.png)
+- [Desktop light](../../apps/web/test-results/phase-5-3-3/billing-invoice-collection-52943-ing-at-1280px-in-light-mode-chromium/collection-1280-light.png)
+- [Desktop dark](../../apps/web/test-results/phase-5-3-3/billing-invoice-collection-b1ae3-ling-at-1280px-in-dark-mode-chromium/collection-1280-dark.png)
+- [Mobile light](../../apps/web/test-results/phase-5-3-3/billing-invoice-collection-bc1d3-ling-at-390px-in-light-mode-chromium/collection-390-light.png)
+- [Mobile dark](../../apps/web/test-results/phase-5-3-3/billing-invoice-collection-ea5b2-uling-at-390px-in-dark-mode-chromium/collection-390-dark.png)
 
 The browser suite used synthetic API fixtures. The API suite exercised the real database and server. Browser verification covered Chromium. Screenshots are local Playwright artifacts. PostgreSQL test output included the existing driver deprecation warning around concurrent queries on one client.
 

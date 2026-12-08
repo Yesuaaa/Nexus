@@ -928,7 +928,10 @@ export function ExpensesPage({ description }: { description: string }) {
                           type="button"
                           size="panel"
                           variant="outline"
-                          onClick={() => setReceiptPreview(expense)}
+                          onClick={(event) => {
+                            event.currentTarget.focus()
+                            setReceiptPreview(expense)
+                          }}
                         >
                           View {expense.receipt.name}
                         </Button>

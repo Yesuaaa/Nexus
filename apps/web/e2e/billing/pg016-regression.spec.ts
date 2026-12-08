@@ -2,6 +2,7 @@ import { test, expect, type Page } from "@playwright/test"
 import {
   configureRegressionTest,
   restoreSession,
+  accountFor,
   live,
 } from "../regression-support"
 
@@ -264,6 +265,7 @@ test("[PG-016-F001-A009-T002] download fences dismissal and duplicate clicks the
     await downloadButton.click()
     expect((await download).suggestedFilename()).toBe("pdf.pdf")
     await expect(dialog.getByRole("alert")).toHaveCount(0)
+    await expect(downloadButton).toBeEnabled()
     await close(page)
     await page
       .getByRole("button", { name: "View payment", exact: true })
@@ -333,13 +335,40 @@ test("[PG-016-F001-A012-T001] direct proof actions and dialog focus work at supp
 test("[PG-016-F001-A002-T002] obsolete billing responses stay retired and an expired bearer refreshes", async ({
   page,
 }) => {
-  await setup(page)
+  let refreshes = 0
+  await restoreSession(page, "USER", {
+    accessToken: () => (refreshes ? "pg016-renewed" : "test-session"),
+  })
   const old = gate()
   const completed = gate()
   const started = gate()
   let reads = 0
-  let refreshes = 0
   const tokens: (string | undefined)[] = []
+  const pendingNavigationRequests = new Set<string>()
+  let navigationActivity = Date.now()
+  page.on("request", (request) => {
+    const url = new URL(request.url())
+    if (url.searchParams.has("_rsc") || url.pathname === "/api/auth/me") {
+      navigationActivity = Date.now()
+      pendingNavigationRequests.add(request.url())
+    }
+  })
+  const finishNavigationRequest = (request: { url(): string }) => {
+    if (pendingNavigationRequests.delete(request.url()))
+      navigationActivity = Date.now()
+  }
+  const waitForNavigationRequests = async () => {
+    await expect
+      .poll(
+        () =>
+          pendingNavigationRequests.size === 0 &&
+          Date.now() - navigationActivity >= 1000,
+        { timeout: 15000 },
+      )
+      .toBe(true)
+  }
+  page.on("requestfinished", finishNavigationRequest)
+  page.on("requestfailed", finishNavigationRequest)
   await page.route("**/api/auth/refresh", (r) => {
     refreshes++
     return r.fulfill({
@@ -350,6 +379,11 @@ test("[PG-016-F001-A002-T002] obsolete billing responses stay retired and an exp
       },
     })
   })
+  await page.route("**/api/auth/profile", (r) =>
+    r.fulfill({
+      json: { user: accountFor("USER"), employee: null, specialist: null },
+    }),
+  )
   await page.route(endpoint, async (r) => {
     reads++
     tokens.push(r.request().headers().authorization)
@@ -376,11 +410,17 @@ test("[PG-016-F001-A002-T002] obsolete billing responses stay retired and an exp
   try {
     await page.goto(route)
     await started.promise
+    await expect(
+      page.getByRole("navigation", { name: "Main menu" }),
+    ).toBeVisible()
+    await waitForNavigationRequests()
     await page.goto("/profile")
+    await page.waitForLoadState("networkidle")
     await page.goto(route)
     await expect(
       page.getByText("Current service", { exact: true }),
     ).toBeVisible()
+    await waitForNavigationRequests()
     old.release()
     await completed.promise
     await expect(

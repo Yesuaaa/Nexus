@@ -129,7 +129,12 @@ for (const role of ["ADMIN", "SUPERADMIN"] as const) {
       "src",
       /^blob:/,
     )
-    const download = page.waitForEvent("download")
+    const previewUrl = await preview
+      .getByTitle("Receipt preview")
+      .getAttribute("src")
+    const download = page.waitForEvent("download", {
+      predicate: (item) => item.url() !== previewUrl,
+    })
     await preview.getByRole("button", { name: "Download receipt" }).click()
     expect((await download).suggestedFilename()).toBe("receipt.pdf")
     await page.setViewportSize({ width: 375, height: 850 })

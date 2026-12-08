@@ -63,6 +63,7 @@ for (const role of ["ADMIN", "SUPERADMIN"] as const) {
     const sidebar = page.getByRole("complementary", {
       name: "Primary navigation",
     })
+    await page.waitForLoadState("networkidle")
     for (const [path, title] of routes) {
       await page.goto(`/billing-finance/${path}`)
       await expect(
@@ -90,8 +91,10 @@ for (const role of ["ADMIN", "SUPERADMIN"] as const) {
           exact: true,
         }),
       ).toHaveAttribute("aria-current", "page")
+      await page.waitForLoadState("networkidle")
       await page.reload()
       await expect(page).toHaveURL(`/billing-finance/${path}`)
+      await page.waitForLoadState("networkidle")
     }
     for (const [parent, child] of [
       ["management", "invoices"],
@@ -99,6 +102,7 @@ for (const role of ["ADMIN", "SUPERADMIN"] as const) {
     ]) {
       await page.goto(`/billing-finance/${parent}`)
       await expect(page).toHaveURL(new RegExp(`${parent}/${child}$`))
+      await page.waitForLoadState("networkidle")
     }
   })
 }
@@ -121,6 +125,7 @@ test("Billing dropdown labels fit on desktop, tablet, and phone", async ({
     ...routes,
     ["reports/revenue/records", "Revenue Records"],
   ] as const) {
+    await page.waitForLoadState("networkidle")
     await page.goto("/billing-finance/" + path)
     await expect(
       page.getByRole("heading", { name: title, exact: true }).first(),
@@ -293,10 +298,12 @@ test("Billing disclosures use route-aware expansion and active states", async ({
     await expect(
       sidebar.getByRole("link", { name: child, exact: true }),
     ).toHaveAttribute("aria-current", "page")
+    await page.waitForLoadState("networkidle")
     await page.reload()
     await expect(
       sidebar.getByRole("button", { name: group, exact: true }),
     ).toHaveAttribute("aria-expanded", "true")
+    await page.waitForLoadState("networkidle")
   }
   for (const [legacy, section] of [
     ["billing-configuration", "billing-defaults"],
@@ -314,6 +321,7 @@ test("Billing disclosures use route-aware expansion and active states", async ({
     await expect(
       page.getByRole("tabpanel", { name: label, exact: false }),
     ).toBeVisible()
+    await page.waitForLoadState("networkidle")
   }
   await expect(
     sidebar.getByRole("link", { name: "Settings", exact: true }),

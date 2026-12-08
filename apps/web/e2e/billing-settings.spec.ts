@@ -44,14 +44,22 @@ test("Admin previews and saves billing settings and manages payment labels", asy
   await expect(dueDate).not.toHaveText(previousDueDate!)
   await page.getByRole("button", { name: "Save settings" }).click()
   await expect.poll(() => configuration.defaultDueDays).toBe(0)
+  await expect(
+    page.getByRole("button", { name: "Save settings" }),
+  ).toBeEnabled()
 
+  await page.waitForLoadState("networkidle")
   await page.goto("/billing-finance/settings/invoice-numbering")
   await expect(page.getByText("INV-000001", { exact: true })).toBeVisible()
   await page.getByLabel("Invoice prefix").fill("con")
   await expect(page.getByText("CON-000001", { exact: true })).toBeVisible()
   await page.getByRole("button", { name: "Save numbering" }).click()
   await expect.poll(() => configuration.invoicePrefix).toBe("CON")
+  await expect(
+    page.getByRole("button", { name: "Save numbering" }),
+  ).toBeEnabled()
 
+  await page.waitForLoadState("networkidle")
   await page.goto("/billing-finance/settings/payment-methods")
   await expect(page.getByText("No payment methods configured")).toBeVisible()
   await page.getByRole("button", { name: "Add payment method" }).click()

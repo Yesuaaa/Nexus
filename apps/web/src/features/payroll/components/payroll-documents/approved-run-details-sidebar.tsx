@@ -45,6 +45,7 @@ export function ApprovedRunDetailsSidebar({
   onClose,
   onAction,
   onChanged,
+  onEscapeKeyDown,
 }: {
   runId: string
   refreshKey: number
@@ -53,6 +54,7 @@ export function ApprovedRunDetailsSidebar({
   onClose: () => void
   onAction: (action: "generate" | "publish", run: PayrollRun) => void
   onChanged: () => void
+  onEscapeKeyDown?: (event: KeyboardEvent) => void
 }) {
   const panel = useSidePanel(onClose)
   const [tab, setTab] = useState("overview")
@@ -114,7 +116,12 @@ export function ApprovedRunDetailsSidebar({
     : "Approved payroll run"
 
   return (
-    <SidePanel open={panel.open} onOpenChange={panel.onOpenChange} busy={busy}>
+    <SidePanel
+      open={panel.open}
+      onOpenChange={panel.onOpenChange}
+      busy={busy}
+      onEscapeKeyDown={onEscapeKeyDown}
+    >
       <SidePanelHeader
         title="Payslip Details"
         description={detailDescription}
@@ -340,7 +347,10 @@ export function ApprovedRunDetailsSidebar({
                 !employeeCount ||
                 generatedCount >= employeeCount
               }
-              onClick={() => onAction("generate", run.data!)}
+              onClick={(event) => {
+                event.currentTarget.focus()
+                onAction("generate", run.data!)
+              }}
             >
               {generatedCount >= employeeCount
                 ? "Payslips generated"
@@ -354,7 +364,10 @@ export function ApprovedRunDetailsSidebar({
                 generatedCount < employeeCount ||
                 publishedCount >= employeeCount
               }
-              onClick={() => onAction("publish", run.data!)}
+              onClick={(event) => {
+                event.currentTarget.focus()
+                onAction("publish", run.data!)
+              }}
             >
               {publishedCount >= employeeCount
                 ? "Payslips published"

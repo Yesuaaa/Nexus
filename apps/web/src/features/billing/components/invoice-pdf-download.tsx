@@ -9,11 +9,17 @@ import { downloadAuthenticatedFile } from "@/features/auth/api/auth-api"
 export function InvoicePdfDownload({
   path,
   number,
+  open,
+  onOpenChange,
 }: {
   path: string
   number: string
+  open?: boolean
+  onOpenChange?: (open: boolean) => void
 }) {
-  const [previewOpen, setPreviewOpen] = useState(false)
+  const [localOpen, setLocalOpen] = useState(false)
+  const previewOpen = open ?? localOpen
+  const setPreviewOpen = onOpenChange ?? setLocalOpen
   const preview = useAuthenticatedPdfPreview(previewOpen ? path : "")
   const [pending, setPending] = useState(false)
   const [error, setError] = useState(false)
@@ -34,7 +40,10 @@ export function InvoicePdfDownload({
         <Button
           type="button"
           variant="outline"
-          onClick={() => setPreviewOpen(true)}
+          onClick={(event) => {
+            event.currentTarget.focus()
+            setPreviewOpen(true)
+          }}
         >
           Preview PDF
         </Button>

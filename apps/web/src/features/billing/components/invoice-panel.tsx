@@ -102,6 +102,7 @@ export function InvoicePanel({
   onReplace: (invoice: BillingInvoice) => void
 }) {
   const panel = useSidePanel(onClose)
+  const [previewOpen, setPreviewOpen] = useState(false)
   const [refreshedInvoice, setRefreshedInvoice] =
     useState<BillingInvoice | null>(null)
   const invoice = refreshedInvoice ?? openedInvoice
@@ -226,6 +227,8 @@ export function InvoicePanel({
           <InvoicePdfDownload
             path={`/api/billing/invoices/${encodeURIComponent(invoice.id)}/pdf`}
             number={invoice.invoiceNumber}
+            open={previewOpen}
+            onOpenChange={setPreviewOpen}
           />
         </SidePanelSection>
       )}
@@ -402,6 +405,12 @@ export function InvoicePanel({
         open={panel.open}
         onOpenChange={panel.onOpenChange}
         busy={pending}
+        onEscapeKeyDown={(event) => {
+          if (previewOpen) {
+            event.preventDefault()
+            setPreviewOpen(false)
+          }
+        }}
       >
         <SidePanelHeader
           title={invoice.invoiceNumber}

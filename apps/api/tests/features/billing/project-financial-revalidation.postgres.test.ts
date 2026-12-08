@@ -1,10 +1,12 @@
 import assert from "node:assert/strict"
 import { execFileSync } from "node:child_process"
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
+import { createRequire } from "node:module"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { randomBytes, randomUUID } from "node:crypto"
 import { test } from "node:test"
+import { fileURLToPath } from "node:url"
 import pg from "pg"
 import { createApp } from "../../../src/app.js"
 import { disconnectPrisma, getPrisma } from "../../../src/lib/db.js"
@@ -12,11 +14,13 @@ import { issueSession } from "../../../src/features/auth/auth.service.js"
 import {
   closeServer,
   listen,
+  migrationsDirectory,
   migrationNames,
   readMigration,
 } from "../../support/pglite-app.js"
 
 const migration = "20261204130000_expense_creation_receipts"
+const dependentMigration = "20261208000000_invoice_creation_claim_compatibility"
 const target = process.env.BILLING_TEST_DATABASE_URL
 
 test(
@@ -32,15 +36,17 @@ test(
     await db.connect()
     t.after(() => db.end())
     const identity = await db.query(
-      "SELECT current_database() AS db, current_setting('server_version') AS version",
+      "SELECT current_database() AS db, current_setting('server_version') AS version, to_regclass('public._prisma_migrations') AS ledger",
     )
     assert.equal(identity.rows[0].db, url.pathname.slice(1))
     assert.match(identity.rows[0].version, /^16\./)
+    assert.equal(identity.rows[0].ledger, null)
     const migrations = await migrationNames()
     assert.ok(migrations.includes(migration))
     const baseline = await mkdtemp(join(tmpdir(), "nexus-prisma-revalidation-"))
     t.after(() => rm(baseline, { recursive: true, force: true }))
     const baselineConfig = join(baseline, "prisma.config.ts")
+    const releaseConfig = join(baseline, "release.config.ts")
     await writeFile(
       join(baseline, "schema.prisma"),
       'datasource db {\n  provider = "postgresql"\n}\n',
@@ -49,8 +55,13 @@ test(
       baselineConfig,
       'export default { schema: "schema.prisma", migrations: { path: "migrations" }, datasource: { url: process.env.DIRECT_URL } }\n',
     )
+    const releaseMigrations = JSON.stringify(fileURLToPath(migrationsDirectory))
+    await writeFile(
+      releaseConfig,
+      `export default { schema: "schema.prisma", migrations: { path: ${releaseMigrations} }, datasource: { url: process.env.DIRECT_URL } }\n`,
+    )
     for (const name of migrations) {
-      if (name === migration) continue
+      if (name === migration || name === dependentMigration) continue
       const folder = join(baseline, "migrations", name)
       await mkdir(folder, { recursive: true })
       await writeFile(join(folder, "migration.sql"), await readMigration(name))
@@ -59,15 +70,14 @@ test(
       join(baseline, "migrations", "migration_lock.toml"),
       'provider = "postgresql"\n',
     )
+    const prismaEntry = createRequire(import.meta.url).resolve(
+      "prisma/build/index.js",
+    )
     const prismaCli = (args: string[]) =>
-      execFileSync(
-        process.execPath,
-        ["node_modules/prisma/build/index.js", ...args],
-        {
-          encoding: "utf8",
-          env: { ...process.env, DIRECT_URL: target },
-        },
-      )
+      execFileSync(process.execPath, [prismaEntry, ...args], {
+        encoding: "utf8",
+        env: { ...process.env, DIRECT_URL: target },
+      })
     prismaCli(["migrate", "deploy", "--config", baselineConfig])
     process.env.DATABASE_URL = target
     process.env.JWT_SECRET = randomBytes(32).toString("base64url")
@@ -178,10 +188,18 @@ test(
       ).rows[0].table,
       null,
     )
-    const deployment = prismaCli(["migrate", "deploy"])
+    const deployment = prismaCli([
+      "migrate",
+      "deploy",
+      "--config",
+      releaseConfig,
+    ])
     assert.match(deployment, new RegExp(migration))
+    if (migrations.includes(dependentMigration)) {
+      assert.ok(deployment.includes(dependentMigration))
+    }
     assert.match(
-      prismaCli(["migrate", "status"]),
+      prismaCli(["migrate", "status", "--config", releaseConfig]),
       /Database schema is up to date/,
     )
     const ledger = await db.query(

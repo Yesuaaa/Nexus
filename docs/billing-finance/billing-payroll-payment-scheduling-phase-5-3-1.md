@@ -49,8 +49,8 @@ The mutation acquires the existing run advisory lock and compares the submitted 
 
 The browser tests use mocked API responses. The integrated API and PostgreSQL tests verify the real writes and reporting calculations separately.
 
-- [Desktop light mode](../apps/web/test-results/phase-5-3-1-screenshots/payroll-runs-approved-payroll-payment-schedule-in-light-mode-chromium/payment-schedule-light.png)
-- [Mobile dark mode](../apps/web/test-results/phase-5-3-1-screenshots/payroll-runs-approved-payroll-payment-schedule-in-dark-mode-chromium/payment-schedule-dark.png)
+- [Desktop light mode](../../apps/web/test-results/phase-5-3-1-screenshots/payroll-runs-approved-payroll-payment-schedule-in-light-mode-chromium/payment-schedule-light.png)
+- [Mobile dark mode](../../apps/web/test-results/phase-5-3-1-screenshots/payroll-runs-approved-payroll-payment-schedule-in-dark-mode-chromium/payment-schedule-dark.png)
 
 ## Local smoke test
 

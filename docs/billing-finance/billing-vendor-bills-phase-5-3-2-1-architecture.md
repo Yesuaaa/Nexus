@@ -29,7 +29,7 @@ This phase verified the existing migration ledger on local `nexus_dev`. Migratio
 
 Existing Expense rows remain valid. Historical vendor text, expense date, receipt bytes, and client invoice terms cannot establish an outstanding supplier obligation or a vendor invoice identity.
 
-Source references: [Prisma schema](../apps/api/prisma/schema.prisma), [Expense service](../apps/api/src/features/billing/billing-expenses.ts), [Billing dashboard](../apps/api/src/features/billing/billing-dashboard.ts), [Finance Overview](../apps/api/src/features/billing/billing-overview.ts), [Cash Planning](../apps/api/src/features/billing/billing-cash-planning.ts), and [Project Financial Performance](../apps/api/src/features/billing/billing-project-financial.ts).
+Source references: [Prisma schema](../../apps/api/prisma/schema.prisma), [Expense service](../../apps/api/src/features/billing/billing-expenses.ts), [Billing dashboard](../../apps/api/src/features/billing/billing-dashboard.ts), [Finance Overview](../../apps/api/src/features/billing/billing-overview.ts), [Cash Planning](../../apps/api/src/features/billing/billing-cash-planning.ts), and [Project Financial Performance](../../apps/api/src/features/billing/billing-project-financial.ts).
 
 ## Proposed lifecycle
 

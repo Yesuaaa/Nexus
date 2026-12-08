@@ -16,7 +16,7 @@ The pre-existing Cash Planning service already assembled one record per eligible
 | Approved payroll      | Expected payment date on the authoritative approved revision    | Approved obligation less confirmed settlement as of the Manila observation day             |
 | Confirmed Vendor Bill | Bill due date, or Unscheduled when absent                       | Bill amount less verified payments that remain unreversed                                  |
 
-Settled, cancelled, or otherwise ineligible records do not contribute to projections. Simulator outcomes do not settle balances. A verified Vendor Bill payment generates a linked expense under the existing workflow. Cash Planning counts only the bill's outstanding balance as a future obligation. Reversals restore the applicable obligation and preserve the expense and reversal evidence. [Cash Planning service](../apps/api/src/features/billing/billing-cash-planning.ts)
+Settled, cancelled, or otherwise ineligible records do not contribute to projections. Simulator outcomes do not settle balances. A verified Vendor Bill payment generates a linked expense under the existing workflow. Cash Planning counts only the bill's outstanding balance as a future obligation. Reversals restore the applicable obligation and preserve the expense and reversal evidence. [Cash Planning service](../../apps/api/src/features/billing/billing-cash-planning.ts)
 
 ## Calculations and planning horizons
 
@@ -52,7 +52,7 @@ The combined fixture ran on disposable PostgreSQL 16. Test clients, payroll, ven
 | E. Clear the payroll date                            | ₱130,000 |  ₱20,000 |     ₱110,000 |
 | F. Reverse the vendor payment after clearing payroll | ₱130,000 |  ₱30,000 |     ₱100,000 |
 
-The vendor payment retry returned the existing result and the fixture recorded one linked expense. The reversal kept that historical row. The existing Vendor Bills regression verified that reversed payments stop contributing to current expense totals and restore Net Collections. Moving payroll put it back into the wider 61-day test window. Clearing the date kept the ₱80,000 in Unscheduled and preserved approved pay. The overdue invoice scenario moved the forecast date while contractual Receivables aging stayed unchanged. Chart and included-record sums reconciled to the KPI totals in each consolidated scenario. [PostgreSQL scenario tests](../apps/api/tests/features/billing/invoice-collection-schedule.test.ts)
+The vendor payment retry returned the existing result and the fixture recorded one linked expense. The reversal kept that historical row. The existing Vendor Bills regression verified that reversed payments stop contributing to current expense totals and restore Net Collections. Moving payroll put it back into the wider 61-day test window. Clearing the date kept the ₱80,000 in Unscheduled and preserved approved pay. The overdue invoice scenario moved the forecast date while contractual Receivables aging stayed unchanged. Chart and included-record sums reconciled to the KPI totals in each consolidated scenario. [PostgreSQL scenario tests](../../apps/api/tests/features/billing/invoice-collection-schedule.test.ts)
 
 ## Authorization and verification
 
@@ -66,10 +66,10 @@ An Admin with Reports read and an authorized Superadmin can view the forecast. A
 
 ### Screenshots
 
-- [Desktop light](../apps/web/test-results/phase-5-3-4/billing-cash-planning-Cash-8c3ad-cted-activity-in-light-mode-chromium/cash-planning-desktop-light.png)
-- [Desktop dark](../apps/web/test-results/phase-5-3-4/billing-cash-planning-Cash-ae7ec-ected-activity-in-dark-mode-chromium/cash-planning-desktop-dark.png)
-- [Mobile light](../apps/web/test-results/phase-5-3-4/billing-cash-planning-Cash-8c3ad-cted-activity-in-light-mode-chromium/cash-planning-mobile-light.png)
-- [Mobile dark](../apps/web/test-results/phase-5-3-4/billing-cash-planning-Cash-ae7ec-ected-activity-in-dark-mode-chromium/cash-planning-mobile-dark.png)
+- [Desktop light](../../apps/web/test-results/phase-5-3-4/billing-cash-planning-Cash-8c3ad-cted-activity-in-light-mode-chromium/cash-planning-desktop-light.png)
+- [Desktop dark](../../apps/web/test-results/phase-5-3-4/billing-cash-planning-Cash-ae7ec-ected-activity-in-dark-mode-chromium/cash-planning-desktop-dark.png)
+- [Mobile light](../../apps/web/test-results/phase-5-3-4/billing-cash-planning-Cash-8c3ad-cted-activity-in-light-mode-chromium/cash-planning-mobile-light.png)
+- [Mobile dark](../../apps/web/test-results/phase-5-3-4/billing-cash-planning-Cash-ae7ec-ected-activity-in-dark-mode-chromium/cash-planning-mobile-dark.png)
 
 ## Limitations, deployment, and verdict
 

@@ -4,7 +4,7 @@
 
 Restored BF-H01 and BF-H04 on `cj-recording` at `68b42f49`, the branch the user approved for Phase 5.7. The uncommitted audit reports, regression tests, and evidence were present at entry and retained. No branch was switched, merged, or cherry-picked. No production application outside the two stale-write workflows was changed. Existing local and production financial records and migration history were untouched.
 
-The original Phase 5.7 fixture used two Admins. Both stale requests returned 200, cancelled the newly issued 100.00 invoice, deleted the newly edited 30.01 expense and its receipt, and wrote two audit events. [Original failing fixture output](qa/billing-phase-5-7/stale-financial-mutations.log)
+The original Phase 5.7 fixture used two Admins. Both stale requests returned 200, cancelled the newly issued 100.00 invoice, deleted the newly edited 30.01 expense and its receipt, and wrote two audit events. [Original failing fixture output](../qa/billing-phase-5-7/stale-financial-mutations.log)
 
 ## Historical comparison and root cause
 
@@ -35,11 +35,11 @@ Reused the historical version contract, `withInvoice`, expense `lockRows` transa
 
 Two fresh, independent PostgreSQL 16.16 runs of the restored regression passed. Two authorized Admin accounts issued/edited and retried stale operations. Both stale endpoints returned 409 repeatedly, with the invoice still ISSUED, the edited expense still 30.01, the PDF bytes intact, and zero rejected-operation audit events. Missing, negative, fractional, string and null versions returned 400. Superadmin, Staff and Client attempts returned 403.
 
-An audit-write failure injected only in each disposable database returned HTTP 500 for valid cancellation/deletion. Financial mutations rolled back and the expense receipt was preserved. Two concurrent current-version cancellation attempts returned 200/409. Two concurrent deletions returned 200/404, since the winning delete removed the expense. The final database contained one cancellation event and one deletion event for accepted operations. The adjacent native Billing financial-race suite also passed. [Native evidence](qa/billing-phase-5-8-1/native-postgres.txt)
+An audit-write failure injected only in each disposable database returned HTTP 500 for valid cancellation/deletion. Financial mutations rolled back and the expense receipt was preserved. Two concurrent current-version cancellation attempts returned 200/409. Two concurrent deletions returned 200/404, since the winning delete removed the expense. The final database contained one cancellation event and one deletion event for accepted operations. The adjacent native Billing financial-race suite also passed. [Native evidence](../qa/billing-phase-5-8-1/native-postgres.txt)
 
 ## Browser verification
 
-Chromium and Edge each passed the light desktop and dark mobile cases. Separate browser contexts represented Admin A and Admin B. Shared fixture-backed API routes provided record versions and asserted the submitted JSON. Both dialogs handled a simulated stale 409, showed the conflict, refreshed current details, and allowed an explicit fresh confirmation. Browser mocks verify UI behavior. The separate native tests verify actual server enforcement and database outcomes. Firefox and WebKit remain unexecuted. [Browser evidence](qa/billing-phase-5-8-1/browser.txt) · [Chromium light invoice conflict](qa/billing-phase-5-8-1/screenshots/chromium-light-invoice-stale-conflict.png) · [Edge dark expense conflict](qa/billing-phase-5-8-1/screenshots/msedge-dark-expense-stale-conflict.png)
+Chromium and Edge each passed the light desktop and dark mobile cases. Separate browser contexts represented Admin A and Admin B. Shared fixture-backed API routes provided record versions and asserted the submitted JSON. Both dialogs handled a simulated stale 409, showed the conflict, refreshed current details, and allowed an explicit fresh confirmation. Browser mocks verify UI behavior. The separate native tests verify actual server enforcement and database outcomes. Firefox and WebKit remain unexecuted. [Browser evidence](../qa/billing-phase-5-8-1/browser.txt) · [Chromium light invoice conflict](../qa/billing-phase-5-8-1/screenshots/chromium-light-invoice-stale-conflict.png) · [Edge dark expense conflict](../qa/billing-phase-5-8-1/screenshots/msedge-dark-expense-stale-conflict.png)
 
 ## Financial reconciliation and authorization
 
@@ -55,7 +55,7 @@ The synthetic scope contained one issued 100.00 invoice and one updated 30.01 ex
 
 Receivables, Project Financial Performance and Cash Planning responses also matched their pre-rejection snapshots. The expense receipt and audit invariants held on both runs. This phase exercised authorized Admin management and denied Superadmin, Staff and Client mutations without changing permissions.
 
-The final embedded API regression run passed 52 tests, including Billing writes and reads, the project financial fixture and archived replay evidence, simulated Xendit checkout, and the Atlas cancellation/deletion callers. It used an isolated transpile-only copy because the standard API TypeScript gate still fails on the previously documented duplicate import. Web TypeScript and targeted ESLint passed. [Embedded test evidence](qa/billing-phase-5-8-1/embedded-api.txt)
+The final embedded API regression run passed 52 tests, including Billing writes and reads, the project financial fixture and archived replay evidence, simulated Xendit checkout, and the Atlas cancellation/deletion callers. It used an isolated transpile-only copy because the standard API TypeScript gate still fails on the previously documented duplicate import. Web TypeScript and targeted ESLint passed. [Embedded test evidence](../qa/billing-phase-5-8-1/embedded-api.txt)
 
 ## Modified files
 

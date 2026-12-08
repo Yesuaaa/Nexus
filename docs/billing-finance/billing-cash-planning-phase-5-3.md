@@ -51,4 +51,4 @@ Cash Planning reads current balances for the selected forward planning horizon. 
 
 Phase 5.3 is implemented and ready for review.
 
-[Light screenshot](../apps/web/test-results/phase-5-3/cash-planning-light.png) · [Dark screenshot](../apps/web/test-results/phase-5-3/cash-planning-dark.png)
+[Light screenshot](../../apps/web/test-results/phase-5-3/cash-planning-light.png) · [Dark screenshot](../../apps/web/test-results/phase-5-3/cash-planning-dark.png)

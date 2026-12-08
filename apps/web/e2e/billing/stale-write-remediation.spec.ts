@@ -132,6 +132,7 @@ for (const appearance of ["light", "dark"] as const) {
         await actor
           .getByRole("button", { name: "View invoice INV-STALE" })
           .click()
+        await actor.waitForLoadState("networkidle")
       }
       await expect(page.locator("body")).toHaveAttribute(
         "data-portal-appearance",
@@ -151,22 +152,40 @@ for (const appearance of ["light", "dark"] as const) {
         .getByRole("button", { name: "Issue invoice" })
         .click()
       await expect.poll(() => invoice.version).toBe(1)
+      await expect(
+        second.getByRole("dialog", { name: "INV-STALE" }),
+      ).toHaveCount(0)
       await cancel.getByRole("button", { name: "Cancel invoice" }).click()
       const panel = page.getByRole("dialog", { name: "INV-STALE" })
       await expect(panel.getByRole("alert")).toContainText("Invoice changed")
       await expect(
         panel.getByRole("button", { name: "Record payment" }),
       ).toBeVisible()
+      await page.waitForLoadState("networkidle")
       await page.screenshot({
         path: info.outputPath("invoice-stale-conflict.png"),
       })
       await panel.getByRole("button", { name: "Cancel invoice" }).click()
+      const invoiceRefresh = page.waitForResponse(
+        (response) =>
+          new URL(response.url()).pathname === "/api/billing/invoices" &&
+          response.request().method() === "GET",
+      )
+      const overviewRefresh = page.waitForResponse(
+        (response) =>
+          new URL(response.url()).pathname === "/api/billing/overview" &&
+          response.request().method() === "GET",
+      )
       await cancel.getByRole("button", { name: "Cancel invoice" }).click()
+      await Promise.all([invoiceRefresh, overviewRefresh])
       await expect.poll(() => invoice.status).toBe("CANCELLED")
+      await expect(panel).toHaveCount(0)
       expect(versions.invoice).toEqual([0, 1])
 
-      for (const actor of [page, second])
+      for (const actor of [page, second]) {
+        await actor.waitForLoadState("networkidle")
         await actor.goto("/billing-finance/reports/expenses/records")
+      }
       await page
         .getByRole("button", { name: "Delete Software license" })
         .click()
