@@ -55,3 +55,6 @@ b269c9287e4b31262dd9a8df07923b5b44cb3cbd:apps/api/tests/features/client-services
 
 # PG-059 documentation describes session validation without including a token value.
 b269c9287e4b31262dd9a8df07923b5b44cb3cbd:docs/qa/page-verification/phase-2/PG-059/PG-059_FUNCTIONAL_DISCOVERY.md:generic-api-key:18
+
+# Example UUID used as a submission key in the PG-060 inquiry validation test.
+32df148e9586feedf24b66049718fc699f848f2a:apps/api/tests/features/public-services/pg060-validation.test.ts:generic-api-key:15
