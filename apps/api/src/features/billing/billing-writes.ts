@@ -733,9 +733,11 @@ export async function createInvoiceDraft(
               include: { request: { select: { clientId: true } } },
             })
           : null
-        if (!invoice || invoice.clientId !== invoice.request.clientId)
+        if (!invoice)
           fail(409, "The invoice for this submission is no longer available")
-        const { request: _request, ...record } = invoice
+        const { request, ...record } = invoice
+        if (record.clientId !== request.clientId)
+          fail(409, "The invoice for this submission is no longer available")
         return { invoice: record, created: false }
       }
       const invoice = await create(tx)
