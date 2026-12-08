@@ -48,19 +48,13 @@ body {
 
 /*
  * Other animations use Motion (motion/react). These two stay in CSS on
- * purpose: auth entries must play before JavaScript loads (Motion would
+ * purpose: the auth form entrance starts before JavaScript loads (Motion would
  * render the sign-in form invisible until hydration), and the page
  * transitions below animate ::view-transition pseudo-elements, which React
  * components cannot reach.
  */
 .auth-form-enter {
   animation: auth-form-in 450ms ease-out;
-}
-.auth-hero-enter {
-  animation: auth-hero-in 450ms ease-out;
-}
-.auth-photo-enter {
-  animation: auth-photo-in 1s ease-in-out;
 }
 @keyframes auth-form-in {
   from {
@@ -72,28 +66,8 @@ body {
     transform: translateX(0);
   }
 }
-@keyframes auth-hero-in {
-  from {
-    opacity: 0;
-    transform: translateY(24px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-@keyframes auth-photo-in {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
-}
 @media (prefers-reduced-motion: reduce) {
-  .auth-form-enter,
-  .auth-hero-enter,
-  .auth-photo-enter {
+  .auth-form-enter {
     animation: none;
   }
 }
@@ -165,13 +139,7 @@ body {
 
 /* Center auth toasts above the form near the top of the page. */
 .auth-toast-region [data-sileo-viewport][data-position="top-center"] {
-  left: 78.5%;
-}
-
-@media (width < 1100px) {
-  .auth-toast-region [data-sileo-viewport][data-position="top-center"] {
-    left: 76%;
-  }
+  left: calc((100% - max(100% / 3, 320px)) / 2);
 }
 
 @media (width < 850px) {

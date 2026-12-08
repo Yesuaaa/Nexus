@@ -3,6 +3,7 @@ import { Permissions } from "../../src/features/auth/model/permissions"
 import {
   configureRegressionTest,
   live,
+  regressionAppearance,
   restoreSession,
   storedTokens,
 } from "../regression-support"
@@ -253,6 +254,24 @@ test.describe("Service management", () => {
     ]) {
       await expect(dialog).toContainText(text)
     }
+    const packageCard = dialog
+      .getByRole("article")
+      .filter({ has: page.getByRole("heading", { name: "Monthly support" }) })
+    const dark = regressionAppearance === "dark"
+    const packageTextColor = dark ? "rgb(164, 179, 203)" : "rgb(82, 102, 134)"
+    await expect(packageCard).toHaveCSS(
+      "border-top-color",
+      dark ? "rgb(41, 53, 72)" : "rgb(232, 235, 239)",
+    )
+    await expect(
+      packageCard.getByText("A service used by the regression suite.", {
+        exact: true,
+      }),
+    ).toHaveCSS("color", packageTextColor)
+    await expect(packageCard.getByText("Monthly review")).toHaveCSS(
+      "color",
+      packageTextColor,
+    )
     await dialog.getByRole("button", { name: "Close details" }).click()
     await chooseServiceAction(page, "Test Service", "Edit")
     await selectStep("Benefits")

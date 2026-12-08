@@ -17,7 +17,7 @@ export function ServicePackageFeatures({
       className={cn(
         variant === "selection" || variant === "comparison"
           ? "mt-4 mb-0 grid list-none gap-2 p-0"
-          : "mt-2 mb-0 grid gap-1 pl-4 text-[11px] text-[#526686]",
+          : "mt-2 mb-0 grid gap-1 pl-4 text-[11px] text-[color:var(--portal-muted-foreground,#526686)]",
       )}
     >
       {features.map((feature, index) => (

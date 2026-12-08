@@ -1,8 +1,9 @@
 import { Form } from "@/components/ui/form"
-import { ArrowUpRight } from "lucide-react"
+import { ArrowRight, ArrowUpRight } from "lucide-react"
 import { useRef, useState, type FormEvent } from "react"
 import Link from "next/link"
 import { sileo } from "@/lib/toast"
+import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import {
   ApiError,
@@ -46,6 +47,8 @@ export function AuthContent({
   const [confirmPassword, setConfirmPassword] = useState("")
   const [visibleErrorField, setVisibleErrorField] = useState<Field | null>(null)
   const [pending, setPending] = useState(false)
+  const workforce = portal === "workforce"
+  const registering = mode === "register"
 
   const errors = validateAuth(
     mode,
@@ -135,84 +138,58 @@ export function AuthContent({
   return (
     <div
       className={
-        portal === "workforce"
+        workforce
           ? "w-full max-w-[464px]"
           : "flex flex-1 justify-center px-6 sm:px-9"
       }
     >
       <div
         className={
-          portal === "workforce"
+          workforce
             ? "auth-form-enter w-full rounded-[24px] border border-border bg-card px-6 py-9 sm:px-9"
-            : "auth-form-enter my-auto w-full max-w-[440px] min-w-0 py-8"
+            : "auth-form-enter my-auto w-full max-w-[400px] min-w-0 py-8 min-[850px]:py-3"
         }
       >
-        <div
-          className={`max-w-[540px] ${mode === "login" ? "text-left" : "text-center"}`}
-        >
-          {portal === "client" && (
-            <p className="mb-4 text-[11px] font-bold tracking-[0.14em] text-[#203f8c] uppercase">
-              Client Portal
-            </p>
-          )}
-          {portal === "workforce" && (
-            <p className="mb-4 text-[11px] font-bold tracking-[0.14em] text-[#203f8c] uppercase">
-              {copy.workforceLoginEyebrow}
-            </p>
-          )}
-          <h2
-            className={
-              mode === "login"
-                ? "text-[clamp(32px,3vw,42px)] leading-[0.98] font-extrabold tracking-[-0.055em] text-[#10131a]"
-                : portal === "workforce"
-                  ? "text-[clamp(32px,3vw,42px)] leading-[0.98] font-extrabold tracking-[-0.055em] uppercase text-[#10131a]"
-                  : "text-[clamp(32px,3.4vw,44px)] leading-[0.98] font-extrabold tracking-[-0.055em] uppercase text-[#10131a]"
-            }
+        <div>
+          <p
+            className={cn(
+              "text-[11px] font-bold tracking-[0.14em] text-[#203f8c] uppercase",
+              workforce ? "mb-4" : "mb-2.5",
+            )}
           >
-            {portal === "client" && copy.loginTitle === "Welcome Back" ? (
-              mode === "register" ? (
-                <>
-                  Start a project.
-                  <br />
-                  <span className="text-[#203f8c]">Create account.</span>
-                </>
-              ) : (
-                "Welcome back"
-              )
-            ) : portal === "workforce" && copy.loginTitle === "Welcome Back" ? (
-              "Staff sign in"
-            ) : mode === "register" ? (
-              copy.registerTitle
-            ) : portal === "workforce" ? (
+            {workforce ? copy.workforceLoginEyebrow : copy.clientEyebrow}
+          </p>
+          <h1 className="text-[clamp(32px,3vw,44px)] leading-[1.02] font-extrabold tracking-[-0.055em] text-[#10131a]">
+            {registering ? (
+              <>
+                <span className="block">{copy.registerLead}</span>{" "}
+                <span className="block text-[#203f8c]">
+                  {copy.registerTitle}
+                </span>
+              </>
+            ) : workforce ? (
               copy.workforceLoginTitle
             ) : (
               copy.loginTitle
             )}
-          </h2>
-          <p
-            className={
-              portal === "workforce"
-                ? "mt-4 text-sm leading-[1.55] text-[#56637a]"
-                : "mt-4 text-sm leading-[1.55] text-[#56637a]"
-            }
-          >
-            {portal === "client" && copy.loginTitle === "Welcome Back"
-              ? mode === "register"
-                ? "Create your Converyn account to continue your inquiry, review quotes, and collaborate inside chat."
-                : "Sign in to manage your service requests, active projects, and live team threads."
-              : mode === "register"
-                ? copy.registerSubtitle
-                : portal === "workforce"
-                  ? copy.loginTitle === "Welcome Back"
-                    ? "Enter your Converyn workforce credentials to manage inquiries, build quotations, and oversee active client threads."
-                    : copy.workforceLoginSubtitle
-                  : copy.loginSubtitle}
+          </h1>
+          <p className="mt-3 text-sm leading-[1.5] text-[#56637a]">
+            {registering
+              ? copy.registerSubtitle
+              : workforce
+                ? copy.workforceLoginSubtitle
+                : copy.loginSubtitle}
           </p>
         </div>
 
         <Form
           ref={formRef}
-          className={`grid gap-2 ${portal === "workforce" ? "mt-9" : mode === "register" ? "mt-7 max-w-[500px]" : "mt-9 max-w-[500px]"}`}
+          className={cn(
+            "grid",
+            workforce
+              ? "mt-9 gap-3"
+              : "mt-5 gap-3.5 min-[850px]:mt-4 min-[850px]:gap-3 [&_[data-slot=form-input]]:bg-white [&_label]:text-xs [&_label]:normal-case",
+          )}
           noValidate
           onSubmit={(event) => void handleSubmit(event)}
         >
@@ -284,7 +261,7 @@ export function AuthContent({
               copy={copy}
             />
           ) : (
-            <div className="grid grid-cols-2 items-start gap-3 max-[420px]:grid-cols-1 [&_label]:whitespace-nowrap">
+            <div className="grid grid-cols-2 items-start gap-3 max-[420px]:grid-cols-1">
               <PasswordField
                 id="password"
                 label={copy.password}
@@ -317,8 +294,14 @@ export function AuthContent({
             </div>
           )}
           <Button
-            variant={portal === "workforce" ? "brand" : "default"}
-            className={`group flex h-[44px] w-full items-center justify-center gap-2 rounded-md border-0 bg-[#253f8c] text-sm font-bold text-white transition-[background,transform] duration-150 hover:enabled:-translate-y-px hover:bg-[#1a3276] disabled:cursor-wait disabled:opacity-70 motion-reduce:transition-none ${portal === "workforce" ? "mt-2" : ""} ${focusOutline} ${mode === "register" ? "mt-2" : ""}`}
+            variant="brand"
+            className={cn(
+              "mt-1 flex h-11 w-full items-center border-0 bg-[#253f8c] text-sm font-bold text-white hover:bg-[#1a3276] disabled:cursor-wait disabled:opacity-70 motion-reduce:transition-none",
+              registering
+                ? "justify-between rounded-full pr-1.5 pl-4"
+                : "group justify-center rounded-md transition-[background,transform] duration-150 hover:enabled:-translate-y-px",
+              focusOutline,
+            )}
             type="submit"
             disabled={pending}
           >
@@ -329,24 +312,28 @@ export function AuthContent({
               : mode === "login"
                 ? copy.signInButton
                 : copy.createAccountButton}
-            <ArrowUpRight
-              aria-hidden="true"
-              size={15}
-              className="transition-transform duration-150 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 motion-reduce:transition-none motion-reduce:group-hover:translate-x-0 motion-reduce:group-hover:translate-y-0"
-            />
+            {registering ? (
+              <span className="grid size-8 shrink-0 place-items-center rounded-full bg-white text-[#253f8c]">
+                <ArrowRight aria-hidden="true" size={16} />
+              </span>
+            ) : (
+              <ArrowUpRight
+                aria-hidden="true"
+                size={15}
+                className="motion-safe:transition-transform motion-safe:duration-150 motion-safe:group-hover:translate-x-0.5 motion-safe:group-hover:-translate-y-0.5"
+              />
+            )}
           </Button>
         </Form>
 
-        {portal === "workforce" && mode === "login" && (
+        {workforce && mode === "login" && (
           <p className="mt-6 text-center text-xs text-[#66738a]">
-            {copy.loginTitle === "Welcome Back"
-              ? "Need workforce access? Contact your Department Head."
-              : "Kailangan ng workforce access? Makipag-ugnayan sa inyong Department Head."}
+            {copy.workforceAccessHelp}
           </p>
         )}
 
         {portal === "client" && (
-          <div className="mt-6 space-y-2 text-center text-sm leading-[1.4] text-[#52688d]">
+          <div className="mt-6 border-t border-[#e0e7ef] pt-4 text-sm leading-[1.4] text-[#52688d] min-[850px]:mt-5 min-[850px]:pt-3">
             <p>
               {mode === "login" ? copy.noAccountYet : copy.haveAccountYet}{" "}
               <Link
