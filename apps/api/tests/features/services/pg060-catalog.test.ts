@@ -480,6 +480,12 @@ test("PG-060 T011 request replay is owner scoped and audit failure rolls back", 
 })
 
 test("PG-060 T013 guest replay and inclusive sender windows", async (t) => {
+  const previousProxy = process.env.TRUST_PROXY
+  process.env.TRUST_PROXY = "127.0.0.1"
+  t.after(() => {
+    if (previousProxy === undefined) delete process.env.TRUST_PROXY
+    else process.env.TRUST_PROXY = previousProxy
+  })
   assert.equal(process.env.TRUST_PROXY, "127.0.0.1")
   const f = await fixture(t)
   const service = await f.prisma.service.create({
@@ -902,6 +908,12 @@ test("PG-060 T004 public catalog preserves ordered pages and filter scope", asyn
 })
 
 test("PG-060 T012 guest terms and durable nonbooking boundaries", async (t) => {
+  const previousProxy = process.env.TRUST_PROXY
+  process.env.TRUST_PROXY = "127.0.0.1"
+  t.after(() => {
+    if (previousProxy === undefined) delete process.env.TRUST_PROXY
+    else process.env.TRUST_PROXY = previousProxy
+  })
   assert.equal(
     process.env.TRUST_PROXY,
     "127.0.0.1",

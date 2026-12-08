@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { execFileSync } from "node:child_process"
-import { mkdtempSync, readFileSync, rmSync } from "node:fs"
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { test } from "node:test"
@@ -51,8 +51,20 @@ test(
     )
     const keyPath = join(certificateDirectory, "server.key")
     const certificatePath = join(certificateDirectory, "server.crt")
+    // Git for Windows bundles OpenSSL without adding its usr/bin directory to PATH.
+    const gitOpenSsl = join(
+      process.env.ProgramFiles ?? "C:\\Program Files",
+      "Git",
+      "usr",
+      "bin",
+      "openssl.exe",
+    )
+    const openssl =
+      process.platform === "win32" && existsSync(gitOpenSsl)
+        ? gitOpenSsl
+        : "openssl"
     execFileSync(
-      "openssl",
+      openssl,
       [
         "req",
         "-x509",

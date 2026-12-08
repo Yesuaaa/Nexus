@@ -8,8 +8,13 @@ the separate `mobile/parity-updates-376-379` branch.
 
 - Format, lint, and web/API typecheck passed on this candidate.
 - Android host tests and debug and device-test APK builds passed.
-- The complete offline API test suite is running; record its outcome before
-  claiming complete API verification.
+- Three focused Android device tests passed for dashboard actions, concluded
+  request counts, and dropdown selection.
+- The full offline API suite ran against an earlier compiled snapshot and
+  reported stale parser expectations, Windows OpenSSL discovery, and two
+  fixture-only proxy settings. Focused reruns passed 49 parser, 4 TLS, and 95
+  catalog/proxy cases. Full-suite completion and a rerun on the corrected
+  candidate remain pending; this is not a clean full-suite pass.
 - iOS compilation and runtime checks are pending because no Mac is available.
   The macOS workflow is included for future verification.
 
