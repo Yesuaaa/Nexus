@@ -1647,7 +1647,7 @@ test(
     )
     await t.test(
       "workload capacity is department scoped and validates weekly hours",
-      async () => {
+      async (workload) => {
         const employee = await prisma.employee.create({
           data: {
             employeeId: "WL-1",
@@ -2002,6 +2002,370 @@ test(
             })
           ).status,
           200,
+        )
+        await workload.test(
+          "PG-063 T013 exact assignment scope and rejection equality",
+          async (lane) => {
+            const legal = { ...allocation, employeeId: second.id }
+            const projectFor = async (
+              label: string,
+              acceptedDepartmentId: string,
+              status: "PLANNED" | "ON_HOLD" | "COMPLETED",
+              state: "PENDING_REVIEW" | "READY_FOR_ACTIVATION",
+            ) => {
+              const related = await prisma.serviceRequest.create({
+                data: {
+                  clientId: client.id,
+                  serviceId: service.id,
+                  title: label,
+                  acceptedDepartmentId,
+                  workflow: { create: { state } },
+                },
+              })
+              return prisma.project.create({
+                data: {
+                  name: label,
+                  clientId: client.id,
+                  requestId: related.id,
+                  status,
+                },
+              })
+            }
+            const pending = await projectFor(
+              "PG063 pending",
+              design.id,
+              "PLANNED",
+              "PENDING_REVIEW",
+            )
+            const foreign = await projectFor(
+              "PG063 foreign",
+              marketing.id,
+              "PLANNED",
+              "READY_FOR_ACTIVATION",
+            )
+            const hold = await projectFor(
+              "PG063 hold",
+              design.id,
+              "ON_HOLD",
+              "READY_FOR_ACTIVATION",
+            )
+            const terminal = await projectFor(
+              "PG063 terminal",
+              design.id,
+              "COMPLETED",
+              "READY_FOR_ACTIVATION",
+            )
+            for (const [id, input, status, error] of [
+              [
+                "V104",
+                { ...legal, projectId: pending.id },
+                409,
+                "Service must be authorized before allocating staff",
+              ],
+              [
+                "V105",
+                { ...legal, projectId: foreign.id },
+                409,
+                "Service must be authorized before allocating staff",
+              ],
+              [
+                "V106 on hold",
+                { ...legal, projectId: hold.id },
+                409,
+                "Service must be authorized before allocating staff",
+              ],
+              [
+                "V106 terminal",
+                { ...legal, projectId: terminal.id },
+                409,
+                "Service must be authorized before allocating staff",
+              ],
+              [
+                "V108",
+                { ...legal, previousEmployeeId: employee.id },
+                404,
+                "Previous assignment was not found",
+              ],
+            ] as const) {
+              await lane.test(id, async () => {
+                const before = await pg057Snapshot(database)
+                const response = await assign(input)
+                assert.equal(response.status, status)
+                assert.deepEqual(await response.json(), { error })
+                assertPg057Unchanged(before, await pg057Snapshot(database))
+              })
+            }
+            for (const invalid of [
+              onLeaveEmployee,
+              inactiveEmployee,
+              foreignEmployee,
+              noAccountEmployee,
+              nonStaffEmployee,
+              deletedAccountEmployee,
+              inactiveAccountEmployee,
+            ]) {
+              await lane.test(`V107 ${invalid.employeeId}`, async () => {
+                const before = await pg057Snapshot(database)
+                const response = await assign({
+                  ...legal,
+                  employeeId: invalid.id,
+                })
+                assert.equal(response.status, 409)
+                assert.deepEqual(await response.json(), {
+                  error: "Choose active department staff with an active login",
+                })
+                assertPg057Unchanged(before, await pg057Snapshot(database))
+              })
+            }
+            let savedId: string | undefined
+            for (const [id, extras] of [
+              ["V103", {}],
+              ["V109", { previousEmployeeId: second.id, weeklyHours: 30 }],
+              [
+                "V110",
+                { approvedById: otherHead.id, departmentId: marketing.id },
+              ],
+            ] as const) {
+              await lane.test(id, async () => {
+                const before = await pg057Snapshot(database)
+                const response = await assign({ ...legal, ...extras })
+                assert.equal(response.status, 200)
+                assert.deepEqual(await response.json(), { saved: true })
+                const row = await prisma.projectStaff.findUniqueOrThrow({
+                  where: {
+                    projectId_employeeId: {
+                      projectId: project.id,
+                      employeeId: second.id,
+                    },
+                  },
+                })
+                assert.equal(row.id, savedId ?? row.id)
+                savedId = row.id
+                assert.equal(
+                  row.weeklyHours,
+                  "weeklyHours" in extras
+                    ? extras.weeklyHours
+                    : legal.weeklyHours,
+                )
+                assert.equal(row.approvedById, head.id)
+                const after = await pg057Snapshot(database)
+                assert.deepEqual(
+                  Object.keys(before).filter(
+                    (key) =>
+                      JSON.stringify(before[key]) !==
+                      JSON.stringify(after[key]),
+                  ),
+                  [
+                    "Employee",
+                    "Project",
+                    "ProjectStaff",
+                    "ServiceOperationLog",
+                    "WorkflowEvent",
+                    "WorkflowNotification",
+                  ],
+                )
+              })
+            }
+          },
+        )
+        await workload.test(
+          "PG-063 T015 exact staffing effects and project access",
+          async (lane) => {
+            const headEmployee =
+              (await prisma.employee.findUnique({
+                where: { userId: head.id },
+              })) ??
+              (await prisma.employee.create({
+                data: {
+                  employeeId: "PG063-HEAD-ALLOC",
+                  userId: head.id,
+                  fullName: head.fullName!,
+                  departmentId: design.id,
+                },
+              }))
+            const path = `/projects/${project.id}`
+            const projectMembership = (employeeId: string) =>
+              prisma.projectStaff.findUnique({
+                where: {
+                  projectId_employeeId: { projectId: project.id, employeeId },
+                },
+              })
+            const oldMemberBefore = await get(path, staff)
+            assert.equal(oldMemberBefore.status, 404)
+            await prisma.projectStaff.deleteMany({
+              where: { projectId: project.id },
+            })
+            const allocations = [
+              ["V121", second.id, undefined, [secondUser.id]],
+              ["V122", second.id, second.id, [secondUser.id]],
+              ["V123", headEmployee.id, employee.id, []],
+              ["V124", second.id, employee.id, [secondUser.id]],
+              ["V125", second.id, headEmployee.id, [secondUser.id]],
+            ] as const
+            for (const [
+              id,
+              employeeId,
+              previousEmployeeId,
+              recipients,
+            ] of allocations) {
+              await lane.test(id, async () => {
+                if (previousEmployeeId === employee.id)
+                  await prisma.projectStaff.create({
+                    data: {
+                      projectId: project.id,
+                      employeeId: employee.id,
+                      weeklyHours: 2,
+                      approvedById: head.id,
+                    },
+                  })
+                const previous = await projectMembership(employeeId)
+                const before = await pg057Snapshot(database)
+                const response = await assign({
+                  ...allocation,
+                  employeeId,
+                  previousEmployeeId,
+                  weeklyHours: 31,
+                })
+                assert.equal(response.status, 200)
+                assert.deepEqual(await response.json(), { saved: true })
+                const saved = await projectMembership(employeeId)
+                assert.ok(saved)
+                assert.equal(saved.id, previous?.id ?? saved.id)
+                assert.equal(saved.weeklyHours, 31)
+                assert.equal(saved.approvedById, head.id)
+                if (previousEmployeeId && previousEmployeeId !== employeeId)
+                  assert.equal(
+                    await projectMembership(previousEmployeeId),
+                    null,
+                  )
+                const log = await prisma.serviceOperationLog.findFirstOrThrow({
+                  where: {
+                    correlationId: response.headers.get("x-correlation-id")!,
+                  },
+                })
+                assert.deepEqual(
+                  [log.event, log.actorId, log.subjectId, log.requestId],
+                  ["STAFF_ALLOCATED", head.id, project.id, request.id],
+                )
+                const related = await prisma.workflowEvent.findMany({
+                  where: { requestId: request.id, type: "STAFFING_ALLOCATED" },
+                  include: { notifications: true },
+                })
+                const prior = new Set(
+                  before.WorkflowEvent.map(
+                    (raw) => (JSON.parse(raw) as { id: string }).id,
+                  ),
+                )
+                const added = related.filter(
+                  ({ id: eventId }) => !prior.has(eventId),
+                )
+                assert.equal(added.length, 1)
+                assert.deepEqual(
+                  [added[0].actorId, added[0].entityId],
+                  [head.id, project.id],
+                )
+                assert.deepEqual(
+                  added[0].notifications.map(({ userId }) => userId),
+                  recipients,
+                )
+                const after = await pg057Snapshot(database)
+                const rowsExcept = (rows: string[], ids: string[]) =>
+                  rows.filter(
+                    (raw) =>
+                      !ids.includes((JSON.parse(raw) as { id: string }).id),
+                  )
+                assert.deepEqual(
+                  rowsExcept(after.WorkflowEvent, [added[0].id]),
+                  before.WorkflowEvent,
+                )
+                assert.deepEqual(
+                  rowsExcept(
+                    after.WorkflowNotification,
+                    added[0].notifications.map(({ id }) => id),
+                  ),
+                  before.WorkflowNotification,
+                )
+                assert.deepEqual(
+                  rowsExcept(after.ServiceOperationLog, [log.id]),
+                  before.ServiceOperationLog,
+                )
+                for (const [table, target] of [
+                  ["Project", project.id],
+                  ["Employee", employeeId],
+                ] as const) {
+                  const normalize = (rows: string[]) =>
+                    rows.map((raw) => {
+                      const row = JSON.parse(raw) as Record<string, unknown>
+                      if (row.id === target) delete row.updatedAt
+                      return row
+                    })
+                  assert.deepEqual(
+                    normalize(after[table]),
+                    normalize(before[table]),
+                  )
+                }
+                assert.deepEqual(
+                  Object.keys(before).filter(
+                    (key) =>
+                      JSON.stringify(before[key]) !==
+                      JSON.stringify(after[key]),
+                  ),
+                  [
+                    "Employee",
+                    "Project",
+                    "ProjectStaff",
+                    "ServiceOperationLog",
+                    "WorkflowEvent",
+                    ...(recipients.length ? ["WorkflowNotification"] : []),
+                  ],
+                )
+                const reader = employeeId === second.id ? secondUser : head
+                assert.equal((await get(path, reader)).status, 200)
+              })
+            }
+            await lane.test(
+              "V126 remove and repeat without another audit",
+              async () => {
+                const row = await projectMembership(second.id)
+                assert.ok(row)
+                const remove = () =>
+                  fetch(`${base}/workload/assignment/${row.id}`, {
+                    method: "DELETE",
+                    headers: head.headers,
+                  })
+                const before = await pg057Snapshot(database)
+                const first = await remove()
+                assert.equal(first.status, 200)
+                assert.deepEqual(await first.json(), { saved: true })
+                assert.equal(await projectMembership(second.id), null)
+                const log = await prisma.serviceOperationLog.findFirstOrThrow({
+                  where: {
+                    correlationId: first.headers.get("x-correlation-id")!,
+                  },
+                })
+                assert.deepEqual(
+                  [log.event, log.actorId, log.subjectId],
+                  ["STAFF_REMOVED", head.id, project.id],
+                )
+                const after = await pg057Snapshot(database)
+                assert.deepEqual(
+                  Object.keys(before).filter(
+                    (key) =>
+                      JSON.stringify(before[key]) !==
+                      JSON.stringify(after[key]),
+                  ),
+                  ["ProjectStaff", "ServiceOperationLog"],
+                )
+                const repeat = await remove()
+                assert.equal(repeat.status, 404)
+                assert.deepEqual(await repeat.json(), {
+                  error: "Assignment not found",
+                })
+                assert.equal((await get(path, secondUser)).status, 404)
+                assertPg057Unchanged(after, await pg057Snapshot(database))
+              },
+            )
+          },
         )
       },
     )

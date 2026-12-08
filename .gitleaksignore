@@ -58,3 +58,40 @@ b269c9287e4b31262dd9a8df07923b5b44cb3cbd:docs/qa/page-verification/phase-2/PG-05
 
 # Example UUID used as a submission key in the PG-060 inquiry validation test.
 32df148e9586feedf24b66049718fc699f848f2a:apps/api/tests/features/public-services/pg060-validation.test.ts:generic-api-key:15
+
+# Previously verified test fixtures reintroduced by the mobile parity commit.
+10dea62834b68e3ea961b9a8bc46dfa915e8886a:apps/api/tests/features/billing/billing-read.test.ts:generic-api-key:314
+10dea62834b68e3ea961b9a8bc46dfa915e8886a:apps/api/tests/features/billing/billing-read.test.ts:generic-api-key:356
+10dea62834b68e3ea961b9a8bc46dfa915e8886a:apps/api/tests/features/billing/invoice-delivery.test.ts:generic-api-key:81
+10dea62834b68e3ea961b9a8bc46dfa915e8886a:apps/api/tests/features/billing/invoice-checkout.test.ts:generic-api-key:116
+10dea62834b68e3ea961b9a8bc46dfa915e8886a:apps/api/tests/features/service-operation-logs/pg043.test.ts:generic-api-key:382
+10dea62834b68e3ea961b9a8bc46dfa915e8886a:apps/api/tests/support/pg045-payroll.ts:generic-api-key:102
+10dea62834b68e3ea961b9a8bc46dfa915e8886a:apps/api/tests/pg053-project-workspace.test.ts:generic-api-key:68
+
+# Git commit SHA pinned in the mobile parity documentation.
+10dea62834b68e3ea961b9a8bc46dfa915e8886a:docs/features/mobile-client-parity.md:generic-api-key:11
+
+# Previously verified disposable PostgreSQL examples reintroduced by the mobile parity commit.
+10dea62834b68e3ea961b9a8bc46dfa915e8886a:docs/qa/page-verification/phase-2/PG-055/PG-055_UNIT_API_E2E_PLAN.md:generic-api-key:44
+10dea62834b68e3ea961b9a8bc46dfa915e8886a:docs/qa/page-verification/phase-2/PG-056/PG-056_UNIT_API_E2E_PLAN.md:generic-api-key:19
+
+# Synthetic PG-063 browser test token in the spec and captured Playwright error contexts.
+b961fc7a05524ca555f0d811005b88191674a20c:apps/web/e2e/staff-workload/pg063.spec.ts:generic-api-key:290
+b961fc7a05524ca555f0d811005b88191674a20c:apps/web/e2e/staff-workload/pg063.spec.ts:generic-api-key:508
+b961fc7a05524ca555f0d811005b88191674a20c:apps/web/e2e/staff-workload/pg063.spec.ts:generic-api-key:967
+b961fc7a05524ca555f0d811005b88191674a20c:apps/web/e2e/staff-workload/pg063.spec.ts:generic-api-key:1156
+b961fc7a05524ca555f0d811005b88191674a20c:docs/qa/page-verification/phase-2/PG-063/browser-closeout/apps/web/test-results-pg063-T020-T022-2/staff-workload-pg063-PG-06-0d4d1--and-draft-preserving-retry-chromium/error-context.md:generic-api-key:332
+b961fc7a05524ca555f0d811005b88191674a20c:docs/qa/page-verification/phase-2/PG-063/browser-closeout/apps/web/test-results-pg063-T020-T022-2/staff-workload-pg063-PG-06-25e38-livery-and-account-teardown-chromium/error-context.md:generic-api-key:136
+b961fc7a05524ca555f0d811005b88191674a20c:docs/qa/page-verification/phase-2/PG-063/browser-closeout/apps/web/test-results-pg063-T020-T022-2/staff-workload-pg063-PG-06-4a697--measured-responsive-layout-chromium/error-context.md:generic-api-key:584
+b961fc7a05524ca555f0d811005b88191674a20c:docs/qa/page-verification/phase-2/PG-063/browser-closeout/apps/web/test-results-pg063-T020-T022-4/staff-workload-pg063-PG-06-0d4d1--and-draft-preserving-retry-chromium/error-context.md:generic-api-key:169
+b961fc7a05524ca555f0d811005b88191674a20c:docs/qa/page-verification/phase-2/PG-063/browser-closeout/apps/web/test-results-pg063-T020-T022-4/staff-workload-pg063-PG-06-4a697--measured-responsive-layout-chromium/error-context.md:generic-api-key:433
+b961fc7a05524ca555f0d811005b88191674a20c:docs/qa/page-verification/phase-2/PG-063/browser-closeout/apps/web/test-results-pg063-T020-T022/staff-workload-pg063-PG-06-0d4d1--and-draft-preserving-retry-chromium/error-context.md:generic-api-key:331
+b961fc7a05524ca555f0d811005b88191674a20c:docs/qa/page-verification/phase-2/PG-063/browser-closeout/apps/web/test-results-pg063-T020-T022/staff-workload-pg063-PG-06-25e38-livery-and-account-teardown-chromium/error-context.md:generic-api-key:48
+b961fc7a05524ca555f0d811005b88191674a20c:docs/qa/page-verification/phase-2/PG-063/browser-closeout/apps/web/test-results-pg063-T020-T022/staff-workload-pg063-PG-06-25e38-livery-and-account-teardown-chromium/error-context.md:generic-api-key:148
+b961fc7a05524ca555f0d811005b88191674a20c:docs/qa/page-verification/phase-2/PG-063/browser-closeout/apps/web/test-results-pg063-T022-3/staff-workload-pg063-PG-06-0d4d1--and-draft-preserving-retry-chromium/error-context.md:generic-api-key:318
+b961fc7a05524ca555f0d811005b88191674a20c:docs/qa/page-verification/phase-2/PG-063/browser-targeted/apps/web/test-results-pg063-assignment/staff-workload-pg063-PG-06-c3a05-alidation-supporting-checks-chromium/error-context.md:generic-api-key:153
+b961fc7a05524ca555f0d811005b88191674a20c:docs/qa/page-verification/phase-2/PG-063/browser-targeted/apps/web/test-results-pg063-details/staff-workload-pg063-PG-06-1b958-placement-supporting-checks-chromium/error-context.md:generic-api-key:186
+b961fc7a05524ca555f0d811005b88191674a20c:docs/qa/page-verification/phase-2/PG-063/browser-targeted/apps/web/test-results-pg063-reduced/staff-workload-pg063-PG-06-0d4d1--and-draft-preserving-retry-chromium/error-context.md:generic-api-key:195
+b961fc7a05524ca555f0d811005b88191674a20c:docs/qa/page-verification/phase-2/PG-063/browser-targeted/apps/web/test-results-pg063-reduced/staff-workload-pg063-PG-06-4a697--measured-responsive-layout-chromium/error-context.md:generic-api-key:384
+b961fc7a05524ca555f0d811005b88191674a20c:docs/qa/page-verification/phase-2/PG-063/browser-targeted/apps/web/test-results-pg063-support-2/staff-workload-pg063-PG-06-4f66b-ty-dialog-supporting-checks-chromium/error-context.md:generic-api-key:151
+b961fc7a05524ca555f0d811005b88191674a20c:docs/qa/page-verification/phase-2/PG-063/mock-attempt-3/error-context.md:generic-api-key:241
