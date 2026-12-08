@@ -1,3 +1,7 @@
+import {
+  verifyPg059Admission,
+  verifyPg059Refresh,
+} from "./pg059-history-support"
 import { expect, test, type Page } from "@playwright/test"
 import type { ServiceRequestSummary } from "../../src/features/services/api/client-services-api"
 import { defaultPreferences } from "../../src/features/settings/api/settings-api"
@@ -319,6 +323,19 @@ for (const role of ["ADMIN", "STAFF", "SUPERADMIN"]) {
       page.getByRole("link", { name: "Booked Requests", exact: true }),
     ).toHaveCount(0)
     expect(calls).toEqual([])
+    if (process.env.PG059_MODE === "mock" && role === "STAFF") {
+      const added = await page
+        .context()
+        .browser()!
+        .newContext({
+          baseURL: new URL(page.url()).origin,
+        })
+      try {
+        await verifyPg059Admission(await added.newPage())
+      } finally {
+        await added.close()
+      }
+    }
   })
 }
 
@@ -381,4 +398,5 @@ test("request history refreshes explicitly and keeps details status aligned with
       .filter({ visible: true })
       .last(),
   ).toBeVisible()
+  if (process.env.PG059_MODE === "mock") await verifyPg059Refresh(page)
 })

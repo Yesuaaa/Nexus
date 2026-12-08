@@ -1,0 +1,13 @@
+# PG-060 Regression Preservation
+
+The approved Phase 2.1 reports, ledger history and application behavior remain intact. Existing Playwright bodies preserve original predicates, guards, nested viewport loops and registrations. Additions are scoped to the four approved additive case families. The two existing-sufficient case declarations and ten corresponding expanded selections were exercised without replacing their original logic.
+
+Historical records remain in their originating reports and ledger entries. PG-057 T021/V097 race, PG-058 Read Committed observation and missing evidence manifest, PG-059 T023/A110/A111 clipboard feedback, PG-059 actual native/rewrite evidence, PG-056 unavailable raw archive, historical gate and generated-file limits, and the OPEN PG-028 external-datasource incident remain recorded. PG-060-C001 through C003 remain deferred.
+
+The initial staged digest was `1685216fa33db3f17e90143fbeeef1f62a2deece`. The eight approved design files and entry ledger were backed up and source-to-copy SHA-256 verified at `C:\Users\ADMIN\AppData\Local\Temp\pg060-phase22-a3290604-72fe-4a81-8d67-5f6de9b97403`. The directory baseline was clean against HEAD at entry. A transient concurrent change to `.gitleaksignore` was observed and left untouched. Runtime evidence includes the initial failures, corrected attempts, exact commands and independent observations. Final custody evidence and evidence digests are under the [execution archive](PG-060_PHASE_2_2_EVIDENCE/).
+
+The branch advanced concurrently to `4b938f0500cdea0ba459c14331d027063d05517f`. The intervening commit changes only `.gitleaksignore`; no audited production, test or QA document changed through that commit. Final staged-entry digest is `dd25af7d7d54b29b2493570d4191a80a1e757534` and no staged diff is present. No Git mutation was performed by this task.
+
+The ledger's current pre-append version differed from the entry version by four carriage-return bytes and matched after line-ending normalization. The scoped append preserved all 360,743 bytes of the current version. The original 360,747-byte entry version, including the previously verified 359,496-byte prefix, is retained byte-for-byte as [ledger custody evidence](PG-060_PHASE_2_2_EVIDENCE/ledger-entry-byte-custody.txt). This preserves both versions without overwriting the concurrent change.
+
+Fourteen mirror-source copies were verified by SHA-256 before deleting the two task-owned mirrors. The owned listener inventory was empty after approved local verification. The four labeled native attempts have zero remaining containers and volumes. The generated-client entry file hash matched its native mirror copy.

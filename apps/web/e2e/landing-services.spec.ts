@@ -1,5 +1,16 @@
 import { expect, test } from "@playwright/test"
 import { responseGate } from "./support/pg021-response-gate"
+import { verifyPg060InquiryFocus } from "./support/pg060-inquiry-focus"
+
+test.afterEach(async ({ page }, info) => {
+  if (
+    info.title !==
+    "a selected service leads to guest intake and shows the API receipt"
+  )
+    return
+  info.setTimeout(90_000)
+  await verifyPg060InquiryFocus(page)
+})
 
 test("public service pagination uses the shared footer styling", async ({
   page,
