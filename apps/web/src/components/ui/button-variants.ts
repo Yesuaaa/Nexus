@@ -10,20 +10,23 @@ import { pillTones } from "./pill"
 export const buttonTones = {
   /** EXP navy primary action. */
   brand:
-    "bg-[#203f8c] text-white hover:bg-[#172f70] disabled:hover:bg-[#203f8c]",
+    "bg-[var(--portal-brand,#203f8c)] text-white hover:bg-[var(--portal-brand-hover,#172f70)] disabled:hover:bg-[var(--portal-brand,#203f8c)]",
   /** Bordered secondary action in navy text. */
   brandOutline:
-    "border border-[#d7e0ee] bg-background text-[#24437e] hover:bg-[#f1f5fc] disabled:hover:bg-background",
+    "border border-[color:var(--portal-border,#d7e0ee)] bg-background text-[color:var(--portal-selected-text,#24437e)] hover:bg-[var(--portal-hover,#f1f5fc)] disabled:hover:bg-background",
   /** Destructive action. */
   danger:
-    "bg-[#bc3649] text-white hover:bg-[#a42f40] disabled:hover:bg-[#bc3649]",
+    "bg-[var(--portal-danger-action,#bc3649)] text-white hover:bg-[var(--portal-danger-action-hover,#a42f40)] disabled:hover:bg-[var(--portal-danger-action,#bc3649)]",
 } as const
 export const conversationRowTones = {
-  selected: "bg-[#203f8c] text-white",
-  idle: "text-[#182235] hover:bg-[#e9eef5] hover:text-[#203a78]",
+  selected: "bg-[var(--portal-brand,#203f8c)] text-white",
+  idle: "text-[color:var(--portal-foreground,#182235)] hover:bg-[var(--portal-hover,#e9eef5)] hover:text-[color:var(--portal-selected-text,#203a78)]",
 } as const
 // Hover uses plain `hover:` (not `hover:enabled:`) so it also works on links;
 // the `disabled:hover:` reset keeps disabled raw <button>s from darkening.
+
+const outlineButton =
+  "border border-input bg-background hover:bg-accent hover:text-accent-foreground"
 
 // Shared by interactive buttons and server-rendered navigation links.
 export const buttonVariants = cva(
@@ -32,9 +35,11 @@ export const buttonVariants = cva(
     variants: {
       variant: {
         default: "bg-primary text-primary-foreground hover:bg-primary/90",
-        outline:
-          "border border-input bg-background hover:bg-accent hover:text-accent-foreground",
+        outline: outlineButton,
+        filterClear:
+          "min-h-[34px] gap-1.5 rounded-lg border-0 bg-transparent px-2 text-xs font-semibold text-[color:var(--portal-selected-text,#294a9b)] hover:bg-[var(--portal-hover,#eef2fa)]",
         ghost: "bg-transparent hover:bg-accent hover:text-accent-foreground",
+        link: "text-sm text-[color:var(--portal-selected-text,#244993)] underline-offset-4 hover:underline",
         conversation: conversationRowTones.idle,
         conversationSelected: conversationRowTones.selected,
         brand: buttonTones.brand,

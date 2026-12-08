@@ -12,6 +12,8 @@ import {
 import {
   defaultPreferences,
   getSettings,
+  saveAppearance,
+  type Appearance,
   type Preferences,
 } from "../api/settings-api"
 
@@ -37,20 +39,45 @@ const PreferencesContext = createContext<{
   update: (value: Preferences) => void
   formatters: ReturnType<typeof createDateFormatters>
   initialized: boolean
+  appearance: Appearance
+  savingAppearance: boolean
+  updateAppearance: (value: Appearance) => Promise<void>
 }>({
   preferences: defaultPreferences,
   update: () => {},
   formatters: createDateFormatters(defaultPreferences),
   initialized: true,
+  appearance: "light",
+  savingAppearance: false,
+  updateAppearance: async () => {},
 })
 export function PreferencesProvider({ children }: { children: ReactNode }) {
   const [preferences, setPreferences] = useState(defaultPreferences)
   const [initialized, setInitialized] = useState(false)
+  const [appearance, setAppearance] = useState<Appearance>("light")
+  const [savingAppearance, setSavingAppearance] = useState(false)
+  const appearanceInFlight = useRef(false)
   const version = useRef(0)
+
+  async function updateAppearance(value: Appearance) {
+    if (!initialized || appearanceInFlight.current || value === appearance)
+      return
+    appearanceInFlight.current = true
+    setSavingAppearance(true)
+    setAppearance(value)
+    try {
+      await saveAppearance(value)
+    } catch (error) {
+      setAppearance(appearance)
+      throw error
+    } finally {
+      appearanceInFlight.current = false
+      setSavingAppearance(false)
+    }
+  }
   const update = useCallback((value: Preferences) => {
     version.current += 1
     setPreferences(value)
-    setInitialized(true)
   }, [])
   const formatters = useMemo(
     () => createDateFormatters(preferences),
@@ -59,7 +86,9 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const controller = new AbortController()
     const initialVersion = version.current
-    getSettings(controller.signal)
+    getSettings(
+      AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]),
+    )
       .then((data) => {
         if (
           !controller.signal.aborted &&
@@ -67,6 +96,10 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
           data.preferences
         )
           setPreferences(data.preferences)
+        if (!controller.signal.aborted)
+          setAppearance(
+            data.preferences?.appearance === "dark" ? "dark" : "light",
+          )
       })
       .catch(() => {})
       .finally(() => {
@@ -76,7 +109,15 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
   }, [])
   return (
     <PreferencesContext
-      value={{ preferences, update, formatters, initialized }}
+      value={{
+        preferences,
+        update,
+        formatters,
+        initialized,
+        appearance,
+        savingAppearance,
+        updateAppearance,
+      }}
     >
       {children}
     </PreferencesContext>

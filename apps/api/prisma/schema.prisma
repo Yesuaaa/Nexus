@@ -61,6 +61,9 @@ enum AccountManagementAction {
   ARCHIVED
   RESTORED
   DELETED
+  ACCESS_CHANGED
+  ACCESS_ROLE_CREATED
+  ACCESS_ROLE_UPDATED
 }
 
 enum AccountManagementOrigin {
@@ -234,7 +237,8 @@ model AccountManagementChange {
   actorAccountId   String                  @db.VarChar(80)
   actorRoleAtTime  Role
   operationId      String                  @db.Uuid
-  subjectAccountId String                  @db.VarChar(80)
+  subjectAccountId String?                 @db.VarChar(80)
+  subjectAccessRoleId String?              @db.VarChar(80)
   action           AccountManagementAction
   origin           AccountManagementOrigin
   changedFields    String[]
@@ -244,6 +248,15 @@ model AccountManagementChange {
   @@index([subjectAccountId, createdAt, id], map: "account_change_subject_time_idx")
   @@index([actorAccountId, createdAt, id], map: "account_change_actor_time_idx")
   @@index([operationId], map: "account_change_operation_idx")
+}
+
+model AdminAccessRole {
+  id          String   @id @default(cuid())
+  name        String   @db.VarChar(80)
+  nameKey     String   @unique @db.VarChar(80)
+  permissions String[]
+  version     Int      @default(1)
+  users       User[]   @relation("AdminAccessAssignments")
 }
 
 model WorkforceManagementChange {
@@ -405,6 +418,8 @@ enum WorkflowConsultationStatus {
 }
 
 model User {
+  recurringBillingClients RecurringInvoiceSchedule[] @relation("RecurringBillingClient")
+  recurringBillingAuthors RecurringInvoiceSchedule[] @relation("RecurringBillingAuthor")
   reviewedServiceInquiries ServiceInquiry[] @relation("ServiceInquiryReviewer")
   attendanceRequests                AttendanceAdjustment[]            @relation("AttendanceRequester")
   attendanceReviews                 AttendanceAdjustment[]            @relation("AttendanceReviewer")
@@ -423,6 +438,9 @@ model User {
   settings                          Json                              @default("{}")
   passwordHash                      String
   role                              Role                              @default(USER)
+  adminAccessProfiles               Json?
+  adminPageAccess                   Json?
+  adminAccessRoles                  AdminAccessRole[]                 @relation("AdminAccessAssignments")
   isActive                          Boolean                           @default(true)
   accountDeletedAt                  DateTime?
   createdAt                         DateTime                          @default(now())
@@ -440,12 +458,16 @@ model User {
   serviceRequests                   ServiceRequest[]
   acceptedServiceRequests           ServiceRequest[]                  @relation("RequestAcceptedBy")
   requestMessages                   ServiceRequestMessage[]
+  scheduledConversationMeetings     ConversationMeeting[]
   requestConversations              RequestConversation[]             @relation("RequestConversationClient")
   conversationDeletions             RequestConversationDeletion[]
   internalConversationsAsFirst      InternalConversation[]            @relation("InternalConversationFirstParticipant")
   internalConversationsAsSecond     InternalConversation[]            @relation("InternalConversationSecondParticipant")
   internalConversationParticipants  InternalConversationParticipant[]
   internalMessages                  InternalMessage[]                 @relation("InternalMessageSender")
+  inquiryConversations              InquiryConversation[]
+  inquiryMessages                   InquiryMessage[]
+  inquiryConversationReads          InquiryConversationRead[]
   projectMessages                   ProjectMessage[]
   projectConversationReads          ProjectConversationRead[]
   projects                          Project[]
@@ -508,6 +530,7 @@ model Department {
 
 model Service {
   inquiries ServiceInquiry[]
+  inquiryConversations InquiryConversation[]
   id                        String           @id @default(cuid())
   name                      String           @unique
   slug                      String           @unique @default(dbgenerated())
@@ -533,6 +556,57 @@ model Service {
 
   @@index([isActive])
   @@index([pricingTemplateId])
+}
+
+model InquiryConversation {
+  id        String                    @id @default(cuid())
+  clientId  String
+  client    User                      @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  serviceId String
+  service   Service                   @relation(fields: [serviceId], references: [id], onDelete: Restrict)
+  messages  InquiryMessage[]
+  reads     InquiryConversationRead[]
+  updatedAt DateTime                  @updatedAt
+
+  @@unique([clientId, serviceId])
+  @@index([clientId, updatedAt, id])
+  @@index([serviceId, updatedAt, id])
+}
+
+model InquiryMessage {
+  id                 String              @id @default(cuid())
+  conversationId     String
+  conversation       InquiryConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  senderId           String
+  sender             User                @relation(fields: [senderId], references: [id], onDelete: Restrict)
+  clientMessageId    String              @db.VarChar(36)
+  body               String?             @db.VarChar(4000)
+  originalBodyDigest String?
+  replyToId          String?
+  originalReplyId    String?
+  replyTo            InquiryMessage?     @relation("InquiryMessageReplies", fields: [replyToId], references: [id], onDelete: SetNull)
+  replies            InquiryMessage[]    @relation("InquiryMessageReplies")
+  editedAt           DateTime?
+  deletedAt          DateTime?
+  purgeAt            DateTime?
+  createdAt          DateTime
+
+  @@unique([conversationId, senderId, clientMessageId])
+  @@index([replyToId])
+  @@index([purgeAt])
+  @@index([conversationId, createdAt, id])
+  @@index([senderId])
+}
+
+model InquiryConversationRead {
+  conversationId String
+  conversation   InquiryConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  userId         String
+  user           User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  readAt         DateTime
+
+  @@id([conversationId, userId])
+  @@index([userId])
 }
 
 model ServiceBenefit {
@@ -585,6 +659,7 @@ model ServicePackage {
 }
 
 model ServiceRequest {
+  recurringSchedules RecurringInvoiceSchedule[]
   id                      String                       @id @default(cuid())
   referenceNumber         String?                      @unique
   clientId                String
@@ -639,19 +714,22 @@ model ServiceRequest {
 }
 
 model RequestConversation {
-  id            String                        @id @default(cuid())
-  clientId      String
-  client        User                          @relation("RequestConversationClient", fields: [clientId], references: [id], onDelete: Restrict)
-  departmentId  String
-  department    Department                    @relation(fields: [departmentId], references: [id], onDelete: Restrict)
-  clientReadAt  DateTime?
-  managerReadAt DateTime?
-  bookings      ServiceRequest[]
-  messages      ServiceRequestMessage[]
-  meetings      ConversationMeeting[]
-  deletions     RequestConversationDeletion[]
-  createdAt     DateTime                      @default(now())
-  updatedAt     DateTime                      @updatedAt
+  id                   String                        @id @default(cuid())
+  clientId             String
+  client               User                          @relation("RequestConversationClient", fields: [clientId], references: [id], onDelete: Restrict)
+  departmentId         String
+  department           Department                    @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  clientReadAt         DateTime?
+  managerReadAt        DateTime?
+  clientReadMessageId  String?
+  managerReadMessageId String?
+  messageHistoryVersion Int                          @default(0)
+  bookings             ServiceRequest[]
+  messages             ServiceRequestMessage[]
+  meetings             ConversationMeeting[]
+  deletions            RequestConversationDeletion[]
+  createdAt            DateTime                      @default(now())
+  updatedAt            DateTime                      @updatedAt
 
   @@unique([clientId, departmentId])
   @@index([departmentId, updatedAt, id])
@@ -662,7 +740,10 @@ model ConversationMeeting {
   id               String                       @id @default(cuid())
   conversationId   String
   conversation     RequestConversation          @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  senderId         String?
+  sender           User?                        @relation(fields: [senderId], references: [id], onDelete: SetNull)
   clientActionId   String                       @db.VarChar(36)
+  invitationHash   String?                      @db.VarChar(64)
   startsAt         DateTime
   endsAt           DateTime
   location         String                       @db.VarChar(1000)
@@ -701,25 +782,29 @@ model RequestConversationDeletion {
 }
 
 model ServiceRequestMessage {
-  id              String              @id @default(cuid())
+  id              String                  @id @default(cuid())
   conversationId  String
-  conversation    RequestConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  conversation    RequestConversation     @relation(fields: [conversationId], references: [id], onDelete: Cascade)
   requestId       String?
-  request         ServiceRequest?     @relation(fields: [requestId], references: [id], onDelete: SetNull)
+  request         ServiceRequest?         @relation(fields: [requestId], references: [id], onDelete: SetNull)
   senderId        String
-  sender          User                @relation(fields: [senderId], references: [id], onDelete: Restrict)
-  clientMessageId String              @db.VarChar(36)
-  body            String?             @db.VarChar(4000)
-  createdAt       DateTime            @default(now())
+  sender          User                    @relation(fields: [senderId], references: [id], onDelete: Restrict)
+  clientMessageId String                  @db.VarChar(36)
+  body            String?                 @db.VarChar(4000)
+  createdAt       DateTime                @default(now())
   editedAt        DateTime?
   deletedAt       DateTime?
   purgeAt         DateTime?
+  replyToId       String?
+  replyTo         ServiceRequestMessage?  @relation("ServiceMessageReplies", fields: [replyToId], references: [id], onDelete: SetNull)
+  replies         ServiceRequestMessage[] @relation("ServiceMessageReplies")
 
   @@unique([conversationId, senderId, clientMessageId])
   @@index([conversationId, createdAt, id])
   @@index([conversationId, senderId, createdAt])
   @@index([requestId, createdAt, id])
   @@index([purgeAt])
+  @@index([replyToId])
 }
 
 model InternalConversation {
@@ -745,6 +830,7 @@ model InternalConversationParticipant {
   userId         String
   user           User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
   readAt         DateTime?
+  readMessageId  String?
 
   @@id([conversationId, userId])
   @@index([userId])
@@ -757,19 +843,24 @@ model InternalMessage {
   senderId        String
   sender          User                 @relation("InternalMessageSender", fields: [senderId], references: [id], onDelete: Restrict)
   clientMessageId String               @db.VarChar(36)
-  body            String               @db.VarChar(4000)
+  body            String?              @db.VarChar(4000)
+  replyToId       String?
+  replyTo         InternalMessage?     @relation("InternalMessageReplies", fields: [replyToId], references: [id], onDelete: SetNull)
+  replies         InternalMessage[]    @relation("InternalMessageReplies")
   createdAt       DateTime             @default(now())
   editedAt        DateTime?
   deletedAt       DateTime?
   purgeAt         DateTime?
 
   @@unique([conversationId, senderId, clientMessageId])
+  @@index([replyToId])
   @@index([conversationId, createdAt, id])
   @@index([conversationId, senderId, createdAt])
   @@index([purgeAt])
 }
 
 model Project {
+  expenses          Expense[]
   id                String                    @id @default(cuid())
   clientId          String
   client            User                      @relation(fields: [clientId], references: [id], onDelete: Restrict)
@@ -800,27 +891,36 @@ model Project {
 }
 
 model ProjectMessage {
-  id              String   @id @default(cuid())
+  id              String           @id @default(cuid())
   projectId       String
-  project         Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  project         Project          @relation(fields: [projectId], references: [id], onDelete: Cascade)
   senderId        String
-  sender          User     @relation(fields: [senderId], references: [id], onDelete: Restrict)
-  clientMessageId String   @db.VarChar(36)
-  body            String   @db.VarChar(4000)
-  clientVisible   Boolean  @default(true)
+  sender          User             @relation(fields: [senderId], references: [id], onDelete: Restrict)
+  clientMessageId String           @db.VarChar(36)
+  body            String?          @db.VarChar(4000)
+  replyToId       String?
+  replyTo         ProjectMessage?  @relation("ProjectMessageReplies", fields: [replyToId], references: [id], onDelete: SetNull)
+  replies         ProjectMessage[] @relation("ProjectMessageReplies")
+  editedAt        DateTime?
+  deletedAt       DateTime?
+  purgeAt         DateTime?
+  clientVisible   Boolean          @default(true)
   deliverable     Json?
-  createdAt       DateTime @default(now())
+  createdAt       DateTime         @default(now())
 
   @@unique([projectId, senderId, clientMessageId])
+  @@index([replyToId])
+  @@index([purgeAt])
   @@index([projectId, createdAt, id])
 }
 
 model ProjectConversationRead {
-  projectId String
-  project   Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  userId    String
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  readAt    DateTime
+  projectId     String
+  project       Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  userId        String
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  readAt        DateTime
+  readMessageId String?
 
   @@id([projectId, userId])
   @@index([userId])
@@ -1224,22 +1324,39 @@ model WorkflowAgreement {
 }
 
 model WorkflowPayment {
-  id           String                @id @default(cuid())
-  requestId    String                @unique
-  workflow     RequestWorkflow       @relation(fields: [requestId], references: [requestId], onDelete: Restrict)
-  mandatory    Boolean               @default(true)
-  amount       Decimal               @db.Decimal(12, 2)
-  currency     String                @db.VarChar(3)
-  status       WorkflowPaymentStatus @default(PENDING)
-  proofFileId  String?
-  proofFile    WorkflowFile?         @relation(fields: [proofFileId], references: [id], onDelete: Restrict)
-  reference    String?               @db.VarChar(300)
-  verifiedById String?
-  verifiedAt   DateTime?
-  invoice      Invoice?
+  id                 String                @id @default(cuid())
+  requestId          String                @unique
+  workflow           RequestWorkflow       @relation(fields: [requestId], references: [requestId], onDelete: Restrict)
+  mandatory          Boolean               @default(true)
+  amount             Decimal               @db.Decimal(12, 2)
+  refundedAmount     Decimal               @default(0) @db.Decimal(12, 2)
+  currency           String                @db.VarChar(3)
+  status             WorkflowPaymentStatus @default(PENDING)
+  proofFileId        String?
+  proofFile          WorkflowFile?         @relation(fields: [proofFileId], references: [id], onDelete: Restrict)
+  reference          String?               @db.VarChar(300)
+  verifiedById       String?
+  verifiedAt         DateTime?
+  isTest             Boolean               @default(false)
+  xenditCheckoutId   String?               @unique
+  invoice            Invoice?
+  refunds            WorkflowPaymentRefund[]
+}
+
+model WorkflowPaymentRefund {
+  id        String          @id
+  paymentId String
+  payment   WorkflowPayment @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  amount    Decimal         @db.Decimal(12, 2)
+  refundedAt DateTime
+
+  @@index([paymentId])
+  @@index([refundedAt])
 }
 
 model Invoice {
+  recurringCycle    RecurringInvoiceCycle?
+  recurringTerms    String? @db.VarChar(2000)
   id                String             @id @default(cuid())
   invoiceNumber     String             @unique
   clientId          String
@@ -1254,6 +1371,7 @@ model Invoice {
   workflowPayment   WorkflowPayment?   @relation(fields: [workflowPaymentId], references: [id], onDelete: Restrict)
   status            InvoiceStatus      @default(DRAFT)
   description       String
+  itemization       Json?
   total             Decimal            @db.Decimal(12, 2)
   currency          String             @default("PHP") @db.VarChar(3)
   issueDate         DateTime
@@ -1266,9 +1384,86 @@ model Invoice {
   createdAt         DateTime           @default(now())
   updatedAt         DateTime           @updatedAt
   payments          InvoicePayment[]
+  checkouts         InvoiceCheckout[]
+  deliveries        InvoiceDelivery[]
 
   @@index([requestId, createdAt])
   @@index([clientId, createdAt])
+}
+
+model RecurringInvoiceSchedule {
+  id           String                  @id @default(cuid())
+  requestId    String
+  request      ServiceRequest          @relation(fields: [requestId], references: [id], onDelete: Restrict)
+  clientId     String
+  client       User                    @relation("RecurringBillingClient", fields: [clientId], references: [id], onDelete: Restrict)
+  createdById  String
+  createdBy    User                    @relation("RecurringBillingAuthor", fields: [createdById], references: [id], onDelete: Restrict)
+  description  String
+  template     Json
+  paymentTerms String                  @db.VarChar(2000)
+  dueDays      Int
+  billingDay   Int
+  startDate    DateTime
+  endDate      DateTime?
+  nextDate     DateTime?
+  status       String                  @default("ACTIVE")
+  lastError    String?
+  version      Int                     @default(0)
+  createdAt    DateTime                @default(now())
+  updatedAt    DateTime                @updatedAt
+  cycles       RecurringInvoiceCycle[]
+
+  @@index([status, nextDate, id])
+}
+
+model RecurringInvoiceCycle {
+  id          String                   @id @default(cuid())
+  scheduleId  String
+  schedule    RecurringInvoiceSchedule @relation(fields: [scheduleId], references: [id], onDelete: Restrict)
+  month       String                   @db.VarChar(7)
+  billingDate DateTime
+  invoiceId   String                   @unique
+  invoice     Invoice                  @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+
+  @@unique([scheduleId, month])
+}
+
+model InvoiceDelivery {
+  id          String   @id @default(cuid())
+  invoiceId   String
+  invoice     Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+  key         String
+  kind        String
+  recipient   String
+  subject     String
+  body        String
+  outcome     String
+  failure     String?
+  createdAt   DateTime @default(now())
+
+  @@unique([invoiceId, key])
+  @@index([invoiceId, createdAt, id])
+}
+
+model InvoiceCheckout {
+  id          String   @id @default(cuid())
+  invoiceId   String
+  invoice     Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+  reference   String   @unique
+  amount      Decimal  @db.Decimal(12, 2)
+  currency    String   @db.VarChar(3)
+  status      String   @default("PENDING")
+  exception   String?
+  expiresAt   DateTime
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  xenditSessionId String? @unique
+  xenditPaymentId String? @unique
+  isTest          Boolean @default(true)
+
+  @@index([invoiceId, createdAt, id])
+  @@index([status, createdAt, id])
 }
 
 model InvoicePayment {
@@ -1278,6 +1473,7 @@ model InvoicePayment {
   amount         Decimal  @db.Decimal(12, 2)
   paidAt         DateTime
   reference      String?
+  xenditReference String? @unique
   note           String?
   methodLabel    String?  @db.VarChar(100)
   createdById    String
@@ -1316,6 +1512,7 @@ model BillingConfiguration {
   defaultDueDays  Int      @default(30)
   invoicePrefix   String   @default("INV") @db.VarChar(20)
   version         Int      @default(0)
+  reminderOffset  Int?
   updatedAt       DateTime @updatedAt
 }
 
@@ -1326,23 +1523,35 @@ model BillingPaymentMethod {
 }
 
 model Expense {
-  id          String   @id @default(cuid())
-  description String   @db.VarChar(1000)
-  category    String   @db.VarChar(100)
-  amount      Decimal  @db.Decimal(12, 2)
-  currency    String   @default("PHP") @db.VarChar(3)
+  projectId   String?
+  project     Project?        @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  receipt     ExpenseReceipt?
+  id          String          @id @default(cuid())
+  description String          @db.VarChar(1000)
+  category    String          @db.VarChar(100)
+  amount      Decimal         @db.Decimal(12, 2)
+  currency    String          @default("PHP") @db.VarChar(3)
   expenseDate DateTime
-  vendor      String?  @db.VarChar(300)
-  reference   String?  @db.VarChar(300)
-  note        String?  @db.VarChar(2000)
+  vendor      String?         @db.VarChar(300)
+  reference   String?         @db.VarChar(300)
+  note        String?         @db.VarChar(2000)
   createdById String
-  createdBy   User     @relation("ExpenseCreator", fields: [createdById], references: [id], onDelete: Restrict)
-  version     Int      @default(0)
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  createdBy   User            @relation("ExpenseCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  version     Int             @default(0)
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
 
   @@index([expenseDate, id])
   @@index([category, expenseDate])
+  @@index([projectId, expenseDate])
+}
+
+model ExpenseReceipt {
+  expenseId String  @id
+  expense   Expense @relation(fields: [expenseId], references: [id], onDelete: Cascade)
+  name      String
+  mimeType  String
+  data      Bytes
 }
 
 model WorkflowEvent {
@@ -1877,6 +2086,8 @@ model ServiceInquiry {
   message String @db.VarChar(6000)
   submissionKey String @unique @db.Uuid
   fingerprint String @db.VarChar(64)
+  termsVersion String? @db.VarChar(32)
+  termsAcceptedAt DateTime? @db.Timestamptz(3)
   status ServiceInquiryStatus @default(PENDING)
   internalNote String? @db.VarChar(2000)
   reviewedById String?
@@ -1982,8 +2193,20 @@ model PayrollDisbursementItem {
   amount        Decimal                    @db.Decimal(14, 2)
   destination   PayrollSandboxDestination?
   attempt       PayrollTransferAttempt?
+  xenditPayout  PayrollXenditPayout?
 
   @@index([batchId])
+}
+
+model PayrollXenditPayout {
+  id               String                  @id @default(uuid()) @db.Uuid
+  itemId           String                  @unique
+  item             PayrollDisbursementItem @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  providerId       String?                 @unique
+  status           String                  @default("SUBMITTING")
+  requestHash      String
+  providerUpdatedAt DateTime?              @db.Timestamptz(3)
+  createdAt        DateTime                @default(now()) @db.Timestamptz(3)
 }
 
 model PayrollSandboxDestination {

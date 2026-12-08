@@ -112,10 +112,10 @@ export function ProfileImagesEditor({
   return (
     <section className="p-5 sm:p-6">
       <header className="mb-6">
-        <h2 className="m-0 text-base font-semibold text-[#182235]">
+        <h2 className="m-0 text-base font-semibold text-[color:var(--portal-foreground,#182235)]">
           Profile photo & banner
         </h2>
-        <p className="mt-2 mb-0 text-xs leading-5 text-[#738096]">
+        <p className="mt-2 mb-0 text-xs leading-5 text-[color:var(--portal-muted-foreground,#738096)]">
           Choose your images, review the previews, then save your changes.
         </p>
       </header>
@@ -131,9 +131,9 @@ export function ProfileImagesEditor({
             return (
               <div
                 key={kind}
-                className="grid min-w-0 gap-3 rounded-xl border border-[#dce3ee] bg-[#f8faff] p-4"
+                className="grid min-w-0 gap-3 rounded-xl border border-[color:var(--portal-border,#dce3ee)] bg-[var(--portal-elevated,#f8faff)] p-4"
               >
-                <p className="m-0 text-xs font-semibold text-[#182235]">
+                <p className="m-0 text-xs font-semibold text-[color:var(--portal-foreground,#182235)]">
                   {labels[kind]}
                 </p>
                 {preview && failedPreview[kind] !== preview ? (
@@ -156,8 +156,8 @@ export function ProfileImagesEditor({
                   <div
                     className={
                       kind === "avatar"
-                        ? "grid size-24 place-items-center rounded-full bg-[#e8eef8] text-[#667b9e]"
-                        : "grid aspect-[3/1] w-full place-items-center rounded-lg bg-[#e8eef8] text-[#667b9e]"
+                        ? "grid size-24 place-items-center rounded-full bg-[var(--portal-elevated,#e8eef8)] text-[color:var(--portal-muted-foreground,#667b9e)]"
+                        : "grid aspect-[3/1] w-full place-items-center rounded-lg bg-[var(--portal-elevated,#e8eef8)] text-[color:var(--portal-muted-foreground,#667b9e)]"
                     }
                   >
                     {kind === "avatar" ? (
@@ -190,14 +190,17 @@ export function ProfileImagesEditor({
                   <ImagePlus size={15} aria-hidden="true" />
                   Change image
                 </Button>
-                <p className="m-0 text-[11px] leading-5 text-[#738096]">
+                <p className="m-0 text-[11px] leading-5 text-[color:var(--portal-muted-foreground,#738096)]">
                   JPEG, PNG, or WebP · Up to 2 MB ·{" "}
                   {kind === "avatar"
                     ? "A square image works best."
                     : "A wide image works best."}
                 </p>
                 {reading[kind] && (
-                  <p role="status" className="m-0 text-xs text-[#52627a]">
+                  <p
+                    role="status"
+                    className="m-0 text-xs text-[color:var(--portal-secondary-text,#52627a)]"
+                  >
                     Preparing preview…
                   </p>
                 )}
@@ -210,7 +213,7 @@ export function ProfileImagesEditor({
             {error}
           </Alert>
         )}
-        <footer className="flex justify-end gap-2 border-t border-[#eceef1] pt-4">
+        <footer className="flex justify-end gap-2 border-t border-[color:var(--portal-border,#eceef1)] pt-4">
           <Button
             type="button"
             variant="outline"

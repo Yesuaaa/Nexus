@@ -56,7 +56,7 @@ export function PayrollRequestForm({
           id={
             staff && create
               ? "payroll-concern-form"
-              : manage && !create
+              : (staff || manage) && !create
                 ? "payroll-request-response-form"
                 : undefined
           }
@@ -152,7 +152,10 @@ export function PayrollRequestForm({
               <div className="grid gap-2 text-sm">
                 <span>Related payslip</span>
                 {relatedPayslips.loading ? (
-                  <p role="status" className="text-xs text-[#65718a]">
+                  <p
+                    role="status"
+                    className="text-xs text-[color:var(--portal-muted-foreground,#65718a)]"
+                  >
                     Loading your published payslips…
                   </p>
                 ) : relatedPayslips.error ? (
@@ -259,14 +262,14 @@ export function PayrollRequestForm({
                 <span
                   id="concern-description-error"
                   role="alert"
-                  className="text-[11px] leading-5 text-[#bc3649]"
+                  className="text-[11px] leading-5 text-[color:var(--portal-danger,#bc3649)]"
                 >
                   {concernBodyError}
                 </span>
               )}
             </label>
             {error && <Alert>{error}</Alert>}
-            {!(staff && create) && !(manage && !create) && (
+            {!staff && !(manage && !create) && (
               <div>
                 <Button type="submit" disabled={busy}>
                   {busy

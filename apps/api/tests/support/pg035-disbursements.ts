@@ -7,7 +7,7 @@ import {
   type PayrollRunItemStatus,
 } from "../../src/generated/prisma/client.js"
 import { issueSession } from "../../src/features/auth/auth.service.js"
-import { payMongoDisbursements } from "../../src/features/payroll/paymongo-disbursements.js"
+import { livePayrollDisbursements } from "../../src/features/payroll/payroll-xendit-payout.js"
 import { startPgliteApp } from "./pglite-app.js"
 
 export const embedded = "pg035-owned-pglite-only"
@@ -22,7 +22,7 @@ export function requireEmbedded() {
     true,
     "PG-035 requires matching embedded-only guards",
   )
-  assert.equal(payMongoDisbursements.enabled, false)
+  assert.equal(livePayrollDisbursements.enabled, false)
 }
 
 export async function bindEmbedded(prisma: PrismaClient) {
@@ -309,7 +309,7 @@ export function enableSimulator(t: TestContext) {
   const flag = process.env.PAYROLL_LOCAL_SIMULATOR
   process.env.NODE_ENV = "development"
   process.env.PAYROLL_LOCAL_SIMULATOR = "true"
-  assert.equal(payMongoDisbursements.enabled, false)
+  assert.equal(livePayrollDisbursements.enabled, false)
   t.after(() => {
     if (node === undefined) delete process.env.NODE_ENV
     else process.env.NODE_ENV = node

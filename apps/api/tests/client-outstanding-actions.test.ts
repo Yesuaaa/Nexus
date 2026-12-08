@@ -212,7 +212,7 @@ test(
     })
     await prisma.workflowPayment.update({
       where: { requestId: financial.id },
-      data: { status: "SUBMITTED" },
+      data: { status: "VERIFIED" },
     })
     const next = (await (await read(0)).json()) as { total: number }
     assert.equal(next.total, 2)
@@ -314,10 +314,9 @@ test(
         const baseTotal = (await financialResults()).total
         for (const [amount, mandatory, status, expected] of [
           [0, true, "PENDING", 0],
-          [-10, true, "PENDING", 0],
           [500, false, "PENDING", 0],
           [500, true, "VERIFIED", 0],
-          [500, true, "SUBMITTED", 0],
+          [500, true, "SUBMITTED", 1],
           [500, true, "PENDING", 1],
         ] as const) {
           await prisma.workflowPayment.update({

@@ -1,6 +1,6 @@
 "use client"
 
-import { memo, useEffect } from "react"
+import { memo, useEffect, useRef } from "react"
 import {
   useRequestWorkflow,
   type WorkflowControls,
@@ -10,24 +10,28 @@ import {
 export const ConversationBookingWorkflow = memo(
   function ConversationBookingWorkflow({
     bookingId,
-    revision,
+    refreshKey,
+    live,
     onChange,
   }: {
     bookingId: string
-    revision: number
+    refreshKey: string | number
+    live: boolean
     onChange: (bookingId: string, controls: WorkflowControls) => void
   }) {
-    const controls = useRequestWorkflow(bookingId)
+    const controls = useRequestWorkflow(bookingId, { live })
     const refresh = controls.refresh
+    const lastRefreshKey = useRef(refreshKey)
     useEffect(() => {
       onChange(bookingId, controls)
     }, [bookingId, controls, onChange])
     useEffect(() => {
-      if (!revision) return
+      if (lastRefreshKey.current === refreshKey) return
+      lastRefreshKey.current = refreshKey
       const controller = new AbortController()
       void refresh(controller.signal)
       return () => controller.abort()
-    }, [revision, refresh])
+    }, [refreshKey, refresh])
     return null
   },
 )

@@ -8,7 +8,9 @@ Client accounts (`USER`) can open **Service Requests** at `/service-requests` to
 
 The overview shows total, pending-review, in-review, and closed requests across the client's history. Search matches the request title, reference, service, or package. Status filtering, newest/oldest sorting, and pagination run on the server. The drawer shows submitted requirements, timeline, the pricing snapshot, and the preferred specialist. A specialist preference never finalizes an assignment; the Department Manager makes that decision.
 
-**New Service Request** opens the existing `/services` booking flow. Clients choose a service and package, supply project goals, requirements and an expected timeline, optionally select a preferred specialist, then submit for review. Confirmation links back to request history. Service details are refreshed from the API before opening the service showcase.
+**New Service Request** opens the three-step `/services` booking flow. Clients choose a service and package, then enter their goals, requirements and expected timeline on the final screen. They can review their selection and submit there. The specialist picker is optional and collapsed by default for clients without a saved preference. Drafts from the former specialist step resume on the final screen. Confirmation links back to request history. Service details are refreshed from the API before opening the service showcase.
+
+Service Management configures pricing on each package. Pricing template management and assignment are retired. Existing template-backed services retain their pricing until an editor saves their prefilled Standard service package, and historical request pricing remains unchanged.
 
 ## API integration
 

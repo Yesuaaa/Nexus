@@ -68,7 +68,7 @@ export function ProjectManagementDepartmentDetailsPanel({
               <Skeleton className="h-16 rounded-lg" />
             </div>
             <MemberRowSkeleton className="px-0 py-2" />
-            <div className="divide-y divide-[#eceef1] rounded-lg border border-[#e8ebef]">
+            <div className="divide-y divide-[color:var(--portal-border,#eceef1)] rounded-lg border border-[color:var(--portal-border,#e8ebef)]">
               {Array.from({ length: 3 }, (_, index) => (
                 <MemberRowSkeleton key={index} className="px-4 py-3" />
               ))}
@@ -82,7 +82,7 @@ export function ProjectManagementDepartmentDetailsPanel({
         ) : department ? (
           <>
             {department.description && (
-              <p className="m-0 text-xs leading-5 text-[#52627a]">
+              <p className="m-0 text-xs leading-5 text-[color:var(--portal-secondary-text,#52627a)]">
                 {department.description}
               </p>
             )}
@@ -97,14 +97,14 @@ export function ProjectManagementDepartmentDetailsPanel({
                   value: String(department.memberCount),
                   caption: "Department membership",
                   icon: UsersRound,
-                  tone: "bg-[#e6f4ee] text-[#25745b]",
+                  tone: "bg-[var(--portal-success-surface,#e6f4ee)] text-[color:var(--portal-success,#25745b)]",
                 },
                 {
                   label: "Projects",
                   value: String(department.projectCount),
                   caption: "All project statuses",
                   icon: FolderKanban,
-                  tone: "bg-[#e8eef8] text-[#284f9e]",
+                  tone: "bg-[var(--portal-elevated,#e8eef8)] text-[color:var(--portal-selected-text,#284f9e)]",
                 },
               ]}
             />
@@ -121,7 +121,7 @@ export function ProjectManagementDepartmentDetailsPanel({
                   Department Head
                 </h3>
               </div>
-              <div className="rounded-lg border border-[#e8ebef] px-4 py-3">
+              <div className="rounded-lg border border-[color:var(--portal-border,#e8ebef)] px-4 py-3">
                 {department.head ? (
                   <MemberIdentity
                     member={{ fullName: department.head.fullName }}
@@ -132,7 +132,9 @@ export function ProjectManagementDepartmentDetailsPanel({
                     nameAdornment={<Pill>Department Head</Pill>}
                   />
                 ) : (
-                  <p className="m-0 text-xs text-[#65718a]">Unassigned</p>
+                  <p className="m-0 text-xs text-[color:var(--portal-muted-foreground,#65718a)]">
+                    Unassigned
+                  </p>
                 )}
               </div>
             </section>
@@ -148,13 +150,13 @@ export function ProjectManagementDepartmentDetailsPanel({
                 >
                   Other Members
                 </h3>
-                <p className="mt-1 mb-0 text-[11px] text-[#65718a]">
+                <p className="mt-1 mb-0 text-[11px] text-[color:var(--portal-muted-foreground,#65718a)]">
                   {otherMembers.length}{" "}
                   {otherMembers.length === 1 ? "member" : "members"}
                 </p>
               </div>
               {otherMembers.length ? (
-                <ul className="m-0 list-none divide-y divide-[#eceef1] rounded-lg border border-[#e8ebef] p-0">
+                <ul className="m-0 list-none divide-y divide-[color:var(--portal-border,#eceef1)] rounded-lg border border-[color:var(--portal-border,#e8ebef)] p-0">
                   {otherMembers.map((member) => {
                     const details = [
                       member.user ? roleLabels[member.user.role] : null,

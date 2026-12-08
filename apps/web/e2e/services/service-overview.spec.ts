@@ -70,11 +70,10 @@ for (const role of ["ADMIN", "SUPERADMIN"] as const) {
     const figures = page.getByRole("region", { name: "Service figures" })
     await expect(figures).toContainText("12")
     await expect(figures).toContainText("18")
-    await expect(figures).toContainText("3 / 12")
-    await expect(figures).toContainText("1 / 1")
+    await expect(figures).toContainText("10 / 12")
     await expect(
       page.getByRole("region", { name: "Service Readiness" }),
-    ).toContainText("25%")
+    ).toContainText("83%")
     await expect(
       page
         .getByRole("region", { name: "Package Distribution" })
@@ -115,14 +114,25 @@ for (const role of ["ADMIN", "SUPERADMIN"] as const) {
     await expect(page.getByText("Showing 11–12 of 12 services")).toBeVisible()
     await page.getByLabel("Search services").fill("Service 01")
     await expect(page.getByText("Showing 1–1 of 1 services")).toBeVisible()
-    await expect(figures).toContainText("3 / 12")
+    await expect(figures).toContainText("10 / 12")
     await page.getByRole("button", { name: "Reset filters" }).click()
-    await page.getByLabel("Filter by pricing").click()
+    const pricingFilter = page.getByLabel("Filter by pricing")
+    await expect(pricingFilter).toHaveText("All pricing")
+    const pricingWidth = await pricingFilter.evaluate(
+      (trigger) => trigger.getBoundingClientRect().width,
+    )
+    await pricingFilter.click()
     await page.getByRole("option", { name: "Pricing configured" }).click()
-    await expect(page.getByText("Showing 1–3 of 3 services")).toBeVisible()
+    await expect(pricingFilter).toHaveText("Pricing configured")
+    expect(
+      await pricingFilter.evaluate(
+        (trigger) => trigger.getBoundingClientRect().width,
+      ),
+    ).toBeCloseTo(pricingWidth, 1)
+    await expect(page.getByText("Showing 1–10 of 10 services")).toBeVisible()
     await page.getByLabel("Filter by department").click()
     await page.getByRole("option", { name: "Marketing" }).click()
-    await expect(page.getByText("Showing 1–1 of 1 services")).toBeVisible()
+    await expect(page.getByText("Showing 1–6 of 6 services")).toBeVisible()
   })
 }
 
@@ -162,5 +172,5 @@ test("catalog errors can be retried without showing fabricated metrics", async (
   await page.getByRole("button", { name: "Try again" }).click()
   await expect(
     page.getByRole("region", { name: "Service figures" }),
-  ).toContainText("3 / 12")
+  ).toContainText("10 / 12")
 })

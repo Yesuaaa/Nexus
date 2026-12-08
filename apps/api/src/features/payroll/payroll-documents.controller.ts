@@ -31,7 +31,7 @@ import { readPayrollPreferences } from "./payroll-preferences.js"
 
 export const payrollDocumentsRouter = Router()
 export const staffPayrollRouter = Router()
-staffPayrollRouter.use(requireAuth, requireRole(Role.STAFF))
+staffPayrollRouter.use(requireAuth, requireRole(Role.STAFF, Role.ADMIN))
 function payrollActivity(
   tx: Prisma.TransactionClient,
   auth: AuthContext,
@@ -784,9 +784,10 @@ async function editStaffRequest(
       }
       changedFields.push("description")
     }
-    if (current.payslip?.id !== payslipId) {
+    const relatedPayslipId = current.payslip?.id ?? null
+    if (relatedPayslipId !== payslipId) {
       changes.payslipId = {
-        before: current.payslip?.id ?? null,
+        before: relatedPayslipId,
         after: payslipId,
       }
       changedFields.push("payslipId")
@@ -940,7 +941,7 @@ staffPayrollRouter.get("/requests/:id", async (req, res) => {
 })
 staffPayrollRouter.post("/requests", async (req, res) => {
   const employee = await staffEmployee(req.auth!.user.id)
-  if (!employee) fail(403, "Your Staff account has no linked employee record")
+  if (!employee) fail(403, "Your account has no linked employee record")
   const type = requestFilters({ type: req.body?.type }).type as
     PayrollRequestType | undefined
   if (!type) fail(400, "Select a payroll request type")
@@ -971,7 +972,7 @@ staffPayrollRouter.post("/requests", async (req, res) => {
 })
 staffPayrollRouter.patch("/requests/:id", async (req, res) => {
   const employee = await staffEmployee(req.auth!.user.id)
-  if (!employee) fail(403, "Your Staff account has no linked employee record")
+  if (!employee) fail(403, "Your account has no linked employee record")
   const type = requestFilters({ type: req.body?.type }).type as
     PayrollRequestType | undefined
   if (!type) fail(400, "Select a payroll concern type")
@@ -994,7 +995,7 @@ staffPayrollRouter.patch("/requests/:id", async (req, res) => {
 })
 staffPayrollRouter.delete("/requests/:id", async (req, res) => {
   const employee = await staffEmployee(req.auth!.user.id)
-  if (!employee) fail(403, "Your Staff account has no linked employee record")
+  if (!employee) fail(403, "Your account has no linked employee record")
   return res.json(
     await withdrawStaffRequest(String(req.params.id), req.auth!, employee.id),
   )

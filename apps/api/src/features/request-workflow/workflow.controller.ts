@@ -14,7 +14,61 @@ import {
 import { actOnWorkflow } from "./workflow.service.js"
 import { getWorkflow } from "./workflow.snapshot.js"
 import { listClientBillingPayments } from "./workflow.billing.js"
-import { listClientInvoices } from "../billing/client-invoices.js"
+import {
+  listClientInvoices,
+  readIssuedInvoice,
+} from "../billing/client-invoices.js"
+import { readInvoiceDocument } from "../billing/invoice-document.js"
+import { renderInvoicePdf } from "../billing/invoice-pdf.js"
+import {
+  actOnXenditInvoice,
+  invoiceXenditReturn,
+} from "../billing/invoice-xendit.js"
+import { xenditConfig } from "./xendit-client.js"
+import { processSandboxPayrollWebhook } from "../payroll/payroll-xendit-payout.js"
+
+import {
+  actOnInvoiceCheckout,
+  clientInvoiceCheckouts,
+  invoiceSimulatorEnabled,
+} from "../billing/invoice-checkout.js"
+import {
+  checkXenditCheckout,
+  processXenditWebhook,
+  startXenditCheckout,
+  xenditMessagesReturn,
+} from "./workflow.xendit.js"
+
+export const xenditWebhookRouter = Router()
+xenditWebhookRouter.post(
+  "/payroll-test",
+  json({ limit: "128kb", inflate: false }),
+  async (request, response) => {
+    await processSandboxPayrollWebhook(
+      request.body,
+      request.get("x-callback-token"),
+    )
+    response.json({ received: true })
+  },
+)
+xenditWebhookRouter.post(
+  "/",
+  json({ limit: "128kb", inflate: false }),
+  async (request, response) => {
+    await processXenditWebhook(request.body, request.get("x-callback-token"))
+    response.json({ received: true })
+  },
+)
+xenditWebhookRouter.param("id", recordIdParam("Invalid record ID"))
+xenditWebhookRouter.get("/invoice-return/:id", (request, response) => {
+  response.redirect(303, invoiceXenditReturn(request.params.id))
+})
+xenditWebhookRouter.get("/return/:id/:result", (request, response) => {
+  response.redirect(
+    303,
+    xenditMessagesReturn(request.params.id, request.params.result),
+  )
+})
 
 export const requestWorkflowRouter = Router()
 requestWorkflowRouter.use(requireAuth)
@@ -46,6 +100,88 @@ requestWorkflowRouter.get("/billing/invoices", async (request, response) => {
   response.set("Cache-Control", "private, no-store")
   return response.json(await listClientInvoices(request.auth!.user.id))
 })
+requestWorkflowRouter.get(
+  "/billing/invoices/:id{/:format}",
+  async (request, response) => {
+    const user = request.auth!.user
+    if (user.role !== "USER")
+      return response
+        .status(403)
+        .json({ error: "Billing Logs are available to clients" })
+    if (request.params.format && request.params.format !== "pdf")
+      return response.status(404).json({ error: "Invoice format not found" })
+    response.set("Cache-Control", "private, no-store")
+    if (request.params.format === "pdf") {
+      const invoice = await readInvoiceDocument(
+        String(request.params.id),
+        user.id,
+      )
+      return response
+        .attachment(invoice.invoiceNumber + ".pdf")
+        .type("application/pdf")
+        .send(Buffer.from(renderInvoicePdf(invoice)))
+    }
+    const invoice = await readIssuedInvoice(String(request.params.id), user.id)
+    const config = xenditConfig()
+    const checkoutEnabled = Boolean(config) || invoiceSimulatorEnabled()
+    return response.json({
+      ...invoice,
+      checkoutEnabled,
+      checkoutMode: config
+        ? config.isTest
+          ? "xendit-test"
+          : "xendit-live"
+        : checkoutEnabled
+          ? "local-simulator"
+          : null,
+      checkouts: checkoutEnabled
+        ? await clientInvoiceCheckouts(invoice.id)
+        : [],
+    })
+  },
+)
+requestWorkflowRouter.post(
+  "/billing/invoices/:id/checkout",
+  json({ limit: "2kb" }),
+  async (request, response) => {
+    const user = request.auth!.user
+    if (user.role !== "USER")
+      return response.status(403).json({ error: "Client access required" })
+    const { action, reference } = request.body ?? {}
+    const config = xenditConfig()
+    response.set("Cache-Control", "private, no-store")
+    if (config) {
+      if (action !== "start" && action !== "check")
+        return response
+          .status(400)
+          .json({ error: "Invalid Xendit checkout action" })
+      return response.json(
+        await actOnXenditInvoice(
+          String(request.params.id),
+          user.id,
+          action,
+          config,
+        ),
+      )
+    }
+    if (
+      !["start", "succeed", "fail"].includes(action) ||
+      (action !== "start" &&
+        (typeof reference !== "string" || reference.length > 64))
+    )
+      return response
+        .status(400)
+        .json({ error: "Invalid sandbox checkout action" })
+    return response.json(
+      await actOnInvoiceCheckout(
+        String(request.params.id),
+        user.id,
+        action,
+        reference,
+      ),
+    )
+  },
+)
 requestWorkflowRouter.get("/notifications", async (request, response) => {
   response.json(await listWorkflowNotifications(request.auth!.user.id))
 })
@@ -74,6 +210,22 @@ for (const param of ["id", "fileId"])
 requestWorkflowRouter.get("/:id", async (request, response) => {
   response.json(
     await getWorkflow(request.auth!.user.id, String(request.params.id)),
+  )
+})
+requestWorkflowRouter.post(
+  "/:id/xendit/checkout",
+  async (request, response) => {
+    response.json(
+      await startXenditCheckout(
+        request.auth!.user.id,
+        String(request.params.id),
+      ),
+    )
+  },
+)
+requestWorkflowRouter.post("/:id/xendit/check", async (request, response) => {
+  response.json(
+    await checkXenditCheckout(request.auth!.user.id, String(request.params.id)),
   )
 })
 requestWorkflowRouter.post(

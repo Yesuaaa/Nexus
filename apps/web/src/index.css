@@ -10,7 +10,9 @@
 @source "./features/landing";
 @source "./features/projects/components/project-showcase-card.tsx";
 @source "./features/projects/components/project-scroll-image.tsx";
+@source "./features/projects/components/showcase-image-grid.tsx";
 @source "./features/public-services";
+@source "./features/services/components/service-card-styles.ts";
 @source "./features/services/components/service-card.tsx";
 @source "./features/services/components/service-pagination.tsx";
 @source "./features/not-found";
@@ -200,8 +202,8 @@ body {
 }
 
 /*
- * Module page transitions (ModuleTransition + Link transitionTypes).
- * Forward (Overview → Management) slides left; back slides right. The old
+ * Portal page transitions (ModuleTransition + Link transitionTypes).
+ * Navigation slides left by default; links tagged as back slide right. The old
  * page leaves fast, the new one fades in after it; sidebar and topbar sit
  * outside the transition and stay put.
  */

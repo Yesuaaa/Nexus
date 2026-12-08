@@ -5,7 +5,7 @@ import { focusRing } from "./styles"
 type ManagementView<T extends string | boolean> = {
   value: T
   label: string
-  icon: LucideIcon
+  icon?: LucideIcon
 }
 
 export function ManagementViewToggle<T extends string | boolean>({
@@ -13,13 +13,15 @@ export function ManagementViewToggle<T extends string | boolean>({
   views,
   ariaLabel,
   disabled = false,
+  surface = "default",
   className,
   onChange,
 }: {
-  active: T
+  active: T | null
   views: readonly ManagementView<T>[]
   ariaLabel: string
   disabled?: boolean
+  surface?: "default" | "card"
   className?: string
   onChange: (value: T) => void
 }) {
@@ -28,7 +30,10 @@ export function ManagementViewToggle<T extends string | boolean>({
       role="group"
       aria-label={ariaLabel}
       className={cn(
-        "inline-flex flex-none rounded-lg border border-[#e1e4ea] bg-[#f3f5f8] p-0.5",
+        "inline-flex flex-none rounded-lg border border-[color:var(--portal-border,#e1e4ea)] p-0.5",
+        surface === "card"
+          ? "bg-card"
+          : "bg-[var(--portal-neutral-surface,#f3f5f8)]",
         className,
       )}
     >
@@ -44,12 +49,12 @@ export function ManagementViewToggle<T extends string | boolean>({
             className={cn(
               "inline-flex min-h-[30px] flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-md border-0 px-3 text-xs font-semibold whitespace-nowrap transition-[background-color,color,box-shadow] duration-150 disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none",
               selected
-                ? "bg-background text-foreground shadow-[0_1px_2px_rgb(20_45_97_/_12%)]"
-                : "bg-transparent text-[#65718a] hover:text-foreground",
+                ? "bg-[var(--portal-selected,var(--background))] text-[color:var(--portal-selected-text,var(--foreground))] shadow-[0_1px_2px_rgb(20_45_97_/_12%)]"
+                : "bg-transparent text-[color:var(--portal-muted-foreground,#647087)] hover:text-foreground",
               focusRing,
             )}
           >
-            <Icon size={14} aria-hidden="true" />
+            {Icon && <Icon size={14} aria-hidden="true" />}
             {label}
           </button>
         )

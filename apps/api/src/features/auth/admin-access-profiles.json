@@ -1,0 +1,18 @@
+{
+  "HR": {
+    "label": "HR Admin",
+    "description": "Manage employee records, onboarding, employment status, departments, and teams."
+  },
+  "WORKFORCE": {
+    "label": "Workforce Admin",
+    "description": "Manage attendance policies and review time corrections, overtime, and leave."
+  },
+  "CLIENT_SERVICES": {
+    "label": "Client & Services Admin",
+    "description": "View and create clients, manage the service catalog, and handle public inquiries."
+  },
+  "PAYROLL": {
+    "label": "Payroll Admin",
+    "description": "Manage payroll, billing, and assigned financial approvals within existing workflow rules."
+  }
+}

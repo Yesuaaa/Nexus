@@ -30,7 +30,7 @@ const grid =
 function rowClass(_log: AuditLog, _index: number, isLast: boolean) {
   return cn(
     grid,
-    "h-[72px] border-b border-[#eceef1] bg-background px-4 py-[9px] text-xs text-foreground transition-colors hover:bg-[#e8eef2] @max-[850px]:h-[210px] @max-[850px]:content-center @max-[850px]:gap-x-3 @max-[850px]:gap-y-3 @max-[850px]:py-4",
+    "h-[72px] border-b border-[color:var(--portal-border,#eceef1)] bg-background px-4 py-[9px] text-xs text-foreground transition-colors hover:bg-[var(--portal-hover,#e8eef2)] @max-[850px]:h-[210px] @max-[850px]:content-center @max-[850px]:gap-x-3 @max-[850px]:gap-y-3 @max-[850px]:py-4",
     isLast && "rounded-b-[7px] border-b-0",
   )
 }
@@ -51,7 +51,10 @@ function AuditLogSummaryCell({ log }: { log: AuditLog }) {
         {log.message}
       </strong>
       {detail && (
-        <span className="truncate text-[11px] text-[#738096]" title={detail}>
+        <span
+          className="truncate text-[11px] text-[color:var(--portal-muted-foreground,#738096)]"
+          title={detail}
+        >
           {detail}
         </span>
       )}
@@ -194,18 +197,18 @@ export function AuditLogsTable({
                 <Avatar name={log.actor.name} className="size-8" fallback="S" />
                 <div className="grid min-w-0 gap-0.5">
                   <span className="truncate font-medium">{log.actor.name}</span>
-                  <span className="text-[11px] text-[#738096]">
+                  <span className="text-[11px] text-[color:var(--portal-muted-foreground,#738096)]">
                     {auditActorRole(log.actor)}
                   </span>
                 </div>
               </ResponsiveDataTableCell>
               <ResponsiveDataTableCell className="min-w-0 @max-[850px]:col-start-1">
-                <span className="mr-1.5 hidden text-[#738096] @max-[850px]:inline">
+                <span className="mr-1.5 hidden text-[color:var(--portal-muted-foreground,#738096)] @max-[850px]:inline">
                   Area
                 </span>
                 <span>{sourceLabels[log.source] ?? log.source}</span>
               </ResponsiveDataTableCell>
-              <ResponsiveDataTableCell className="min-w-0 text-[11px] text-[#738096] @max-[850px]:col-start-1">
+              <ResponsiveDataTableCell className="min-w-0 text-[11px] text-[color:var(--portal-muted-foreground,#738096)] @max-[850px]:col-start-1">
                 <span className="mr-1.5 hidden @max-[850px]:inline">Time</span>
                 {formatDateTime(log.createdAt)}
               </ResponsiveDataTableCell>

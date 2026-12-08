@@ -1,8 +1,9 @@
 "use client"
 
-import { useMemo } from "react"
+import { useEffect, useMemo } from "react"
 import { useLocalTable, useTableSort } from "@/components/ui/use-local-table"
 import { useAsyncResource } from "@/lib/use-async-resource"
+import { watchVisibleRefresh } from "@/lib/visible-refresh"
 import {
   listEmployees,
   type Employee,
@@ -12,9 +13,12 @@ import {
 import {
   employmentStatusLabels,
   employmentTypeLabels,
+  getEmployeeStatus,
 } from "../model/employment"
 
 export type EmployeeSortKey = "name" | "type" | "startDate" | "status"
+
+const manilaDate = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Manila" })
 
 async function loadDirectory(archived: boolean, signal: AbortSignal) {
   const first = await listEmployees({ archived, page: 1, signal })
@@ -48,6 +52,20 @@ export function useEmployeeTable({
     [archiveView],
     { fallbackError: "Couldn't load employees." },
   )
+  const { retry } = directory
+  useEffect(() => {
+    if (archiveView) return
+    let date = manilaDate.format()
+    return watchVisibleRefresh(
+      () => {
+        const currentDate = manilaDate.format()
+        if (currentDate === date) return
+        date = currentDate
+        retry()
+      },
+      { intervalMs: 60_000 },
+    )
+  }, [archiveView, retry])
   const sort = useTableSort<EmployeeSortKey>("name", "asc")
   const { sortKey, direction } = sort
   const rows = useMemo(() => {
@@ -57,7 +75,7 @@ export function useEmployeeTable({
         Boolean(employee.accountDeletedAt) === archiveView &&
         (!departmentId || employee.departmentId === departmentId) &&
         (!employmentType || employee.employmentType === employmentType) &&
-        (!status || employee.status === status) &&
+        (!status || getEmployeeStatus(employee) === status) &&
         (!query ||
           [
             employee.fullName,
@@ -66,7 +84,7 @@ export function useEmployeeTable({
             employee.contactNumber,
           ].some((value) => value?.toLowerCase().includes(query))),
     )
-    const valueFor = (employee: Employee): string => {
+    const valueFor = (employee: Employee): string | null => {
       switch (sortKey) {
         case "name":
           return employee.fullName
@@ -74,11 +92,14 @@ export function useEmployeeTable({
           return employee.employmentType
             ? employmentTypeLabels[employee.employmentType]
             : ""
-        case "status":
-          return employee.status ? employmentStatusLabels[employee.status] : ""
+        case "status": {
+          const status = getEmployeeStatus(employee)
+          return status && !archiveView ? employmentStatusLabels[status] : ""
+        }
         case "startDate":
           return (
-            (archiveView ? employee.accountDeletedAt : employee.startDate) ?? ""
+            (archiveView ? employee.accountDeletedAt : employee.startDate) ??
+            null
           )
       }
     }
@@ -88,15 +109,17 @@ export function useEmployeeTable({
       // Keep missing employment details last in either direction.
       if (!leftValue && rightValue) return 1
       if (leftValue && !rightValue) return -1
-      const comparison = leftValue.localeCompare(rightValue, undefined, {
-        sensitivity: "base",
-        numeric: true,
-      })
-      return (
-        comparison * (direction === "asc" ? 1 : -1) ||
-        left.fullName.localeCompare(right.fullName) ||
+      const comparison =
+        (leftValue ?? "").localeCompare(rightValue ?? "", undefined, {
+          sensitivity: "base",
+          numeric: true,
+        }) ||
+        left.fullName.localeCompare(right.fullName, undefined, {
+          sensitivity: "base",
+          numeric: true,
+        }) ||
         left.id.localeCompare(right.id)
-      )
+      return comparison * (direction === "asc" ? 1 : -1)
     })
   }, [
     directory.data,

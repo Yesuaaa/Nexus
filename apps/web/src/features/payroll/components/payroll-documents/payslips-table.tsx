@@ -1,6 +1,6 @@
 "use client"
 
-import { Eye } from "lucide-react"
+import { Download, Eye } from "lucide-react"
 import {
   ResponsiveDataTableCell,
   ResponsiveDataTableRow,
@@ -14,14 +14,54 @@ import { SearchField } from "@/components/ui/search-field"
 import { TableCell, TableRow } from "@/components/ui/table"
 import { formatPayrollMoney } from "../../model/money"
 import type { PayrollDocumentsState } from "../../hooks/use-payroll-documents"
-import { PayrollPageSection, RecordTable, Pages } from "./record-layout"
+import {
+  PayrollPageSection,
+  RecordTable,
+  Pages,
+  staffPayslipGrid,
+  staffTableFieldLabel,
+  staffTableRow,
+} from "./record-layout"
 import { PayrollHistorySwitcher } from "./payroll-history-switcher"
 import {
-  staffPayslipGrid,
-  staffTableRow,
   money,
+  payrollPeriodLabel,
   timestamp,
+  type Payslip,
 } from "../../model/payroll-documents"
+
+export function StaffPayslipActions({
+  payslip,
+  documents,
+}: {
+  payslip: Payslip
+  documents: PayrollDocumentsState
+}) {
+  return (
+    <div className="flex flex-wrap gap-2">
+      <Button
+        type="button"
+        size={null}
+        variant="rowAction"
+        aria-label="View"
+        onClick={() => documents.setSlip(payslip)}
+      >
+        <Eye size={14} aria-hidden="true" />
+        <HoverTooltip>View payslip</HoverTooltip>
+      </Button>
+      <Button
+        type="button"
+        size={null}
+        variant="rowAction"
+        aria-label="Download PDF"
+        onClick={() => void documents.download(payslip)}
+      >
+        <Download size={14} aria-hidden="true" />
+        <HoverTooltip>Download PDF</HoverTooltip>
+      </Button>
+    </div>
+  )
+}
 
 /** Payslips, for payroll managers or the signed-in Staff member. */
 export function PayslipsTable({
@@ -39,16 +79,12 @@ export function PayslipsTable({
     slips,
     payslipSearchPending,
     setSlip,
-    download,
   } = documents
   const RecordRow = staff ? ResponsiveDataTableRow : TableRow
   const RecordCell = staff ? ResponsiveDataTableCell : TableCell
   return (
-    <PayrollPageSection
-      title={staff ? "My payslips" : "Payslips"}
-      staff={staff}
-    >
-      <div className={staff ? "grid min-w-0 gap-2" : "min-w-0"}>
+    <PayrollPageSection title={staff ? "My payslips" : "Payslips"}>
+      <div className="min-w-0">
         {!staff && (
           <div className={`${filterBarClass} pb-4`}>
             <SearchField
@@ -91,6 +127,7 @@ export function PayslipsTable({
           alignments={{
             Revision: "right",
             "Net pay": "right",
+            ...(staff ? { Publication: "center" as const } : {}),
             Actions: "center",
             Details: "center",
           }}
@@ -126,17 +163,24 @@ export function PayslipsTable({
           {slips.data?.rows.map((row) => (
             <RecordRow
               key={row.id}
+              {...(staff ? { variant: "directory" as const } : {})}
               className={
                 staff ? staffPayslipGrid + " " + staffTableRow : undefined
               }
             >
-              <RecordCell>
+              <RecordCell
+                className={
+                  staff
+                    ? "min-w-0 font-medium [overflow-wrap:anywhere]"
+                    : undefined
+                }
+              >
                 {staff && (
-                  <span className="mr-1.5 hidden text-[#738096] @max-[900px]:inline">
-                    Payroll period
-                  </span>
+                  <span className={staffTableFieldLabel}>Payroll period</span>
                 )}
-                {row.period.cutoffLabel}
+                {staff
+                  ? payrollPeriodLabel(row.period.cutoffLabel)
+                  : row.period.cutoffLabel}
               </RecordCell>
               {!staff && (
                 <>
@@ -159,14 +203,20 @@ export function PayslipsTable({
                   </RecordCell>
                 </>
               )}
-              <RecordCell className={staff ? "break-all" : undefined}>
+              <RecordCell
+                className={
+                  staff
+                    ? "min-w-0 text-muted-foreground [overflow-wrap:anywhere] @max-[900px]:row-start-2"
+                    : undefined
+                }
+              >
                 {staff && (
-                  <span className="mr-1.5 hidden text-[#738096] @max-[900px]:inline">
-                    Reference
-                  </span>
+                  <span className={staffTableFieldLabel}>Reference</span>
                 )}
                 {staff ? (
-                  row.reference
+                  <span className="block whitespace-normal">
+                    {row.reference}
+                  </span>
                 ) : (
                   <span className="block truncate" title={row.reference}>
                     {row.reference}
@@ -174,20 +224,24 @@ export function PayslipsTable({
                 )}
               </RecordCell>
               <RecordCell
-                className={staff ? undefined : "text-right tabular-nums"}
+                className={
+                  staff
+                    ? "min-w-0 text-right font-medium tabular-nums [overflow-wrap:anywhere] @max-[900px]:col-start-2 @max-[900px]:row-start-1"
+                    : "text-right tabular-nums"
+                }
               >
-                {staff && (
-                  <span className="mr-1.5 hidden text-[#738096] @max-[900px]:inline">
-                    Net pay
-                  </span>
-                )}
+                {staff && <span className={staffTableFieldLabel}>Net pay</span>}
                 {staff ? money(row, row.net) : formatPayrollMoney(row.net)}
               </RecordCell>
-              <RecordCell>
+              <RecordCell
+                className={
+                  staff
+                    ? "min-w-0 text-center text-muted-foreground @max-[900px]:row-start-2 @max-[900px]:text-left"
+                    : undefined
+                }
+              >
                 {staff && (
-                  <span className="mr-1.5 hidden text-[#738096] @max-[900px]:inline">
-                    Publication
-                  </span>
+                  <span className={staffTableFieldLabel}>Publication</span>
                 )}
                 {!staff ? (
                   <div className="grid justify-items-start gap-1">
@@ -208,31 +262,13 @@ export function PayslipsTable({
               </RecordCell>
               <RecordCell
                 className={
-                  staff ? "flex flex-wrap items-center gap-2" : "text-center"
+                  staff
+                    ? "flex items-center justify-center @max-[900px]:col-span-2 @max-[900px]:justify-start"
+                    : "text-center"
                 }
               >
-                {staff && (
-                  <span className="mr-1.5 hidden text-[#738096] @max-[900px]:inline">
-                    Actions
-                  </span>
-                )}
                 {staff ? (
-                  <div className="flex flex-wrap justify-center gap-2">
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => setSlip(row)}
-                    >
-                      View
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => void download(row)}
-                    >
-                      Download PDF
-                    </Button>
-                  </div>
+                  <StaffPayslipActions payslip={row} documents={documents} />
                 ) : (
                   <div className="flex justify-center">
                     <Button

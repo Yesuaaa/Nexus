@@ -76,8 +76,8 @@ function PhaseTasks({
         rowClassName={(_task, _index, isLast) =>
           cn(
             rowGrid,
-            "min-h-[52px] px-4 py-2.5 text-xs hover:bg-[#f8fafd]",
-            !isLast && "border-b border-[#eceef1]",
+            "min-h-[52px] px-4 py-2.5 text-xs hover:bg-[var(--portal-hover,#f8fafd)]",
+            !isLast && "border-b border-[color:var(--portal-border,#eceef1)]",
           )
         }
         emptyContent="No tasks in this phase yet."
@@ -95,7 +95,7 @@ function PhaseTasks({
                   <Circle
                     size={16}
                     className={cn(
-                      "shrink-0 text-[#94a3b8]",
+                      "shrink-0 text-[color:var(--portal-muted-foreground,#94a3b8)]",
                       task.status === "IN_PROGRESS" && "text-blue-600",
                     )}
                     aria-hidden="true"
@@ -103,13 +103,13 @@ function PhaseTasks({
                 )}
                 <div className="min-w-0 [overflow-wrap:anywhere]">
                   <p className="m-0 font-medium">{task.title}</p>
-                  <p className="mt-1 mb-0 text-[11px] text-[#65718a]">
+                  <p className="mt-1 mb-0 text-[11px] text-[color:var(--portal-muted-foreground,#65718a)]">
                     {task.role}
                   </p>
                 </div>
               </div>
             </ResponsiveDataTableCell>
-            <ResponsiveDataTableCell className="min-w-0 break-words text-[#65718a] @max-[540px]:col-span-2">
+            <ResponsiveDataTableCell className="min-w-0 break-words text-[color:var(--portal-muted-foreground,#65718a)] @max-[540px]:col-span-2">
               <span className="hidden font-medium @max-[540px]:inline">
                 Assigned staff:{" "}
               </span>
@@ -117,14 +117,14 @@ function PhaseTasks({
                 ?.fullName || "Unassigned"}
             </ResponsiveDataTableCell>
             <ResponsiveDataTableCell className="@max-[540px]:col-span-2">
-              <span className="mr-1 hidden font-medium text-[#65718a] @max-[540px]:inline">
+              <span className="mr-1 hidden font-medium text-[color:var(--portal-muted-foreground,#65718a)] @max-[540px]:inline">
                 Status:
               </span>
               <Pill tone={taskStatusTones[task.status]}>
                 {taskStatusLabels[task.status]}
               </Pill>
             </ResponsiveDataTableCell>
-            <ResponsiveDataTableCell className="text-[#65718a] @max-[540px]:col-span-2">
+            <ResponsiveDataTableCell className="text-[color:var(--portal-muted-foreground,#65718a)] @max-[540px]:col-span-2">
               <span className="hidden font-medium @max-[540px]:inline">
                 Due:{" "}
               </span>
@@ -197,21 +197,21 @@ export function WorkspaceOverview({
             value: `${done} / ${tasks.length}`,
             caption: `${tasks.length - done} remaining`,
             icon: CheckCircle2,
-            tone: "bg-[#e8f3ed] text-[#267449]",
+            tone: "bg-[var(--portal-success-surface,#e8f3ed)] text-[color:var(--portal-success,#267449)]",
           },
           {
             label: "Phases complete",
             value: `${completedPhases} / ${phases.length}`,
             caption: `${phases.length - completedPhases} remaining`,
             icon: Layers3,
-            tone: "bg-[#e7eefb] text-[#294c96]",
+            tone: "bg-[var(--portal-selected,#e7eefb)] text-[color:var(--portal-selected-text,#294c96)]",
           },
           {
             label: "Next deliverable",
             value: milestone?.title || "None pending",
             caption: nextWorkstream?.serviceName ?? "No pending milestone",
             icon: Flag,
-            tone: "bg-[#fff2e2] text-[#986018]",
+            tone: "bg-[var(--portal-warning-surface,#fff2e2)] text-[color:var(--portal-warning,#986018)]",
           },
         ]}
       />
@@ -256,11 +256,11 @@ export function WorkspaceOverview({
                   <details
                     key={phase.id}
                     open={index === 0}
-                    className="group rounded-lg border border-[#e8ebef]"
+                    className="group rounded-lg border border-[color:var(--portal-border,#e8ebef)]"
                   >
                     <summary
                       className={cn(
-                        "flex cursor-pointer list-none flex-wrap items-center gap-x-3 gap-y-2 rounded-lg px-4 py-3 text-xs marker:hidden hover:bg-[#f8fafd] group-open:rounded-b-none group-open:border-b group-open:border-[#e8ebef] [&::-webkit-details-marker]:hidden",
+                        "flex cursor-pointer list-none flex-wrap items-center gap-x-3 gap-y-2 rounded-lg px-4 py-3 text-xs marker:hidden hover:bg-[var(--portal-hover,#f8fafd)] group-open:rounded-b-none group-open:border-b group-open:border-[color:var(--portal-border,#e8ebef)] [&::-webkit-details-marker]:hidden",
                         focusRing,
                       )}
                     >
@@ -273,7 +273,7 @@ export function WorkspaceOverview({
                         {phase.title}
                       </strong>
                       <span
-                        className="text-[#65718a] tabular-nums"
+                        className="text-[color:var(--portal-muted-foreground,#65718a)] tabular-nums"
                         aria-label={`${count} of ${phase.tasks.length} tasks complete`}
                       >
                         {count} / {phase.tasks.length} tasks
@@ -283,10 +283,10 @@ export function WorkspaceOverview({
                           value={percent}
                           max={100}
                           label={`${phase.title} progress`}
-                          colorClass="bg-[#294c96]"
+                          colorClass="bg-[var(--portal-brand,#294c96)]"
                         />
                       </span>
-                      <span className="w-9 text-right text-[#65718a] tabular-nums">
+                      <span className="w-9 text-right text-[color:var(--portal-muted-foreground,#65718a)] tabular-nums">
                         {percent}%
                       </span>
                     </summary>

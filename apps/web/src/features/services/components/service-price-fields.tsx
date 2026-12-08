@@ -13,7 +13,7 @@ import {
 import { cn } from "@/lib/utils"
 import type { BillingInterval, PricingModel } from "../api/services-api"
 
-const inputClass = `w-full min-w-0 rounded-lg border border-[#d6dfec] bg-background px-3 text-sm text-foreground ${focusRing}`
+const inputClass = `w-full min-w-0 rounded-lg border border-[color:var(--portal-control-border,#d6dfec)] bg-background px-3 text-sm text-foreground ${focusRing}`
 const pricingModels: { value: PricingModel; label: string }[] = [
   { value: "FIXED", label: "Fixed Price" },
   { value: "STARTING", label: "Starting Price" },

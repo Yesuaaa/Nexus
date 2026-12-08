@@ -9,7 +9,11 @@ import {
   StatStrip,
   type StatStripItem,
 } from "@/components/ui/stat-strip"
-import { getWorkloadMetrics, type WorkloadStaff } from "../model/workload"
+import {
+  getWorkloadMetrics,
+  roundUtilization,
+  type WorkloadStaff,
+} from "../model/workload"
 
 function hours(value: number) {
   return value.toLocaleString("en-US", { maximumFractionDigits: 2 })
@@ -50,13 +54,15 @@ export function WorkloadKpiCards({
   const overloaded = recorded.filter(
     (person) => person.metrics.availability === "Overloaded",
   ).length
-  const utilization = capacity ? Math.round((assigned / capacity) * 100) : null
+  const utilization = capacity ? roundUtilization(assigned, capacity) : null
   const utilizationTone =
     utilization !== null && utilization > 100
-      ? "bg-[#fbe9ee] text-[#b4234d]"
-      : "bg-[#e8eef8] text-[#284f9e]"
+      ? "bg-[var(--portal-danger-hover,#fbe9ee)] text-[color:var(--portal-danger,#b4234d)]"
+      : "bg-[var(--portal-elevated,#e8eef8)] text-[color:var(--portal-selected-text,#284f9e)]"
   const utilizationCaptionTone =
-    utilization !== null && utilization > 100 ? "text-[#b4234d]" : undefined
+    utilization !== null && utilization > 100
+      ? "text-[color:var(--portal-danger,#b4234d)]"
+      : undefined
 
   const items: StatStripItem[] = [
     {
@@ -64,7 +70,7 @@ export function WorkloadKpiCards({
       value: staff.length.toLocaleString("en-US"),
       caption: staff.length ? "Staff in your department" : "No staff yet",
       icon: Users,
-      tone: "bg-[#e8eef8] text-[#284f9e]",
+      tone: "bg-[var(--portal-elevated,#e8eef8)] text-[color:var(--portal-selected-text,#284f9e)]",
     },
     {
       label: "Available",
@@ -73,9 +79,12 @@ export function WorkloadKpiCards({
         active.length === 0
           ? "No active staff"
           : `${share(available, active.length)} of active staff`,
-      captionTone: available > 0 ? "text-[#25745b]" : undefined,
+      captionTone:
+        available > 0
+          ? "text-[color:var(--portal-success,#25745b)]"
+          : undefined,
       icon: UserCheck,
-      tone: "bg-[#e6f4ee] text-[#25745b]",
+      tone: "bg-[var(--portal-success-surface,#e6f4ee)] text-[color:var(--portal-success,#25745b)]",
     },
     {
       label: "Avg. Utilization",
@@ -94,8 +103,8 @@ export function WorkloadKpiCards({
           label="Assigned hours against capacity"
           colorClass={
             utilization !== null && utilization > 100
-              ? "bg-[#c94a6a]"
-              : "bg-[#4169bd]"
+              ? "bg-[var(--portal-chart-danger,#c94a6a)]"
+              : "bg-[var(--portal-chart-series,#4169bd)]"
           }
         />
       ),
@@ -107,12 +116,15 @@ export function WorkloadKpiCards({
         overloaded === 0
           ? "Within recorded capacity"
           : `${share(overloaded, active.length)} of active staff`,
-      captionTone: overloaded > 0 ? "text-[#b4234d]" : "text-[#25745b]",
+      captionTone:
+        overloaded > 0
+          ? "text-[color:var(--portal-danger,#b4234d)]"
+          : "text-[color:var(--portal-success,#25745b)]",
       icon: TriangleAlert,
       tone:
         overloaded > 0
-          ? "bg-[#fbe9ee] text-[#b4234d]"
-          : "bg-[#e6f4ee] text-[#25745b]",
+          ? "bg-[var(--portal-danger-hover,#fbe9ee)] text-[color:var(--portal-danger,#b4234d)]"
+          : "bg-[var(--portal-success-surface,#e6f4ee)] text-[color:var(--portal-success,#25745b)]",
     },
   ]
 

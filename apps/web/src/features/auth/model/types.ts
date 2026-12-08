@@ -29,6 +29,7 @@ export type Account = {
   headOf?: { id: string; name: string } | null
   team?: { id: string; name: string } | null
   permissions: Permission[]
+  adminPageAccess?: string[]
   createdAt: string
 }
 

@@ -1,10 +1,10 @@
+import "./public-inquiry-page.css"
 import { headers } from "next/headers"
 import { notFound, redirect } from "next/navigation"
 import { readPublicService } from "@/features/public-services/api/public-service-detail.server"
-import {
-  parseInquiryService,
-  withInquiryService,
-} from "@/features/public-services/model/service-inquiry-link"
+import { parseInquiryService } from "@/features/public-services/model/service-inquiry-link"
+import { publicServicePath } from "@/features/public-services/model/public-service-link"
+import { PublicInquiryPage } from "@/features/public-services/pages/public-inquiry-page"
 
 export default async function Page({
   params,
@@ -18,5 +18,7 @@ export default async function Page({
   if (result.status === "missing") notFound()
   if (result.status === "unavailable")
     redirect("/explore/services/" + encodeURIComponent(id))
-  redirect(withInquiryService("/register", result.service.id))
+  const { service } = result
+  if (id !== service.slug) redirect(publicServicePath(service) + "/inquire")
+  return <PublicInquiryPage key={service.id} service={service} />
 }

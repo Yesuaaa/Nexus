@@ -22,7 +22,11 @@ import { PageHeader } from "@/components/layout/page-header"
 import { contentClass } from "@/components/layout/styles"
 import { Button } from "@/components/ui/button"
 import { EmptyState } from "@/components/ui/empty-state"
-import { FilterSelect, filterBarClass } from "@/components/ui/filter-select"
+import {
+  ClearFiltersButton,
+  FilterSelect,
+  filterBarClass,
+} from "@/components/ui/filter-select"
 import { DateInput } from "@/components/ui/date-input"
 import { KpiCards } from "@/components/ui/kpi-cards"
 import { DataTableSkeletonRows } from "@/components/ui/data-table-skeleton"
@@ -336,10 +340,8 @@ export default function PayrollReportsPage() {
                 }}
               />
             )}
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => {
+            <ClearFiltersButton
+              onClear={() => {
                 setPeriods("6")
                 setThrough("")
                 setSearch("")
@@ -348,7 +350,7 @@ export default function PayrollReportsPage() {
               }}
             >
               Reset filters
-            </Button>
+            </ClearFiltersButton>
           </div>
           {resource.error && (
             <SidePanelError message={resource.error} onRetry={resource.retry} />
@@ -430,7 +432,8 @@ export default function PayrollReportsPage() {
                     ? formatPayrollMoney(metric.value)
                     : undefined,
                   icon: metric.money ? Banknote : ClipboardList,
-                  iconClassName: "text-[#274b9d]",
+                  iconClassName:
+                    "text-[color:var(--portal-selected-text,#274b9d)]",
                   description:
                     metric.money && !metric.value
                       ? "Unavailable in this scope"

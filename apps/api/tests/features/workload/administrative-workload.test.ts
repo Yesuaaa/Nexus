@@ -403,8 +403,21 @@ test(
       "?week=2026-02-30",
       "?week=bad",
       `?week=${week}&week=${week}`,
-    ])
-      assert.equal((await get(`/administrative-workload${query}`)).status, 400)
+    ]) {
+      const invalid = await get(`/administrative-workload${query}`)
+      assert.equal(invalid.status, 400)
+      assert.deepEqual(await invalid.json(), {
+        error:
+          query === "?week=2026-11-10" || query === "?week=2026-02-30"
+            ? "Week must start on Monday"
+            : "Choose a valid week",
+      })
+    }
+    const irrelevantSelectors = await get(
+      `${endpoint}&departmentId=foreign&employeeId=foreign&query=foreign&page=2`,
+    )
+    assert.equal(irrelevantSelectors.status, 200)
+    assert.deepEqual(await irrelevantSelectors.json(), JSON.parse(text))
     assert.equal(
       await prisma.employee.count({ where: { userId: sa.user.id } }),
       0,

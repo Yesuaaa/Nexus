@@ -58,13 +58,22 @@ export function ModuleCard({
   const appearance = moduleRegistry[module.id]
   const Icon = moduleIcons[appearance.icon] ?? FolderKanban
   const cardClassName =
-    "group flex w-full max-w-[280px] flex-none flex-col rounded-2xl text-center no-underline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#2f5bff]"
+    "group flex w-full max-w-[280px] flex-none flex-col rounded-2xl text-center no-underline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[color:var(--portal-ring,#2f5bff)]"
 
   const cardContent = (
     <>
       <span
         className="relative flex aspect-square w-full flex-col overflow-hidden rounded-2xl p-8 transition-shadow group-hover:shadow-md group-focus-visible:shadow-md motion-reduce:transition-none max-[560px]:p-6"
-        style={{ backgroundColor: background, color: accent }}
+        style={{
+          backgroundColor:
+            "color-mix(in srgb, " +
+            background +
+            " var(--portal-module-tint,100%), var(--portal-elevated,transparent))",
+          color:
+            "color-mix(in srgb, " +
+            accent +
+            " var(--portal-module-icon-tint,100%), var(--foreground))",
+        }}
       >
         <span
           className="pointer-events-none absolute inset-0 bg-current/22 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 motion-reduce:transition-none"
@@ -73,13 +82,13 @@ export function ModuleCard({
         <span className="relative flex h-full min-w-0 items-center justify-center">
           <Icon
             className="size-20 shrink-0 overflow-visible sm:size-24"
-            color={accent}
+            color="currentColor"
             strokeWidth={1.35}
             aria-hidden="true"
           />
         </span>
       </span>
-      <h2 className="mt-4 min-h-[65px] min-w-0 text-[clamp(20px,1.7vw,26px)] leading-[1.25] font-bold tracking-[-0.03em] text-[#172B4D]">
+      <h2 className="mt-4 min-h-[65px] min-w-0 text-[clamp(20px,1.7vw,26px)] leading-[1.25] font-bold tracking-[-0.03em] text-[color:var(--portal-foreground,#172B4D)]">
         <span ref={labelRef}>{module.title}</span>
       </h2>
     </>

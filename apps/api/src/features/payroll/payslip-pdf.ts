@@ -1,17 +1,11 @@
 import { payslipLogo } from "./payslip-logo.js"
 
-// Standard PDF text streams use WinAnsi for the built-in Courier font.
-function pdfText(value: string) {
-  return [...value.replace(/[’‘]/g, "'").replace(/[–—]/g, "-")]
-    .map((character) => {
-      const code = character.codePointAt(0)!
-      if (code > 255) return "?"
-      if (code < 32 || code > 126 || "()".includes(character) || code === 92)
-        return "\\" + code.toString(8).padStart(3, "0")
-      return character
-    })
-    .join("")
-}
+import {
+  formatPdfAmount,
+  pdfText,
+  serializePdf,
+  wrapPdfText as wrap,
+} from "../../shared/pdf.js"
 
 type FinancialLine = { name: string; amount: string }
 
@@ -42,19 +36,6 @@ const muted = ".30 .34 .41"
 const blue = ".184 .357 1"
 const tint = ".94 .96 1"
 const border = ".82 .85 .90"
-const integer = new Intl.NumberFormat("en-PH", { maximumFractionDigits: 0 })
-
-function wrap(value: string, limit: number) {
-  const lines: string[] = []
-  let rest = value.replace(/\s+/g, " ").trim()
-  while (rest.length > limit) {
-    const space = rest.lastIndexOf(" ", limit)
-    const end = space > 0 ? space : limit
-    lines.push(rest.slice(0, end))
-    rest = rest.slice(end).trimStart()
-  }
-  return [...lines, rest]
-}
 
 export function renderPayslipPdf(
   data: PayslipDocument,
@@ -84,8 +65,7 @@ export function renderPayslipPdf(
     bold = false,
     maxWidth = 120,
   ) {
-    const [whole, fraction] = value.replace(/^-/, "").split(".")
-    const digits = `${value.startsWith("-") ? "-" : ""}${integer.format(BigInt(whole))}.${fraction}`
+    const digits = formatPdfAmount(value)
     size = Math.min(size, Math.floor(maxWidth / (digits.length * 0.6 + 0.67)))
     const x = end - digits.length * size * 0.6
     // Courier has no peso glyph. Draw it and preserve the Unicode value for extraction.
@@ -218,61 +198,5 @@ export function renderPayslipPdf(
   )
   amount(data.net, 537, y - 72, 17, true, 146)
   finishPage()
-  return serializePdf(pages, data.showCompanyLogo === true)
-}
-
-function serializePdf(
-  pages: string[],
-  withLogo: boolean,
-): Uint8Array<ArrayBuffer> {
-  const firstPageObject = withLogo ? 6 : 5
-  const objects = [
-    "<< /Type /Catalog /Pages 2 0 R >>",
-    "<< /Type /Pages /Count " +
-      pages.length +
-      " /Kids [" +
-      pages.map((_, i) => firstPageObject + i * 2 + " 0 R").join(" ") +
-      "] >>",
-    "<< /Type /Font /Subtype /Type1 /BaseFont /Courier /Encoding /WinAnsiEncoding >>",
-    "<< /Type /Font /Subtype /Type1 /BaseFont /Courier-Bold /Encoding /WinAnsiEncoding >>",
-  ]
-  if (withLogo) {
-    const stream = Buffer.from(payslipLogo.jpeg, "base64").toString("hex") + ">"
-    objects.push(
-      `<< /Type /XObject /Subtype /Image /Width ${payslipLogo.width} /Height ${payslipLogo.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter [/ASCIIHexDecode /DCTDecode] /Length ${stream.length} >>\nstream\n${stream}\nendstream`,
-    )
-  }
-  for (const [index, stream] of pages.entries()) {
-    objects.push(
-      "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Resources << /Font << /F1 3 0 R /F2 4 0 R >>" +
-        (withLogo ? " /XObject << /Logo 5 0 R >>" : "") +
-        " >> /Contents " +
-        (firstPageObject + 1 + index * 2) +
-        " 0 R >>",
-    )
-    objects.push(
-      "<< /Length " +
-        Buffer.byteLength(stream) +
-        " >>\nstream\n" +
-        stream +
-        "endstream",
-    )
-  }
-  let pdf = "%PDF-1.4\n"
-  const offsets = objects.map((body, index) => {
-    const offset = Buffer.byteLength(pdf)
-    pdf += index + 1 + " 0 obj\n" + body + "\nendobj\n"
-    return offset
-  })
-  const xref = Buffer.byteLength(pdf)
-  pdf += "xref\n0 " + (objects.length + 1) + "\n0000000000 65535 f \n"
-  for (const offset of offsets)
-    pdf += String(offset).padStart(10, "0") + " 00000 n \n"
-  pdf +=
-    "trailer\n<< /Size " +
-    (objects.length + 1) +
-    " /Root 1 0 R >>\nstartxref\n" +
-    xref +
-    "\n%%EOF\n"
-  return Uint8Array.from(Buffer.from(pdf))
+  return serializePdf(pages, data.showCompanyLogo ? payslipLogo : undefined)
 }

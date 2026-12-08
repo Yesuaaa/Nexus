@@ -1,11 +1,19 @@
 import assert from "node:assert/strict"
+import {
+  assertRegistrationState,
+  registrationState,
+} from "./support/pg056-registration-state.js"
 import { test } from "node:test"
 import { hashPassword } from "../src/features/auth/auth.password.js"
 import { issueSession } from "../src/features/auth/auth.service.js"
 import type { publicUser } from "../src/features/users/users.dto.js"
 import { PASSWORD_POLICY_MESSAGE } from "../src/shared/password-policy.js"
 import { safeHttpsUrl } from "../src/shared/validation.js"
-import { startPgliteApp, testImageStorage } from "./support/pglite-app.js"
+import {
+  startPgliteApp,
+  testImageStorage,
+  upcomingEmployeeStartDate,
+} from "./support/pglite-app.js"
 
 type PublicUser = ReturnType<typeof publicUser>
 
@@ -34,7 +42,7 @@ test(
   "account policy: strong new passwords, legacy logins, shared email rule and consistent user DTOs",
   { timeout: 120_000 },
   async (t) => {
-    const { prisma, origin } = await startPgliteApp(t, {
+    const { prisma, origin, db } = await startPgliteApp(t, {
       imageStorage: testImageStorage,
     })
     const base = `${origin}/api`
@@ -95,6 +103,7 @@ test(
     await t.test(
       "registration rejects weak passwords with the shared policy message",
       async () => {
+        const initial = await registrationState(db)
         const registration = {
           email: "new.client@policy.example",
           fullName: "New Client",
@@ -112,11 +121,55 @@ test(
           await prisma.user.count({ where: { email: registration.email } }),
           0,
         )
+        assertRegistrationState(initial, await registrationState(db))
+        t.diagnostic(
+          "V006 original weak-password requests left all observed state unchanged",
+        )
         const created = await api("/auth/register", {
           method: "POST",
           body: { ...registration, password: strongPassword },
         })
         assert.equal(created.status, 201)
+        t.diagnostic("V007 original valid-password request returned 201")
+        assertRegistrationState(initial, await registrationState(db), [
+          "User",
+          "Session",
+          "RefreshToken",
+        ])
+        const boundary =
+          strongPassword +
+          "é".repeat(Math.floor((1024 - strongPassword.length) / 2)) +
+          (strongPassword.length % 2 ? "a" : "")
+        for (const [variant, password, status] of [
+          ["V008", null, 400],
+          ["V009", boundary, 201],
+          ["V010", boundary + "a", 400],
+        ] as const) {
+          const before = await registrationState(db)
+          const response = await api("/auth/register", {
+            method: "POST",
+            body: {
+              ...registration,
+              email: `pg056-${variant.toLowerCase()}@example.com`,
+              password,
+            },
+          })
+          assert.equal(response.status, status, variant)
+          if (status === 400)
+            assert.equal(
+              await errorOf(response),
+              PASSWORD_POLICY_MESSAGE,
+              variant,
+            )
+          assertRegistrationState(
+            before,
+            await registrationState(db),
+            status === 201 ? ["User", "Session", "RefreshToken"] : [],
+          )
+          t.diagnostic(
+            `${variant} registration status ${status} and protected state verified`,
+          )
+        }
       },
     )
 
@@ -210,7 +263,7 @@ test(
             contactNumber: "09123456789",
             position: "Designer",
             employmentType: "FULL_TIME",
-            startDate: "2026-01-15T00:00:00.000Z",
+            startDate: upcomingEmployeeStartDate(),
             departmentId: department.id,
             teamId: null,
             password: weakPasswords[3],
@@ -238,7 +291,7 @@ test(
               contactNumber: "09123456789",
               position: "Designer",
               employmentType: "FULL_TIME",
-              startDate: "2026-01-15T00:00:00.000Z",
+              startDate: upcomingEmployeeStartDate(),
               departmentId: department.id,
               teamId: null,
               password: strongPassword,

@@ -7,6 +7,9 @@ import {
   normalizedEmail,
 } from "../../shared/validation.js"
 
+// Update with the Terms revision in the web legal content.
+const currentTermsVersion = "1"
+
 export const inquiryStatuses = [
   "PENDING",
   "CONTACTED",
@@ -70,6 +73,13 @@ export function validateInquiry(body: unknown) {
       400,
       "Please acknowledge that an inquiry is not a booking.",
     )
+  if (body.termsAccepted !== true)
+    throw new HttpError(400, "Please agree to the Terms of Use.")
+  if (body.termsVersion !== currentTermsVersion)
+    throw new HttpError(
+      409,
+      "Refresh the page and review the current Terms of Use before submitting.",
+    )
   const email = normalizedEmail(body.email)
   if (!email) throw new HttpError(400, "Enter a valid email address.")
   const contactNumber = text(body.contactNumber, "Contact number", 7, 24)
@@ -87,6 +97,7 @@ export function validateInquiry(body: unknown) {
     subject: text(body.subject, "Subject", 3, 160),
     message: text(body.message, "Message", 10, 6000),
     submissionKey: body.submissionKey,
+    termsVersion: currentTermsVersion,
   }
 }
 

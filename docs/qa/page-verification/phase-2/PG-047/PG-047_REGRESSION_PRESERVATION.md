@@ -1,0 +1,5 @@
+# PG-047 regression preservation
+
+Entry was branch 293-test-full-system-audit-for-verifying-recent-changes at 2ac7ea4fc9c7c1aa7da6ad9b98ecdf2913bbaeab, empty index, no intervening commits. The eight designs and existing ledger edit were inherited and copied byte for byte before test changes. Original Unit (three), API parent (one) and browser originals (three) were executed unchanged. The two original API case mappings share one runner and the one retained denial case maps to two browser runners. Zero additive groups or nested primary subtests.
+
+PG-046 T011, T012, T021 and T022, PG-045 failures and partials, PG-044 T004/T021 and prior keyboard/focus findings remain. No common cause inferred. PG-045 adversarial formatting discrepancy remains. Earlier datasource/validator and gate constraints remain. PG-028 is OPEN and C001?C003 remain deferred. No prior remediation, destination-page expansion, PG-048 work or Phase 3 activity. No production modifications, staging, commits, reset or other Git mutation.

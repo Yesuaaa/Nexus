@@ -64,7 +64,7 @@ export function PanelSubview({
               document.getElementById(initialFocusId)?.focus()
           }}
         >
-          <header className="flex flex-none items-center gap-3 border-b border-[#eceef1] px-6 pt-6 pb-5 max-[560px]:px-5">
+          <header className="flex flex-none items-center gap-3 border-b border-[color:var(--portal-border,#eceef1)] px-6 pt-6 pb-5 max-[560px]:px-5">
             <button
               type="button"
               className={cn(panelIconButton, "border-0")}
@@ -85,7 +85,7 @@ export function PanelSubview({
                 {meta}
               </div>
               {description && (
-                <p className="mt-1 mb-0 text-xs text-[#738096]">
+                <p className="mt-1 mb-0 text-xs text-[color:var(--portal-muted-foreground,#738096)]">
                   {description}
                 </p>
               )}

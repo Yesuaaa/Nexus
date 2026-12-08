@@ -1,4 +1,11 @@
 import type { Prisma } from "../../generated/prisma/client.js"
+import {
+  adminAccessRolePermissionsSelect,
+  adminPermissionScope,
+  financialApproverScope,
+  hasPermission,
+  Permission,
+} from "../auth/auth.permissions.js"
 import { getPrisma } from "../../lib/db.js"
 import {
   activeAccount,
@@ -13,6 +20,9 @@ import { hrAdjustmentScope } from "../attendance/attendance.overtime.js"
 const inboxViewerSelect = {
   settings: true,
   role: true,
+  adminAccessProfiles: true,
+  adminPageAccess: true,
+  adminAccessRoles: adminAccessRolePermissionsSelect,
   headOf: { select: { id: true } },
 } satisfies Prisma.UserSelect
 
@@ -48,12 +58,18 @@ async function notificationScope(
     )
   }
 
-  if (!viewer || viewer.role === "ADMIN") {
-    const admin = { ...activeAccount, role: "ADMIN" } as const
+  if (
+    !viewer ||
+    (viewer.role === "ADMIN" &&
+      hasPermission(viewer, Permission.WORKFORCE_READ))
+  ) {
     visibility.push(
       {
         leaveRequestId: { not: null },
-        user: admin,
+        user: {
+          ...activeAccount,
+          ...adminPermissionScope(Permission.WORKFORCE_MANAGE, ["leave:edit"]),
+        },
         OR: [
           {
             type: "LEAVE_SUBMITTED",
@@ -67,7 +83,12 @@ async function notificationScope(
       },
       {
         attendanceAdjustmentId: { not: null },
-        user: admin,
+        user: {
+          ...activeAccount,
+          ...adminPermissionScope(Permission.WORKFORCE_MANAGE, [
+            "workforce-requests:edit",
+          ]),
+        },
         attendanceAdjustment: await hrAdjustmentScope(tx),
       },
     )
@@ -93,10 +114,10 @@ async function notificationScope(
     })
   }
 
-  if (!viewer || viewer.role === "ADMIN" || viewer.role === "SUPERADMIN") {
+  if (!viewer || hasPermission(viewer, Permission.BILLING_READ)) {
     const approver = {
       ...activeAccount,
-      role: { in: ["ADMIN", "SUPERADMIN"] },
+      ...financialApproverScope,
     } satisfies Prisma.UserWhereInput
     visibility.push(
       {
@@ -202,35 +223,22 @@ export async function readAllWorkflowNotifications(userId: string) {
 export async function listWorkflowApprovals(userId: string) {
   const rows = await getPrisma()!.requestWorkflow.findMany({
     where: {
-      OR: [
-        {
-          quotationApproverId: userId,
-          quotationApprover: {
-            ...activeAccount,
-            role: { in: ["ADMIN", "SUPERADMIN"] },
-          },
-        },
-        {
-          paymentVerifierId: userId,
-          paymentVerifier: {
-            ...activeAccount,
-            role: { in: ["ADMIN", "SUPERADMIN"] },
-          },
-        },
-      ],
+      quotationApproverId: userId,
+      quotationApprover: {
+        ...activeAccount,
+        ...financialApproverScope,
+      },
     },
     orderBy: { updatedAt: "desc" },
     take: 100,
     select: {
       state: true,
       quotationApproverId: true,
-      paymentVerifierId: true,
       quotations: {
         orderBy: { version: "desc" },
         take: 1,
         select: { status: true },
       },
-      payment: { select: { status: true } },
       request: {
         select: {
           id: true,
@@ -252,10 +260,7 @@ export async function listWorkflowApprovals(userId: string) {
         row.quotationApproverId === userId &&
         row.state === "QUOTATION_PENDING" &&
         row.quotations[0]?.status === "PENDING_INTERNAL",
-      awaitingPayment:
-        row.paymentVerifierId === userId &&
-        row.state === "AGREEMENT_PAYMENT_PENDING" &&
-        row.payment?.status === "SUBMITTED",
+      awaitingPayment: false,
     })),
   }
 }

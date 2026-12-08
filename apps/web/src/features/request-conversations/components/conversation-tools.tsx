@@ -1,13 +1,16 @@
 "use client"
 
-import { useState } from "react"
+import { useState, type RefObject } from "react"
+import { createPortal } from "react-dom"
+import { AnimatePresence } from "motion/react"
+import { WorkflowDraftFrame } from "@/features/request-workflow/components/workflow-draft-frame"
+import { WorkflowDraftFooter } from "@/features/request-workflow/components/workflow-draft-footer"
 import {
   CalendarDays,
   Check,
   CircleHelp,
   FileText,
   Paperclip,
-  Plus,
   type LucideIcon,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -20,7 +23,7 @@ import {
 } from "@/components/ui/dialog"
 import {
   DropdownMenu,
-  DropdownMenuContent,
+  DropdownMenuArrow,
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuTrigger,
@@ -31,6 +34,11 @@ import { humanizeEnum } from "@/lib/format"
 import { useAsyncResource } from "@/lib/use-async-resource"
 import { getWorkflow } from "@/features/request-workflow/api/workflow-api"
 import type { ConversationBooking } from "../api/request-conversations-api"
+import {
+  ConversationToolsContent,
+  ConversationToolsIcon,
+  ConversationToolsSheet,
+} from "./conversation-tools-motion"
 
 type Tool = {
   id:
@@ -135,6 +143,8 @@ export function ConversationTools({
   onActivate,
   onAttach,
   onRetry,
+  sheetContainer,
+  onOpenSheet,
 }: {
   workflow: Workflow | null
   bookings: ConversationBooking[]
@@ -151,8 +161,16 @@ export function ConversationTools({
   onActivate: () => void
   onAttach: () => void
   onRetry: () => void
+  sheetContainer: RefObject<HTMLDivElement | null>
+  onOpenSheet: () => void
 }) {
   const [tool, setTool] = useState<Tool | null>(null)
+  const [menuOpen, setMenuOpen] = useState(false)
+  const showSheet =
+    tool?.id === "attachment" ||
+    tool?.id === "request-information" ||
+    tool?.id === "quotation" ||
+    tool?.id === "activation"
   const [targetId, setTargetId] = useState<string | null>(null)
   const latestWorkflows = new Map(
     workflows.map((snapshot) => [snapshot.request.id, snapshot]),
@@ -245,9 +263,122 @@ export function ConversationTools({
     }
   }
 
+  const selection = (
+    <div className="space-y-4">
+      <fieldset className="m-0 min-w-0 space-y-2 border-0 p-0">
+        <legend className="sr-only">
+          Booking for {tool?.label.toLowerCase()}
+        </legend>
+        {candidates.map((booking) => (
+          <label
+            key={booking.id}
+            className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-[color:var(--portal-border,#dce3ee)] px-2.5 py-2 has-checked:border-[color:var(--portal-brand,#294a9b)] has-checked:bg-[var(--portal-selected,#edf1f8)]"
+          >
+            <input
+              type="radio"
+              name="tool-booking"
+              value={booking.id}
+              checked={targetId === booking.id}
+              disabled={busy}
+              onChange={() => {
+                setTargetId(booking.id)
+                onSelectBooking(booking.id)
+              }}
+              className="mt-1 accent-[var(--portal-brand,#203f8c)]"
+            />
+            <span className="min-w-0 text-xs">
+              <span className="block font-semibold">{booking.serviceName}</span>
+              <span className="mt-1 block text-[10px] break-all text-[color:var(--portal-secondary-text,#52627a)]">
+                {booking.referenceNumber || booking.id}
+              </span>
+            </span>
+          </label>
+        ))}
+        {checkingOptions && (
+          <p
+            role="status"
+            className="text-xs text-[color:var(--portal-secondary-text,#52627a)]"
+          >
+            Checking eligible services…
+          </p>
+        )}
+        {!checkingOptions && !candidates.length && (
+          <p className="text-xs text-[color:var(--portal-secondary-text,#52627a)]">
+            No eligible services for this action.
+          </p>
+        )}
+        {!checkingOptions && options.data?.failed && (
+          <div
+            role="status"
+            className="text-xs text-[color:var(--portal-secondary-text,#52627a)]"
+          >
+            <p>Some services could not be checked.</p>
+            <Button
+              variant="outline"
+              onClick={options.retry}
+              className="text-xs"
+            >
+              Retry booking options
+            </Button>
+          </div>
+        )}
+      </fieldset>
+      {targetId && (loading || (!targetWorkflow && !error)) && (
+        <p
+          role="status"
+          className="m-0 text-xs text-[color:var(--portal-secondary-text,#52627a)]"
+        >
+          Loading booking tools…
+        </p>
+      )}
+      {targetId && !loading && error && (
+        <div
+          role="status"
+          className="text-xs text-[color:var(--portal-secondary-text,#52627a)]"
+        >
+          <p>Couldn't load tools for this booking. {error}</p>
+          <Button variant="outline" onClick={onRetry} className="text-xs">
+            Retry booking tools
+          </Button>
+        </div>
+      )}
+      {targetWorkflow && !loading && (
+        <div className="text-xs text-[color:var(--portal-secondary-text,#52627a)]">
+          <p className="m-0">
+            Current stage: {humanizeEnum(targetWorkflow.state)}
+          </p>
+          {reason && (
+            <p role="status" className="mt-2 mb-0 leading-5">
+              {reason}
+            </p>
+          )}
+        </div>
+      )}
+    </div>
+  )
+  const actions = (
+    <>
+      <Button
+        variant="outline"
+        onClick={() => setTool(null)}
+        className="text-xs"
+      >
+        Cancel
+      </Button>
+      <Button
+        disabled={!ready}
+        onClick={proceed}
+        variant="brand"
+        className="text-xs"
+      >
+        Continue
+      </Button>
+    </>
+  )
+
   return (
     <>
-      <DropdownMenu>
+      <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
         <DropdownMenuTrigger asChild>
           <Button
             type="button"
@@ -257,160 +388,112 @@ export function ConversationTools({
             variant="brand"
             className="size-10 shrink-0 rounded-full p-0"
           >
-            <Plus size={16} aria-hidden="true" />
+            <ConversationToolsIcon open={menuOpen} />
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent
-          side="top"
-          align="start"
-          sideOffset={8}
-          className="w-[280px] rounded-xl border-[#dce3ee] bg-white p-2 text-[#203047] shadow-[0_12px_30px_rgb(18_36_73_/_16%)]"
-        >
-          <DropdownMenuLabel className="px-2.5 py-2 text-[10px] text-[#52627a]">
-            Conversation tools
-          </DropdownMenuLabel>
-          {relevantTools
-            .filter((item) => !item.managerOnly || isManager)
-            .map((item) => (
-              <DropdownMenuItem
-                key={item.id}
-                disabled={busy || !canSend}
-                onSelect={() => {
-                  if (item.id === "schedule-consultation") {
-                    onScheduleMeeting()
-                    return
-                  }
-                  setTargetId(null)
-                  setTool(item)
-                }}
-                className="min-h-9 cursor-pointer gap-2.5 rounded-md px-2.5 py-2 text-xs font-medium focus:bg-[#f1f4fa] focus:text-[#203f8c]"
-              >
-                <item.icon aria-hidden="true" />
-                {item.label}
-              </DropdownMenuItem>
-            ))}
-          {!relevantTools.length && (
-            <p className="m-0 px-2.5 py-2 text-xs text-[#52627a]">
-              No actions available for the current bookings.
-            </p>
-          )}
-        </DropdownMenuContent>
+        <ConversationToolsContent open={menuOpen} hasPointer>
+          <DropdownMenuArrow asChild width={14} height={7}>
+            <svg
+              viewBox="0 0 14 7"
+              className="-translate-y-px"
+              aria-hidden="true"
+            >
+              <path d="M0 0H14L7 7Z" fill="var(--portal-elevated, white)" />
+              <path
+                d="M0 0L7 7L14 0"
+                fill="none"
+                stroke="var(--portal-border, #dce3ee)"
+              />
+            </svg>
+          </DropdownMenuArrow>
+          <div className="max-h-[calc(var(--radix-dropdown-menu-content-available-height)-1rem)] overflow-y-auto">
+            <DropdownMenuLabel className="px-2.5 py-2 text-[10px] text-[color:var(--portal-secondary-text,#52627a)]">
+              Conversation tools
+            </DropdownMenuLabel>
+            {relevantTools
+              .filter((item) => !item.managerOnly || isManager)
+              .map((item) => (
+                <DropdownMenuItem
+                  key={item.id}
+                  disabled={busy || !canSend}
+                  onSelect={() => {
+                    if (item.id === "schedule-consultation") {
+                      setTool(null)
+                      onScheduleMeeting()
+                      return
+                    }
+                    if (
+                      item.id === "attachment" ||
+                      item.id === "request-information" ||
+                      item.id === "quotation" ||
+                      item.id === "activation"
+                    )
+                      onOpenSheet()
+                    setTargetId(null)
+                    setTool(item)
+                  }}
+                  className="min-h-9 cursor-pointer gap-2.5 rounded-md px-2.5 py-2 text-xs font-medium focus:bg-[var(--portal-hover,#f1f4fa)] focus:text-[color:var(--portal-selected-text,#203f8c)]"
+                >
+                  <item.icon aria-hidden="true" />
+                  {item.label}
+                </DropdownMenuItem>
+              ))}
+            {!relevantTools.length && (
+              <p className="m-0 px-2.5 py-2 text-xs text-[color:var(--portal-secondary-text,#52627a)]">
+                No actions available for the current bookings.
+              </p>
+            )}
+          </div>
+        </ConversationToolsContent>
       </DropdownMenu>
+      {sheetContainer.current &&
+        createPortal(
+          <AnimatePresence>
+            {showSheet && tool && (
+              <ConversationToolsSheet className="absolute right-5 bottom-full left-5 z-10 max-w-[400px] after:pointer-events-none after:absolute after:bottom-[3px] after:left-[14px] after:size-2.5 after:rotate-45 after:border-r after:border-b after:border-[color:var(--portal-border,#d8e1ef)] after:bg-[var(--portal-elevated,white)] max-[767px]:right-3 max-[767px]:left-3">
+                <WorkflowDraftFrame
+                  title={`${tool.label}: choose a booking`}
+                  description={
+                    tool.description +
+                    " Choose the service this tool applies to."
+                  }
+                  onClose={() => setTool(null)}
+                  closeDisabled={busy}
+                  meetingLayout
+                >
+                  <div className="space-y-4">
+                    {selection}
+                    <WorkflowDraftFooter fullBleed>
+                      {actions}
+                    </WorkflowDraftFooter>
+                  </div>
+                </WorkflowDraftFrame>
+              </ConversationToolsSheet>
+            )}
+          </AnimatePresence>,
+          sheetContainer.current,
+        )}
       <Dialog
-        open={Boolean(tool)}
+        open={Boolean(tool && !showSheet)}
         onOpenChange={(open) => {
           if (!open) setTool(null)
         }}
       >
         <DialogContent
-          className="z-[141] max-h-[85dvh] w-[calc(100%-32px)] max-w-md overflow-y-auto rounded-2xl border-[#dce3ee] bg-white text-[#182235]"
-          overlayClassName="z-[140] bg-[#14213d]/35"
+          className="z-[141] max-h-[85dvh] w-[calc(100%-32px)] max-w-md overflow-y-auto rounded-2xl border-[color:var(--portal-border,#dce3ee)] bg-[var(--portal-elevated,white)] text-[color:var(--portal-foreground,#182235)]"
+          overlayClassName="z-[140] bg-[var(--portal-backdrop,rgb(20_33_61_/_35%))]"
         >
           <DialogTitle className="pr-5 text-sm">
             {tool?.label}: choose a booking
           </DialogTitle>
-          <DialogDescription className="text-xs leading-5 text-[#52627a]">
+          <DialogDescription className="text-xs leading-5 text-[color:var(--portal-secondary-text,#52627a)]">
             {tool?.description}
             <span className="mt-2 block">
               Choose the service this tool applies to.
             </span>
           </DialogDescription>
-          <fieldset className="m-0 min-w-0 space-y-2 border-0 p-0">
-            <legend className="sr-only">
-              Booking for {tool?.label.toLowerCase()}
-            </legend>
-            {candidates.map((booking) => (
-              <label
-                key={booking.id}
-                className="flex cursor-pointer items-start gap-3 rounded-xl border border-[#dce3ee] p-3 has-checked:border-[#294a9b] has-checked:bg-[#edf1f8]"
-              >
-                <input
-                  type="radio"
-                  name="tool-booking"
-                  value={booking.id}
-                  checked={targetId === booking.id}
-                  disabled={busy}
-                  onChange={() => {
-                    setTargetId(booking.id)
-                    onSelectBooking(booking.id)
-                  }}
-                  className="mt-1 accent-[#203f8c]"
-                />
-                <span className="min-w-0 text-xs">
-                  <span className="block font-semibold">
-                    {booking.serviceName}
-                  </span>
-                  <span className="mt-1 block text-[10px] break-all text-[#52627a]">
-                    {booking.referenceNumber || booking.id}
-                  </span>
-                </span>
-              </label>
-            ))}
-            {checkingOptions && (
-              <p role="status" className="text-xs text-[#52627a]">
-                Checking eligible services…
-              </p>
-            )}
-            {!checkingOptions && !candidates.length && (
-              <p className="text-xs text-[#52627a]">
-                No eligible services for this action.
-              </p>
-            )}
-            {!checkingOptions && options.data?.failed && (
-              <div role="status" className="text-xs text-[#52627a]">
-                <p>Some services could not be checked.</p>
-                <Button
-                  variant="outline"
-                  onClick={options.retry}
-                  className="text-xs"
-                >
-                  Retry booking options
-                </Button>
-              </div>
-            )}
-          </fieldset>
-          {targetId && (loading || (!targetWorkflow && !error)) && (
-            <p role="status" className="m-0 text-xs text-[#52627a]">
-              Loading booking tools…
-            </p>
-          )}
-          {targetId && !loading && error && (
-            <div role="status" className="text-xs text-[#52627a]">
-              <p>Couldn't load tools for this booking. {error}</p>
-              <Button variant="outline" onClick={onRetry} className="text-xs">
-                Retry booking tools
-              </Button>
-            </div>
-          )}
-          {targetWorkflow && !loading && (
-            <div className="text-xs text-[#52627a]">
-              <p className="m-0">
-                Current stage: {humanizeEnum(targetWorkflow.state)}
-              </p>
-              {reason && (
-                <p role="status" className="mt-2 mb-0 leading-5">
-                  {reason}
-                </p>
-              )}
-            </div>
-          )}
-          <DialogFooter className="gap-2">
-            <Button
-              variant="outline"
-              onClick={() => setTool(null)}
-              className="text-xs"
-            >
-              Cancel
-            </Button>
-            <Button
-              disabled={!ready}
-              onClick={proceed}
-              variant="brand"
-              className="text-xs"
-            >
-              Continue
-            </Button>
-          </DialogFooter>
+          {selection}
+          <DialogFooter className="gap-2">{actions}</DialogFooter>
         </DialogContent>
       </Dialog>
     </>

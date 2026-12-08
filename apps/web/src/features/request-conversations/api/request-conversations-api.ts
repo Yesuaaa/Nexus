@@ -2,6 +2,7 @@ import { apiRequest, apiStreamRequest } from "@/features/auth/api/auth-api"
 import type { ServiceRequestStatus } from "@/features/service-operations/model/service-request-contracts"
 import type { WorkflowState } from "@/features/request-workflow/model/workflow"
 import { withUnreadCount } from "../model/unread-messages"
+import { openConversationBookings } from "../model/conversation-bookings"
 
 export type RequestMessage = {
   id: string
@@ -12,6 +13,8 @@ export type RequestMessage = {
   deletedAt: string | null
   purgeAt: string | null
   sender: { id: string; fullName: string | null }
+  replyTo?: Pick<RequestMessage, "id" | "body" | "deletedAt" | "sender"> | null
+  canReply?: boolean
   deliverable?: {
     id: string
     title: string
@@ -43,9 +46,7 @@ export type ConversationBooking = {
 export function visibleConversationBookings(
   bookings: readonly ConversationBooking[] | undefined,
 ) {
-  return (bookings ?? []).filter(
-    (booking) => booking.status !== "CLOSED" && booking.status !== "CANCELLED",
-  )
+  return openConversationBookings(bookings ?? [])
 }
 
 export type ConversationSummary = {
@@ -91,7 +92,7 @@ export function listConversations(before?: string, signal?: AbortSignal) {
   )
 }
 
-export function markConversationRead(id: string) {
+export function markConversationRead(id: string, messageId: string) {
   return withUnreadCount("requests", () =>
     apiRequest<{
       ok: true
@@ -99,11 +100,13 @@ export function markConversationRead(id: string) {
       conversationUnreadCount: number
     }>(`/api/request-conversations/${encodeURIComponent(id)}/read`, {
       method: "PATCH",
+      body: JSON.stringify({ messageId }),
     }),
   )
 }
 
 export type ConversationHistory = {
+  messageHistoryVersion?: number
   meetings?: ConversationMeeting[]
   selectedBookingId: string | null
   conversation: {
@@ -136,6 +139,7 @@ const path = (id: string) =>
 
 export type ConversationMeeting = {
   id: string
+  senderId?: string | null
   conversationId: string
   startsAt: string
   endsAt: string
@@ -207,16 +211,30 @@ export function getConversation(
   return apiRequest(`${path(id)}${query.size ? `?${query}` : ""}`, { signal })
 }
 
+export async function getConversationMessages(
+  id: string,
+  messageIds: string[],
+  signal: AbortSignal,
+) {
+  const query = new URLSearchParams({ ids: messageIds.join(",") })
+  const result = await apiRequest<{ messages: RequestMessage[] }>(
+    `${path(id)}/messages?${query}`,
+    { signal },
+  )
+  return result.messages
+}
+
 export async function sendMessage(
   id: string,
   body: string,
   clientMessageId: string,
+  replyToId?: string,
 ) {
   const result = await apiRequest<{ message: RequestMessage }>(
     `${path(id)}/messages`,
     {
       method: "POST",
-      body: JSON.stringify({ body, clientMessageId }),
+      body: JSON.stringify({ body, clientMessageId, replyToId }),
     },
   )
   return result.message

@@ -4,14 +4,17 @@
  * (`/api/clients`): the self/lookup/permission preamble and the status,
  * Trash, restore and permanent-delete writes.
  *
- * Each endpoint keeps its own rules about *when* a step is allowed (users and
- * employees must be deactivated before Trash, clients are deactivated and
- * trashed in one step); this module only makes every step behave the same.
+ * Each endpoint controls which transitions are allowed.
  * Writes are conditional (`guard`) so a concurrent change makes them a no-op
  * the caller reports as a conflict, and every write that ends access revokes
  * the account's sessions in the same transaction.
  */
-import type { Prisma, Role, User } from "../../generated/prisma/client.js"
+import type {
+  AccountManagementOrigin,
+  Prisma,
+  Role,
+  User,
+} from "../../generated/prisma/client.js"
 import { getPrisma } from "../../lib/db.js"
 import { isForeignKeyViolation } from "../../lib/errors.js"
 import { HttpError } from "../../shared/http-error.js"
@@ -19,6 +22,7 @@ import type { ManagementOperation } from "../../shared/management-history.js"
 import { notifyPendingLeaveAfterHeadChange } from "../leave/leave.repository.js"
 import { notifyPendingAdjustmentsAfterHeadChange } from "../attendance/attendance.pending-notifications.js"
 import { canChangeAccountStatus } from "./users.policy.js"
+import { writeAccountManagementChange } from "./account-management-history.js"
 
 import { lockRows, lockRowsReturning } from "../../shared/db/locks.js"
 import {
@@ -167,6 +171,50 @@ export async function setAccountActive(
   return count > 0
 }
 
+export async function setAccountActiveWithHistory(
+  db: Db,
+  account: Pick<User, "id" | "role" | "isActive">,
+  isActive: boolean,
+  operation: ManagementOperation,
+  origin: AccountManagementOrigin,
+  employeeId?: string | null,
+) {
+  const updated = await setAccountActive(
+    db,
+    account.id,
+    isActive,
+    {
+      role: account.role,
+      isActive: account.isActive,
+      accountDeletedAt: null,
+      ...(employeeId === undefined
+        ? {}
+        : {
+            employee: { is: employeeId === null ? null : { id: employeeId } },
+          }),
+    },
+    operation,
+    isActive ? undefined : (employeeId ?? undefined),
+  )
+  if (!updated) return false
+  const changed = account.isActive !== isActive
+  if (changed || !isActive) {
+    await writeAccountManagementChange(db, operation, {
+      origin,
+      action: "STATUS_CHANGED",
+      subjectAccountId: account.id,
+      changedFields: changed ? ["isActive"] : [],
+      changes: {
+        ...(changed
+          ? { isActive: { before: account.isActive, after: isActive } }
+          : {}),
+        sessionsRevoked: !isActive,
+      },
+    })
+  }
+  return true
+}
+
 /**
  * Moves the account to Trash (optionally disabling it in the same write)
  * while it still matches `guard` and is not already trashed; revokes its
@@ -191,18 +239,38 @@ export async function moveAccountToTrash(
   return count > 0
 }
 
-/** Takes the account out of Trash while it still matches `guard`. */
+/** Restores the inactive account from the archive entry the caller read. */
 export async function restoreAccountFromTrash(
   db: Db,
-  userId: string,
-  guard: Prisma.UserWhereInput = {},
+  account: { id: string; role: Role; accountDeletedAt: Date },
+  operation: ManagementOperation,
+  origin: AccountManagementOrigin,
 ) {
   const { count } = await db.user.updateMany({
-    where: { accountDeletedAt: { not: null }, ...guard, id: userId },
+    where: {
+      id: account.id,
+      role: account.role,
+      isActive: false,
+      accountDeletedAt: account.accountDeletedAt,
+    },
     data: { accountDeletedAt: null },
   })
-  if (count) await revokeSessions(db, userId)
-  return count > 0
+  if (!count) return false
+  await revokeSessions(db, account.id)
+  await writeAccountManagementChange(db, operation, {
+    subjectAccountId: account.id,
+    action: "RESTORED",
+    origin,
+    changedFields: ["accountDeletedAt"],
+    changes: {
+      accountDeletedAt: {
+        before: account.accountDeletedAt.toISOString(),
+        after: null,
+      },
+      sessionsRevoked: true,
+    },
+  })
+  return true
 }
 
 /**

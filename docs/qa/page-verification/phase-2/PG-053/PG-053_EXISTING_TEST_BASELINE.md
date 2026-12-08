@@ -1,0 +1,16 @@
+# PG-053 existing test baseline
+
+Retain four declaration sites and four selected registrations. All originals stay byte-identical with their assertions, hooks, conditions and fixtures. These are static source observations.
+
+| Case | Declaration                                    | Original predicate scope                                                         |
+| ---- | ---------------------------------------------- | -------------------------------------------------------------------------------- |
+| T001 | existing workspace-directory-state.test.mjs:44 | default state exact. serialized default empty                                    |
+| T003 | existing workspace-directory-state.test.mjs:81 | exact parsed Staff state. exact canonical directory return URL for Staff filters |
+| T016 | project-workspace-directory.spec.ts:51         | first unfiltered link exact. selected sort reaches API. first sorted link exact  |
+| T017 | project-workspace-directory.spec.ts:174        | bounded alert. retry shows seeded row. exact two reads                           |
+
+Unit paths are in apps/web/test. Browser paths are in apps/web/e2e/projects. The two adjacent standalone setup-route declarations (103/158) verify the unmounted redirect and client denial and do not test the mounted setup panel.
+
+The large projects/project-workspace.spec.ts file covers same-ID links/cancel (17), overview navigation (1130/1215), department-route pagination (1470), Staff retry (1575), typed state (1613/1705), setup (1826), ordinary Staff overview denial (2555) and downstream milestone interactions. The viewport loop near 2698 covers downstream milestones and adds no PG-053 selections. Its admin directory is a different boundary. Broader API files include project-workspace-directory.test.ts:6, project-workspace-scope.test.ts:6, project-workspace-scale.test.ts:7, project-workspace-overview.test.ts:90, and project-workspace-details.test.ts:8 with nested cases at 186, 235 and 306. project-workspace.test.ts:28 has six nested registrations at 587, 958, 1305, 1665, 1828 and 2007. These retained files are supporting or adjacent, outside primary counts because exact PG-053 independent protected-state and role scenarios need new selections. No retained primary nested subtests. Historical page results are scoped to their original routes.
+
+The retained P14-001 route matches GET /api/project-workspace with query and falls through non-GETs. It records requested sort values, renders the seeded recent row first, checks the exact Recent project link /project-workspace/group%3Aworkspace-recent, selects Most activity via the original combobox interaction, polls for most-active, and checks the new first row text. That exact href assertion is preserved under the retained declaration and supports T021 without adding a runner or outcome. P14-003 uses its original Staff session fixture, first 503 with exact visible message, scoped Try again button, table-scoped recovered link, and reads === 2. Unit T001 uses original deep state equality and serialization equality, and T003 uses exact deep state and canonical Staff return href equality. Source-scope entries from larger files are inspected as supporting alternatives, never used to weaken these oracles.

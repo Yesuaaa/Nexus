@@ -76,7 +76,7 @@ export function RunEmployeesTab({
           title="Employee calculations"
           className={selectedItem ? "hidden" : undefined}
           action={
-            <span className="text-[10px] text-[#738096]">
+            <span className="text-[10px] text-[color:var(--portal-muted-foreground,#738096)]">
               Revision {summary.revision}
             </span>
           }
@@ -149,7 +149,7 @@ export function RunEmployeesTab({
                 <ResponsiveDataTableRow>
                   <ResponsiveDataTableCell
                     aria-colspan={employeeColumnCount}
-                    className="p-4 text-xs text-[#a02d42]"
+                    className="p-4 text-xs text-[color:var(--portal-danger,#a02d42)]"
                   >
                     <span role="alert">{items.error}</span>
                   </ResponsiveDataTableCell>
@@ -180,7 +180,7 @@ export function RunEmployeesTab({
                 items.rows.map((item) => (
                   <ResponsiveDataTableRow
                     key={item.id}
-                    className={`${employeeColumns} min-h-[48px] border-b border-[#eceef1] py-2 text-[11px] last:border-0`}
+                    className={`${employeeColumns} min-h-[48px] border-b border-[color:var(--portal-border,#eceef1)] py-2 text-[11px] last:border-0`}
                   >
                     <ResponsiveDataTableCell className="min-w-0">
                       <span
@@ -195,8 +195,8 @@ export function RunEmployeesTab({
                       <span
                         className={
                           approvals
-                            ? "mt-0.5 block text-[10px] text-[#738096] [overflow-wrap:anywhere]"
-                            : "mt-0.5 block text-[10px] text-[#738096]"
+                            ? "mt-0.5 block text-[10px] text-[color:var(--portal-muted-foreground,#738096)] [overflow-wrap:anywhere]"
+                            : "mt-0.5 block text-[10px] text-[color:var(--portal-muted-foreground,#738096)]"
                         }
                       >
                         {item.employeeNumber}

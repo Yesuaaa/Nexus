@@ -1,18 +1,31 @@
 import * as React from "react"
 import { focusRing } from "@/components/layout/styles"
+import {
+  DataTableEmptyState,
+  dataTableFrame,
+  dataTableHeading,
+} from "./responsive-data-table"
 import { cn } from "@/lib/utils"
 
 const Table = React.forwardRef<
   HTMLTableElement,
-  React.ComponentProps<"table"> & { density?: "default" | "compact" }
+  React.ComponentProps<"table"> & {
+    density?: "default" | "compact" | "directory"
+  }
 >(({ className, density = "default", ...props }, ref) => (
-  <div className="relative min-w-0 w-full overflow-auto">
+  <div
+    className={cn(
+      "relative min-w-0 w-full overflow-auto",
+      density === "directory" && dataTableFrame,
+    )}
+  >
     <table
       ref={ref}
       className={cn(
         "w-full table-fixed caption-bottom text-xs [&_td]:break-words",
         density === "compact" &&
           "[&_td]:px-3 [&_td]:py-2.5 [&_th]:h-9 [&_th]:px-3",
+        density === "directory" && "[&_td]:px-4 [&_td]:py-3 [&_th]:h-[39px]",
         className,
       )}
       {...props}
@@ -23,9 +36,13 @@ Table.displayName = "Table"
 
 const TableHeader = React.forwardRef<
   HTMLTableSectionElement,
-  React.ComponentProps<"thead">
->(({ className, ...props }, ref) => (
-  <thead ref={ref} className={cn("[&_tr]:border-b", className)} {...props} />
+  React.ComponentProps<"thead"> & { tinted?: boolean }
+>(({ className, tinted = false, ...props }, ref) => (
+  <thead
+    ref={ref}
+    className={cn("[&_tr]:border-b", tinted && dataTableHeading, className)}
+    {...props}
+  />
 ))
 TableHeader.displayName = "TableHeader"
 
@@ -48,7 +65,7 @@ const TableRow = React.forwardRef<
   <tr
     ref={ref}
     className={cn(
-      "border-b border-[#eceef1] transition-colors hover:bg-[#f8fafd]",
+      "border-b border-[color:var(--portal-border,#eceef1)] transition-colors hover:bg-[var(--portal-hover,#f8fafd)]",
       className,
     )}
     {...props}
@@ -79,6 +96,19 @@ const TableCell = React.forwardRef<
 ))
 TableCell.displayName = "TableCell"
 
+function TableEmptyRow({
+  colSpan,
+  ...props
+}: React.ComponentProps<typeof DataTableEmptyState> & { colSpan: number }) {
+  return (
+    <TableRow className="hover:bg-transparent">
+      <TableCell colSpan={colSpan} className="p-0">
+        <DataTableEmptyState {...props} />
+      </TableCell>
+    </TableRow>
+  )
+}
+
 /** Full-width row shown when a semantic table's data failed to load. */
 function TableErrorRow({
   message,
@@ -94,13 +124,13 @@ function TableErrorRow({
   return (
     <TableRow>
       <TableCell colSpan={colSpan} className={cn("p-0", className)}>
-        <div className="grid min-h-[150px] place-content-center gap-3 p-6 text-center text-xs text-[#65718a]">
+        <div className="grid min-h-[150px] place-content-center gap-3 p-6 text-center text-xs text-[color:var(--portal-muted-foreground,#65718a)]">
           <div role="alert" className="grid justify-items-center gap-3">
             <p className="m-0">{message}</p>
             <button
               type="button"
               className={cn(
-                "cursor-pointer rounded border-0 bg-transparent p-0 font-bold text-[#244993]",
+                "cursor-pointer rounded border-0 bg-transparent p-0 font-bold text-[color:var(--portal-selected-text,#244993)]",
                 focusRing,
               )}
               onClick={onRetry}
@@ -121,5 +151,6 @@ export {
   TableRow,
   TableHead,
   TableCell,
+  TableEmptyRow,
   TableErrorRow,
 }

@@ -1,4 +1,5 @@
 import { attendanceNavigation } from "../../attendance/model/navigation.ts"
+import { staffPayrollNavigation } from "../../payroll/model/staff-payroll-navigation.ts"
 import {
   hasPermission,
   Permissions,
@@ -15,6 +16,7 @@ import {
   canAccessMessages,
   canAccessPayroll,
   canAccessBilling,
+  canUseAdminPage,
   canAccessMyPayroll,
   canInspectBusinessConversations,
   canAccessProjects,
@@ -54,6 +56,8 @@ export type RoutePolicyId =
   | "payroll-reports"
   | "payroll-payslips"
   | "staff-my-payroll"
+  | "staff-my-payroll-payslips"
+  | "staff-my-payroll-concerns"
   | "staff-my-payroll-legacy"
   | "staff-my-payroll-attendance-legacy"
   | "payroll-settings"
@@ -78,6 +82,9 @@ export type RoutePolicyId =
   | "dashboard"
   | "module"
   | "accounts"
+  | "account-management-clients"
+  | "account-management-employees"
+  | "administration-logs"
   | "project-showcase"
   | "messages"
   | "messages-oversight"
@@ -252,7 +259,6 @@ export const routePolicies: readonly RoutePolicy[] = [
     match: { kind: "exact", path: "/service-inquiries" },
     moduleId: "service-operations",
     canAccess: (account) =>
-      canAccessServiceManagement(account) &&
       hasPermission(account, Permissions.SERVICE_INQUIRIES_READ),
     navigation: {
       href: "/service-inquiries",
@@ -305,15 +311,27 @@ export const routePolicies: readonly RoutePolicy[] = [
   },
   {
     id: "staff-my-payroll",
-    match: { kind: "exact", path: "/my-payroll" },
+    match: { kind: "exact", path: staffPayrollNavigation.overview.href },
     moduleId: staffPayrollWorkspaceModuleId,
     canAccess: canAccessMyPayroll,
     navigation: {
       label: "My Payroll",
-      href: "/my-payroll",
+      href: staffPayrollNavigation.overview.href,
       location: "main",
       order: 55,
     },
+  },
+  {
+    id: "staff-my-payroll-payslips",
+    match: { kind: "exact", path: staffPayrollNavigation.payslips.href },
+    moduleId: staffPayrollWorkspaceModuleId,
+    canAccess: canAccessMyPayroll,
+  },
+  {
+    id: "staff-my-payroll-concerns",
+    match: { kind: "exact", path: staffPayrollNavigation.concerns.href },
+    moduleId: staffPayrollWorkspaceModuleId,
+    canAccess: canAccessMyPayroll,
   },
   {
     id: "staff-my-payroll-legacy",
@@ -514,6 +532,31 @@ export const routePolicies: readonly RoutePolicy[] = [
       label: "Account Management",
       location: "main",
       order: 10,
+      activeMatch: { kind: "prefix", path: "/accounts" },
+    },
+  },
+  {
+    id: "account-management-clients",
+    match: { kind: "exact", path: "/accounts/clients" },
+    moduleId: "administration",
+    canAccess: canAccessAccountManagement,
+  },
+  {
+    id: "account-management-employees",
+    match: { kind: "exact", path: "/accounts/employees" },
+    moduleId: "administration",
+    canAccess: canAccessAccountManagement,
+  },
+  {
+    id: "administration-logs",
+    match: { kind: "exact", path: "/module/administration/logs" },
+    moduleId: "administration",
+    canAccess: canAccessAccountManagement,
+    navigation: {
+      href: "/module/administration/logs",
+      label: "Administration Logs",
+      location: "system-tool",
+      order: 0,
     },
   },
   {
@@ -789,8 +832,59 @@ export function findRoutePolicy(pathname: string): RoutePolicy | undefined {
   return routePolicies.find((policy) => routeMatches(pathname, policy.match))
 }
 
+export const billingWorkspacePages = {
+  "/billing-finance/overview": "billing-overview",
+  "/billing-finance/management/invoices": "billing-invoices",
+  "/billing-finance/management/payments": "billing-payments",
+  "/billing-finance/management/recurring-billing": "billing-recurring",
+  "/billing-finance/expenses": "billing-expenses",
+  "/billing-finance/reports/revenue": "billing-reports",
+  "/billing-finance/reports/collections": "billing-reports",
+  "/billing-finance/reports/receivables": "billing-reports",
+  "/billing-finance/reports/expense-summary": "billing-reports",
+  "/billing-finance/settings": "billing-settings",
+} as const
+
+export const payrollWorkspacePages = [
+  "/module/payroll",
+  "/module/payroll/compensation",
+  "/module/payroll/runs",
+  "/module/payroll/approvals",
+  "/module/payroll/disbursements",
+  "/module/payroll/reconciliation",
+  "/module/payroll/payslips",
+  "/module/payroll/reports",
+  "/module/payroll/settings",
+]
+
+function pageGrant(pathname: string) {
+  if (pathname === "/module/billing-finance" || pathname === "/billing-finance")
+    return "billing-overview"
+  if (Object.hasOwn(billingWorkspacePages, pathname))
+    return billingWorkspacePages[pathname as keyof typeof billingWorkspacePages]
+  if (payrollWorkspacePages.includes(pathname))
+    return `payroll-${pathname.split("/")[3] ?? "overview"}`
+  if (
+    pathname === "/attendance/audit" ||
+    pathname === "/attendance/time-logs/audit"
+  )
+    return "workforce-audit"
+  if (
+    pathname.startsWith("/attendance/time-logs") ||
+    pathname === "/attendance/records"
+  )
+    return "workforce-logs"
+  if (
+    pathname.startsWith("/attendance/policies") ||
+    pathname === "/attendance/settings"
+  )
+    return "workforce-policies"
+}
+
 export function canAccessRoute(account: Account, pathname: string): boolean {
-  return findRoutePolicy(pathname)?.canAccess(account) ?? false
+  if (!findRoutePolicy(pathname)?.canAccess(account)) return false
+  const grant = pageGrant(pathname)
+  return !grant || canUseAdminPage(account, grant, "read")
 }
 
 export function isRouteDenied(account: Account, pathname: string): boolean {
@@ -802,7 +896,7 @@ export function getActiveWorkspaceModuleId(
   pathname: string,
 ): WorkspaceModuleId | null {
   const policy = findRoutePolicy(pathname)
-  if (!policy?.moduleId || !policy.canAccess(account)) return null
+  if (!policy?.moduleId || !canAccessRoute(account, pathname)) return null
   return policy.moduleId
 }
 
@@ -815,6 +909,8 @@ export function getNavigationPolicies(
       (policy) =>
         policy.navigation?.location === location &&
         policy.canAccess(account) &&
+        (policy.id !== "attendance-audit" ||
+          canAccessRoute(account, "/attendance/audit")) &&
         (policy.navigation.visible?.(account) ?? true),
     )
     .sort(

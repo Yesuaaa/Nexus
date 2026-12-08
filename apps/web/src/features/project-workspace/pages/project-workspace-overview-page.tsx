@@ -1,5 +1,6 @@
 "use client"
 
+import { DataTableEmptyState } from "@/components/ui/responsive-data-table"
 import { useEffect } from "react"
 import Link from "next/link"
 import { Activity, CheckCircle2, FolderKanban, PauseCircle } from "lucide-react"
@@ -64,11 +65,26 @@ const projectStatusColors: Record<
   ProjectStatus,
   { color: string; colorClass: string }
 > = {
-  PLANNED: { color: "#7088b5", colorClass: "bg-[#7088b5]" },
-  IN_PROGRESS: { color: "#29906b", colorClass: "bg-[#29906b]" },
-  ON_HOLD: { color: "#c27625", colorClass: "bg-[#c27625]" },
-  COMPLETED: { color: "#4169bd", colorClass: "bg-[#4169bd]" },
-  CANCELLED: { color: "#d81758", colorClass: "bg-[#d81758]" },
+  PLANNED: {
+    color: "var(--portal-chart-neutral, #7088b5)",
+    colorClass: "bg-[var(--portal-chart-neutral,#7088b5)]",
+  },
+  IN_PROGRESS: {
+    color: "var(--portal-chart-success, #29906b)",
+    colorClass: "bg-[var(--portal-chart-success,#29906b)]",
+  },
+  ON_HOLD: {
+    color: "var(--portal-chart-warning, #c27625)",
+    colorClass: "bg-[var(--portal-chart-warning,#c27625)]",
+  },
+  COMPLETED: {
+    color: "var(--portal-chart-series, #4169bd)",
+    colorClass: "bg-[var(--portal-chart-series,#4169bd)]",
+  },
+  CANCELLED: {
+    color: "var(--portal-chart-danger, #d81758)",
+    colorClass: "bg-[var(--portal-chart-danger,#d81758)]",
+  },
 }
 
 type OverviewLoadResult = {
@@ -93,7 +109,11 @@ function DeadlineList({
 }) {
   if (loading) return <RowsSkeleton />
   if (!tasks.length)
-    return <p className="m-0 text-xs leading-5 text-[#65718a]">{empty}</p>
+    return (
+      <p className="m-0 text-xs leading-5 text-[color:var(--portal-muted-foreground,#65718a)]">
+        {empty}
+      </p>
+    )
   const shown = tasks.slice(0, 8)
   return (
     <>
@@ -120,23 +140,25 @@ function DeadlineList({
           {shown.map((task) => (
             <tr key={task.id}>
               <td className={`${cellClass} pr-2 align-top`}>
-                <div className="break-words font-medium text-[#182235]">
+                <div className="break-words font-medium text-[color:var(--portal-foreground,#182235)]">
                   {task.title}
                 </div>
-                <div className="mt-0.5 break-words text-[#65718a]">
+                <div className="mt-0.5 break-words text-[color:var(--portal-muted-foreground,#65718a)]">
                   {task.projectName}
                 </div>
               </td>
-              <td className={`${cellClass} pr-2 align-top text-[#182235]`}>
+              <td
+                className={`${cellClass} pr-2 align-top text-[color:var(--portal-foreground,#182235)]`}
+              >
                 <span className="break-words">
                   {formatDateOnly(task.dueDate)}
                 </span>
                 {overdue ? (
-                  <span className="mt-0.5 block text-[11px] text-[#b4234d]">
+                  <span className="mt-0.5 block text-[11px] text-[color:var(--portal-danger,#b4234d)]">
                     Overdue
                   </span>
                 ) : formatDateOnly(task.dueDate) === today ? (
-                  <span className="mt-0.5 block text-[11px] text-[#65718a]">
+                  <span className="mt-0.5 block text-[11px] text-[color:var(--portal-muted-foreground,#65718a)]">
                     Due today
                   </span>
                 ) : null}
@@ -154,7 +176,7 @@ function DeadlineList({
         </tbody>
       </table>
       {tasks.length > shown.length && (
-        <p className="mt-3 mb-0 text-[11px] text-[#65718a]">
+        <p className="mt-3 mb-0 text-[11px] text-[color:var(--portal-muted-foreground,#65718a)]">
           +{tasks.length - shown.length} more
         </p>
       )}
@@ -241,7 +263,7 @@ export function ProjectWorkspaceOverviewPage() {
             })
           : undefined,
       icon: FolderKanban,
-      tone: "bg-[#e8eef8] text-[#284f9e]",
+      tone: "bg-[var(--portal-elevated,#e8eef8)] text-[color:var(--portal-selected-text,#284f9e)]",
       meter: (
         <SegmentMeter
           label="Project status distribution"
@@ -265,7 +287,7 @@ export function ProjectWorkspaceOverviewPage() {
             })
           : undefined,
       icon: Activity,
-      tone: "bg-[#e6f4ee] text-[#25745b]",
+      tone: "bg-[var(--portal-success-surface,#e6f4ee)] text-[color:var(--portal-success,#25745b)]",
       meter: (
         <ProgressMeter
           value={totals?.inProgress ?? 0}
@@ -288,7 +310,7 @@ export function ProjectWorkspaceOverviewPage() {
             })
           : undefined,
       icon: CheckCircle2,
-      tone: "bg-[#e8eef8] text-[#4169bd]",
+      tone: "bg-[var(--portal-elevated,#e8eef8)] text-[color:var(--portal-selected-text,#4169bd)]",
       meter: (
         <ProgressMeter
           value={totals?.completed ?? 0}
@@ -310,7 +332,7 @@ export function ProjectWorkspaceOverviewPage() {
             })
           : undefined,
       icon: PauseCircle,
-      tone: "bg-[#fbf0e2] text-[#a45b12]",
+      tone: "bg-[var(--portal-warning-surface,#fbf0e2)] text-[color:var(--portal-warning,#a45b12)]",
       meter: (
         <ProgressMeter
           value={totals?.onHold ?? 0}
@@ -401,13 +423,13 @@ export function ProjectWorkspaceOverviewPage() {
             description="All lifecycle statuses across individual projects"
           >
             {unavailable ? (
-              <p className="m-0 text-xs leading-5 text-[#65718a]">
+              <p className="m-0 text-xs leading-5 text-[color:var(--portal-muted-foreground,#65718a)]">
                 Project status data is unavailable.
               </p>
             ) : totalProjects === 0 && !loading ? (
-              <p className="m-0 text-xs leading-5 text-[#65718a]">
+              <DataTableEmptyState>
                 No department projects yet.
-              </p>
+              </DataTableEmptyState>
             ) : (
               <div className="grid min-w-0 items-center gap-5 sm:grid-cols-[10rem_minmax(0,1fr)]">
                 <KpiDonutChart
@@ -431,17 +453,17 @@ export function ProjectWorkspaceOverviewPage() {
             description="Task-weighted completion across authorized projects"
           >
             {unavailable ? (
-              <p className="m-0 text-xs leading-5 text-[#65718a]">
+              <p className="m-0 text-xs leading-5 text-[color:var(--portal-muted-foreground,#65718a)]">
                 Workspace progress is unavailable.
               </p>
             ) : data && data.workspaceProgress.length > 0 ? (
               <div className="grid gap-4">
                 <div>
                   <div className="flex items-baseline justify-between gap-3 text-xs">
-                    <span className="text-sm font-semibold text-[#182235]">
+                    <span className="text-sm font-semibold text-[color:var(--portal-foreground,#182235)]">
                       Overall completion
                     </span>
-                    <span className="shrink-0 text-sm font-semibold text-[#182235] tabular-nums">
+                    <span className="shrink-0 text-sm font-semibold text-[color:var(--portal-foreground,#182235)] tabular-nums">
                       {completedTasks} / {totalTasks} tasks · {taskCompletion}%
                     </span>
                   </div>
@@ -449,7 +471,7 @@ export function ProjectWorkspaceOverviewPage() {
                     value={completedTasks}
                     max={totalTasks}
                     label="Task-weighted completion"
-                    colorClass="bg-[#29906b]"
+                    colorClass="bg-[var(--portal-chart-success,#29906b)]"
                   />
                 </div>
                 {plannedProgressRows.length > 0 && (
@@ -460,7 +482,7 @@ export function ProjectWorkspaceOverviewPage() {
                   >
                     <div
                       aria-hidden="true"
-                      className="grid grid-cols-3 text-[10px] leading-none text-[#65718a] tabular-nums"
+                      className="grid grid-cols-3 text-[10px] leading-none text-[color:var(--portal-muted-foreground,#65718a)] tabular-nums"
                     >
                       <span>0%</span>
                       <span className="text-center">50%</span>
@@ -477,11 +499,11 @@ export function ProjectWorkspaceOverviewPage() {
                             <div className="flex items-baseline justify-between gap-3 text-xs">
                               <Link
                                 href={projectWorkspaceHref(workspace.identity)}
-                                className="min-w-0 truncate font-medium text-[#203f8c] underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#203f8c]"
+                                className="min-w-0 truncate font-medium text-[color:var(--portal-selected-text,#203f8c)] underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--portal-ring,#203f8c)]"
                               >
                                 {workspace.name}
                               </Link>
-                              <span className="shrink-0 text-[#65718a] tabular-nums">
+                              <span className="shrink-0 text-[color:var(--portal-muted-foreground,#65718a)] tabular-nums">
                                 {workspace.completedTasks}/
                                 {workspace.totalTasks} tasks · {progress}%
                               </span>
@@ -491,7 +513,7 @@ export function ProjectWorkspaceOverviewPage() {
                                 value={workspace.completedTasks}
                                 max={workspace.totalTasks}
                                 label={`${workspace.name} task progress`}
-                                colorClass="bg-[#29906b]"
+                                colorClass="bg-[var(--portal-chart-success,#29906b)]"
                               />
                               <span
                                 aria-hidden="true"
@@ -507,10 +529,12 @@ export function ProjectWorkspaceOverviewPage() {
                 {(totals?.projectsWithoutTasks ?? 0) > 0 && (
                   <div
                     title="Projects without work plans aren't counted in overall completion."
-                    className="flex items-center justify-between gap-3 border-t border-[#eceef1] pt-3 text-xs"
+                    className="flex items-center justify-between gap-3 border-t border-[color:var(--portal-border,#eceef1)] pt-3 text-xs"
                   >
-                    <span className="text-[#65718a]">Unplanned projects</span>
-                    <span className="shrink-0 font-medium tabular-nums text-[#65718a]">
+                    <span className="text-[color:var(--portal-muted-foreground,#65718a)]">
+                      Unplanned projects
+                    </span>
+                    <span className="shrink-0 font-medium tabular-nums text-[color:var(--portal-muted-foreground,#65718a)]">
                       {totals?.projectsWithoutTasks.toLocaleString("en-US")}
                     </span>
                   </div>
@@ -524,9 +548,7 @@ export function ProjectWorkspaceOverviewPage() {
                 empty="No projects yet."
               />
             ) : (
-              <p className="m-0 text-xs leading-5 text-[#65718a]">
-                No projects yet.
-              </p>
+              <DataTableEmptyState>No projects yet.</DataTableEmptyState>
             )}
           </OverviewPanel>
 
@@ -535,7 +557,7 @@ export function ProjectWorkspaceOverviewPage() {
             description="Individual department projects by associated client"
           >
             {unavailable ? (
-              <p className="m-0 text-xs leading-5 text-[#65718a]">
+              <p className="m-0 text-xs leading-5 text-[color:var(--portal-muted-foreground,#65718a)]">
                 Client distribution is unavailable.
               </p>
             ) : (
@@ -551,7 +573,7 @@ export function ProjectWorkspaceOverviewPage() {
                 loading={loading}
                 unit="projects"
                 empty="No client projects yet."
-                colorClass="bg-[#4169bd]"
+                colorClass="bg-[var(--portal-chart-series,#4169bd)]"
               />
             )}
           </OverviewPanel>
@@ -561,14 +583,14 @@ export function ProjectWorkspaceOverviewPage() {
             description="Unfinished tasks due within the next 14 days"
             action={
               !unavailable && !loading && totals?.upcomingTasks ? (
-                <span className="text-[11px] font-medium text-[#65718a]">
+                <span className="text-[11px] font-medium text-[color:var(--portal-muted-foreground,#65718a)]">
                   {totals.upcomingTasks} tasks
                 </span>
               ) : undefined
             }
           >
             {unavailable ? (
-              <p className="m-0 text-xs leading-5 text-[#65718a]">
+              <p className="m-0 text-xs leading-5 text-[color:var(--portal-muted-foreground,#65718a)]">
                 Task deadline data is unavailable.
               </p>
             ) : (
@@ -587,14 +609,14 @@ export function ProjectWorkspaceOverviewPage() {
             description="Unfinished tasks with due dates before today"
             action={
               !unavailable && !loading && totals?.overdueTasks ? (
-                <span className="text-[11px] font-semibold text-[#b4234d]">
+                <span className="text-[11px] font-semibold text-[color:var(--portal-danger,#b4234d)]">
                   {totals.overdueTasks} overdue
                 </span>
               ) : undefined
             }
           >
             {unavailable ? (
-              <p className="m-0 text-xs leading-5 text-[#65718a]">
+              <p className="m-0 text-xs leading-5 text-[color:var(--portal-muted-foreground,#65718a)]">
                 Overdue task data is unavailable.
               </p>
             ) : (

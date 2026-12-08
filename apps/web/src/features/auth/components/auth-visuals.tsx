@@ -16,6 +16,97 @@ const desktopMedia = "(min-width: 850px)"
 const transparentPixel =
   "data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs="
 
+export function WorkforcePanel({ language }: { language: AuthLanguage }) {
+  const [active, setActive] = useState(0)
+  const slides =
+    language === "fil"
+      ? [
+          {
+            word: "Suriin",
+            title: "Unahin ang mga kahilingan.",
+            description:
+              "Pamahalaan ang mga inquiry at panatilihing malinaw ang susunod na hakbang.",
+          },
+          {
+            word: "Presyo",
+            title: "Bumuo ng malinaw na quotation.",
+            description:
+              "Isaayos ang saklaw, presyo, at timeline kasama ang inyong team.",
+          },
+          {
+            word: "Ihatid",
+            title: "Mga update sa bawat hakbang.",
+            description:
+              "Subaybayan ang mga milestone at panatilihing dokumentado ang mga deliverable.",
+          },
+        ]
+      : [
+          {
+            word: "Triage",
+            title: "Keep every inquiry moving.",
+            description:
+              "Organize incoming requests and keep the next steps clear for your team.",
+          },
+          {
+            word: "Quote",
+            title: "Build clear quotations.",
+            description:
+              "Bring scope, pricing, and timelines together with your team.",
+          },
+          {
+            word: "Deliver",
+            title: "Real-time updates and clear accountability.",
+            description:
+              "Track milestone approvals, schedule consultations, and keep every deliverable documented.",
+          },
+        ]
+  return (
+    <aside
+      className="flex min-h-svh min-w-0 flex-col rounded-r-[24px] bg-[#101012] px-12 py-12 max-[850px]:hidden"
+      aria-label={
+        language === "fil" ? "Panloob na operasyon" : "Internal operations"
+      }
+    >
+      <p className="text-[11px] font-bold tracking-[0.14em] text-[#9a9a9e] uppercase">
+        {language === "fil" ? "Panloob na operasyon" : "Internal operations"}
+      </p>
+      <div className="flex flex-1 items-center py-12">
+        <p className="text-[clamp(54px,6vw,88px)] leading-[0.92] font-extrabold tracking-[-0.055em] uppercase">
+          {slides.map((slide, index) => (
+            <span
+              key={slide.word}
+              className={`block ${index === active ? "text-white" : "text-[#505053]"}`}
+            >
+              {slide.word}.
+            </span>
+          ))}
+        </p>
+      </div>
+      <div>
+        <h2 className="max-w-[520px] text-[24px] leading-tight font-bold tracking-[-0.03em] text-white">
+          {slides[active].title}
+        </h2>
+        <p className="mt-4 max-w-[520px] text-sm leading-snug text-[#b4b4b8]">
+          {slides[active].description}
+        </p>
+        <div className="mt-6 flex flex-wrap items-center gap-8 border-t border-white/20 pt-5 text-[11px] font-bold tracking-[0.1em] uppercase">
+          {slides.map((slide, index) => (
+            <button
+              key={slide.word}
+              type="button"
+              onClick={() => setActive(index)}
+              aria-current={index === active ? "true" : undefined}
+              className={`cursor-pointer uppercase ${index === active ? "text-white" : "text-[#929297]"} ${focusOutline}`}
+            >
+              {String(index + 1).padStart(2, "0")} {slide.word}
+            </button>
+          ))}
+        </div>
+      </div>
+    </aside>
+  )
+}
+
 function getPhotoProps(index: number) {
   const photo = photos[index]
   // object-cover must fill the panel's height as well as its width.
@@ -128,7 +219,7 @@ export function PhotoPanel({
     const slide = slides[active]
     return (
       <aside
-        className="flex h-full min-h-0 flex-col overflow-y-auto border-r border-[#dedede] bg-[#203f8c] bg-[linear-gradient(to_right,rgb(255_255_255_/_0.05)_1px,transparent_1px),linear-gradient(to_bottom,rgb(255_255_255_/_0.05)_1px,transparent_1px)] bg-size-[48px_48px] px-12 py-12 max-[850px]:hidden"
+        className="flex min-h-svh min-w-0 flex-col rounded-r-[24px] bg-[#203f8c] px-12 py-12 max-[850px]:hidden"
         aria-label={copy.community}
       >
         <div className="flex h-9 items-center">
@@ -137,7 +228,7 @@ export function PhotoPanel({
           </Link>
         </div>
         <div className="flex flex-1 flex-col justify-center py-12">
-          <h1 className="text-[clamp(54px,6vw,88px)] leading-[0.92] font-extrabold tracking-[-0.055em] uppercase">
+          <h2 className="text-[clamp(54px,6vw,88px)] leading-[0.92] font-extrabold tracking-[-0.055em] uppercase">
             {slides.map((item, index) => (
               <span
                 key={item.word}
@@ -146,10 +237,10 @@ export function PhotoPanel({
                 {item.word}
               </span>
             ))}
-          </h1>
+          </h2>
         </div>
         <div>
-          <h2 className="text-[28px] leading-tight font-bold tracking-[-0.03em] text-white">
+          <h2 className="text-[24px] leading-tight font-bold tracking-[-0.03em] text-white">
             {slide.title}
             <br />
             <span className="text-[#aabce0]">{slide.accent}</span>
@@ -158,16 +249,11 @@ export function PhotoPanel({
             {slide.description}
           </p>
           <div
-            className="mt-5 flex flex-wrap items-center gap-5 border-t border-white/20 pt-5 font-mono text-[11px] font-bold tracking-[0.1em] uppercase"
-            aria-label={copy.choosePhoto}
+            className="mt-6 flex flex-wrap items-center gap-8 border-t border-white/20 pt-5 text-[11px] font-bold tracking-[0.1em] uppercase"
+            aria-label="Client workflow"
           >
             {slides.map((item, index) => (
               <span key={item.word} className="flex items-center gap-5">
-                {index > 0 && (
-                  <span aria-hidden="true" className="text-[#6e87b9]">
-                    /
-                  </span>
-                )}
                 <button
                   type="button"
                   className={`cursor-pointer uppercase ${index === active ? "text-white" : "text-[#aabce0]"} ${focusOutline}`}

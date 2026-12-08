@@ -5,16 +5,21 @@ export function AccountStatusDialog({
   account,
   saving,
   error,
+  directory = "Account Management",
+  restoring = Boolean(account.accountDeletedAt),
   onClose,
   onConfirm,
 }: {
-  account: Account
+  account: Pick<Account, "email" | "isActive"> & {
+    accountDeletedAt?: Account["accountDeletedAt"]
+  }
+  directory?: string
+  restoring?: boolean
   saving: boolean
   error: string
   onClose: () => void
   onConfirm: () => void
 }) {
-  const restoring = Boolean(account.accountDeletedAt)
   const action = restoring
     ? "Restore"
     : account.isActive
@@ -27,9 +32,9 @@ export function AccountStatusDialog({
       subject={account.email}
       description={
         restoring
-          ? "This account will return to Account Management as inactive. Its details, role and department assignments will be kept. Reactivate it separately to allow sign-in."
+          ? `This account will return to ${directory} as inactive. Reactivate it separately to allow sign-in.`
           : account.isActive
-            ? "This account will be signed out and unable to sign in. Its details and department assignments will be kept. You can reactivate it later."
+            ? "This account will be signed out and unable to sign in. You can reactivate it later."
             : "This account will be able to sign in again with its existing password and role."
       }
       confirmLabel={`${action} account`}

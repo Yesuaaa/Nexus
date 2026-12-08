@@ -43,7 +43,7 @@ function MemberProfileCard({ member }: { member: DepartmentMember }) {
   return (
     <section
       aria-label={`${name} profile`}
-      className="min-w-0 overflow-hidden rounded-xl border border-[#e8ebef]"
+      className="min-w-0 overflow-hidden rounded-xl border border-[color:var(--portal-border,#e8ebef)]"
     >
       <div
         className="h-14 bg-gradient-to-r from-[#dfe7f6] to-[#f2f5fb]"
@@ -53,23 +53,28 @@ function MemberProfileCard({ member }: { member: DepartmentMember }) {
         <Avatar
           name={name}
           fallback="E"
-          className="-mt-7 size-14 bg-[#203f8c] text-base text-white ring-4 ring-background"
+          className="-mt-7 size-14 bg-[var(--portal-brand,#203f8c)] text-base text-white ring-4 ring-background"
         />
         <h3 className="mt-2 mb-0 truncate text-[15px] font-[650] tracking-[-0.02em]">
           {name}
         </h3>
-        <p className="mt-0.5 mb-0 truncate text-xs text-[#738096]">
+        <p className="mt-0.5 mb-0 truncate text-xs text-[color:var(--portal-muted-foreground,#738096)]">
           {member.position || "No position set"}
         </p>
         <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-          <span className={cn(badge, "bg-[#e8eef8] text-[#294a9b]")}>
+          <span
+            className={cn(
+              badge,
+              "bg-[var(--portal-elevated,#e8eef8)] text-[color:var(--portal-selected-text,#294a9b)]",
+            )}
+          >
             {member.user ? roleLabels[member.user.role] : "No account"}
           </span>
           {member.team && (
             <span
               className={cn(
                 badge,
-                "max-w-full truncate bg-[#e8eef8] text-[#294a9b]",
+                "max-w-full truncate bg-[var(--portal-elevated,#e8eef8)] text-[color:var(--portal-selected-text,#294a9b)]",
               )}
             >
               {member.team.name}
@@ -84,12 +89,12 @@ function MemberProfileCard({ member }: { member: DepartmentMember }) {
             {employmentStatusLabels[member.status]}
           </span>
         </div>
-        <dl className="mt-4 mb-0 grid gap-2.5 border-t border-[#eceef1] pt-4">
+        <dl className="mt-4 mb-0 grid gap-2.5 border-t border-[color:var(--portal-border,#eceef1)] pt-4">
           {details.map(({ icon: Icon, label, value }) => (
             <div key={label} className="flex min-w-0 items-center gap-2.5">
               <Icon
                 size={14}
-                className="flex-none text-[#8a9ab1]"
+                className="flex-none text-[color:var(--portal-muted-foreground,#8a9ab1)]"
                 aria-hidden="true"
               />
               <dt className="sr-only">{label}</dt>
@@ -156,7 +161,7 @@ export function EditMemberForm({
           {positionError && (
             <p
               id="mem-pos-error"
-              className="m-0 text-[11px] leading-4 font-normal text-[#bc3649]"
+              className="m-0 text-[11px] leading-4 font-normal text-[color:var(--portal-danger,#bc3649)]"
               aria-live="polite"
             >
               {positionError}

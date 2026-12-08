@@ -1,5 +1,9 @@
 import { expect, test } from "@playwright/test"
-import type { Settings } from "../../src/features/settings/api/settings-api"
+import {
+  defaultPreferences,
+  type Settings,
+} from "../../src/features/settings/api/settings-api"
+import { accountFor, restoreSession } from "../regression-support"
 for (const role of ["USER", "STAFF", "ADMIN", "SUPERADMIN"] as const) {
   test(
     role + " settings persist and sessions can be revoked",
@@ -132,7 +136,7 @@ for (const role of ["USER", "STAFF", "ADMIN", "SUPERADMIN"] as const) {
         page.getByRole("dialog", { name: "Change password", exact: true }),
       ).toBeVisible()
       await page.keyboard.press("Escape")
-      await page.getByRole("button", { name: "Open account menu" }).click()
+      await page.getByRole("button", { name: "Account menu" }).click()
       const items = await page.getByRole("menuitem").allTextContents()
       expect(items).toEqual(
         role === "USER"
@@ -300,6 +304,207 @@ for (const role of ["USER", "STAFF", "ADMIN", "SUPERADMIN"] as const) {
       expect(
         await page.evaluate(() => sessionStorage.getItem("nexus.auth.token")),
       ).toBe("settings-test")
+    },
+  )
+}
+
+for (const role of ["USER", "STAFF", "ADMIN", "SUPERADMIN"] as const) {
+  test(
+    role + " portal appearance persists and rolls back a failed save",
+    async ({ page }) => {
+      await restoreSession(page, role)
+      await page.emulateMedia({ colorScheme: "dark" })
+      await page.setViewportSize({
+        width: role === "STAFF" ? 390 : 1440,
+        height: 900,
+      })
+      let appearance: "light" | "dark" | undefined
+      let rejectSave = false
+      await page.route("**/api/auth/settings", async (route) => {
+        if (route.request().method() === "PATCH") {
+          const body = route.request().postDataJSON()
+          expect(body).toEqual({ appearance: rejectSave ? "light" : "dark" })
+          if (rejectSave)
+            return route.fulfill({
+              status: 500,
+              json: { error: "Save failed" },
+            })
+          appearance = body.appearance
+          return route.fulfill({ json: { appearance } })
+        }
+        return route.fulfill({
+          json: {
+            preferences: { ...defaultPreferences, appearance },
+            sessions: [],
+          },
+        })
+      })
+      const shell = page.locator("body")
+      const menu = page.getByRole("button", { name: "Account menu" })
+      await page.goto(role === "USER" ? "/settings" : "/module")
+      await expect(shell).toHaveAttribute("data-portal-appearance", "light")
+      await menu.click()
+      await expect(
+        page.getByRole("menuitemradio", { name: "Light Mode" }),
+      ).toBeChecked()
+      await page.getByRole("menuitemradio", { name: "Dark Mode" }).click()
+      await expect(shell).toHaveAttribute("data-portal-appearance", "dark")
+      await expect(shell).toHaveCSS("color-scheme", "dark")
+      await expect.poll(() => appearance).toBe("dark")
+      await page.reload()
+      await expect(shell).toHaveAttribute("data-portal-appearance", "dark")
+      if (role === "USER") {
+        await expect(
+          page.locator("#app-sidebar img[alt='Converyn']"),
+        ).toHaveAttribute("src", "/auth/converyn-logo-w-text-white.svg")
+      }
+      if (role !== "USER") {
+        await menu.click()
+        await page.getByRole("menuitem", { name: "Settings" }).click()
+        await expect(page).toHaveURL("/settings")
+        await expect(shell).toHaveAttribute("data-portal-appearance", "dark")
+      }
+      rejectSave = true
+      await menu.click()
+      await expect(
+        page.getByRole("menuitemradio", { name: "Dark Mode" }),
+      ).toBeChecked()
+      await page.getByRole("menuitemradio", { name: "Light Mode" }).click()
+      await expect(page.getByText("Couldn’t save appearance")).toBeVisible()
+      await expect(shell).toHaveAttribute("data-portal-appearance", "dark")
+      await page.goto("/")
+      await expect(shell).not.toHaveAttribute("data-portal-appearance")
+      await expect(shell).toHaveCSS("color-scheme", "light")
+    },
+  )
+}
+
+test("switching accounts loads the next account appearance", async ({
+  page,
+}) => {
+  let token = "test-session"
+  await restoreSession(page, "USER", { accessToken: () => token })
+  const secondAccount = accountFor("USER", {
+    id: "second-client",
+    email: "second-client@example.com",
+  })
+  await page.route("**/api/auth/me", (route) =>
+    route.request().headers().authorization === "Bearer second-session"
+      ? route.fulfill({ json: { user: secondAccount } })
+      : route.fallback(),
+  )
+  await page.route("**/api/auth/settings", (route) =>
+    route.fulfill({
+      json: {
+        preferences: {
+          ...defaultPreferences,
+          appearance:
+            route.request().headers().authorization === "Bearer second-session"
+              ? "light"
+              : "dark",
+        },
+        sessions: [],
+      },
+    }),
+  )
+  await page.route("**/api/auth/login", (route) => {
+    expect(route.request().postDataJSON().email).toBe(secondAccount.email)
+    token = "second-session"
+    return route.fulfill({
+      json: {
+        token: "second-session",
+        refreshToken: "second-refresh",
+        user: secondAccount,
+        expiresIn: 900,
+      },
+    })
+  })
+  const shell = page.locator("body")
+  await page.goto("/dashboard")
+  await expect(shell).toHaveAttribute("data-portal-appearance", "dark")
+  await page.getByRole("button", { name: "Account menu" }).click()
+  await page.getByRole("menuitem", { name: "Log out", exact: true }).click()
+  await expect(page).toHaveURL(/\/login$/)
+  await expect(shell).not.toHaveAttribute("data-portal-appearance")
+  await page
+    .getByLabel("Email address", { exact: true })
+    .fill(secondAccount.email)
+  await page
+    .getByLabel("Password", { exact: true })
+    .fill("RegressionPassword123!")
+  await page.getByRole("button", { name: "Sign In", exact: true }).click()
+  await expect(page).toHaveURL(/\/dashboard$/)
+  await expect(shell).toHaveAttribute("data-portal-appearance", "light")
+  await page.reload()
+  await expect(shell).toHaveAttribute("data-portal-appearance", "light")
+})
+
+for (const appearance of ["light", "dark"] as const) {
+  test(
+    "shared overlays and controls render in " + appearance,
+    async ({ page }, testInfo) => {
+      await restoreSession(page, "USER")
+      await page.route("**/api/auth/settings", (route) =>
+        route.fulfill({
+          json: {
+            preferences: { ...defaultPreferences, appearance },
+            sessions: [],
+          },
+        }),
+      )
+      await page.setViewportSize({ width: 1440, height: 900 })
+      await page.goto("/settings")
+      const surface =
+        appearance === "dark" ? "rgb(32, 42, 59)" : "rgb(243, 247, 249)"
+      const menu = page.getByRole("button", { name: "Account menu" })
+      await menu.click()
+      await expect(page.getByRole("menu")).toHaveCSS(
+        "background-color",
+        surface,
+      )
+      await expect(
+        page.getByRole("menuitemradio", {
+          name: appearance === "dark" ? "Dark Mode" : "Light Mode",
+        }),
+      ).toBeChecked()
+      await page.keyboard.press("Escape")
+      await expect(menu).toBeFocused()
+
+      const changePassword = page.getByRole("button", {
+        name: "Change password",
+        exact: true,
+      })
+      await changePassword.click()
+      const dialog = page.getByRole("dialog", { name: "Change password" })
+      await expect(dialog).toHaveCSS("background-color", surface)
+      const input = dialog.getByLabel("Current password", { exact: true })
+      await input.focus()
+      await expect(input).toBeFocused()
+      await expect(input).toHaveCSS(
+        "border-color",
+        appearance === "dark" ? "rgb(131, 162, 255)" : "rgb(41, 74, 155)",
+      )
+      await page.screenshot({
+        path: testInfo.outputPath("settings-dialog-desktop.png"),
+      })
+      await page.setViewportSize({ width: 390, height: 844 })
+      await expect
+        .poll(async () => {
+          const box = await dialog.boundingBox()
+          return Boolean(box && box.x >= 0 && box.x + box.width <= 390)
+        })
+        .toBe(true)
+      await page.screenshot({
+        path: testInfo.outputPath("settings-dialog-mobile.png"),
+      })
+      await page.keyboard.press("Escape")
+      await expect(dialog).toBeHidden()
+
+      await page.getByRole("tab", { name: "Notifications" }).click()
+      const toggle = page.getByRole("switch", { name: "Workflow updates" })
+      await expect(toggle).toBeChecked()
+      await toggle.uncheck()
+      await expect(toggle).not.toBeChecked()
     },
   )
 }

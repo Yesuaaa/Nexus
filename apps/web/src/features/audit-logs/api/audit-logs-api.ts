@@ -73,7 +73,8 @@ export function getAuditLogs(
     | "/api/service-operation-logs"
     | "/api/project-management-logs"
     | "/api/people-hr-logs"
-    | "/api/workforce-compliance-logs",
+    | "/api/workforce-compliance-logs"
+    | "/api/users/logs",
   filters: LogFilters,
   page: number,
   signal: AbortSignal,

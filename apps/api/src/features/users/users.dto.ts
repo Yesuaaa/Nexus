@@ -3,7 +3,11 @@ import {
   departmentSummarySelect,
   teamSummarySelect,
 } from "../../shared/query/selects.js"
-import { permissionsFor } from "../auth/auth.permissions.js"
+import {
+  adminAccessRolePermissionsSelect,
+  permissionsFor,
+  type AdminRolePermissions,
+} from "../auth/auth.permissions.js"
 import { userImageUrl } from "../services/service-image-storage.js"
 
 /**
@@ -16,10 +20,12 @@ export const publicUserInclude = {
   department: { select: departmentSummarySelect },
   team: { select: teamSummarySelect },
   headOf: { select: { id: true, name: true } },
+  adminAccessRoles: adminAccessRolePermissionsSelect,
 } as const satisfies Prisma.UserInclude
 
 export function publicUser(
   user: User & {
+    adminAccessRoles?: readonly AdminRolePermissions[]
     employee?: { profileImageUrl: string | null } | null
     department?: {
       id: string
@@ -57,7 +63,14 @@ export function publicUser(
           name: user.team.name,
         }
       : null,
-    permissions: permissionsFor(user.role),
+    permissions: permissionsFor(user),
+    ...(user.role === "ADMIN" && Array.isArray(user.adminPageAccess)
+      ? {
+          adminPageAccess: user.adminPageAccess.filter(
+            (key): key is string => typeof key === "string",
+          ),
+        }
+      : {}),
     headOf: user.headOf ? { id: user.headOf.id, name: user.headOf.name } : null,
     createdAt: user.createdAt,
   }

@@ -1,4 +1,5 @@
 import type { ReactNode } from "react"
+import "./public-services-shell.css"
 import localFont from "next/font/local"
 import {
   LandingHeader,
@@ -6,7 +7,6 @@ import {
 } from "@/features/landing/components/landing-interactions"
 import { LandingFooter } from "@/features/landing/components/landing-footer"
 import { LandingSmoothScroll } from "@/features/landing/components/landing-smooth-scroll"
-import styles from "./public-services.module.css"
 
 const sora = localFont({
   src: "../../../../public/font/Sora/Sora-VariableFont_wght.ttf",
@@ -23,16 +23,16 @@ export function PublicServicesShell({
 }) {
   return (
     <LandingMotion
-      className={`${styles.servicesRoot} ${hideFrame ? "before:hidden" : ""}`}
+      className={`public-services-services-root ${hideFrame ? "before:hidden" : ""}`}
     >
       <LandingSmoothScroll />
-      <a href="#public-main" className={styles.skipLink}>
+      <a href="#public-main" className="public-services-skip-link">
         Skip to content
       </a>
       <LandingHeader />
       <main
         id="public-main"
-        className={`${styles.main} ${sora.variable} !px-12 max-[1101px]:!px-8 max-[761px]:!px-6 [&_h1]:[font-family:var(--font-public-heading),sans-serif] [&_h2]:[font-family:var(--font-public-heading),sans-serif] [&_h3]:[font-family:var(--font-public-heading),sans-serif]`}
+        className={`public-services-main ${sora.variable} !px-12 max-[1101px]:!px-8 max-[761px]:!px-6 [&_h1]:[font-family:var(--font-public-heading),sans-serif] [&_h2]:[font-family:var(--font-public-heading),sans-serif] [&_h3]:[font-family:var(--font-public-heading),sans-serif]`}
       >
         {children}
       </main>

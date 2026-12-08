@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test"
+import { regressionAppearance } from "../regression-support"
 import type { Profile } from "../../src/features/profile/api/profile-api"
 
 for (const role of ["USER", "STAFF", "ADMIN", "SUPERADMIN"] as const) {
@@ -77,6 +78,7 @@ for (const role of ["USER", "STAFF", "ADMIN", "SUPERADMIN"] as const) {
               dateFormat: "MM/DD/YYYY",
               timeFormat: "12h",
               workflowNotifications: true,
+              appearance: regressionAppearance,
             },
             sessions: [],
           },

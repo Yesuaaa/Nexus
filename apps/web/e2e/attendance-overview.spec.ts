@@ -70,6 +70,79 @@ async function installOverviewResponse(
   )
 }
 
+test("admin attendance uses scoped reporting and displays the dashboard at 1920 × 1080", async ({
+  page,
+}, testInfo) => {
+  await page.setViewportSize({ width: 1920, height: 1080 })
+  await restoreSession(page, "ADMIN")
+  await page.route("**/api/attendance/me/overview?*", () => {
+    throw new Error("Admin overview must not fetch personal attendance")
+  })
+  await page.route("**/api/attendance/departments", (route) =>
+    route.fulfill({ json: { departments: [] } }),
+  )
+  await page.route("**/api/attendance/employees?*", (route) =>
+    route.fulfill({ json: { employees: [], total: 0, pageSize: 10 } }),
+  )
+  let attempts = 0
+  await page.route("**/api/attendance/overview?*", (route) => {
+    attempts++
+    expect(new URL(route.request().url()).searchParams.get("dashboard")).toBe(
+      "true",
+    )
+    if (attempts === 1)
+      return route.fulfill({ status: 503, json: { error: "Try again later" } })
+    return route.fulfill({
+      json: overview({
+        scope: "ORGANIZATION",
+        dashboard: {
+          trend: [{ date: "2026-11-26", checkIns: 1, checkOuts: 1 }],
+          departments: [{ id: "operations", name: "Operations", count: 1 }],
+          activity: [
+            {
+              id: "session",
+              employeeName: "Example Employee",
+              department: "Operations",
+              timeZone: "Asia/Manila",
+              checkIn: "2026-11-26T01:00:00Z",
+              checkOut: "2026-11-26T09:00:00Z",
+              status: "Checked out",
+            },
+          ],
+        },
+        checkIns: {
+          employees: 1,
+          total: 1,
+          closed: 1,
+          working: 0,
+          onBreak: 0,
+          suspended: 0,
+          recentActivity: [],
+        },
+      }),
+    })
+  })
+  await page.goto("/attendance/overview")
+  await page.getByRole("button", { name: "Retry", exact: true }).click()
+  await expect(
+    page.getByText("Reporting scope: Organization", { exact: false }),
+  ).toBeVisible()
+  await expect(
+    page.getByRole("heading", { name: "Attendance Trend" }),
+  ).toBeVisible()
+  await expect(
+    page.getByRole("table").getByText("Example Employee"),
+  ).toBeVisible()
+  expect(
+    await page.locator("body").evaluate((body) => body.scrollWidth),
+  ).toBeLessThanOrEqual(1920)
+  await page.screenshot({
+    path: testInfo.outputPath("attendance-overview-1920.png"),
+  })
+  await page.getByLabel("Search recent employees").fill("no match")
+  await expect(page.getByText("No matching attendance sessions.")).toBeVisible()
+})
+
 test("[PG-007-F001-A002-T004] initial load requests the default range while figures are busy", async ({
   page,
 }) => {
@@ -123,7 +196,7 @@ test("[PG-007-F001-A002-T004] initial load requests the default range while figu
 test("[PG-007-F001-A003-T005] date changes send bounded ranges and ignore a superseded response", async ({
   page,
 }) => {
-  await restoreSession(page, "ADMIN")
+  await restoreSession(page, "STAFF")
   await page.clock.install({ time: new Date("2026-11-23T04:30:00.000Z") })
 
   let markOldRequestSeen!: (url: URL) => void
@@ -201,7 +274,7 @@ test("[PG-007-F001-A003-T005] date changes send bounded ranges and ignore a supe
 test("[PG-007-F001-A004-T008] pending refresh is disabled and issues one read", async ({
   page,
 }) => {
-  await restoreSession(page, "ADMIN")
+  await restoreSession(page, "STAFF")
   let requestCount = 0
   let markRefreshSeen!: () => void
   const refreshSeen = new Promise<void>((resolve) => {
@@ -243,7 +316,7 @@ test("[PG-007-F001-A004-T008] pending refresh is disabled and issues one read", 
 test("[PG-007-F001-A005-T009] summary figures map the source response values", async ({
   page,
 }) => {
-  await restoreSession(page, "ADMIN")
+  await restoreSession(page, "STAFF")
   await installOverviewResponse(
     page,
     overview({
@@ -275,7 +348,7 @@ test("[PG-007-F001-A005-T009] summary figures map the source response values", a
 test("[PG-007-F001-A006-T011] supported status rows expose counts, shares, and bar labels", async ({
   page,
 }) => {
-  await restoreSession(page, "ADMIN")
+  await restoreSession(page, "STAFF")
   await installOverviewResponse(
     page,
     overview({
@@ -316,7 +389,7 @@ test("[PG-007-F001-A006-T011] supported status rows expose counts, shares, and b
 test("[PG-007-F001-A007-T012] personal summary displays the selected range, leave, and UTC refresh time", async ({
   page,
 }) => {
-  await restoreSession(page, "ADMIN")
+  await restoreSession(page, "STAFF")
   await page.clock.install({ time: new Date("2026-11-13T04:30:00.000Z") })
   await installOverviewResponse(
     page,
@@ -364,7 +437,7 @@ test("[PG-007-F001-A007-T012] personal summary displays the selected range, leav
 test("[PG-007-F001-A008-T013] recent activity renders supported labels in payload order and UTC", async ({
   page,
 }) => {
-  await restoreSession(page, "ADMIN")
+  await restoreSession(page, "STAFF")
   const events: AttendanceOverview["checkIns"]["recentActivity"] = [
     {
       id: "event-1",
@@ -472,7 +545,7 @@ test("[PG-007-F001-A008-T013] recent activity renders supported labels in payloa
 test("[PG-007-F001-A009-T014] successful empty period shows zeros and empty messages", async ({
   page,
 }) => {
-  await restoreSession(page, "ADMIN")
+  await restoreSession(page, "STAFF")
   await installOverviewResponse(page, overview())
 
   await page.goto("/attendance/overview")

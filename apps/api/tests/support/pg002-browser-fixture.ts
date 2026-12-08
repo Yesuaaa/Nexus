@@ -72,6 +72,7 @@ await prisma.user.create({
     role: Role.SUPERADMIN,
   },
 })
+await prisma.department.create({ data: { name: "Engineering" } })
 
 const apiServer = createApp().listen(apiPort, "127.0.0.1")
 await new Promise<void>((resolve, reject) => {

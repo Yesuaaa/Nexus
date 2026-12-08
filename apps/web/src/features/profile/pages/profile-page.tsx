@@ -1,5 +1,7 @@
 "use client"
 
+import { Checkbox } from "@/components/ui/checkbox"
+
 import { FormInput, FormTextarea } from "@/components/ui/form-input"
 import { formFieldClass } from "@/components/ui/form-control-styles"
 
@@ -11,6 +13,7 @@ import { Plus, Trash2 } from "lucide-react"
 import { sileo } from "@/lib/toast"
 import { Alert } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
+import { ConfirmationDialog } from "@/components/ui/confirmation-dialog"
 import {
   Dialog,
   DialogContent,
@@ -25,6 +28,7 @@ import { roleLabels } from "@/features/auth/model/roles"
 import {
   getProfile,
   savePersonalProfile,
+  saveProfileAbout,
   saveSpecialistProfile,
   type Profile,
   type SpecialistProfile,
@@ -32,6 +36,7 @@ import {
 } from "../api/profile-api"
 import { errorMessage } from "@/lib/error-message"
 import { useAsyncResource } from "@/lib/use-async-resource"
+import { PH_MOBILE_PATTERN, LETTERS_ONLY_NAME_PATTERN } from "@/lib/validation"
 
 function Field({
   label,
@@ -47,13 +52,38 @@ function Field({
       {label}
       {children}
       {hint && (
-        <span className="text-[11px] font-normal leading-5 text-[#738096]">
+        <span className="text-[11px] font-normal leading-5 text-[color:var(--portal-muted-foreground,#738096)]">
           {hint}
         </span>
       )}
     </label>
   )
 }
+
+function ReadOnlyField({
+  label,
+  value,
+  hint,
+}: {
+  label: string
+  value: string
+  hint?: string
+}) {
+  return (
+    <div className={`${formFieldClass} content-start`}>
+      <span>{label}</span>
+      <div className="min-h-10 w-full min-w-0 cursor-default rounded-lg border border-[color:var(--portal-border,#d6dfec)] bg-[var(--portal-control-surface,#f5f7fa)] px-3 py-2 text-sm leading-5 font-normal text-foreground select-none [overflow-wrap:anywhere]">
+        {value}
+      </div>
+      {hint && (
+        <span className="text-[11px] font-normal leading-5 text-[color:var(--portal-muted-foreground,#738096)]">
+          {hint}
+        </span>
+      )}
+    </div>
+  )
+}
+
 function Section({
   id,
   title,
@@ -68,11 +98,13 @@ function Section({
   return (
     <section
       id={id}
-      className="scroll-mt-6 rounded-xl border border-[#e1e6ee] bg-background p-5 sm:p-6"
+      className="portal-content-card scroll-mt-6 rounded-xl border border-[color:var(--portal-border,#e1e6ee)] bg-background p-5 sm:p-6"
     >
       <header className="mb-6 pr-8">
-        <h2 className="m-0 text-base font-semibold text-[#182235]">{title}</h2>
-        <p className="mt-2 mb-0 text-xs leading-5 text-[#738096]">
+        <h2 className="m-0 text-base font-semibold text-[color:var(--portal-foreground,#182235)]">
+          {title}
+        </h2>
+        <p className="mt-2 mb-0 text-xs leading-5 text-[color:var(--portal-muted-foreground,#738096)]">
           {description}
         </p>
       </header>
@@ -88,84 +120,263 @@ function ErrorMessage({ message }: { message: string }) {
   ) : null
 }
 
+function validatePersonalField(input: HTMLInputElement) {
+  if (input.name === "fullName") {
+    const value = input.value.trim()
+    input.setCustomValidity(
+      value.length < 2
+        ? "Enter at least 2 characters."
+        : !LETTERS_ONLY_NAME_PATTERN.test(value)
+          ? "Use letters and spaces only; numbers and symbols are not allowed."
+          : "",
+    )
+  } else if (input.name === "contactNumber") {
+    input.setCustomValidity(
+      input.value && !PH_MOBILE_PATTERN.test(input.value)
+        ? "Enter exactly 11 digits starting with 09 or 08."
+        : "",
+    )
+  }
+}
+
 function PersonalDetails({
   profile,
   onSaved,
+  contactOnly = false,
+  onBusyChange,
 }: {
   profile: Profile
   onSaved: (data: Profile) => void
+  contactOnly?: boolean
+  onBusyChange: (busy: boolean) => void
 }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
-  async function save(event: FormEvent<HTMLFormElement>) {
+  const editsName = !contactOnly || !profile.user.fullName?.trim()
+  const [pending, setPending] = useState<{
+    fullName: string
+    contactNumber: string
+  } | null>(null)
+  function confirmSave(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (busy) return
     const data = new FormData(event.currentTarget)
+    const fullName = editsName
+      ? String(data.get("fullName") || "").trim()
+      : profile.user.fullName || ""
+    setError("")
+    setPending({
+      fullName,
+      contactNumber: String(data.get("contactNumber") || "").trim(),
+    })
+  }
+  async function save() {
+    if (!pending || busy) return
     setBusy(true)
+    onBusyChange(true)
     setError("")
     try {
       onSaved(
-        await savePersonalProfile(
-          String(data.get("fullName")),
-          String(data.get("contactNumber")),
-        ),
+        await savePersonalProfile(pending.fullName, pending.contactNumber),
       )
       window.dispatchEvent(new Event("nexus:account-updated"))
-      sileo.success({ title: "Personal details updated" })
+      sileo.success({
+        title: contactOnly
+          ? "Contact information updated"
+          : "Personal details updated",
+      })
     } catch (reason) {
       setError(
         errorMessage(reason, "Your changes could not be saved. Try again."),
       )
     } finally {
       setBusy(false)
+      onBusyChange(false)
     }
   }
   return (
     <Section
       id="personal"
-      title="Personal details"
-      description="Keep your name and contact information up to date."
+      title={contactOnly ? "Contact information" : "Personal details"}
+      description={
+        contactOnly
+          ? "Keep your contact number up to date."
+          : "Keep your name and contact information up to date."
+      }
     >
-      <Form onSubmit={save} className="grid gap-5">
+      <Form
+        onSubmitCapture={(event) => {
+          for (const name of ["fullName", "contactNumber"]) {
+            const input = event.currentTarget.elements.namedItem(name)
+            if (input instanceof HTMLInputElement) validatePersonalField(input)
+          }
+        }}
+        onSubmit={confirmSave}
+        className="grid gap-5"
+      >
         <fieldset
           disabled={busy}
           className="m-0 grid min-w-0 gap-5 border-0 p-0 sm:grid-cols-2"
         >
-          <Field label="Full name">
-            <FormInput
-              name="fullName"
-              autoComplete="name"
-              required
-              minLength={2}
-              maxLength={100}
-              defaultValue={profile.user.fullName || ""}
-            />
-          </Field>
+          {editsName && (
+            <Field label="Full name">
+              <FormInput
+                name="fullName"
+                autoComplete="name"
+                required
+                minLength={2}
+                maxLength={100}
+                onChange={(event) => validatePersonalField(event.currentTarget)}
+                defaultValue={profile.user.fullName || ""}
+              />
+            </Field>
+          )}
           <Field label="Contact number">
             <FormInput
               name="contactNumber"
               type="tel"
               autoComplete="tel"
-              maxLength={21}
+              inputMode="numeric"
+              minLength={11}
+              maxLength={11}
+              autoFocus={contactOnly}
+              onChange={(event) => validatePersonalField(event.currentTarget)}
               defaultValue={profile.user.contactNumber || ""}
             />
           </Field>
-          <Field
+          <ReadOnlyField
             label="Email address"
-            hint="Contact an administrator to change your email address."
-          >
-            <FormInput type="email" readOnly value={profile.user.email} />
-          </Field>
-          <Field label="Account role">
-            <FormInput readOnly value={roleLabels[profile.user.role]} />
-          </Field>
+            value={profile.user.email}
+            hint="Contact an administrator to change your email address or role"
+          />
+          <ReadOnlyField
+            label="Account role"
+            value={roleLabels[profile.user.role]}
+          />
         </fieldset>
-        <ErrorMessage message={error} />
-        <div className="flex justify-end border-t border-[#eceef1] pt-4">
-          <Button variant="brand" size="touch" disabled={busy}>
-            {busy ? "Saving…" : "Save personal details"}
+        <div className="flex justify-end border-t border-[color:var(--portal-border,#eceef1)] pt-4">
+          <Button type="submit" variant="brand" size="touch" disabled={busy}>
+            {busy
+              ? "Saving…"
+              : contactOnly
+                ? "Save contact information"
+                : "Save personal details"}
           </Button>
         </div>
       </Form>
+      {pending && (
+        <ConfirmationDialog
+          title={
+            contactOnly ? "Save contact information?" : "Save personal details?"
+          }
+          description="Confirm that you want to save these changes to your profile."
+          confirmLabel="Save changes"
+          pendingLabel="Saving…"
+          cancelLabel="Back to editing"
+          destructive={false}
+          pending={busy}
+          error={error}
+          onClose={() => {
+            if (!busy) {
+              setPending(null)
+              setError("")
+            }
+          }}
+          onConfirm={() => void save()}
+        />
+      )}
+    </Section>
+  )
+}
+
+function AboutEditor({
+  profile,
+  onSaved,
+  onBusyChange,
+}: {
+  profile: Profile
+  onSaved: (data: Profile) => void
+  onBusyChange: (busy: boolean) => void
+}) {
+  const [bio, setBio] = useState(profile.about ?? profile.specialist?.bio ?? "")
+  const [confirming, setConfirming] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState("")
+  async function save() {
+    if (busy) return
+    setBusy(true)
+    onBusyChange(true)
+    setError("")
+    try {
+      onSaved(
+        profile.specialist
+          ? await saveSpecialistProfile({
+              ...profile.specialist,
+              bio: bio.trim(),
+            })
+          : await saveProfileAbout(bio.trim()),
+      )
+      sileo.success({ title: "About updated" })
+    } catch (reason) {
+      setError(
+        errorMessage(reason, "Your changes could not be saved. Try again."),
+      )
+    } finally {
+      setBusy(false)
+      onBusyChange(false)
+    }
+  }
+  return (
+    <Section
+      id="about"
+      title="About"
+      description="Introduce yourself, your experience, and how you help clients."
+    >
+      <Form
+        onSubmit={(event) => {
+          event.preventDefault()
+          if (!busy) {
+            setError("")
+            setConfirming(true)
+          }
+        }}
+        className="grid gap-5"
+      >
+        <Field label="About">
+          <FormTextarea
+            autoFocus
+            rows={6}
+            maxLength={2000}
+            value={bio}
+            disabled={busy}
+            onChange={(event) => setBio(event.target.value)}
+          />
+        </Field>
+        <div className="flex justify-end border-t border-[color:var(--portal-border,#eceef1)] pt-4">
+          <Button type="submit" variant="brand" size="touch" disabled={busy}>
+            Save about
+          </Button>
+        </div>
+      </Form>
+      {confirming && (
+        <ConfirmationDialog
+          title="Save about?"
+          description="Confirm that you want to update the About section of your profile."
+          confirmLabel="Save changes"
+          pendingLabel="Saving…"
+          cancelLabel="Back to editing"
+          destructive={false}
+          pending={busy}
+          error={error}
+          onClose={() => {
+            if (!busy) {
+              setConfirming(false)
+              setError("")
+            }
+          }}
+          onConfirm={() => void save()}
+        />
+      )}
     </Section>
   )
 }
@@ -260,17 +471,17 @@ function SpecialistEditor({
               placeholder="Web development, UI design, Project management"
             />
           </Field>
-          <div className="grid gap-4 border-t border-[#eceef1] pt-6">
+          <div className="grid gap-4 border-t border-[color:var(--portal-border,#eceef1)] pt-6">
             <div>
               <h3 className="m-0 text-sm font-semibold">Social links</h3>
-              <p className="mt-1 mb-0 text-xs leading-5 text-[#738096]">
+              <p className="mt-1 mb-0 text-xs leading-5 text-[color:var(--portal-muted-foreground,#738096)]">
                 Add LinkedIn, your website, or other professional accounts.
               </p>
             </div>
             {draft.socialLinks.map((link, index) => (
               <div
                 key={`${id}-social-${index}`}
-                className="grid gap-3 rounded-lg border border-[#e1e6ee] p-4 sm:grid-cols-[1fr_2fr_auto]"
+                className="grid gap-3 rounded-lg border border-[color:var(--portal-border,#e1e6ee)] p-4 sm:grid-cols-[1fr_2fr_auto]"
               >
                 <Field label="Platform">
                   <FormInput
@@ -312,7 +523,7 @@ function SpecialistEditor({
                 <Button
                   type="button"
                   variant="outline"
-                  className="min-h-11 self-end text-[#bc3649]"
+                  className="min-h-11 self-end text-[color:var(--portal-danger,#bc3649)]"
                   aria-label={`Remove social link ${index + 1}`}
                   onClick={() =>
                     setDraft({
@@ -346,10 +557,10 @@ function SpecialistEditor({
               Add social link
             </Button>
           </div>
-          <div className="grid gap-4 border-t border-[#eceef1] pt-6">
+          <div className="grid gap-4 border-t border-[color:var(--portal-border,#eceef1)] pt-6">
             <div>
               <h3 className="m-0 text-sm font-semibold">Featured projects</h3>
-              <p className="mt-1 mb-0 text-xs leading-5 text-[#738096]">
+              <p className="mt-1 mb-0 text-xs leading-5 text-[color:var(--portal-muted-foreground,#738096)]">
                 Show your best work. Only projects marked Published are visible
                 to clients.
               </p>
@@ -357,7 +568,7 @@ function SpecialistEditor({
             {draft.projects.map((item, index) => (
               <section
                 key={`${id}-project-${index}`}
-                className="grid gap-4 rounded-xl border border-[#e1e6ee] p-4"
+                className="portal-content-card grid gap-4 rounded-xl border border-[color:var(--portal-border,#e1e6ee)] p-4"
               >
                 <div className="flex items-center justify-between gap-3">
                   <h4 className="m-0 text-sm font-medium">
@@ -366,7 +577,7 @@ function SpecialistEditor({
                   <Button
                     type="button"
                     variant="outline"
-                    className="min-h-11 text-[#bc3649]"
+                    className="min-h-11 text-[color:var(--portal-danger,#bc3649)]"
                     aria-label={`Remove project ${index + 1}`}
                     onClick={() =>
                       setDraft({
@@ -450,13 +661,11 @@ function SpecialistEditor({
                   </Field>
                 </div>
                 <label className="flex min-h-11 items-center gap-3 text-xs">
-                  <input
-                    type="checkbox"
+                  <Checkbox
                     checked={item.isPublished}
                     onChange={(event) =>
                       project(index, { isPublished: event.target.checked })
                     }
-                    className="size-4 accent-[#203f8c]"
                   />
                   Published · visible to clients
                 </label>
@@ -490,7 +699,7 @@ function SpecialistEditor({
           </div>
         </fieldset>
         <ErrorMessage message={error} />
-        <div className="flex justify-end border-t border-[#eceef1] pt-4">
+        <div className="flex justify-end border-t border-[color:var(--portal-border,#eceef1)] pt-4">
           <Button
             variant="brand"
             size="touch"
@@ -520,8 +729,9 @@ export function ProfilePage() {
     fallbackError: "Your changes could not be saved. Try again.",
   })
   const [uploadingImage, setUploadingImage] = useState(false)
+  const [saving, setSaving] = useState(false)
   const [editor, setEditor] = useState<
-    "personal" | "specialist" | "images" | null
+    "personal" | "contact" | "about" | "specialist" | "images" | null
   >(null)
   const user = profile?.user || account
   const saved = (data: Profile) => {
@@ -536,6 +746,8 @@ export function ProfilePage() {
         error={error}
         onRetry={retry}
         onEditPersonal={() => setEditor("personal")}
+        onEditContact={() => setEditor("contact")}
+        onEditAbout={() => setEditor("about")}
         onEditSpecialist={() => setEditor("specialist")}
         onEditSecurity={() => router.push("/settings")}
         onEditImages={() => setEditor("images")}
@@ -543,15 +755,15 @@ export function ProfilePage() {
       <Dialog
         open={editor !== null}
         onOpenChange={(open) => {
-          if (!open && !uploadingImage) setEditor(null)
+          if (!open && !uploadingImage && !saving) setEditor(null)
         }}
       >
         <DialogContent
           onEscapeKeyDown={(event) => {
-            if (uploadingImage) event.preventDefault()
+            if (uploadingImage || saving) event.preventDefault()
           }}
           onPointerDownOutside={(event) => {
-            if (uploadingImage) event.preventDefault()
+            if (uploadingImage || saving) event.preventDefault()
           }}
           className="max-h-[calc(100dvh-32px)] w-[min(820px,calc(100vw-32px))] max-w-[820px] overflow-y-auto rounded-2xl p-0"
         >
@@ -560,7 +772,11 @@ export function ProfilePage() {
               ? "Profile photo & banner"
               : editor === "specialist"
                 ? "Edit specialist profile"
-                : "Edit personal details"}
+                : editor === "about"
+                  ? "Edit about"
+                  : editor === "contact"
+                    ? "Edit contact information"
+                    : "Edit personal details"}
           </DialogTitle>
           <DialogDescription className="sr-only">
             Update your profile information and save your changes.
@@ -574,8 +790,21 @@ export function ProfilePage() {
                 onUploadingChange={setUploadingImage}
               />
             )}
-            {editor === "personal" && profile && (
-              <PersonalDetails profile={profile} onSaved={saved} />
+            {(editor === "personal" || editor === "contact") && profile && (
+              <PersonalDetails
+                key={editor}
+                profile={profile}
+                onSaved={saved}
+                contactOnly={editor === "contact"}
+                onBusyChange={setSaving}
+              />
+            )}
+            {editor === "about" && profile && (
+              <AboutEditor
+                profile={profile}
+                onSaved={saved}
+                onBusyChange={setSaving}
+              />
             )}
             {editor === "specialist" && profile?.specialist && (
               <SpecialistEditor

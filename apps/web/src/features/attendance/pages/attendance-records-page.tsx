@@ -2,6 +2,7 @@
 import { useState } from "react"
 import { Download } from "lucide-react"
 import { PageHeaderButton } from "@/components/layout/page-header"
+import { ManagementViewToggle } from "@/components/layout/management-view-toggle"
 import { FilterSelect } from "@/components/ui/filter-select"
 import { TableSearchStatus } from "@/components/ui/table-search-status"
 import { usePaginatedList } from "@/components/ui/use-paginated-list"
@@ -24,12 +25,17 @@ import {
 } from "../api/attendance-api"
 import { EmployeeTable } from "@/features/employees/components/employee-table"
 import { SearchField } from "@/components/ui/search-field"
-import { Button } from "@/components/ui/button"
 import {
   defaultRange,
   isSuspendedSession,
   minutesAsHours,
 } from "../model/attendance"
+
+const recordViews = [
+  { value: "logs", label: "All logs" },
+  { value: "employees", label: "Employees" },
+] as const
+type RecordView = (typeof recordViews)[number]["value"]
 
 function matchesAttendanceEmployee(item: AttendanceEmployee, query: string) {
   const needle = query.trim().toLocaleLowerCase()
@@ -47,7 +53,7 @@ function exportSessionStatus(session: AttendanceSession) {
 }
 
 export function AttendanceRecordsPage() {
-  const [view, setView] = useState<"employees" | "logs">("employees")
+  const [view, setView] = useState<RecordView>("employees")
   const [selected, setSelected] = useState<{
     id: string
     fullName: string
@@ -98,6 +104,14 @@ export function AttendanceRecordsPage() {
     view === "logs" && !history.loading && !history.error
       ? history.data
       : undefined
+
+  function switchView(next: RecordView) {
+    if (next === view && !selected) return
+    setSelected(null)
+    setPage(1)
+    setView(next)
+  }
+
   function exportPage() {
     if (!matching) return
     const rows = [
@@ -155,6 +169,7 @@ export function AttendanceRecordsPage() {
 
   const departmentFilter = (
     <FilterSelect
+      surface="card"
       label="Attendance department"
       value={departmentId}
       disabled={departments.loading}
@@ -182,21 +197,14 @@ export function AttendanceRecordsPage() {
           : undefined
       }
       actions={
-        view === "employees" ? (
-          <PageHeaderButton
-            onClick={() => {
-              setSelected(null)
-              setPage(1)
-              setView("logs")
-            }}
-          >
-            All logs
-          </PageHeaderButton>
-        ) : (
-          <PageHeaderButton onClick={() => setView("employees")}>
-            Employees
-          </PageHeaderButton>
-        )
+        <PageHeaderButton
+          type="button"
+          disabled={!range.from || !range.to || !matching?.workdays.length}
+          onClick={exportPage}
+        >
+          <Download size={15} aria-hidden="true" />
+          Export
+        </PageHeaderButton>
       }
     >
       <ResourceStatus
@@ -204,20 +212,57 @@ export function AttendanceRecordsPage() {
         error={departments.error}
         retry={departments.retry}
       />
-      {view === "employees" ? (
-        <>
-          <div className="mb-4 flex flex-wrap items-center gap-[10px]">
+      <div className="mb-4 flex flex-wrap items-center gap-[10px]">
+        {view === "employees" ? (
+          <>
             <SearchField
               label="Search attendance employees"
               placeholder="Search employee name or ID"
+              containerClassName="max-[560px]:w-auto max-[560px]:flex-1"
               value={search}
               onChange={(event) => {
                 setSearch(event.target.value)
                 setEmployeePage(1)
               }}
             />
-            {departmentFilter}
-          </div>
+            <div className="max-[560px]:order-last max-[560px]:w-full">
+              {departmentFilter}
+            </div>
+          </>
+        ) : (
+          <>
+            {selected
+              ? departmentId && (
+                  <div className="flex min-h-[34px] min-w-0 items-center gap-2 rounded-md border border-[color:var(--portal-border,#e1e4ea)] px-3 text-xs">
+                    <span className="text-[color:var(--portal-muted-foreground,#65718a)]">
+                      Department
+                    </span>
+                    <span className="min-w-0 font-medium break-words">
+                      {selectedDepartment?.name ?? "Department unavailable"}
+                    </span>
+                  </div>
+                )
+              : departmentFilter}
+            <RangeFields
+              {...range}
+              onChange={(from, to) => {
+                setRange({ from, to })
+                setPage(1)
+              }}
+            />
+          </>
+        )}
+        <ManagementViewToggle<RecordView>
+          active={selected ? null : view}
+          views={recordViews}
+          ariaLabel="Time log records view"
+          surface="card"
+          className="ml-auto"
+          onChange={switchView}
+        />
+      </div>
+      {view === "employees" ? (
+        <>
           <EmployeeTable
             mode="attendance"
             employees={employees.rows.map((employee) => ({
@@ -266,47 +311,6 @@ export function AttendanceRecordsPage() {
         </>
       ) : (
         <>
-          <div className="mb-4 flex flex-wrap items-center gap-[10px]">
-            {selected
-              ? departmentId && (
-                  <div className="flex min-h-[34px] min-w-0 items-center gap-2 rounded-md border border-[#e1e4ea] px-3 text-xs">
-                    <span className="text-[#65718a]">Department</span>
-                    <span className="min-w-0 font-medium break-words">
-                      {selectedDepartment?.name ?? "Department unavailable"}
-                    </span>
-                  </div>
-                )
-              : departmentFilter}
-            <RangeFields
-              {...range}
-              onChange={(from, to) => {
-                setRange({ from, to })
-                setPage(1)
-              }}
-            />
-            {selected && (
-              <Button
-                variant="outline"
-                size="panel"
-                onClick={() => {
-                  setSelected(null)
-                  setPage(1)
-                }}
-              >
-                All logs
-              </Button>
-            )}
-            <Button
-              variant="outline"
-              size="panel"
-              className="ml-auto"
-              disabled={!matching?.workdays.length || history.loading}
-              onClick={exportPage}
-            >
-              <Download size={15} aria-hidden="true" />
-              Export
-            </Button>
-          </div>
           <AttendanceHistoryTable
             days={matching?.workdays ?? []}
             asOf={matching ? Date.parse(matching.asOf) : 0}

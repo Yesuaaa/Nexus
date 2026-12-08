@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test"
+import { defaultPreferences } from "../../src/features/settings/api/settings-api"
 import { configureRegressionTest, restoreSession } from "../regression-support"
 
 configureRegressionTest()
@@ -87,7 +88,10 @@ test("service editing submits and retains a client requirement rejected by the A
       request.method() === "PUT" &&
       new URL(request.url()).pathname === "/api/services/service-1",
   )
-  await selectStep("Pricing")
+  await selectStep("Packages")
+  await dialog
+    .getByLabel("Included feature 1 for Standard service")
+    .fill("Consulting support")
   await dialog.getByRole("button", { name: "Save Changes" }).click()
   expect((await update).postDataJSON()).toMatchObject({
     clientRequirements: [requirement],
@@ -98,4 +102,37 @@ test("service editing submits and retains a client requirement rejected by the A
 
   await selectStep("Requirements")
   await expect(requirements).toHaveValue(requirement)
+})
+
+test("dark service drawer and nested department menu keep their theme", async ({
+  page,
+}, testInfo) => {
+  await restoreSession(page, "ADMIN")
+  await page.route("**/api/auth/settings", (route) =>
+    route.fulfill({
+      json: {
+        preferences: { ...defaultPreferences, appearance: "dark" },
+        sessions: [],
+      },
+    }),
+  )
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto("/services")
+  await page
+    .getByRole("button", { name: "Create Service", exact: true })
+    .click()
+  const drawer = page.getByRole("dialog")
+  await expect(drawer).toHaveCSS("background-color", "rgb(32, 42, 59)")
+  const departments = drawer.getByRole("button", {
+    name: "Select responsible departments",
+  })
+  await departments.click()
+  const menu = page.getByRole("menu")
+  await expect(menu).toHaveCSS("background-color", "rgb(32, 42, 59)")
+  await page.getByRole("menuitemcheckbox", { name: "Engineering" }).click()
+  await page.screenshot({ path: testInfo.outputPath("dark-drawer-menu.png") })
+  await page.keyboard.press("Escape")
+  await expect(menu).toBeHidden()
+  await expect(departments).toBeFocused()
+  await expect(drawer).toBeVisible()
 })

@@ -1,10 +1,15 @@
 import { createServer, type Server } from "node:http"
 import { purgeServiceLogs } from "./features/service-operation-logs/log-retention.js"
 import { purgeProjectLogs } from "./features/project-management-logs/retention.js"
+import { generateDueRecurringDrafts } from "./features/billing/recurring-invoices.js"
+import { captureDueInvoiceReminders } from "./features/billing/invoice-delivery.js"
 import { createApp } from "./app.js"
 import { jwtKey } from "./features/auth/auth.jwt.js"
 import { conversationRealtime } from "./features/request-conversations/request-conversations.realtime.js"
-import { purgeExpiredConversationMessages } from "./features/request-conversations/request-conversations.service.js"
+import {
+  completeElapsedConversationMeetings,
+  purgeExpiredConversationMessages,
+} from "./features/request-conversations/request-conversations.service.js"
 import { getPrisma } from "./lib/db.js"
 import { createGracefulShutdown } from "./graceful-shutdown.js"
 import { checkSchemaReadiness } from "./features/health/schema-readiness.js"
@@ -108,6 +113,44 @@ export function startApi(): {
   logPurgeTimer.unref()
   const messagePurgeTimer = setInterval(purgeExpiredMessages, 60 * 60 * 1000)
   messagePurgeTimer.unref()
+  let completingMeetings = false
+  const completeMeetings = () => {
+    if (completingMeetings) return
+    completingMeetings = true
+    void canRunMaintenance()
+      .then(async (ready) => {
+        if (ready) await completeElapsedConversationMeetings()
+      })
+      .catch(() =>
+        console.error("Unable to complete elapsed conversation meetings"),
+      )
+      .finally(() => {
+        completingMeetings = false
+      })
+  }
+  completeMeetings()
+  const meetingCompletionTimer = setInterval(completeMeetings, 15_000)
+  meetingCompletionTimer.unref()
+
+  let reminderRun: Promise<void> | undefined
+  function captureReminders() {
+    if (isShuttingDown || reminderRun) return
+    reminderRun = Promise.allSettled([
+      captureDueInvoiceReminders(),
+      generateDueRecurringDrafts(),
+    ])
+      .then((results) => {
+        if (results.some((result) => result.status === "rejected"))
+          throw new Error("Local billing jobs failed")
+      })
+      .catch(() => console.error("Unable to process local billing jobs"))
+      .finally(() => {
+        reminderRun = undefined
+      })
+  }
+  const reminderTimer = setInterval(captureReminders, 60 * 1000)
+  reminderTimer.unref()
+  captureReminders()
 
   const onSigterm = () => {
     void shutdown("SIGTERM")
@@ -122,11 +165,14 @@ export function startApi(): {
       isShuttingDown = true
       clearInterval(messagePurgeTimer)
       clearInterval(logPurgeTimer)
+      clearInterval(reminderTimer)
+      clearInterval(meetingCompletionTimer)
     },
     cleanupResources: async () => {
       const results = await Promise.allSettled([
         Promise.resolve().then(() => conversationRealtime.shutdown?.()),
         Promise.resolve().then(async () => {
+          await reminderRun
           await getPrisma()?.$disconnect()
         }),
       ])

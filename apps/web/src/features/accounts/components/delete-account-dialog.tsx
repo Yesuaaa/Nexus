@@ -6,10 +6,14 @@ export function DeleteAccountDialog({
   deleting,
   error,
   permanent,
+  directory = "Account Management",
+  archiveLabel = "Trash",
   onClose,
   onConfirm,
 }: {
-  account: Account
+  account: Pick<Account, "email">
+  directory?: string
+  archiveLabel?: string
   deleting: boolean
   error: string
   permanent: boolean
@@ -19,15 +23,19 @@ export function DeleteAccountDialog({
   return (
     <ConfirmationDialog
       title={
-        permanent ? "Permanently delete account?" : "Move account to Trash?"
+        permanent
+          ? "Permanently delete account?"
+          : `Move account to ${archiveLabel}?`
       }
       subject={account.email}
       description={
         permanent
-          ? "This permanently deletes the account and cannot be undone. Accounts with related historical records must remain in Trash."
-          : "This soft deletes the inactive account and removes it from Account Management. You can review it in Trash before permanently deleting it."
+          ? `This permanently deletes the account and cannot be undone. Accounts with related historical records must remain in ${archiveLabel}.`
+          : `This moves the inactive account from ${directory} to ${archiveLabel}. You can restore it from there.`
       }
-      confirmLabel={permanent ? "Delete Permanently" : "Move to Trash"}
+      confirmLabel={
+        permanent ? "Delete Permanently" : `Move to ${archiveLabel}`
+      }
       pendingLabel={permanent ? "Deleting..." : "Moving..."}
       pending={deleting}
       error={error}

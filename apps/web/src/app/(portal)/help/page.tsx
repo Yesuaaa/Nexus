@@ -112,7 +112,7 @@ export default function HelpCenterPage() {
             groups.map(({ title, questions }) => (
               <section key={title} aria-label={title}>
                 <h2 className="mb-3 text-base font-semibold">{title}</h2>
-                <div className="divide-y divide-[#e2e8f0] overflow-hidden rounded-lg border border-[#e2e8f0]">
+                <div className="divide-y divide-[color:var(--portal-border,#e2e8f0)] overflow-hidden rounded-lg border border-[color:var(--portal-border,#e2e8f0)]">
                   {questions.map(({ title, answer, statuses }) => {
                     const open = openQuestion === title
                     const answerId = `faq-${title.toLowerCase().replace(/[^a-z]+/g, "-")}`
@@ -123,12 +123,12 @@ export default function HelpCenterPage() {
                           aria-expanded={open}
                           aria-controls={answerId}
                           onClick={() => setOpenQuestion(open ? null : title)}
-                          className="group flex w-full cursor-pointer items-center justify-between gap-3 px-4 py-3 text-left text-sm font-medium hover:bg-[#e8eef2] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#294a9b]"
+                          className="group flex w-full cursor-pointer items-center justify-between gap-3 px-4 py-3 text-left text-sm font-medium hover:bg-[var(--portal-hover,#e8eef2)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[color:var(--portal-ring,#294a9b)]"
                         >
                           {title}
                           <ChevronDown
                             size={16}
-                            className="shrink-0 text-[#52627a] transition-transform duration-200 group-aria-expanded:rotate-180 motion-reduce:transition-none"
+                            className="shrink-0 text-[color:var(--portal-secondary-text,#52627a)] transition-transform duration-200 group-aria-expanded:rotate-180 motion-reduce:transition-none"
                             aria-hidden="true"
                           />
                         </button>
@@ -138,7 +138,7 @@ export default function HelpCenterPage() {
                           className={`grid transition-[grid-template-rows] duration-200 ease-out motion-reduce:transition-none ${open ? "grid-rows-[1fr]" : "grid-rows-[0fr]"}`}
                         >
                           <div className="min-h-0 overflow-hidden">
-                            <div className="px-4 pt-3 pb-4 text-sm leading-normal text-[#475569]">
+                            <div className="px-4 pt-3 pb-4 text-sm leading-normal text-[color:var(--portal-secondary-text,#475569)]">
                               {typeof answer === "string" ? (
                                 <p>{answer}</p>
                               ) : statuses ? (
@@ -170,14 +170,14 @@ export default function HelpCenterPage() {
               </section>
             ))
           ) : (
-            <div className="rounded-lg border border-[#e2e8f0] px-4 py-6">
+            <div className="rounded-lg border border-[color:var(--portal-border,#e2e8f0)] px-4 py-6">
               <SearchEmptyState query={search.trim()} />
             </div>
           )}
         </div>
 
         <aside
-          className="min-w-0 rounded-lg border border-[#e2e8f0] p-5"
+          className="min-w-0 rounded-lg border border-[color:var(--portal-border,#e2e8f0)] p-5"
           aria-labelledby="booking-help"
         >
           <h2
@@ -187,18 +187,18 @@ export default function HelpCenterPage() {
             <MessageSquare size={20} className="shrink-0" aria-hidden="true" />
             Need help with a booking?
           </h2>
-          <p className="mt-2 text-sm leading-6 text-[#475569]">
+          <p className="mt-2 text-sm leading-6 text-[color:var(--portal-secondary-text,#475569)]">
             Open your booking conversation to ask the team a question or follow
             up on an update.
           </p>
           <Button asChild variant="brand" className="mt-4">
             <Link href="/messages">Open messages</Link>
           </Button>
-          <p className="mt-2 text-[13px] text-[#475569]">
+          <p className="mt-2 text-[13px] text-[color:var(--portal-secondary-text,#475569)]">
             Or email us at{" "}
             <a
               href={`mailto:${supportEmail}`}
-              className={`break-words rounded-sm text-[#203f8c] hover:underline ${focusRing}`}
+              className={`break-words rounded-sm text-[color:var(--portal-selected-text,#203f8c)] hover:underline ${focusRing}`}
             >
               {supportEmail}
             </a>

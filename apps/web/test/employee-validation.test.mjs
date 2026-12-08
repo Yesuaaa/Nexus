@@ -105,3 +105,33 @@ test("employee errors become visible after input, blur, or submit", () => {
     errors.employeeId,
   )
 })
+
+test("new employee start date must be today or later", () => {
+  const today = "2026-12-06"
+  assert.equal(
+    validateEmployeeDraft(
+      { ...validDraft, startDate: "2026-12-05" },
+      true,
+      today,
+    ).startDate,
+    "Start date must be today or later.",
+  )
+  assert.equal(
+    validateEmployeeDraft({ ...validDraft, startDate: today }, true, today)
+      .startDate,
+    undefined,
+  )
+  assert.equal(
+    validateEmployeeDraft(
+      { ...validDraft, startDate: "2026-12-07" },
+      true,
+      today,
+    ).startDate,
+    undefined,
+  )
+  assert.equal(
+    validateEmployeeDraft({ ...validDraft, startDate: "2026-12-05" }, false)
+      .startDate,
+    undefined,
+  )
+})

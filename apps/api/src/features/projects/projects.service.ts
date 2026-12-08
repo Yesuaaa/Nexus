@@ -85,6 +85,27 @@ function projectTaskProgress(workPlan: unknown) {
   }
 }
 
+const visibleProjectAssignment = {
+  employee: { status: "ACTIVE", user: activeStaff },
+} as const
+
+const clientProjectStaff = {
+  where: visibleProjectAssignment,
+  orderBy: [{ isTeamLead: "desc" }, { id: "asc" }],
+  take: 3,
+  select: { isTeamLead: true, employee: { select: { fullName: true } } },
+} satisfies Prisma.Project$staffArgs
+
+function projectMemberInitials(name: string) {
+  return name
+    .trim()
+    .split(/\s+/u)
+    .slice(0, 2)
+    .map((part) => Array.from(part)[0] ?? "")
+    .join("")
+    .toUpperCase()
+}
+
 export async function getProject(userId: string, id: string) {
   return getPrisma()!.$transaction(
     async (tx) => {
@@ -208,6 +229,17 @@ export async function getProject(userId: string, id: string) {
             orderBy: [{ submittedAt: "desc" }, { id: "desc" }],
           })
         : []
+      const team = isClient
+        ? await tx.project.findUnique({
+            where: { id },
+            select: {
+              staff: clientProjectStaff,
+              _count: {
+                select: { staff: { where: visibleProjectAssignment } },
+              },
+            },
+          })
+        : null
       const isWorkspaceManaged = Boolean(
         project.templateKey || project.workspaceGroupId,
       )
@@ -233,6 +265,17 @@ export async function getProject(userId: string, id: string) {
         deliverables,
         changeRequests,
         notes,
+        ...(team && {
+          team: {
+            memberCount: team._count.staff,
+            memberInitials: team.staff.map(({ employee }) =>
+              projectMemberInitials(employee.fullName),
+            ),
+            leadInitials: team.staff[0]?.isTeamLead
+              ? projectMemberInitials(team.staff[0].employee.fullName)
+              : null,
+          },
+        }),
       }
     },
     { isolationLevel: "RepeatableRead" },
@@ -240,9 +283,6 @@ export async function getProject(userId: string, id: string) {
 }
 
 export async function listClientProjects(userId: string) {
-  const visibleAssignment = {
-    employee: { status: "ACTIVE", user: activeStaff },
-  } as const
   return getPrisma()!.$transaction(
     async (tx) => {
       const account = await tx.user.findFirst({
@@ -261,12 +301,7 @@ export async function listClientProjects(userId: string) {
           startDate: true,
           updatedAt: true,
           workPlan: true,
-          staff: {
-            where: visibleAssignment,
-            orderBy: [{ isTeamLead: "desc" }, { id: "asc" }],
-            take: 3,
-            select: { employee: { select: { fullName: true } } },
-          },
+          staff: clientProjectStaff,
           request: {
             select: {
               id: true,
@@ -276,7 +311,7 @@ export async function listClientProjects(userId: string) {
           },
           _count: {
             select: {
-              staff: { where: visibleAssignment },
+              staff: { where: visibleProjectAssignment },
               milestones: {
                 where: {
                   deliveryStatus: "SENT_TO_CLIENT",
@@ -297,13 +332,7 @@ export async function listClientProjects(userId: string) {
           deliverableCount: _count.milestones,
           memberCount: _count.staff,
           memberInitials: staff.map(({ employee }) =>
-            employee.fullName
-              .trim()
-              .split(/\s+/u)
-              .slice(0, 2)
-              .map((part) => Array.from(part)[0] ?? "")
-              .join("")
-              .toUpperCase(),
+            projectMemberInitials(employee.fullName),
           ),
         }
       })

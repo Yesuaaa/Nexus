@@ -43,7 +43,7 @@ function getPageItems(currentPage: number, totalPages: number): PageItem[] {
 const pageControlClass =
   "inline-flex size-8 flex-none cursor-pointer items-center justify-center rounded-md border text-[11px] font-medium leading-none whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none max-[560px]:size-9"
 const navigationButtonClass =
-  "inline-flex min-h-8 flex-none cursor-pointer items-center justify-center gap-1 rounded-md border border-[#d7e0ee] bg-background px-2 text-[11px] font-medium leading-none whitespace-nowrap text-[#24437e] transition-colors hover:enabled:bg-[#edf2fa] disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none max-[560px]:min-h-9"
+  "inline-flex min-h-8 flex-none cursor-pointer items-center justify-center gap-1 rounded-md border border-[color:var(--portal-border,#d7e0ee)] bg-background px-2 text-[11px] font-medium leading-none whitespace-nowrap text-[color:var(--portal-selected-text,#24437e)] transition-colors hover:enabled:bg-[var(--portal-hover,#edf2fa)] disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none max-[560px]:min-h-9"
 
 export function NumberedPagination({
   page,
@@ -90,8 +90,8 @@ export function NumberedPagination({
             className={cn(
               pageControlClass,
               item === currentPage
-                ? "border-[#203f8c] bg-[#203f8c] text-white"
-                : "border-[#d7e0ee] bg-background text-[#24437e] hover:enabled:bg-[#edf2fa]",
+                ? "border-[color:var(--portal-brand,#203f8c)] bg-[var(--portal-brand,#203f8c)] text-white"
+                : "border-[color:var(--portal-border,#d7e0ee)] bg-background text-[color:var(--portal-selected-text,#24437e)] hover:enabled:bg-[var(--portal-hover,#edf2fa)]",
               focusRing,
             )}
             aria-label={`Page ${item}`}
@@ -105,7 +105,7 @@ export function NumberedPagination({
           <span
             key={item}
             aria-hidden="true"
-            className="grid size-8 flex-none place-items-center text-[12px] text-[#738096] max-[560px]:size-9"
+            className="grid size-8 flex-none place-items-center text-[12px] text-[color:var(--portal-muted-foreground,#738096)] max-[560px]:size-9"
           >
             …
           </span>

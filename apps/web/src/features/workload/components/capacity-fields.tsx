@@ -1,6 +1,7 @@
 import { FormInput } from "@/components/ui/form-input"
 import { useState } from "react"
 import { panelField } from "@/components/ui/panel-styles"
+import { roundUtilization } from "../model/workload"
 
 export function CapacityFields({
   scheduledHours,
@@ -63,45 +64,47 @@ export function CapacityFields({
       <div className="sm:col-span-2">
         <p
           id="capacity-help"
-          className="m-0 text-[11px] leading-5 text-[#738096]"
+          className="m-0 text-[11px] leading-5 text-[color:var(--portal-muted-foreground,#738096)]"
         >
           Enter hours for one week. For example, 8 hours × 5 workdays = 40
           scheduled hours.
         </p>
         <section
           aria-label="Capacity calculation"
-          className="mt-3 overflow-hidden rounded-lg border border-[#e8ebef] text-xs"
+          className="mt-3 overflow-hidden rounded-lg border border-[color:var(--portal-border,#e8ebef)] text-xs"
           aria-live="polite"
           aria-atomic="true"
         >
-          <div className="border-b border-[#eceef1] bg-[#e8eef2] px-4 py-3">
+          <div className="border-b border-[color:var(--portal-border,#eceef1)] bg-[var(--portal-elevated,#e8eef2)] px-4 py-3">
             <h3 className="m-0 font-semibold">Weekly capacity calculation</h3>
           </div>
           {valid ? (
             <div className="p-4">
-              <p className="m-0 text-[#65718a]">
+              <p className="m-0 text-[color:var(--portal-muted-foreground,#65718a)]">
                 Scheduled hours − time off = available capacity
               </p>
               <p className="mt-2 mb-4 text-sm font-semibold text-foreground tabular-nums">
                 {format(scheduledNumber)} hrs − {format(timeOffNumber)} hrs ={" "}
                 {format(capacity)} hrs
               </p>
-              <dl className="m-0 grid gap-3 border-t border-[#eceef1] pt-3">
+              <dl className="m-0 grid gap-3 border-t border-[color:var(--portal-border,#eceef1)] pt-3">
                 <div className="flex justify-between gap-3">
-                  <dt className="text-[#738096]">Assigned to projects</dt>
+                  <dt className="text-[color:var(--portal-muted-foreground,#738096)]">
+                    Assigned to projects
+                  </dt>
                   <dd className="m-0 font-medium tabular-nums">
                     {format(assignedHours)} hrs
                     {hasUnrecordedHours ? " recorded" : ""}
                   </dd>
                 </div>
                 <div className="flex justify-between gap-3">
-                  <dt className="text-[#738096]">
+                  <dt className="text-[color:var(--portal-muted-foreground,#738096)]">
                     {remaining < 0 ? "Over capacity" : "Remaining capacity"}
                   </dt>
                   <dd
                     className={
                       remaining < 0
-                        ? "m-0 font-semibold text-[#bc3649] tabular-nums"
+                        ? "m-0 font-semibold text-[color:var(--portal-danger,#bc3649)] tabular-nums"
                         : "m-0 font-semibold tabular-nums"
                     }
                   >
@@ -111,12 +114,14 @@ export function CapacityFields({
                   </dd>
                 </div>
                 <div className="flex justify-between gap-3">
-                  <dt className="text-[#738096]">Utilization</dt>
+                  <dt className="text-[color:var(--portal-muted-foreground,#738096)]">
+                    Utilization
+                  </dt>
                   <dd className="m-0 font-medium tabular-nums">
                     {hasUnrecordedHours
                       ? "Not available"
                       : capacity > 0
-                        ? `${format(assignedHours)} ÷ ${format(capacity)} × 100 = ${Math.round((assignedHours / capacity) * 100)}%`
+                        ? `${format(assignedHours)} ÷ ${format(capacity)} × 100 = ${roundUtilization(assignedHours, capacity)}%`
                         : assignedHours > 0
                           ? "Over capacity — no available hours"
                           : "— No available hours"}
@@ -124,14 +129,14 @@ export function CapacityFields({
                 </div>
               </dl>
               {hasUnrecordedHours && (
-                <p className="mt-3 mb-0 text-[11px] text-[#738096]">
+                <p className="mt-3 mb-0 text-[11px] text-[color:var(--portal-muted-foreground,#738096)]">
                   Some assignments have no recorded hours. Add their hours to
                   calculate remaining capacity and utilization.
                 </p>
               )}
             </div>
           ) : (
-            <p className="m-0 px-4 py-4 text-[#738096]">
+            <p className="m-0 px-4 py-4 text-[color:var(--portal-muted-foreground,#738096)]">
               {scheduled === "" || timeOff === ""
                 ? "Enter scheduled hours and time off to see the calculation."
                 : timeOffNumber > scheduledNumber

@@ -1,15 +1,26 @@
 "use client"
 
+import { Checkbox } from "@/components/ui/checkbox"
+
 import { Form } from "@/components/ui/form"
 import { ConfirmationDialog } from "@/components/ui/confirmation-dialog"
 
 import Image from "next/image"
 import { useRef, useState, type ReactNode } from "react"
 import {
+  motion,
+  Reorder,
+  useDragControls,
+  useReducedMotion,
+} from "motion/react"
+import {
   Check,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  ArrowDown,
+  ArrowUp,
+  GripVertical,
   ImagePlus,
   Plus,
   Trash2,
@@ -45,9 +56,6 @@ import { cn } from "@/lib/utils"
 import {
   createService,
   updateService,
-  type BillingInterval,
-  type PricingModel,
-  type PricingTemplate,
   type Service,
   type ServiceIconKey,
   type ServiceInput,
@@ -59,32 +67,33 @@ import { serviceActionsTriggerId } from "./service-row-actions"
 import { errorMessage } from "@/lib/error-message"
 import { imageAsWebp } from "@/lib/image-as-webp"
 import { RequiredMark } from "@/components/ui/required-mark"
+import {
+  RowActionLabel,
+  RowActionsMenu,
+} from "@/components/ui/row-actions-menu"
+import {
+  pricingModelLabels,
+  formatServicePrice,
+} from "../model/service-pricing"
 
 import { LETTERS_ONLY_NAME_PATTERN } from "@/lib/validation"
 import { isValidCurrency } from "../model/pricing-validation"
 
 const fieldClass = formFieldClass
 const labelClass = "text-xs font-semibold"
-const inputClass = `w-full min-w-0 rounded-lg border border-[#d6dfec] bg-background px-3 text-sm font-normal text-foreground placeholder:text-[#9aa8bb] ${focusRing}`
-const secondaryButtonClass = `inline-flex h-[34px] flex-none cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-[#e1e4ea] bg-background px-3 text-xs font-semibold whitespace-nowrap text-foreground transition-colors hover:bg-[#f1f5fc] disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none ${focusRing}`
-const removeButtonClass = `inline-flex cursor-pointer items-center gap-1 rounded-sm border-0 bg-transparent p-0 text-xs font-semibold text-[#b4234d] ${focusRing}`
-const cardClass = "grid gap-3 rounded-lg border border-[#e8ebef] p-3.5"
-// Shared popup style: no border/ring, soft navy-tinted shadow
-const menuContentClass =
-  "z-[130] border-0 bg-white p-1 ring-0 shadow-[0_8px_24px_rgb(18_36_73_/_14%)]"
+const inputClass = `w-full min-w-0 rounded-lg border border-[color:var(--portal-control-border,#d6dfec)] bg-background px-3 text-sm font-normal text-foreground placeholder:text-[color:var(--portal-muted-foreground,#9aa8bb)] ${focusRing}`
+const secondaryButtonClass = `inline-flex h-[34px] flex-none cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-[color:var(--portal-border,#e1e4ea)] bg-background px-3 text-xs font-semibold whitespace-nowrap text-foreground transition-colors hover:bg-[var(--portal-hover,#f1f5fc)] disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none ${focusRing}`
+const removeButtonClass = `inline-flex cursor-pointer items-center gap-1 rounded-sm border-0 bg-transparent p-0 text-xs font-semibold text-[color:var(--portal-danger,#b4234d)] ${focusRing}`
+const cardClass =
+  "grid gap-3 rounded-lg border border-[color:var(--portal-border,#e8ebef)] p-3.5"
 const imageTypes = ["image/jpeg", "image/png", "image/webp"]
 const maxImageBytes = 2 * 1024 * 1024
-const initialFormSteps = [
+const formSteps = [
   { label: "Details", description: "Basic information and service image" },
   { label: "Benefits", description: "Client-facing value and outcomes" },
   { label: "Requirements", description: "Client needs and consultation" },
-  {
-    label: "Pricing & Packages",
-    description: "Choose single pricing or multiple packages",
-  },
+  { label: "Packages", description: "Configure package details and pricing" },
 ] as const
-
-type ServiceOffering = "pricing" | "packages"
 
 type BenefitDraft = {
   id: string
@@ -105,7 +114,7 @@ type PackageDraft = Omit<
   "amount" | "createdAt" | "updatedAt"
 > & {
   amount: string
-  featuresText: string
+  features: string[]
   isNew?: boolean
 }
 
@@ -113,7 +122,9 @@ function packageDraft(servicePackage: ServicePackage): PackageDraft {
   return {
     ...servicePackage,
     amount: servicePackage.amount ?? "",
-    featuresText: servicePackage.includedFeatures.join("\n"),
+    features: servicePackage.includedFeatures.length
+      ? [...servicePackage.includedFeatures]
+      : [""],
   }
 }
 
@@ -123,7 +134,7 @@ function newPackage(index: number): PackageDraft {
     name: "",
     description: "",
     includedFeatures: [],
-    featuresText: "",
+    features: [""],
     pricingModel: "CUSTOM_QUOTE",
     currency: "PHP",
     amount: "",
@@ -134,6 +145,70 @@ function newPackage(index: number): PackageDraft {
     isRecommended: false,
     isNew: true,
   }
+}
+
+function DraggablePackageCard({
+  id,
+  name,
+  disabled,
+  onMove,
+  onDragEnd,
+  children,
+}: {
+  id: string
+  name: string
+  disabled: boolean
+  onMove: (direction: -1 | 1) => void
+  onDragEnd: () => void
+  children: (grip: ReactNode) => ReactNode
+}) {
+  const controls = useDragControls()
+  const reducedMotion = useReducedMotion()
+  const grip = (
+    <button
+      type="button"
+      aria-label={`Reorder ${name}`}
+      aria-describedby="package-reorder-help"
+      disabled={disabled}
+      className={cn(
+        "inline-flex size-10 shrink-0 touch-none cursor-grab items-center justify-center rounded-lg text-[color:var(--portal-muted-foreground,#65718a)] hover:bg-[var(--portal-selected,#eef3ff)] active:cursor-grabbing disabled:cursor-default disabled:opacity-40",
+        focusRing,
+      )}
+      onPointerDown={(event) => controls.start(event)}
+      onKeyDown={(event) => {
+        if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return
+        event.preventDefault()
+        onMove(event.key === "ArrowUp" ? -1 : 1)
+      }}
+    >
+      <GripVertical size={17} aria-hidden="true" />
+    </button>
+  )
+  return (
+    <Reorder.Item
+      as="article"
+      value={id}
+      layout="position"
+      dragListener={false}
+      dragControls={controls}
+      dragMomentum={false}
+      dragElastic={0}
+      onDragEnd={onDragEnd}
+      whileDrag={
+        reducedMotion
+          ? { zIndex: 10 }
+          : { zIndex: 10, boxShadow: "0 8px 24px rgba(18, 36, 73, 0.16)" }
+      }
+      transition={
+        reducedMotion
+          ? { duration: 0 }
+          : { type: "tween", duration: 0.25, ease: "easeOut" }
+      }
+      className="relative overflow-hidden rounded-lg border border-[color:var(--portal-border,#dce3ee)] bg-background"
+    >
+      {children(grip)}
+    </Reorder.Item>
+  )
 }
 
 /**
@@ -156,12 +231,12 @@ function StepIntro({
       <div className="min-w-0">
         <p
           id={id}
-          className="m-0 text-[13px] font-[650] tracking-[-0.01em] text-foreground"
+          className="m-0 text-[13px] font-[650] tracking-[-0.01em] text-[color:var(--portal-selected-text,#243c69)]"
         >
           {title}
         </p>
         {description && (
-          <p className="mt-0.5 mb-0 text-[11px] leading-relaxed text-[#738096]">
+          <p className="mt-0.5 mb-0 text-[11px] leading-relaxed text-[color:var(--portal-muted-foreground,#738096)]">
             {description}
           </p>
         )}
@@ -174,19 +249,16 @@ function StepIntro({
 export function ServiceFormDialog({
   service,
   departments,
-  pricingTemplates,
-  onManagePricingTemplates,
   onClose,
   onSaved,
 }: {
   service: Service | null
   departments: Department[]
-  pricingTemplates: PricingTemplate[]
-  onManagePricingTemplates?: (id?: string) => void
   onClose: () => void
   onSaved: (service: Service) => void
 }) {
   const panel = useSidePanel(onClose)
+  const reducedMotion = useReducedMotion()
   const bodyRef = useRef<HTMLDivElement>(null)
   const imageInputRef = useRef<HTMLInputElement>(null)
   const [name, setName] = useState(service?.name ?? "")
@@ -228,51 +300,42 @@ export function ServiceFormDialog({
       description,
     })) ?? [],
   )
-  const [requestedPricingChoice, setPricingChoice] = useState(
-    service?.pricingTemplateId ?? "none",
+  const [packages, setPackages] = useState<PackageDraft[]>(() => {
+    if (service?.packages.length)
+      return [...service.packages]
+        .sort(
+          (a, b) =>
+            a.displayOrder - b.displayOrder || a.name.localeCompare(b.name),
+        )
+        .map(packageDraft)
+
+    const draft = newPackage(0)
+    if (!service) return [draft]
+
+    const template = service.pricingTemplate
+    return [
+      {
+        ...draft,
+        name: "Standard service",
+        description: service.description.slice(0, 500),
+        pricingModel: template?.pricingModel ?? draft.pricingModel,
+        currency: template?.currency ?? draft.currency,
+        amount: template?.amount ?? draft.amount,
+        billingInterval: template?.billingInterval ?? draft.billingInterval,
+        isPricingPublic: template?.isPublic ?? draft.isPricingPublic,
+      },
+    ]
+  })
+  const [collapsedPackages, setCollapsedPackages] = useState<string[]>(() =>
+    packages.slice(1).map((item) => item.id),
   )
-  const pricingChoice =
-    requestedPricingChoice === "new" ||
-    requestedPricingChoice === "none" ||
-    pricingTemplates.some((template) => template.id === requestedPricingChoice)
-      ? requestedPricingChoice
-      : "none"
-  const [templateName, setTemplateName] = useState(
-    service ? `${service.name} Pricing` : "",
-  )
-  const [pricingModel, setPricingModel] = useState<PricingModel>("CUSTOM_QUOTE")
-  const [amount, setAmount] = useState("")
-  const [currency, setCurrency] = useState("PHP")
-  const [billingInterval, setBillingInterval] =
-    useState<BillingInterval | null>(null)
-  const [isPricingPublic, setIsPricingPublic] = useState(true)
-  const [packages, setPackages] = useState<PackageDraft[]>(
-    service?.packages.map(packageDraft) ?? [],
-  )
-  const [offering, setOffering] = useState<ServiceOffering | null>(
-    service ? (service.packages.length > 0 ? "packages" : "pricing") : null,
-  )
+  const [reorderAnnouncement, setReorderAnnouncement] = useState("")
   const [currentStep, setCurrentStep] = useState(0)
   const [error, setError] = useState("")
   const [submitting, setSubmitting] = useState(false)
   const [confirmingCancel, setConfirmingCancel] = useState(false)
   const [processingImage, setProcessingImage] = useState(false)
   const isEditing = Boolean(service)
-  const formSteps = [
-    ...initialFormSteps,
-    offering === "packages"
-      ? { label: "Packages", description: "Configure multiple service options" }
-      : offering === "pricing"
-        ? {
-            label: "Pricing",
-            description: "Configure one service pricing option",
-          }
-        : {
-            label: "Setup",
-            description: "Configure your selected service option",
-          },
-  ]
-
   /** Bring the top of the body (where errors and step intros sit) into view. */
   function scrollBodyToTop() {
     if (bodyRef.current) bodyRef.current.scrollTop = 0
@@ -290,8 +353,7 @@ export function ServiceFormDialog({
   }
 
   function nameError(value: string, label: string) {
-    return (label === "Pricing template name" || !isEditing) &&
-      !LETTERS_ONLY_NAME_PATTERN.test(value.trim())
+    return !isEditing && !LETTERS_ONLY_NAME_PATTERN.test(value.trim())
       ? `${label} must contain letters and spaces only`
       : ""
   }
@@ -308,17 +370,31 @@ export function ServiceFormDialog({
     scrollBodyToTop()
   }
 
-  function selectOffering(value: ServiceOffering) {
-    setOffering(value)
-    setError("")
-    if (value === "packages" && packages.length === 0) {
-      setPackages([newPackage(0), newPackage(1)])
-    }
-  }
-
   function updatePackage(id: string, update: Partial<PackageDraft>) {
     setPackages((current) =>
       current.map((item) => (item.id === id ? { ...item, ...update } : item)),
+    )
+  }
+
+  function reorderPackage(id: string, destinationId: string) {
+    setPackages((current) => {
+      const index = current.findIndex((item) => item.id === id)
+      const target = current.findIndex((item) => item.id === destinationId)
+      if (index < 0 || target < 0 || index === target) return current
+      const next = [...current]
+      const [moved] = next.splice(index, 1)
+      next.splice(target, 0, moved)
+      return next.map((item, displayOrder) => ({ ...item, displayOrder }))
+    })
+  }
+
+  function movePackage(id: string, direction: -1 | 1) {
+    const index = packages.findIndex((item) => item.id === id)
+    const destination = packages[index + direction]
+    if (index < 0 || !destination) return
+    reorderPackage(id, destination.id)
+    setReorderAnnouncement(
+      `${packages[index].name.trim() || `Package ${index + 1}`} moved to position ${index + direction + 1} of ${packages.length}.`,
     )
   }
 
@@ -398,25 +474,9 @@ export function ServiceFormDialog({
           return `Enter a description for key benefit ${index + 1}`
       }
     }
-    if (step === 3 && !offering) return "Choose Pricing or Packages to continue"
-    if (step === 4 && offering === "pricing" && pricingChoice === "new") {
-      if (templateName.trim().length < 2)
-        return "Enter a name for the pricing template"
-      const invalidName = nameError(templateName, "Pricing template name")
-      if (invalidName) return invalidName
-      if (!isValidCurrency(currency))
-        return "Enter a recognized three-letter currency code, such as PHP or USD"
-      if (
-        needsAmount(pricingModel) &&
-        (!Number.isFinite(Number(amount)) || Number(amount) <= 0)
-      )
-        return "Enter a valid service price"
-      if (pricingModel === "RECURRING" && !billingInterval)
-        return "Select a billing interval"
-    }
-    if (step === 4 && offering === "packages") {
-      if (packages.length < 2)
-        return "Add at least two packages, or choose Pricing for a single option"
+    if (step === 3) {
+      if (packages.length === 0) return "Add at least one package"
+      if (packages.length > 3) return "A service can have up to 3 packages"
       for (const [index, servicePackage] of packages.entries()) {
         if (servicePackage.name.trim().length < 2)
           return `Enter a name for package ${index + 1}`
@@ -427,13 +487,11 @@ export function ServiceFormDialog({
         if (invalidName) return invalidName
         if (servicePackage.description.trim().length < 2)
           return `Enter a description for package ${index + 1}`
-        if (
-          !servicePackage.featuresText
-            .split("\n")
-            .some((feature) => feature.trim())
-        ) {
+        if (!servicePackage.features.some((feature) => feature.trim())) {
           return `Add at least one included feature to package ${index + 1}`
         }
+        if (!isValidCurrency(servicePackage.currency))
+          return `Enter a recognized currency code for package ${index + 1}`
         if (
           needsAmount(servicePackage.pricingModel) &&
           (!Number.isFinite(Number(servicePackage.amount)) ||
@@ -476,6 +534,14 @@ export function ServiceFormDialog({
       const validationError = validateStep(step)
       if (validationError) {
         setCurrentStep(step)
+        if (step === 3) {
+          const index = Number(validationError.match(/package (\d+)/i)?.[1]) - 1
+          const invalid = packages[index]
+          if (invalid)
+            setCollapsedPackages((current) =>
+              current.filter((id) => id !== invalid.id),
+            )
+        }
         showError(validationError)
         return
       }
@@ -505,41 +571,22 @@ export function ServiceFormDialog({
         title: title.trim(),
         description: description.trim(),
       })),
-      pricingTemplateId:
-        offering !== "pricing" ||
-        pricingChoice === "none" ||
-        pricingChoice === "new"
-          ? null
-          : pricingChoice,
-      pricingTemplate:
-        offering === "pricing" && pricingChoice === "new"
-          ? {
-              name: templateName.trim(),
-              pricingModel,
-              currency,
-              amount: needsAmount(pricingModel) ? Number(amount) : null,
-              billingInterval:
-                pricingModel === "RECURRING" ? billingInterval : null,
-              isPublic: isPricingPublic,
-            }
+      pricingTemplateId: null,
+      pricingTemplate: null,
+      packages: packages.map(({ features, isNew, ...servicePackage }) => ({
+        ...servicePackage,
+        ...(isNew ? { id: undefined } : {}),
+        includedFeatures: features
+          .map((feature) => feature.trim())
+          .filter(Boolean),
+        amount: needsAmount(servicePackage.pricingModel)
+          ? Number(servicePackage.amount)
           : null,
-      packages: (offering === "packages" ? packages : []).map(
-        ({ featuresText, isNew, ...servicePackage }) => ({
-          ...servicePackage,
-          ...(isNew ? { id: undefined } : {}),
-          includedFeatures: featuresText
-            .split("\n")
-            .map((feature) => feature.trim())
-            .filter(Boolean),
-          amount: needsAmount(servicePackage.pricingModel)
-            ? Number(servicePackage.amount)
+        billingInterval:
+          servicePackage.pricingModel === "RECURRING"
+            ? servicePackage.billingInterval
             : null,
-          billingInterval:
-            servicePackage.pricingModel === "RECURRING"
-              ? servicePackage.billingInterval
-              : null,
-        }),
-      ),
+      })),
     }
 
     setSubmitting(true)
@@ -580,10 +627,10 @@ export function ServiceFormDialog({
       />
 
       <nav
-        className="@container flex-none border-b border-[#eceef1] px-6 pt-4 pb-3.5 max-[560px]:px-5"
+        className="@container flex-none border-b border-[color:var(--portal-border,#eceef1)] px-6 pt-4 pb-3.5 max-[560px]:px-5"
         aria-label="Service form progress"
       >
-        <ol className="m-0 grid list-none grid-cols-5 gap-1.5 p-0">
+        <ol className="m-0 grid list-none grid-cols-4 gap-1.5 p-0">
           {formSteps.map((step, index) => {
             const isComplete = !isEditing && index < currentStep
             const isCurrent = index === currentStep
@@ -597,7 +644,9 @@ export function ServiceFormDialog({
                   <span
                     className={cn(
                       "absolute top-[13px] right-1/2 h-px w-full -translate-y-1/2",
-                      index <= currentStep ? "bg-[#203f8c]" : "bg-[#dce3ed]",
+                      index <= currentStep
+                        ? "bg-[var(--portal-brand,#203f8c)]"
+                        : "bg-[var(--portal-skeleton,#dce3ed)]",
                     )}
                     aria-hidden="true"
                   />
@@ -607,24 +656,23 @@ export function ServiceFormDialog({
                   className={cn(
                     "relative z-10 flex w-full min-w-0 flex-col items-center gap-1.5 rounded-lg border-0 bg-transparent px-0.5 py-0 disabled:cursor-default",
                     isEditing &&
-                      "cursor-pointer hover:enabled:bg-[#f1f5fc] disabled:opacity-60",
+                      "cursor-pointer hover:enabled:bg-[var(--portal-hover,#f1f5fc)] disabled:opacity-60",
                     focusRing,
                   )}
                   onClick={() => goToStep(index)}
-                  disabled={
-                    !isEditing || submitting || (index === 4 && !offering)
-                  }
+                  disabled={!isEditing || submitting}
                   aria-current={isCurrent ? "step" : undefined}
                 >
                   <span
                     className={cn(
                       "relative z-10 grid size-7 place-items-center rounded-full border text-[11px] font-bold transition-colors motion-reduce:transition-none",
-                      isComplete && "border-[#203f8c] bg-[#203f8c] text-white",
+                      isComplete &&
+                        "border-[color:var(--portal-brand,#203f8c)] bg-[var(--portal-brand,#203f8c)] text-white",
                       isCurrent &&
-                        "border-[#203f8c] bg-white text-[#203f8c] ring-2 ring-[#dce6fb]",
+                        "border-[color:var(--portal-brand,#203f8c)] bg-[var(--portal-control-surface,white)] text-[color:var(--portal-selected-text,#203f8c)] ring-2 ring-[color:var(--portal-ring,#dce6fb)]",
                       !isComplete &&
                         !isCurrent &&
-                        "border-[#d4dce8] bg-white text-[#8290a5]",
+                        "border-[color:var(--portal-border,#d4dce8)] bg-[var(--portal-control-surface,white)] text-[color:var(--portal-muted-foreground,#8290a5)]",
                     )}
                   >
                     {isComplete ? (
@@ -637,8 +685,8 @@ export function ServiceFormDialog({
                     className={cn(
                       "block w-full truncate text-[10px] font-semibold @min-[480px]:text-[11px]",
                       isCurrent || isComplete
-                        ? "text-[#203f8c]"
-                        : "text-[#8290a5]",
+                        ? "text-[color:var(--portal-selected-text,#203f8c)]"
+                        : "text-[color:var(--portal-muted-foreground,#8290a5)]",
                     )}
                   >
                     {step.label}
@@ -666,7 +714,7 @@ export function ServiceFormDialog({
                 <StepIntro id="service-step-details" title="Service details" />
                 <div className="grid grid-cols-[150px_minmax(0,1fr)] gap-4 @max-[440px]:grid-cols-1">
                   <div className="grid content-start gap-2">
-                    <div className="relative grid aspect-[4/3] place-items-center overflow-hidden rounded-lg border border-dashed border-[#c9d4e5] bg-[#f5f7fb] text-[#738096]">
+                    <div className="relative grid aspect-[4/3] place-items-center overflow-hidden rounded-lg border border-dashed border-[color:var(--portal-border,#c9d4e5)] bg-[var(--portal-canvas,#f5f7fb)] text-[color:var(--portal-muted-foreground,#738096)]">
                       {imagePreviewUrl ? (
                         <Image
                           src={imagePreviewUrl}
@@ -693,7 +741,7 @@ export function ServiceFormDialog({
                       className={cn(
                         secondaryButtonClass,
                         "peer-disabled:pointer-events-none peer-disabled:opacity-50",
-                        "peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-[#294a9b]",
+                        "peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-[color:var(--portal-ring,#294a9b)]",
                       )}
                     >
                       Choose Image
@@ -715,7 +763,7 @@ export function ServiceFormDialog({
                         Remove image
                       </button>
                     )}
-                    <p className="m-0 text-[10px] leading-relaxed text-[#8290a5]">
+                    <p className="m-0 text-[10px] leading-relaxed text-[color:var(--portal-muted-foreground,#8290a5)]">
                       JPEG, PNG, or WebP up to 2 MB. JPEG and PNG are converted
                       to WebP.
                     </p>
@@ -744,7 +792,7 @@ export function ServiceFormDialog({
                       {name.trim() && nameError(name, "Service name") && (
                         <p
                           id="service-name-hint"
-                          className="m-0 text-[11px] text-[#738096]"
+                          className="m-0 text-[11px] text-[color:var(--portal-muted-foreground,#738096)]"
                         >
                           Use letters and spaces only for service, package, and
                           pricing template names.
@@ -804,7 +852,7 @@ export function ServiceFormDialog({
                       >
                         <SelectValue />
                       </SelectTrigger>
-                      <SelectContent className={menuContentClass}>
+                      <SelectContent className="border-[color:var(--portal-control-border,#d6dfec)]">
                         {serviceIconOptions.map((option) => (
                           <SelectItem key={option.value} value={option.value}>
                             <span className="flex items-center gap-2">
@@ -834,7 +882,8 @@ export function ServiceFormDialog({
                           <span
                             className={cn(
                               "truncate",
-                              departmentIds.length === 0 && "text-[#9aa8bb]",
+                              departmentIds.length === 0 &&
+                                "text-[color:var(--portal-muted-foreground,#9aa8bb)]",
                             )}
                           >
                             {departmentIds.length === 0
@@ -846,10 +895,8 @@ export function ServiceFormDialog({
                       </DropdownMenuTrigger>
                       <DropdownMenuContent
                         align="start"
-                        className={cn(
-                          menuContentClass,
-                          "w-[var(--radix-dropdown-menu-trigger-width)]",
-                        )}
+                        variant="compact"
+                        className="border-[color:var(--portal-control-border,#d6dfec)]"
                       >
                         {departments.map((department) => (
                           <DropdownMenuCheckboxItem
@@ -873,7 +920,7 @@ export function ServiceFormDialog({
                       </DropdownMenuContent>
                     </DropdownMenu>
                     {departments.length === 0 && (
-                      <p className="m-0 text-[11px] text-[#bc3649]">
+                      <p className="m-0 text-[11px] text-[color:var(--portal-danger,#bc3649)]">
                         Create a department before creating a service.
                       </p>
                     )}
@@ -986,7 +1033,7 @@ export function ServiceFormDialog({
                 <div className={fieldClass}>
                   <label className={labelClass} htmlFor="client-requirements">
                     Client Requirements{" "}
-                    <span className="font-normal text-[#8290a5]">
+                    <span className="font-normal text-[color:var(--portal-muted-foreground,#8290a5)]">
                       (one per line)
                     </span>
                   </label>
@@ -1000,8 +1047,7 @@ export function ServiceFormDialog({
                   />
                 </div>
                 <label className="flex items-center gap-2 text-xs font-semibold">
-                  <input
-                    type="checkbox"
+                  <Checkbox
                     checked={requiresConsultation}
                     onChange={(event) =>
                       setRequiresConsultation(event.target.checked)
@@ -1025,19 +1071,18 @@ export function ServiceFormDialog({
                     />
                   </div>
                 )}
-                <fieldset className="m-0 grid min-w-0 gap-3 rounded-lg border border-[#e8ebef] p-4">
+                <fieldset className="m-0 grid min-w-0 gap-3 rounded-lg border border-[color:var(--portal-border,#e8ebef)] p-4">
                   <legend className="float-left w-full p-0">
                     <span className="block text-xs font-semibold text-foreground">
                       Commencement requirements
                     </span>
-                    <span className="mt-1 block text-[11px] leading-5 font-normal text-[#738096]">
+                    <span className="mt-1 block text-[11px] leading-5 font-normal text-[color:var(--portal-muted-foreground,#738096)]">
                       These rules apply to newly accepted requests. Existing
                       conversations retain their agreed requirements.
                     </span>
                   </legend>
                   <label className="flex items-center gap-2 text-xs">
-                    <input
-                      type="checkbox"
+                    <Checkbox
                       checked={requiresAgreement}
                       onChange={(event) =>
                         setRequiresAgreement(event.target.checked)
@@ -1046,8 +1091,7 @@ export function ServiceFormDialog({
                     Approved signed agreement required
                   </label>
                   <label className="flex items-center gap-2 text-xs">
-                    <input
-                      type="checkbox"
+                    <Checkbox
                       checked={requiresPayment}
                       onChange={(event) =>
                         setRequiresPayment(event.target.checked)
@@ -1056,8 +1100,7 @@ export function ServiceFormDialog({
                     Verified commencement payment required
                   </label>
                   <label className="flex items-center gap-2 text-xs">
-                    <input
-                      type="checkbox"
+                    <Checkbox
                       checked={requiresQuotationApproval}
                       onChange={(event) =>
                         setRequiresQuotationApproval(event.target.checked)
@@ -1074,212 +1117,12 @@ export function ServiceFormDialog({
               <div
                 role="group"
                 className="grid gap-4"
-                aria-labelledby="service-step-options"
-              >
-                <StepIntro
-                  id="service-step-options"
-                  title="How will this service be offered?"
-                  description="Choose one pricing option or let clients choose between multiple packages."
-                />
-                <div className="grid grid-cols-2 gap-3 @max-[440px]:grid-cols-1">
-                  {(
-                    [
-                      {
-                        value: "pricing",
-                        label: "Pricing",
-                        description:
-                          "One service option with a single pricing configuration.",
-                      },
-                      {
-                        value: "packages",
-                        label: "Packages",
-                        description:
-                          "Two or more service options, each with its own features and pricing.",
-                      },
-                    ] as const
-                  ).map((option) => (
-                    <label
-                      key={option.value}
-                      className={cn(
-                        "flex cursor-pointer items-start gap-3 rounded-xl border p-4 transition-colors focus-within:ring-2 focus-within:ring-[#203f8c] motion-reduce:transition-none",
-                        offering === option.value
-                          ? "border-[#203f8c] bg-[#f1f5fc]"
-                          : "border-[#d6dfec] bg-background hover:bg-[#f8fafc]",
-                      )}
-                    >
-                      <input
-                        type="radio"
-                        name="service-offering"
-                        value={option.value}
-                        checked={offering === option.value}
-                        onChange={() => selectOffering(option.value)}
-                        className="mt-0.5 accent-[#203f8c]"
-                      />
-                      <span className="grid gap-1">
-                        <span className="text-sm font-semibold">
-                          {option.label}
-                        </span>
-                        <span className="text-xs leading-5 text-[#738096]">
-                          {option.description}
-                        </span>
-                      </span>
-                    </label>
-                  ))}
-                </div>
-                {offering === "pricing" &&
-                  Boolean(service?.packages.length) && (
-                    <p className="m-0 text-xs leading-5 text-[#738096]">
-                      Saving with Pricing will replace this service&apos;s
-                      existing packages with one pricing option. Existing
-                      requests keep their agreed pricing.
-                    </p>
-                  )}
-              </div>
-            )}
-
-            {currentStep === 4 && offering === "pricing" && (
-              <div
-                role="group"
-                className="grid gap-4"
-                aria-labelledby="service-step-pricing"
-              >
-                <StepIntro
-                  id="service-step-pricing"
-                  title="Pricing"
-                  description="Reuse a template across services or create a new pricing configuration."
-                />
-                <div className={fieldClass}>
-                  <label className={labelClass} htmlFor="pricing-template">
-                    Pricing Template
-                  </label>
-                  <Select
-                    value={pricingChoice}
-                    onValueChange={setPricingChoice}
-                  >
-                    <SelectTrigger
-                      id="pricing-template"
-                      className={cn(inputClass, "h-10 shadow-none")}
-                    >
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent className={menuContentClass}>
-                      <SelectItem value="none">
-                        No pricing configured
-                      </SelectItem>
-                      <SelectItem value="new">
-                        Create a reusable template
-                      </SelectItem>
-                      {pricingTemplates.map((template) => (
-                        <SelectItem key={template.id} value={template.id}>
-                          {template.name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-                {onManagePricingTemplates && (
-                  <button
-                    type="button"
-                    className={cn(secondaryButtonClass, "justify-self-start")}
-                    onClick={() =>
-                      onManagePricingTemplates(
-                        pricingChoice === "new" || pricingChoice === "none"
-                          ? undefined
-                          : pricingChoice,
-                      )
-                    }
-                  >
-                    {pricingChoice === "new" || pricingChoice === "none"
-                      ? "Manage pricing templates"
-                      : "Customize template"}
-                  </button>
-                )}
-                {pricingChoice === "new" && (
-                  <div className="grid gap-3 rounded-lg border border-[#e8ebef] bg-[#f8fafc] p-3.5">
-                    <div className={fieldClass}>
-                      <label
-                        className={labelClass}
-                        htmlFor="pricing-template-name"
-                      >
-                        Template Name
-                      </label>
-                      <FormInput
-                        id="pricing-template-name"
-                        value={templateName}
-                        onChange={(event) => {
-                          validateNameInput(
-                            event.currentTarget,
-                            "Pricing template name",
-                          )
-                          setTemplateName(event.target.value)
-                        }}
-                        maxLength={100}
-                        required
-                      />
-                    </div>
-                    <div className={fieldClass}>
-                      <label
-                        className={labelClass}
-                        htmlFor="pricing-template-currency"
-                      >
-                        Currency
-                      </label>
-                      <FormInput
-                        id="pricing-template-currency"
-                        value={currency}
-                        onChange={(event) => {
-                          const value = event.target.value.toUpperCase()
-                          event.currentTarget.setCustomValidity(
-                            value && !isValidCurrency(value)
-                              ? "Enter a recognized three-letter currency code, such as PHP or USD"
-                              : "",
-                          )
-                          setCurrency(value)
-                        }}
-                        pattern="[A-Z]{3}"
-                        maxLength={3}
-                        title="Use a recognized three-letter currency code, such as PHP or USD"
-                        required
-                      />
-                    </div>
-                    <PriceFields
-                      idPrefix="service-pricing"
-                      currency={currency}
-                      model={pricingModel}
-                      amount={amount}
-                      billingInterval={billingInterval}
-                      onModelChange={(value) => {
-                        setPricingModel(value)
-                        if (value !== "RECURRING") setBillingInterval(null)
-                      }}
-                      onAmountChange={setAmount}
-                      onBillingIntervalChange={setBillingInterval}
-                    />
-                    <label className="flex items-center gap-2 text-xs">
-                      <input
-                        type="checkbox"
-                        checked={isPricingPublic}
-                        onChange={(event) =>
-                          setIsPricingPublic(event.target.checked)
-                        }
-                      />{" "}
-                      Display pricing publicly
-                    </label>
-                  </div>
-                )}
-              </div>
-            )}
-
-            {currentStep === 4 && offering === "packages" && (
-              <div
-                role="group"
-                className="grid gap-4"
                 aria-labelledby="service-step-packages"
               >
                 <StepIntro
                   id="service-step-packages"
                   title="Service Packages"
-                  description="Add at least two options for clients to choose from. Active packages appear publicly in display order."
+                  description="Add up to three packages. Active packages appear to clients in display order."
                   action={
                     <button
                       type="button"
@@ -1287,10 +1130,18 @@ export function ServiceFormDialog({
                       onClick={() =>
                         setPackages((current) => [
                           ...current,
-                          newPackage(current.length),
+                          newPackage(
+                            Math.min(
+                              10000,
+                              Math.max(
+                                -1,
+                                ...current.map((item) => item.displayOrder),
+                              ) + 1,
+                            ),
+                          ),
                         ])
                       }
-                      disabled={packages.length >= 20}
+                      disabled={packages.length >= 3}
                     >
                       <Plus size={14} aria-hidden="true" /> Add Package
                     </button>
@@ -1299,175 +1150,422 @@ export function ServiceFormDialog({
                 {packages.length === 0 && (
                   <EmptyState size="sm" description="No packages configured." />
                 )}
-                {packages.map((servicePackage, index) => (
-                  <article key={servicePackage.id} className={cardClass}>
-                    <div className="flex items-center justify-between gap-3">
-                      <h3 className="m-0 text-xs font-[650]">
-                        Package {index + 1}
-                      </h3>
-                      <button
-                        type="button"
-                        className={removeButtonClass}
-                        onClick={() =>
-                          setPackages((current) =>
-                            current.filter(
-                              (item) => item.id !== servicePackage.id,
-                            ),
-                          )
-                        }
-                      >
-                        <Trash2 size={13} aria-hidden="true" /> Remove
-                      </button>
-                    </div>
-                    <div className="grid grid-cols-2 gap-3 @max-[440px]:grid-cols-1">
-                      <div className={fieldClass}>
-                        <label
-                          className={labelClass}
-                          htmlFor={`${servicePackage.id}-name`}
-                        >
-                          Package Name
-                        </label>
-                        <FormInput
-                          id={`${servicePackage.id}-name`}
-                          value={servicePackage.name}
-                          onChange={(event) => {
-                            validateNameInput(
-                              event.currentTarget,
-                              "Package name",
-                            )
-                            updatePackage(servicePackage.id, {
-                              name: event.target.value,
-                            })
-                          }}
-                          maxLength={80}
-                          required
-                        />
-                      </div>
-                      <div className={fieldClass}>
-                        <label
-                          className={labelClass}
-                          htmlFor={`${servicePackage.id}-order`}
-                        >
-                          Display Order
-                        </label>
-                        <FormInput
-                          id={`${servicePackage.id}-order`}
-                          type="number"
-                          min="0"
-                          max="10000"
-                          value={servicePackage.displayOrder}
-                          onChange={(event) =>
-                            updatePackage(servicePackage.id, {
-                              displayOrder: Number(event.target.value),
-                            })
-                          }
-                          required
-                        />
-                      </div>
-                    </div>
-                    <div className={fieldClass}>
-                      <label
-                        className={labelClass}
-                        htmlFor={`${servicePackage.id}-description`}
-                      >
-                        Description
-                      </label>
-                      <FormTextarea
-                        id={`${servicePackage.id}-description`}
-                        value={servicePackage.description}
-                        onChange={(event) =>
-                          updatePackage(servicePackage.id, {
-                            description: event.target.value,
-                          })
-                        }
-                        maxLength={500}
-                        required
-                      />
-                    </div>
-                    <div className={fieldClass}>
-                      <label
-                        className={labelClass}
-                        htmlFor={`${servicePackage.id}-features`}
-                      >
-                        Included Features{" "}
-                        <span className="font-normal text-[#8290a5]">
-                          (one per line)
-                        </span>
-                      </label>
-                      <FormTextarea
-                        id={`${servicePackage.id}-features`}
-                        value={servicePackage.featuresText}
-                        onChange={(event) =>
-                          updatePackage(servicePackage.id, {
-                            featuresText: event.target.value,
-                          })
-                        }
-                        required
-                      />
-                    </div>
-                    <PriceFields
-                      idPrefix={servicePackage.id}
-                      model={servicePackage.pricingModel}
-                      amount={servicePackage.amount}
-                      billingInterval={servicePackage.billingInterval}
-                      onModelChange={(value) =>
-                        updatePackage(servicePackage.id, {
-                          pricingModel: value,
-                          ...(value === "RECURRING"
-                            ? {}
-                            : { billingInterval: null }),
+                <p id="package-reorder-help" className="sr-only">
+                  Drag to reorder, or use the up and down arrow keys.
+                </p>
+                <p role="status" aria-live="polite" className="sr-only">
+                  {reorderAnnouncement}
+                </p>
+                <Reorder.Group
+                  as="div"
+                  axis="y"
+                  values={packages.map((item) => item.id)}
+                  onReorder={(order) => {
+                    setPackages((current) => {
+                      const byId = new Map(
+                        current.map((item) => [item.id, item]),
+                      )
+                      if (
+                        order.length !== current.length ||
+                        order.some((id) => !byId.has(id))
+                      )
+                        return current
+                      return order.map((id, displayOrder) => ({
+                        ...byId.get(id)!,
+                        displayOrder,
+                      }))
+                    })
+                  }}
+                  className="grid gap-4"
+                >
+                  {packages.map((servicePackage, index) => {
+                    const collapsed = collapsedPackages.includes(
+                      servicePackage.id,
+                    )
+                    const packageName =
+                      servicePackage.name.trim() || `Package ${index + 1}`
+                    const canFormatPrice =
+                      isValidCurrency(servicePackage.currency) &&
+                      Number.isFinite(Number(servicePackage.amount)) &&
+                      Number(servicePackage.amount) > 0
+                    const price = canFormatPrice
+                      ? formatServicePrice({
+                          pricingModel: servicePackage.pricingModel,
+                          currency: servicePackage.currency,
+                          amount: servicePackage.amount,
+                          billingInterval: servicePackage.billingInterval,
+                          isPublic: true,
                         })
-                      }
-                      onAmountChange={(value) =>
-                        updatePackage(servicePackage.id, { amount: value })
-                      }
-                      onBillingIntervalChange={(value) =>
-                        updatePackage(servicePackage.id, {
-                          billingInterval: value,
-                        })
-                      }
-                    />
-                    <div className="flex flex-wrap gap-x-5 gap-y-2 text-xs">
-                      <label className="flex items-center gap-2">
-                        <input
-                          type="checkbox"
-                          checked={servicePackage.isActive}
-                          onChange={(event) =>
-                            updatePackage(servicePackage.id, {
-                              isActive: event.target.checked,
-                            })
-                          }
-                        />{" "}
-                        Active
-                      </label>
-                      <label className="flex items-center gap-2">
-                        <input
-                          type="checkbox"
-                          checked={servicePackage.isPricingPublic}
-                          onChange={(event) =>
-                            updatePackage(servicePackage.id, {
-                              isPricingPublic: event.target.checked,
-                            })
-                          }
-                        />{" "}
-                        Display pricing publicly
-                      </label>
-                      <label className="flex items-center gap-2">
-                        <input
-                          type="checkbox"
-                          checked={servicePackage.isRecommended}
-                          onChange={(event) =>
-                            selectRecommended(
-                              servicePackage.id,
-                              event.target.checked,
-                            )
-                          }
-                        />{" "}
-                        Recommended
-                      </label>
-                    </div>
-                  </article>
-                ))}
+                      : null
+                    const priceSummary =
+                      servicePackage.pricingModel === "CUSTOM_QUOTE"
+                        ? "Custom quotation"
+                        : price
+                          ? `${price.label === "Starting at" ? "Starting at " : ""}${price.amount} ${price.suffix}`.trim()
+                          : pricingModelLabels[servicePackage.pricingModel]
+                    return (
+                      <DraggablePackageCard
+                        key={servicePackage.id}
+                        id={servicePackage.id}
+                        name={packageName}
+                        disabled={packages.length < 2}
+                        onMove={(direction) =>
+                          movePackage(servicePackage.id, direction)
+                        }
+                        onDragEnd={() =>
+                          setReorderAnnouncement("Package order updated.")
+                        }
+                      >
+                        {(grip) => (
+                          <>
+                            <div className="flex items-center gap-1 px-3 py-2">
+                              {grip}
+                              <button
+                                type="button"
+                                aria-expanded={!collapsed}
+                                aria-controls={`${servicePackage.id}-content`}
+                                onClick={() =>
+                                  setCollapsedPackages((current) =>
+                                    collapsed
+                                      ? current.filter(
+                                          (id) => id !== servicePackage.id,
+                                        )
+                                      : [...current, servicePackage.id],
+                                  )
+                                }
+                                className={cn(
+                                  "flex min-h-12 min-w-0 flex-1 items-center gap-3 rounded-lg px-1 text-left",
+                                  focusRing,
+                                )}
+                              >
+                                <ChevronDown
+                                  size={16}
+                                  aria-hidden="true"
+                                  className={cn(
+                                    "shrink-0 text-[color:var(--portal-secondary-text,#526686)] transition-transform",
+                                    !collapsed && "rotate-180",
+                                  )}
+                                />
+                                <span className="min-w-0 flex-1">
+                                  <span className="block truncate text-sm font-semibold text-foreground">
+                                    {packageName}
+                                  </span>
+                                  <span className="mt-0.5 block truncate text-xs text-[color:var(--portal-muted-foreground,#65718a)]">
+                                    {priceSummary}
+                                  </span>
+                                </span>
+                              </button>
+                              <RowActionsMenu
+                                triggerLabel={`Actions for ${packageName}`}
+                                items={[
+                                  {
+                                    action: "up",
+                                    label: (
+                                      <RowActionLabel icon={ArrowUp}>
+                                        Move up
+                                      </RowActionLabel>
+                                    ),
+                                    disabled: index === 0,
+                                  },
+                                  {
+                                    action: "down",
+                                    label: (
+                                      <RowActionLabel icon={ArrowDown}>
+                                        Move down
+                                      </RowActionLabel>
+                                    ),
+                                    disabled: index === packages.length - 1,
+                                  },
+                                  {
+                                    action: "remove",
+                                    label: (
+                                      <RowActionLabel icon={Trash2}>
+                                        Remove package
+                                      </RowActionLabel>
+                                    ),
+                                    separatorBefore: true,
+                                  },
+                                ]}
+                                onAction={(action) => {
+                                  if (action === "up")
+                                    movePackage(servicePackage.id, -1)
+                                  if (action === "down")
+                                    movePackage(servicePackage.id, 1)
+                                  if (action === "remove") {
+                                    setPackages((current) =>
+                                      current.filter(
+                                        (item) => item.id !== servicePackage.id,
+                                      ),
+                                    )
+                                    setCollapsedPackages((current) =>
+                                      current.filter(
+                                        (id) => id !== servicePackage.id,
+                                      ),
+                                    )
+                                  }
+                                }}
+                              />
+                            </div>
+                            <motion.div
+                              id={`${servicePackage.id}-content`}
+                              aria-hidden={collapsed}
+                              inert={collapsed}
+                              initial={false}
+                              animate={{
+                                height: collapsed ? 0 : "auto",
+                                opacity: collapsed ? 0 : 1,
+                              }}
+                              transition={
+                                reducedMotion
+                                  ? { duration: 0 }
+                                  : { duration: 0.22, ease: [0.22, 1, 0.36, 1] }
+                              }
+                              className="overflow-hidden"
+                            >
+                              <fieldset
+                                disabled={collapsed}
+                                className="m-0 grid min-w-0 gap-5 border-0 border-t border-[color:var(--portal-border,#e8ebef)] px-4 py-4"
+                              >
+                                <section
+                                  className="grid gap-3"
+                                  aria-label={`General information for ${packageName}`}
+                                >
+                                  <h4 className="m-0 text-xs font-semibold text-[color:var(--portal-selected-text,#243c69)]">
+                                    General Information
+                                  </h4>
+                                  <div className={fieldClass}>
+                                    <label
+                                      className={labelClass}
+                                      htmlFor={`${servicePackage.id}-name`}
+                                    >
+                                      Package Name
+                                    </label>
+                                    <FormInput
+                                      id={`${servicePackage.id}-name`}
+                                      value={servicePackage.name}
+                                      onChange={(event) => {
+                                        validateNameInput(
+                                          event.currentTarget,
+                                          "Package name",
+                                        )
+                                        updatePackage(servicePackage.id, {
+                                          name: event.target.value,
+                                        })
+                                      }}
+                                      maxLength={80}
+                                      required
+                                    />
+                                  </div>
+                                  <div className={fieldClass}>
+                                    <label
+                                      className={labelClass}
+                                      htmlFor={`${servicePackage.id}-description`}
+                                    >
+                                      Description
+                                    </label>
+                                    <FormTextarea
+                                      id={`${servicePackage.id}-description`}
+                                      value={servicePackage.description}
+                                      onChange={(event) =>
+                                        updatePackage(servicePackage.id, {
+                                          description: event.target.value,
+                                        })
+                                      }
+                                      maxLength={500}
+                                      required
+                                    />
+                                  </div>
+                                  <div className={fieldClass}>
+                                    <span className={labelClass}>
+                                      Included Features
+                                    </span>
+                                    {servicePackage.features.map(
+                                      (feature, featureIndex) => (
+                                        <div
+                                          key={featureIndex}
+                                          className="flex items-center gap-2"
+                                        >
+                                          <FormInput
+                                            aria-label={`Included feature ${featureIndex + 1} for ${packageName}`}
+                                            value={feature}
+                                            maxLength={160}
+                                            onChange={(event) => {
+                                              const features = [
+                                                ...servicePackage.features,
+                                              ]
+                                              features[featureIndex] =
+                                                event.target.value
+                                              updatePackage(servicePackage.id, {
+                                                features,
+                                              })
+                                            }}
+                                          />
+                                          <button
+                                            type="button"
+                                            aria-label={`Remove feature ${featureIndex + 1} from ${packageName}`}
+                                            className={cn(
+                                              "inline-flex size-9 shrink-0 items-center justify-center rounded-lg text-[color:var(--portal-danger,#b4234d)] hover:bg-[var(--portal-danger-hover,#fff1f3)]",
+                                              focusRing,
+                                            )}
+                                            onClick={() => {
+                                              const features =
+                                                servicePackage.features.filter(
+                                                  (_, itemIndex) =>
+                                                    itemIndex !== featureIndex,
+                                                )
+                                              updatePackage(servicePackage.id, {
+                                                features: features.length
+                                                  ? features
+                                                  : [""],
+                                              })
+                                            }}
+                                          >
+                                            <Trash2
+                                              size={15}
+                                              aria-hidden="true"
+                                            />
+                                          </button>
+                                        </div>
+                                      ),
+                                    )}
+                                    <button
+                                      type="button"
+                                      className={cn(
+                                        secondaryButtonClass,
+                                        "justify-self-start",
+                                      )}
+                                      disabled={
+                                        servicePackage.features.length >= 30
+                                      }
+                                      onClick={() =>
+                                        updatePackage(servicePackage.id, {
+                                          features: [
+                                            ...servicePackage.features,
+                                            "",
+                                          ],
+                                        })
+                                      }
+                                    >
+                                      <Plus size={14} aria-hidden="true" /> Add
+                                      feature
+                                    </button>
+                                  </div>
+                                </section>
+                                <section
+                                  className="grid gap-3 border-t border-[color:var(--portal-border,#e8ebef)] pt-4"
+                                  aria-label={`Pricing for ${packageName}`}
+                                >
+                                  <h4 className="m-0 text-xs font-semibold text-[color:var(--portal-selected-text,#243c69)]">
+                                    Pricing
+                                  </h4>
+                                  <div className={fieldClass}>
+                                    <label
+                                      className={labelClass}
+                                      htmlFor={`${servicePackage.id}-currency`}
+                                    >
+                                      Currency
+                                    </label>
+                                    <FormInput
+                                      id={`${servicePackage.id}-currency`}
+                                      value={servicePackage.currency}
+                                      onChange={(event) => {
+                                        const value =
+                                          event.target.value.toUpperCase()
+                                        event.currentTarget.setCustomValidity(
+                                          value && !isValidCurrency(value)
+                                            ? "Enter a recognized three-letter currency code, such as PHP or USD"
+                                            : "",
+                                        )
+                                        updatePackage(servicePackage.id, {
+                                          currency: value,
+                                        })
+                                      }}
+                                      pattern="[A-Z]{3}"
+                                      maxLength={3}
+                                      required
+                                    />
+                                  </div>
+                                  <PriceFields
+                                    idPrefix={servicePackage.id}
+                                    currency={servicePackage.currency}
+                                    model={servicePackage.pricingModel}
+                                    amount={servicePackage.amount}
+                                    billingInterval={
+                                      servicePackage.billingInterval
+                                    }
+                                    onModelChange={(value) =>
+                                      updatePackage(servicePackage.id, {
+                                        pricingModel: value,
+                                        ...(value === "RECURRING"
+                                          ? {}
+                                          : { billingInterval: null }),
+                                      })
+                                    }
+                                    onAmountChange={(value) =>
+                                      updatePackage(servicePackage.id, {
+                                        amount: value,
+                                      })
+                                    }
+                                    onBillingIntervalChange={(value) =>
+                                      updatePackage(servicePackage.id, {
+                                        billingInterval: value,
+                                      })
+                                    }
+                                  />
+                                </section>
+                                <section
+                                  className="grid gap-3 border-t border-[color:var(--portal-border,#e8ebef)] pt-4"
+                                  aria-label={`Visibility and presentation for ${packageName}`}
+                                >
+                                  <h4 className="m-0 text-xs font-semibold text-[color:var(--portal-selected-text,#243c69)]">
+                                    Visibility &amp; Presentation
+                                  </h4>
+                                  <div className="flex flex-wrap gap-x-5 gap-y-2 text-xs">
+                                    <label className="flex items-center gap-2">
+                                      <Checkbox
+                                        checked={servicePackage.isActive}
+                                        onChange={(event) =>
+                                          updatePackage(servicePackage.id, {
+                                            isActive: event.target.checked,
+                                          })
+                                        }
+                                      />{" "}
+                                      Active
+                                    </label>
+                                    <label className="flex items-center gap-2">
+                                      <Checkbox
+                                        checked={servicePackage.isPricingPublic}
+                                        onChange={(event) =>
+                                          updatePackage(servicePackage.id, {
+                                            isPricingPublic:
+                                              event.target.checked,
+                                          })
+                                        }
+                                      />{" "}
+                                      Display pricing publicly
+                                    </label>
+                                    <label className="flex items-center gap-2">
+                                      <Checkbox
+                                        checked={servicePackage.isRecommended}
+                                        onChange={(event) =>
+                                          selectRecommended(
+                                            servicePackage.id,
+                                            event.target.checked,
+                                          )
+                                        }
+                                      />{" "}
+                                      Recommended
+                                    </label>
+                                  </div>
+                                </section>
+                              </fieldset>
+                            </motion.div>
+                          </>
+                        )}
+                      </DraggablePackageCard>
+                    )
+                  })}
+                </Reorder.Group>
               </div>
             )}
           </fieldset>

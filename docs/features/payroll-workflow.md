@@ -148,7 +148,7 @@ Review the sidebar's Payroll source, Employee payouts and Activity history. Conf
 
 ### What Validate does
 
-Validation records the existing batch check and its audit event. In the current foundation it can leave the batch **Blocked** because external execution is disabled. It does not verify a real bank account, call PayMongo or send funds. Do not interpret a validation click as authorization for live transfers.
+Validation records the batch check and its audit event. Validated batches remain **Blocked** for live payroll.
 
 ### Local simulation
 
@@ -163,7 +163,7 @@ Positive net amounts without a test destination are blocked. Zero net requires n
 
 Cancellation closes the batch's supported management path. It does not reverse a payment, erase attempts or make the same calculation eligible for a new independent batch.
 
-**There is no live payout completion step here.** PayMongo's adapter remains disabled, and adding credentials does not enable execution. A simulated success is testing evidence only.
+In development and test environments, a validated batch can send Xendit sandbox payouts to a configured synthetic wallet. The payout row shows Xendit status separately from live payroll eligibility. [Sandbox configuration](payroll-disbursement-foundation.md)
 
 ## 8. Staff self-service and concerns
 
