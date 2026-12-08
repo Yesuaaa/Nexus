@@ -28,6 +28,7 @@ export function PayrollDocumentsPage() {
     resetForm,
     preferences,
     mutate,
+    confirm,
     setConfirm,
   } = documents
 
@@ -70,6 +71,12 @@ export function PayrollDocumentsPage() {
           refreshKey={refresh}
           manage={manage}
           busy={busy}
+          onEscapeKeyDown={(event) => {
+            if (confirm && !busy) {
+              event.preventDefault()
+              setConfirm(null)
+            }
+          }}
           onClose={() => setSelectedRunId("")}
           onAction={(action, run) => {
             resetForm()

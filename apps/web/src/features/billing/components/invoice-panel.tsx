@@ -11,6 +11,8 @@ import {
   SidePanelButton,
   useSidePanel,
 } from "@/components/ui/side-panel"
+import { Pill } from "@/components/ui/pill"
+import { day, invoiceStatus, money } from "../model/format"
 import { Button } from "@/components/ui/button"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Alert } from "@/components/ui/alert"
@@ -18,11 +20,12 @@ import { MoneyInput } from "@/components/ui/money-input"
 import { DateInput } from "@/components/ui/date-input"
 import { FormInput, FormTextarea } from "@/components/ui/form-input"
 import { ConfirmationDialog } from "@/components/ui/confirmation-dialog"
-import { apiRequest } from "@/features/auth/api/auth-api"
+import { ApiError, apiRequest } from "@/features/auth/api/auth-api"
 import { errorMessage } from "@/lib/error-message"
 import { useAsyncResource } from "@/lib/use-async-resource"
 import { FilterSelect } from "@/components/ui/filter-select"
 import { InvoiceDeliveryHistory } from "./invoice-delivery-history"
+import { InvoiceCollectionScheduleSection } from "./invoice-collection-schedule-section"
 import { InvoicePdfDownload } from "./invoice-pdf-download"
 import type { ServiceRequestStatus } from "@/features/service-operations/model/service-request-contracts"
 
@@ -64,6 +67,7 @@ export type BillingInvoice = {
     project: { id: string; name: string } | null
   }
   projectId: string | null
+  projectName?: string | null
   total: string
   collected: string
   outstanding: string
@@ -83,7 +87,7 @@ export type BillingInvoice = {
   } | null
 }
 export function InvoicePanel({
-  invoice,
+  invoice: openedInvoice,
   canManage,
   onClose,
   onChanged,
@@ -98,6 +102,10 @@ export function InvoicePanel({
   onReplace: (invoice: BillingInvoice) => void
 }) {
   const panel = useSidePanel(onClose)
+  const [previewOpen, setPreviewOpen] = useState(false)
+  const [refreshedInvoice, setRefreshedInvoice] =
+    useState<BillingInvoice | null>(null)
+  const invoice = refreshedInvoice ?? openedInvoice
   const [confirmation, setConfirmation] = useState<
     "issue" | "cancel" | "commencement" | null
   >(null)
@@ -154,6 +162,26 @@ export function InvoicePanel({
       panel.close()
     } catch (reason) {
       setError(errorMessage(reason, "Couldn't update this invoice."))
+      if (
+        action === "cancel" &&
+        reason instanceof ApiError &&
+        reason.status === 409
+      ) {
+        onChanged()
+        try {
+          const { rows } = await apiRequest<{ rows: BillingInvoice[] }>(
+            "/api/billing/invoices?" + new URLSearchParams({ id: invoice.id }),
+          )
+          if (rows[0]) {
+            setRefreshedInvoice(rows[0])
+            setConfirmation(null)
+          }
+        } catch {
+          setError(
+            "Couldn't refresh the invoice. Close it and reopen it to review the latest details.",
+          )
+        }
+      }
     } finally {
       setPending(false)
     }
@@ -169,28 +197,40 @@ export function InvoicePanel({
       idempotencyKey: key,
     })
   }
+  const status = invoiceStatus(invoice.displayStatus)
   const rows = [
-    ["Client", invoice.client.fullName || invoice.client.email],
     ["Service request", invoice.request.title],
     [
       "Project",
-      invoice.projectId ? (invoice.request.project?.name ?? "Project") : "None",
+      invoice.projectId
+        ? (invoice.projectName ??
+          (invoice.request.project?.id === invoice.projectId
+            ? invoice.request.project.name
+            : "Project"))
+        : "None",
     ],
     ["Description", invoice.description],
-    ["Status", invoice.displayStatus.replaceAll("_", " ")],
-    ["Total", `₱${invoice.total}`],
-    ["Collected", `₱${invoice.collected}`],
-    ["Outstanding", `₱${invoice.outstanding}`],
-    ["Issue date", invoice.issueDate.slice(0, 10)],
-    ["Due date", invoice.dueDate.slice(0, 10)],
+    ["Issue date", day(invoice.issueDate)],
   ]
   const details = (
     <>
+      <DetailList layout="summary">
+        <DetailItem label="Outstanding" emphasis>
+          {money(invoice.outstanding)}
+        </DetailItem>
+        <DetailItem label="Due date">{day(invoice.dueDate)}</DetailItem>
+        <DetailItem label="Total">{money(invoice.total)}</DetailItem>
+        <DetailItem label="Collected">{money(invoice.collected)}</DetailItem>
+      </DetailList>
       {(invoice.status === "ISSUED" || invoice.status === "DRAFT") && (
-        <InvoicePdfDownload
-          path={`/api/billing/invoices/${encodeURIComponent(invoice.id)}/pdf`}
-          number={invoice.invoiceNumber}
-        />
+        <SidePanelSection title="Invoice document">
+          <InvoicePdfDownload
+            path={`/api/billing/invoices/${encodeURIComponent(invoice.id)}/pdf`}
+            number={invoice.invoiceNumber}
+            open={previewOpen}
+            onOpenChange={setPreviewOpen}
+          />
+        </SidePanelSection>
       )}
       {canManage &&
         invoice.status === "CANCELLED" &&
@@ -231,6 +271,15 @@ export function InvoicePanel({
           </DetailItem>
         ))}
       </DetailList>
+      {invoice.status === "ISSUED" && (
+        <InvoiceCollectionScheduleSection
+          key={invoice.id}
+          invoiceId={invoice.id}
+          canManage={canManage && Number(invoice.outstanding) > 0}
+          today={manilaToday()}
+          onChanged={onChanged}
+        />
+      )}
       <SidePanelSection title="Payment history">
         {invoice.workflowPayment && (
           <p>
@@ -251,7 +300,11 @@ export function InvoicePanel({
             ))}
           </ul>
         ) : (
-          !invoice.workflowPayment && <p>No payments recorded.</p>
+          !invoice.workflowPayment && (
+            <p className="text-sm text-muted-foreground">
+              No payments recorded.
+            </p>
+          )
         )}
       </SidePanelSection>
       {canManage && invoice.status === "DRAFT" && (
@@ -352,11 +405,20 @@ export function InvoicePanel({
         open={panel.open}
         onOpenChange={panel.onOpenChange}
         busy={pending}
+        onEscapeKeyDown={(event) => {
+          if (previewOpen) {
+            event.preventDefault()
+            setPreviewOpen(false)
+          }
+        }}
       >
         <SidePanelHeader
           title={invoice.invoiceNumber}
           eyebrow="Invoice"
-          description="Invoice details and payment history"
+          description={invoice.client.fullName || invoice.client.email}
+          meta={<Pill tone={status.tone}>{status.label}</Pill>}
+          wrapTitle
+          wrapDescription
         />
         <SidePanelBody density="compact">
           {invoice.status === "ISSUED" ? (
@@ -435,11 +497,9 @@ export function InvoicePanel({
           onConfirm={() =>
             void send(
               confirmation,
-              confirmation === "issue"
-                ? { version: invoice.version }
-                : confirmation === "commencement"
-                  ? { workflowPaymentId: eligible.data?.payment?.id }
-                  : {},
+              confirmation === "commencement"
+                ? { workflowPaymentId: eligible.data?.payment?.id }
+                : { version: invoice.version },
             )
           }
         />

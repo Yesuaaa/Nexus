@@ -836,12 +836,22 @@ export const billingWorkspacePages = {
   "/billing-finance/overview": "billing-overview",
   "/billing-finance/management/invoices": "billing-invoices",
   "/billing-finance/management/payments": "billing-payments",
+  "/billing-finance/management/vendor-bills": "billing-vendor-bills",
   "/billing-finance/management/recurring-billing": "billing-recurring",
-  "/billing-finance/expenses": "billing-expenses",
+  "/billing-finance/reports/expenses/records": "billing-expenses",
+  "/billing-finance/reports/expenses/overview": "billing-reports",
   "/billing-finance/reports/revenue": "billing-reports",
+  "/billing-finance/reports/revenue/records": "billing-reports",
+  "/billing-finance/reports/revenue/project-financial-performance":
+    "billing-reports",
   "/billing-finance/reports/collections": "billing-reports",
+  "/billing-finance/reports/collections/records": "billing-reports",
   "/billing-finance/reports/receivables": "billing-reports",
+  "/billing-finance/reports/receivables/records": "billing-reports",
   "/billing-finance/reports/expense-summary": "billing-reports",
+  "/billing-finance/reports/payroll": "billing-reports",
+  "/billing-finance/reports/payroll/records": "billing-reports",
+  "/billing-finance/reports/cash-planning": "billing-reports",
   "/billing-finance/settings": "billing-settings",
 } as const
 
@@ -883,8 +893,19 @@ function pageGrant(pathname: string) {
 
 export function canAccessRoute(account: Account, pathname: string): boolean {
   if (!findRoutePolicy(pathname)?.canAccess(account)) return false
+  if (
+    pathname === "/billing-finance/expenses" ||
+    pathname === "/billing-finance/reports/expense-summary"
+  )
+    return (
+      canUseAdminPage(account, "billing-expenses", "read") ||
+      canUseAdminPage(account, "billing-reports", "read")
+    )
   const grant = pageGrant(pathname)
-  return !grant || canUseAdminPage(account, grant, "read")
+  return (
+    !grant ||
+    canUseAdminPage(account, grant, "read", grant !== "billing-vendor-bills")
+  )
 }
 
 export function isRouteDenied(account: Account, pathname: string): boolean {

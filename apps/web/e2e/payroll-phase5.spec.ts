@@ -694,16 +694,19 @@ for (const role of ["ADMIN", "SUPERADMIN"] as const) {
       .getByRole("button", { name: "Preview PDF" })
       .click()
     const preview = page.getByRole("dialog", { name: "Payslip PDF preview" })
-    await expect
-      .poll(() =>
-        page.frames().some((frame) => frame.url().startsWith("blob:")),
-      )
-      .toBe(true)
     await expect(
       preview.getByTitle(`Payslip preview for ${slip.employeeName}`),
     ).toHaveAttribute("src", /^blob:/)
+    const previewDownload = page.waitForEvent("download")
+    await preview.getByRole("button", { name: "Download PDF" }).click()
+    expect((await previewDownload).suggestedFilename()).toBe(
+      slip.reference + ".pdf",
+    )
     await page.keyboard.press("Escape")
     await expect(preview).toBeHidden()
+    await expect(
+      detail.getByRole("tabpanel").getByRole("button", { name: "Preview PDF" }),
+    ).toBeFocused()
     await page.keyboard.press("Escape")
     await expect(detail).toBeHidden()
 

@@ -37,6 +37,7 @@ import { downloadWorkflowFile } from "@/features/request-workflow/api/workflow-a
 import { useDatePreferences } from "@/features/settings/providers/preferences-provider"
 import { errorMessage } from "@/lib/error-message"
 import { useAsyncResource } from "@/lib/use-async-resource"
+import { useRestoreFocus } from "@/lib/use-restore-focus"
 import { ClientInvoices } from "@/features/billing/components/client-invoices"
 
 type BillingPayment = {
@@ -81,12 +82,12 @@ function paymentStatus(payment: BillingPayment): {
 } {
   const refund = paymentRefundLabel(payment)
   if (refund) return { label: refund, tone: "warning" }
-  if (payment.status !== "VERIFIED")
+  if (payment.status === "SUBMITTED")
+    return { label: "Awaiting verification", tone: "warning" }
+  if (payment.status === "PENDING")
     return { label: "Payment due", tone: "warning" }
   if (payment.sandbox) return { label: "Test payment", tone: "neutral" }
-  if (payment.status === "VERIFIED")
-    return { label: "Verified payment", tone: "success" }
-  return { label: "Paid", tone: "success" }
+  return { label: "Verified payment", tone: "success" }
 }
 
 function ProofAttachment({
@@ -157,13 +158,14 @@ export default function BillingLogsPage() {
     { fallbackError: "Could not load billing records." },
   )
   const [selected, setSelected] = useState<BillingPayment | null>(null)
+  const restoreFocus = useRestoreFocus(undefined, selected !== null)
   const [downloadError, setDownloadError] = useState("")
   const [downloading, setDownloading] = useState(false)
 
   const due = (payments ?? [])
-    .filter(({ status }) => status !== "VERIFIED")
+    .filter(({ status }) => status === "PENDING")
     .sort((a, b) => (a.approvedAt ?? "").localeCompare(b.approvedAt ?? ""))
-  const history = payments?.filter(({ status }) => status === "VERIFIED") ?? []
+  const history = payments?.filter(({ status }) => status !== "PENDING") ?? []
 
   async function downloadSelected() {
     if (!selected?.proofFile || downloading) return
@@ -320,7 +322,10 @@ export default function BillingLogsPage() {
         }}
       >
         {selected && (
-          <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
+          <DialogContent
+            className="max-h-[calc(100dvh-2rem)] overflow-y-auto"
+            onCloseAutoFocus={restoreFocus.onCloseAutoFocus}
+          >
             <DialogTitle
               className={
                 selected.status === "VERIFIED" ? "font-bold" : undefined

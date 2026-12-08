@@ -81,6 +81,7 @@ test(
         {
           expenseId: canva.id,
           expenseDescription: "Notion Plus (name check)",
+          version: canva.version,
         },
         "ADMIN",
       )
@@ -94,6 +95,7 @@ test(
           {
             expenseId: missingId,
             expenseDescription: "Canva Pro seat (name check)",
+            version: canva.version,
           },
           "ADMIN",
         ),
@@ -105,6 +107,7 @@ test(
         {
           expenseId: canva.id,
           expenseDescription: "Canva Pro seat (name check)",
+          version: canva.version,
         },
         "ADMIN",
       )

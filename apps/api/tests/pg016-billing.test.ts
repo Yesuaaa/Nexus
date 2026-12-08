@@ -88,6 +88,7 @@ test(
         id: string
         requestId: string
         amount: string
+        status: string
         sandbox: boolean
         proofFile: unknown
         lineItems: unknown
@@ -117,6 +118,18 @@ test(
     assert.equal(
       result.find(({ id }) => id === hidden.payment.id)?.proofFile,
       null,
+    )
+    assert.equal(
+      result.find(({ id }) => id === f.own.payment.id)?.status,
+      "SUBMITTED",
+    )
+    assert.equal(
+      result.find(({ id }) => id === pending.payment.id)?.status,
+      "PENDING",
+    )
+    assert.equal(
+      result.find(({ id }) => id === real.payment.id)?.status,
+      "VERIFIED",
     )
     const projected = result.find(({ id }) => id === pending.payment.id)!
     assert.equal(projected.amount, "125.07")

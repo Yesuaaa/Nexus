@@ -45,6 +45,10 @@ const billingBreadcrumbs: Record<string, NavigationBreadcrumb[]> = {
     { label: "Management", href: "/billing-finance/management" },
     { label: "Payments" },
   ],
+  "/billing-finance/management/vendor-bills": [
+    { label: "Management", href: "/billing-finance/management" },
+    { label: "Vendor Bills" },
+  ],
   "/billing-finance/management/recurring-billing": [
     { label: "Management", href: "/billing-finance/management" },
     { label: "Recurring Billing" },
@@ -57,18 +61,49 @@ const billingBreadcrumbs: Record<string, NavigationBreadcrumb[]> = {
     { label: "Reports", href: "/billing-finance/reports" },
     { label: "Expenses" },
   ],
+  "/billing-finance/reports/expenses/overview": [
+    { label: "Billing & Finance" },
+    { label: "Reports" },
+    { label: "Expenses" },
+    { label: "Overview" },
+  ],
+  "/billing-finance/reports/expenses/records": [
+    { label: "Billing & Finance" },
+    { label: "Reports" },
+    { label: "Expenses" },
+    { label: "Records" },
+  ],
   "/billing-finance/reports/revenue": [
-    { label: "Reports", href: "/billing-finance/reports" },
+    { label: "Billing & Finance" },
+    { label: "Reports" },
     { label: "Revenue" },
+    { label: "Overview" },
   ],
-  "/billing-finance/reports/collections": [
-    { label: "Reports", href: "/billing-finance/reports" },
-    { label: "Collections" },
+  "/billing-finance/reports/revenue/records": [
+    { label: "Billing & Finance" },
+    { label: "Reports" },
+    { label: "Revenue", href: "/billing-finance/reports/revenue" },
+    { label: "Records" },
   ],
-  "/billing-finance/reports/receivables": [
-    { label: "Reports", href: "/billing-finance/reports" },
-    { label: "Receivables" },
+  "/billing-finance/reports/revenue/project-financial-performance": [
+    { label: "Billing & Finance" },
+    { label: "Reports" },
+    { label: "Revenue", href: "/billing-finance/reports/revenue" },
+    { label: "Project Financial Performance" },
   ],
+  ...Object.fromEntries(
+    ["Collections", "Receivables", "Payroll"].flatMap((label) => {
+      const path = "/billing-finance/reports/" + label.toLowerCase()
+      const parents = [{ label: "Billing & Finance" }, { label: "Reports" }]
+      return [
+        [path, [...parents, { label }, { label: "Overview" }]],
+        [
+          path + "/records",
+          [...parents, { label, href: path }, { label: "Records" }],
+        ],
+      ]
+    }),
+  ),
   "/billing-finance/settings": [{ label: "Settings" }],
 }
 
