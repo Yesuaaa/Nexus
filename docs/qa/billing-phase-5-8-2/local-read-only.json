@@ -1,0 +1,21 @@
+{
+  "identity": {
+    "name": "nexus_dev",
+    "read_only": "on"
+  },
+  "as_of": "2026-12-07",
+  "applied": "136",
+  "invoices": "39",
+  "invoice_payments": "25",
+  "expenses": "22",
+  "vendor_bills": "1",
+  "payroll_runs": "6",
+  "issued": "1391500.00",
+  "linked_collections": "723000.00",
+  "receivables": "668500.00",
+  "expenses_total": "83695.00",
+  "dated_inflows": "88000.00",
+  "dated_vendor_outflows": "0",
+  "dated_payroll_schedules": "0",
+  "colliding_receipt_groups": "0"
+}

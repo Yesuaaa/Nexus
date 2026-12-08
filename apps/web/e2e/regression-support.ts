@@ -382,6 +382,15 @@ export async function mockApi(
       return
     }
 
+    if (
+      pathname === "/api/billing/overview/payroll-summary" &&
+      method === "GET"
+    ) {
+      await route.fulfill({
+        json: { metrics: [], total: 0, hasConfirmedPayouts: false },
+      })
+      return
+    }
     if (pathname === "/api/billing/overview" && method === "GET") {
       await route.fulfill({
         json: {
@@ -1130,7 +1139,11 @@ export async function restoreSession(
   await page.addInitScript(() => {
     // Seed once so navigation cannot resurrect a signed-out session or
     // overwrite tokens that rotated during the test.
-    if (sessionStorage.getItem("regression-session-initialized")) return
+    if (
+      window.top !== window ||
+      sessionStorage.getItem("regression-session-initialized")
+    )
+      return
     sessionStorage.setItem("regression-session-initialized", "true")
     sessionStorage.setItem("nexus.auth.token", "test-session")
     sessionStorage.setItem("nexus.auth.refreshToken", "test-refresh")

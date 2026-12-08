@@ -430,7 +430,11 @@ test(
       body: JSON.stringify({ periodId: november.id }),
     })
     assert.equal(runResponse.status, 201)
-    const run = (await runResponse.json()) as { id: string; status: string }
+    const run = (await runResponse.json()) as {
+      id: string
+      status: string
+      reference: string
+    }
     assert.equal(run.status, "DRAFT")
     const uncalculatedSubmission = await fetch(
       `${base}/payroll/runs/${run.id}/submit`,
@@ -476,7 +480,7 @@ test(
         actorAccountId: admin.user.id,
         actorRoleAtTime: "ADMIN",
         origin: "PAYROLL_MANAGEMENT",
-        changes: { periodId: november.id },
+        changes: { periodId: november.id, runReference: run.reference },
       },
     )
     assert.match(initialRunAudit[0]?.operationId ?? "", /^[0-9a-f-]{36}$/)
@@ -712,6 +716,9 @@ test(
       assert.deepEqual(audit.changes, {
         periodId: persistedSelections.find(({ id }) => id === audit.subjectId)
           ?.periodId,
+        runReference: persistedSelections.find(
+          ({ id }) => id === audit.subjectId,
+        )?.reference,
       })
     }
 

@@ -125,7 +125,10 @@ export function createApp(
   app.use((request, response, next) => {
     const path = request.originalUrl
     if (
-      /^\/api\/billing\/expenses(?:\/[^/?]+)?(?:\?.*)?$/.test(path) &&
+      (/^\/api\/billing\/expenses(?:\/[^/?]+)?(?:\?.*)?$/.test(path) ||
+        /^\/api\/billing\/vendor-bills(?:\/[^/?]+(?:\/payments)?)?(?:\?.*)?$/.test(
+          path,
+        )) &&
       ["POST", "PATCH"].includes(request.method)
     )
       return requireAuth(request, response, (error?: unknown) => {

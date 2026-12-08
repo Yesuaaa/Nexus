@@ -2,6 +2,7 @@ import { fail } from "../../shared/http-error.js"
 import { Prisma } from "../../generated/prisma/client.js"
 import { getPrisma } from "../../lib/db.js"
 import { evaluateReconciliation } from "./payroll-reconciliation.service.js"
+import { approvedSnapshotWhere } from "./payroll-approved-snapshot.js"
 
 export async function readPayrollOverview(limit: number) {
   return getPrisma()!.$transaction(
@@ -29,9 +30,7 @@ export async function readPayrollOverview(limit: number) {
         ? await tx.payrollRunCalculation.findMany({
             where: {
               OR: approved,
-              status: "COMPLETE",
-              approvalEvents: { some: { action: "PAYROLL_APPROVED" } },
-              items: { some: {} },
+              ...approvedSnapshotWhere,
             },
             select: {
               id: true,

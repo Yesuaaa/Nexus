@@ -1,4 +1,4 @@
-﻿import assert from "node:assert/strict"
+import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
 import type { TestContext } from "node:test"
 import { inflateRawSync } from "node:zlib"
@@ -219,7 +219,7 @@ export async function verifyPg038Retained(
       t.diagnostic(id + " passed")
     } catch (cause) {
       failures.push(new Error(id, { cause }))
-      t.diagnostic(id + " failed")
+      t.diagnostic(id + " failed: " + String(cause))
     }
   }
   const get = async (suffix: string) =>
@@ -419,6 +419,7 @@ export async function verifyPg038Retained(
       assert.deepEqual(Object.keys(row).sort(), [
         "cells",
         "id",
+        "runReference",
         "status",
         "targetId",
       ])
@@ -577,6 +578,7 @@ export async function verifyPg038Retained(
       {
         id: selected.calculation.id + ":UNMATCHED_PAYOUT:" + foreign.id,
         targetId: selected.run.id,
+        runReference: selected.run.reference,
         status: "CURRENT||",
         cells: [
           "PG038 Scope A",
@@ -640,7 +642,7 @@ export async function verifyPg038Retained(
     )
     assert.equal(
       Buffer.from(await legacy.arrayBuffer()).toString("utf8"),
-      '\uFEFF"Payroll period","Approved runs","Employees","Gross pay","Deductions","Net pay"\r\n"PG038 Scope B","1","2","0.50","0.00","0.50"\r\n"PG038 Scope A","1","5","1.00","0.00","1.00"\r\n',
+      `\uFEFF"Payroll period","Approved runs","Employees","Gross pay","Deductions","Net pay","Payroll reference"\r\n"PG038 Scope B","1","2","0.50","0.00","0.50","${sibling.run.reference}"\r\n"PG038 Scope A","1","5","1.00","0.00","1.00","${selected.run.reference}"\r\n`,
     )
     const employee =
       '"Payroll period","Run reference","Approved calculation","Revision","Approval status","Approved at","Employee ID","Employee name","Base compensation","Allowances","Gross pay","Recorded deductions","Total deductions","Net pay"'
@@ -664,7 +666,7 @@ export async function verifyPg038Retained(
         const designated = run === selected && index === 0
         employeeDetails.push([
           label,
-          run.run.id,
+          run.run.reference,
           run.calculation.id,
           "1",
           "Approved",
@@ -695,7 +697,7 @@ export async function verifyPg038Retained(
       })
       payoutDetails.push([
         "PG038 Scope A",
-        selected.run.id,
+        selected.run.reference,
         selected.calculation.id,
         selected.items[i]!.employeeNumberSnapshot,
         ["0.10", "0.00", "0.20", "0.30", "0.40"][i]!,
@@ -712,7 +714,7 @@ export async function verifyPg038Retained(
     })
     const unmatchedRow = (label: string, run: typeof selected) => [
       label,
-      run.run.id,
+      run.run.reference,
       run.calculation.id,
       unmatched.id,
       "Unmatched payout",
@@ -730,7 +732,7 @@ export async function verifyPg038Retained(
       unmatchedRow("PG038 Scope A", selected),
       [
         "PG038 Scope A",
-        selected.run.id,
+        selected.run.reference,
         selected.calculation.id,
         selected.items[0]!.id,
         "Failed payout",
@@ -744,7 +746,7 @@ export async function verifyPg038Retained(
       ],
       [
         "PG038 Scope A",
-        selected.run.id,
+        selected.run.reference,
         selected.calculation.id,
         selected.items[0]!.id,
         "Missing payout record",

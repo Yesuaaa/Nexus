@@ -138,6 +138,7 @@ test("[NEX-018] client reviews billing due and history with proof preview and do
       ],
     }),
   )
+  await page.waitForLoadState("networkidle")
   await page.reload()
   const dueRows = page.locator('section[aria-labelledby="billing-due"] li')
   await expect(dueRows).toHaveCount(3)
@@ -175,11 +176,13 @@ test("[NEX-018] billing loading empty and error states recover on reload", async
   await expect(
     page.getByText("No payment history yet.", { exact: true }),
   ).toBeVisible()
+  await page.waitForLoadState("networkidle")
   mode = "error"
   await page.reload()
   await expect(page.getByRole("main").getByRole("alert")).toContainText(
     "Billing temporarily unavailable",
   )
+  await page.waitForLoadState("networkidle")
   mode = "empty"
   await page.reload()
   await expect(

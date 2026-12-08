@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test"
 import type { Department } from "../../src/features/departments/api/departments-api"
 import type { Service } from "../../src/features/services/api/services-api"
 import { configureRegressionTest, restoreSession } from "../regression-support"
+import { verifyPg060Management } from "../support/pg060-management"
 
 configureRegressionTest()
 
@@ -117,6 +118,30 @@ test("service directory combines department and status filters, then sorts", asy
   await page.getByRole("button", { name: "Sort by Service Name" }).click()
   await expect(rows.nth(0)).toContainText("Service 06")
   await expect(rows.nth(1)).toContainText("Service 12")
+})
+
+test.afterEach(async ({ page }, info) => {
+  if (
+    info.title !==
+    "service directory combines department and status filters, then sorts"
+  )
+    return
+  info.setTimeout(180_000)
+  const design = departmentFixture("design", "Design", "DSN")
+  const operations = departmentFixture("operations", "Operations", "OPS")
+  const targeted = [
+    { id: "design-active", name: "Design Active", isActive: true },
+    { id: "design-inactive", name: "Design Inactive", isActive: false },
+    { id: "ops-inactive", name: "Operations Inactive", isActive: false },
+  ].map((service, index) => ({
+    ...serviceFixture(index + 1, [design, design]),
+    ...service,
+    departments: [index === 2 ? operations : design],
+  }))
+  await verifyPg060Management(page, {
+    initialDepartments: [design, operations],
+    initialServices: targeted,
+  })
 })
 
 test("service directory resets to page one when search is cleared", async ({

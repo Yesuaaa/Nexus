@@ -2,6 +2,7 @@ import { test, expect, type Page } from "@playwright/test"
 import {
   configureRegressionTest,
   restoreSession,
+  accountFor,
   live,
 } from "../regression-support"
 
@@ -264,6 +265,7 @@ test("[PG-016-F001-A009-T002] download fences dismissal and duplicate clicks the
     await downloadButton.click()
     expect((await download).suggestedFilename()).toBe("pdf.pdf")
     await expect(dialog.getByRole("alert")).toHaveCount(0)
+    await expect(downloadButton).toBeEnabled()
     await close(page)
     await page
       .getByRole("button", { name: "View payment", exact: true })
@@ -333,13 +335,40 @@ test("[PG-016-F001-A012-T001] direct proof actions and dialog focus work at supp
 test("[PG-016-F001-A002-T002] obsolete billing responses stay retired and an expired bearer refreshes", async ({
   page,
 }) => {
-  await setup(page)
+  let refreshes = 0
+  await restoreSession(page, "USER", {
+    accessToken: () => (refreshes ? "pg016-renewed" : "test-session"),
+  })
   const old = gate()
   const completed = gate()
   const started = gate()
   let reads = 0
-  let refreshes = 0
   const tokens: (string | undefined)[] = []
+  const pendingNavigationRequests = new Set<string>()
+  let navigationActivity = Date.now()
+  page.on("request", (request) => {
+    const url = new URL(request.url())
+    if (url.searchParams.has("_rsc") || url.pathname === "/api/auth/me") {
+      navigationActivity = Date.now()
+      pendingNavigationRequests.add(request.url())
+    }
+  })
+  const finishNavigationRequest = (request: { url(): string }) => {
+    if (pendingNavigationRequests.delete(request.url()))
+      navigationActivity = Date.now()
+  }
+  const waitForNavigationRequests = async () => {
+    await expect
+      .poll(
+        () =>
+          pendingNavigationRequests.size === 0 &&
+          Date.now() - navigationActivity >= 1000,
+        { timeout: 15000 },
+      )
+      .toBe(true)
+  }
+  page.on("requestfinished", finishNavigationRequest)
+  page.on("requestfailed", finishNavigationRequest)
   await page.route("**/api/auth/refresh", (r) => {
     refreshes++
     return r.fulfill({
@@ -350,6 +379,11 @@ test("[PG-016-F001-A002-T002] obsolete billing responses stay retired and an exp
       },
     })
   })
+  await page.route("**/api/auth/profile", (r) =>
+    r.fulfill({
+      json: { user: accountFor("USER"), employee: null, specialist: null },
+    }),
+  )
   await page.route(endpoint, async (r) => {
     reads++
     tokens.push(r.request().headers().authorization)
@@ -376,11 +410,17 @@ test("[PG-016-F001-A002-T002] obsolete billing responses stay retired and an exp
   try {
     await page.goto(route)
     await started.promise
+    await expect(
+      page.getByRole("navigation", { name: "Main menu" }),
+    ).toBeVisible()
+    await waitForNavigationRequests()
     await page.goto("/profile")
+    await page.waitForLoadState("networkidle")
     await page.goto(route)
     await expect(
       page.getByText("Current service", { exact: true }),
     ).toBeVisible()
+    await waitForNavigationRequests()
     old.release()
     await completed.promise
     await expect(
@@ -399,3 +439,92 @@ test("[PG-016-F001-A002-T002] obsolete billing responses stay retired and an exp
     old.release()
   }
 })
+
+for (const appearance of ["light", "dark"] as const) {
+  test(`PG-016 proof dialog keyboard containment and text contrast in ${appearance}`, async ({
+    page,
+  }) => {
+    await setup(page, [proof("proof")])
+    await page.route("**/api/auth/settings", (request) =>
+      request.fulfill({ json: { preferences: { appearance }, sessions: [] } }),
+    )
+    await page.route(
+      "**/api/request-workflows/request/files/file-proof",
+      (request) => request.fulfill({ contentType: "image/png", body: png }),
+    )
+    await page.goto(route)
+    await expect(page.locator("body")).toHaveAttribute(
+      "data-portal-appearance",
+      appearance,
+    )
+    const trigger = page.getByRole("button", {
+      name: "View proof",
+      exact: true,
+    })
+    await trigger.focus()
+    await trigger.press("Enter")
+    const dialog = page.getByRole("dialog", {
+      name: "Payment proof",
+      exact: true,
+    })
+    await expect(dialog).toBeVisible()
+    const download = dialog.getByRole("button", {
+      name: "Download proof",
+      exact: true,
+    })
+    await expect(download).toBeEnabled()
+    for (const key of ["Tab", "Shift+Tab"]) {
+      for (let i = 0; i < 6; i++) {
+        await page.keyboard.press(key)
+        expect(
+          await dialog.evaluate((node) =>
+            node.contains(document.activeElement),
+          ),
+        ).toBe(true)
+      }
+    }
+    for (const [name, node] of [
+      ["dialog title", dialog.getByRole("heading", { name: "Payment proof" })],
+      ["download control", download],
+    ] as const) {
+      const ratio = await node.evaluate((element) => {
+        const canvas = document.createElement("canvas")
+        canvas.width = canvas.height = 1
+        const ctx = canvas.getContext("2d")!
+        const pixel = () => [...ctx.getImageData(0, 0, 1, 1).data.slice(0, 3)]
+        const ancestry: Element[] = []
+        for (
+          let node: Element | null = element;
+          node;
+          node = node.parentElement
+        )
+          ancestry.unshift(node)
+        ctx.fillStyle = "white"
+        ctx.fillRect(0, 0, 1, 1)
+        for (const node of ancestry) {
+          ctx.fillStyle = getComputedStyle(node).backgroundColor
+          ctx.fillRect(0, 0, 1, 1)
+        }
+        const background = pixel()
+        ctx.fillStyle = getComputedStyle(element).color
+        ctx.fillRect(0, 0, 1, 1)
+        const foreground = pixel()
+        const luminance = (rgb: number[]) => {
+          const [red, green, blue] = rgb.map((value) => {
+            const n = value / 255
+            return n <= 0.04045 ? n / 12.92 : ((n + 0.055) / 1.055) ** 2.4
+          })
+          return 0.2126 * red! + 0.7152 * green! + 0.0722 * blue!
+        }
+        const a = luminance(foreground)
+        const b = luminance(background)
+        return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)
+      })
+      console.log(`${appearance} ${name}: ${ratio.toFixed(2)}:1`)
+      expect(ratio, name).toBeGreaterThanOrEqual(4.5)
+    }
+    await page.keyboard.press("Escape")
+    await expect(dialog).toHaveCount(0)
+    await expect(trigger).toBeFocused()
+  })
+}

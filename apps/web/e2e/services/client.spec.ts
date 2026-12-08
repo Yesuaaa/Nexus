@@ -5,6 +5,7 @@ import {
   live,
   restoreSession,
 } from "../regression-support"
+import { responseGate } from "../support/pg021-response-gate"
 
 configureRegressionTest()
 
@@ -150,6 +151,15 @@ test.describe("Client service requests", () => {
       page,
     }, testInfo) => {
       await page.setViewportSize({ width, height: 900 })
+      const requestPosts: string[] = []
+      page.on("request", (request) => {
+        if (
+          request.method() === "POST" &&
+          new URL(request.url()).pathname === "/api/client/service-requests"
+        ) {
+          requestPosts.push(request.url())
+        }
+      })
       const timestamp = "2026-01-01T00:00:00.000Z"
       const basePackage = {
         description: "Social media support for your business.",
@@ -277,6 +287,9 @@ test.describe("Client service requests", () => {
         "2",
       )
       await expect(page.getByText("Recommended", { exact: true })).toBeVisible()
+      await expect(
+        page.getByRole("button", { name: "Select Starter", exact: true }),
+      ).toHaveAttribute("aria-pressed", "true")
       if (width === 1280) {
         const ratio = await page
           .getByRole("complementary", { name: "Request summary" })
@@ -589,6 +602,7 @@ test.describe("Client service requests", () => {
         "3",
       )
       await expect(page.getByText("Step 3 of 3", { exact: true })).toBeVisible()
+      expect(requestPosts).toHaveLength(0)
       await page
         .getByRole("button", {
           name: "Submit service request for review",
@@ -769,5 +783,86 @@ test.describe("Client service requests", () => {
         exact: true,
       }),
     ).toBeVisible()
+    await test.step("PG-060 T016 exact nine-service catalog and local filtering", async () => {
+      const fresh = await page.context().newPage()
+      try {
+        await restoreSession(fresh, "USER", {
+          initialServices: services.slice(0, 9),
+        })
+        const catalogRequests: string[] = []
+        fresh.on("request", (request) => {
+          if (new URL(request.url()).pathname === "/api/client/services")
+            catalogRequests.push(request.url())
+        })
+        const response = responseGate()
+        await fresh.route(
+          "**/api/client/services",
+          async (route) => {
+            await response.promise
+            await route.fulfill({
+              status: 503,
+              json: { error: "Catalog temporarily unavailable" },
+            })
+          },
+          { times: 1 },
+        )
+        await fresh.goto("/services")
+        try {
+          const skeletons = fresh.locator(
+            "main[aria-label='Services catalog'] .animate-pulse[aria-hidden='true']",
+          )
+          await expect(skeletons).toHaveCount(8)
+          await expect(skeletons.first()).toBeVisible()
+        } finally {
+          response.resolve()
+        }
+        await expect(fresh.getByRole("main").getByRole("alert")).toContainText(
+          "Catalog temporarily unavailable",
+        )
+        await fresh
+          .getByRole("button", { name: "Try again", exact: true })
+          .click()
+        const buttons = fresh.getByRole("button", {
+          name: /^Explore Catalog Service/,
+        })
+        await expect
+          .poll(() =>
+            buttons.evaluateAll((elements) =>
+              elements.map((element) => element.getAttribute("aria-label")),
+            ),
+          )
+          .toEqual(
+            Array.from(
+              { length: 8 },
+              (_, index) => `Explore Catalog Service ${index + 1}`,
+            ),
+          )
+        await fresh
+          .getByRole("button", { name: "Next page", exact: true })
+          .click()
+        await expect(buttons).toHaveCount(1)
+        await expect(buttons.first()).toHaveAccessibleName(
+          "Explore Catalog Service 9",
+        )
+        await fresh
+          .getByRole("combobox", { name: "Filter services by category" })
+          .click()
+        await fresh
+          .getByRole("option", { name: "Web & Development", exact: true })
+          .click()
+        const search = fresh.getByRole("searchbox", { name: "Search services" })
+        await search.fill("Engineering")
+        await expect(buttons).toHaveCount(8)
+        await search.fill("Marketing")
+        await expect(
+          fresh.getByText("No services found", { exact: true }),
+        ).toBeVisible()
+        await expect(buttons).toHaveCount(0)
+        await expect(fresh.getByText(/^Showing [1-9]/)).toHaveCount(0)
+        expect(catalogRequests).toHaveLength(2)
+      } finally {
+        await fresh.close()
+      }
+    })
   })
 })

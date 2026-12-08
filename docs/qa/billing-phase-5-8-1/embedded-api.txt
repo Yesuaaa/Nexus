@@ -1,0 +1,431 @@
+TAP version 13
+# (node:24812) DeprecationWarning: Calling client.query() when the client is already executing a query is deprecated and will be removed in pg@9.0. Use async/await or an external async flow control mechanism instead.
+# (Use `node --trace-deprecation ...` to show where the warning was created)
+# Subtest: Atlas refuses destructive cards whose id and name don't match
+    # Subtest: delete_expense
+    ok 1 - delete_expense
+      ---
+      duration_ms: 548.3552
+      type: 'test'
+      ...
+    # Subtest: remove_payment_method
+    ok 2 - remove_payment_method
+      ---
+      duration_ms: 165.1676
+      type: 'test'
+      ...
+    # Subtest: delete_department
+    ok 3 - delete_department
+      ---
+      duration_ms: 158.0161
+      type: 'test'
+      ...
+    # Subtest: remove_department_member
+    ok 4 - remove_department_member
+      ---
+      duration_ms: 622.5645
+      type: 'test'
+      ...
+    # Subtest: delete_department_team
+    ok 5 - delete_department_team
+      ---
+      duration_ms: 133.9443
+      type: 'test'
+      ...
+    # Subtest: delete_archived_employee_login
+    ok 6 - delete_archived_employee_login
+      ---
+      duration_ms: 173.7666
+      type: 'test'
+      ...
+    # Subtest: delete_service
+    ok 7 - delete_service
+      ---
+      duration_ms: 93.671
+      type: 'test'
+      ...
+    # Subtest: set_service_status
+    ok 8 - set_service_status
+      ---
+      duration_ms: 112.3821
+      type: 'test'
+      ...
+    # Subtest: delete_client_account
+    ok 9 - delete_client_account
+      ---
+      duration_ms: 113.3676
+      type: 'test'
+      ...
+    # Subtest: set_attendance_policy_archived
+    ok 10 - set_attendance_policy_archived
+      ---
+      duration_ms: 404.3132
+      type: 'test'
+      ...
+    # Subtest: delete_attendance_policy
+    ok 11 - delete_attendance_policy
+      ---
+      duration_ms: 376.8521
+      type: 'test'
+      ...
+    1..11
+ok 1 - Atlas refuses destructive cards whose id and name don't match
+  ---
+  duration_ms: 7970.8338
+  type: 'test'
+  ...
+# (node:14620) DeprecationWarning: Calling client.query() when the client is already executing a query is deprecated and will be removed in pg@9.0. Use async/await or an external async flow control mechanism instead.
+# (Use `node --trace-deprecation ...` to show where the warning was created)
+# Subtest: Atlas Project Management, Administration and Billing tools work with real data
+    # Subtest: Superadmin reviews projects, workspaces, workload and the calendar
+    ok 1 - Superadmin reviews projects, workspaces, workload and the calendar
+      ---
+      duration_ms: 603.6762
+      type: 'test'
+      ...
+    # Subtest: Superadmin renames a workspace and finds it in the activity log
+    ok 2 - Superadmin renames a workspace and finds it in the activity log
+      ---
+      duration_ms: 256.0636
+      type: 'test'
+      ...
+    # Subtest: Superadmin curates the public project showcase
+    ok 3 - Superadmin curates the public project showcase
+      ---
+      duration_ms: 384.7185
+      type: 'test'
+      ...
+    # Subtest: Admins and Superadmins open portal modules
+    ok 4 - Admins and Superadmins open portal modules
+      ---
+      duration_ms: 35.0024
+      type: 'test'
+      ...
+    # Subtest: Superadmin edits, promotes and offboards a throwaway account
+    ok 5 - Superadmin edits, promotes and offboards a throwaway account
+      ---
+      duration_ms: 1031.3221
+      type: 'test'
+      ...
+    # Subtest: Admin records, edits and deletes an expense
+    ok 6 - Admin records, edits and deletes an expense
+      ---
+      duration_ms: 214.5456
+      type: 'test'
+      ...
+    # Subtest: Admin adds and removes a payment method
+    ok 7 - Admin adds and removes a payment method
+      ---
+      duration_ms: 95.7129
+      type: 'test'
+      ...
+    # Subtest: Admin drafts, edits and cancels an invoice for an approved request
+    ok 8 - Admin drafts, edits and cancels an invoice for an approved request
+      ---
+      duration_ms: 361.2488
+      type: 'test'
+      ...
+    # Subtest: every tool in these workspaces succeeded
+    ok 9 - every tool in these workspaces succeeded
+      ---
+      duration_ms: 0.5988
+      type: 'test'
+      ...
+    1..9
+ok 2 - Atlas Project Management, Administration and Billing tools work with real data
+  ---
+  duration_ms: 7973.3675
+  type: 'test'
+  ...
+# Subtest: admin AI assistant: access, read tools, confirm-only writes and OpenAI errors
+    # Subtest: only signed-in Admins and Superadmins can use the assistant
+    ok 1 - only signed-in Admins and Superadmins can use the assistant
+      ---
+      duration_ms: 289.7673
+      type: 'test'
+      ...
+# API request failed {
+#   correlationId: 'eee73726-8380-4a19-a1da-7e5ec45d6200',
+#   endpoint: 'POST /api/assistant/chat',
+#   status: 503
+# } HttpError: The AI assistant isn't set up yet. Add OPENAI_API_KEY to apps/api/.env.local and restart the API.
+#     at fail (file:///C:/Nexus/Nexus/apps/api/.test-build/run-C1a9Wj/apps/api/src/shared/http-error.js:15:11)
+#     at file:///C:/Nexus/Nexus/apps/api/.test-build/run-C1a9Wj/apps/api/src/features/assistant/assistant.controller.js:82:9
+#     at Layer.handleRequest (C:\\Nexus\\Nexus\\node_modules\\.pnpm\\router@2.2.0_supports-color@8.1.1\\node_modules\\router\\lib\\layer.js:152:17)
+#     at next (C:\\Nexus\\Nexus\\node_modules\\.pnpm\\router@2.2.0_supports-color@8.1.1\\node_modules\\router\\lib\\route.js:157:13)
+#     at file:///C:/Nexus/Nexus/apps/api/.test-build/run-C1a9Wj/apps/api/src/features/auth/auth.limiter.js:60:9
+#     at Layer.handleRequest (C:\\Nexus\\Nexus\\node_modules\\.pnpm\\router@2.2.0_supports-color@8.1.1\\node_modules\\router\\lib\\layer.js:152:17)
+#     at next (C:\\Nexus\\Nexus\\node_modules\\.pnpm\\router@2.2.0_supports-color@8.1.1\\node_modules\\router\\lib\\route.js:157:13)
+#     at Route.dispatch (C:\\Nexus\\Nexus\\node_modules\\.pnpm\\router@2.2.0_supports-color@8.1.1\\node_modules\\router\\lib\\route.js:117:3)
+#     at handle (C:\\Nexus\\Nexus\\node_modules\\.pnpm\\router@2.2.0_supports-color@8.1.1\\node_modules\\router\\index.js:435:11)
+#     at Layer.handleRequest (C:\\Nexus\\Nexus\\node_modules\\.pnpm\\router@2.2.0_supports-color@8.1.1\\node_modules\\router\\lib\\layer.js:152:17) {
+#   status: 503,
+#   details: undefined
+# }
+    # Subtest: without an API key the assistant reports it is off
+    ok 2 - without an API key the assistant reports it is off
+      ---
+      duration_ms: 85.9328
+      type: 'test'
+      ...
+    # Subtest: chat input is validated before calling OpenAI
+    ok 3 - chat input is validated before calling OpenAI
+      ---
+      duration_ms: 160.8871
+      type: 'test'
+      ...
+    # Subtest: read tools run as the admin and the model sees the result
+    ok 4 - read tools run as the admin and the model sees the result
+      ---
+      duration_ms: 208.0876
+      type: 'test'
+      ...
+    # Subtest: write tools become confirmation cards and change nothing
+    ok 5 - write tools become confirmation cards and change nothing
+      ---
+      duration_ms: 142.5747
+      type: 'test'
+      ...
+    # Subtest: bad arguments and unknown tools go back to the model as errors
+    ok 6 - bad arguments and unknown tools go back to the model as errors
+      ---
+      duration_ms: 53.3265
+      type: 'test'
+      ...
+# (node:14368) DeprecationWarning: Calling client.query() when the client is already executing a query is deprecated and will be removed in pg@9.0. Use async/await or an external async flow control mechanism instead.
+# (Use `node --trace-deprecation ...` to show where the warning was created)
+    # Subtest: cancelling an invoice is re-checked as the admin first
+    ok 7 - cancelling an invoice is re-checked as the admin first
+      ---
+      duration_ms: 107.301
+      type: 'test'
+      ...
+    # Subtest: action results from the app reach the model as user context
+    ok 8 - action results from the app reach the model as user context
+      ---
+      duration_ms: 32.3085
+      type: 'test'
+      ...
+# OpenAI Responses API returned 401
+# API request failed {
+#   correlationId: 'e411cea9-9a90-4f05-8c09-74085909ae3b',
+#   endpoint: 'POST /api/assistant/chat',
+#   status: 503
+# } HttpError: The AI assistant's OpenAI key was rejected. Check OPENAI_API_KEY.
+#     at createResponse (file:///C:/Nexus/Nexus/apps/api/.test-build/run-C1a9Wj/apps/api/src/features/assistant/openai-responses.js:75:19)
+#     at process.processTicksAndRejections (node:internal/process/task_queues:105:5)
+#     at async runAssistantChat (file:///C:/Nexus/Nexus/apps/api/.test-build/run-C1a9Wj/apps/api/src/features/assistant/assistant.service.js:145:26)
+#     at async file:///C:/Nexus/Nexus/apps/api/.test-build/run-C1a9Wj/apps/api/src/features/assistant/assistant.controller.js:107:23 {
+#   status: 503,
+#   details: undefined
+# }
+# OpenAI Responses API returned 429
+# API request failed {
+#   correlationId: '28ea71e2-8640-48ee-9117-134321097ca7',
+#   endpoint: 'POST /api/assistant/chat',
+#   status: 503
+# } HttpError: The AI assistant is busy or out of OpenAI credit. Try again shortly.
+#     at createResponse (file:///C:/Nexus/Nexus/apps/api/.test-build/run-C1a9Wj/apps/api/src/features/assistant/openai-responses.js:77:19)
+#     at process.processTicksAndRejections (node:internal/process/task_queues:105:5)
+#     at async runAssistantChat (file:///C:/Nexus/Nexus/apps/api/.test-build/run-C1a9Wj/apps/api/src/features/assistant/assistant.service.js:145:26)
+#     at async file:///C:/Nexus/Nexus/apps/api/.test-build/run-C1a9Wj/apps/api/src/features/assistant/assistant.controller.js:107:23 {
+#   status: 503,
+#   details: undefined
+# }
+# OpenAI Responses API returned 500
+# API request failed {
+#   correlationId: '20f31f51-1af8-4ed0-9e0e-3daf829705e2',
+#   endpoint: 'POST /api/assistant/chat',
+#   status: 502
+# } HttpError: The AI assistant returned an error. Try again.
+#     at createResponse (file:///C:/Nexus/Nexus/apps/api/.test-build/run-C1a9Wj/apps/api/src/features/assistant/openai-responses.js:78:15)
+#     at process.processTicksAndRejections (node:internal/process/task_queues:105:5)
+#     at async runAssistantChat (file:///C:/Nexus/Nexus/apps/api/.test-build/run-C1a9Wj/apps/api/src/features/assistant/assistant.service.js:145:26)
+#     at async file:///C:/Nexus/Nexus/apps/api/.test-build/run-C1a9Wj/apps/api/src/features/assistant/assistant.controller.js:107:23 {
+#   status: 502,
+#   details: undefined
+# }
+    # Subtest: OpenAI failures become clear errors
+    ok 9 - OpenAI failures become clear errors
+      ---
+      duration_ms: 92.7511
+      type: 'test'
+      ...
+    # Subtest: each admin has a per-minute chat budget
+    ok 10 - each admin has a per-minute chat budget
+      ---
+      duration_ms: 114.9572
+      type: 'test'
+      ...
+    1..10
+ok 3 - admin AI assistant: access, read tools, confirm-only writes and OpenAI errors
+  ---
+  duration_ms: 5887.6226
+  type: 'test'
+  ...
+# (node:23080) DeprecationWarning: Calling client.query() when the client is already executing a query is deprecated and will be removed in pg@9.0. Use async/await or an external async flow control mechanism instead.
+# (Use `node --trace-deprecation ...` to show where the warning was created)
+# Subtest: invoice filters use all matching records and preserve summary totals
+ok 4 - invoice filters use all matching records and preserve summary totals
+  ---
+  duration_ms: 4925.1563
+  type: 'test'
+  ...
+# Subtest: billing invoice list is restricted to Admin and Superadmin
+ok 5 - billing invoice list is restricted to Admin and Superadmin
+  ---
+  duration_ms: 4677.48
+  type: 'test'
+  ...
+# Subtest: invoice list returns persisted amounts and supports search
+ok 6 - invoice list returns persisted amounts and supports search
+  ---
+  duration_ms: 4010.122
+  type: 'test'
+  ...
+# Subtest: clients read only their own issued invoices
+ok 7 - clients read only their own issued invoices
+  ---
+  duration_ms: 4063.4329
+  type: 'test'
+  ...
+# Subtest: payments list keeps commencement and manual collections distinct
+ok 8 - payments list keeps commencement and manual collections distinct
+  ---
+  duration_ms: 4513.2236
+  type: 'test'
+  ...
+# Subtest: finance overview excludes drafts and counts each collection once
+ok 9 - finance overview excludes drafts and counts each collection once
+  ---
+  duration_ms: 4319.2833
+  type: 'test'
+  ...
+# Subtest: finance reports aggregate actual issued invoices, collections and expenses by date
+ok 10 - finance reports aggregate actual issued invoices, collections and expenses by date
+  ---
+  duration_ms: 5493.4349
+  type: 'test'
+  ...
+# Subtest: invoice stays current through its due calendar day in Manila
+ok 11 - invoice stays current through its due calendar day in Manila
+  ---
+  duration_ms: 0.7445
+  type: 'test'
+  ...
+# (node:16808) DeprecationWarning: Calling client.query() when the client is already executing a query is deprecated and will be removed in pg@9.0. Use async/await or an external async flow control mechanism instead.
+# (Use `node --trace-deprecation ...` to show where the warning was created)
+# Subtest: itemized invoice totals are calculated server-side and preserved on issue
+ok 12 - itemized invoice totals are calculated server-side and preserved on issue
+  ---
+  duration_ms: 5522.4367
+  type: 'test'
+  ...
+# Subtest: manual collections are decimal-safe, idempotent, audited and admin-only
+ok 13 - manual collections are decimal-safe, idempotent, audited and admin-only
+  ---
+  duration_ms: 4066.7328
+  type: 'test'
+  ...
+# Subtest: commencement allocation rejects sandbox, unverified, wrong-request and duplicate payments
+ok 14 - commencement allocation rejects sandbox, unverified, wrong-request and duplicate payments
+  ---
+  duration_ms: 4649.8351
+  type: 'test'
+  ...
+# Subtest: draft issuance snapshots identity and rejects stale or repeated transitions
+ok 15 - draft issuance snapshots identity and rejects stale or repeated transitions
+  ---
+  duration_ms: 4112.8532
+  type: 'test'
+  ...
+# Subtest: invoice drafts can be created and edited with version checks
+ok 16 - invoice drafts can be created and edited with version checks
+  ---
+  duration_ms: 4068.9493
+  type: 'test'
+  ...
+# Subtest: expense management enforces role, money, filters and audit
+ok 17 - expense management enforces role, money, filters and audit
+  ---
+  duration_ms: 4235.4378
+  type: 'test'
+  ...
+# Subtest: billing settings persist, restrict writes and drive new invoice prefixes
+ok 18 - billing settings persist, restrict writes and drive new invoice prefixes
+  ---
+  duration_ms: 4254.4748
+  type: 'test'
+  ...
+# (node:6936) DeprecationWarning: Calling client.query() when the client is already executing a query is deprecated and will be removed in pg@9.0. Use async/await or an external async flow control mechanism instead.
+# (Use `node --trace-deprecation ...` to show where the warning was created)
+# Subtest: Phase 5.7 stale invoice cancellation and expense deletion preserve newer financial state
+ok 19 - Phase 5.7 stale invoice cancellation and expense deletion preserve newer financial state
+  ---
+  duration_ms: 6041.5584
+  type: 'test'
+  ...
+# {"cancel":409,"deletion":409,"invoice":"ISSUED","expense":"30.01","receipt":true,"auditEvents":0}
+# Stale and invalid requests preserved all report totals, receipt bytes and audit history. Concurrent current writes each had one winner.
+# (node:15252) ExperimentalWarning: The MockTimers API is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# (node:15252) DeprecationWarning: Calling client.query() when the client is already executing a query is deprecated and will be removed in pg@9.0. Use async/await or an external async flow control mechanism instead.
+# Subtest: isolated Project Financial fixtures replay and reconcile by project and period
+ok 20 - isolated Project Financial fixtures replay and reconcile by project and period
+  ---
+  duration_ms: 9682.5971
+  type: 'test'
+  ...
+# Database isolated by a new in-memory PGlite instance, a harness-owned ephemeral loopback socket, and an empty financial baseline
+# {"replayObservation":{"statuses":[200,201],"distinctExpenseIds":1,"submittedAmount":"8.27","reportTotalBefore":"0.10","reportTotalAfter":"8.37"}}
+# {"independent":{"billed":"347000.00","attributed":"310000.00","recorded":"148000.00","tagged":"130000.00","invoiceCountCoverage":"66.67","expenseCountCoverage":"66.67"},"pagination":{"pageOne":10,"pageTwo":1,"exported":11,"expenseTotal":"0.11"}}
+# {"baseline":{"invoices":1,"issued":"11.23","payments":1,"collected":"2.34","expenses":1,"expenseTotal":"3.45"},"after":{"invoices":9,"payments":3,"expenseCount":10,"invoiced":"347011.23","collected":"105002.34","outstanding":"242008.89","overdue":"0.00","current":"242008.89","unallocated":"0.00","expenses":"148003.45","netCollections":"-43001.11","monthlyExpenses":"79000.00"},"invoiceReferences":{"qa-pf552-harbor-nov":"INV-000002","qa-pf552-harbor-dec":"INV-000003","qa-pf552-cedar-nov":"INV-000004","qa-pf552-solstice-draft":"INV-000005","qa-pf552-atlas-dec":"INV-000006","qa-pf552-atlas-void":"INV-000007","qa-pf552-retainer-nov":"INV-000008","qa-pf552-retainer-dec":"INV-000009"},"expenseReferences":["qa-pf552-atlas-vendor","qa-pf552-cedar-vendor-review","qa-pf552-harbor-campaign","qa-pf552-harbor-production","qa-pf552-harbor-research","qa-pf552-hosting","qa-pf552-office","qa-pf552-shared-photo-library","qa-pf552-solstice-preproduction"]}
+# (node:2804) DeprecationWarning: Calling client.query() when the client is already executing a query is deprecated and will be removed in pg@9.0. Use async/await or an external async flow control mechanism instead.
+# (Use `node --trace-deprecation ...` to show where the warning was created)
+# API request failed {
+#   correlationId: '7eb8a13c-19e3-4ad1-ab82-5bfe1e9f19d3',
+#   endpoint: 'POST /api/request-workflows/:id/xendit/checkout',
+#   status: 502
+# } HttpError: Xendit did not return a checkout URL for this environment.
+#     at fail (file:///C:/Nexus/Nexus/apps/api/.test-build/run-C1a9Wj/apps/api/src/features/request-workflow/workflow.validation.js:4:11)
+#     at xenditHostedUrl (file:///C:/Nexus/Nexus/apps/api/.test-build/run-C1a9Wj/apps/api/src/features/request-workflow/xendit-client.js:99:9)
+#     at getPrisma.$transaction.timeout (file:///C:/Nexus/Nexus/apps/api/.test-build/run-C1a9Wj/apps/api/src/features/request-workflow/workflow.xendit.js:118:29)
+#     at process.processTicksAndRejections (node:internal/process/task_queues:105:5)
+#     at async Proxy._transactionWithCallback (C:\\Nexus\\Nexus\\node_modules\\.pnpm\\@prisma+client@7.10.1_prism_9e72caf218d3f522373b8e6c9536cf3f\\node_modules\\@prisma\\client\\runtime\\client.js:99:4854)
+#     at async file:///C:/Nexus/Nexus/apps/api/.test-build/run-C1a9Wj/apps/api/src/features/request-workflow/workflow.controller.js:139:19 {
+#   status: 502,
+#   details: undefined
+# }
+# Subtest: live checkout gates acceptance, records a real capture and rejects sandbox URLs
+ok 21 - live checkout gates acceptance, records a real capture and rejects sandbox URLs
+  ---
+  duration_ms: 6960.7358
+  type: 'test'
+  ...
+# API request failed {
+#   correlationId: 'unavailable',
+#   endpoint: 'POST /api/webhooks',
+#   status: 503
+# } HttpError: Xendit payment confirmation is still pending.
+#     at fail (file:///C:/Nexus/Nexus/apps/api/.test-build/run-C1a9Wj/apps/api/src/features/request-workflow/workflow.validation.js:4:11)
+#     at processXenditWebhook (file:///C:/Nexus/Nexus/apps/api/.test-build/run-C1a9Wj/apps/api/src/features/request-workflow/workflow.xendit.js:218:9)
+#     at process.processTicksAndRejections (node:internal/process/task_queues:105:5)
+#     at async file:///C:/Nexus/Nexus/apps/api/.test-build/run-C1a9Wj/apps/api/src/features/request-workflow/workflow.controller.js:25:5 {
+#   status: 503,
+#   details: undefined
+# }
+# Subtest: Xendit test checkout verifies the captured deposit once and keeps it out of invoice allocation
+ok 22 - Xendit test checkout verifies the captured deposit once and keeps it out of invoice allocation
+  ---
+  duration_ms: 5428.3742
+  type: 'test'
+  ...
+1..22
+# tests 52
+# suites 0
+# pass 52
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 66846.3702

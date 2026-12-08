@@ -9,6 +9,7 @@ const billingPages: Record<string, string> = {
   recurring: "recurring",
   payments: "payments",
   expenses: "expenses",
+  "vendor-bills": "vendor-bills",
   "expense-projects": "expenses",
   reports: "reports",
   settings: "settings",

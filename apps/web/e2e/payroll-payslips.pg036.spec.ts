@@ -260,7 +260,7 @@ for (const scenario of [
       try {
         if (scenario === "wrong MIME" || scenario === "wrong signature") {
           await expect(
-            page.getByText("Couldn't load the payslip preview.", {
+            page.getByText("Couldn't load the PDF preview.", {
               exact: true,
             }),
           ).toBeVisible()

@@ -1,5 +1,6 @@
 import { useId, type ReactNode } from "react"
 import { Info } from "lucide-react"
+import * as Dialog from "@radix-ui/react-dialog"
 import { focusRing } from "@/components/layout/styles"
 import { cn } from "@/lib/utils"
 
@@ -10,12 +11,39 @@ import { cn } from "@/lib/utils"
 export function InfoTip({
   label,
   children,
+  controls,
 }: {
   /** Accessible name for the icon button, e.g. "About QA Team". */
   label: string
   children: ReactNode
+  controls?: ReactNode
 }) {
   const id = useId()
+  const iconClass = cn(
+    "grid size-5 place-items-center rounded-full text-[color:var(--portal-muted-foreground,#738096)] transition-colors hover:text-foreground motion-reduce:transition-none",
+    focusRing,
+  )
+
+  if (controls) {
+    return (
+      <Dialog.Root modal={false}>
+        <div className="relative inline-flex align-middle">
+          <Dialog.Trigger asChild>
+            <button type="button" aria-label={label} className={iconClass}>
+              <Info size={14} aria-hidden="true" />
+            </button>
+          </Dialog.Trigger>
+          <Dialog.Content className="absolute top-full left-1/2 z-40 mt-2 grid w-64 -translate-x-1/2 gap-3 rounded-md border border-border bg-popover p-3 text-xs text-popover-foreground shadow-lg max-[559px]:fixed max-[559px]:inset-x-4 max-[559px]:top-auto max-[559px]:w-auto max-[559px]:translate-x-0">
+            <Dialog.Title className="font-semibold">{label}</Dialog.Title>
+            <Dialog.Description className="leading-relaxed text-muted-foreground">
+              {children}
+            </Dialog.Description>
+            {controls}
+          </Dialog.Content>
+        </div>
+      </Dialog.Root>
+    )
+  }
 
   return (
     <span className="group/info relative inline-flex align-middle">
@@ -23,10 +51,7 @@ export function InfoTip({
         type="button"
         aria-label={label}
         aria-describedby={id}
-        className={cn(
-          "grid size-5 cursor-help place-items-center rounded-full text-[color:var(--portal-muted-foreground,#738096)] transition-colors hover:text-foreground motion-reduce:transition-none",
-          focusRing,
-        )}
+        className={cn(iconClass, "cursor-help")}
       >
         <Info size={14} aria-hidden="true" />
       </button>
