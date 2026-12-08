@@ -1,7 +1,9 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import { issueSession } from "../src/features/auth/auth.service.js"
+import { signAccessToken } from "../src/features/auth/auth.jwt.js"
 import type { Role } from "../src/generated/prisma/client.js"
+import { assertPg057Unchanged, pg057Snapshot } from "./support/pg057-inbox.js"
 import {
   applyMigrations,
   readMigration,
@@ -160,7 +162,7 @@ test(
 
     await t.test(
       "decline closes an unaccepted booking for linked heads only and is logged",
-      async () => {
+      async (check) => {
         const pending = await inboxRequest("Decline pending", {
           referenceNumber: "SR-DECLINE-1",
         })
@@ -246,6 +248,117 @@ test(
         } finally {
           await prisma.serviceRequest.deleteMany({ where: { id: { in: ids } } })
         }
+        for (const [variant, checkout, status, config, expected] of [
+          ["V046", null, "VERIFIED", false, 409],
+          ["V047-expired", "EXPIRED", "PENDING", true, 200],
+          ["V047-canceled", "CANCELED", "PENDING", true, 200],
+          ["V047-active", "ACTIVE", "PENDING", true, 409],
+          ["V048", "ACTIVE", "PENDING", false, 409],
+        ] as const) {
+          await check.test(
+            `PG-057 T008 ${variant} A031 A032 A094`,
+            async (lane) => {
+              const row = await inboxRequest(`QA ${variant}`)
+              await prisma.requestWorkflow.create({
+                data: { requestId: row.id },
+              })
+              const checkoutId = checkout
+                ? `ps-pg057-${variant.toLowerCase()}`
+                : null
+              await prisma.workflowPayment.create({
+                data: {
+                  requestId: row.id,
+                  amount: 100,
+                  currency: "PHP",
+                  status,
+                  isTest: true,
+                  xenditCheckoutId: checkoutId,
+                },
+              })
+              const originalFetch = globalThis.fetch
+              let reads = 0
+              const values = {
+                WORKFLOW_XENDIT_TEST_ENABLED: config ? "true" : "false",
+                XENDIT_TEST_SECRET_KEY: "xnd_development_synthetic_pg057",
+                XENDIT_TEST_WEBHOOK_TOKEN: "synthetic-pg057",
+                XENDIT_TEST_PUBLIC_API_ORIGIN: "https://pg057.invalid",
+              }
+              const original = Object.fromEntries(
+                Object.keys(values).map((key) => [key, process.env[key]]),
+              )
+              lane.mock.method(
+                globalThis,
+                "fetch",
+                async (
+                  input: Parameters<typeof fetch>[0],
+                  init?: RequestInit,
+                ) => {
+                  const url = new URL(
+                    input instanceof Request ? input.url : input,
+                  )
+                  if (url.origin === origin) return originalFetch(input, init)
+                  if (
+                    url.href !==
+                      `https://api.xendit.co/sessions/${checkoutId}` ||
+                    init?.method !== "GET"
+                  )
+                    throw new Error("Unexpected nonlocal request blocked")
+                  reads++
+                  return Response.json({
+                    payment_session_id: checkoutId,
+                    session_type: "PAY",
+                    mode: "PAYMENT_LINK",
+                    country: "PH",
+                    status: checkout,
+                  })
+                },
+              )
+              Object.assign(process.env, values)
+              try {
+                const before = await pg057Snapshot(database)
+                assert.equal((await decline(row.id)).status, expected)
+                assert.equal(reads, Number(config))
+                const after = await pg057Snapshot(database)
+                if (expected === 409) assertPg057Unchanged(before, after)
+                else {
+                  assert.equal((await statusOf(row.id))?.status, "CLOSED")
+                  assert.equal(
+                    await prisma.serviceOperationLog.count({
+                      where: {
+                        requestId: row.id,
+                        event: "REQUEST_DECLINED",
+                        actorId: head.id,
+                      },
+                    }),
+                    1,
+                  )
+                  for (const [table, rows] of Object.entries(before)) {
+                    if (
+                      !["ServiceRequest", "ServiceOperationLog"].includes(table)
+                    )
+                      assert.ok(
+                        JSON.stringify(rows) === JSON.stringify(after[table]),
+                        `protected ${table}`,
+                      )
+                  }
+                }
+              } finally {
+                lane.mock.restoreAll()
+                for (const [key, value] of Object.entries(original)) {
+                  if (value === undefined) delete process.env[key]
+                  else process.env[key] = value
+                }
+                await prisma.workflowPayment.delete({
+                  where: { requestId: row.id },
+                })
+                await prisma.requestWorkflow.delete({
+                  where: { requestId: row.id },
+                })
+                await prisma.serviceRequest.delete({ where: { id: row.id } })
+              }
+            },
+          )
+        }
       },
     )
     await t.test(
@@ -279,7 +392,7 @@ test(
     )
     await t.test(
       "delete removes only declined or cancelled bookings no department accepted",
-      async () => {
+      async (check) => {
         const submitted = await inboxRequest("Delete submitted")
         const cancelled = await inboxRequest("Delete cancelled", {
           status: "CANCELLED",
@@ -350,6 +463,116 @@ test(
             ])
           }
           assert.equal((await remove(cancelled.id)).status, 404)
+          await check.test(
+            "PG-057 T009 V055 A037 foreign delete preserves state",
+            async () => {
+              const before = await pg057Snapshot(database)
+              assert.equal((await remove(foreignBooking.id)).status, 404)
+              assert.equal((await remove("invalid.id")).status, 400)
+              assertPg057Unchanged(before, await pg057Snapshot(database))
+            },
+          )
+          for (const kind of [
+            "workflow",
+            "project",
+            "invoice",
+            "meeting",
+          ] as const) {
+            await check.test(
+              `PG-057 T009 V054-${kind} A036 dependent protection`,
+              async () => {
+                const record = await inboxRequest(`QA retained ${kind}`, {
+                  status: "CANCELLED",
+                })
+                let cleanup: () => Promise<unknown>
+                if (kind === "workflow") {
+                  await prisma.requestWorkflow.create({
+                    data: { requestId: record.id, state: "CANCELLED" },
+                  })
+                  cleanup = () =>
+                    prisma.requestWorkflow.delete({
+                      where: { requestId: record.id },
+                    })
+                } else if (kind === "project") {
+                  const project = await prisma.project.create({
+                    data: {
+                      clientId: client.id,
+                      requestId: record.id,
+                      name: "QA protected project",
+                    },
+                  })
+                  cleanup = () =>
+                    prisma.project.delete({ where: { id: project.id } })
+                } else if (kind === "invoice") {
+                  const invoice = await prisma.invoice.create({
+                    data: {
+                      clientId: client.id,
+                      requestId: record.id,
+                      invoiceNumber: "PG057-PROTECTED-INVOICE",
+                      description: "QA protected invoice",
+                      total: 100,
+                      createdById: admin.id,
+                      issueDate: new Date(),
+                      dueDate: new Date(),
+                    },
+                  })
+                  cleanup = () =>
+                    prisma.invoice.delete({ where: { id: invoice.id } })
+                } else {
+                  const meeting = await prisma.conversationMeeting.create({
+                    data: {
+                      conversationId: conversation.id,
+                      senderId: head.id,
+                      clientActionId: "pg057-meeting-delete",
+                      startsAt: new Date("2026-11-10T05:00:00Z"),
+                      endsAt: new Date("2026-11-10T06:00:00Z"),
+                      location: "QA Room",
+                      notes: "Synthetic agenda",
+                      bookings: { create: { bookingId: record.id } },
+                    },
+                  })
+                  cleanup = () =>
+                    prisma.conversationMeeting.delete({
+                      where: { id: meeting.id },
+                    })
+                }
+                try {
+                  const before = await pg057Snapshot(database)
+                  assert.equal((await remove(record.id)).status, 409)
+                  assertPg057Unchanged(before, await pg057Snapshot(database))
+                } finally {
+                  await cleanup()
+                  await prisma.serviceRequest.delete({
+                    where: { id: record.id },
+                  })
+                }
+              },
+            )
+          }
+          await check.test(
+            "PG-057 T009 V056 A038 A095 failed delete rolls back history",
+            async () => {
+              const record = await inboxRequest("Delete injected failure", {
+                status: "CLOSED",
+              })
+              const before = await pg057Snapshot(database)
+              await database.exec(`
+              CREATE FUNCTION pg057_reject_delete() RETURNS trigger LANGUAGE plpgsql AS $$
+              BEGIN RAISE EXCEPTION 'synthetic PG057 delete failure'; END; $$;
+              CREATE TRIGGER pg057_reject_delete BEFORE DELETE ON "ServiceRequest"
+              FOR EACH ROW EXECUTE FUNCTION pg057_reject_delete();
+            `)
+              try {
+                assert.equal((await remove(record.id)).status, 500)
+                assertPg057Unchanged(before, await pg057Snapshot(database))
+              } finally {
+                await database.exec(
+                  'DROP TRIGGER pg057_reject_delete ON "ServiceRequest"; DROP FUNCTION pg057_reject_delete();',
+                )
+                await prisma.serviceRequest.delete({ where: { id: record.id } })
+              }
+            },
+          )
         } finally {
           await prisma.requestConversation.delete({
             where: { id: conversation.id },
@@ -361,7 +584,7 @@ test(
 
     await t.test(
       "all status filters and stable column sorting work across pages",
-      async () => {
+      async (check) => {
         const names = await Promise.all(
           ["Aardvark", "Zebra"].map((name) =>
             prisma.service.create({
@@ -389,6 +612,197 @@ test(
           data: { fullName: null },
         })
         const clients = [client, zebraClient, alphaClient, unnamedClient]
+        await check.test(
+          "PG-057 T006 V033 V034 V035 independent ordered populations",
+          async (lane) => {
+            const statuses = [
+              "SUBMITTED",
+              "UNDER_REVIEW",
+              "ACTIVATED",
+              "CONCLUDED",
+              "AWAITING_CLIENT_INFO",
+              "READY_FOR_QUOTATION",
+              "CLOSED",
+              "CANCELLED",
+            ] as const
+            const ids = statuses.map((_, index) => `pg057-status-${index + 1}`)
+            const dates = statuses.map(
+              (_, index) => new Date(Date.UTC(2026, 0, index + 1)),
+            )
+            const statusSearch = "pg057-status"
+            const keySearch = "pg057-key"
+            const keyIds = [
+              "pg057-key-1",
+              "pg057-key-2",
+              "pg057-key-3",
+              "pg057-key-4",
+            ]
+            const rows = statuses.map((status, index) => ({
+              id: ids[index],
+              clientId: client.id,
+              serviceId: service.id,
+              title: statusSearch,
+              status,
+              createdAt: dates[index],
+            }))
+            await prisma.serviceRequest.createMany({
+              data: [
+                ...rows,
+                {
+                  id: "pg057-status-foreign",
+                  clientId: client.id,
+                  serviceId: foreign.id,
+                  title: statusSearch,
+                  createdAt: new Date("2026-01-29"),
+                },
+                ...keyIds.map((id, index) => ({
+                  id,
+                  title: keySearch,
+                  clientId: [
+                    unnamedClient.id,
+                    zebraClient.id,
+                    alphaClient.id,
+                    alphaClient.id,
+                  ][index],
+                  serviceId: [
+                    names[1].id,
+                    names[1].id,
+                    names[0].id,
+                    names[0].id,
+                  ][index],
+                  referenceNumber: [null, "QA-REF-B", "QA-REF-A1", "QA-REF-A2"][
+                    index
+                  ],
+                  createdAt: dates[index < 2 ? 0 : 1],
+                })),
+              ],
+            })
+            try {
+              async function verify(
+                search: string,
+                query: string,
+                expected: string[],
+              ) {
+                const result = await get(
+                  `/request-inbox?search=${search}&${query}`,
+                )
+                assert.equal(result.status, 200)
+                const body = (await result.json()) as {
+                  total: number
+                  serviceRequests: { id: string }[]
+                }
+                assert.equal(body.total, expected.length)
+                assert.deepEqual(
+                  body.serviceRequests.map(({ id }) => id),
+                  expected,
+                )
+              }
+              for (const [index, view] of [
+                "pending",
+                "under-review",
+                "activated",
+                "concluded",
+                "awaiting-information",
+                "ready-for-quotation",
+                "closed",
+                "cancelled",
+                "all",
+              ].entries()) {
+                await lane.test(`V033 ${view}`, async () => {
+                  await verify(
+                    statusSearch,
+                    `view=${view}&sortBy=createdAt&sortDir=asc`,
+                    index === 8
+                      ? ids
+                      : index === 7
+                        ? ids.slice(6)
+                        : [ids[index]],
+                  )
+                })
+              }
+              for (const [field, asc, desc] of [
+                ["reference", [2, 3, 1, 0], [1, 3, 2, 0]],
+                ["client", [2, 3, 1, 0], [1, 2, 3, 0]],
+                ["service", [2, 3, 0, 1], [0, 1, 2, 3]],
+                ["createdAt", [0, 1, 2, 3], [2, 3, 0, 1]],
+              ] as const) {
+                await lane.test(`V034 V035 A021 A090 ${field}`, async () => {
+                  await verify(
+                    keySearch,
+                    `view=all&sortBy=${field}&sortDir=asc`,
+                    asc.map((index) => keyIds[index]),
+                  )
+                  await verify(
+                    keySearch,
+                    `view=all&sortBy=${field}&sortDir=desc`,
+                    desc.map((index) => keyIds[index]),
+                  )
+                })
+              }
+              await lane.test(
+                "V035 approved status order ascending",
+                async () => {
+                  await verify(
+                    statusSearch,
+                    "view=all&sortBy=status&sortDir=asc",
+                    ids,
+                  )
+                },
+              )
+              await lane.test(
+                "V035 approved status order descending",
+                async () => {
+                  await verify(
+                    statusSearch,
+                    "view=all&sortBy=status&sortDir=desc",
+                    [...ids].reverse(),
+                  )
+                },
+              )
+              await lane.test(
+                "V035 supplemental migrated enum characterization",
+                async (sample) => {
+                  const migrated = [
+                    ids[0],
+                    ids[1],
+                    ids[4],
+                    ids[5],
+                    ids[6],
+                    ids[7],
+                    ids[2],
+                    ids[3],
+                  ]
+                  const catalog = await database.query<{ label: string }>(
+                    `SELECT enumlabel::text AS label FROM pg_enum WHERE enumtypid = to_regtype('"ServiceRequestStatus"') ORDER BY enumsortorder`,
+                  )
+                  sample.diagnostic(
+                    JSON.stringify({
+                      variant: "V035",
+                      physicalEnum: catalog.rows.map(({ label }) => label),
+                      migrated,
+                    }),
+                  )
+                  await verify(
+                    statusSearch,
+                    "view=all&sortBy=status&sortDir=asc",
+                    migrated,
+                  )
+                  await verify(
+                    statusSearch,
+                    "view=all&sortBy=status&sortDir=desc",
+                    [...migrated].reverse(),
+                  )
+                },
+              )
+            } finally {
+              await prisma.serviceRequest.deleteMany({
+                where: {
+                  id: { in: [...ids, ...keyIds, "pg057-status-foreign"] },
+                },
+              })
+            }
+          },
+        )
         try {
           await prisma.serviceRequest.createMany({
             data: Array.from({ length: 13 }, (_, index) => ({
@@ -512,11 +926,67 @@ test(
             where: { id: { in: names.map((item) => item.id) } },
           })
         }
+        await check.test(
+          "PG-057 T008 V045 A031 A032 A094 existing invoice payment",
+          async () => {
+            const row = await inboxRequest("QA invoice payment")
+            const invoice = await prisma.invoice.create({
+              data: {
+                invoiceNumber: "PG057-INVOICE",
+                clientId: client.id,
+                requestId: row.id,
+                description: "Synthetic invoice",
+                total: 100,
+                issueDate: new Date(),
+                dueDate: new Date(),
+                createdById: admin.id,
+              },
+            })
+            const payment = await prisma.invoicePayment.create({
+              data: {
+                invoiceId: invoice.id,
+                amount: 100,
+                paidAt: new Date(),
+                createdById: admin.id,
+                idempotencyKey: "pg057-invoice-payment",
+              },
+            })
+            try {
+              const before = await pg057Snapshot(database)
+              const response = await decline(row.id)
+              assert.equal(response.status, 409)
+              assert.match(await response.text(), /invoice payment/)
+              assertPg057Unchanged(before, await pg057Snapshot(database))
+            } finally {
+              await prisma.invoicePayment.delete({ where: { id: payment.id } })
+              await prisma.invoice.delete({ where: { id: invoice.id } })
+              await prisma.serviceRequest.delete({ where: { id: row.id } })
+            }
+          },
+        )
+        await check.test(
+          "PG-057 T008 V049 A032 A033 linked versus unrelated conflict",
+          async () => {
+            const row = await inboxRequest("QA accepted downstream", {
+              serviceId: shared.id,
+              status: "UNDER_REVIEW",
+              acceptedDepartmentId: marketing.id,
+            })
+            try {
+              const before = await pg057Snapshot(database)
+              assert.equal((await decline(row.id)).status, 409)
+              assert.equal((await decline(foreignBooking.id)).status, 404)
+              assertPg057Unchanged(before, await pg057Snapshot(database))
+            } finally {
+              await prisma.serviceRequest.delete({ where: { id: row.id } })
+            }
+          },
+        )
       },
     )
     await t.test(
       "only assigned staff heads have access, with no administrator override",
-      async () => {
+      async (check) => {
         assert.equal((await fetch(`${base}/request-inbox`)).status, 401)
         for (const actor of [client, staff, admin, superadmin]) {
           assert.equal((await get("/request-inbox", actor)).status, 403)
@@ -530,11 +1000,105 @@ test(
           user: { headOf: { id: string; name: string } }
         }
         assert.deepEqual(me.user.headOf, { id: design.id, name: "Design" })
+        await check.test(
+          "PG-057 T003 V015 V016 V017 A007 role and assignment do not grant inbox",
+          async () => {
+            for (const actor of [client, admin, superadmin]) {
+              const department = await prisma.department.create({
+                data: { name: `QA role ${actor.role}`, headId: actor.id },
+              })
+              try {
+                assert.equal((await get("/request-inbox", actor)).status, 403)
+              } finally {
+                await prisma.department.delete({ where: { id: department.id } })
+              }
+            }
+            const employee = await prisma.employee.create({
+              data: {
+                fullName: "QA Assigned Employee",
+                employeeId: "PG057-ASSIGNED",
+                departmentId: design.id,
+                userId: staff.id,
+              },
+            })
+            try {
+              await prisma.serviceRequest.update({
+                where: { id: booking.id },
+                data: { preferredSpecialistId: employee.id },
+              })
+              assert.equal((await get("/request-inbox", staff)).status, 403)
+              assert.equal(
+                (await get(`/request-inbox/${booking.id}`, staff)).status,
+                403,
+              )
+            } finally {
+              await prisma.serviceRequest.update({
+                where: { id: booking.id },
+                data: {
+                  preferredSpecialistId: null,
+                  updatedAt: booking.updatedAt,
+                },
+              })
+              await prisma.employee.delete({ where: { id: employee.id } })
+            }
+          },
+        )
+        await check.test(
+          "PG-057 T003 V012 V013 V019 A006 A009 A087 session boundaries",
+          async () => {
+            assert.equal(
+              await prisma.employee.count({ where: { userId: head.id } }),
+              0,
+            )
+            const session = await prisma.session.findFirstOrThrow({
+              where: { userId: head.id },
+            })
+            await prisma.session.update({
+              where: { id: session.id },
+              data: { lastActiveAt: new Date(Date.now() - 360_000) },
+            })
+            const before = await prisma.session.findUniqueOrThrow({
+              where: { id: session.id },
+            })
+            assert.equal((await get("/request-inbox")).status, 200)
+            const after = await prisma.session.findUniqueOrThrow({
+              where: { id: session.id },
+            })
+            assert.ok(
+              (after.lastActiveAt?.getTime() ?? 0) >
+                (before.lastActiveAt?.getTime() ?? 0),
+            )
+            assert.ok(
+              JSON.stringify({ ...after, lastActiveAt: null }) ===
+                JSON.stringify({ ...before, lastActiveAt: null }),
+              "only session lastActiveAt changed",
+            )
+            const expired = await signAccessToken(
+              head.id,
+              session.id,
+              new Date(Date.now() - 120_000),
+            )
+            const missing = await signAccessToken(
+              head.id,
+              "pg057-revoked-session",
+              session.expiresAt,
+            )
+            for (const token of [expired.token, missing.token])
+              assert.equal(
+                (
+                  await fetch(`${base}/request-inbox`, {
+                    headers: { authorization: `Bearer ${token}` },
+                  })
+                ).status,
+                401,
+              )
+          },
+        )
       },
     )
     await t.test(
       "list and details are department scoped and use explicit safe fields",
-      async () => {
+      async (check) => {
         const response = await get("/request-inbox")
         assert.equal(response.status, 200)
         const list = (await response.json()) as {
@@ -630,11 +1194,164 @@ test(
           )
         ).json()) as { total: number }
         assert.equal(scoped.total, 0)
+        await check.test(
+          "PG-057 T004 V020 V022 V023 V026 department visibility transitions",
+          async () => {
+            const row = await inboxRequest("QA shared routing", {
+              serviceId: shared.id,
+              referenceNumber: "pg057-routing-boundary",
+            })
+            async function listing(actor: typeof head, expected: string[]) {
+              const response = await get(
+                "/request-inbox?view=all&search=pg057-routing-boundary",
+                actor,
+              )
+              assert.equal(response.status, 200)
+              const result = (await response.json()) as {
+                total: number
+                serviceRequests: { id: string }[]
+              }
+              assert.equal(result.total, expected.length)
+              assert.deepEqual(
+                result.serviceRequests.map(({ id }) => id),
+                expected,
+              )
+            }
+            try {
+              await listing(head, [row.id])
+              await listing(otherHead, [row.id])
+              await prisma.serviceRequest.update({
+                where: { id: row.id },
+                data: {
+                  acceptedDepartmentId: design.id,
+                  status: "UNDER_REVIEW",
+                },
+              })
+              await prisma.service.update({
+                where: { id: shared.id },
+                data: { departments: { disconnect: { id: design.id } } },
+              })
+              await listing(head, [row.id])
+              await listing(otherHead, [])
+              assert.equal(
+                (await get(`/request-inbox/${row.id}`, head)).status,
+                200,
+              )
+              assert.equal(
+                (await get(`/request-inbox/${row.id}`, otherHead)).status,
+                404,
+              )
+            } finally {
+              await prisma.service.update({
+                where: { id: shared.id },
+                data: { departments: { connect: { id: design.id } } },
+              })
+              await prisma.serviceRequest.delete({ where: { id: row.id } })
+            }
+          },
+        )
+        await check.test(
+          "PG-057 T004 T005 DTO allowlist and scoped search",
+          async (lane) => {
+            const keys = [
+              "acceptedAt",
+              "acceptedDepartmentId",
+              "client",
+              "createdAt",
+              "expectedTimeline",
+              "id",
+              "packageName",
+              "preferredSpecialistName",
+              "referenceNumber",
+              "service",
+              "status",
+              "title",
+              "updatedAt",
+            ]
+            for (const item of list.serviceRequests)
+              assert.deepEqual(Object.keys(item).sort(), keys)
+            assert.deepEqual(
+              Object.keys(details).sort(),
+              [
+                ...keys,
+                "projectGoals",
+                "projectRequirements",
+                "additionalDetails",
+              ].sort(),
+            )
+            await lane.test(
+              "V027 A015 service, package, name and email search",
+              async () => {
+                for (const [text, expected] of [
+                  ["wEbSiTe", [booking.id]],
+                  ["bUsInEsS", [booking.id]],
+                  ["cLiEnT", [booking.id, contested.id]],
+                  ["CLIENT@EXAMPLE.COM", [booking.id, contested.id]],
+                ] as const) {
+                  const response = await get(
+                    `/request-inbox?search=${encodeURIComponent(text)}`,
+                  )
+                  assert.equal(response.status, 200)
+                  const result = (await response.json()) as {
+                    total: number
+                    serviceRequests: { id: string }[]
+                  }
+                  assert.equal(result.total, expected.length)
+                  assert.deepEqual(
+                    new Set(result.serviceRequests.map(({ id }) => id)),
+                    new Set(expected),
+                  )
+                }
+              },
+            )
+            assert.deepEqual(
+              await (await get(`/request-inbox/${foreignBooking.id}`)).json(),
+              await (await get("/request-inbox/missing")).json(),
+            )
+            const punctuation = await inboxRequest("title-only-nonsense", {
+              referenceNumber: "pg057-Q%_\\X",
+            })
+            try {
+              for (const [variant, search, expected] of [
+                ["V027-id", punctuation.id, [punctuation.id]],
+                ["V027-reference", "q%_\\x", [punctuation.id]],
+                ["V028-title", "title-only-nonsense", []],
+                ["V029-percent", "%", [punctuation.id]],
+                ["V029-underscore", "_", [punctuation.id]],
+                ["V029-backslash", "\\", [punctuation.id]],
+              ] as const) {
+                await lane.test(variant, async () => {
+                  const reply = await get(
+                    `/request-inbox?search=${encodeURIComponent(search)}`,
+                  )
+                  assert.equal(reply.status, 200)
+                  const body = (await reply.json()) as {
+                    total: number
+                    serviceRequests: { id: string }[]
+                  }
+                  assert.deepEqual(
+                    body.serviceRequests.map(({ id }) => id),
+                    expected,
+                  )
+                  assert.equal(body.total, expected.length)
+                })
+              }
+            } finally {
+              await prisma.serviceRequest.delete({
+                where: { id: punctuation.id },
+              })
+            }
+            assert.equal(
+              (await get("/request-inbox/bad.id", staff)).status,
+              403,
+            )
+          },
+        )
       },
     )
     await t.test(
       "acceptance changes only the initial status and is visible to the booking client",
-      async () => {
+      async (check) => {
         const acceptedResponse = await accept(booking.id)
         assert.equal(acceptedResponse.status, 200)
         const accepted = (await acceptedResponse.json()) as {
@@ -650,6 +1367,61 @@ test(
         assert.equal(stored.status, "UNDER_REVIEW")
         assert.equal(stored.clientId, client.id)
         assert.equal(stored.agreedPrice, null)
+        await check.test(
+          "PG-057 T007 V038 V040 V042 A024–A028 A091 A093 persisted effects",
+          async () => {
+            assert.equal(stored.acceptedDepartmentId, design.id)
+            assert.equal(stored.acceptedById, head.id)
+            assert.ok(stored.acceptedAt)
+            const conversation =
+              await prisma.requestConversation.findUniqueOrThrow({
+                where: {
+                  clientId_departmentId: {
+                    clientId: client.id,
+                    departmentId: design.id,
+                  },
+                },
+              })
+            assert.equal(stored.conversationId, conversation.id)
+            const workflow = await prisma.requestWorkflow.findUniqueOrThrow({
+              where: { requestId: booking.id },
+            })
+            assert.equal(workflow.state, "CONSULTATION")
+            assert.equal(
+              workflow.consultationRequired,
+              service.requiresConsultation,
+            )
+            assert.equal(workflow.agreementRequired, service.requiresAgreement)
+            assert.equal(workflow.paymentRequired, service.requiresPayment)
+            assert.equal(
+              workflow.quotationApprovalRequired,
+              service.requiresQuotationApproval,
+            )
+            const events = await prisma.workflowEvent.findMany({
+              where: { requestId: booking.id },
+            })
+            assert.equal(events.length, 1)
+            assert.equal(events[0].actorId, head.id)
+            assert.equal(events[0].type, "CONSULTATION_OPENED")
+            const logs = await prisma.serviceOperationLog.findMany({
+              where: { requestId: booking.id, event: "REQUEST_ACCEPTED" },
+            })
+            assert.equal(logs.length, 1)
+            assert.equal(logs[0].actorId, head.id)
+            const foreignStored = await prisma.serviceRequest.findUniqueOrThrow(
+              { where: { id: foreignBooking.id } },
+            )
+            assert.deepEqual(foreignStored, foreignBooking)
+            assert.equal(
+              await prisma.invoice.count({ where: { requestId: booking.id } }),
+              0,
+            )
+            assert.equal(
+              await prisma.project.count({ where: { requestId: booking.id } }),
+              0,
+            )
+          },
+        )
         assert.equal((await accept(booking.id)).status, 409)
         const clientBooking = (await (
           await get(`/service-requests/${booking.id}`, client)
