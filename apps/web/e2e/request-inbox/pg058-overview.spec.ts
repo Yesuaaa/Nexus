@@ -177,7 +177,10 @@ test("PG-058-T011 exact recent row and date projection", async ({
           .filter({ has: page.getByRole("cell") })
         await expect(recent).toHaveCount(5)
         await expect(
-          recent.getByRole("link").locator("span:first-child > span"),
+          recent
+            .getByRole("cell")
+            .and(table.locator("td:first-child"))
+            .locator("div:first-child"),
         ).toHaveText(rows.map(({ service }) => service.name))
         await expect(recent.nth(0)).toContainText("m01")
         await expect(recent.nth(1)).toContainText("123456789012345")
@@ -199,7 +202,7 @@ test("PG-058-T011 exact recent row and date projection", async ({
         )
         await expect(recent.first().locator("time")).toHaveText(day)
         await expect(
-          overviewMain(page).getByText("5 shown", { exact: true }),
+          overviewMain(page).getByText("Showing 5 of 10 requests"),
         ).toBeVisible()
       } finally {
         await page.context().close()
@@ -225,17 +228,24 @@ test("PG-058-T012 named links activate with keyboard", async ({ page }) => {
     route.fulfill({ json: { serviceRequest: baseRow } }),
   )
   for (const [variant, name, query, filter] of [
-    ["V046", /^Awaiting action,/, "?view=pending", "Pending"],
-    ["V047", /^Under review,/, "?view=under-review", "Under Review"],
-    ["V048", /^Active,/, "?view=activated", "Activated"],
+    ["V046", "View pending requests", "?view=pending", "Pending"],
+    [
+      "V047",
+      "View requests under review",
+      "?view=under-review",
+      "Under Review",
+    ],
+    ["V048", "View active requests", "?view=activated", "Activated"],
+    ["V049", "View all requests", "", ""],
     ["V050", "Open inbox", "", ""],
-    ["Concluded", /^Concluded,/, "?view=concluded", "Concluded"],
-    ["Cancelled", /^Cancelled,/, "?view=cancelled", "Cancelled"],
+    ["V051", "Review pending requests", "?view=pending", "Pending"],
+    ["V052", "View all requests", "", ""],
     ["V053", "View Synthetic Design request", "?request=m01", ""],
   ]) {
     await test.step(variant, async () => {
       await page.goto(path)
-      const link = overviewMain(page).getByRole("link", { name, exact: true })
+      const links = overviewMain(page).getByRole("link", { name, exact: true })
+      const link = variant === "V052" ? links.last() : links.first()
       await expect(link).toBeVisible()
       await expect(link).toHaveAttribute("href", `/request-inbox${query}`)
       for (let index = 0; index < 100; index++) {

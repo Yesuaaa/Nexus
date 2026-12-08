@@ -27,12 +27,6 @@ const descriptionTones = {
   client: "text-[color:var(--portal-secondary-text,#52627a)]",
 } as const
 
-const titleSizes = {
-  default: "text-[clamp(21px,2vw,25px)]",
-  small: "text-xl",
-  large: "text-[clamp(1.75rem,3.5vw,2.5rem)] leading-[1.1] tracking-[-0.05em]",
-} as const
-
 const pageHeaderBaseClass =
   "-mx-[clamp(16px,2.1vw,32px)] flex items-center justify-between gap-6 border-b border-[color:var(--portal-border,#eceef1)] px-[clamp(16px,2.1vw,32px)] pt-0.5 pb-5"
 
@@ -82,7 +76,7 @@ export function PageHeader({
   headingId?: string
   tone?: keyof typeof descriptionTones
   mobileActions?: "icon" | "stack"
-  titleSize?: keyof typeof titleSizes
+  titleSize?: "default" | "small"
   className?: string
 }) {
   const compact = Boolean(actions) && mobileActions === "icon"
@@ -116,7 +110,7 @@ export function PageHeader({
             tabIndex={headingId ? -1 : undefined}
             className={cn(
               "m-0 min-w-0 leading-[1.25] font-[650] tracking-[-0.03em] text-foreground [overflow-wrap:anywhere]",
-              titleSizes[titleSize],
+              titleSize === "small" ? "text-xl" : "text-[clamp(21px,2vw,25px)]",
             )}
           >
             {title}

@@ -104,39 +104,39 @@ test("PG-058-T016 genuine request overview rewrite", async ({
                 `/request-inbox?request=${encodeURIComponent(id)}`,
               )
             }
-            const queue = page.getByRole("region", {
-              name: "Request queue",
+            const metrics = page.getByRole("region", {
+              name: "Department request figures",
             })
-            const values = lane === "headA" ? ["3", "1", "1"] : ["2", "1", "0"]
+            const values =
+              lane === "headA" ? ["3", "1", "1", "10"] : ["2", "1", "0", "3"]
             for (const [index, name] of [
-              /^Awaiting action,/,
-              /^Under review,/,
-              /^Active,/,
+              "View pending requests",
+              "View requests under review",
+              "View active requests",
+              "View all requests",
             ].entries()) {
               await expect(
-                queue
+                metrics
                   .getByRole("link", { name, exact: true })
                   .getByText(values[index], { exact: true }),
               ).toBeVisible()
             }
             await expect(
-              queue.getByText(String(dto.total), { exact: true }).first(),
-            ).toBeVisible()
-            await expect(
-              page.getByText(`${ids.length} shown`, { exact: true }),
+              page.getByText(`Showing ${ids.length} of ${dto.total} requests`),
             ).toBeVisible()
             if (lane === "headA") {
               await expect(
                 page
                   .getByText("Other statuses", { exact: true })
                   .locator("xpath=.."),
-              ).toHaveText(/Other statuses\s*2\s*20\.0%/)
+              ).toHaveText(/Other statuses\s*5\s*50\.0%/)
               await expect(
-                queue
+                page
                   .getByRole("link", {
-                    name: /^Cancelled,/,
+                    name: "View pending requests",
+                    exact: true,
                   })
-                  .getByText("2", { exact: true }),
+                  .getByText("3", { exact: true }),
               ).toBeVisible()
               const detail = page.waitForResponse(
                 (result) =>
