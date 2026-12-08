@@ -1,0 +1,70 @@
+.queue {
+  --queue-muted: var(--muted-foreground);
+  --queue-fill: var(--portal-selected-text, #203f8c);
+}
+
+.pending {
+  --queue-fill: var(--portal-warning, #8b5715);
+}
+
+.track {
+  display: block;
+  grid-column: 1 / -1;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--muted);
+}
+
+.track > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--queue-fill);
+}
+
+.intake {
+  --intake-muted: #d7e4ff;
+  --portal-loading: rgb(255 255 255 / 15%);
+
+  background: var(--portal-brand-hover, #172f70);
+  color: #fff;
+}
+
+:global(body[data-portal-appearance="dark"]) .intake {
+  background: color-mix(in srgb, var(--portal-brand) 37%, var(--background));
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 12%);
+}
+
+.plot {
+  border-bottom: 1px solid rgb(255 255 255 / 35%);
+  background: repeating-linear-gradient(
+    to top,
+    transparent 0 calc(25% - 1px),
+    rgb(255 255 255 / 15%) calc(25% - 1px) 25%
+  );
+}
+
+.intakeBar {
+  background: repeating-linear-gradient(135deg, #87a7df 0 4px, #a1baeb 4px 5px);
+}
+
+.currentBar {
+  background: #d4e4ff;
+}
+
+.ageRecent {
+  background: var(--portal-chart-series, #5183cd);
+}
+
+.ageMiddle {
+  background: var(--portal-chart-secondary, #95add1);
+}
+
+.ageOld {
+  background: var(--portal-chart-warning, #c88936);
+}
+
+table.ledger {
+  background: transparent;
+}

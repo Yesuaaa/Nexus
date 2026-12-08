@@ -27,8 +27,6 @@ const payrollLabels: Record<string, string> = {
 }
 
 const superadminPageLabels: Record<string, string> = {
-  "/staff-workload": "Workload",
-  "/module/service-operations/workload": "Workload",
   "/module/service-operations/logs": "Service Logs",
   "/module/project-management/logs": "Project Logs",
   "/module/people-hr/logs": "People & HR Logs",
@@ -112,6 +110,26 @@ export function getNavigationBreadcrumbs(
   pathname: string,
   role: Account["role"],
 ): NavigationBreadcrumb[] | undefined {
+  const workload = pathname.match(
+    /^(\/staff-workload|\/module\/project-management\/workload)(\/overview)?$/,
+  )
+  if (workload) {
+    const overview = `${workload[1]}/overview`
+    return [
+      { label: "Staff Workload", href: overview },
+      { label: workload[2] ? "Overview" : "Management" },
+    ]
+  }
+  if (role === "STAFF") {
+    const overview = "/request-inbox/overview"
+    if (pathname === overview || pathname === "/request-inbox") {
+      return [
+        { label: "Service", href: overview },
+        { label: pathname === overview ? "Overview" : "Request" },
+      ]
+    }
+  }
+
   if (role === "ADMIN" || role === "SUPERADMIN") {
     if (pathname === "/departments/overview") {
       return overviewBreadcrumbs("/departments/overview")

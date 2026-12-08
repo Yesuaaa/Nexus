@@ -30,11 +30,28 @@ export type InboxView =
   | "cancelled"
 export type InboxSort =
   "createdAt" | "reference" | "service" | "client" | "status"
+export type InboxOverviewAnalytics = {
+  asOf: string
+  intake: { startDate: string; endDate: string; count: number }[]
+  aging: {
+    underDay: number
+    oneToTwoDays: number
+    threeOrMoreDays: number
+    oldest: {
+      id: string
+      referenceNumber: string | null
+      createdAt: string
+      service: { name: string }
+    } | null
+  }
+  acceptance: { count: number; medianSeconds: number | null }
+}
 export type InboxOverview = {
   department: { id: string; name: string }
   total: number
   statusCounts: Record<string, number>
   recentRequests: InboxRequest[]
+  analytics?: InboxOverviewAnalytics
 }
 
 export function listInbox(filters: {

@@ -8,7 +8,7 @@ Service Requests and Request Inbox use five lifecycle statuses: **Pending** (`SU
 
 Deploy migrations `20261115040000_request_lifecycle_statuses` and `20261115040100_normalize_request_lifecycle` before running the updated API. Existing records are reconciled from project status and acceptance; legacy Closed requests without completed projects become Cancelled. Old enum values remain for compatibility but are excluded from UI filters. These migrations do not alter conversation, file, or role permissions.
 
-The **Request** navigation group gives current department heads a department-only **Overview** (`/request-inbox/overview`) and **Inbox** (`/request-inbox`). The overview shows counts for awaiting action, under-review, active, and total visible requests plus recent scoped requests; it links to the Inbox for action. The Inbox lets heads review and accept clients' booked services. It follows the existing directory layout, with search, ten requests per page, oldest-first ordering, and a responsive booking details panel. The default view shows all visible statuses; the **Under review** view shows accepted bookings.
+Current department heads use **Service → Overview** (`/request-inbox/overview`) to see department totals and recent requests. **Service → Request** (`/request-inbox`) opens the inbox to review and accept clients' booked services. The inbox supports search and shows ten requests per page, oldest first, with a responsive booking details panel. The default view shows all visible statuses. **Under review** shows accepted bookings.
 
 ## Access and routing
 
@@ -21,7 +21,7 @@ Existing temporary head handoffs use the current `Department.headId`, so the out
 ## API and acceptance
 
 - `GET /api/request-inbox` supports `search`, `page`, and `view=pending|under-review`. Search matches service, package, reference, client name, or email. The response includes the department, requests, scoped total, page, and page size. Repeated or malformed supported filters return `400`.
-- `GET /api/request-inbox/overview` returns the same department-scoped total, status counts, and five most-recent visible requests. It does not expose organization-wide records.
+- `GET /api/request-inbox/overview` returns the department-scoped total, status counts, five most-recent visible requests, and operational aggregates. Intake counts requests currently visible to the department by creation date across four seven-day UTC periods ending today. Aging groups pending requests by elapsed time since creation and identifies the longest-waiting request. Acceptance measures the median elapsed time from creation to recorded acceptance for requests accepted by the department during the same 28-day period. The sample excludes missing or inconsistent acceptance timestamps.
 - `GET /api/request-inbox/:id` returns submitted booking requirements and the client's name, email, and contact number. Unknown and out-of-department references both return `404`.
 - `POST /api/request-inbox/:id/accept` accepts no editable booking fields. It conditionally moves `SUBMITTED` to `UNDER_REVIEW` and records acceptance in a transaction. For historical `UNDER_REVIEW` requests without an accepting department, **Start conversation** explicitly claims the conversation. The update checks department routing and head assignment again. Duplicate acceptance, competing acceptance, and other existing statuses return `409`; an out-of-department reference returns `404`.
 

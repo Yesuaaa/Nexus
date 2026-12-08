@@ -6,9 +6,14 @@ import {
 } from "./pg058-overview-assertions"
 import type { Account } from "../../src/features/auth/model/types"
 import type { BookingDetails } from "../../src/features/bookings/api/bookings-api"
-import type { InboxRequest } from "../../src/features/request-inbox/api/request-inbox-api"
+import type {
+  InboxOverviewAnalytics,
+  InboxRequest,
+} from "../../src/features/request-inbox/api/request-inbox-api"
+import { defaultPreferences } from "../../src/features/settings/api/settings-api"
 
-type RequestDetails = InboxRequest & BookingDetails
+type RequestDetails = InboxRequest &
+  BookingDetails & { acceptedAt?: string | null }
 function fixture(index: number): RequestDetails {
   return {
     id: `booking-${index}`,
@@ -317,6 +322,7 @@ async function mockInbox(
     pauseAccept: false,
     queries: [] as string[],
     conversationError: false,
+    analytics: undefined as InboxOverviewAnalytics | undefined,
   }
   await page.addInitScript(() =>
     sessionStorage.setItem("nexus.auth.token", "test-session"),
@@ -377,6 +383,7 @@ async function mockInbox(
           department: { id: "design", name: "Design" },
           total: state.requests.length,
           statusCounts,
+          analytics: state.analytics,
           recentRequests: [...state.requests]
             .sort((left, right) =>
               right.createdAt.localeCompare(left.createdAt),
@@ -522,24 +529,14 @@ test("department head sees a department-scoped request overview", async ({
   state.requests[1]!.status = "UNDER_REVIEW"
   state.requests[2]!.status = "ACTIVATED"
   state.requests[3]!.status = "CONCLUDED"
+  state.requests[4]!.status = "CANCELLED"
+  state.requests[5]!.status = "CLOSED"
+  state.requests[6]!.status = "AWAITING_CLIENT_INFO"
   await page.goto("/request-inbox/overview")
 
   await expect(
     page.getByRole("heading", { name: "Request Overview", exact: true }),
   ).toBeVisible()
-  await expect(
-    page
-      .getByRole("region", { name: "Department request figures" })
-      .getByText("8", { exact: true }),
-  ).toBeVisible()
-  await expect(
-    page
-      .getByRole("link", { name: "View pending requests", exact: true })
-      .getByText("8", { exact: true }),
-  ).toHaveClass(/text-foreground/)
-  await expect(page.getByText("8 pending", { exact: true })).toHaveClass(
-    /text-foreground/,
-  )
   await expect(
     page.getByRole("link", { name: "Open inbox", exact: true }),
   ).toHaveAttribute("href", "/request-inbox")
@@ -548,12 +545,21 @@ test("department head sees a department-scoped request overview", async ({
       .getByRole("table", { name: "Recent requests" })
       .getByText("booking-11", { exact: true }),
   ).toBeVisible()
-  await expect(page.getByText("Other statuses", { exact: true })).toBeVisible()
+  const queue = page.getByRole("region", { name: "Request queue" })
+  await expect(queue.getByText("11", { exact: true })).toBeVisible()
+  await expect(queue.getByRole("listitem")).toHaveText([
+    /Awaiting action\s*5\s*45\.5%/,
+    /Under review\s*1\s*9\.1%/,
+    /Active\s*1\s*9\.1%/,
+    /Concluded\s*1\s*9\.1%/,
+    /Cancelled\s*2\s*18\.2%/,
+    /Other statuses\s*1\s*9\.1%/,
+  ])
   await expect(
     page.getByRole("link", { name: "Request overview", exact: true }),
   ).toHaveAttribute("aria-current", "page")
-  await page
-    .getByRole("link", { name: "View pending requests", exact: true })
+  await queue
+    .getByRole("link", { name: "Awaiting action, 5 requests, 45.5% of total" })
     .click()
   await expect(
     page.getByRole("combobox", { name: "Filter requests" }),
@@ -577,10 +583,84 @@ test("department head sees a department-scoped request overview", async ({
 for (const width of [1440, 390]) {
   test(`request overview fits at ${width}px`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width, height: 920 })
-    await mockInbox(page)
+    const state = await mockInbox(page)
+    let appearance = "light"
+    await page.route("**/api/auth/settings", async (route) => {
+      if (route.request().method() === "PATCH") {
+        appearance = appearance === "light" ? "dark" : "light"
+        return route.fulfill({ json: { appearance } })
+      }
+      return route.fulfill({
+        json: {
+          preferences: { ...defaultPreferences, appearance },
+          sessions: [],
+        },
+      })
+    })
+    const daysAgo = [27, 20, 19, 12, 8, 6, 5, 2, 2, 0, 0]
+    const serviceNames = [
+      "Brand Identity",
+      "Website Development",
+      "Content Strategy",
+      "Social Media Management",
+    ]
+    state.requests.forEach((request, index) => {
+      request.createdAt = new Date(
+        Date.UTC(2026, 9, 30 - daysAgo[index]!, 8, index),
+      ).toISOString()
+      request.service.name = serviceNames[index % serviceNames.length]!
+    })
+    state.requests[1]!.status = "UNDER_REVIEW"
+    state.requests[2]!.status = "ACTIVATED"
+    state.requests[8]!.status = "CONCLUDED"
+    state.requests[9]!.status = "CANCELLED"
+    for (const [index, hours] of [
+      [1, 4],
+      [2, 6],
+      [8, 11],
+    ] as const) {
+      const request = state.requests[index]!
+      request.acceptedAt = new Date(
+        Date.parse(request.createdAt) + hours * 3_600_000,
+      ).toISOString()
+      request.acceptedDepartmentId = "design"
+    }
+    const oldest = state.requests[0]!
+    state.analytics = {
+      asOf: "2026-10-30T18:00:00Z",
+      intake: [1, 2, 2, 6].map((count, index) => ({
+        startDate: new Date(Date.UTC(2026, 9, 3 + index * 7)).toISOString(),
+        endDate: new Date(Date.UTC(2026, 9, 9 + index * 7)).toISOString(),
+        count,
+      })),
+      aging: {
+        underDay: 1,
+        oneToTwoDays: 1,
+        threeOrMoreDays: 5,
+        oldest: {
+          id: oldest.id,
+          referenceNumber: oldest.referenceNumber ?? null,
+          createdAt: oldest.createdAt,
+          service: { name: oldest.service.name },
+        },
+      },
+      acceptance: { count: 3, medianSeconds: 21_600 },
+    }
     await page.goto("/request-inbox/overview")
     await expect(
       page.getByRole("table", { name: "Recent requests" }),
+    ).toBeVisible()
+    const intake = page.getByRole("region", { name: "Request intake" })
+    await expect(intake.getByRole("listitem")).toHaveCount(4)
+    await expect(intake.getByText("11", { exact: true })).toBeVisible()
+    const aging = page.getByRole("region", { name: "Waiting for acceptance" })
+    await expect(
+      aging.getByRole("link", { name: /Longest waiting/ }),
+    ).toHaveAttribute("href", "/request-inbox?request=booking-1")
+    await expect(
+      page
+        .getByRole("region", { name: "Time to acceptance" })
+        .getByText("6h 0m"),
     ).toBeVisible()
     expect(
       await page.evaluate(
@@ -591,6 +671,30 @@ for (const width of [1440, 390]) {
       path: testInfo.outputPath(`request-overview-${width}.png`),
       fullPage: true,
     })
+    if (width === 1440) {
+      await page.getByRole("button", { name: "Switch to dark mode" }).click()
+      await expect(page.locator("body")).toHaveAttribute(
+        "data-portal-appearance",
+        "dark",
+      )
+      await expect(
+        page.getByRole("heading", { name: "Request intake" }),
+      ).toHaveCSS("color", "rgb(255, 255, 255)")
+      await expect(
+        page
+          .getByRole("table", { name: "Recent requests" })
+          .getByRole("link")
+          .first()
+          .locator("svg"),
+      ).toHaveCSS("color", "rgb(169, 192, 255)")
+      await page.screenshot({
+        path: testInfo.outputPath("request-overview-dark.png"),
+        fullPage: true,
+      })
+      await page.getByRole("button", { name: "Switch to light mode" }).click()
+      await aging.getByRole("link", { name: /Longest waiting/ }).click()
+      await expect(page.getByText("Reach more customers.")).toBeVisible()
+    }
     if (process.env.PG058_MODE === "mock")
       await verifyPg058Responsive(page, width, fixture(11))
   })
@@ -601,13 +705,10 @@ test("empty request overview does not imply pending work", async ({ page }) => {
   state.requests = []
   await page.goto("/request-inbox/overview")
   await expect(
-    page.getByText("No requests are awaiting department action."),
+    page.getByText("No requests are visible to your department."),
   ).toBeVisible()
   await expect(
-    page.getByText("No requests are visible to your department.").first(),
-  ).toBeVisible()
-  await expect(
-    page.getByRole("link", { name: "Review pending requests" }),
+    page.getByRole("link", { name: /^Awaiting action,/ }),
   ).toHaveCount(0)
 })
 
@@ -623,9 +724,7 @@ test("request overview reports errors and retries", async ({ page }) => {
   await expect(
     page.getByRole("alert").filter({ hasText: "Overview unavailable" }),
   ).toBeVisible()
-  await expect(
-    page.getByText("Request distribution is unavailable."),
-  ).toBeVisible()
+  await expect(page.getByText("Request counts are unavailable.")).toBeVisible()
   failing = false
   await page.getByRole("button", { name: "Try again" }).click()
   await expect(
@@ -697,11 +796,12 @@ for (const width of [1440, 390]) {
     await expect(
       page.getByRole("table", { name: "Department requests" }),
     ).toBeVisible()
+    await page.getByRole("button", { name: "Sort by date requested" }).click()
     await expect(page.getByText("SR-INBOX-1", { exact: true })).toBeVisible()
     if (width === 390)
       await page.getByRole("button", { name: "Open navigation menu" }).click()
     await expect(
-      page.getByRole("button", { name: "Request", exact: true }),
+      page.getByRole("button", { name: "Service", exact: true }),
     ).toHaveAttribute("aria-expanded", "true")
     await expect(
       page.getByRole("link", { name: "Request Inbox", exact: true }),

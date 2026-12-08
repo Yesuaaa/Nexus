@@ -6,10 +6,10 @@ const main = (page: Page) =>
 
 export async function verifyPg058Metrics(page: Page) {
   for (const [variant, total, pending, review, active, legend] of [
-    ["V038", 10, 3, 1, 1, ["30.0%", "10.0%", "10.0%", "50.0%"]],
+    ["V038", 10, 3, 1, 1, ["30.0%", "10.0%", "10.0%", "0.0%", "0.0%", "50.0%"]],
     ["V039", 0, 0, 0, 0, []],
-    ["V040", 3, 3, 0, 0, ["100.0%", "0.0%", "0.0%"]],
-    ["V041", 3, 1, 0, 0, ["33.3%", "0.0%", "0.0%", "66.7%"]],
+    ["V040", 3, 3, 0, 0, ["100.0%", "0.0%", "0.0%", "0.0%", "0.0%"]],
+    ["V041", 3, 1, 0, 0, ["33.3%", "0.0%", "0.0%", "0.0%", "0.0%", "66.7%"]],
   ] as const) {
     await page.route(endpoint, (route) =>
       route.fulfill({
@@ -27,34 +27,22 @@ export async function verifyPg058Metrics(page: Page) {
     )
     await page.goto("/request-inbox/overview")
     const ui = main(page)
-    const metrics = ui.getByRole("region", {
-      name: "Department request figures",
-    })
-    for (const [name, value] of [
-      ["View pending requests", pending],
-      ["View requests under review", review],
-      ["View active requests", active],
-      ["View all requests", total],
-    ] as const) {
-      await expect
-        .soft(
-          metrics
-            .getByRole("link", { name, exact: true })
-            .getByText(String(value), { exact: true }),
-          variant,
-        )
-        .toBeVisible()
-    }
-    const list = ui.getByRole("list").filter({ hasText: "Awaiting action" })
+    const queue = ui.getByRole("region", { name: "Request queue" })
+    await expect
+      .soft(queue.getByText(String(total), { exact: true }).first(), variant)
+      .toBeVisible()
+    const list = queue.getByRole("list")
     if (total) {
       const other = total - pending - review - active
       const labels = [
         "Awaiting action",
         "Under review",
         "Active",
+        "Concluded",
+        "Cancelled",
         ...(other ? ["Other statuses"] : []),
       ]
-      const values = [pending, review, active, ...(other ? [other] : [])]
+      const values = [pending, review, active, 0, 0, ...(other ? [other] : [])]
       await expect
         .soft(list.getByRole("listitem"), variant)
         .toHaveText(
@@ -63,18 +51,10 @@ export async function verifyPg058Metrics(page: Page) {
               new RegExp(`${label}\\s*${values[index]}\\s*${legend[index]}`),
           ),
         )
-      await expect
-        .soft(
-          ui.getByLabel(
-            `Request distribution: ${labels.map((label, index) => `${label} ${values[index]}`).join(", ")}`,
-          ),
-          variant,
-        )
-        .toBeVisible()
     } else await expect.soft(list, variant).toHaveCount(0)
     await expect
-      .soft(ui.getByRole("link", { name: "Review pending requests" }), variant)
-      .toHaveCount(pending ? 1 : 0)
+      .soft(queue.getByRole("link", { name: /^Awaiting action,/ }), variant)
+      .toHaveCount(total ? 1 : 0)
   }
 }
 
@@ -103,20 +83,12 @@ export async function verifyPg058Responsive(
   for (const width of widths) {
     await page.setViewportSize({ width, height: 920 })
     const ui = main(page)
-    const figures = ui.getByRole("region", {
-      name: "Department request figures",
-    })
-    await expect(figures).toBeVisible()
+    const queue = ui.getByRole("region", { name: "Request queue" })
+    await expect(queue).toBeVisible()
     const table = ui.getByRole("table", { name: "Recent requests" })
-    const panelGrid = ui
-      .getByRole("region", { name: "Request distribution", exact: true })
-      .locator("xpath=..")
-    const cardColumns = await figures.evaluate(
-      (node) => getComputedStyle(node).gridTemplateColumns.split(" ").length,
-    )
-    const panelColumns = await panelGrid.evaluate(
-      (node) => getComputedStyle(node).gridTemplateColumns.split(" ").length,
-    )
+    await expect(table).toBeVisible()
+    const queueBox = (await queue.boundingBox())!
+    const ledgerBox = (await table.boundingBox())!
     const dimensions = await table.evaluate((node) => {
       const wrapper = node.parentElement!
       return {
@@ -127,15 +99,19 @@ export async function verifyPg058Responsive(
         overflow: getComputedStyle(wrapper).overflowX,
       }
     })
-    console.log(
-      JSON.stringify({ width, cardColumns, panelColumns, dimensions }),
-    )
     expect.soft(dimensions.viewport).toBe(width)
     expect.soft(dimensions.root).toBeLessThanOrEqual(width)
     expect.soft(dimensions.wrapper).toBeGreaterThan(0)
+    expect.soft(dimensions.content).toBeLessThanOrEqual(dimensions.wrapper)
     expect.soft(dimensions.overflow).toBe("auto")
-    expect.soft(cardColumns).toBe(width < 1050 ? 2 : 4)
-    expect.soft(panelColumns).toBe(width < 1024 ? 1 : 2)
+    if (width >= 1024)
+      expect
+        .soft(queueBox.x)
+        .toBeGreaterThanOrEqual(ledgerBox.x + ledgerBox.width)
+    else
+      expect
+        .soft(queueBox.y)
+        .toBeGreaterThanOrEqual(ledgerBox.y + ledgerBox.height)
     const action = table.getByRole("link").first()
     await expect.soft(action).toBeVisible()
     for (let step = 0; step < 100; step++) {
@@ -179,15 +155,14 @@ export async function verifyPg058Refresh(page: Page, row: object) {
     try {
       await page.goto("/request-inbox/overview")
       await expect(
-        main(page).getByRole("region", { name: "Department request figures" }),
+        main(page).getByRole("region", { name: "Request queue" }),
       ).toHaveAttribute("aria-busy", "true")
       release()
       await expect(main(page).getByRole("alert")).toContainText(
         "Synthetic overview problem",
       )
       for (const text of [
-        "Request distribution is unavailable.",
-        "Pending requests are unavailable.",
+        "Request counts are unavailable.",
         "Recent requests are unavailable.",
       ])
         await expect.soft(main(page).getByText(text)).toBeVisible()

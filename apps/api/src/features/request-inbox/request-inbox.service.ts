@@ -7,6 +7,7 @@ import { insensitive, paginate } from "../../shared/query/pagination.js"
 import { ServiceRequestsError } from "../service-requests/service-requests.service.js"
 import { initializeWorkflow } from "../request-workflow/workflow.access.js"
 import { requireCancellablePayments } from "../request-workflow/workflow-cancellation.js"
+import { getInboxAnalytics } from "./request-inbox-overview.analytics.js"
 import type { InboxFilters } from "./request-inbox.schema.js"
 
 export const requestSelect = {
@@ -151,34 +152,44 @@ export async function listInbox(userId: string, filters: InboxFilters) {
 
 /** Department-scoped figures and recent records for a head's request overview. */
 export async function getInboxOverview(userId: string) {
-  const department = await requireDepartmentHead(userId)
   const where = departmentScope(userId)
-  const db = getPrisma()!
-  return db.$transaction(async (tx) => {
-    const [total, byStatus, recentRequests] = await Promise.all([
-      tx.serviceRequest.count({ where }),
-      tx.serviceRequest.groupBy({
-        by: ["status"],
-        where,
-        orderBy: { status: "asc" },
-        _count: { _all: true },
-      }),
-      tx.serviceRequest.findMany({
-        where,
-        select: requestSelect,
-        orderBy: [{ createdAt: "desc" }, { id: "asc" }],
-        take: 5,
-      }),
-    ])
-    return {
-      department,
-      total,
-      statusCounts: Object.fromEntries(
+  return getPrisma()!.$transaction(
+    async (tx) => {
+      const department = await requireDepartmentHead(userId, { client: tx })
+      const asOf = new Date()
+      const [byStatus, recentRequests] = await Promise.all([
+        tx.serviceRequest.groupBy({
+          by: ["status"],
+          where,
+          orderBy: { status: "asc" },
+          _count: { _all: true },
+        }),
+        tx.serviceRequest.findMany({
+          where,
+          select: requestSelect,
+          orderBy: [{ createdAt: "desc" }, { id: "asc" }],
+          take: 5,
+        }),
+      ])
+      const statusCounts = Object.fromEntries(
         byStatus.map((group) => [group.status, group._count._all]),
-      ),
-      recentRequests,
-    }
-  })
+      )
+      return {
+        department,
+        total: byStatus.reduce((sum, group) => sum + group._count._all, 0),
+        statusCounts,
+        recentRequests,
+        analytics: await getInboxAnalytics(
+          tx,
+          where,
+          department.id,
+          asOf,
+          statusCounts.SUBMITTED ?? 0,
+        ),
+      }
+    },
+    { isolationLevel: "RepeatableRead" },
+  )
 }
 
 export async function getInboxRequest(userId: string, id: string) {

@@ -52,9 +52,10 @@ Module selection displays five or fewer cards in a single row, centered when the
 - Request Inbox requires a current active Staff Department Head assignment and is limited to the assigned department. Admin and Superadmin have no override.
 - Superadmin additionally uses [Phase 3B.1 administrative request inspection](superadmin-service-request-visibility.md) at `/module/service-operations`, reached through **Service Requests**. The separate API requires module access and organization read capabilities and grants no head responsibilities, workflow mutations, private conversations or downloads.
 - [Phase 3B.3A workflow oversight](superadmin-workflow-oversight.md) extends those request details with stages, requirement/quotation/approval/payment statuses, staffing/activation metadata, pending-step guidance and sanitized history. It grants no operational participation or financial decision authority.
-- **Staff Workload** at `/module/service-operations/workload` provides [Phase 3B.2 organization-wide oversight](superadmin-workload-oversight.md) through the same administrative capabilities. Department/employee/availability filters and read-only details reuse existing workload calculations. Capacity and staffing mutations remain Department Head responsibilities on the separate operational route.
 
 ### Project Management
+
+- **Staff Workload** offers **Overview** and **Management** for Department Heads and Superadmins. Department Heads manage department capacity and assignments. [Superadmin oversight](superadmin-workload-oversight.md) is read-only and spans all departments.
 
 - Staff contributors access assigned workspaces. Current Department Heads manage projects in their department and have access to department workload.
 - Clients access their own activated projects and explicitly shared deliverables.

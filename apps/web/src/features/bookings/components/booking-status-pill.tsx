@@ -5,10 +5,16 @@ import { bookingStatuses } from "../model/booking-status"
 export function BookingStatusPill({
   status,
   label,
+  className,
 }: {
   status: ServiceRequestStatus
   label?: string
+  className?: string
 }) {
   const info = bookingStatuses[status]
-  return <Pill tone={info.tone}>{label ?? info.label}</Pill>
+  return (
+    <Pill tone={info.tone} className={className}>
+      {label ?? info.label}
+    </Pill>
+  )
 }

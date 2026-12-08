@@ -1,5 +1,5 @@
 import { Form } from "@/components/ui/form"
-import { ArrowRight, ArrowUpRight } from "lucide-react"
+import { ArrowUpRight } from "lucide-react"
 import { useRef, useState, type FormEvent } from "react"
 import Link from "next/link"
 import { sileo } from "@/lib/toast"
@@ -297,9 +297,7 @@ export function AuthContent({
             variant="brand"
             className={cn(
               "mt-1 flex h-11 w-full items-center border-0 bg-[#253f8c] text-sm font-bold text-white hover:bg-[#1a3276] disabled:cursor-wait disabled:opacity-70 motion-reduce:transition-none",
-              registering
-                ? "justify-between rounded-full pr-1.5 pl-4"
-                : "group justify-center rounded-md transition-[background,transform] duration-150 hover:enabled:-translate-y-px",
+              "group justify-center rounded-md transition-[background,transform] duration-150 hover:enabled:-translate-y-px",
               focusOutline,
             )}
             type="submit"
@@ -312,17 +310,11 @@ export function AuthContent({
               : mode === "login"
                 ? copy.signInButton
                 : copy.createAccountButton}
-            {registering ? (
-              <span className="grid size-8 shrink-0 place-items-center rounded-full bg-white text-[#253f8c]">
-                <ArrowRight aria-hidden="true" size={16} />
-              </span>
-            ) : (
-              <ArrowUpRight
-                aria-hidden="true"
-                size={15}
-                className="motion-safe:transition-transform motion-safe:duration-150 motion-safe:group-hover:translate-x-0.5 motion-safe:group-hover:-translate-y-0.5"
-              />
-            )}
+            <ArrowUpRight
+              aria-hidden="true"
+              size={15}
+              className="motion-safe:transition-transform motion-safe:duration-150 motion-safe:group-hover:translate-x-0.5 motion-safe:group-hover:-translate-y-0.5"
+            />
           </Button>
         </Form>
 
