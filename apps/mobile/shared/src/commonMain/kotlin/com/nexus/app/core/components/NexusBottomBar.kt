@@ -43,8 +43,8 @@ fun NexusBottomBar(
     conversationStyle: Boolean = false
 ) {
     if (conversationStyle) {
-        Column(modifier.fillMaxWidth().background(Color.White).navigationBarsPadding()) {
-            HorizontalDivider(color = Color(0xFFECEEF1))
+        Column(modifier.fillMaxWidth().background(NexusColors.Background).navigationBarsPadding()) {
+            HorizontalDivider(color = NexusColors.Border)
             Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), horizontalArrangement = Arrangement.SpaceAround) {
                 BottomTab.entries.forEach { tab ->
                     Column(
@@ -70,7 +70,7 @@ fun NexusBottomBar(
 
     val layout = LocalNexusLayout.current
     val activePillColor = Color(0xFF2C4C9B)
-    val inactiveColor = Color(0xFF64748B)
+    val inactiveColor = NexusColors.TextSecondary
 
     Box(
         modifier = modifier
@@ -83,9 +83,9 @@ fun NexusBottomBar(
         Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(28.dp),
-            color = Color.White,
+            color = NexusColors.Background,
             shadowElevation = 8.dp,
-            border = BorderStroke(1.dp, Color(0xFFECEEF1))
+            border = BorderStroke(1.dp, NexusColors.Border)
         ) {
             Row(
                 modifier = Modifier

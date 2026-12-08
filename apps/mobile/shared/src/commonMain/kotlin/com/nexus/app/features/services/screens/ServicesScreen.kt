@@ -125,13 +125,13 @@ fun ServicesScreen(
     }
     LazyColumn(
         modifier.fillMaxSize().background(NexusCollectionStyle.Background).imePadding(),
-        contentPadding = PaddingValues(start = if (state.step in 2..3) 12.dp else 24.dp, end = if (state.step in 2..3) 12.dp else 24.dp,
+        contentPadding = PaddingValues(start = if (state.step in 2..4) 12.dp else 24.dp, end = if (state.step in 2..4) 12.dp else 24.dp,
             top = when {
                 state.receipt != null -> 24.dp
                 state.step > 1 -> 0.dp
                 else -> 20.dp
             }, bottom = 20.dp + LocalNexusBottomPadding.current),
-        verticalArrangement = Arrangement.spacedBy(if (state.step in 2..3) 14.dp else 20.dp)
+        verticalArrangement = Arrangement.spacedBy(if (state.step in 2..4) 14.dp else 20.dp)
     ) {
         if (state.receipt != null) {
             val receipt = state.receipt!!
@@ -139,7 +139,7 @@ fun ServicesScreen(
             item { BookingPanel("Your request") {
                 InfoLine("Reference", receipt.referenceNumber ?: receipt.id)
                 InfoLine("Status", statusLabel(receipt.status))
-                InfoLine("Submitted", receipt.createdAt.take(10))
+                InfoLine("Submitted", com.nexus.app.core.config.formatUserDate(receipt.createdAt))
             } }
             item { NexusButton("View request", { onRequestCreated(receipt.id) }) }
             item {
@@ -230,7 +230,7 @@ fun ServicesScreen(
                                     onClick = { currentPage = (safePage - 1).coerceAtLeast(1) },
                                     enabled = safePage > 1,
                                 ) { Text("Previous") }
-                                Text("$safePage / $pageCount", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = NexusColors.PrimaryBlue)
+                                Text("$safePage / $pageCount", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = NexusColors.LinkBlue)
                                 TextButton(
                                     shape = NexusButtonShape,
                                     onClick = { currentPage = (safePage + 1).coerceAtMost(pageCount) },
@@ -248,9 +248,8 @@ fun ServicesScreen(
                     Icon(Icons.Outlined.ArrowBack, null, Modifier.size(16.dp))
                     Text(" Back")
                 }
-                if (state.step == 4) PageHeading("Who would you like to work with?")
             }
-            item { if (state.step in 2..3) ServicesHero(step = state.step) else BookingProgress(state.step) }
+            item { ServicesHero(step = state.step) }
             if (state.step == 2 && service != null) {
                 item { BookingPanel("") {
                     SelectionRow(serviceIcon(service), "Selected service", service.name, service.departments.firstOrNull()?.name, highlighted = true)
@@ -355,7 +354,7 @@ fun ServicesScreen(
     state.details?.let { details ->
         ModalBottomSheet(onDismissRequest = viewModel::closeDetails,
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = Color.White) {
+            containerColor = com.nexus.app.core.theme.NexusColors.Background) {
             BoxWithConstraints(Modifier.fillMaxWidth()) {
                 val sheetMaxHeight = maxHeight * 0.9f
                 Column(
@@ -392,7 +391,7 @@ fun ServicesScreen(
         }
     }
 
-    if (showDrafts) ModalBottomSheet(onDismissRequest = { showDrafts = false }, containerColor = Color.White) {
+    if (showDrafts) ModalBottomSheet(onDismissRequest = { showDrafts = false }, containerColor = com.nexus.app.core.theme.NexusColors.Background) {
         Column(Modifier.fillMaxWidth().padding(20.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             PageHeading("Your drafts")
             if (service == null) Text("No drafts yet. Choose a service to start a request.", color = NexusColors.TextSecondary)
@@ -461,7 +460,7 @@ private fun SelectionRow(icon: ImageVector, label: String, value: String, badge:
             Text(value, fontSize = 14.sp, lineHeight = 19.sp, color = NexusColors.HeaderDarkNavy, fontWeight = FontWeight.Medium)
         }
         badge?.let { Surface(color = NexusColors.SurfaceHover, shape = RoundedCornerShape(4.dp)) {
-            Text(it, Modifier.padding(horizontal = 8.dp, vertical = 4.dp), fontSize = 10.sp, color = NexusColors.PrimaryBlue)
+            Text(it, Modifier.padding(horizontal = 8.dp, vertical = 4.dp), fontSize = 10.sp, color = NexusColors.LinkBlue)
         } }
     }
 }
@@ -495,9 +494,9 @@ private fun PackageOption(name: String, description: String, price: String, feat
                 border = androidx.compose.foundation.BorderStroke(1.dp,
                     if (selected) Color.White.copy(alpha = 0.65f) else NexusColors.Border),
                 colors = ButtonDefaults.outlinedButtonColors(
-                    containerColor = Color.White, contentColor = NexusColors.PrimaryBlue)
+                    containerColor = com.nexus.app.core.theme.NexusColors.Background, contentColor = NexusColors.PrimaryBlue)
             ) {
-                Text(if (selected) "✓  Selected" else "Select this package", color = NexusColors.PrimaryBlue)
+                Text(if (selected) "✓  Selected" else "Select this package", color = NexusColors.LinkBlue)
             }
         }
     }

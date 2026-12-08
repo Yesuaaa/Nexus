@@ -155,7 +155,7 @@ export function PayrollActionPanel({
                   title="Calendar year"
                   description="Only periods inside configured schedule dates are generated."
                 >
-                  <label className="grid gap-1.5 text-[11px] font-medium text-[#52627a] sm:col-span-2">
+                  <label className="grid gap-1.5 text-[11px] font-medium text-[color:var(--portal-secondary-text,#52627a)] sm:col-span-2">
                     Year
                     <FormInput
                       type="number"
@@ -174,7 +174,7 @@ export function PayrollActionPanel({
                   </label>
                 </SidePanelFieldset>
                 {error && <Alert>{error}</Alert>}
-                <p className="m-0 text-xs leading-5 text-[#65718a]">
+                <p className="m-0 text-xs leading-5 text-[color:var(--portal-muted-foreground,#65718a)]">
                   Monthly schedules create one period per month. Semi-monthly
                   schedules use each configured cutoff. Schedule changes inside
                   a period create clipped, non-overlapping dates.
@@ -186,7 +186,7 @@ export function PayrollActionPanel({
                   title="Select a payroll period"
                   description="A period can have one draft run."
                 >
-                  <label className="grid gap-1.5 text-[11px] font-medium text-[#52627a]">
+                  <label className="grid gap-1.5 text-[11px] font-medium text-[color:var(--portal-secondary-text,#52627a)]">
                     Year
                     <FormInput
                       type="number"
@@ -257,7 +257,7 @@ export function PayrollActionPanel({
                       />
                     </div>
                   ) : (
-                    <label className="grid min-w-0 gap-1.5 text-[11px] font-medium text-[#52627a]">
+                    <label className="grid min-w-0 gap-1.5 text-[11px] font-medium text-[color:var(--portal-secondary-text,#52627a)]">
                       Period
                       <Select
                         value={selectedPeriodAvailable ? selectedPeriodId : ""}
@@ -309,7 +309,7 @@ export function PayrollActionPanel({
                   )}
                 </SidePanelFieldset>
                 {error && <Alert>{error}</Alert>}
-                <p className="m-0 text-xs leading-5 text-[#65718a]">
+                <p className="m-0 text-xs leading-5 text-[color:var(--portal-muted-foreground,#65718a)]">
                   Creating a run only saves a draft. Employee amounts are
                   calculated separately from current compensation and attendance
                   records.

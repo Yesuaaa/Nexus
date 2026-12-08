@@ -10,6 +10,7 @@ import { SearchField } from "@/components/ui/search-field"
 import { FilterSelect } from "@/components/ui/filter-select"
 import { TableSkeletonBody } from "@/components/ui/data-table-skeleton"
 import {
+  TableEmptyRow,
   Table,
   TableBody,
   TableCell,
@@ -50,7 +51,7 @@ export function AdministrativeConversationsPage() {
         actions={
           <Link
             href="/messages"
-            className={`text-xs text-[#294a9b] ${focusRing}`}
+            className={`text-xs text-[color:var(--portal-selected-text,#294a9b)] ${focusRing}`}
           >
             My conversations
           </Link>
@@ -181,7 +182,7 @@ function ConversationList() {
                       <TableCell>
                         <Link
                           aria-label={`Inspect metadata for ${item.name}`}
-                          className={`text-[#294a9b] ${focusRing}`}
+                          className={`text-[color:var(--portal-selected-text,#294a9b)] ${focusRing}`}
                           href={`${root}?kind=${item.kind}&conversation=${encodeURIComponent(item.id)}`}
                         >
                           Inspect metadata
@@ -190,11 +191,9 @@ function ConversationList() {
                     </TableRow>
                   ))}
                 {!data.conversations.length && (
-                  <TableRow>
-                    <TableCell colSpan={6}>
-                      No business conversations found.
-                    </TableCell>
-                  </TableRow>
+                  <TableEmptyRow colSpan={6}>
+                    No business conversations found.
+                  </TableEmptyRow>
                 )}
               </TableBody>
             ) : result.error ? (
@@ -247,7 +246,10 @@ function ConversationDetails({
     (result.loading && !result.error && !data)
   return (
     <section aria-label="Conversation metadata details" className="space-y-5">
-      <Link href={root} className={`text-xs text-[#294a9b] ${focusRing}`}>
+      <Link
+        href={root}
+        className={`text-xs text-[color:var(--portal-selected-text,#294a9b)] ${focusRing}`}
+      >
         Back to business conversations
       </Link>
       {result.error && (
@@ -334,11 +336,9 @@ function ConversationDetails({
                   </TableRow>
                 ))}
                 {!data.linkedRecords.length && (
-                  <TableRow>
-                    <TableCell colSpan={4}>
-                      No linked business records.
-                    </TableCell>
-                  </TableRow>
+                  <TableEmptyRow colSpan={4}>
+                    No linked business records.
+                  </TableEmptyRow>
                 )}
               </TableBody>
             ) : (

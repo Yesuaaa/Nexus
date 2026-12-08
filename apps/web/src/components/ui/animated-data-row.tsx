@@ -11,6 +11,7 @@ import {
   type ReactNode,
 } from "react"
 import { motion, useReducedMotion } from "motion/react"
+import { DataTableEmptyState } from "./responsive-data-table"
 
 export type AccountRowMotionPhase = "steady" | "enter" | "exit"
 
@@ -447,12 +448,11 @@ export function AnimatedSlotGridBody<T>({
       }}
     >
       {visibleRowCount === 0 && (!animateRows || !isAnimating) && (
-        <div
-          role="row"
-          className="grid h-full place-content-center p-6 text-center text-xs text-[#7183a2]"
-        >
-          <div role="cell">
-            {ariaBusy ? <span role="status">Searching…</span> : emptyContent}
+        <div role="row" className="h-full">
+          <div role="cell" className="h-full">
+            <DataTableEmptyState className="h-full min-h-0" announce={false}>
+              {ariaBusy ? "Searching…" : emptyContent}
+            </DataTableEmptyState>
           </div>
         </div>
       )}

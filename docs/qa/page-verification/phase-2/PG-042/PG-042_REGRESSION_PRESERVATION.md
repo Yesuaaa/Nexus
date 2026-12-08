@@ -1,0 +1,9 @@
+# PG-042 regression preservation
+
+Entry and final baseline: C:/Users/ADMIN/Documents/Thesis/Nexus, branch 293-test-full-system-audit-for-verifying-recent-changes, HEAD ca60f38c45861a02f156d87c9769a01c94822c2b, empty index. Entry already had the eight Phase 2.1 reports and scoped ledger append. No intervening commits since the approved checkpoint.
+
+The entry bytes of the legacy API test, ledger and adversarial report were copied and hash-verified under ignored `test-results/pg042-phase22-entry-cfa58b0e-dfbe-416e-b26a-1a09033d8589`. The additive group still makes one request per original invalid variant and preserves the status assertion. The original route-policy and legacy browser sources were unchanged. No generated client or original Next validator was regenerated. Next builds its development assets only inside owned dotenv-free browser mirrors. Prior PG-039/040/041 gates and custody limitations, PG-041's five incomplete assertions and PG-028 OPEN remain intact.
+
+Runtime was limited to guarded PGlite and labeled, loopback disposable PostgreSQL, and owned browser listeners. Initial harness failures are retained in execution reporting. Evidence archive and cleanup are recorded in final verification. No Git mutation was performed.
+
+Exactly 25 copied logs and Playwright evidence files were SHA-256 matched to their sources before deleting the three owned browser mirrors. The retained archive is ignored `test-results/pg042-phase22-evidence`. Final Docker metadata enumeration returned no labeled PG-042 containers, after the runner removed the owned containers and anonymous volumes. The final mock result file records status passed and no failed tests; the original final console exit chunk was unavailable. The I3 fixture closed via guarded shutdown and the mock process stopped by its owned PID.

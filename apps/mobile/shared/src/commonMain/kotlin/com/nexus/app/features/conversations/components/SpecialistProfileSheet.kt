@@ -67,7 +67,7 @@ fun SpecialistProfileSheet(
     val firstName = profile.fullName.trim().split(Regex("\\s+")).firstOrNull()?.takeIf { it.isNotBlank() } ?: profile.fullName
 
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Column(Modifier.fillMaxSize().background(Color.White).systemBarsPadding()) {
+        Column(Modifier.fillMaxSize().background(com.nexus.app.core.theme.NexusColors.Background).systemBarsPadding()) {
             if (loading) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.End) {
                     IconButton(onClick = onClose) { Icon(Icons.Outlined.Close, "Close profile", tint = ConversationStyle.Navy) }

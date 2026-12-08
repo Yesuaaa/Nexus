@@ -7,7 +7,8 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 /** Serializes credential publication and session boundaries; never locks over network I/O. */
-class SessionCoordinator(val storage: TokenStorage, val manager: SessionManager = SessionManager()) {
+class SessionCoordinator(val storage: TokenStorage, val manager: SessionManager = SessionManager(),
+    private val clearAccountData: (String) -> Unit = {}) {
     private val writes = Mutex()
     val refresh = Mutex()
     var clearBearerCache: () -> Unit = {}
@@ -22,6 +23,8 @@ class SessionCoordinator(val storage: TokenStorage, val manager: SessionManager 
 
     suspend fun beginLogout(): Pair<Long, String?> = writes.withLock {
         // Invalidate in-flight work now; retain the credential for server logout until finally.
+        manager.state.value.user?.id?.let(clearAccountData)
+        com.nexus.app.core.config.UserPreferences.reset()
         manager.clear()
         clearBearerCache()
         generation to storage.getAccessToken()
@@ -36,6 +39,8 @@ class SessionCoordinator(val storage: TokenStorage, val manager: SessionManager 
     }
 
     private fun clearLocal() {
+        (manager.state.value.user?.id ?: storage.getVerifiedProfile()?.user?.id)?.let(clearAccountData)
+        com.nexus.app.core.config.UserPreferences.reset()
         storage.clearTokens()
         storage.clearVerifiedProfile()
         clearBearerCache()

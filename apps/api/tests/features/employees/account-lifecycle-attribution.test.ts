@@ -240,7 +240,7 @@ test(
     )
 
     await t.test(
-      "status changes and archival preserve Employee state and truthful no-op semantics",
+      "account transitions update employee status and retain other employee fields",
       async () => {
         const before = await prisma.employee.findUniqueOrThrow({
           where: { id: "provision-admin" },
@@ -349,15 +349,17 @@ test(
           await prisma.session.count({ where: { userId: provisionedId } }),
           0,
         )
-        assert.deepEqual(
-          await prisma.employee.findUniqueOrThrow({
-            where: { id: "provision-admin" },
-          }),
-          before,
-        )
+        const after = await prisma.employee.findUniqueOrThrow({
+          where: { id: "provision-admin" },
+        })
+        assert.deepEqual(after, {
+          ...before,
+          status: "INACTIVE",
+          updatedAt: after.updatedAt,
+        })
         assert.equal(
           await prisma.workforceManagementChange.count(),
-          workforceCount,
+          workforceCount + 3,
         )
       },
     )

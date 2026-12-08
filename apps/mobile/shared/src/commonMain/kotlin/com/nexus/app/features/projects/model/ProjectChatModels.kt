@@ -19,8 +19,11 @@ data class ProjectChatMessage(
     val body: String? = null,
     val clientMessageId: String? = null,
     val createdAt: String,
+    val deletedAt: String? = null,
     val sender: Person = Person(),
     val deliverable: ProjectChatAttachment? = null,
+    val editedAt: String? = null,
+    val replyTo: com.nexus.app.features.conversations.model.ReplyReference? = null,
 )
 
 @Serializable

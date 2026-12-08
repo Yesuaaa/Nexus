@@ -1,6 +1,6 @@
 # PG-039 Test Execution Results
 
-Revision `de6ab133a74d758a8137d5740098a2ff69d833b3`, branch `293-test-full-system-audit-for-verifying-recent-changes`, with uncommitted PG-039 tests and reports. Runner counts record individual invocations. The unique approved case outcomes and exact evidence gaps are in [Final Verification](PG-039_FINAL_VERIFICATION.md).
+Original Phase 2.2 report checkpoint: revision `de6ab133a74d758a8137d5740098a2ff69d833b3`, branch `293-test-full-system-audit-for-verifying-recent-changes`, with uncommitted PG-039 tests and reports. Runner counts record individual invocations. The unique approved case outcomes and exact evidence gaps are in [Final Verification](PG-039_FINAL_VERIFICATION.md).
 
 ## Preflight and scope
 
@@ -58,10 +58,71 @@ I2 actual ADMIN Express receipts 201 generate, 201 create, 200 calculate and 200
 
 No production behavior changed. Exact scope and generated-output custody are in [Regression Preservation](PG-039_REGRESSION_PRESERVATION.md).
 
-## Gate attempts
+## Original checkpoint gate attempts (historical)
 
 - Initial `pnpm.cmd format` launched and produced formatter output. Its terminal exit was not captured. Two subsequent full `pnpm.cmd format` runs returned 0, including the run after the final test-only correction and outcome table edits.
 - Initial `pnpm.cmd lint` exited 1 on `no-useless-assignment` for the initial value of the native interleave's `inserted` variable. Removed the overwritten initializer without changing the oracle. Subsequent strict lint attempts, including the final test state, exited 0.
 - Each captured `pnpm.cmd typecheck` exited 0, including final web and API checks. The checked file set kept both Next validators in place. Disposable port 1 had no listener and both datasource variables were explicitly inert. The ordinary Prisma client and Next type generation ran as reviewed; task-regenerated Next files were restored to exact entry bytes.
 - Full `pnpm.cmd format:check` exited 0.
 - Tracked `git diff --check` and cached `git diff --cached --check` exited 0 before and after report edits. The index had no entries. Final scoped `pnpm.cmd exec prettier --check 'docs/qa/page-verification/phase-2/PG-039/*.md' docs/qa/page-verification/PHASE_2_PROGRESS_LEDGER.md` exited 0.
+
+## Continuation attempts and final outcomes
+
+The attempts below are continuation attempts after the preserved 16 PASS / 3 FAIL / 13 PARTIAL checkpoint. They reuse only the approved declarations and instances. Runner invocations overlap and are not added to the unique-case denominator.
+
+### Exact continuation selections
+
+B11 ran from the owned mirror's apps/web directory:
+node node_modules/@playwright/test/cli.js test --config playwright.pg039.config.ts --grep='PG-039-F001-A002-T002|PG-039-F001-A003-T003|PG-039-F001-A006-T006|PG-039-F001-A008-T008|PG-039-F001-A009-T009|Create Draft Run sorts semimonthly periods|Admin generates periods, creates a draft, and reviews blocked calculations' --workers=1 --retries=0 --reporter=line
+
+B12 ran from the same directory:
+node node_modules/@playwright/test/cli.js test --config playwright.pg039.config.ts --grep='Create Draft Run sorts semimonthly periods' --workers=1 --retries=0 --reporter=line
+
+A9 ran at the repository root:
+node apps/api/scripts/run-tests.mjs --test-concurrency=1 --test-name-pattern='Payroll Phase 3 period and run reads enforce|Payroll HTTP calculation reads persisted attendance' tests/features/payroll/phase3.test.ts
+
+A10 ran at the repository root with test mode, simulator disabled, geolocation disabled, and explicit inert PGlite datasource bindings:
+node apps/api/scripts/run-tests.mjs --test-concurrency=1 tests/features/payroll/pg039.test.ts
+
+A11 ran at the repository root with the same disposable PGlite isolation:
+node apps/api/scripts/run-tests.mjs --test-concurrency=1 --test-name-pattern='Payroll HTTP calculation reads persisted attendance' tests/features/payroll/phase3.test.ts
+
+N9 ran at the repository root with PG039_RETAINED_INPUTS=1, PG033_NATIVE_OWNED=1, PG033_NATIVE_SERVER_ADDRESS=172.20.0.2, pool max 4, and the simulator disabled. DATABASE_URL and DIRECT_URL were explicitly bound identically to the task-owned PostgreSQL 16.16 database; credentials are not included:
+node apps/api/scripts/run-tests.mjs --test-concurrency=1 --test-name-pattern='Payroll serializes schedule writers' --test-skip-pattern='lock and statement timeouts|deadlock victim|PAY-CONC-002|read-only database permission audit' tests/features/payroll/postgres-concurrency.integration.ts
+
+| Attempt | Exit and outcome                                                                                                                               |
+| ------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| B11     | Exit 1; six selected instances: four PASS (T003 year change, T003 semimonthly, T008 and T009) and two retained FAIL (T002 and T006). No retry. |
+| B12     | Exit 0; 1/1 T003 semimonthly declaration passed.                                                                                               |
+| A9      | Exit 0; 2/2 selected Phase 3 parent declarations passed, including mapped T011/T014/T017/T019/T020/T025 assertions.                            |
+| A10     | Exit 0; 2/2 declarations passed, including T012 and T015.                                                                                      |
+| A11     | Exit 0; 1/1 T023 declaration passed after the synthetic verifier-attribution fixture correction.                                               |
+| N9      | Exit 0; 3/3 mapped retained slots passed: schedule parent T028, PAY-CONC-003/T030, and PAY-CONC-001/T031.                                      |
+
+The final focused browser selection ran with one worker and zero retries. T002 independently passed debounce, request, error/retry, and delivered-obsolete-result assertions before failing because the first ten of eleven rows had no actionable Payroll run pages controls; next/previous and page-two filter-reset assertions remain unreached. T006 independently passed item search, page reset, null-state, no-write and outer-drawer retention assertions, then failed because Escape did not return focus to the exact row opener. T007's retained nine-width oracle remains FAIL: the exact opener did not regain focus in any measured variant. No failed UI path was bypassed.
+
+T003's initial Radix data-value check observed null. The corrected assertion uses genuine Home/Enter keyboard selection and verifies the resulting periodId in the exact draft POST; it passed. The held prior-year request produced a real browser-abort observation, while the separate controlled late-response branch proved rejection of a delivered obsolete year response. These are separate evidence boundaries.
+
+T012 initially reached REVIEW_REQUIRED because its synthetic employee had no compensation. The fixture was given lawful monthly compensation and the approved COMPLETE expectation remained unchanged. T015's first exact projection assertion omitted the approvalEvents key/order; it was expanded to the source-backed and observed exact projection. T023's first fixture attempt was rejected because VERIFIED/APPROVED/REJECTED overtime records lacked required verifier attribution; a synthetic verifier was added, and source Attendance remained unchanged. These are fixture/assertion corrections only; none changes a production rule or oracle.
+
+Native preflight and history: the successful run used a task-owned private Docker bridge with masquerading and inter-container communication disabled, loopback-only host publication on 127.0.0.1:55433, container DNS 127.0.0.1 and an explicit dual bind to the isolated payroll_91b database/role. The simulator was disabled; no payment provider was enabled or contacted. Existing 103 repository migrations were applied only to that owned disposable target. Previous image-digest, label-template, host-loopback, diagnostic quoting and wrong-role guard attempts are retained in N1-N8; the wrong-role attempt stopped at the test guard before scenarios. N9 teardown removed only the verified task-labeled container, its anonymous volume and its empty owned bridge. No user Compose service was changed.
+
+The final unique-case tally is 29 PASS, 3 FAIL, 0 PARTIAL, 0 environment-blocked, 0 intermittent, and 0 unexecuted among 32 implementable cases. The five contract cases remain separate within the 37 unique cases. The 13 checkpoint PARTIAL cases moved to PASS only after their mapped assertions and required instances completed. Final hypothesis statuses are 29 VERIFIED CONTROL, 2 CONFIRMED DEFECT, 1 PARTIAL and 5 BLOCKED — CONTRACT.
+
+The latest Next dev session was stopped. Port 5398 had no listener before cleanup. The owned browser mirror was removed after confirming its package junctions pointed only into the workspace and unlinking those junction entries without traversing their targets. No task-owned PostgreSQL container/network remains. The user's nexus-api, nexus-web and nexus-local-dev-db services were left running and untouched.
+Native preflight failures preceding N9 remain non-scenario attempts: a PowerShell 5 native-stderr handling failure stopped before container mutation; a Docker label-format template error stopped the ownership preflight before any connection; an internal-only bridge did not provide host loopback, so its migration path failed before scenario execution; a follow-up diagnostic command had a JavaScript quoting SyntaxError before migration; and a port check confirmed that the internal bridge could not reach the required loopback endpoint. A corrected private no-masquerade bridge applied all 103 migrations, after which the exact test guard rejected the provisional role/database mismatch before scenarios. The fixture was corrected to the approved payroll_91b role/database and N9 passed. Each failed task-owned resource was removed after exact ownership verification. The saved continuation notes retain the failure causes/exits, but do not preserve the raw shell text for the metadata-template and quoting-only diagnostics; no guessed command strings are substituted. Final migration and runner commands, target bindings, results and teardown are recorded in N9 above.
+
+## Final quality gates and generated-file custody
+
+| Gate                      | Exact command/attempt                                                                                                             | Exit and qualification                                                                                                                                                                         |
+| ------------------------- | --------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Format                    | pnpm.cmd format                                                                                                                   | 0. Prettier formatted the five PG-039 execution/design append targets and left all other scanned files unchanged.                                                                              |
+| Lint                      | pnpm.cmd lint                                                                                                                     | 0. ESLint strict zero-warning check completed.                                                                                                                                                 |
+| Typecheck                 | pnpm.cmd typecheck, with DATABASE_URL and DIRECT_URL explicitly bound to inert loopback port 1 targets.                           | First sandbox attempt exited 1 at pnpm's user-store operation lock before the package script started. The approved escalated rerun exited 0; Prisma generate and API/Web typechecks completed. |
+| Full format check         | pnpm.cmd format:check                                                                                                             | First sandbox attempt exited 1 at the same pnpm store lock before Prettier started. The approved escalated rerun exited 0; all repository files matched.                                       |
+| Final Markdown format     | pnpm.cmd exec prettier --check docs/qa/page-verification/phase-2/PG-039/*.md docs/qa/page-verification/PHASE_2_PROGRESS_LEDGER.md | Exit 0 after formatting the four reports identified below; the final scoped check passed.                                                                                                      |
+| Tracked/cached whitespace | git diff --check; git diff --cached --check                                                                                       | Tracked git diff --check exit 0 and cached git diff --cached --check exit 0 after final Markdown edits. Index remains empty.                                                                   |
+
+The typecheck restored apps/web/next-env.d.ts to its captured continuation-entry SHA-256 0F70629890B72A0A82E91972CC032C04B658B26C265373CB711CF576BFBF8FCC. The ignored apps/web/.next/dev/types/validator.ts stayed at its entry hash B3044F1CED7452303D02C2847970F4850985FCCA93779502B0D6A6435C07764F. Next typegen changed ignored apps/web/.next/types/validator.ts from captured entry hash 3E67CA1B2C580ED3EA7C2A296EFA83C4DAB1BD9E2D4751F497992EEF804787AA to 6AE6E2353964F559781DE62FCCC38C34C93EDD283275F6E7C13DA8D2887E4BD3. Its exact entry bytes were not saved and no matching backup was present in the owned Temp mirror, Temp validator search, .codex search, or workspace, so those entry bytes could not be restored. This generated-file custody limitation is retained explicitly; the typecheck output remains in the ignored .next tree and is not a tracked source change. Prisma generated output caused no tracked diff.
+
+The first final scoped Markdown check exited 1 and named only the final verification, regression preservation, execution results and cumulative ledger files. The scoped Prettier write then exited 0 and the final scoped Markdown check exited 0. Both final git diff --check and git diff --cached --check exited 0. No additional test or production source was changed during report formatting.

@@ -4,6 +4,8 @@ import {
   EmploymentType,
   Prisma,
   Role,
+  type AccountManagementOrigin,
+  type User,
 } from "../../generated/prisma/client.js"
 import {
   assertDepartmentHeadTitle,
@@ -23,7 +25,8 @@ import {
   assertNotSelf,
   deleteAccountPermanently,
   moveAccountToTrash,
-  setAccountActive,
+  restoreAccountFromTrash,
+  setAccountActiveWithHistory,
 } from "../users/account-lifecycle.js"
 import { directoryLogin, employeeInclude } from "./employees.repository.js"
 import type { EmployeeInput } from "./employees.schema.js"
@@ -139,7 +142,7 @@ export function withoutEmployeeAccountDetails<
   return { ...employee, hasAccount, accountIsActive }
 }
 
-export async function createStaffAccount(
+export async function createEmployeeAccount(
   tx: Prisma.TransactionClient,
   employee: {
     email: string | null
@@ -148,8 +151,10 @@ export async function createStaffAccount(
     position: string | null
     departmentId: string | null
     teamId: string | null
+    status?: EmployeeStatus
   },
   passwordHash: string,
+  role: typeof Role.ADMIN | typeof Role.STAFF = Role.STAFF,
 ) {
   if (!employee.email) {
     throw new EmployeeError(400, "Email is required to create an account")
@@ -161,8 +166,9 @@ export async function createStaffAccount(
       contactNumber: employee.contactNumber,
       position: employee.position,
       passwordHash,
-      role: Role.STAFF,
-      isActive: true,
+      role,
+      ...(role === Role.ADMIN ? { adminAccessProfiles: [] } : {}),
+      isActive: employee.status !== EmployeeStatus.INACTIVE,
       departmentId: employee.departmentId,
       teamId: employee.teamId,
     },
@@ -281,13 +287,22 @@ async function assertNoProtectedAssignmentChange(
 type EmployeeUpdateOptions = {
   operation?: ManagementOperation
   placementOnly?: boolean
+  expectedAccount?: Pick<User, "id" | "role" | "isActive">
+  expectedStatus?: EmployeeStatus
+  accountOrigin?: AccountManagementOrigin
 }
 
 async function writeEmployee(
   tx: Prisma.TransactionClient,
   id: string | null,
   input: EmployeeWriteInput,
-  { operation: placementOperation, placementOnly }: EmployeeUpdateOptions = {},
+  {
+    operation: placementOperation,
+    placementOnly,
+    expectedAccount,
+    expectedStatus,
+    accountOrigin = "EMPLOYEE_MANAGEMENT",
+  }: EmployeeUpdateOptions = {},
 ) {
   const operation = placementOnly ? undefined : placementOperation
   let statusSnapshot: {
@@ -363,7 +378,10 @@ async function writeEmployee(
   const statusChanged = Boolean(
     existing && input.status !== undefined && input.status !== existing.status,
   )
-
+  if (expectedAccount && oldUserId !== expectedAccount.id)
+    throw new EmployeeError(409, "Employee account changed; refresh and retry")
+  if (expectedStatus !== undefined && existing?.status !== expectedStatus)
+    throw new EmployeeError(409, "Employee status changed; refresh and retry")
   await validateDepartmentAndTeam(tx, nextDepartmentId, nextTeamId)
 
   const currentDepartment =
@@ -465,6 +483,50 @@ async function writeEmployee(
     ),
   ].sort()
   await lockRows(tx, "User", linkedUserIds)
+
+  const account =
+    operation && oldUserId && input.status !== undefined
+      ? await tx.user.findUniqueOrThrow({
+          where: { id: oldUserId },
+          select: {
+            id: true,
+            role: true,
+            isActive: true,
+            accountDeletedAt: true,
+          },
+        })
+      : null
+  if (
+    expectedAccount &&
+    (!account ||
+      account.role !== expectedAccount.role ||
+      account.isActive !== expectedAccount.isActive)
+  )
+    throw new EmployeeError(409, "Employee account changed; refresh and retry")
+  const workforceAccount =
+    account?.role === Role.STAFF || account?.role === Role.ADMIN
+      ? account
+      : null
+  if (workforceAccount && operation) {
+    assertNotSelf(
+      operation.actorAccountId,
+      workforceAccount.id,
+      "You cannot change your own status",
+    )
+    if (
+      workforceAccount.role === Role.ADMIN &&
+      operation.actorRoleAtTime !== Role.SUPERADMIN
+    )
+      throw new EmployeeError(
+        403,
+        "Only Superadmins can change an Admin's status",
+      )
+    if (workforceAccount.accountDeletedAt)
+      throw new EmployeeError(
+        409,
+        "Restore the account before changing its status",
+      )
+  }
 
   let nextUser: { id: string; role: Role } | null = null
   if (nextUserId) {
@@ -757,6 +819,28 @@ async function writeEmployee(
       ownTitleCleared,
     )
   }
+  if (workforceAccount && operation && existing) {
+    const isActive = input.status !== EmployeeStatus.INACTIVE
+    if (expectedAccount || workforceAccount.isActive !== isActive) {
+      const updated = await setAccountActiveWithHistory(
+        tx,
+        workforceAccount,
+        isActive,
+        operation,
+        accountOrigin,
+        existing.id,
+      )
+      if (!updated)
+        throw new EmployeeError(
+          409,
+          "Employee account changed; refresh and retry",
+        )
+      employee = await tx.employee.findUniqueOrThrow({
+        where: { id: existing.id },
+        include: employeeInclude,
+      })
+    }
+  }
   const changedHeadDepartment = isDepartmentHeadLeaving
     ? currentDepartment
     : restoreOriginal
@@ -877,6 +961,8 @@ export async function syncEmployeeForUser(
       position: true,
       departmentId: true,
       teamId: true,
+      isActive: true,
+      accountDeletedAt: true,
     },
   })
   if (!user || user.role === Role.SUPERADMIN) return null
@@ -939,6 +1025,10 @@ export async function syncEmployeeForUser(
       email: user.email,
       contactNumber: user.contactNumber,
       ...assignment,
+      status:
+        user.isActive && !user.accountDeletedAt
+          ? EmployeeStatus.ACTIVE
+          : EmployeeStatus.INACTIVE,
       userId,
     },
     include: employeeInclude,
@@ -947,6 +1037,51 @@ export async function syncEmployeeForUser(
 
 const ADMIN_LOGIN_MESSAGE =
   "Admin accounts must be managed from Account Management"
+
+/** Applies a sign-in status change through the employee lifecycle when linked. */
+export async function changeEmployeeAccountStatus(
+  tx: Prisma.TransactionClient,
+  account: Pick<User, "id" | "role" | "isActive">,
+  isActive: boolean,
+  operation: ManagementOperation,
+  origin: AccountManagementOrigin,
+  expectedEmployeeId?: string,
+) {
+  const employee = await tx.employee.findUnique({
+    where: { userId: account.id },
+    select: { id: true, status: true },
+  })
+  if (expectedEmployeeId && employee?.id !== expectedEmployeeId)
+    throw new EmployeeError(409, "Employee account changed; refresh and retry")
+  if (employee) {
+    const status = isActive
+      ? employee.status === EmployeeStatus.ON_LEAVE
+        ? EmployeeStatus.ON_LEAVE
+        : EmployeeStatus.ACTIVE
+      : EmployeeStatus.INACTIVE
+    await updateEmployee(
+      tx,
+      employee.id,
+      { status },
+      {
+        operation,
+        expectedAccount: account,
+        expectedStatus: employee.status,
+        accountOrigin: origin,
+      },
+    )
+    return true
+  }
+
+  return setAccountActiveWithHistory(
+    tx,
+    account,
+    isActive,
+    operation,
+    origin,
+    null,
+  )
+}
 
 /** Enables or disables the STAFF login linked to an employee directory entry. */
 export async function setEmployeeLoginStatus(
@@ -970,19 +1105,13 @@ export async function setEmployeeLoginStatus(
       if (employee.user.role !== Role.STAFF) {
         throw new EmployeeError(403, ADMIN_LOGIN_MESSAGE)
       }
-      const updated = await setAccountActive(
+      const updated = await changeEmployeeAccountStatus(
         tx,
-        employee.user.id,
+        employee.user,
         isActive,
-        {
-          role: Role.STAFF,
-          isActive: employee.user.isActive,
-          accountDeletedAt: null,
-        },
         operation,
-        !isActive && !employeeId.startsWith("account:")
-          ? employeeId
-          : undefined,
+        "EMPLOYEE_MANAGEMENT",
+        employeeId.startsWith("account:") ? undefined : employeeId,
       )
       if (!updated)
         throw new EmployeeError(409, "Employee changed; refresh and retry")
@@ -1011,32 +1140,33 @@ export async function setEmployeeLoginStatus(
         })
       }
     },
-    // Suspension must see sessions committed while waiting for the Employee lock.
-    { isolationLevel: isActive ? "Serializable" : "ReadCommitted" },
+    { isolationLevel: "Serializable" },
   )
 }
 
 /**
- * Moves an employee's (already deactivated) STAFF login to Archive, or
- * deletes an archived one permanently.
+ * Manages an inactive STAFF login's archive state.
  */
-export async function removeEmployeeLogin(
+export async function manageEmployeeLoginArchive(
   auth: AuthContext,
   employeeId: string,
-  { permanent }: { permanent: boolean },
+  action: "archive" | "restore" | "permanent",
 ) {
   const operation = createManagementOperation(auth)
   await getPrisma()!.$transaction(
     async (tx) => {
       const employee = await directoryLogin(tx, employeeId)
       if (!employee) throw new EmployeeError(404, "Employee not found")
-      if (!employee.user || (!permanent && employee.user.accountDeletedAt)) {
+      if (
+        !employee.user ||
+        (action === "archive" && employee.user.accountDeletedAt)
+      ) {
         throw new EmployeeError(409, "Employee has no login account")
       }
       assertNotSelf(
         operation.actorAccountId,
         employee.user.id,
-        "You cannot delete your own login account",
+        "You cannot change your own login archive status",
       )
       if (employee.user.role !== Role.STAFF) {
         throw new EmployeeError(403, ADMIN_LOGIN_MESSAGE)
@@ -1044,9 +1174,9 @@ export async function removeEmployeeLogin(
       if (employee.user.isActive)
         throw new EmployeeError(
           409,
-          "Deactivate the account before moving it to Archive",
+          "Only inactive accounts can be managed in Archive",
         )
-      if (!permanent) {
+      if (action === "archive") {
         const moved = await moveAccountToTrash(tx, employee.user.id, {
           guard: { role: Role.STAFF, isActive: false },
         })
@@ -1074,8 +1204,22 @@ export async function removeEmployeeLogin(
       if (!employee.user.accountDeletedAt)
         throw new EmployeeError(
           409,
-          "Move the account to Archive before deleting it permanently",
+          "Only archived accounts can be restored or permanently deleted",
         )
+      if (action === "restore") {
+        const restored = await restoreAccountFromTrash(
+          tx,
+          {
+            ...employee.user,
+            accountDeletedAt: employee.user.accountDeletedAt,
+          },
+          operation,
+          "EMPLOYEE_MANAGEMENT",
+        )
+        if (!restored)
+          throw new EmployeeError(409, "Employee changed; refresh and retry")
+        return
+      }
       const workforce = await readAccountDeletionWorkforce(tx, employee.user.id)
       const deleted = await deleteAccountPermanently(tx, employee.user.id, {
         guard: {

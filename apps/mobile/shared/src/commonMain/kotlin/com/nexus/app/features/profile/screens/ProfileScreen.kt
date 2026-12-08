@@ -56,9 +56,9 @@ import kotlinx.coroutines.launch
 import kotlinx.datetime.*
 import org.koin.compose.viewmodel.koinViewModel
 
-private val pageBackground = Color(0xFFF7F8FA)
-private val ink = Color(0xFF1A2233)
-private val muted = Color(0xFF52627A)
+private val pageBackground get() = NexusColors.SurfaceLight
+private val ink get() = NexusColors.TextPrimary
+private val muted get() = NexusColors.TextSecondary
 private val blue = NexusColors.PrimaryBlue
 
 @Composable
@@ -85,7 +85,7 @@ fun ProfileScreen(
     }
     val profile = state.profile
     val preferences = state.settings?.preferences ?: Preferences()
-    Column(Modifier.fillMaxSize().background(if (editor) Color.White else pageBackground)) {
+    Column(Modifier.fillMaxSize().background(if (editor) NexusColors.Background else pageBackground)) {
         if (state.error != null && entry?.destination?.route != "password") {
             Surface(color = NexusColors.ErrorLightBg, modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(12.dp)) {
@@ -107,8 +107,8 @@ fun ProfileScreen(
                     val account = profile?.user ?: user
                     ProfileIdentity(profile, account, preferences, { nav.navigate("images") }, { nav.navigate("details") })
                     AccountCard {
-                        CardHeading("About", { nav.navigate("details") })
-                        Hint("Manage your contact details and account information from your profile.")
+                        CardHeading("About", { nav.navigate("about") })
+                        Hint(profile?.about?.takeIf { it.isNotBlank() } ?: "Tell your project team about yourself.")
                     }
                     AccountCard {
                         CardHeading("Contact information", { nav.navigate("details") })
@@ -123,7 +123,16 @@ fun ProfileScreen(
                         HorizontalDivider(color = NexusColors.Border)
                         account.createdAt?.let { Detail(Icons.Outlined.CalendarMonth, "Joined", dateLabel(it, preferences)) }
                     }
+                    com.nexus.app.features.legal.LegalLinks()
                     Action("Settings", { nav.navigate("settings") }, outlined = true)
+                }
+            }
+            composable("about") {
+                var about by remember(profile?.about) { mutableStateOf(profile?.about.orEmpty()) }
+                Editor("About", "Share up to 2,000 characters with your team.", "My profile", state.busy, {nav.popBackStack()}) {
+                    OutlinedTextField(about, {about = it.take(2000)}, Modifier.fillMaxWidth(), label = {Text("About you")}, minLines = 4)
+                    Text("${about.length}/2000")
+                    Action("Save About", {viewModel.about(about) {nav.popBackStack()}}, !state.busy)
                 }
             }
             composable("details") {
@@ -142,7 +151,7 @@ fun ProfileScreen(
                 }
             }
             composable("settings") {
-                SettingsContent(state.settings, state.busy, { nav.navigate("password") }, viewModel::preferences, viewModel::revoke)
+                SettingsContent(state.settings, state.busy, { nav.navigate("password") }, viewModel::preferences, viewModel::revoke, viewModel::appearance)
             }
         }
     }
@@ -163,7 +172,7 @@ fun ProfileScreen(
     }
 }
 @Composable private fun AccountCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    Surface(modifier.fillMaxWidth(), shape = RoundedCornerShape(6.dp), color = Color.White, border = BorderStroke(1.dp, NexusColors.Border)) {
+    Surface(modifier.fillMaxWidth(), shape = RoundedCornerShape(6.dp), color = NexusColors.Background, border = BorderStroke(1.dp, NexusColors.Border)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp), content = content)
     }
 }
@@ -188,7 +197,7 @@ fun ProfileScreen(
     else Button(onClick = click, enabled = enabled, modifier = Modifier.fillMaxWidth(), shape = NexusButtonShape, colors = ButtonDefaults.buttonColors(containerColor = blue)) { Text(text, color = Color.White, fontSize = 13.sp) }
 }
 @Composable private fun ProfileIdentity(profile: Profile?, user: AuthUser, preferences: Preferences, images: () -> Unit, edit: () -> Unit) {
-    Surface(shape = RoundedCornerShape(6.dp), color = Color.White, border = BorderStroke(1.dp, NexusColors.Border)) {
+    Surface(shape = RoundedCornerShape(6.dp), color = NexusColors.Background, border = BorderStroke(1.dp, NexusColors.Border)) {
         Column {
             Box(Modifier.fillMaxWidth().height(148.dp).background(blue)) {
                 if (profile?.bannerUrl != null) AsyncImage(profile.bannerUrl, "Cover banner", Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
@@ -202,15 +211,15 @@ fun ProfileScreen(
             }
             Column(Modifier.padding(horizontal = 16.dp).offset(y = (-36).dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Box {
-                    Box(Modifier.size(84.dp).clip(CircleShape).background(Color(0xFFE9EFF9)).clickable(onClick = images), contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(84.dp).clip(CircleShape).background(NexusColors.SurfaceHover).clickable(onClick = images), contentAlignment = Alignment.Center) {
                         if (profile?.imageUrl != null) AsyncImage(profile.imageUrl, "Profile picture", Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                         else Text((user.fullName ?: user.email).take(1).uppercase(), fontSize = 28.sp, color = blue)
                     }
-                    IconButton(onClick = images, modifier = Modifier.align(Alignment.BottomEnd).size(32.dp).background(Color.White, CircleShape)) { Icon(Icons.Outlined.PhotoCamera, "Edit profile photo", Modifier.size(16.dp), tint = blue) }
+                    IconButton(onClick = images, modifier = Modifier.align(Alignment.BottomEnd).size(32.dp).background(NexusColors.Background, CircleShape)) { Icon(Icons.Outlined.PhotoCamera, "Edit profile photo", Modifier.size(16.dp), tint = blue) }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(user.fullName ?: "Your profile", fontWeight = FontWeight.SemiBold, color = ink)
-                    Surface(color = Color(0xFFE9EFF9), shape = RoundedCornerShape(4.dp)) { Text(roleLabel(user.role), Modifier.padding(horizontal = 6.dp, vertical = 2.dp), fontSize = 10.sp, color = blue) }
+                    Surface(color = NexusColors.SurfaceHover, shape = RoundedCornerShape(4.dp)) { Text(roleLabel(user.role), Modifier.padding(horizontal = 6.dp, vertical = 2.dp), fontSize = 10.sp, color = blue) }
                 }
                 Hint(if (user.role == "USER") "Client at Converyn" else "Converyn")
                 user.createdAt?.let { Detail(Icons.Outlined.CalendarMonth, "", "Member since ${dateLabel(it, preferences)}") }
@@ -279,7 +288,7 @@ private fun roleLabel(role: String) = when (role) { "USER" -> "Client"; "SUPERAD
         AccountCard {
             CardHeading(if (isAvatar) "Profile picture" else "Cover banner")
             val modifier = if (isAvatar) Modifier.size(96.dp).clip(CircleShape) else Modifier.fillMaxWidth().height(132.dp).clip(RoundedCornerShape(6.dp))
-            Box(modifier.background(Color(0xFFE9EFF9)), contentAlignment = Alignment.Center) {
+            Box(modifier.background(NexusColors.SurfaceHover), contentAlignment = Alignment.Center) {
                 val image: Any? = draft?.bytes ?: if (isAvatar) profile.imageUrl else profile.bannerUrl
                 if (image != null) AsyncImage(image, if (isAvatar) "Profile picture preview" else "Banner preview", Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                 else Icon(if (isAvatar) Icons.Outlined.PersonOutline else Icons.Outlined.AddPhotoAlternate, null, tint = muted)
@@ -349,7 +358,7 @@ private fun roleLabel(role: String) = when (role) { "USER" -> "Client"; "SUPERAD
         confirmButton = { NexusDialogButton(onClick = { choice = false; save(current, next) }) { Text("Update password") } },
         dismissButton = { NexusDialogButton(onClick = { choice = false }, destructive = true) { Text("Cancel") } })
 }
-@Composable private fun SettingsContent(settings: AccountSettings?, busy: Boolean, password: () -> Unit, save: (Preferences) -> Unit, revoke: (String?) -> Unit) {
+@Composable private fun SettingsContent(settings: AccountSettings?, busy: Boolean, password: () -> Unit, save: (Preferences) -> Unit, revoke: (String?) -> Unit, appearance: (String) -> Unit) {
     var tab by rememberSaveable { mutableStateOf(0) }
     val scrollState = rememberScrollState()
     var sectionTarget by remember { mutableStateOf("sessions") }
@@ -364,6 +373,12 @@ private fun roleLabel(role: String) = when (role) { "USER" -> "Client"; "SUPERAD
         }
     }
     val saved = settings?.preferences ?: Preferences()
+    val appearanceControl: @Composable () -> Unit = {
+        Text("Appearance", style = MaterialTheme.typography.titleSmall)
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            listOf("light", "dark").forEach { value -> FilterChip(selected = saved.appearance == value, onClick = {appearance(value)}, enabled = !busy, label = {Text(value.replaceFirstChar {it.uppercase()})}) }
+        }
+    }
     var draft by remember(saved) { mutableStateOf(saved) }
     var revokeTarget by remember { mutableStateOf<AccountSession?>(null) }
     var revokeAll by remember { mutableStateOf(false) }
@@ -390,7 +405,7 @@ private fun roleLabel(role: String) = when (role) { "USER" -> "Client"; "SUPERAD
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Icon(Icons.Outlined.Devices, null, Modifier.size(18.dp), tint = muted)
                                 Text(session.device, Modifier.weight(1f), fontSize = 12.sp, color = ink)
-                                if (session.current) Surface(color = Color(0xFFE9EFF9), shape = RoundedCornerShape(4.dp)) { Text("Current session", Modifier.padding(4.dp), color = blue, fontSize = 12.sp) }
+                                if (session.current) Surface(color = NexusColors.SurfaceHover, shape = RoundedCornerShape(4.dp)) { Text("Current session", Modifier.padding(4.dp), color = blue, fontSize = 12.sp) }
                             }
                             Hint(session.location ?: "Location unavailable")
                             Hint("Signed in ${dateLabel(session.createdAt, saved)}")
@@ -419,6 +434,7 @@ private fun roleLabel(role: String) = when (role) { "USER" -> "Client"; "SUPERAD
                 Action(if (busy) "Saving..." else "Save notifications", { save(draft) }, !busy && draft != saved)
             }
             2 -> AccountCard {
+                appearanceControl()
                 CardHeading("Date and time")
                 Hint("Choose how dates and times appear in your account and notifications.")
                 Selector("Time zone", draft.timeZone, (listOf(saved.timeZone, "Asia/Manila", "Asia/Shanghai", "Asia/Singapore", "Asia/Tokyo", "UTC", "America/New_York", "America/Los_Angeles", "Europe/London", "Australia/Sydney")).distinct(), !busy) { draft = draft.copy(timeZone = it) }

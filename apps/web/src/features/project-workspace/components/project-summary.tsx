@@ -128,7 +128,7 @@ export function ProjectSummary({
             value: totalTasks ? `${percent}%` : "—",
             caption: `${completed} of ${totalTasks} tasks complete`,
             icon: CheckCircle2,
-            tone: "bg-[#edf3fc] text-[#294c96]",
+            tone: "bg-[var(--portal-elevated,#edf3fc)] text-[color:var(--portal-selected-text,#294c96)]",
             ...(totalTasks
               ? {
                   meter: (
@@ -136,7 +136,7 @@ export function ProjectSummary({
                       value={completed}
                       max={totalTasks}
                       label="Overall task progress"
-                      colorClass="bg-[#294c96]"
+                      colorClass="bg-[var(--portal-brand,#294c96)]"
                     />
                   ),
                 }
@@ -147,21 +147,21 @@ export function ProjectSummary({
             value: `${completedPhases} / ${phases.length}`,
             caption: "Completed",
             icon: Layers3,
-            tone: "bg-[#edf3fc] text-[#294c96]",
+            tone: "bg-[var(--portal-elevated,#edf3fc)] text-[color:var(--portal-selected-text,#294c96)]",
           },
           {
             label: "Deliverables",
             value: `${sent} / ${deliverables.length}`,
             caption: "Sent to client",
             icon: ClipboardList,
-            tone: "bg-[#edf3fc] text-[#294c96]",
+            tone: "bg-[var(--portal-elevated,#edf3fc)] text-[color:var(--portal-selected-text,#294c96)]",
           },
           {
             label: "Assigned team",
             value: String(staff.length),
             caption: "Members",
             icon: UsersRound,
-            tone: "bg-[#edf3fc] text-[#294c96]",
+            tone: "bg-[var(--portal-elevated,#edf3fc)] text-[color:var(--portal-selected-text,#294c96)]",
           },
         ]}
       />
@@ -186,12 +186,12 @@ export function ProjectSummary({
                       <span className="min-w-0 break-words font-medium">
                         {phase.title}
                         {workspace.workstreams.length > 1 && (
-                          <span className="ml-2 font-normal text-[#65718a]">
+                          <span className="ml-2 font-normal text-[color:var(--portal-muted-foreground,#65718a)]">
                             {phase.stream.serviceName}
                           </span>
                         )}
                       </span>
-                      <span className="shrink-0 text-[#65718a]">
+                      <span className="shrink-0 text-[color:var(--portal-muted-foreground,#65718a)]">
                         {phase.tasks.length
                           ? `${Math.round((done / phase.tasks.length) * 100)}%`
                           : "No tasks"}
@@ -203,9 +203,9 @@ export function ProjectSummary({
                           value={done}
                           max={phase.tasks.length}
                           label={`${phase.title} progress`}
-                          colorClass="bg-[#294c96]"
+                          colorClass="bg-[var(--portal-brand,#294c96)]"
                         />
-                        <p className="mt-1 text-[11px] text-[#65718a]">
+                        <p className="mt-1 text-[11px] text-[color:var(--portal-muted-foreground,#65718a)]">
                           {done} of {phase.tasks.length} tasks complete
                         </p>
                       </>
@@ -223,33 +223,43 @@ export function ProjectSummary({
         </OverviewPanel>
         <OverviewPanel title="Project details" variant="compact">
           <dl className="m-0 grid grid-cols-[auto_minmax(0,1fr)] gap-x-5 gap-y-3 text-xs">
-            <dt className="text-[#65718a]">Client</dt>
+            <dt className="text-[color:var(--portal-muted-foreground,#65718a)]">
+              Client
+            </dt>
             <dd className="m-0 break-words">
               {workspace.client.fullName || "Client"}
             </dd>
-            <dt className="text-[#65718a]">Services</dt>
+            <dt className="text-[color:var(--portal-muted-foreground,#65718a)]">
+              Services
+            </dt>
             <dd className="m-0 break-words">
               {workspace.workstreams
                 .map((stream) => stream.serviceName)
                 .join(", ") || "Not specified"}
             </dd>
-            <dt className="text-[#65718a]">Department</dt>
+            <dt className="text-[color:var(--portal-muted-foreground,#65718a)]">
+              Department
+            </dt>
             <dd className="m-0">
               {departmentName ?? account.department?.name ?? "Unavailable"}
             </dd>
-            <dt className="text-[#65718a]">Status</dt>
+            <dt className="text-[color:var(--portal-muted-foreground,#65718a)]">
+              Status
+            </dt>
             <dd className="m-0">
               <Pill tone={statusTone(workspace.status)}>
                 {humanizeEnum(workspace.status, { capitalize: false })}
               </Pill>
             </dd>
-            <dt className="text-[#65718a]">Started</dt>
+            <dt className="text-[color:var(--portal-muted-foreground,#65718a)]">
+              Started
+            </dt>
             <dd className="m-0">
               {dates[0] ? formatDate(dates[0]) : "Not started"}
             </dd>
             {leads.length > 0 && (
               <>
-                <dt className="text-[#65718a]">
+                <dt className="text-[color:var(--portal-muted-foreground,#65718a)]">
                   Team lead{leads.length > 1 ? "s" : ""}
                 </dt>
                 <dd className="m-0 break-words">
@@ -267,14 +277,14 @@ export function ProjectSummary({
                     {stream.serviceName}
                   </p>
                 )}
-                <p className="m-0 whitespace-pre-wrap break-words text-xs leading-5 text-[#60718c]">
+                <p className="m-0 whitespace-pre-wrap break-words text-xs leading-5 text-[color:var(--portal-muted-foreground,#60718c)]">
                   {stream.description ||
                     "No project description has been provided."}
                 </p>
               </div>
             ))
           ) : (
-            <p className="mt-2 text-xs text-[#65718a]">
+            <p className="mt-2 text-xs text-[color:var(--portal-muted-foreground,#65718a)]">
               No project description has been provided.
             </p>
           )}
@@ -285,7 +295,7 @@ export function ProjectSummary({
           action={action("View work", "work")}
         >
           {upcoming.length ? (
-            <ul className="m-0 list-none divide-y divide-[#edf0f4] p-0">
+            <ul className="m-0 list-none divide-y divide-[color:var(--portal-border,#edf0f4)] p-0">
               {upcoming.map((task) => {
                 const assignee = task.stream.staff?.find(
                   (person) => person.id === task.employeeId,
@@ -304,7 +314,7 @@ export function ProjectSummary({
                           {taskStatusLabels[task.status]}
                         </Pill>
                         {assignee && (
-                          <span className="flex items-center gap-1 text-[#65718a]">
+                          <span className="flex items-center gap-1 text-[color:var(--portal-muted-foreground,#65718a)]">
                             <Avatar name={assignee.fullName} size="sm" />
                             {assignee.fullName}
                           </span>
@@ -312,7 +322,7 @@ export function ProjectSummary({
                       </div>
                     </div>
                     <time
-                      className="shrink-0 text-[#65718a]"
+                      className="shrink-0 text-[color:var(--portal-muted-foreground,#65718a)]"
                       dateTime={task.dueDate ?? undefined}
                     >
                       {formatDateOnly(task.dueDate!)}
@@ -334,7 +344,7 @@ export function ProjectSummary({
           action={action("View team", "team")}
         >
           {staff.length ? (
-            <ul className="m-0 list-none divide-y divide-[#edf0f4] p-0">
+            <ul className="m-0 list-none divide-y divide-[color:var(--portal-border,#edf0f4)] p-0">
               {staff.slice(0, 5).map((person) => (
                 <li key={person.id} className="flex items-center gap-3 py-2">
                   <Avatar name={person.fullName} />
@@ -342,7 +352,7 @@ export function ProjectSummary({
                     <p className="m-0 break-words font-medium">
                       {person.fullName}
                     </p>
-                    <p className="mt-1 text-[#65718a]">
+                    <p className="mt-1 text-[color:var(--portal-muted-foreground,#65718a)]">
                       {person.position || "Staff"}
                       {leads.some((lead) => lead.id === person.id)
                         ? " · Team lead"
@@ -363,7 +373,7 @@ export function ProjectSummary({
           action={action("View all activity", "activity")}
         >
           {recent.length ? (
-            <ol className="m-0 list-none divide-y divide-[#edf0f4] p-0">
+            <ol className="m-0 list-none divide-y divide-[color:var(--portal-border,#edf0f4)] p-0">
               {recent.map((event) => {
                 const Icon =
                   event.type === "STAFFING_APPROVED"
@@ -379,20 +389,20 @@ export function ProjectSummary({
                   >
                     <Icon
                       size={16}
-                      className="mt-0.5 shrink-0 text-[#294c96]"
+                      className="mt-0.5 shrink-0 text-[color:var(--portal-selected-text,#294c96)]"
                       aria-hidden="true"
                     />
                     <div className="min-w-0 flex-1">
                       <span className="font-semibold">
                         {event.actor?.fullName || "System"}
                       </span>
-                      <p className="mt-1 mb-0 whitespace-pre-wrap break-words text-[#60718c]">
+                      <p className="mt-1 mb-0 whitespace-pre-wrap break-words text-[color:var(--portal-muted-foreground,#60718c)]">
                         {event.summary}
                       </p>
                     </div>
                     <time
                       dateTime={event.createdAt}
-                      className="shrink-0 text-[#65718a]"
+                      className="shrink-0 text-[color:var(--portal-muted-foreground,#65718a)]"
                     >
                       {formatDateTime(event.createdAt)}
                     </time>
@@ -416,7 +426,7 @@ export function ProjectSummary({
               <li key={item.id}>
                 <Link
                   href={sectionHref(item.section)}
-                  className="text-xs text-[#294c96]"
+                  className="text-xs text-[color:var(--portal-selected-text,#294c96)]"
                 >
                   {item.label}
                 </Link>
@@ -424,7 +434,7 @@ export function ProjectSummary({
             ))}
           </ul>
         ) : (
-          <p className="m-0 text-xs text-[#65718a]">
+          <p className="m-0 text-xs text-[color:var(--portal-muted-foreground,#65718a)]">
             {readOnly
               ? "No items need oversight."
               : "No items need your attention."}

@@ -47,7 +47,7 @@ fun ClientProjectDetailsSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
-        containerColor = Color.White,
+        containerColor = com.nexus.app.core.theme.NexusColors.Background,
         tonalElevation = 0.dp,
         dragHandle = {
             Surface(
@@ -100,7 +100,7 @@ fun ClientProjectDetailsSheet(
                 }
             }
 
-            HorizontalDivider(color = Color(0xFFECEEF1))
+            HorizontalDivider(color = com.nexus.app.core.theme.NexusColors.Border)
 
             // Body
             Column(
@@ -125,7 +125,7 @@ fun ClientProjectDetailsSheet(
                 // Progress Card
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = Color(0xFFE2ECFF),
+                    color = com.nexus.app.core.theme.NexusColors.SurfaceHover,
                     border = BorderStroke(1.dp, Color(0xFFACC8F5)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -148,7 +148,7 @@ fun ClientProjectDetailsSheet(
                                 text = "$percent%",
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = NexusColors.PrimaryBlue
+                                color = NexusColors.LinkBlue
                             )
                         }
                         NexusProgressBar(fraction)
@@ -177,7 +177,7 @@ fun ClientProjectDetailsSheet(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .border(
-                                    BorderStroke(0.5.dp, Color(0xFFECEEF1))
+                                    BorderStroke(0.5.dp, com.nexus.app.core.theme.NexusColors.Border)
                                 )
                                 .padding(vertical = 10.dp, horizontal = 4.dp),
                             horizontalArrangement = Arrangement.spacedBy(16.dp),
@@ -219,7 +219,7 @@ fun ClientProjectDetailsSheet(
                 }
             }
 
-            HorizontalDivider(color = Color(0xFFECEEF1))
+            HorizontalDivider(color = com.nexus.app.core.theme.NexusColors.Border)
 
             // Actions Footer
             Row(

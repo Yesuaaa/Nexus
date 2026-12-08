@@ -2,7 +2,8 @@
 import { useEffect, useState } from "react"
 import { KeyRound, Monitor, Bell, ChevronRight, Clock3 } from "lucide-react"
 import type { Preferences, Session } from "../api/settings-api"
-const panelClass = "rounded-xl border border-[#dfe6f0] bg-background p-5"
+const panelClass =
+  "rounded-xl border border-[color:var(--portal-border,#dfe6f0)] bg-background p-5"
 function preview(value: Date, preferences: Preferences) {
   const parts = new Intl.DateTimeFormat("en-US", {
     timeZone: preferences.timeZone,
@@ -63,7 +64,7 @@ export function SettingsSidebar({
       className="grid min-w-0 content-start gap-4"
     >
       <section className={panelClass}>
-        <h2 className="m-0 text-sm font-semibold text-[#182235]">
+        <h2 className="m-0 text-sm font-semibold text-[color:var(--portal-foreground,#182235)]">
           Account shortcuts
         </h2>
         <div className="mt-3 grid gap-1">
@@ -92,22 +93,22 @@ export function SettingsSidebar({
               type="button"
               aria-label={"Shortcut: " + title.toLowerCase()}
               onClick={() => onAction(action)}
-              className="flex min-h-16 w-full cursor-pointer items-center gap-3 rounded-lg border-0 bg-transparent px-1 py-3 text-left hover:bg-[#f3f6fb] focus-visible:outline-2 focus-visible:outline-[#294a9b]"
+              className="flex min-h-16 w-full cursor-pointer items-center gap-3 rounded-lg border-0 bg-transparent px-1 py-3 text-left hover:bg-[var(--portal-hover,#f3f6fb)] focus-visible:outline-2 focus-visible:outline-[color:var(--portal-ring,#294a9b)]"
             >
-              <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-[#eef3fb] text-[#667b9e]">
+              <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-[var(--portal-selected,#eef3fb)] text-[color:var(--portal-muted-foreground,#667b9e)]">
                 <Icon size={16} aria-hidden="true" />
               </span>
               <span className="min-w-0 flex-1">
-                <span className="block text-xs font-medium text-[#182235]">
+                <span className="block text-xs font-medium text-[color:var(--portal-foreground,#182235)]">
                   {title}
                 </span>
-                <span className="mt-1 block text-[11px] leading-4 text-[#738096]">
+                <span className="mt-1 block text-[11px] leading-4 text-[color:var(--portal-muted-foreground,#738096)]">
                   {hint}
                 </span>
               </span>
               <ChevronRight
                 size={14}
-                className="shrink-0 text-[#8a9ab3]"
+                className="shrink-0 text-[color:var(--portal-muted-foreground,#8a9ab3)]"
                 aria-hidden="true"
               />
             </button>
@@ -119,26 +120,30 @@ export function SettingsSidebar({
           <h2 className="m-0 text-sm font-semibold">Account protection</h2>
           <dl className="mt-5 mb-0 grid gap-4 text-xs">
             <div>
-              <dt className="text-[#738096]">Active sessions</dt>
+              <dt className="text-[color:var(--portal-muted-foreground,#738096)]">
+                Active sessions
+              </dt>
               <dd className="mt-1 ml-0 font-medium">
                 {loading ? "Loading…" : sessions.length + " signed in"}
               </dd>
             </div>
             <div>
-              <dt className="text-[#738096]">This browser</dt>
+              <dt className="text-[color:var(--portal-muted-foreground,#738096)]">
+                This browser
+              </dt>
               <dd className="mt-1 ml-0 leading-5">
                 {loading
                   ? "Loading…"
                   : current?.device || "Session information unavailable"}
               </dd>
               {current?.location && (
-                <dd className="mt-1 ml-0 text-[11px] text-[#738096]">
+                <dd className="mt-1 ml-0 text-[11px] text-[color:var(--portal-muted-foreground,#738096)]">
                   {current.location}
                 </dd>
               )}
             </div>
           </dl>
-          <p className="mt-5 mb-0 border-t border-[#e7ecf3] pt-4 text-[11px] leading-5 text-[#738096]">
+          <p className="mt-5 mb-0 border-t border-[color:var(--portal-border,#e7ecf3)] pt-4 text-[11px] leading-5 text-[color:var(--portal-muted-foreground,#738096)]">
             After changing your password, you can choose whether to log out of
             all devices.
           </p>
@@ -148,15 +153,15 @@ export function SettingsSidebar({
         <>
           <section className={panelClass}>
             <h2 className="m-0 text-sm font-semibold">Current settings</h2>
-            <p className="mt-4 mb-1 text-lg font-semibold text-[#203f8c]">
+            <p className="mt-4 mb-1 text-lg font-semibold text-[color:var(--portal-selected-text,#203f8c)]">
               {preferences.workflowNotifications
                 ? "Updates enabled"
                 : "Updates muted"}
             </p>
-            <p className="m-0 text-xs leading-5 text-[#738096]">
+            <p className="m-0 text-xs leading-5 text-[color:var(--portal-muted-foreground,#738096)]">
               Workflow updates in your notification bell
             </p>
-            <p className="mt-4 mb-0 border-t border-[#e7ecf3] pt-4 text-[11px] leading-5 text-[#738096]">
+            <p className="mt-4 mb-0 border-t border-[color:var(--portal-border,#e7ecf3)] pt-4 text-[11px] leading-5 text-[color:var(--portal-muted-foreground,#738096)]">
               {dirty
                 ? "You have unsaved changes."
                 : "Your notification preferences are saved."}
@@ -164,7 +169,7 @@ export function SettingsSidebar({
           </section>
           <section className={panelClass}>
             <h2 className="m-0 text-sm font-semibold">About notifications</h2>
-            <p className="mt-3 mb-0 text-xs leading-6 text-[#738096]">
+            <p className="mt-3 mb-0 text-xs leading-6 text-[color:var(--portal-muted-foreground,#738096)]">
               Account access and security messages remain enabled.
             </p>
           </section>
@@ -186,29 +191,35 @@ export function SettingsSidebar({
                 ],
               ].map(([label, value]) => (
                 <div key={label}>
-                  <dt className="text-[#738096]">{label}</dt>
+                  <dt className="text-[color:var(--portal-muted-foreground,#738096)]">
+                    {label}
+                  </dt>
                   <dd className="mt-1 ml-0 font-medium">{value}</dd>
                 </div>
               ))}
             </dl>
             {dirty && (
-              <p className="mt-4 mb-0 border-t border-[#e7ecf3] pt-4 text-[11px] text-[#738096]">
+              <p className="mt-4 mb-0 border-t border-[color:var(--portal-border,#e7ecf3)] pt-4 text-[11px] text-[color:var(--portal-muted-foreground,#738096)]">
                 Previewing unsaved changes.
               </p>
             )}
           </section>
           <section className={panelClass}>
             <h2 className="m-0 flex items-center gap-2 text-sm font-semibold">
-              <Clock3 size={16} className="text-[#203f8c]" aria-hidden="true" />
+              <Clock3
+                size={16}
+                className="text-[color:var(--portal-selected-text,#203f8c)]"
+                aria-hidden="true"
+              />
               Time preview
             </h2>
-            <p className="mt-4 mb-1 text-2xl font-semibold text-[#182235]">
+            <p className="mt-4 mb-1 text-2xl font-semibold text-[color:var(--portal-foreground,#182235)]">
               {display?.time || "—"}
             </p>
-            <p className="m-0 text-xs leading-5 text-[#738096]">
+            <p className="m-0 text-xs leading-5 text-[color:var(--portal-muted-foreground,#738096)]">
               {display?.date || "—"}
             </p>
-            <p className="mt-3 mb-0 text-[11px] leading-5 text-[#738096]">
+            <p className="mt-3 mb-0 text-[11px] leading-5 text-[color:var(--portal-muted-foreground,#738096)]">
               {preferences.timeZone.replaceAll("_", " ")}
             </p>
           </section>

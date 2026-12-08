@@ -1,20 +1,25 @@
 "use client"
 
 import { useState } from "react"
-import { Boxes, ClipboardList, FileStack, Tags } from "lucide-react"
+import { Boxes, Check, ClipboardList, Tags } from "lucide-react"
 import { PageHeader } from "@/components/layout/page-header"
 import { PageHeaderLink } from "@/components/layout/page-header-link"
 import { contentClass } from "@/components/layout/styles"
 import { Alert } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { EmptyState } from "@/components/ui/empty-state"
-import { FilterSelect, filterBarClass } from "@/components/ui/filter-select"
+import {
+  ClearFiltersButton,
+  FilterSelect,
+  filterBarClass,
+} from "@/components/ui/filter-select"
 import { KpiCards } from "@/components/ui/kpi-cards"
 import { BreakdownList, OverviewPanel } from "@/components/ui/overview-panel"
 import { SearchField } from "@/components/ui/search-field"
 import { Skeleton } from "@/components/ui/skeleton"
 import { ProgressMeter } from "@/components/ui/stat-strip"
 import {
+  TableEmptyRow,
   Table,
   TableBody,
   TableCell,
@@ -29,25 +34,16 @@ import {
 } from "@/components/ui/table-pagination-footer"
 import { useAsyncResource } from "@/lib/use-async-resource"
 import { cn } from "@/lib/utils"
-import {
-  listPricingTemplates,
-  listServices,
-  type PricingTemplate,
-  type Service,
-} from "../api/services-api"
+import { listServices, type Service } from "../api/services-api"
 import { pricingModelLabels } from "../model/service-pricing"
 
-type Catalog = { services: Service[]; templates: PricingTemplate[] }
+type Catalog = { services: Service[] }
 type PricingFilter = "" | "configured" | "unconfigured"
 const pageSize = 10
-const emptyCatalog: Catalog = { services: [], templates: [] }
+const emptyCatalog: Catalog = { services: [] }
 
 async function loadCatalog(signal: AbortSignal): Promise<Catalog> {
-  const [services, templates] = await Promise.all([
-    listServices(signal),
-    listPricingTemplates(signal),
-  ])
-  return { services, templates }
+  return { services: await listServices(signal) }
 }
 
 const requirements = [
@@ -60,8 +56,21 @@ const wideOnly = "max-[640px]:hidden"
 
 function Mark({ on }: { on: boolean }) {
   return (
-    <span className={on ? "font-semibold text-[#203f8c]" : "text-[#c3cad5]"}>
-      <span aria-hidden="true">{on ? "✓" : "–"}</span>
+    <span
+      className={
+        on
+          ? "text-[color:var(--portal-selected-text,#203f8c)]"
+          : "text-[color:var(--portal-muted-foreground,#c3cad5)]"
+      }
+    >
+      {on ? (
+        <Check
+          aria-hidden="true"
+          className="inline-block size-4 align-middle"
+        />
+      ) : (
+        <span aria-hidden="true">–</span>
+      )}
       <span className="sr-only">{on ? "Required" : "Not required"}</span>
     </span>
   )
@@ -75,7 +84,7 @@ export function ServiceOverviewPage() {
   const catalog = useAsyncResource(loadCatalog, [], {
     fallbackError: "Couldn't load services. Please try again.",
   })
-  const { services, templates } = catalog.data ?? emptyCatalog
+  const { services } = catalog.data ?? emptyCatalog
   const loading = catalog.loading && !catalog.data
   const unavailable = Boolean(catalog.error && !catalog.data)
   const count = services.length
@@ -84,12 +93,16 @@ export function ServiceOverviewPage() {
     (sum, service) => sum + service.packages.length,
     0,
   )
-  const priced = services.filter((service) => service.pricingTemplate).length
-  const usedTemplates = new Set(
-    services.flatMap((service) =>
-      service.pricingTemplateId ? [service.pricingTemplateId] : [],
-    ),
-  )
+  const hasPricing = (service: Service) =>
+    service.packages.length > 0 || Boolean(service.pricingTemplate)
+  const pricingLabel = (service: Service) => {
+    const models = new Set(service.packages.map((item) => item.pricingModel))
+    if (models.size > 1) return "Multiple pricing models"
+    const model =
+      service.packages[0]?.pricingModel ?? service.pricingTemplate?.pricingModel
+    return model ? pricingModelLabels[model] : "Not configured"
+  }
+  const priced = services.filter(hasPricing).length
   const percent = count ? Math.round((priced / count) * 100) : 0
   const departments = Array.from(
     new Map(
@@ -121,8 +134,8 @@ export function ServiceOverviewPage() {
           service.departments.some((item) => item.id === department)) &&
         (!pricing ||
           (pricing === "configured"
-            ? Boolean(service.pricingTemplate)
-            : !service.pricingTemplate)),
+            ? hasPricing(service)
+            : !hasPricing(service))),
     )
     .sort(
       (a, b) =>
@@ -165,22 +178,15 @@ export function ServiceOverviewPage() {
       description:
         priced < count
           ? `${count - priced} without pricing`
-          : "Pricing templates configured",
+          : "Pricing configured",
       icon: ClipboardList,
-    },
-    {
-      label: "Templates in Use",
-      value: usedTemplates.size,
-      formattedValue: `${usedTemplates.size} / ${templates.length}`,
-      description: `${Math.max(0, templates.length - usedTemplates.size)} unused`,
-      icon: FileStack,
     },
   ].map((metric) => ({
     ...metric,
     iconClassName:
       metric.label === "Priced Services" && priced < count
-        ? "text-[#a45b12]"
-        : "text-[#274b9d]",
+        ? "text-[color:var(--portal-warning,#a45b12)]"
+        : "text-[color:var(--portal-selected-text,#274b9d)]",
   }))
 
   return (
@@ -210,7 +216,7 @@ export function ServiceOverviewPage() {
         unavailable={unavailable}
         showCharts={false}
         variant="compact"
-        className="mt-5 grid-cols-1 sm:grid-cols-2 xl:grid-cols-4"
+        className="mt-5 grid-cols-1 sm:grid-cols-2 xl:grid-cols-3"
       />
       <div className="mt-4 grid min-w-0 gap-4 lg:grid-cols-2">
         <OverviewPanel
@@ -233,26 +239,28 @@ export function ServiceOverviewPage() {
           ) : (
             <div className="grid gap-3">
               <div>
-                <p className="m-0 text-xs text-[#65718a]">
+                <p className="m-0 text-xs text-[color:var(--portal-muted-foreground,#65718a)]">
                   Pricing configuration
                 </p>
-                <p className="mt-1 mb-2 text-2xl font-semibold tabular-nums text-[#101d35]">
+                <p className="mt-1 mb-2 text-2xl font-semibold tabular-nums text-[color:var(--portal-foreground,#101d35)]">
                   {percent}%
                 </p>
                 <ProgressMeter
                   value={priced}
                   max={Math.max(count, 1)}
                   label="Services with pricing configured"
-                  colorClass="bg-[#284f9e]"
+                  colorClass="bg-[var(--portal-brand,#284f9e)]"
                 />
-                <p className="mt-2 mb-0 text-xs text-[#65718a]">
+                <p className="mt-2 mb-0 text-xs text-[color:var(--portal-muted-foreground,#65718a)]">
                   {priced} configured · {count - priced} remaining
                 </p>
               </div>
               <p
                 className={cn(
-                  "m-0 border-t border-[#eceef1] pt-3 text-xs",
-                  count > priced ? "text-[#a45b12]" : "text-[#65718a]",
+                  "m-0 border-t border-[color:var(--portal-border,#eceef1)] pt-3 text-xs",
+                  count > priced
+                    ? "text-[color:var(--portal-warning,#a45b12)]"
+                    : "text-[color:var(--portal-muted-foreground,#65718a)]",
                 )}
               >
                 Pricing not configured:{" "}
@@ -320,9 +328,9 @@ export function ServiceOverviewPage() {
               ]}
             />
             {hasFilters && (
-              <Button variant="ghost" size="sm" onClick={reset}>
+              <ClearFiltersButton onClear={reset}>
                 Reset filters
-              </Button>
+              </ClearFiltersButton>
             )}
           </div>
           <div className="mt-4">
@@ -362,40 +370,47 @@ export function ServiceOverviewPage() {
                 />
               ) : (
                 <TableBody>
+                  {!unavailable && !visible.length && (
+                    <TableEmptyRow
+                      colSpan={8}
+                      title={count ? "No matching services" : "No services yet"}
+                      description={
+                        hasFilters
+                          ? "Try another search or reset the filters."
+                          : undefined
+                      }
+                    />
+                  )}
                   {visible.map((service) => (
                     <TableRow
                       key={service.id}
                       className={
-                        service.isActive ? undefined : "text-[#8a94a6]"
+                        service.isActive
+                          ? undefined
+                          : "text-[color:var(--portal-muted-foreground,#8a94a6)]"
                       }
                     >
                       <TableCell className="min-w-36">
                         <span
                           className={
                             service.isActive
-                              ? "font-medium text-[#182235]"
+                              ? "font-medium text-[color:var(--portal-foreground,#182235)]"
                               : "font-medium"
                           }
                         >
                           {service.name}
                         </span>
                         {!service.isActive && (
-                          <span className="ml-2 text-[11px] text-[#b4234d]">
+                          <span className="ml-2 text-[11px] text-[color:var(--portal-danger,#b4234d)]">
                             inactive
                           </span>
                         )}
-                        <span className="mt-0.5 hidden text-[11px] text-[#65718a] max-[640px]:block">
+                        <span className="mt-0.5 hidden text-[11px] text-[color:var(--portal-muted-foreground,#65718a)] max-[640px]:block">
                           {service.packages.length}{" "}
                           {service.packages.length === 1
                             ? "package"
                             : "packages"}{" "}
-                          ·{" "}
-                          {service.pricingTemplate
-                            ? pricingModelLabels[
-                                service.pricingTemplate.pricingModel
-                              ]
-                            : "No pricing"}{" "}
-                          ·{" "}
+                          · {pricingLabel(service)} ·{" "}
                           {service.departments.length
                             ? service.departments
                                 .map((item) => item.name)
@@ -414,12 +429,12 @@ export function ServiceOverviewPage() {
                         {service.packages.length}
                       </TableCell>
                       <TableCell className={wideOnly}>
-                        {service.pricingTemplate ? (
-                          pricingModelLabels[
-                            service.pricingTemplate.pricingModel
-                          ]
+                        {hasPricing(service) ? (
+                          pricingLabel(service)
                         ) : (
-                          <span className="text-[#a45b12]">Not configured</span>
+                          <span className="text-[color:var(--portal-warning,#a45b12)]">
+                            Not configured
+                          </span>
                         )}
                       </TableCell>
                       <TableCell className={wideOnly}>
@@ -428,7 +443,9 @@ export function ServiceOverviewPage() {
                             .map((item) => item.name)
                             .join(", ")
                         ) : (
-                          <span className="text-[#65718a]">None</span>
+                          <span className="text-[color:var(--portal-muted-foreground,#65718a)]">
+                            None
+                          </span>
                         )}
                       </TableCell>
                     </TableRow>
@@ -437,7 +454,7 @@ export function ServiceOverviewPage() {
               )}
               {!loading && !unavailable && count > 0 && (
                 <tfoot>
-                  <TableRow className="text-[#65718a]">
+                  <TableRow className="text-[color:var(--portal-muted-foreground,#65718a)]">
                     <TableCell>Catalog total</TableCell>
                     {requirements.map((column) => (
                       <TableCell
@@ -463,16 +480,10 @@ export function ServiceOverviewPage() {
                 </tfoot>
               )}
             </Table>
-            {!loading && !visible.length && (
+            {!loading && unavailable && (
               <EmptyState
                 size="sm"
-                title={
-                  unavailable
-                    ? "Service data unavailable"
-                    : count
-                      ? "No matching services"
-                      : "No services yet"
-                }
+                title="Service data unavailable"
                 description={
                   hasFilters
                     ? "Try another search or reset the filters."

@@ -54,7 +54,7 @@ function RequestCard({
     request.status === "PENDING" &&
     ["IN_PROGRESS", "ON_HOLD"].includes(stream.status)
   return (
-    <article className="rounded-xl border border-[#dfe4ec] bg-white p-4 sm:p-5">
+    <article className="rounded-xl border border-[color:var(--portal-border,#dfe4ec)] bg-[var(--portal-elevated,white)] p-4 sm:p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
           <Pill tone={request.kind === "CANCELLATION" ? "danger" : "brand"}>
@@ -64,16 +64,16 @@ function RequestCard({
             {requestStatusLabel(request)}
           </Pill>
         </div>
-        <span className="text-[11px] text-[#738096]">
+        <span className="text-[11px] text-[color:var(--portal-muted-foreground,#738096)]">
           {request.requestedBy.fullName || "Client"} ·{" "}
           {formatDate(request.createdAt)}
         </span>
       </div>
-      <p className="mt-3 mb-0 whitespace-pre-wrap text-sm leading-6 text-[#263247] [overflow-wrap:anywhere]">
+      <p className="mt-3 mb-0 whitespace-pre-wrap text-sm leading-6 text-[color:var(--portal-foreground,#263247)] [overflow-wrap:anywhere]">
         {request.details}
       </p>
       {request.responseNote && (
-        <p className="mt-3 mb-0 rounded-lg bg-[#f4f6fa] p-3 text-xs leading-5 text-[#52627a]">
+        <p className="mt-3 mb-0 rounded-lg bg-[var(--portal-elevated,#f4f6fa)] p-3 text-xs leading-5 text-[color:var(--portal-secondary-text,#52627a)]">
           Response: {request.responseNote}
         </p>
       )}
@@ -151,7 +151,7 @@ export function WorkspaceRequests({
     <section aria-label="Project requests" className="space-y-4">
       <header>
         <h2 className="m-0 text-sm font-semibold">Project requests</h2>
-        <p className="mt-1 mb-0 text-xs text-[#65718a]">
+        <p className="mt-1 mb-0 text-xs text-[color:var(--portal-muted-foreground,#65718a)]">
           Client change and cancellation requests for each project workstream.
           Department Heads can decide through the existing review workflow.
         </p>
@@ -162,7 +162,7 @@ export function WorkspaceRequests({
           if (!streamRequests.length) return null
           return (
             <section key={stream.id} className="space-y-3">
-              <h3 className="m-0 text-xs font-semibold text-[#52627a]">
+              <h3 className="m-0 text-xs font-semibold text-[color:var(--portal-secondary-text,#52627a)]">
                 {stream.serviceName}
               </h3>
               {streamRequests.map((request) => (

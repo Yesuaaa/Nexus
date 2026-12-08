@@ -2,7 +2,7 @@ package com.nexus.app.core.network
 
 object ApiEndpoints {
     // Local loopback; Android devices require adb reverse (pnpm dev:mobile).
-    const val DEFAULT_BASE_URL = "http://localhost:3001"
+    val DEFAULT_BASE_URL: String get() = com.nexus.app.core.config.BuildInfo.apiBaseUrl
 
     // Auth
     const val AUTH_LOGIN = "/api/auth/login"
@@ -42,6 +42,7 @@ object ApiEndpoints {
     fun projectWorkspace(id: String) = "/api/projects/$id"
 
     // Request Workflows & Billing
+    const val OUTSTANDING_ACTIONS = "/api/request-workflows/outstanding-actions"
     const val BILLING_LOGS = "/api/request-workflows/billing"
     fun workflowFileDownload(requestId: String, fileId: String) =
         "/api/request-workflows/$requestId/files/$fileId"

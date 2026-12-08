@@ -256,7 +256,7 @@ test(
       f.head,
       f.servicePath + "/messages/" + clientMessage.id,
     )
-    const wrongRole = await edit(
+    const clientOwnEdit = await edit(
       f.owner,
       f.servicePath + "/messages/" + clientMessage.id,
     )
@@ -287,24 +287,28 @@ test(
       }),
       other,
     )
-    assert.deepEqual(
-      await f.prisma.serviceRequestMessage.findUnique({
+    const editedClientMessage =
+      await f.prisma.serviceRequestMessage.findUniqueOrThrow({
         where: { id: clientMessage.id },
-      }),
-      clientMessage,
-    )
+      })
+    assert.ok(editedClientMessage.editedAt)
+    assert.deepEqual(editedClientMessage, {
+      ...clientMessage,
+      body: "edited body",
+      editedAt: editedClientMessage.editedAt,
+    })
     assert.deepEqual(
       [
         allowed.status,
         denied.status,
         nonAuthor.status,
-        wrongRole.status,
+        clientOwnEdit.status,
         wrongParent.status,
         deleted.status,
         repeated.status,
         editDeleted.status,
       ],
-      [200, 404, 404, 403, 404, 200, 200, 409],
+      [200, 404, 404, 200, 404, 200, 200, 409],
     )
   },
 )

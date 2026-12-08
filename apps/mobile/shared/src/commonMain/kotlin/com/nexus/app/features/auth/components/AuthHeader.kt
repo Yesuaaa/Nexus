@@ -8,7 +8,7 @@ import androidx.compose.ui.unit.sp
 @Composable
 fun AuthHeader() {
     Text(
-        "CLIENT PORTAL",
+        AuthLanguage.text("CLIENT PORTAL"),
         color = AuthPalette.Muted,
         fontSize = 10.sp,
         fontWeight = FontWeight.SemiBold,

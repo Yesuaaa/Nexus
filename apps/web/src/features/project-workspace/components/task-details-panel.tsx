@@ -95,7 +95,7 @@ export function TaskDetailsPanel({
         </SidePanelSection>
         {assignee && (
           <SidePanelSection title="Assigned staff skills">
-            <p className="m-0 text-xs leading-5 text-[#60718c]">
+            <p className="m-0 text-xs leading-5 text-[color:var(--portal-muted-foreground,#60718c)]">
               {assignee.profileSpecialties.join(", ") || "No skills recorded."}
             </p>
           </SidePanelSection>

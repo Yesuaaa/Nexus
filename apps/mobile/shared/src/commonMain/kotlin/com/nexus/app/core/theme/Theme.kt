@@ -4,6 +4,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.lightColorScheme
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.font.FontFamily
@@ -11,7 +13,7 @@ import org.jetbrains.compose.resources.Font
 import nexusmobile.shared.generated.resources.Res
 import nexusmobile.shared.generated.resources.inter
 
-private val LightColorScheme = lightColorScheme(
+private fun lightScheme() = lightColorScheme(
     primary = NexusColors.PrimaryBlue,
     onPrimary = NexusColors.TextWhite,
     primaryContainer = NexusColors.SurfaceHover,
@@ -38,6 +40,7 @@ val NexusShapes = Shapes(
 fun NexusTheme(
     content: @Composable () -> Unit
 ) {
+    val dark = com.nexus.app.core.config.UserPreferences.current.appearance == "dark"
     val inter = FontFamily(Font(Res.font.inter))
     val typography = NexusTypography.copy(
         headlineLarge = NexusTypography.headlineLarge.copy(fontFamily = inter),
@@ -53,7 +56,20 @@ fun NexusTheme(
         labelSmall = NexusTypography.labelSmall.copy(fontFamily = inter)
     )
     MaterialTheme(
-        colorScheme = LightColorScheme,
+        colorScheme = if (dark) darkColorScheme(
+            primary = NexusColors.LinkBlue,
+            onPrimary = Color(0xFF142B58),
+            primaryContainer = NexusColors.SurfaceHover,
+            onPrimaryContainer = NexusColors.TextPrimary,
+            secondary = NexusColors.AccentCyanLight,
+            background = NexusColors.Background,
+            onBackground = NexusColors.TextPrimary,
+            surface = NexusColors.Background,
+            onSurface = NexusColors.TextPrimary,
+            surfaceVariant = NexusColors.SurfaceLight,
+            onSurfaceVariant = NexusColors.TextSecondary,
+            outline = NexusColors.Border,
+        ) else lightScheme(),
         typography = typography,
         shapes = NexusShapes,
         content = content

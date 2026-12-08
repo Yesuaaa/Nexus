@@ -18,6 +18,7 @@ import {
 } from "./workspace-access.js"
 import { getProjectWorkspace } from "./workspace-details.service.js"
 import { writeWorkspaceEvent } from "./workspace-activity.js"
+import { requireCancellablePayments } from "../request-workflow/workflow-cancellation.js"
 
 export async function assignProjectTeamLead(
   userId: string,
@@ -121,59 +122,69 @@ export async function cancelProjectWorkspace(
   userId: string,
   workspaceId: string,
 ) {
-  await getPrisma()!.$transaction(async (tx) => {
-    const context = await getStaffContext(tx, userId)
-    const current = await getMutableWorkspace(tx, context, workspaceId)
-    requireWorkspaceManager(context, current.projects)
-    const { workspace } = await lockAndRevalidateManagedWorkspace(
-      tx,
-      userId,
-      workspaceId,
-      current,
-    )
-    const cancellable = workspace.projects.filter(({ status }) =>
-      ["PLANNED", "IN_PROGRESS", "ON_HOLD"].includes(status),
-    )
-    if (!cancellable.length)
-      throw new ServiceRequestsError(409, "This project is already archived")
-
-    const updated = await tx.project.updateMany({
-      where: {
-        id: { in: cancellable.map(({ id }) => id) },
-        status: { in: ["PLANNED", "IN_PROGRESS", "ON_HOLD"] },
-      },
-      data: { status: "CANCELLED", updatedAt: new Date() },
-    })
-    if (updated.count !== cancellable.length)
-      throw new ServiceRequestsError(
-        409,
-        "The project changed while you were cancelling it. Refresh and try again.",
+  await getPrisma()!.$transaction(
+    async (tx) => {
+      const context = await getStaffContext(tx, userId)
+      const current = await getMutableWorkspace(tx, context, workspaceId)
+      requireWorkspaceManager(context, current.projects)
+      const { workspace } = await lockAndRevalidateManagedWorkspace(
+        tx,
+        userId,
+        workspaceId,
+        current,
       )
-    for (const project of cancellable) {
-      await writeProjectLog(tx, userId, project.id, "WORKSPACE_CANCELLED", {
-        Status: [
-          projectAuditStatus(project.status),
-          projectAuditStatus("CANCELLED"),
-        ],
+      const cancellable = workspace.projects.filter(({ status }) =>
+        ["PLANNED", "IN_PROGRESS", "ON_HOLD"].includes(status),
+      )
+      if (!cancellable.length)
+        throw new ServiceRequestsError(409, "This project is already archived")
+
+      await requireCancellablePayments(
+        tx,
+        cancellable.flatMap(({ status, requestId }) =>
+          status === "PLANNED" && requestId ? [requestId] : [],
+        ),
+      )
+
+      const updated = await tx.project.updateMany({
+        where: {
+          id: { in: cancellable.map(({ id }) => id) },
+          status: { in: ["PLANNED", "IN_PROGRESS", "ON_HOLD"] },
+        },
+        data: { status: "CANCELLED", updatedAt: new Date() },
       })
-      if (project.requestId) {
-        await finishLoggedRequest(tx, project.requestId, userId, "CANCELLED")
-        await tx.requestWorkflow.updateMany({
-          where: { requestId: project.requestId },
-          data: { state: "CANCELLED" },
-        })
-      }
-      if (project.requestId)
-        await writeWorkspaceEvent(
-          tx,
-          project.requestId,
-          project.id,
-          userId,
-          "WORKSPACE_CANCELLED",
-          "Cancelled the project workspace.",
+      if (updated.count !== cancellable.length)
+        throw new ServiceRequestsError(
+          409,
+          "The project changed while you were cancelling it. Refresh and try again.",
         )
-    }
-  })
+      for (const project of cancellable) {
+        await writeProjectLog(tx, userId, project.id, "WORKSPACE_CANCELLED", {
+          Status: [
+            projectAuditStatus(project.status),
+            projectAuditStatus("CANCELLED"),
+          ],
+        })
+        if (project.requestId) {
+          await finishLoggedRequest(tx, project.requestId, userId, "CANCELLED")
+          await tx.requestWorkflow.updateMany({
+            where: { requestId: project.requestId },
+            data: { state: "CANCELLED" },
+          })
+        }
+        if (project.requestId)
+          await writeWorkspaceEvent(
+            tx,
+            project.requestId,
+            project.id,
+            userId,
+            "WORKSPACE_CANCELLED",
+            "Cancelled the project workspace.",
+          )
+      }
+    },
+    { timeout: 20_000 },
+  )
   return { saved: true }
 }
 

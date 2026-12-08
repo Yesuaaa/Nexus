@@ -96,7 +96,7 @@ export function AttendanceHistoryDetailsPanel({
             )}
           </DetailList>
           {(day.excessRequiresReview || day.overnightRequiresReview) && (
-            <div className="grid gap-1 text-xs text-[#805316]">
+            <div className="grid gap-1 text-xs text-[color:var(--portal-warning,#805316)]">
               {day.excessRequiresReview && (
                 <p className="m-0">
                   {Math.round(day.excessMinutes)}m excess requires review.
@@ -125,7 +125,7 @@ export function AttendanceHistoryDetailsPanel({
                 return (
                   <article
                     key={session.id}
-                    className="grid min-w-0 gap-3 rounded-lg border border-[#e8ebef] p-3"
+                    className="grid min-w-0 gap-3 rounded-lg border border-[color:var(--portal-border,#e8ebef)] p-3"
                   >
                     <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
                       <p className="m-0 text-xs font-semibold">
@@ -156,7 +156,7 @@ export function AttendanceHistoryDetailsPanel({
                       </DetailItem>
                     </DetailList>
                     {session.breaks.length > 0 && (
-                      <div className="grid gap-2 text-xs text-[#738096]">
+                      <div className="grid gap-2 text-xs text-[color:var(--portal-muted-foreground,#738096)]">
                         {session.breaks.map((pause) => (
                           <p
                             key={pause.id}
@@ -202,7 +202,9 @@ export function AttendanceHistoryDetailsPanel({
               })}
             </div>
           ) : (
-            <p className="m-0 text-xs text-[#738096]">No sessions recorded.</p>
+            <p className="m-0 text-xs text-[color:var(--portal-muted-foreground,#738096)]">
+              No sessions recorded.
+            </p>
           )}
         </SidePanelSection>
       </SidePanelBody>

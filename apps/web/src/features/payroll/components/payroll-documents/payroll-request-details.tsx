@@ -10,7 +10,11 @@ import { Pill } from "@/components/ui/pill"
 import { MemberRowSkeleton } from "@/components/ui/panel-loading"
 import { humanizeEnum } from "@/lib/format"
 import type { PayrollDocumentsState } from "../../hooks/use-payroll-documents"
-import { requestTypes, timestamp } from "../../model/payroll-documents"
+import {
+  concernStatusTone,
+  requestTypes,
+  timestamp,
+} from "../../model/payroll-documents"
 
 /** Request information, responses and activity history. */
 export function PayrollRequestDetails({
@@ -24,27 +28,30 @@ export function PayrollRequestDetails({
     selectedRequestDescription,
     requestDetail,
     requestConversation,
+    staff,
   } = documents
 
   return (
     <>
       {selectedDetails && !create && (
         <>
-          <SidePanelSection title="Request information">
-            <DetailList>
+          <SidePanelSection
+            title={staff ? "Concern information" : "Request information"}
+          >
+            <DetailList layout={staff ? "stacked" : "inline"}>
               <DetailItem label="Concern type">
                 {requestTypes.find(
                   (option) => option.value === selectedDetails.type,
                 )?.label ?? humanizeEnum(selectedDetails.type)}
               </DetailItem>
-              <DetailItem label="Employee">
-                {selectedDetails.employee.fullName}
-              </DetailItem>
-              <DetailItem label="Employee ID">
-                {selectedDetails.employee.employeeId}
-              </DetailItem>
               <DetailItem label="Status">
-                <Pill tone="neutral">
+                <Pill
+                  tone={
+                    staff
+                      ? concernStatusTone(selectedDetails.status)
+                      : "neutral"
+                  }
+                >
                   {humanizeEnum(selectedDetails.status)}
                 </Pill>
               </DetailItem>
@@ -59,14 +66,29 @@ export function PayrollRequestDetails({
               <DetailItem label="Related payslip">
                 {selectedDetails.payslip?.reference}
               </DetailItem>
-              <DetailItem label="Description">
-                {selectedRequestDescription?.body}
+              <DetailItem label="Employee">
+                {selectedDetails.employee.fullName}
               </DetailItem>
+              <DetailItem label="Employee ID">
+                {selectedDetails.employee.employeeId}
+              </DetailItem>
+              {!staff && (
+                <DetailItem label="Description">
+                  {selectedRequestDescription?.body}
+                </DetailItem>
+              )}
             </DetailList>
             {selectedDetails.needsFinancialCorrection && (
               <Pill tone="warning">Financial correction needed</Pill>
             )}
           </SidePanelSection>
+          {staff && selectedRequestDescription && (
+            <SidePanelSection title="Description">
+              <p className="m-0 rounded-lg border border-border bg-background px-3.5 py-3 text-xs leading-5 whitespace-pre-wrap [overflow-wrap:anywhere]">
+                {selectedRequestDescription.body}
+              </p>
+            </SidePanelSection>
+          )}
           {requestDetail.error && <Alert>{requestDetail.error}</Alert>}
           {requestDetail.loading && (
             <div aria-busy="true">
@@ -81,14 +103,14 @@ export function PayrollRequestDetails({
             <SidePanelSection title="Responses">
               {requestConversation.map((entry) => (
                 <div
-                  className="grid gap-1 border-b border-[#eceef1] pb-3 last:border-b-0"
+                  className="grid gap-1 border-b border-[color:var(--portal-border,#eceef1)] pb-3 last:border-b-0"
                   key={entry.id}
                 >
-                  <p className="text-xs">
+                  <p className="m-0 text-xs font-medium">
                     {entry.isAdmin ? "Payroll Admin" : "Employee"} ·{" "}
                     {timestamp(entry.createdAt)}
                   </p>
-                  <p className="m-0 whitespace-pre-wrap break-words text-sm">
+                  <p className="m-0 text-xs leading-5 whitespace-pre-wrap [overflow-wrap:anywhere]">
                     {entry.body}
                   </p>
                 </div>
@@ -116,13 +138,13 @@ export function PayrollRequestDetails({
                 ].filter(Boolean)
                 return (
                   <div
-                    className="grid gap-1 border-b border-[#eceef1] pb-3 text-xs last:border-b-0"
+                    className="grid gap-1 border-b border-[color:var(--portal-border,#eceef1)] pb-3 text-xs last:border-b-0"
                     key={entry.id}
                   >
                     <p className="font-medium">
                       {labels[activityName ?? ""] ?? humanizeEnum(entry.action)}
                     </p>
-                    <p className="text-[#738096]">
+                    <p className="text-[color:var(--portal-muted-foreground,#738096)]">
                       {humanizeEnum(entry.actorRoleAtTime)} ·{" "}
                       {timestamp(entry.createdAt)}
                     </p>

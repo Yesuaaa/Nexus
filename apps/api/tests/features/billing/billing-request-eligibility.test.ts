@@ -53,7 +53,7 @@ test(
     const payload = (requestId: string) => ({
       requestId,
       description: "Design",
-      total: "100.00",
+      items: [{ description: "Design", quantity: 1, unitPrice: "100.00" }],
       issueDate: "2026-11-01",
       dueDate: "2026-12-31",
     })

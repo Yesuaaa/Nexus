@@ -108,6 +108,30 @@ test("inbox preview matches package search and excludes title-only search", asyn
 })
 
 for (const width of [1440, 390]) {
+  test(`clear filters resets request search and status at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 })
+    const state = await mockInbox(page)
+    state.requests = [fixture(1), { ...fixture(2), status: "CANCELLED" }]
+    await page.goto("/request-inbox")
+    const search = page.getByRole("searchbox", { name: "Search requests" })
+    const status = page.getByRole("combobox", { name: "Filter requests" })
+    const clearFilters = page.getByRole("button", { name: "Clear filters" })
+    await expect(page.getByText("SR-INBOX-1", { exact: true })).toBeVisible()
+    await expect(clearFilters).toHaveCount(0)
+    await status.click()
+    await page.getByRole("option", { name: "Cancelled", exact: true }).click()
+    await expect(clearFilters).toBeVisible()
+    await search.fill("SR-INBOX-2")
+    await clearFilters.click()
+    await expect(search).toHaveValue("")
+    await expect(status).toHaveText("All statuses")
+    await expect(clearFilters).toHaveCount(0)
+    await expect(page.getByText("SR-INBOX-1", { exact: true })).toBeVisible()
+    await expect(page.getByText("SR-INBOX-2", { exact: true })).toBeVisible()
+  })
+
   test(`inbox rows refresh when a booking status changes elsewhere at ${width}px`, async ({
     page,
   }) => {
@@ -492,24 +516,115 @@ test("department head sees a department-scoped request overview", async ({
   const state = await mockInbox(page)
   state.requests[1]!.status = "UNDER_REVIEW"
   state.requests[2]!.status = "ACTIVATED"
+  state.requests[3]!.status = "CONCLUDED"
   await page.goto("/request-inbox/overview")
 
   await expect(
     page.getByRole("heading", { name: "Request Overview", exact: true }),
   ).toBeVisible()
   await expect(
-    page.getByRole("definition").filter({ hasText: "9" }).first(),
+    page
+      .getByRole("region", { name: "Department request figures" })
+      .getByText("8", { exact: true }),
   ).toBeVisible()
+  await expect(
+    page
+      .getByRole("link", { name: "View pending requests", exact: true })
+      .getByText("8", { exact: true }),
+  ).toHaveClass(/text-foreground/)
+  await expect(page.getByText("8 pending", { exact: true })).toHaveClass(
+    /text-foreground/,
+  )
   await expect(
     page.getByRole("link", { name: "Open inbox", exact: true }),
   ).toHaveAttribute("href", "/request-inbox")
   await expect(
-    page.getByText("Website Development · booking-11", { exact: true }),
+    page
+      .getByRole("table", { name: "Recent requests" })
+      .getByText("booking-11", { exact: true }),
   ).toBeVisible()
+  await expect(page.getByText("Other statuses", { exact: true })).toBeVisible()
   await expect(
     page.getByRole("link", { name: "Request overview", exact: true }),
   ).toHaveAttribute("aria-current", "page")
+  await page
+    .getByRole("link", { name: "View pending requests", exact: true })
+    .click()
+  await expect(
+    page.getByRole("combobox", { name: "Filter requests" }),
+  ).toHaveText("Pending")
+  await expect
+    .poll(() => state.queries.some((query) => query.includes("view=pending")))
+    .toBe(true)
+  await page.goto("/request-inbox/overview")
+  await page
+    .getByRole("link", { name: "View Website Development request" })
+    .first()
+    .click()
+  await expect(page.getByText("Reach more customers.")).toBeVisible()
+  await expect
+    .poll(() =>
+      state.queries.some((query) => query.includes("search=booking-11")),
+    )
+    .toBe(true)
 })
+for (const width of [1440, 390]) {
+  test(`request overview fits at ${width}px`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width, height: 920 })
+    await mockInbox(page)
+    await page.goto("/request-inbox/overview")
+    await expect(
+      page.getByRole("table", { name: "Recent requests" }),
+    ).toBeVisible()
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= window.innerWidth,
+      ),
+    ).toBe(true)
+    await page.screenshot({
+      path: testInfo.outputPath(`request-overview-${width}.png`),
+      fullPage: true,
+    })
+  })
+}
+
+test("empty request overview does not imply pending work", async ({ page }) => {
+  const state = await mockInbox(page)
+  state.requests = []
+  await page.goto("/request-inbox/overview")
+  await expect(
+    page.getByText("No requests are awaiting department action."),
+  ).toBeVisible()
+  await expect(
+    page.getByText("No requests are visible to your department.").first(),
+  ).toBeVisible()
+  await expect(
+    page.getByRole("link", { name: "Review pending requests" }),
+  ).toHaveCount(0)
+})
+
+test("request overview reports errors and retries", async ({ page }) => {
+  await mockInbox(page)
+  let failing = true
+  await page.route("**/api/request-inbox/overview", (route) =>
+    failing
+      ? route.fulfill({ status: 503, json: { error: "Overview unavailable" } })
+      : route.fallback(),
+  )
+  await page.goto("/request-inbox/overview")
+  await expect(
+    page.getByRole("alert").filter({ hasText: "Overview unavailable" }),
+  ).toBeVisible()
+  await expect(
+    page.getByText("Request distribution is unavailable."),
+  ).toBeVisible()
+  failing = false
+  await page.getByRole("button", { name: "Try again" }).click()
+  await expect(
+    page.getByRole("table", { name: "Recent requests" }),
+  ).toBeVisible()
+})
+
 test.use({ reducedMotion: "reduce" })
 
 for (const width of [1440, 390]) {

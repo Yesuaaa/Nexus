@@ -13,6 +13,7 @@ class NotificationsViewModel(private val repository: ClientCommunicationReposito
     val state = mutable.asStateFlow()
     private var refreshJob: Job? = null
     private var mutation: Job? = null
+    internal suspend fun awaitMutation() { mutation?.join() }
     fun reset() { refreshJob?.cancel(); mutation?.cancel(); mutable.value = NotificationsState() }
     fun refresh() {
         refreshJob?.cancel()

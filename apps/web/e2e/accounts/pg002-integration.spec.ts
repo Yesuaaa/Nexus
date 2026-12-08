@@ -41,48 +41,56 @@ test("[PG-002-F001-A003-T010] create persists through the browser, Next proxy, E
     },
   )
 
-  await page.goto("/accounts")
-  const table = page.getByRole("table", { name: "Accounts", exact: true })
-  await expect(
-    table.getByText("PG002 Browser Superadmin", { exact: true }),
-  ).toBeVisible()
+  await page.goto("/accounts/employees")
+  const table = page.getByRole("table", { name: "Employees", exact: true })
   await page
-    .getByRole("button", { name: "Create account", exact: true })
+    .getByRole("button", { name: "Create Employee", exact: true })
     .click()
-  const dialog = page.getByRole("dialog", { name: "Create account" })
-  await dialog.getByLabel("Email address").fill(email)
-  await dialog.getByLabel("Full name").fill(fullName)
-  await dialog.getByLabel("Contact number").fill("09123456789")
-  await dialog.getByLabel(/^Password/).fill(password)
-  await dialog.getByLabel(/^Confirm password/).fill(password)
+  const dialog = page.getByRole("dialog", { name: "Add Employee" })
+  await dialog.locator("#employee-id").fill("0200")
+  await dialog.locator("#employee-email").fill(email)
+  await dialog.locator("#employee-full-name").fill(fullName)
+  await dialog.locator("#employee-contact-number").fill("09123456789")
+  await dialog.locator("#employee-position").fill("Engineer")
+  await dialog.getByRole("combobox", { name: "Employment type" }).click()
+  await page.getByRole("option", { name: "Full Time" }).click()
+  await dialog.locator("#employee-start-date").fill("2026-01-15")
+  await dialog.getByRole("combobox", { name: "Department" }).click()
+  await page.getByRole("option", { name: "Engineering" }).click()
+  await dialog.getByRole("combobox", { name: "Team" }).click()
+  await page.getByRole("option", { name: "No Team" }).click()
+  await dialog.getByRole("combobox", { name: "Account role" }).click()
+  await page.getByRole("option", { name: "Admin", exact: true }).click()
+  await dialog.locator("#employee-password").fill(password)
+  await dialog.locator("#employee-password-confirmation").fill(password)
 
   const createResponsePromise = page.waitForResponse((response) => {
     const request = response.request()
     return (
       request.method() === "POST" &&
-      new URL(response.url()).pathname === "/api/users"
+      new URL(response.url()).pathname === "/api/employees"
     )
   })
   await dialog
-    .getByRole("button", { name: "Create account", exact: true })
+    .getByRole("button", { name: "Add Employee", exact: true })
     .click()
   const createResponse = await createResponsePromise
   expect(createResponse.status()).toBe(201)
   expect(new URL(createResponse.url()).origin).toBe("http://127.0.0.1:5274")
   const createdPayload = (await createResponse.json()) as {
-    user: { id: string; email: string; role: string }
+    employee: { id: string; employeeId: string; email: string }
   }
-  expect(createdPayload.user.email).toBe(email)
-  expect(createdPayload.user.role).toBe("USER")
+  expect(createdPayload.employee.email).toBe(email)
+  expect(createdPayload.employee.employeeId).toBe("EXP-0200")
   await expect(dialog).toHaveCount(0)
-  await expect(table.getByText(fullName, { exact: true })).toBeVisible()
+  await expect(table.getByText(email, { exact: true })).toBeVisible()
 
   await page.reload()
   const reloadedTable = page.getByRole("table", {
-    name: "Accounts",
+    name: "Employees",
     exact: true,
   })
-  await expect(reloadedTable.getByText(fullName, { exact: true })).toBeVisible()
+  await expect(reloadedTable.getByText(email, { exact: true })).toBeVisible()
 
   const stateResponse = await page.request.get(
     "http://127.0.0.1:31372/state?email=" + encodeURIComponent(email),
@@ -106,20 +114,20 @@ test("[PG-002-F001-A003-T010] create persists through the browser, Next proxy, E
     workforceCount: number
   }
   expect(state.user).toEqual({
-    id: createdPayload.user.id,
+    id: expect.any(String),
     email,
     fullName,
-    role: "USER",
+    role: "ADMIN",
     isActive: true,
     accountDeletedAt: null,
-    employeeId: null,
+    employeeId: createdPayload.employee.id,
   })
   expect(state.createdHistory).toEqual([
     {
       actorAccountId: "pg002-browser-root",
       actorRoleAtTime: "SUPERADMIN",
-      origin: "ACCOUNT_MANAGEMENT",
+      origin: "EMPLOYEE_MANAGEMENT",
     },
   ])
-  expect(state.workforceCount).toBe(0)
+  expect(state.workforceCount).toBe(2)
 })

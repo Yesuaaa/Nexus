@@ -8,13 +8,24 @@ import {
 } from "../../shared/validation.js"
 import { requireAuth } from "../auth/auth.middleware.js"
 import {
+  parseReplyTarget,
+  registerMessageActions,
+} from "../../shared/query/message-actions.js"
+import { readMessageId } from "../../shared/query/conversation-read.js"
+import { authRateLimit } from "../auth/auth.limiter.js"
+import { conversationTyping } from "../request-conversations/conversation-typing.js"
+import { conversationEvents } from "../request-conversations/conversation-stream.js"
+import {
   createInternalConversation,
   getInternalConversation,
   listInternalContacts,
   listInternalConversations,
   markInternalConversationRead,
   sendInternalMessage,
+  changeInternalMessage,
+  refreshInternalMessages,
   isInternalRole,
+  getInternalConversationAccess,
 } from "./internal-conversations.service.js"
 
 export const internalConversationsRouter = Router()
@@ -65,6 +76,25 @@ internalConversationsRouter.param(
   "id",
   recordIdParam("Invalid internal conversation id"),
 )
+internalConversationsRouter.post(
+  "/:id/typing",
+  authRateLimit({ production: 60 }),
+  conversationTyping(async (userId, id) => {
+    const access = await getInternalConversationAccess(userId, id)
+    return { id, canSend: access.canSend }
+  }, "internal-conversation"),
+)
+internalConversationsRouter.get(
+  "/:id/events",
+  conversationEvents(
+    async (user, id) => {
+      await getInternalConversationAccess(user.id, id)
+      return { id }
+    },
+    undefined,
+    "internal-conversation",
+  ),
+)
 
 internalConversationsRouter.get("/:id", async (request, response) => {
   const before = request.query.before
@@ -86,6 +116,7 @@ internalConversationsRouter.patch("/:id/read", async (request, response) => {
     await markInternalConversationRead(
       request.auth!.user.id,
       String(request.params.id),
+      readMessageId(request.body),
     ),
   )
 })
@@ -108,6 +139,13 @@ internalConversationsRouter.post("/:id/messages", async (request, response) => {
     String(request.params.id),
     input.body.trim(),
     input.clientMessageId,
+    parseReplyTarget(input),
   )
   response.status(201).json({ message })
+})
+
+registerMessageActions(internalConversationsRouter, {
+  refresh: (actor, id, ids) => refreshInternalMessages(actor.id, id, ids),
+  change: (actor, id, messageId, body) =>
+    changeInternalMessage(actor.id, id, messageId, body),
 })

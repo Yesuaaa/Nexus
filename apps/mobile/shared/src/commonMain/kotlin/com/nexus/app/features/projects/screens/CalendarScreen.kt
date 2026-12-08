@@ -71,10 +71,10 @@ fun CalendarScreen(onBooking: () -> Unit, onEvent: (CalendarEvent) -> Unit, view
                 Text("${monthNames[month.monthNumber - 1]} ${month.year}", Modifier.weight(1f), color = NexusColors.TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                 TextButton(onClick = { selectedValue = today.toString(); monthValue = LocalDate(today.year, today.monthNumber, 1).toString() }) { Text("Today", fontSize = 12.sp) }
                 IconButton(onClick = { monthValue = month.minus(DatePeriod(months = 1)).toString() }, modifier = Modifier.size(40.dp)) {
-                    Icon(Icons.Outlined.ChevronLeft, "Previous month", tint = NexusColors.PrimaryBlue)
+                    Icon(Icons.Outlined.ChevronLeft, "Previous month", tint = NexusColors.LinkBlue)
                 }
                 IconButton(onClick = { monthValue = month.plus(DatePeriod(months = 1)).toString() }, modifier = Modifier.size(40.dp)) {
-                    Icon(Icons.Outlined.ChevronRight, "Next month", tint = NexusColors.PrimaryBlue)
+                    Icon(Icons.Outlined.ChevronRight, "Next month", tint = NexusColors.LinkBlue)
                 }
             }
             Row(Modifier.fillMaxWidth()) {
@@ -86,7 +86,7 @@ fun CalendarScreen(onBooking: () -> Unit, onEvent: (CalendarEvent) -> Unit, view
                         val chosen = date == selected
                         val events = byDate[date].orEmpty()
                         Column(Modifier.weight(1f).heightIn(min = 44.dp).clip(RoundedCornerShape(6.dp))
-                            .background(if (chosen) NexusColors.PrimaryBlue else if (events.isNotEmpty()) Color(0xFFE2ECFF) else Color.Transparent)
+                            .background(if (chosen) NexusColors.PrimaryBlue else if (events.isNotEmpty()) com.nexus.app.core.theme.NexusColors.SurfaceHover else Color.Transparent)
                             .semantics { contentDescription = "$date, ${events.size} events${if (chosen) ", selected" else ""}" }
                             .clickable { selectedValue = date.toString(); if (date.monthNumber != month.monthNumber) monthValue = LocalDate(date.year, date.monthNumber, 1).toString() }
                             .padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {

@@ -76,7 +76,7 @@ fun BookedRequestsScreen(
 
     if (state.detailId != null) {
         val detail = state.detail
-        LazyColumn(modifier.fillMaxSize().background(Color(0xFFF7F8FA)),
+        LazyColumn(modifier.fillMaxSize().background(com.nexus.app.core.theme.NexusColors.SurfaceLight),
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 0.dp, bottom = 8.dp + LocalNexusBottomPadding.current),
             verticalArrangement = Arrangement.spacedBy(16.dp)) {
             item { TextButton(shape = NexusButtonShape, onClick = { closeDetails() }, enabled = !state.cancelling,
@@ -100,8 +100,8 @@ fun BookedRequestsScreen(
                 } }
                 item { BookingPanel("Pricing & dates") {
                     InfoLine("Pricing at submission", detail.price())
-                    InfoLine("Submitted", detail.createdAt.take(10))
-                    InfoLine("Last updated", detail.updatedAt.take(10))
+                    InfoLine("Submitted", com.nexus.app.core.config.formatUserDate(detail.createdAt))
+                    InfoLine("Last updated", com.nexus.app.core.config.formatUserDate(detail.updatedAt))
                 } }
                 item {
                     NexusButton(
@@ -136,7 +136,7 @@ fun BookedRequestsScreen(
             state = refreshState,
             indicator = {
                 PullToRefreshDefaults.Indicator(state = refreshState, isRefreshing = state.loading,
-                    modifier = Modifier.align(Alignment.TopCenter), containerColor = Color.White, color = NexusColors.PrimaryBlue)
+                    modifier = Modifier.align(Alignment.TopCenter), containerColor = com.nexus.app.core.theme.NexusColors.Background, color = NexusColors.LinkBlue)
             },
             modifier = modifier.fillMaxSize().background(NexusCollectionStyle.Background)) {
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 16.dp + LocalNexusBottomPadding.current),
@@ -147,10 +147,10 @@ fun BookedRequestsScreen(
                 item {
                     val summary = state.result.summary
                     NexusCollectionStats(listOf(summary.total to "Total requests", summary.pending to "Pending review",
-                        summary.inProgress to "In review", summary.completed to "Closed"))
+                        summary.inProgress to "In progress", summary.completed to "Concluded"))
                 }
                 item { NexusSearchField(state.filters.search, viewModel::search, "Search reference, service, or package", soft = true) }
-                item { NexusFilterTabs(listOf("" to "All", "SUBMITTED" to "Pending", "UNDER_REVIEW" to "In review", "CLOSED" to "Closed"),
+                item { NexusFilterTabs(listOf("" to "All", "SUBMITTED" to "Pending", "UNDER_REVIEW" to "In review", "CONCLUDED" to "Concluded"),
                     state.filters.status, viewModel::status) }
                 item { Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically) {
@@ -174,25 +174,25 @@ fun BookedRequestsScreen(
                 items(state.result.requests, key = { it.id }) { request ->
                     Card(onClick = { viewModel.open(request.id) }, enabled = !state.loading,
                         modifier = Modifier.fillMaxWidth(),
-                        colors = CardDefaults.cardColors(containerColor = Color.White),
+                        colors = CardDefaults.cardColors(containerColor = com.nexus.app.core.theme.NexusColors.Background),
                         shape = RoundedCornerShape(18.dp), elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)) {
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                 Text(request.title.ifBlank { request.service.name }, modifier = Modifier.weight(1f),
                                     fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = NexusColors.HeaderDarkNavy)
-                                Text("View", fontSize = 12.sp, color = NexusColors.PrimaryBlue)
+                                Text("View", fontSize = 12.sp, color = NexusColors.LinkBlue)
                             }
                             Text(request.service.name + " · " + (request.packageName ?: "Standard service"),
                                 fontSize = 12.sp, color = NexusColors.TextSecondary)
                             request.referenceNumber?.let { Text(it, fontSize = 11.sp, color = NexusColors.TextSecondary) }
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                 StatusBadge(request.status)
-                                Text(request.createdAt.take(10), fontSize = 11.sp, color = NexusColors.TextSecondary)
+                                Text(com.nexus.app.core.config.formatUserDate(request.createdAt), fontSize = 11.sp, color = NexusColors.TextSecondary)
                             }
                         }
                     }
                 }
-                item {
+                if (state.error == null && state.result.requests.isNotEmpty()) item {
                     NexusCollectionPagination("${state.result.total} results", state.filters.page, state.result.pages,
                         !state.loading, viewModel::page)
                 }

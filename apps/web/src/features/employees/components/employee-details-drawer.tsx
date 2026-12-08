@@ -22,6 +22,7 @@ import {
   employmentStatusLabels,
   employmentStatusTones,
   employmentTypeLabels,
+  getEmployeeStatus,
 } from "../model/employment"
 import { useAsyncResource } from "@/lib/use-async-resource"
 import { usePortalAccount } from "@/features/auth/providers/account-context"
@@ -36,7 +37,7 @@ function DetailsSkeleton() {
       {[4, 6].map((rows, section) => (
         <div key={section} className="grid gap-3">
           <Skeleton className="h-3.5 w-36" />
-          <div className="divide-y divide-[#eceef1] rounded-lg border border-[#e8ebef] px-3.5">
+          <div className="divide-y divide-[color:var(--portal-border,#eceef1)] rounded-lg border border-[color:var(--portal-border,#e8ebef)] px-3.5">
             {Array.from({ length: rows }, (_, row) => (
               <div key={row} className="flex justify-between gap-4 py-3">
                 <Skeleton className="h-2.5 w-20" />
@@ -74,7 +75,7 @@ export function EmployeeDetailsDrawer({
   const employee = resource.data ?? null
   const { loading, error: loadError } = resource
 
-  const status = employee?.status ?? null
+  const status = employee ? getEmployeeStatus(employee) : null
 
   return (
     <SidePanel
@@ -149,7 +150,7 @@ export function EmployeeDetailsDrawer({
                     <button
                       type="button"
                       className={cn(
-                        "cursor-pointer rounded border-0 bg-transparent p-0 text-xs font-semibold text-[#294a9b] hover:underline",
+                        "cursor-pointer rounded border-0 bg-transparent p-0 text-xs font-semibold text-[color:var(--portal-selected-text,#294a9b)] hover:underline",
                         focusRing,
                       )}
                       onClick={() =>
@@ -169,9 +170,6 @@ export function EmployeeDetailsDrawer({
                     {employee.employmentType
                       ? employmentTypeLabels[employee.employmentType]
                       : null}
-                  </DetailItem>
-                  <DetailItem label="Status">
-                    {status && employmentStatusLabels[status]}
                   </DetailItem>
                   <DetailItem label="Start date">
                     {employee.startDate

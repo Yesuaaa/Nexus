@@ -124,7 +124,9 @@ test("[P13-002] client project chat link opens the matching project conversation
   await page.getByRole("link", { name: "Open project chat" }).click()
 
   expect((await conversationResponse).status()).toBe(200)
-  await expect(page).toHaveURL("/messages?project=project-1")
+  await expect(page).toHaveURL(
+    "/messages?project=project-1&workspace=project-1",
+  )
   await expect(
     page
       .getByRole("region", { name: "Project conversation" })

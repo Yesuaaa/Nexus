@@ -157,7 +157,7 @@ fun NexusSkeletonContent(layout: SkeletonLayout, modifier: Modifier = Modifier) 
 fun NexusSkeletonPage(layout: SkeletonLayout, modifier: Modifier = Modifier) {
     val collection = layout == SkeletonLayout.REQUESTS || layout == SkeletonLayout.PROJECTS
     NexusSkeletonContent(layout, modifier.fillMaxSize().background(if (collection)
-        NexusCollectionStyle.Background else Color(0xFFF7F8FA))
+        NexusCollectionStyle.Background else NexusColors.SurfaceLight)
         .verticalScroll(rememberScrollState())
         .padding(start = if (layout == SkeletonLayout.SERVICES) 24.dp else if (collection) 16.dp else 20.dp,
             end = if (layout == SkeletonLayout.SERVICES) 24.dp else if (collection) 16.dp else 20.dp,
@@ -182,7 +182,7 @@ private fun SkeletonLines(title: Float = .65f) {
 
 @Composable
 private fun SkeletonPanel(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    Surface(modifier.fillMaxWidth(), color = Color.White, shape = RoundedCornerShape(14.dp), border = BorderStroke(1.dp, NexusColors.Border)) {
+    Surface(modifier.fillMaxWidth(), color = NexusColors.Background, shape = RoundedCornerShape(14.dp), border = BorderStroke(1.dp, NexusColors.Border)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp), content = content)
     }
 }

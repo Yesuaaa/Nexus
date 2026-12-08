@@ -27,12 +27,12 @@ import com.nexus.app.features.workflow.model.*
 
 object ConversationStyle {
     val Navy = Color(0xFF203F8C)
-    val Background = Color(0xFFF7F8FA)
-    val Ink = Color(0xFF1A2233)
-    val Muted = Color(0xFF52627A)
-    val Border = Color(0xFFE1E4EA)
-    val Divider = Color(0xFFEFEFEE)
-    val Notice = Color(0xFFEDF1F9)
+    val Background get() = com.nexus.app.core.theme.NexusColors.SurfaceLight
+    val Ink get() = com.nexus.app.core.theme.NexusColors.TextPrimary
+    val Muted get() = com.nexus.app.core.theme.NexusColors.TextSecondary
+    val Border get() = com.nexus.app.core.theme.NexusColors.Border
+    val Divider get() = com.nexus.app.core.theme.NexusColors.Border
+    val Notice get() = com.nexus.app.core.theme.NexusColors.SurfaceHover
 }
 
 @Composable
@@ -49,7 +49,7 @@ fun ChatMessageBubble(own: Boolean, deleted: Boolean = false, content: @Composab
         modifier = Modifier.widthIn(max = 300.dp),
         shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp,
             bottomEnd = if (own) 6.dp else 16.dp, bottomStart = if (own) 16.dp else 6.dp),
-        color = if (deleted) Color(0xFFF6F8FC) else if (own) ConversationStyle.Navy else Color(0xFFDFE4EB),
+        color = if (deleted) com.nexus.app.core.theme.NexusColors.SurfaceLight else if (own) ConversationStyle.Navy else com.nexus.app.core.theme.NexusColors.SurfaceHover,
         contentColor = if (deleted) ConversationStyle.Muted else if (own) Color.White else ConversationStyle.Ink,
         border = if (deleted) BorderStroke(1.dp, Color(0xFFD8E1EF)) else null,
     ) {
@@ -83,7 +83,7 @@ fun DocumentFrame(title: String, icon: ImageVector, badge: String? = null, compl
             Text(title, Modifier.weight(1f), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
             badge?.let { WorkflowPill(it, complete) }
         }
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp)).background(Color.White).padding(12.dp), verticalArrangement = Arrangement.spacedBy(16.dp), content = content)
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp)).background(com.nexus.app.core.theme.NexusColors.Background).padding(12.dp), verticalArrangement = Arrangement.spacedBy(16.dp), content = content)
     }
 }
 
@@ -102,7 +102,7 @@ fun WorkflowDocumentCards(workflow: ClientWorkflow, onFile: (WorkflowFile) -> Un
         DocumentFrame("Payment requirement", Icons.Outlined.CreditCard, if (verified) "Verified" else humanStatus(payment.status), verified) {
             Text((if (payment.currency == "PHP") "\u20B1" else payment.currency + " ") + displayAmount(payment.amount),
                 color = ConversationStyle.Navy, fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.SemiBold)
-            Text("Sandbox card checkout confirms payment automatically. Uploaded payment proof is reviewed by the department head or assigned verifier before project activation.", fontSize = 14.sp, lineHeight = 21.sp, color = ConversationStyle.Ink)
+            Text("Complete checkout using the payment options available for this booking. Uploaded payment proof is reviewed by the department head or assigned verifier before project activation.", fontSize = 14.sp, lineHeight = 21.sp, color = ConversationStyle.Ink)
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp)).background(ConversationStyle.Notice).padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Icon(Icons.Outlined.Info, null, Modifier.size(16.dp), tint = ConversationStyle.Navy)
                 Text(if (verified) "Payment has been verified. Project activation will wait until the required agreement is approved too." else "Payment can be completed now. Project activation will wait until the required agreement is approved too.",
@@ -124,7 +124,6 @@ fun WorkflowDocumentCards(workflow: ClientWorkflow, onFile: (WorkflowFile) -> Un
                     }
                 }
             }
-            workflow.files.firstOrNull { it.id == payment.proofFileId }?.let { file -> FileAttachmentCard(file, { onFile(file) }) }
         }
     }
 }
@@ -138,7 +137,7 @@ fun FileAttachmentCard(file: WorkflowFile, onDownload: () -> Unit) {
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("File \u00B7 ${maxOf(1, file.size / 1024)} KB", Modifier.weight(1f), fontSize = 12.sp, color = ConversationStyle.Muted)
-            Box(Modifier.size(36.dp).clip(RoundedCornerShape(6.dp)).background(Color.White).border(1.dp, ConversationStyle.Border, RoundedCornerShape(6.dp)).clickable(onClick = onDownload), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(36.dp).clip(RoundedCornerShape(6.dp)).background(com.nexus.app.core.theme.NexusColors.Background).border(1.dp, ConversationStyle.Border, RoundedCornerShape(6.dp)).clickable(onClick = onDownload), contentAlignment = Alignment.Center) {
                 Icon(Icons.Outlined.FileDownload, "Download ${file.name}", Modifier.size(20.dp), tint = ConversationStyle.Navy)
             }
         }
@@ -156,7 +155,7 @@ fun SystemEventRow(summary: String, complete: Boolean = false) {
 @Composable
 fun BookingOption(booking: ConversationBooking, selected: Boolean, onClick: () -> Unit, showProgress: Boolean = false) {
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
-        .background(if (selected) ConversationStyle.Notice else Color.White)
+        .background(if (selected) ConversationStyle.Notice else com.nexus.app.core.theme.NexusColors.Background)
         .border(1.dp, if (selected) ConversationStyle.Navy else ConversationStyle.Border, RoundedCornerShape(8.dp))
         .clickable(onClick = onClick).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(12.dp)) {

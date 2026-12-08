@@ -5,10 +5,11 @@ import kotlinx.serialization.Serializable
 @Serializable data class Person(val id: String = "", val fullName: String? = null, val imageUrl: String? = null, val specialistId: String? = null)
 @Serializable data class Department(val name: String = "", val head: Person? = null)
 @Serializable data class ServiceName(val name: String = "")
+@Serializable data class ReplyReference(val id: String, val body: String? = null, val deletedAt: String? = null, val sender: Person = Person())
 @Serializable data class ChatMessage(
     val id: String, val body: String? = null, val clientMessageId: String? = null,
     val createdAt: String = "", val editedAt: String? = null, val deletedAt: String? = null,
-    val sender: Person = Person(), val booking: ConversationBooking? = null
+    val sender: Person = Person(), val booking: ConversationBooking? = null, val replyTo: ReplyReference? = null
 )
 @Serializable data class ConversationBooking(val id: String, val title: String = "", val serviceName: String = "", val status: String = "", val referenceNumber: String? = null, val workflowState: String = "PENDING_REVIEW")
 @Serializable data class ConversationRow(
@@ -22,9 +23,9 @@ import kotlinx.serialization.Serializable
 @Serializable data class History(val messages: List<ChatMessage> = emptyList(), val nextCursor: String? = null,
     val selectedBookingId: String? = null, val archived: Boolean = true, val canSend: Boolean = false, val conversation: ConversationInfo? = null,
     val meetings: List<ConversationMeeting> = emptyList())
-@Serializable data class SendMessage(val body: String, val clientMessageId: String, val bookingId: String? = null)
+@Serializable data class SendMessage(val body: String, val clientMessageId: String, val bookingId: String? = null, val replyToId: String? = null)
 @Serializable data class MessageResponse(val message: ChatMessage)
-data class PendingMessage(val clientMessageId: String, val body: String, val failed: Boolean = false, val failureReason: String? = null, val bookingId: String? = null)
+data class PendingMessage(val clientMessageId: String, val body: String, val failed: Boolean = false, val failureReason: String? = null, val bookingId: String? = null, val replyToId: String? = null)
 
 /** Server identities replace optimistic entries even after an ambiguous send timeout. */
 fun mergeMessages(existing: List<ChatMessage>, incoming: List<ChatMessage>): List<ChatMessage> =

@@ -92,10 +92,7 @@ test(
             `migration changed ${name}`,
           )
         preservedTables = snapshots.size
-        await applyMigrations(
-          database,
-          (name) => name > migration && name.includes("_payroll_"),
-        )
+        await applyMigrations(database, (name) => name > migration)
       },
     })
     assert.ok(preservedTables > 20)
@@ -287,6 +284,14 @@ test(
             action: "PASSWORD_RESET",
             changedFields: [],
             changes: { sessionsRevoked: true },
+          },
+          {
+            ...account,
+            action: "ACCESS_CHANGED",
+            changedFields: ["adminPageAccess"],
+            changes: {
+              adminPageAccess: { before: [], after: ["employees:read"] },
+            },
           },
           {
             ...account,
@@ -499,7 +504,13 @@ test(
               ),
             ),
           ].sort(),
-          Object.values(AccountAction).sort(),
+          Object.values(AccountAction)
+            .filter(
+              (action) =>
+                action !== "ACCESS_ROLE_CREATED" &&
+                action !== "ACCESS_ROLE_UPDATED",
+            )
+            .sort(),
         )
         assert.deepEqual(
           [

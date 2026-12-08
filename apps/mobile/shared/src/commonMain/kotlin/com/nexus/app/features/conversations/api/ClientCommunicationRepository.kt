@@ -21,6 +21,7 @@ import kotlinx.serialization.json.*
 class CommunicationException(val status: Int, message: String) : Exception(message)
 @Serializable private data class ErrorBody(val error: String = "Request failed. Please retry.")
 class ClientCommunicationRepository(private val client: HttpClient) {
+    val actions = ChatActionsRepository(client, "/api/request-conversations")
     private suspend inline fun <reified T> HttpResponse.checked(): T {
         if (!status.isSuccess()) {
             val message = try { body<ErrorBody>().error } catch (e: kotlinx.coroutines.CancellationException) { throw e }

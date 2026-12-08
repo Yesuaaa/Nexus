@@ -1,5 +1,7 @@
 import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
+import { employeesRepository } from "../../../../src/features/employees/employees.repository.js"
+import { manilaCalendarDay } from "../../../../src/shared/calendar-date.js"
 import type { LeaveContext } from "./context.js"
 
 /** Submission, overlap, review, approval, reversal and cancellation. */
@@ -16,6 +18,10 @@ export async function leaveLifecycle({
   superadmin,
   expectLeaveNotifications,
 }: LeaveContext) {
+  const leaveDay = manilaCalendarDay(new Date("2026-11-17T16:00:00Z"))
+  const directoryEntry = (date: Date) =>
+    employeesRepository.findById(employee.employee.id, date)
+
   const preview = await api(employee, "/leave/preview", {
     body: { startDate: "2026-11-20", endDate: "2026-11-23" },
   })
@@ -29,6 +35,7 @@ export async function leaveLifecycle({
 
   const created = await submit()
   assert.equal(created.request.status, "SUBMITTED")
+  assert.equal((await directoryEntry(leaveDay))?.status, "ACTIVE")
 
   // PG-011-F001-A014-T003: overlapping active requests are rejected without
   // leaving request, snapshot, decision, or notification records behind.
@@ -114,6 +121,34 @@ export async function leaveLifecycle({
   }
   assert.equal(approved.request.status, "APPROVED")
 
+  const dayBefore = manilaCalendarDay(new Date("2026-11-17T15:59:59Z"))
+  const dayAfter = manilaCalendarDay(new Date("2026-11-20T16:00:00Z"))
+  assert.equal((await directoryEntry(dayBefore))?.status, "ACTIVE")
+  assert.equal((await directoryEntry(dayAfter))?.status, "ACTIVE")
+  const onLeave = await directoryEntry(leaveDay)
+  assert.equal(onLeave?.status, "ON_LEAVE")
+  assert.equal(onLeave.accountIsActive, true)
+
+  const directoryFilters = {
+    search: employee.user.email,
+    departmentId: employee.employee.departmentId ?? "",
+    employmentType: "",
+    page: 1,
+  }
+  const listOnLeave = await employeesRepository.listAccounts(
+    { ...directoryFilters, status: "ON_LEAVE" },
+    leaveDay,
+  )
+  const listActive = await employeesRepository.listAccounts(
+    { ...directoryFilters, status: "ACTIVE" },
+    leaveDay,
+  )
+  assert.deepEqual(
+    listOnLeave.employees.map(({ id }) => id),
+    [employee.employee.id],
+  )
+  assert.equal(listActive.total, 0)
+
   clock.now = new Date("2026-11-18T08:00:00+08:00")
   const current = await api(employee, "/attendance/me/current")
   assert.equal(current.status, 200, "attendance current")
@@ -177,6 +212,7 @@ export async function leaveLifecycle({
     200,
     `reverse: ${await reverseResponse.clone().text()}`,
   )
+  assert.equal((await directoryEntry(leaveDay))?.status, "ACTIVE")
 
   clock.now = new Date("2026-11-17T08:00:00+08:00")
   const workedClock = await api(employee, "/attendance/me/clock-in", {

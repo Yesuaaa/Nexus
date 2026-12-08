@@ -87,6 +87,8 @@ fun HelpScreen(
             )
         }
 
+        item { com.nexus.app.features.legal.LegalLinks() }
+
         if (groups.isEmpty()) {
             item {
                 HelpSearchEmptyState(query = search.trim())
@@ -109,7 +111,7 @@ fun HelpScreen(
             SupportBookingCard(
                 onOpenMessages = onOpenMessages,
                 onEmailClick = {
-                    val email = "support@converyn.test"
+                    val email = com.nexus.app.core.config.BuildInfo.supportEmail
                     if (onEmailSupport != null) {
                         onEmailSupport(email)
                     } else {
@@ -137,7 +139,7 @@ private fun FaqGroupSection(
         Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(8.dp),
-            color = Color.White,
+            color = com.nexus.app.core.theme.NexusColors.Background,
             border = BorderStroke(1.dp, NexusColors.Border),
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
@@ -274,7 +276,7 @@ private fun HelpSearchEmptyState(query: String) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(8.dp),
-        color = Color.White,
+        color = com.nexus.app.core.theme.NexusColors.Background,
         border = BorderStroke(1.dp, NexusColors.Border),
     ) {
         Column(
@@ -287,7 +289,7 @@ private fun HelpSearchEmptyState(query: String) {
             Box(
                 modifier = Modifier
                     .size(36.dp)
-                    .background(Color(0xFFF1F4F7), CircleShape),
+                    .background(com.nexus.app.core.theme.NexusColors.SurfaceHover, CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
@@ -321,7 +323,7 @@ private fun SupportBookingCard(
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(8.dp),
-        color = Color.White,
+        color = com.nexus.app.core.theme.NexusColors.Background,
         border = BorderStroke(1.dp, NexusColors.Border),
     ) {
         Column(
@@ -337,7 +339,7 @@ private fun SupportBookingCard(
                 Icon(
                     imageVector = Icons.Outlined.ChatBubbleOutline,
                     contentDescription = null,
-                    tint = NexusColors.PrimaryBlue,
+                    tint = NexusColors.LinkBlue,
                     modifier = Modifier.size(20.dp),
                 )
                 Text(
@@ -368,10 +370,10 @@ private fun SupportBookingCard(
                     color = NexusColors.TextSecondary,
                 )
                 Text(
-                    text = "support@converyn.test",
+                    text = com.nexus.app.core.config.BuildInfo.supportEmail,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Medium,
-                    color = NexusColors.PrimaryBlue,
+                    color = NexusColors.LinkBlue,
                     textDecoration = TextDecoration.Underline,
                     modifier = Modifier.clickable(role = Role.Button, onClick = onEmailClick),
                 )

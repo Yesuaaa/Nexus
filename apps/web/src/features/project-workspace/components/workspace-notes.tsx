@@ -186,7 +186,7 @@ export function WorkspaceNotes({
     <section aria-label="Project notes" className="space-y-5">
       <header>
         <h2 className="m-0 text-sm font-semibold">Project notes</h2>
-        <p className="mt-1 mb-0 text-xs text-[#65718a]">
+        <p className="mt-1 mb-0 text-xs text-[color:var(--portal-muted-foreground,#65718a)]">
           Notes stay internal unless a reviewer approves them for the client.
         </p>
       </header>
@@ -195,12 +195,14 @@ export function WorkspaceNotes({
         <section
           key={stream.id}
           aria-label={`${stream.serviceName} notes`}
-          className="space-y-3 rounded-xl border border-[#dfe4ec] bg-white p-4 sm:p-5"
+          className="space-y-3 rounded-xl border border-[color:var(--portal-border,#dfe4ec)] bg-[var(--portal-elevated,white)] p-4 sm:p-5"
         >
           <div>
             <h3 className="m-0 text-sm font-semibold">{stream.serviceName}</h3>
             {stream.name !== stream.serviceName && (
-              <p className="mt-1 mb-0 text-xs text-[#65718a]">{stream.name}</p>
+              <p className="mt-1 mb-0 text-xs text-[color:var(--portal-muted-foreground,#65718a)]">
+                {stream.name}
+              </p>
             )}
           </div>
           {(stream.notes ?? []).length ? (
@@ -214,7 +216,7 @@ export function WorkspaceNotes({
                 return (
                   <article
                     key={note.id}
-                    className="rounded-lg border border-[#e6eaf0] bg-[#fbfcfe] p-4"
+                    className="rounded-lg border border-[color:var(--portal-border,#e6eaf0)] bg-[var(--portal-elevated,#fbfcfe)] p-4"
                   >
                     <ol className="m-0 list-none space-y-4 p-0">
                       {note.revisions.map((revision) => {
@@ -235,7 +237,7 @@ export function WorkspaceNotes({
                                 <Pill tone={noteStatusTone(revision.status)}>
                                   {noteStatusLabel(revision.status)}
                                 </Pill>
-                                <span className="text-[11px] text-[#738096]">
+                                <span className="text-[11px] text-[color:var(--portal-muted-foreground,#738096)]">
                                   Revision {revision.revision}
                                 </span>
                                 {revision.clientVisible && (
@@ -248,37 +250,37 @@ export function WorkspaceNotes({
                                   <Pill tone="neutral">Unpublished</Pill>
                                 )}
                               </div>
-                              <span className="text-[11px] text-[#738096]">
+                              <span className="text-[11px] text-[color:var(--portal-muted-foreground,#738096)]">
                                 {revision.author.fullName || "Project staff"} ·{" "}
                                 {formatDate(revision.submittedAt)}
                               </span>
                             </div>
-                            <p className="mt-3 mb-0 whitespace-pre-wrap text-sm leading-6 text-[#263247] [overflow-wrap:anywhere]">
+                            <p className="mt-3 mb-0 whitespace-pre-wrap text-sm leading-6 text-[color:var(--portal-foreground,#263247)] [overflow-wrap:anywhere]">
                               {revision.content}
                             </p>
                             {revision.feedback && (
-                              <div className="mt-3 rounded-md border-l-2 border-[#c8d4e8] bg-white px-3 py-2">
-                                <p className="m-0 text-[10px] font-semibold text-[#52627a]">
+                              <div className="mt-3 rounded-md border-l-2 border-[color:var(--portal-border,#c8d4e8)] bg-[var(--portal-elevated,white)] px-3 py-2">
+                                <p className="m-0 text-[10px] font-semibold text-[color:var(--portal-secondary-text,#52627a)]">
                                   Feedback from{" "}
                                   {revision.reviewedBy?.fullName || "reviewer"}
                                   {revision.reviewedAt
                                     ? ` · ${formatDate(revision.reviewedAt)}`
                                     : ""}
                                 </p>
-                                <p className="mt-1 mb-0 whitespace-pre-wrap text-xs leading-5 text-[#52627a]">
+                                <p className="mt-1 mb-0 whitespace-pre-wrap text-xs leading-5 text-[color:var(--portal-secondary-text,#52627a)]">
                                   {revision.feedback}
                                 </p>
                               </div>
                             )}
                             {revision.publishedAt && (
-                              <p className="mt-2 mb-0 text-[11px] text-[#738096]">
+                              <p className="mt-2 mb-0 text-[11px] text-[color:var(--portal-muted-foreground,#738096)]">
                                 Published by{" "}
                                 {revision.publishedBy?.fullName || "reviewer"} ·{" "}
                                 {formatDate(revision.publishedAt)}
                               </p>
                             )}
                             {revision.supersededAt && (
-                              <p className="mt-2 mb-0 text-[11px] text-[#738096]">
+                              <p className="mt-2 mb-0 text-[11px] text-[color:var(--portal-muted-foreground,#738096)]">
                                 Superseded by revision{" "}
                                 {revision.supersededByRevision?.revision ??
                                   "unknown"}{" "}
@@ -286,7 +288,7 @@ export function WorkspaceNotes({
                               </p>
                             )}
                             {revision.unpublishedAt && (
-                              <p className="mt-2 mb-0 text-[11px] text-[#738096]">
+                              <p className="mt-2 mb-0 text-[11px] text-[color:var(--portal-muted-foreground,#738096)]">
                                 Unpublished by{" "}
                                 {revision.unpublishedBy?.fullName || "reviewer"}{" "}
                                 · {formatDate(revision.unpublishedAt)}
@@ -318,7 +320,7 @@ export function WorkspaceNotes({
                                 </div>
                               )}
                             {canReview && (
-                              <div className="mt-3 space-y-3 rounded-lg border border-[#e0e6ef] bg-white p-3">
+                              <div className="mt-3 space-y-3 rounded-lg border border-[color:var(--portal-border,#e0e6ef)] bg-[var(--portal-elevated,white)] p-3">
                                 <label className="grid gap-1.5 text-xs font-medium">
                                   Review feedback
                                   <FormTextarea
@@ -341,7 +343,7 @@ export function WorkspaceNotes({
                                     placeholder="Add feedback when requesting changes or rejecting."
                                   />
                                 </label>
-                                <label className="flex items-center gap-2 text-xs text-[#52627a]">
+                                <label className="flex items-center gap-2 text-xs text-[color:var(--portal-secondary-text,#52627a)]">
                                   <Checkbox
                                     checked={reviewDraft.clientVisible}
                                     disabled={
@@ -443,7 +445,7 @@ export function WorkspaceNotes({
                       })}
                     </ol>
                     {canRevise && (
-                      <div className="mt-4 space-y-2 border-t border-[#e6eaf0] pt-4">
+                      <div className="mt-4 space-y-2 border-t border-[color:var(--portal-border,#e6eaf0)] pt-4">
                         <label className="grid gap-1.5 text-xs font-medium">
                           Submit a revision
                           <FormTextarea
@@ -488,7 +490,7 @@ export function WorkspaceNotes({
             />
           )}
           {stream.canUploadDeliverables && (
-            <div className="space-y-2 border-t border-[#e6eaf0] pt-4">
+            <div className="space-y-2 border-t border-[color:var(--portal-border,#e6eaf0)] pt-4">
               <label className="grid gap-1.5 text-xs font-medium">
                 Add a project note
                 <FormTextarea

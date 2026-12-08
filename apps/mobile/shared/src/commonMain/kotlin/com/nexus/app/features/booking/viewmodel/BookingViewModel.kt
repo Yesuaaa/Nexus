@@ -23,12 +23,30 @@ data class BookingState(
     val pendingSubmission: BookingDraft? = null, val receipt: RequestReceipt? = null
 )
 
-class BookingViewModel(private val repository: BookingGateway) : ViewModel() {
+class BookingViewModel(
+    private val repository: BookingGateway,
+    private val drafts: BookingDraftStore? = null,
+    private val session: com.nexus.app.core.session.SessionManager? = null,
+) : ViewModel() {
+    private val owner = session?.state?.value?.user?.id
+    private val generation = session?.generation
+    private var restoring = owner?.let { drafts?.read(it) }
     private val mutableState = MutableStateFlow(BookingState())
     val state = mutableState.asStateFlow()
     private val events = MutableSharedFlow<AuthToast>(extraBufferCapacity = 4)
     val toasts = events.asSharedFlow()
-    init { loadCatalog() }
+    init {
+        viewModelScope.launch {
+            state.collect { value ->
+                if (owner != null && session?.generation == generation && session?.state?.value?.user?.id == owner && restoring == null) {
+                    if (value.receipt != null || value.draft.serviceId.isBlank()) drafts?.clear(owner)
+                    else drafts?.save(owner, StoredBookingDraft(serviceName = value.service?.name.orEmpty(), step = value.step,
+                        packageSelected = value.packageSelected, draft = value.draft, pendingSubmission = value.pendingSubmission))
+                }
+            }
+        }
+        loadCatalog()
+    }
 
     fun loadCatalog() {
         if (mutableState.value.loading) return
@@ -36,7 +54,26 @@ class BookingViewModel(private val repository: BookingGateway) : ViewModel() {
         viewModelScope.launch {
             try {
                 val services = repository.services()
+                if (session != null && (session.generation != generation || session.state.value.user?.id != owner)) return@launch
                 mutableState.update { it.copy(services = services, loading = false) }
+                restoring?.let { saved ->
+                    val available = services.firstOrNull { it.id == saved.draft.serviceId && it.isActive }
+                    val service = available ?: saved.pendingSubmission?.let {
+                        CatalogService(saved.draft.serviceId, saved.serviceName, isActive = false)
+                    }
+                    restoring = null
+                    if (service == null) {
+                        owner?.let { drafts?.clear(it) }
+                        mutableState.update { it.copy(error = "The service in your saved draft is no longer available.") }
+                    } else {
+                        val validPackage = saved.draft.packageId == null || service.packages.any { it.id == saved.draft.packageId && it.isActive }
+                        mutableState.update { it.copy(service = service, step = if (validPackage || saved.pendingSubmission != null) saved.step else 2,
+                            draft = if (validPackage || saved.pendingSubmission != null) saved.draft else saved.draft.copy(packageId = null),
+                            packageSelected = saved.packageSelected && (validPackage || saved.pendingSubmission != null),
+                            pendingSubmission = saved.pendingSubmission) }
+                        if (saved.pendingSubmission == null && saved.step == 4) loadSpecialists()
+                    }
+                }
             }
             catch (e: CancellationException) { throw e }
             catch (e: Exception) { mutableState.update { it.copy(loading = false, error = message(e)) } }
@@ -129,6 +166,10 @@ class BookingViewModel(private val repository: BookingGateway) : ViewModel() {
         val errors = draft.errors()
         if (errors.isNotEmpty()) { mutableState.update { it.copy(step = 3, fieldErrors = errors) }; return }
         mutableState.update { it.copy(submitting = true, pendingSubmission = draft, error = null) }
+        if (owner != null && session?.generation == generation && session?.state?.value?.user?.id == owner) {
+            drafts?.save(owner, StoredBookingDraft(serviceName = current.service.name, step = current.step,
+                packageSelected = current.packageSelected, draft = current.draft, pendingSubmission = draft))
+        }
         viewModelScope.launch {
             try {
                 val receipt = repository.submit(draft)

@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
 import { test } from "node:test"
 import { startPgliteApp } from "./support/pglite-app.js"
+import { checkMessageActions } from "./support/message-actions.js"
 import { issueSession } from "../src/features/auth/auth.service.js"
 import { sendInternalMessage } from "../src/features/internal-conversations/internal-conversations.service.js"
 import type { User } from "../src/generated/prisma/client.js"
@@ -48,6 +49,7 @@ test(
     const created = await call(staff!, "", "POST", { recipientId: admin!.id })
     assert.equal(created.status, 201)
     const { id } = (await created.json()) as { id: string }
+    assert.equal((await call(staff!, `/${id}/typing`, "POST")).status, 204)
     const reverse = await call(admin!, "", "POST", { recipientId: staff!.id })
     assert.equal(((await reverse.json()) as { id: string }).id, id)
     assert.equal(await prisma.internalConversation.count(), 1)
@@ -68,12 +70,48 @@ test(
       unreadCount: number
     }
     assert.equal(unread.unreadCount, 1)
+    const displayed = await prisma.internalMessage.findFirstOrThrow({
+      where: { conversationId: id },
+    })
+    const arriving = await prisma.internalMessage.create({
+      data: {
+        id: `${displayed.id}-next`,
+        conversationId: id,
+        senderId: staff!.id,
+        createdAt: displayed.createdAt,
+        body: "Arrived after the browser loaded the thread",
+        clientMessageId: randomUUID(),
+      },
+    })
+    const bounded = await call(admin!, `/${id}/read`, "PATCH", {
+      messageId: displayed.id,
+    })
+    assert.equal(bounded.status, 200)
+    assert.equal(
+      ((await bounded.json()) as { conversationUnreadCount: number })
+        .conversationUnreadCount,
+      1,
+    )
     assert.equal((await call(admin!, `/${id}/read`, "PATCH")).status, 200)
+    await prisma.internalMessage.delete({ where: { id: arriving.id } })
     const read = (await (await call(admin!, "")).json()) as {
       unreadCount: number
     }
     assert.equal(read.unreadCount, 0)
+    const actionIds = await checkMessageActions(
+      (path, method, body) => call(staff!, `/${id}${path}`, method, body),
+      (path, method, body) => call(admin!, `/${id}${path}`, method, body),
+      (id, ageMs) =>
+        prisma.internalMessage.update({
+          where: { id },
+          data: { createdAt: new Date(Date.now() - ageMs) },
+        }),
+    )
+    await prisma.internalMessage.deleteMany({
+      where: { id: { in: actionIds } },
+    })
     for (const actor of [superadmin!, outsider!]) {
+      assert.equal((await call(actor, `/${id}/typing`, "POST")).status, 404)
       assert.equal((await call(actor, `/${id}`)).status, 404)
       assert.equal(
         (

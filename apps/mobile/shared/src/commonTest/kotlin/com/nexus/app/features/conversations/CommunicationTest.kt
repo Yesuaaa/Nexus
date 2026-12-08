@@ -22,6 +22,7 @@ import io.ktor.client.request.*
 import io.ktor.http.*
 import io.ktor.http.content.TextContent
 import io.ktor.serialization.kotlinx.json.json
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.CompletableDeferred
@@ -168,7 +169,7 @@ class CommunicationTest {
                 )
                 assertEquals(projectId, navigated.await())
                 assertNull(requestTarget)
-                yield()
+                vm.awaitMutation()
             }
 
             val groupedNavigation = CompletableDeferred<String>()
@@ -197,7 +198,7 @@ class CommunicationTest {
             assertTrue(reads.any { it.endsWith("/group-latest/read") })
             assertTrue(requestAccessChecks.isEmpty())
         } finally {
-            vm.viewModelScope.cancel()
+            vm.viewModelScope.coroutineContext[kotlinx.coroutines.Job]?.cancelAndJoin()
             client.close()
         }
     }
@@ -228,7 +229,7 @@ class CommunicationTest {
             assertEquals("request-1", navigated.await())
             assertEquals(listOf("access", "read"), calls)
         } finally {
-            vm.viewModelScope.cancel()
+            vm.viewModelScope.coroutineContext[kotlinx.coroutines.Job]?.cancelAndJoin()
             client.close()
         }
     }
@@ -249,7 +250,7 @@ class CommunicationTest {
             assertFalse(repositoryCalled)
             assertFalse(navigated)
         } finally {
-            vm.viewModelScope.cancel()
+            vm.viewModelScope.coroutineContext[kotlinx.coroutines.Job]?.cancelAndJoin()
             client.close()
         }
     }
@@ -324,7 +325,7 @@ class CommunicationTest {
             vm.state.first { it.projectMessages.size == 1 && it.projectPending.isEmpty() }
             assertEquals("Milestone update check", vm.state.value.projectMessages.single().body)
         } finally {
-            vm.viewModelScope.cancel()
+            vm.viewModelScope.coroutineContext[kotlinx.coroutines.Job]?.cancelAndJoin()
             client.close()
         }
     }

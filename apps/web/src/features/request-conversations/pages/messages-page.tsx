@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import dynamic from "next/dynamic"
 import Link from "next/link"
-import { useRouter } from "next/navigation"
+import { usePathname, useRouter, useSearchParams } from "next/navigation"
+import { readWorkspaceMessageContext } from "../model/workspace-messages"
 import {
   Archive,
   ArrowLeft,
@@ -21,6 +22,7 @@ import {
 import { PanelIcon } from "@/components/layout/icons"
 import { Alert } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
+import { HoverTooltip } from "@/components/ui/hover-tooltip"
 import { usePortalAccount } from "@/features/auth/providers/account-context"
 import { cn } from "@/lib/utils"
 import {
@@ -52,10 +54,18 @@ import { ConversationListSkeleton } from "../components/conversation-list-skelet
 import { errorMessage } from "@/lib/error-message"
 import { watchVisibleRefresh } from "@/lib/visible-refresh"
 import { useWorkspaceModuleId } from "@/features/workspaces/providers/workspace-provider"
+import { getWorkspaceModules } from "@/features/dashboard/model/workspace-modules"
 import { getMessagesView } from "../model/messages-view"
 import { canInspectBusinessConversations } from "@/features/auth/model/permissions"
-
-const conversationRailStorageKey = "nexus.messages.conversation-rail-collapsed"
+import {
+  canUseInquiryChat,
+  type InquirySelection,
+} from "@/features/inquiry-conversations/api/inquiry-conversations-api"
+import { InquiryChatPage } from "@/features/inquiry-conversations/pages/inquiry-chat-page"
+import {
+  conversationRailClass,
+  useConversationRail,
+} from "../hooks/use-conversation-rail"
 
 const RequestConversation = dynamic(
   () =>
@@ -92,10 +102,34 @@ type MessagesPageProps = {
   mode: "requests" | "internal"
   serviceOnly?: boolean
   projectOnly?: boolean
+  inquirySelection?: InquirySelection | null
 }
 export function MessagesPage(props: MessagesPageProps) {
   const account = usePortalAccount()
   const moduleId = useWorkspaceModuleId()
+  const pathname = usePathname()
+  const searchParams = useSearchParams()
+  const workspace = readWorkspaceMessageContext(
+    pathname,
+    searchParams,
+    account.role,
+  )
+  if (workspace) {
+    return (
+      <main
+        aria-label="Project messages"
+        className="mt-2 flex h-[calc(100dvh-84px)] min-w-0 flex-col overflow-hidden max-[767px]:mt-1.5 max-[767px]:h-[calc(100dvh-76px)]"
+      >
+        <InternalConversation
+          conversationId={workspace.projectId}
+          kind="project"
+          transport={projectConversationTransport}
+          listHref={workspace.workspaceHref}
+          backLabel="Back to project"
+        />
+      </main>
+    )
+  }
   const inboxView = getMessagesView(account, moduleId, {
     internal: props.mode === "internal" || !!props.internalId,
     project: !!props.projectId || (!!props.projectOnly && !props.requestId),
@@ -104,6 +138,11 @@ export function MessagesPage(props: MessagesPageProps) {
   const mode = inboxView === "internal" ? "internal" : "requests"
   const serviceOnly = inboxView === "service"
   const projectOnly = inboxView === "project"
+  if (props.inquirySelection !== undefined && canUseInquiryChat(account)) {
+    return (
+      <InquiryChatPage key={account.id} selection={props.inquirySelection} />
+    )
+  }
   return (
     <ConversationInbox
       key={`${mode}:${serviceOnly}:${projectOnly}`}
@@ -126,6 +165,7 @@ function ConversationInbox({
 }: MessagesPageProps) {
   const router = useRouter()
   const account = usePortalAccount()
+  const moduleId = useWorkspaceModuleId()
   const [result, setResult] = useState<ConversationList | null>(null)
   const [internalResult, setInternalResult] =
     useState<InternalConversationList | null>(null)
@@ -153,18 +193,7 @@ function ConversationInbox({
   const [loading, setLoading] = useState(true)
   const loadedPages = useRef(1)
   const listVersion = useRef(0)
-  const [conversationRailCollapsed, setConversationRailCollapsed] = useState(
-    () => {
-      if (typeof window === "undefined") return false
-      try {
-        return (
-          window.sessionStorage.getItem(conversationRailStorageKey) === "true"
-        )
-      } catch {
-        return false
-      }
-    },
-  )
+  const [conversationRailCollapsed, setConversationRail] = useConversationRail()
   const isClient = account.role === "USER"
   const canUseInternalChat = !isClient
   const canUseProjectChat =
@@ -180,18 +209,6 @@ function ConversationInbox({
   )
   const canCollapseConversations = isClient || account.role === "STAFF"
   const railCollapsed = canCollapseConversations && conversationRailCollapsed
-
-  function setConversationRail(collapsed: boolean) {
-    setConversationRailCollapsed(collapsed)
-    try {
-      window.sessionStorage.setItem(
-        conversationRailStorageKey,
-        String(collapsed),
-      )
-    } catch {
-      // Keep the control functional when storage is unavailable.
-    }
-  }
 
   const updatePreview = useCallback((id: string, message: RequestMessage) => {
     setResult((previous) => {
@@ -585,47 +602,48 @@ function ConversationInbox({
       : result?.nextCursor || projectChats.result?.nextCursor
   const moreConversationsLoading = loadingMore || projectChats.loadingMore
   const nextView = view === "active" ? "archived" : "active"
+  const backLabel = "Back to dashboard"
+  const backHref = isClient
+    ? "/dashboard"
+    : (getWorkspaceModules(account).find((module) => module.id === moduleId)
+        ?.href ?? "/module")
   return (
-    <main
-      aria-label="Messages"
-      className={cn(
-        contentClass,
-        "grid h-[calc(100dvh-94px)] min-h-[480px] overflow-hidden rounded-[20px] transition-[grid-template-columns] duration-[240ms] ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none max-[767px]:h-[calc(100dvh-80px)] max-[767px]:min-h-[420px] max-[767px]:grid-cols-1",
-        railCollapsed
-          ? "grid-cols-[76px_minmax(0,1fr)]"
-          : "grid-cols-[clamp(220px,20vw,360px)_minmax(0,1fr)]",
-      )}
-    >
+    <>
       <nav
         aria-label="Conversations"
+        data-conversation-rail={railCollapsed ? "collapsed" : "expanded"}
         className={cn(
-          "flex min-h-0 flex-col border-r border-[#efefee] max-[767px]:border-r-0",
+          conversationRailClass,
           hasSelection && "max-[767px]:hidden",
         )}
       >
         <header
           className={cn(
-            "flex h-[68px] shrink-0 items-center gap-2 transition-[padding] duration-[240ms] ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none",
-            railCollapsed ? "justify-center px-3" : "px-5",
-            "max-[767px]:justify-between max-[767px]:px-5",
+            "flex h-[68px] shrink-0 items-center gap-2 px-3",
+            railCollapsed &&
+              "h-auto flex-col-reverse gap-1 py-2 max-[767px]:h-[68px] max-[767px]:flex-row max-[767px]:gap-2 max-[767px]:py-0",
           )}
         >
-          <div
+          <Link
+            href={backHref}
+            aria-label={backLabel}
+            className={iconButtonClass}
+          >
+            <ArrowLeft size={18} strokeWidth={1.75} aria-hidden="true" />
+            <HoverTooltip side="right">{backLabel}</HoverTooltip>
+          </Link>
+          <h1
             className={cn(
-              "mr-auto flex min-w-0 items-center gap-2",
-              railCollapsed
-                ? "hidden max-[767px]:flex max-[767px]:max-w-32"
-                : "max-w-full",
+              "mr-auto min-w-0 truncate text-sm font-semibold",
+              railCollapsed && "hidden max-[767px]:block",
             )}
           >
-            <h1 className="m-0 min-w-0 overflow-hidden text-sm font-semibold whitespace-nowrap">
-              {serviceOnly
-                ? "Service Messages"
-                : projectOnly
-                  ? "Project Messages"
-                  : "Messages"}
-            </h1>
-          </div>
+            {serviceOnly
+              ? "Service Messages"
+              : projectOnly
+                ? "Project Messages"
+                : "Messages"}
+          </h1>
           {mode === "requests" && Boolean(unreadCount) && (
             <span
               role="status"
@@ -633,7 +651,7 @@ function ConversationInbox({
               aria-atomic="true"
               aria-label={`${unreadCount} unread messages`}
               className={cn(
-                "grid max-w-10 min-w-5 place-items-center overflow-hidden rounded-full bg-[#294a9b] px-1.5 py-0.5 text-[10px] font-semibold whitespace-nowrap text-white transition-[max-width,min-width,opacity,transform,padding] duration-[160ms] ease-out motion-reduce:transition-none",
+                "grid max-w-10 min-w-5 place-items-center overflow-hidden rounded-full bg-[var(--portal-brand,#294a9b)] px-1.5 py-0.5 text-[10px] font-semibold whitespace-nowrap text-white transition-[max-width,min-width,opacity,transform,padding] duration-[160ms] ease-out motion-reduce:transition-none",
                 railCollapsed && "hidden max-[767px]:grid",
               )}
             >
@@ -654,34 +672,20 @@ function ConversationInbox({
               onClick={() => setConversationRail(!conversationRailCollapsed)}
             >
               <PanelIcon />
+              {railCollapsed && (
+                <HoverTooltip side="right">Expand conversations</HoverTooltip>
+              )}
             </button>
           )}
         </header>
         {canInspectBusinessConversations(account) && (
           <Link
             href="/messages/oversight"
-            className={`mx-5 mb-3 rounded-lg border border-[#e1e4ea] px-3 py-2 text-xs font-medium text-[#294a9b] ${focusRing}`}
+            className={`mx-5 mb-3 rounded-lg border border-[color:var(--portal-border,#e1e4ea)] px-3 py-2 text-xs font-medium text-[color:var(--portal-selected-text,#294a9b)] ${focusRing}`}
           >
             Business conversation oversight
           </Link>
         )}
-        <Link
-          href="/module"
-          aria-label="Back to workspace"
-          className={cn(
-            "mx-5 mb-2 flex h-9 items-center gap-2 rounded-lg border border-[#e1e4ea] px-3 text-xs font-medium text-[#294a9b] transition-colors hover:bg-[#f4f7fc]",
-            focusRing,
-            railCollapsed &&
-              "mx-auto w-10 justify-center px-0 max-[767px]:mx-5 max-[767px]:w-auto max-[767px]:justify-start max-[767px]:px-3",
-          )}
-        >
-          <ArrowLeft className="size-4 shrink-0" aria-hidden="true" />
-          <span
-            className={cn(railCollapsed && "sr-only max-[767px]:not-sr-only")}
-          >
-            Back to workspace
-          </span>
-        </Link>
         <ConversationSearch
           value={search}
           onChange={setSearch}
@@ -713,13 +717,23 @@ function ConversationInbox({
                 ) : (
                   <List size={16} aria-hidden="true" />
                 )}
+                {railCollapsed && (
+                  <HoverTooltip side="right">
+                    {nextView === "archived"
+                      ? "Archived conversations"
+                      : "Active conversations"}
+                  </HoverTooltip>
+                )}
               </Button>
             ) : undefined
           }
         />
         <div
           id="conversation-list"
-          className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto px-5 pb-3"
+          className={cn(
+            "min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto px-5 pb-3",
+            railCollapsed && "px-2 max-[767px]:px-5",
+          )}
         >
           {searchEmpty && (
             <p
@@ -757,7 +771,7 @@ function ConversationInbox({
             !sharedConversations.length && (
               <div
                 className={cn(
-                  "py-10 text-center text-[#52627a]",
+                  "py-10 text-center text-[color:var(--portal-secondary-text,#52627a)]",
                   railCollapsed ? "px-1" : "px-5",
                   "max-[767px]:px-5",
                 )}
@@ -803,6 +817,7 @@ function ConversationInbox({
                   requestId={projectId ? null : requestId}
                   railCollapsed={railCollapsed}
                   listHref={listHref}
+                  view={view}
                 />
               ) : (
                 <ProjectConversationListItem
@@ -873,7 +888,7 @@ function ConversationInbox({
               >
                 <p
                   className={cn(
-                    "px-3 pt-2 pb-1 text-[11px] font-semibold tracking-[0.08em] text-[#8791a2] uppercase",
+                    "px-3 pt-2 pb-1 text-[11px] font-semibold tracking-[0.08em] text-[color:var(--portal-muted-foreground,#8791a2)] uppercase",
                     railCollapsed && "hidden max-[767px]:block",
                   )}
                 >
@@ -906,10 +921,13 @@ function ConversationInbox({
                         imageUrl={conversation.participant.imageUrl}
                         className="size-9 shrink-0"
                       />
+                      {railCollapsed && (
+                        <HoverTooltip side="right">{name}</HoverTooltip>
+                      )}
                       {railCollapsed && Boolean(conversation.unreadCount) && (
                         <span
                           aria-hidden="true"
-                          className="absolute top-1 right-1 grid size-4 place-items-center rounded-full bg-[#203f8c] text-[10px] leading-none text-white max-[767px]:hidden"
+                          className="absolute top-1 right-1 grid size-4 place-items-center rounded-full bg-[var(--portal-brand,#203f8c)] text-[10px] leading-none text-white max-[767px]:hidden"
                         >
                           {conversation.unreadCount > 99
                             ? "99+"
@@ -931,8 +949,8 @@ function ConversationInbox({
                               className={cn(
                                 "grid h-4 min-w-4 shrink-0 place-items-center rounded-full px-1 text-[10px] leading-none",
                                 selected
-                                  ? "bg-white text-[#203f8c]"
-                                  : "bg-[#203f8c] text-white",
+                                  ? "bg-[var(--portal-elevated,white)] text-[color:var(--portal-selected-text,#203f8c)]"
+                                  : "bg-[var(--portal-brand,#203f8c)] text-white",
                               )}
                             >
                               {conversation.unreadCount > 99
@@ -944,7 +962,9 @@ function ConversationInbox({
                         <span
                           className={cn(
                             "block truncate text-[11px]",
-                            selected ? "text-white/70" : "text-[#8791a2]",
+                            selected
+                              ? "text-white/70"
+                              : "text-[color:var(--portal-muted-foreground,#8791a2)]",
                           )}
                         >
                           {conversation.participant.position ||
@@ -958,13 +978,13 @@ function ConversationInbox({
               </div>
               <div
                 className={cn(
-                  "border-t border-[#efefee] px-2 pt-2",
+                  "border-t border-[color:var(--portal-border,#efefee)] px-2 pt-2",
                   railCollapsed && "px-0 max-[767px]:px-2",
                 )}
               >
                 <p
                   className={cn(
-                    "px-3 pt-2 pb-1 text-[11px] font-semibold tracking-[0.08em] text-[#8791a2] uppercase",
+                    "px-3 pt-2 pb-1 text-[11px] font-semibold tracking-[0.08em] text-[color:var(--portal-muted-foreground,#8791a2)] uppercase",
                     railCollapsed && "hidden max-[767px]:block",
                   )}
                 >
@@ -984,7 +1004,7 @@ function ConversationInbox({
                       type="button"
                       aria-label={`${name} ${description}`}
                       className={cn(
-                        "flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left transition-colors hover:bg-[#e9eef5]",
+                        "flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left transition-colors hover:bg-[var(--portal-hover,#e9eef5)]",
                         focusRing,
                         railCollapsed &&
                           "mx-auto h-14 w-full max-w-14 justify-center gap-0 px-0 max-[767px]:h-auto max-[767px]:w-full max-[767px]:justify-start max-[767px]:gap-3 max-[767px]:px-3",
@@ -997,16 +1017,19 @@ function ConversationInbox({
                         imageUrl={contact.imageUrl}
                         className="size-9 shrink-0"
                       />
+                      {railCollapsed && (
+                        <HoverTooltip side="right">{name}</HoverTooltip>
+                      )}
                       <span
                         className={cn(
                           "min-w-0 flex-1",
                           railCollapsed && "hidden max-[767px]:block",
                         )}
                       >
-                        <span className="block truncate text-xs font-semibold text-[#182235]">
+                        <span className="block truncate text-xs font-semibold text-[color:var(--portal-foreground,#182235)]">
                           {name}
                         </span>
-                        <span className="block truncate text-[11px] text-[#8791a2]">
+                        <span className="block truncate text-[11px] text-[color:var(--portal-muted-foreground,#8791a2)]">
                           {description}
                         </span>
                       </span>
@@ -1050,9 +1073,14 @@ function ConversationInbox({
           )}
         </div>
       </nav>
-      <div
+      <main
+        aria-label="Messages"
         className={cn(
-          "flex min-h-0 min-w-0 flex-col",
+          (mode === "requests" && (projectId || requestId)) ||
+            (mode === "internal" && internalId)
+            ? "mt-2 max-[767px]:mt-1.5"
+            : contentClass,
+          "flex h-[calc(100dvh-84px)] min-w-0 flex-col overflow-hidden max-[767px]:h-[calc(100dvh-76px)]",
           !hasSelection && "max-[767px]:hidden",
         )}
       >
@@ -1089,7 +1117,7 @@ function ConversationInbox({
             listHref="/messages?mode=internal"
           />
         ) : (
-          <div className="grid flex-1 place-content-center px-6 text-center text-[#52627a]">
+          <div className="grid flex-1 place-content-center px-6 text-center text-[color:var(--portal-secondary-text,#52627a)]">
             <MessageSquare
               size={36}
               aria-hidden="true"
@@ -1111,7 +1139,7 @@ function ConversationInbox({
             </p>
           </div>
         )}
-      </div>
-    </main>
+      </main>
+    </>
   )
 }

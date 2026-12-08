@@ -78,6 +78,33 @@ test("project cards navigate without an expanding reveal", async ({ page }) => {
   await expect(page.locator("#module-reveal-mask")).toHaveCount(0)
 })
 
+test("a direct project detail visit loads the shell and gallery styles", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1920, height: 900 })
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await page.goto("/explore/projects/jollybee")
+
+  await expect(page.getByRole("main")).toHaveCSS("width", "1360px")
+  const skipLink = page.getByRole("link", { name: "Skip to content" })
+  await expect(skipLink).not.toBeInViewport()
+  await page.keyboard.press("Tab")
+  await expect(skipLink).toBeFocused()
+  await expect(skipLink).toBeInViewport()
+
+  const gallery = page.getByRole("group", { name: "Project images" })
+  const grid = gallery.locator(":scope > span")
+  await expect(grid).toHaveCSS("display", "grid")
+  await expect(grid).toHaveCSS("column-gap", "12px")
+  await expect(grid).toHaveCSS("grid-template-areas", '"a a b"')
+
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(grid).toHaveCSS("column-gap", "6px")
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
+    390,
+  )
+})
+
 test("project text and cards fade up on their first viewport entry", async ({
   page,
 }) => {

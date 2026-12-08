@@ -40,7 +40,7 @@ fun PageHeading(title: String, description: String = "") {
 @Composable
 fun BookingPanel(title: String, content: @Composable ColumnScope.() -> Unit) {
     Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.White),
+        colors = CardDefaults.cardColors(containerColor = com.nexus.app.core.theme.NexusColors.Background),
         elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (title.isNotBlank()) Text(title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = NexusColors.HeaderDarkNavy)
@@ -92,23 +92,33 @@ fun ServiceImage(
     modifier: Modifier = Modifier,
     fallbackIcon: ImageVector = Icons.Outlined.WorkOutline,
 ) {
+    val safeUrl = resolveSafeImageUrl(url)
     Box(modifier.background(NexusColors.SurfaceHover), contentAlignment = Alignment.Center) {
-        if (url.isNullOrBlank()) {
-            Icon(fallbackIcon, description, tint = NexusColors.PrimaryBlue,
+        if (safeUrl == null) {
+            Icon(fallbackIcon, description, tint = NexusColors.LinkBlue,
                 modifier = Modifier.size(32.dp))
         } else {
             SubcomposeAsyncImage(
-                model = if (url.startsWith("/")) ApiEndpoints.DEFAULT_BASE_URL + url else url,
+                model = safeUrl,
                 contentDescription = description, contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
                 loading = { NexusSkeletonPlaceholder(Modifier.fillMaxSize()) },
                 error = { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Icon(fallbackIcon, "Image unavailable", tint = NexusColors.PrimaryBlue,
+                    Icon(fallbackIcon, "Image unavailable", tint = NexusColors.LinkBlue,
                         modifier = Modifier.size(32.dp))
                 } }
             )
         }
     }
+}
+
+internal fun resolveSafeImageUrl(raw: String?): String? {
+    val trimmed = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+    if (trimmed.startsWith("/") && !trimmed.startsWith("//")) {
+        return ApiEndpoints.DEFAULT_BASE_URL + trimmed
+    }
+    val lower = trimmed.lowercase()
+    return if (lower.startsWith("https://") || lower.startsWith("http://")) trimmed else null
 }
 
 @Composable

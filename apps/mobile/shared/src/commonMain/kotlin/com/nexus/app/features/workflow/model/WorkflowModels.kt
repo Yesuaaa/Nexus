@@ -32,10 +32,31 @@ import kotlinx.serialization.Serializable
     val permissions: ClientPermissions, val requirements: List<Requirement> = emptyList(), val consultations: List<Consultation> = emptyList(),
     val quotations: List<Quotation> = emptyList(), val agreement: Agreement? = null, val payment: Payment? = null,
     val files: List<WorkflowFile> = emptyList(), val project: WorkflowProject? = null, val events: List<WorkflowEvent> = emptyList(),
-    val approval: WorkflowApproval? = null)
+    val approval: WorkflowApproval? = null, val checkoutMode: String? = null)
 @Serializable data class Milestone(val id: String, val title: String, val completedAt: String? = null)
 @Serializable data class ProjectWorkspace(val id: String, val name: String, val status: String, val description: String? = null,
+    val progress: com.nexus.app.features.projects.model.ProjectProgress = com.nexus.app.features.projects.model.ProjectProgress(),
     val canManage: Boolean = false, val milestones: List<Milestone> = emptyList())
+
+@Serializable
+data class ClientOutstandingAction(
+    val id: String,
+    val requestId: String? = null,
+    val destination: String? = null,
+    val reference: String? = null,
+    val service: String = "",
+    val title: String = "",
+    val reason: String = "",
+    val deadline: String? = null,
+)
+
+@Serializable
+data class OutstandingActionsPage(
+    val actions: List<ClientOutstandingAction> = emptyList(),
+    val total: Int = 0,
+    val page: Int = 1,
+    val pageSize: Int = 10,
+)
 
 fun ClientWorkflow.canAttachFile(): Boolean = permissions.isClient && state in setOf(
     "CONSULTATION", "QUOTATION_PENDING", "CLIENT_APPROVAL", "REVISION_REQUESTED",

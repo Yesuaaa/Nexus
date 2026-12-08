@@ -17,14 +17,14 @@ export function WorkloadPlanningContext({ staff }: { staff: WorkloadStaff }) {
   const metrics = getWorkloadMetrics(staff)
   return (
     <SidePanelSection title="Availability planning">
-      <p className="m-0 text-xs leading-5 text-[#738096]">
+      <p className="m-0 text-xs leading-5 text-[color:var(--portal-muted-foreground,#738096)]">
         Weekly capacity is a planning estimate. Confirmed available time slots
         are unknown. Approved leave is shown separately from manually entered
         time off to prevent double deduction. Clock-in status and attendance
         hours do not establish task availability or productivity.
       </p>
       {metrics.capacity !== null && metrics.assigned > metrics.capacity && (
-        <p className="m-0 text-xs font-medium text-[#bc3649]">
+        <p className="m-0 text-xs font-medium text-[color:var(--portal-danger,#bc3649)]">
           Over capacity by {hours(metrics.assigned - metrics.capacity)} hrs
           {metrics.unknown
             ? " or more; some allocation hours are missing."
@@ -32,7 +32,7 @@ export function WorkloadPlanningContext({ staff }: { staff: WorkloadStaff }) {
         </p>
       )}
       {staff.status !== "ACTIVE" && (
-        <p className="m-0 text-xs font-medium text-[#bc3649]">
+        <p className="m-0 text-xs font-medium text-[color:var(--portal-danger,#bc3649)]">
           Current HR status: {humanizeEnum(staff.status)}. This status has no
           dated leave period; confirm future availability.
         </p>
@@ -50,7 +50,7 @@ export function WorkloadPlanningContext({ staff }: { staff: WorkloadStaff }) {
             : "Unavailable"}
         </DetailItem>
       </DetailList>
-      <p className="m-0 text-[11px] leading-5 text-[#738096]">
+      <p className="m-0 text-[11px] leading-5 text-[color:var(--portal-muted-foreground,#738096)]">
         Policy requirements are duration targets, not scheduled availability.
         Policies and attendance records are managed in Attendance &amp;
         Monitoring.
@@ -68,7 +68,7 @@ export function WorkloadPlanningContext({ staff }: { staff: WorkloadStaff }) {
                       : "Rest day (no required hours)"}
                 </span>
                 {day.policyName && (
-                  <p className="mt-1 mb-0 text-[11px] break-words text-[#738096]">
+                  <p className="mt-1 mb-0 text-[11px] break-words text-[color:var(--portal-muted-foreground,#738096)]">
                     {day.policyName} · {day.timeZone}
                   </p>
                 )}
@@ -85,7 +85,7 @@ export function WorkloadPlanningContext({ staff }: { staff: WorkloadStaff }) {
           <h4 className="m-0 text-xs font-semibold">
             Known timed commitments (UTC week)
           </h4>
-          <p className="m-0 text-[11px] leading-5 text-[#738096]">
+          <p className="m-0 text-[11px] leading-5 text-[color:var(--portal-muted-foreground,#738096)]">
             Service meetings and consultations belong to the current department
             head in the shared calendar. Confirm other employees&apos;
             commitments separately. These times are not subtracted again from

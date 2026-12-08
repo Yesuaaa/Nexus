@@ -68,6 +68,12 @@ fun WorkflowScreen(id: String, onBack: () -> Unit, conversationId: String? = nul
     }
     val conversation = history?.conversation
     val workflow = state.workflow
+    val checkoutLifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(checkoutLifecycle, workflow?.request?.id, workflow?.checkoutMode) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event -> if(event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) viewModel.checkCheckout() }
+        checkoutLifecycle.addObserver(observer)
+        onDispose { checkoutLifecycle.removeObserver(observer) }
+    }
     if (state.busy && workflow == null) { NexusSkeletonPage(SkeletonLayout.DETAIL); return }
     LazyColumn(Modifier.fillMaxSize().background(ConversationStyle.Background), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         item {
@@ -180,7 +186,7 @@ fun WorkflowScreen(id: String, onBack: () -> Unit, conversationId: String? = nul
             } }
             state.project?.let { project -> item { DetailSection(project.name) {
                 Text(humanStatus(project.status), fontSize = 14.sp, color = ConversationStyle.Muted)
-                Text("${project.milestones.count { it.completedAt != null }}/${project.milestones.size} milestones complete", fontSize = 12.sp)
+                Text("${project.progress.completed}/${project.progress.total} tasks complete", fontSize = 12.sp)
                 project.milestones.forEach { ChecklistRow(it.title, if (it.completedAt != null) "Completed" else "Pending", it.completedAt != null) }
             } } }
             if (workflow.state !in setOf("CANCELLED", "DECLINED", "ACTIVE_PROJECT", "PENDING_REVIEW")) item { DetailSection("Workflow controls") {
@@ -202,22 +208,22 @@ fun WorkflowScreen(id: String, onBack: () -> Unit, conversationId: String? = nul
             Text(appointmentDate(consultation.startsAt)); Text(consultation.location)
             consultation.notes?.takeIf { it.isNotBlank() }?.let { Text(it) }
             if (consultation.status == "SCHEDULED") {
-                OutlinedTextField(proposedTime, { proposedTime = it }, label = { Text("Proposed date and time") }, placeholder = { Text("2026-11-06 09:00") })
+                com.nexus.app.core.components.NexusDateTimeField(proposedTime, { proposedTime = it; scheduleError = null }, enabled = !state.busy)
                 OutlinedTextField(rescheduleNote, { rescheduleNote = it.take(2000) }, label = { Text("Reason for rescheduling") })
                 scheduleError?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 12.sp) }
             }
         } },
         confirmButton = {
             if (consultation.status == "SCHEDULED") NexusDialogButton(onClick = {
-                val startsAt = runCatching { LocalDateTime.parse(proposedTime.trim().replace(' ', 'T')).toInstant(TimeZone.currentSystemDefault()).toString() }.getOrNull()
-                if (startsAt == null) scheduleError = "Enter a valid date and time."
+                val startsAt = com.nexus.app.core.config.parseFutureLocalDateTime(proposedTime)?.toString()
+                if (startsAt == null) scheduleError = "Choose a valid future date and time."
                 else { viewModel.action("REQUEST_CONSULTATION_RESCHEDULE", mapOf("consultationId" to consultation.id, "startsAt" to startsAt, "note" to rescheduleNote)); consultationDetails = null }
             }, enabled = !state.busy && proposedTime.isNotBlank() && rescheduleNote.isNotBlank()) { Text("Request reschedule") }
         }, dismissButton = { NexusDialogButton(onClick = { consultationDetails = null }) { Text("Close") } }) }
-    if (documents && workflow != null) ModalBottomSheet(onDismissRequest = { documents = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Color.White, dragHandle = null) {
+    if (documents && workflow != null) ModalBottomSheet(onDismissRequest = { documents = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = com.nexus.app.core.theme.NexusColors.Background, dragHandle = null) {
         val payment = workflow.payment
         val paymentStage = workflow.state in setOf("AGREEMENT_PAYMENT_PENDING", "READY_FOR_ACTIVATION")
-        val sandboxEligible = workflow.permissions.isClient && payment?.status == "PENDING" && paymentStage
+        val sandboxEligible = workflow.checkoutMode == "local-simulator" && workflow.permissions.isClient && payment?.status == "PENDING" && paymentStage
         var manualProof by remember(workflow.request.id, payment?.status) { mutableStateOf(false) }
         val signingAgreement = workflow.agreement?.let {
             it.documentFileId != null && it.status == "PENDING" && paymentStage
@@ -234,6 +240,12 @@ fun WorkflowScreen(id: String, onBack: () -> Unit, conversationId: String? = nul
                 state.error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 12.sp) }
                 if (state.pendingAction && !state.busy) {
                     TextButton(shape = NexusButtonShape, onClick = viewModel::retryAction) { Text("Confirm previous action") }
+                }
+                if (workflow.checkoutMode in setOf("xendit-test", "xendit-live") && payment?.status != "VERIFIED") {
+                    val uri = androidx.compose.ui.platform.LocalUriHandler.current
+                    if(paymentStage) Button(enabled = !state.busy && !state.pendingAction, onClick = { viewModel.startCheckout(uri::openUri) }) { Text("Pay with Xendit") }
+                    OutlinedButton(enabled = !state.busy, onClick = viewModel::checkCheckout) { Text("Refresh payment status") }
+                    Text(if(workflow.checkoutMode == "xendit-test") "Xendit test checkout. No live payment is collected." else "Complete payment in the secure hosted checkout.")
                 }
                 if (sandboxEligible && payment != null) {
                     if (!manualProof) key(workflow.request.id) {
@@ -269,7 +281,7 @@ fun WorkflowScreen(id: String, onBack: () -> Unit, conversationId: String? = nul
 @Composable
 private fun DetailSection(title: String? = null, content: @Composable ColumnScope.() -> Unit) {
     var expanded by remember(title) { mutableStateOf(true) }
-    Surface(color = Color.White, border = BorderStroke(1.dp, ConversationStyle.Divider), shape = RoundedCornerShape(8.dp)) {
+    Surface(color = com.nexus.app.core.theme.NexusColors.Background, border = BorderStroke(1.dp, ConversationStyle.Divider), shape = RoundedCornerShape(8.dp)) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (title != null) Row(Modifier.fillMaxWidth().clickable { expanded = !expanded }, verticalAlignment = Alignment.CenterVertically) {
                 Text(title, Modifier.weight(1f), fontSize = 16.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold, color = ConversationStyle.Ink)
@@ -329,13 +341,13 @@ private fun ConsultationCard(consultation: Consultation, onDetails: () -> Unit) 
                 Text(consultation.location, fontSize = 14.sp, color = Color.White)
             }
         }
-        Button(onClick = onDetails, modifier = Modifier.fillMaxWidth().height(44.dp), colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = ConversationStyle.Navy), shape = NexusButtonShape) {
+        Button(onClick = onDetails, modifier = Modifier.fillMaxWidth().height(44.dp), colors = ButtonDefaults.buttonColors(containerColor = com.nexus.app.core.theme.NexusColors.Background, contentColor = ConversationStyle.Navy), shape = NexusButtonShape) {
             Icon(Icons.Outlined.Videocam, null, Modifier.size(16.dp)); Spacer(Modifier.width(8.dp)); Text("View details and reschedule", fontSize = 14.sp)
         }
     }
 }
-private fun appointmentDate(value: String): String = try { Instant.parse(value).toLocalDateTime(TimeZone.currentSystemDefault()).date.toString() } catch (_: IllegalArgumentException) { value.take(10) }
-private fun appointmentTime(value: String): String = try { Instant.parse(value).toLocalDateTime(TimeZone.currentSystemDefault()).let { "${it.hour.toString().padStart(2, '0')}:${it.minute.toString().padStart(2, '0')}" } } catch (_: IllegalArgumentException) { value }
+private fun appointmentDate(value: String): String = com.nexus.app.core.config.formatUserDate(value)
+private fun appointmentTime(value: String): String = com.nexus.app.core.config.formatUserTime(value)
 
 
 @Composable
@@ -368,7 +380,7 @@ private fun SandboxCardPaymentForm(
     }
     val cvcError = if (!Regex("^[0-9]{3}$").matches(cvc)) "Enter the 3-digit sandbox security code." else null
     val validationError = validateSandboxCard(cardholder, cardNumber, expiry, cvc, today.year, today.monthNumber)
-    Surface(color = Color.White, border = BorderStroke(1.dp, ConversationStyle.Border), shape = RoundedCornerShape(12.dp)) {
+    Surface(color = com.nexus.app.core.theme.NexusColors.Background, border = BorderStroke(1.dp, ConversationStyle.Border), shape = RoundedCornerShape(12.dp)) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Icon(Icons.Outlined.CreditCard, null, Modifier.size(20.dp), tint = ConversationStyle.Navy)

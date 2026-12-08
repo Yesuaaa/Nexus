@@ -83,7 +83,9 @@ export function EmployeeSelection({
           <p className="m-0 text-xs font-medium text-foreground">
             {title}{" "}
             {required && (
-              <span className="font-normal text-[#bc3649]">(required)</span>
+              <span className="font-normal text-[color:var(--portal-danger,#bc3649)]">
+                (required)
+              </span>
             )}
           </p>
           <span className={panelMuted} role="status">
@@ -115,17 +117,17 @@ export function EmployeeSelection({
               />
             )
             const rowClass =
-              "flex min-w-0 items-center justify-between gap-3 rounded-lg border border-[#e8ebef] p-2.5"
+              "flex min-w-0 items-center justify-between gap-3 rounded-lg border border-[color:var(--portal-border,#e8ebef)] p-2.5"
             return (
               <li key={employee.id} className="min-w-0">
                 {control === "checkbox" ? (
                   <label
                     className={cn(
                       rowClass,
-                      "cursor-pointer transition-colors focus-within:border-[#294a9b] motion-reduce:transition-none",
+                      "cursor-pointer transition-colors focus-within:border-[color:var(--portal-ring,#294a9b)] motion-reduce:transition-none",
                       selected
-                        ? "border-[#c5d2ed] bg-[#f2f5fc]"
-                        : "hover:bg-[#fafbfc]",
+                        ? "border-[color:var(--portal-border,#c5d2ed)] bg-[var(--portal-elevated,#f2f5fc)]"
+                        : "hover:bg-[var(--portal-hover,#fafbfc)]",
                       disabled && "cursor-not-allowed opacity-60",
                     )}
                   >

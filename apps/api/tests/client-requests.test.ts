@@ -300,6 +300,7 @@ test(
             packages: { id: string }[]
             keyBenefits: unknown[]
             imageUrl: string | null
+            bookingAvailable: boolean
           }[]
         }
         assert.equal(data.services.length, 1)
@@ -310,6 +311,7 @@ test(
         )
         assert.ok(Array.isArray(data.services[0].keyBenefits))
         assert.equal(data.services[0].imageUrl, null)
+        assert.equal(data.services[0].bookingAvailable, false)
         const detail = await request(`/services/${activeService.id}`)
         assert.equal(detail.status, 200)
         assert.deepEqual(
@@ -392,6 +394,62 @@ test(
         }
       },
     )
+    await t.test(
+      "new bookings require an active head in a linked department",
+      async () => {
+        async function bookingAvailable() {
+          const response = await request(`/services/${activeService.id}`)
+          assert.equal(response.status, 200)
+          const { service } = (await response.json()) as {
+            service: { bookingAvailable: boolean }
+          }
+          return service.bookingAvailable
+        }
+
+        async function expectUnavailable() {
+          assert.equal(await bookingAvailable(), false)
+          const response = await request(
+            "/service-requests",
+            "USER",
+            "POST",
+            input,
+          )
+          assert.equal(response.status, 409)
+          assert.equal(
+            ((await response.json()) as { error: string }).error,
+            "Booking is temporarily unavailable",
+          )
+          assert.equal(
+            await prisma.serviceRequest.count({
+              where: { submissionKey: input.submissionKey },
+            }),
+            0,
+          )
+        }
+
+        await expectUnavailable()
+        const head = users.get("STAFF")!
+        await prisma.department.update({
+          where: { id: departmentB.id },
+          data: { headId: head.id },
+        })
+        await expectUnavailable()
+        await prisma.service.update({
+          where: { id: activeService.id },
+          data: { departments: { connect: { id: departmentB.id } } },
+        })
+        await prisma.user.update({
+          where: { id: head.id },
+          data: { isActive: false },
+        })
+        await expectUnavailable()
+        await prisma.user.update({
+          where: { id: head.id },
+          data: { isActive: true },
+        })
+        assert.equal(await bookingAvailable(), true)
+      },
+    )
     let requestId = ""
     await t.test(
       "submission snapshots public pricing, preserves requirements and safely replays retries",
@@ -456,12 +514,20 @@ test(
           ).status,
           404,
         )
+        await prisma.department.update({
+          where: { id: departmentB.id },
+          data: { headId: null },
+        })
         const replay = await request("/service-requests", "USER", "POST", input)
         assert.equal(replay.status, 201)
         assert.deepEqual(
           ((await replay.json()) as { serviceRequest: unknown }).serviceRequest,
           receipt,
         )
+        await prisma.department.update({
+          where: { id: departmentB.id },
+          data: { headId: users.get("STAFF")!.id },
+        })
         assert.equal(
           (
             await request("/service-requests", "USER", "POST", {

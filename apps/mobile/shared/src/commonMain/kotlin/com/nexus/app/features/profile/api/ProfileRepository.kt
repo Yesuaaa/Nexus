@@ -9,6 +9,7 @@ import io.ktor.client.request.*
 import io.ktor.client.statement.HttpResponse
 import io.ktor.http.*
 import kotlinx.coroutines.CancellationException
+import kotlinx.serialization.json.*
 import kotlin.io.encoding.Base64
 
 class ProfileRepository(private val client: HttpClient) {
@@ -20,10 +21,12 @@ class ProfileRepository(private val client: HttpClient) {
         }
         return this
     }
+    suspend fun about(value: String): Profile = client.patch("/api/auth/profile") { contentType(ContentType.Application.Json); setBody(buildJsonObject { put("about", value.trim()) }) }.check().body()
+    suspend fun appearance(value: String): Preferences = client.patch("/api/auth/settings") { contentType(ContentType.Application.Json); setBody(buildJsonObject { put("appearance", value) }) }.check().body()
     suspend fun profile(): Profile = client.get("/api/auth/profile").check().body()
     suspend fun save(details: PersonalDetails): Profile = client.patch("/api/auth/profile") { contentType(ContentType.Application.Json); setBody(details) }.check().body()
     suspend fun settings(): AccountSettings = client.get("/api/auth/settings").check().body()
-    suspend fun preferences(value: Preferences): Preferences = client.patch("/api/auth/settings") { contentType(ContentType.Application.Json); setBody(value) }.check().body()
+    suspend fun preferences(value: Preferences): Preferences = client.patch("/api/auth/settings") { contentType(ContentType.Application.Json); setBody(buildJsonObject { put("timeZone", value.timeZone); put("dateFormat", value.dateFormat); put("timeFormat", value.timeFormat); put("workflowNotifications", value.workflowNotifications) }) }.check().body()
     suspend fun password(value: PasswordChange) { client.post("/api/auth/change-password") { contentType(ContentType.Application.Json); setBody(value) }.check() }
     suspend fun revoke(id: String) { client.delete("/api/auth/sessions/${id.encodeURLPathPart()}").check() }
     suspend fun revokeOthers() { client.post("/api/auth/sessions/revoke-others").check() }

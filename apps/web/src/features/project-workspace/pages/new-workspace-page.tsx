@@ -1,5 +1,7 @@
 "use client"
 
+import { Checkbox } from "@/components/ui/checkbox"
+
 import { FormInput } from "@/components/ui/form-input"
 
 import { useEffect, useMemo, useState } from "react"
@@ -209,7 +211,10 @@ export function NewWorkspacePanel({
 
       <SidePanelBody key={step}>
         {loading ? (
-          <p role="status" className="py-12 text-center text-sm text-[#65718a]">
+          <p
+            role="status"
+            className="py-12 text-center text-sm text-[color:var(--portal-muted-foreground,#65718a)]"
+          >
             Loading approved bookings…
           </p>
         ) : error && !bookings.length ? (
@@ -305,10 +310,10 @@ function BookingStep({
   if (!bookings.length)
     return (
       <section className="py-10 text-center">
-        <h2 className="m-0 text-sm font-semibold text-[#263750]">
+        <h2 className="m-0 text-sm font-semibold text-[color:var(--portal-foreground,#263750)]">
           No bookings ready for setup
         </h2>
-        <p className="mt-2 mb-0 text-xs text-[#65718a]">
+        <p className="mt-2 mb-0 text-xs text-[color:var(--portal-muted-foreground,#65718a)]">
           A client must formally accept the quotation before a project can be
           created.
         </p>
@@ -320,11 +325,11 @@ function BookingStep({
       <div className="mb-4">
         <h2
           id="booking-step-title"
-          className="m-0 text-sm font-semibold text-[#17243b]"
+          className="m-0 text-sm font-semibold text-[color:var(--portal-foreground,#17243b)]"
         >
           Choose approved bookings
         </h2>
-        <p className="mt-1 mb-0 text-xs text-[#65718a]">
+        <p className="mt-1 mb-0 text-xs text-[color:var(--portal-muted-foreground,#65718a)]">
           Select one or more bookings for the same client, up to eight.
         </p>
       </div>
@@ -337,11 +342,10 @@ function BookingStep({
           return (
             <label
               key={booking.requestId}
-              className={`flex cursor-pointer items-start gap-3 rounded-lg border px-4 py-3.5 text-xs transition-colors ${checked ? "border-[#294c96] bg-[#294c96] text-white" : "border-[#dfe4ec] bg-background hover:border-[#aebcce]"} ${differentClient || atLimit ? "cursor-not-allowed opacity-45" : ""}`}
+              className={`flex cursor-pointer items-start gap-3 rounded-lg border px-4 py-3.5 text-xs transition-colors ${checked ? "border-[color:var(--portal-ring,#294c96)] bg-[var(--portal-brand,#294c96)] text-white" : "border-[color:var(--portal-border,#dfe4ec)] portal-content-card bg-background hover:border-[color:var(--portal-border,#aebcce)]"} ${differentClient || atLimit ? "cursor-not-allowed opacity-45" : ""}`}
             >
-              <input
-                type="checkbox"
-                className="mt-0.5 size-4 shrink-0 accent-[#294c96]"
+              <Checkbox
+                className="mt-0.5"
                 checked={checked}
                 disabled={!checked && (differentClient || atLimit)}
                 onChange={(event) =>
@@ -354,12 +358,12 @@ function BookingStep({
               />
               <span className="min-w-0">
                 <strong
-                  className={`block text-[13px] ${checked ? "text-white" : "text-[#17243b]"}`}
+                  className={`block text-[13px] ${checked ? "text-white" : "text-[color:var(--portal-foreground,#17243b)]"}`}
                 >
                   {booking.name}
                 </strong>
                 <span
-                  className={`mt-1 block leading-5 ${checked ? "text-white/80" : "text-[#65718a]"}`}
+                  className={`mt-1 block leading-5 ${checked ? "text-white/80" : "text-[color:var(--portal-muted-foreground,#65718a)]"}`}
                 >
                   {booking.serviceName} · {booking.client.fullName || "Client"}
                   {booking.referenceNumber
@@ -391,11 +395,11 @@ function StructureStep({
       <div className="mb-4">
         <h2
           id="structure-step-title"
-          className="m-0 text-sm font-semibold text-[#17243b]"
+          className="m-0 text-sm font-semibold text-[color:var(--portal-foreground,#17243b)]"
         >
           Choose the project structure
         </h2>
-        <p className="mt-1 mb-0 text-xs text-[#65718a]">
+        <p className="mt-1 mb-0 text-xs text-[color:var(--portal-muted-foreground,#65718a)]">
           Decide whether each booking gets a workspace of its own.
         </p>
       </div>
@@ -406,7 +410,7 @@ function StructureStep({
             type="button"
             aria-pressed={structure === value}
             onClick={() => onStructureChange(value)}
-            className={`min-h-28 rounded-xl border p-5 text-left transition-colors ${structure === value ? "border-[#294c96] bg-[#294c96] text-white shadow-[0_0_0_1px_#294c96]" : "border-[#dfe4ec] bg-background hover:border-[#aebcce]"}`}
+            className={`min-h-28 rounded-xl border p-5 text-left transition-colors ${structure === value ? "border-[color:var(--portal-ring,#294c96)] bg-[var(--portal-brand,#294c96)] text-white shadow-[0_0_0_1px_#294c96]" : "border-[color:var(--portal-border,#dfe4ec)] portal-content-card bg-background hover:border-[color:var(--portal-border,#aebcce)]"}`}
           >
             <strong className="block text-sm">
               {value === "SEPARATE"
@@ -414,7 +418,7 @@ function StructureStep({
                 : "One project, multiple services"}
             </strong>
             <span
-              className={`mt-2 block text-xs leading-5 ${structure === value ? "text-white/85" : "text-[#65718a]"}`}
+              className={`mt-2 block text-xs leading-5 ${structure === value ? "text-white/85" : "text-[color:var(--portal-muted-foreground,#65718a)]"}`}
             >
               {value === "SEPARATE"
                 ? "Create one workspace and plan for each selected booking."
@@ -462,20 +466,20 @@ function TemplateStep({
       <div className="mb-5">
         <h2
           id="template-step-title"
-          className="m-0 text-sm font-semibold text-[#17243b]"
+          className="m-0 text-sm font-semibold text-[color:var(--portal-foreground,#17243b)]"
         >
           Pick a delivery plan for each service
         </h2>
-        <p className="mt-1 mb-0 text-xs text-[#65718a]">
+        <p className="mt-1 mb-0 text-xs text-[color:var(--portal-muted-foreground,#65718a)]">
           You can use a starter plan or build a custom one from scratch.
         </p>
       </div>
       <div className="space-y-7">
         {bookings.map((booking) => (
           <section key={booking.requestId}>
-            <h3 className="mb-3 text-xs font-semibold text-[#263750]">
+            <h3 className="mb-3 text-xs font-semibold text-[color:var(--portal-foreground,#263750)]">
               {booking.serviceName}
-              <span className="ml-2 font-normal text-[#65718a]">
+              <span className="ml-2 font-normal text-[color:var(--portal-muted-foreground,#65718a)]">
                 · {booking.name}
               </span>
             </h3>
@@ -490,16 +494,16 @@ function TemplateStep({
                     onClick={() =>
                       onTemplateChange(booking.requestId, template.key)
                     }
-                    className={`min-h-32 rounded-xl border p-4 text-left transition-colors ${active ? "border-[#294c96] bg-[#294c96] text-white shadow-[0_0_0_1px_#294c96]" : "border-[#dfe4ec] bg-background hover:border-[#aebcce]"}`}
+                    className={`min-h-32 rounded-xl border p-4 text-left transition-colors ${active ? "border-[color:var(--portal-ring,#294c96)] bg-[var(--portal-brand,#294c96)] text-white shadow-[0_0_0_1px_#294c96]" : "border-[color:var(--portal-border,#dfe4ec)] portal-content-card bg-background hover:border-[color:var(--portal-border,#aebcce)]"}`}
                   >
                     <strong className="block text-xs">{template.name}</strong>
                     <span
-                      className={`mt-2 block text-[11px] leading-5 ${active ? "text-white/85" : "text-[#65718a]"}`}
+                      className={`mt-2 block text-[11px] leading-5 ${active ? "text-white/85" : "text-[color:var(--portal-muted-foreground,#65718a)]"}`}
                     >
                       {template.description}
                     </span>
                     <span
-                      className={`mt-3 block text-[10px] ${active ? "text-white/75" : "text-[#536b91]"}`}
+                      className={`mt-3 block text-[10px] ${active ? "text-white/75" : "text-[color:var(--portal-muted-foreground,#536b91)]"}`}
                     >
                       {template.type} · {template.phases.length} phases
                     </span>
@@ -509,8 +513,8 @@ function TemplateStep({
             </div>
             {keys[booking.requestId] === "blank-custom" &&
               customPlans[booking.requestId] && (
-                <div className="mt-4 rounded-xl border border-[#dfe4ec] p-4">
-                  <h4 className="mb-3 text-xs font-semibold text-[#263750]">
+                <div className="mt-4 rounded-xl border border-[color:var(--portal-border,#dfe4ec)] portal-content-card p-4">
+                  <h4 className="mb-3 text-xs font-semibold text-[color:var(--portal-foreground,#263750)]">
                     Build your custom plan
                   </h4>
                   <PlanEditor
@@ -549,33 +553,35 @@ function ReviewStep({
       <div className="mb-5">
         <h2
           id="review-step-title"
-          className="m-0 text-sm font-semibold text-[#17243b]"
+          className="m-0 text-sm font-semibold text-[color:var(--portal-foreground,#17243b)]"
         >
           Review project setup
         </h2>
-        <p className="mt-1 mb-0 text-xs text-[#65718a]">
+        <p className="mt-1 mb-0 text-xs text-[color:var(--portal-muted-foreground,#65718a)]">
           Confirm the bookings and plans before creating the workspace.
         </p>
       </div>
       <div className="grid gap-4 md:grid-cols-2">
-        <section className="rounded-xl border border-[#dfe4ec] p-4">
-          <h3 className="m-0 text-xs font-semibold text-[#263750]">
+        <section className="rounded-xl border border-[color:var(--portal-border,#dfe4ec)] portal-content-card p-4">
+          <h3 className="m-0 text-xs font-semibold text-[color:var(--portal-foreground,#263750)]">
             Structure
           </h3>
-          <p className="mt-2 mb-0 text-xs text-[#516681]">
+          <p className="mt-2 mb-0 text-xs text-[color:var(--portal-muted-foreground,#516681)]">
             {structure === "SEPARATE"
               ? `${bookings.length} separate ${bookings.length === 1 ? "project" : "projects"}`
               : `One project · ${projectName.trim()}`}
           </p>
         </section>
-        <section className="rounded-xl border border-[#dfe4ec] p-4">
-          <h3 className="m-0 text-xs font-semibold text-[#263750]">Client</h3>
-          <p className="mt-2 mb-0 text-xs text-[#516681]">
+        <section className="rounded-xl border border-[color:var(--portal-border,#dfe4ec)] portal-content-card p-4">
+          <h3 className="m-0 text-xs font-semibold text-[color:var(--portal-foreground,#263750)]">
+            Client
+          </h3>
+          <p className="mt-2 mb-0 text-xs text-[color:var(--portal-muted-foreground,#516681)]">
             {bookings[0]?.client.fullName || "Client"}
           </p>
         </section>
       </div>
-      <div className="mt-4 divide-y divide-[#e9edf1] rounded-xl border border-[#dfe4ec]">
+      <div className="mt-4 divide-y divide-[color:var(--portal-border,#e9edf1)] rounded-xl border border-[color:var(--portal-border,#dfe4ec)] portal-content-card">
         {bookings.map((booking) => {
           const template = templates.find(
             ({ key }) => key === keys[booking.requestId],
@@ -591,20 +597,20 @@ function ReviewStep({
               className="flex flex-wrap items-center justify-between gap-3 px-4 py-3"
             >
               <div>
-                <h3 className="m-0 text-xs font-semibold text-[#263750]">
+                <h3 className="m-0 text-xs font-semibold text-[color:var(--portal-foreground,#263750)]">
                   {structure === "SEPARATE"
                     ? booking.name
                     : booking.serviceName}
                 </h3>
-                <p className="mt-1 mb-0 text-[11px] text-[#65718a]">
+                <p className="mt-1 mb-0 text-[11px] text-[color:var(--portal-muted-foreground,#65718a)]">
                   {booking.serviceName} · {booking.client.fullName || "Client"}
                 </p>
               </div>
               <div className="text-right">
-                <p className="m-0 text-xs font-medium text-[#263750]">
+                <p className="m-0 text-xs font-medium text-[color:var(--portal-foreground,#263750)]">
                   {template?.name || "Custom plan"}
                 </p>
-                <p className="mt-1 mb-0 text-[10px] text-[#65718a]">
+                <p className="mt-1 mb-0 text-[10px] text-[color:var(--portal-muted-foreground,#65718a)]">
                   {plan
                     ? `${plan.phases.length} phases · ${tasks} tasks`
                     : `${template?.phases.length ?? 0} phases`}
@@ -614,7 +620,7 @@ function ReviewStep({
           )
         })}
       </div>
-      <p className="mt-4 mb-0 text-[11px] leading-5 text-[#65718a]">
+      <p className="mt-4 mb-0 text-[11px] leading-5 text-[color:var(--portal-muted-foreground,#65718a)]">
         Templates suggest roles, not people. You can assign staff after the
         workspace is created.
       </p>

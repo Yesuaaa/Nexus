@@ -11,7 +11,7 @@ export function parseClientInput(value: unknown, creating: boolean) {
   if (
     !email ||
     !validRegistrationProfile(input.fullName, input.contactNumber) ||
-    typeof input.isActive !== "boolean" ||
+    (input.isActive !== undefined && typeof input.isActive !== "boolean") ||
     (creating && !isStrongPassword(input.password))
   )
     return null
@@ -19,13 +19,14 @@ export function parseClientInput(value: unknown, creating: boolean) {
     email,
     fullName: (input.fullName as string).trim(),
     contactNumber: (input.contactNumber as string).trim(),
-    isActive: input.isActive,
+    isActive: input.isActive ?? (creating ? true : undefined),
     ...(creating ? { password: input.password as string } : {}),
   }
 }
 
 export type ClientSort = "fullName" | "email" | "isActive" | "createdAt"
 export type ClientFilters = {
+  archived: boolean
   page: number
   search: string
   status: "" | "ACTIVE" | "INACTIVE"
@@ -39,6 +40,7 @@ export function parseClientFilters(
   const page = parsePage(query.page)
   const search = parseQueryString(query.search)
   const status = parseQueryString(query.status)
+  const archived = parseQueryString(query.archived)
   const sortBy =
     query.sortBy === undefined ? "createdAt" : parseQueryString(query.sortBy)
   const sortOrder =
@@ -48,6 +50,8 @@ export function parseClientFilters(
     search === null ||
     search.length > 100 ||
     status === null ||
+    archived === null ||
+    !["", "true", "false"].includes(archived) ||
     !["", "ACTIVE", "INACTIVE"].includes(status) ||
     sortBy === null ||
     !["fullName", "email", "isActive", "createdAt"].includes(sortBy) ||
@@ -55,6 +59,7 @@ export function parseClientFilters(
   )
     return null
   return {
+    archived: archived === "true",
     page,
     search,
     status: status as ClientFilters["status"],

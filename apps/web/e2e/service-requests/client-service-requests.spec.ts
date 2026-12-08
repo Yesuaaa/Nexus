@@ -1,5 +1,7 @@
 import { expect, test, type Page } from "@playwright/test"
 import type { ServiceRequestSummary } from "../../src/features/services/api/client-services-api"
+import { defaultPreferences } from "../../src/features/settings/api/settings-api"
+import { regressionAppearance } from "../regression-support"
 
 const timestamp = "2026-10-30T04:00:00.000Z"
 function request(index: number): ServiceRequestSummary {
@@ -54,6 +56,16 @@ async function session(page: Page, role = "USER") {
   })
   await page.addInitScript(() =>
     sessionStorage.setItem("nexus.auth.token", "test-client"),
+  )
+  await page.route("**/api/auth/settings", (route) =>
+    route.fulfill({
+      json: {
+        preferences: {
+          ...defaultPreferences,
+          appearance: regressionAppearance,
+        },
+      },
+    }),
   )
   await page.route("**/api/auth/me", (route) =>
     route.fulfill({
@@ -113,6 +125,10 @@ for (const width of [1440, 390]) {
       })
     })
     await page.goto("/service-requests")
+    await expect(page.locator("body")).toHaveAttribute(
+      "data-portal-appearance",
+      regressionAppearance,
+    )
     await expect(
       page.getByRole("heading", { name: "Booked Requests", exact: true }),
     ).toBeVisible()
@@ -130,11 +146,12 @@ for (const width of [1440, 390]) {
     await expect(page.getByText("Showing 1–1 of 1")).toBeVisible()
     await page
       .getByRole("button", {
-        name: "View request: Web Development",
+        name: "More actions for Web Development",
         exact: true,
       })
       .filter({ visible: true })
       .click()
+    await page.getByRole("menuitem", { name: "View request" }).click()
     const dialog = page.getByRole("dialog")
     await expect(dialog).toContainText("Reach more customers")
     await expect(dialog).toContainText("Alex Santos")
@@ -161,7 +178,7 @@ for (const width of [1440, 390]) {
         .or(page.getByRole("listitem"))
         .filter({ hasText: "SR-20261030-12" })
         .getByRole("button", {
-          name: "View request: Web Development",
+          name: "More actions for Web Development",
           exact: true,
         }),
     ).toBeVisible()
@@ -337,11 +354,12 @@ test("request history refreshes explicitly and keeps details status aligned with
   current = { ...current, status: "UNDER_REVIEW" }
   await page
     .getByRole("button", {
-      name: "View request: Web Development",
+      name: "More actions for Web Development",
       exact: true,
     })
     .filter({ visible: true })
     .click()
+  await page.getByRole("menuitem", { name: "View request" }).click()
   await expect(page.getByRole("dialog")).toContainText("Under Review")
   await page
     .getByRole("dialog")

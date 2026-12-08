@@ -33,7 +33,7 @@ export function CompositionBar({
         className="flex h-2 w-full gap-[2px]"
       >
         {total === 0 ? (
-          <span className="h-full w-full rounded-full bg-[#e8ecf1]" />
+          <span className="h-full w-full rounded-full bg-[var(--portal-skeleton,#e8ecf1)]" />
         ) : (
           visible.map((segment) => (
             <span
@@ -56,11 +56,13 @@ export function CompositionBar({
               style={{ backgroundColor: segment.color }}
               aria-hidden="true"
             />
-            <span className="text-[#3b4658]">{segment.label}</span>
-            <span className="font-medium text-[#182235] tabular-nums">
+            <span className="text-[color:var(--portal-secondary-text,#3b4658)]">
+              {segment.label}
+            </span>
+            <span className="font-medium text-[color:var(--portal-foreground,#182235)] tabular-nums">
               {segment.value}
             </span>
-            <span className="text-[#8a94a6] tabular-nums">
+            <span className="text-[color:var(--portal-muted-foreground,#8a94a6)] tabular-nums">
               {share(segment.value, total)}%
             </span>
           </li>
@@ -70,85 +72,147 @@ export function CompositionBar({
   )
 }
 
-/** A compact two-series monthly comparison for operational overview pages. */
+/** A compact bar chart for one or two time series. */
 export function MonthlyComparison({
   rows,
   series,
+  variant = "default",
 }: {
   rows: { label: string; first: number; second: number }[]
-  series: [string, string]
+  series: [string, string?]
+  variant?: "default" | "finance"
 }) {
-  const max = Math.max(1, ...rows.flatMap((row) => [row.first, row.second]))
+  const singleSeries = !series[1]
+  const labelStep = singleSeries ? Math.ceil(rows.length / 7) : 1
+  const values = rows.flatMap((row) =>
+    singleSeries ? [row.first] : [row.first, row.second],
+  )
+  const low = Math.min(0, ...values)
+  const high = Math.max(1, ...values)
+  const finance = variant === "finance"
+  const size = 10 ** Math.floor(Math.log10((high - low) / 4))
+  const interval =
+    ([1, 2, 2.5, 5, 10].find((unit) => unit * size >= (high - low) / 4) ?? 10) *
+    size
+  const min = finance ? Math.floor(low / interval) * interval : low
+  const max = finance ? Math.ceil(high / interval) * interval : high
+  const steps = finance ? Math.round((max - min) / interval) : 2
+  const scale = max - min
+  const colors = [
+    finance
+      ? "bg-[var(--portal-chart-series,#4266e8)]"
+      : "bg-[var(--portal-brand,#284f9e)]",
+    "bg-[var(--portal-chart-secondary,#a7bcdf)]",
+  ]
+  const axisFormat = new Intl.NumberFormat("en-PH", {
+    notation: "compact",
+    maximumFractionDigits: 1,
+  })
+
   return (
     <div>
-      <div className="mb-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-[#65718a]">
-        <span className="flex items-center gap-1.5">
-          <span aria-hidden="true" className="size-2 rounded-sm bg-[#284f9e]" />
-          {series[0]}
-        </span>
-        {series[1] && (
-          <span className="flex items-center gap-1.5">
-            <span
-              aria-hidden="true"
-              className="size-2 rounded-sm bg-[#a7bcdf]"
-            />
-            {series[1]}
-          </span>
+      <div className="mb-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+        {series.map((label, index) =>
+          label ? (
+            <span key={label} className="flex items-center gap-1.5">
+              <span
+                aria-hidden="true"
+                className={`size-2 rounded-sm ${colors[index]}`}
+              />
+              {label}
+            </span>
+          ) : null,
         )}
       </div>
       <div
-        className="relative flex h-40 gap-2"
+        className={`grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 ${finance ? "h-44" : "h-40"}`}
         role="img"
         aria-label={rows
-          .map(
-            (row) =>
-              `${row.label}: ${series[0]} ${row.first}, ${series[1]} ${row.second}`,
+          .map((row) =>
+            singleSeries
+              ? `${row.label}: ${series[0]} ${row.first}`
+              : `${row.label}: ${series[0]} ${row.first}, ${series[1]} ${row.second}`,
           )
           .join("; ")}
       >
         <div
           aria-hidden="true"
-          className="flex h-[calc(100%-20px)] flex-col justify-between text-[10px] tabular-nums text-[#65718a]"
+          className="flex flex-col justify-between pb-5 text-right text-[10px] leading-none text-muted-foreground tabular-nums"
         >
-          <span>
-            {new Intl.NumberFormat("en-PH", {
-              notation: "compact",
-              maximumFractionDigits: 1,
-            }).format(max)}
-          </span>
-          <span>0</span>
+          {Array.from({ length: steps + 1 }, (_, index) => (
+            <span key={index}>
+              {axisFormat.format(max - (index / steps) * scale)}
+            </span>
+          ))}
         </div>
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-x-6 top-0 bottom-5 flex flex-col justify-between"
+          className={`relative flex min-w-0 ${singleSeries ? "gap-0" : "gap-1"}`}
         >
-          <span className="border-t border-[#edf1f6]" />
-          <span className="border-t border-dashed border-[#edf1f6]" />
-          <span className="border-t border-[#dfe6eb]" />
-        </div>
-        {rows.map((row) => (
-          <div
-            key={row.label}
-            className="relative flex h-full min-w-0 flex-1 flex-col justify-end gap-2"
-          >
-            <div className="flex h-full items-end justify-center gap-1">
+          <div className="pointer-events-none absolute inset-x-0 top-0 bottom-5 flex flex-col justify-between">
+            {Array.from({ length: steps + 1 }, (_, index) => (
               <span
-                className="w-3 rounded-t bg-[#284f9e]"
-                style={{ height: `${(row.first / max) * 100}%` }}
+                key={index}
+                className="border-t border-dashed border-border last:border-solid"
               />
-              <span
-                className="w-3 rounded-t bg-[#a7bcdf]"
-                style={{ height: `${(row.second / max) * 100}%` }}
-              />
-            </div>
-            <span
-              title={row.label}
-              className="truncate text-center text-[10px] text-[#65718a]"
-            >
-              {row.label}
-            </span>
+            ))}
           </div>
-        ))}
+          {low < 0 && (
+            <span className="absolute inset-x-0 top-0 bottom-5">
+              <span
+                className="absolute inset-x-0 border-t border-border"
+                style={{ bottom: `${(-min / scale) * 100}%` }}
+              />
+            </span>
+          )}
+          {rows.map((row, rowIndex) => (
+            <div
+              key={row.label}
+              className="relative flex min-w-0 flex-1 flex-col"
+            >
+              <div className="relative flex flex-1 justify-center gap-0.5">
+                {(singleSeries ? [row.first] : [row.first, row.second]).map(
+                  (value, index) => (
+                    <div
+                      key={index}
+                      className={`relative max-w-3.5 ${singleSeries ? "w-2/3" : "w-1/3"}`}
+                    >
+                      <span
+                        className={`absolute inset-x-0 rounded-sm ${colors[index]}`}
+                        style={{
+                          bottom: `${((Math.min(value, 0) - min) / scale) * 100}%`,
+                          height: `${(Math.abs(value) / scale) * 100}%`,
+                        }}
+                      />
+                    </div>
+                  ),
+                )}
+              </div>
+              {singleSeries ? (
+                <span
+                  className="relative h-5 text-[10px] whitespace-nowrap text-muted-foreground"
+                  title={row.label}
+                >
+                  {(rowIndex % labelStep === 0 ||
+                    rowIndex === rows.length - 1) && (
+                    <span
+                      className={`absolute top-1 ${rowIndex === 0 ? "left-0" : rowIndex === rows.length - 1 ? "right-0" : "left-1/2 -translate-x-1/2"}`}
+                    >
+                      {row.label}
+                    </span>
+                  )}
+                </span>
+              ) : (
+                <span
+                  title={row.label}
+                  className="h-5 truncate pt-1 text-center text-[10px] text-muted-foreground"
+                >
+                  {row.label}
+                </span>
+              )}
+            </div>
+          ))}
+        </div>
       </div>
     </div>
   )

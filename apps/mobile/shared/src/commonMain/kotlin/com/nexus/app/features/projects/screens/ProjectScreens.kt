@@ -46,7 +46,7 @@ fun MyProjectsScreen(onNewRequest: () -> Unit, onProject: (String) -> Unit, view
                 Triple(state.projects.count { it.status == "COMPLETED" }, "Completed", "Finished projects"),
                 Triple(state.projects.sumOf { it.deliverableCount }, "Shared deliverables", "Ready for your review"),
             ).forEach { (count, label, hint) ->
-                Surface(Modifier.weight(1f).fillMaxHeight(), color = NexusColors.PrimaryBlue, shape = androidx.compose.foundation.shape.RoundedCornerShape(8.dp)) {
+                Surface(Modifier.weight(1f).fillMaxHeight(), color = NexusColors.LinkBlue, shape = androidx.compose.foundation.shape.RoundedCornerShape(8.dp)) {
                     Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                         NexusCountUp(count, color = Color.White, fontSize = 26.sp, lineHeight = 30.sp, fontWeight = FontWeight.SemiBold)
                         Text(label, color = Color.White, fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.Medium)
@@ -68,7 +68,7 @@ fun MyProjectsScreen(onNewRequest: () -> Unit, onProject: (String) -> Unit, view
                 ProjectTitle(project.name)
                 ProjectStatus(project.status)
                 ProjectCopy(project.request?.referenceNumber ?: project.id)
-                Text(project.request?.service?.name ?: "Project", fontSize = 14.sp, color = NexusColors.PrimaryBlue)
+                Text(project.request?.service?.name ?: "Project", fontSize = 14.sp, color = NexusColors.LinkBlue)
                 ProjectCopy("${project.deliverableCount} shared deliverable${if (project.deliverableCount == 1) "" else "s"}")
                 ProjectProgressBar(project.completedTasks, project.taskCount)
                 ProjectCopy("Updated ${displayDate(project.updatedAt)}")
@@ -79,7 +79,7 @@ fun MyProjectsScreen(onNewRequest: () -> Unit, onProject: (String) -> Unit, view
             ProjectCopy("Showing ${currentPage * 5 + 1}–${minOf((currentPage + 1) * 5, filtered.size)} of ${filtered.size}")
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 TextButton({ page = currentPage - 1 }, enabled = currentPage > 0) { Text("Prev") }
-                Text("${currentPage + 1}", color = NexusColors.PrimaryBlue)
+                Text("${currentPage + 1}", color = NexusColors.LinkBlue)
                 TextButton({ page = currentPage + 1 }, enabled = currentPage < lastPage) { Text("Next") }
             }
         }
@@ -156,11 +156,13 @@ fun ProjectScreen(id: String, overview: Boolean, onBack: () -> Unit, onOpen: () 
                         }
                         ProjectCard {
                             ProjectTitle("Latest notes")
-                            ProjectCopy("No notes added yet.")
+                            ProjectCopy("${project.notes.size} shared notes")
+                            project.notes.firstOrNull()?.let { ProjectCopy(it.content); ProjectCopy(it.author?.fullName ?: "Project team") } ?: ProjectCopy("No notes added yet.")
                         }
                         ProjectCard {
                             ProjectTitle("Project team")
-                            ProjectField("Team lead", "No team lead assigned.")
+                            ProjectField("Team lead", project.team?.leadInitials ?: "No team lead assigned.")
+                            ProjectField("Specialists", "${project.team?.memberCount ?: 0} assigned · ${project.team?.memberInitials.orEmpty().joinToString(" · ")}")
                         }
                     }
                 }
@@ -168,20 +170,11 @@ fun ProjectScreen(id: String, overview: Boolean, onBack: () -> Unit, onOpen: () 
                     ProjectCard {
                         ProjectTitle("Project notes")
                         ProjectCopy("Notes and project context shared with you.")
-                        val briefText = project.description?.takeIf { it.isNotBlank() }
-                        if (briefText != null) {
-                            Surface(
-                                color = NexusColors.PrimaryBlue,
-                                shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Text("Project brief", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                                    Text(briefText, color = Color.White.copy(alpha = 0.85f), fontSize = 13.sp, lineHeight = 20.sp)
-                                }
-                            }
-                        } else {
-                            ProjectCopy("No notes added yet")
+                        if(project.notes.isEmpty()) ProjectCopy("No notes added yet.")
+                        project.notes.forEach { note ->
+                            HorizontalDivider(color = NexusColors.Border)
+                            ProjectCopy(note.content)
+                            ProjectCopy("${note.author?.fullName ?: "Project team"} · ${displayDate(note.reviewedAt ?: note.submittedAt)}")
                         }
                     }
                 }
@@ -189,9 +182,10 @@ fun ProjectScreen(id: String, overview: Boolean, onBack: () -> Unit, onOpen: () 
                     ProjectCard {
                         ProjectTitle("Project team")
                         ProjectCopy("People assigned to this project.")
-                        ProjectField("Team lead", "No team lead assigned.")
+                        ProjectField("Team lead", project.team?.leadInitials ?: "No team lead assigned.")
+                            ProjectField("Specialists", "${project.team?.memberCount ?: 0} assigned · ${project.team?.memberInitials.orEmpty().joinToString(" · ")}")
                         HorizontalDivider(color = NexusColors.Border)
-                        ProjectField("Team member", "No team member assigned yet.")
+                        ProjectCopy(project.team?.memberInitials?.joinToString(" · ")?.takeIf { it.isNotEmpty() } ?: "No team members assigned yet.")
                     }
                 }
                 else -> {
@@ -247,7 +241,7 @@ private fun DeliverableCard(project: ClientProject, deliverable: ClientDeliverab
             shape = NexusButtonShape,
             contentPadding = PaddingValues(0.dp),
         ) {
-            Text(if (showDetails) "Hide deliverable details" else "View deliverable details", fontSize = 12.sp, color = NexusColors.PrimaryBlue)
+            Text(if (showDetails) "Hide deliverable details" else "View deliverable details", fontSize = 12.sp, color = NexusColors.LinkBlue)
         }
         if (showDetails) {
             HorizontalDivider(color = NexusColors.Border)

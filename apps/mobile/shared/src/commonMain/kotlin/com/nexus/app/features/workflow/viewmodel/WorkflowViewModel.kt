@@ -13,7 +13,7 @@ import kotlinx.coroutines.flow.*
 data class WorkflowState(val workflow: ClientWorkflow? = null, val project: ProjectWorkspace? = null,
     val attachmentOptions: List<ClientWorkflow> = emptyList(),
     val busy: Boolean = false, val pendingAction: Boolean = false, val uploadProgress: Float? = null, val selectedFileId: String? = null, val error: String? = null)
-class WorkflowViewModel(private val repository: WorkflowRepository) : ViewModel() {
+class WorkflowViewModel(private val repository: WorkflowRepository, private val session: com.nexus.app.core.session.SessionManager? = null, private val recovery: com.nexus.app.core.storage.CheckoutRecovery? = null) : ViewModel() {
     private val mutable = MutableStateFlow(WorkflowState())
     val state = mutable.asStateFlow()
     private var id: String? = null
@@ -21,6 +21,8 @@ class WorkflowViewModel(private val repository: WorkflowRepository) : ViewModel(
     private var requestedOpen: String? = null
     private var upload: Pair<SelectedFile, String>? = null
     private var uncertain: Triple<String, Map<String, String>, Pair<Int, String>>? = null
+    private val sessionGeneration = session?.generation
+    private fun activeSession() = session == null || session.generation == sessionGeneration
     fun open(requestId: String) {
         if (state.value.busy) { requestedOpen = requestId; return }
         if (id != requestId) { uncertain = null; upload = null; mutable.value = WorkflowState() }
@@ -41,6 +43,31 @@ class WorkflowViewModel(private val repository: WorkflowRepository) : ViewModel(
                 mutable.update { it.copy(attachmentOptions = options) }
             }
         }
+    }
+    fun startCheckout(launch: (String) -> Unit) {
+        val requestId = id ?: return
+        if(state.value.busy || state.value.pendingAction || !activeSession()) return
+        mutable.update { it.copy(busy = true) }
+        job = viewModelScope.launch { execute {
+            session?.user?.value?.id?.let { recovery?.remember(it, "workflow", requestId) }
+            val result = repository.startCheckout(requestId)
+            if (!activeSession()) return@execute
+            result.checkoutUrl?.let(launch)
+            val workflow = repository.get(requestId)
+            mutable.update { it.copy(workflow = workflow) }
+        } }
+    }
+    fun checkCheckout() {
+        val requestId = id ?: return
+        if(state.value.busy || !activeSession() || state.value.workflow?.checkoutMode !in setOf("xendit-test", "xendit-live")) return
+        mutable.update { it.copy(busy = true) }
+        job = viewModelScope.launch { execute {
+            val result = repository.checkCheckout(requestId)
+            if (!activeSession()) return@execute
+            if(result.verified) session?.user?.value?.id?.let { recovery?.clear(it) }
+            val workflow = repository.get(requestId)
+            mutable.update { it.copy(workflow = workflow) }
+        } }
     }
     fun retryAction() { uncertain?.let { action(it.first, it.second) } }
     fun upload(platform: PlatformFiles, targetRequestId: String? = id) {

@@ -11,7 +11,10 @@ import org.koin.core.module.dsl.viewModel
 import org.koin.dsl.module
 
 val appModule = module {
-    viewModel { com.nexus.app.features.dashboard.viewmodel.DashboardViewModel(get(), get(), get()) }
+    single { com.nexus.app.features.booking.model.BookingDraftStorage(com.russhwolf.settings.Settings()) }
+    single { com.nexus.app.core.storage.CheckoutRecovery(com.russhwolf.settings.Settings()) }
+    viewModel { com.nexus.app.features.billing.viewmodel.InvoiceViewModel(get(), get(), get()) }
+    viewModel { com.nexus.app.features.dashboard.viewmodel.DashboardViewModel(get(), get(), get(), get()) }
     single { com.nexus.app.features.projects.api.ProjectsRepository(get()) }
     viewModel { com.nexus.app.features.projects.viewmodel.ProjectsViewModel(get()) }
     viewModel { com.nexus.app.features.projects.viewmodel.ClientProjectsViewModel(get()) }
@@ -19,7 +22,7 @@ val appModule = module {
     single { com.nexus.app.features.profile.api.ProfileRepository(get()) }
     viewModel { com.nexus.app.features.profile.viewmodel.ProfileViewModel(get(), get()) }
     single { com.nexus.app.features.workflow.api.WorkflowRepository(get()) }
-    viewModel { com.nexus.app.features.workflow.viewmodel.WorkflowViewModel(get()) }
+    viewModel { com.nexus.app.features.workflow.viewmodel.WorkflowViewModel(get(), get(), get()) }
     single { com.nexus.app.features.billing.api.BillingRepository(get()) }
     viewModel { com.nexus.app.features.billing.viewmodel.BillingViewModel(get()) }
 
@@ -33,12 +36,15 @@ val appModule = module {
     single<com.nexus.app.features.booking.api.BookingGateway> {
         get<com.nexus.app.features.booking.api.BookingRepository>()
     }
-    viewModel { com.nexus.app.features.booking.viewmodel.BookingViewModel(get()) }
+    viewModel { com.nexus.app.features.booking.viewmodel.BookingViewModel(get(), get<com.nexus.app.features.booking.model.BookingDraftStorage>(), get()) }
     viewModel { com.nexus.app.features.booked_requests.viewmodel.RequestsViewModel(get()) }
 
     single { SessionManager() }
     single { SettingsTokenStorage() }
-    single { SessionCoordinator(get<SettingsTokenStorage>(), get()) }
+    single { SessionCoordinator(get<SettingsTokenStorage>(), get()) { id ->
+        get<com.nexus.app.features.booking.model.BookingDraftStorage>().clear(id)
+        get<com.nexus.app.core.storage.CheckoutRecovery>().clear(id)
+    } }
     single {
         HttpClientFactory.create(
             tokenStorage = get<SettingsTokenStorage>(),

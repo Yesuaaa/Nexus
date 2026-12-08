@@ -32,6 +32,12 @@
                 <data android:host="dashboard" />
                 <data android:host="services" />
                 <data android:host="booked-requests" />
+                <data android:host="requests" />
+                <data android:host="calendar" />
+                <data android:host="projects" />
+                <data android:host="chat" />
+                <data android:host="billing-logs" />
+                <data android:host="notifications" />
             </intent-filter>
         </activity>
     </application>

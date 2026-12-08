@@ -1,7 +1,6 @@
 "use client"
 
 import type { ReactNode } from "react"
-import { Section } from "@/components/ui/overview-panel"
 import {
   DataTableSkeletonRows,
   TableSkeletonBody,
@@ -9,6 +8,7 @@ import {
 import {
   DataTableErrorRow,
   DataTableEmptyRow,
+  managementTableGridClass,
   ResponsiveDataTable,
   ResponsiveDataTableBody,
   ResponsiveDataTableColumnHeader,
@@ -22,9 +22,9 @@ import {
 } from "@/components/ui/side-panel"
 import { Modal, ModalBody, ModalHeader } from "@/components/ui/modal"
 import {
+  TableEmptyRow,
   Table,
   TableBody,
-  TableCell,
   TableHead,
   TableHeader,
   TableRow,
@@ -34,7 +34,17 @@ import {
   pageRange,
 } from "@/components/ui/table-pagination-footer"
 import { cn } from "@/lib/utils"
-import { staffTableRow, type Page } from "../../model/payroll-documents"
+import type { Page } from "../../model/payroll-documents"
+
+export const staffPayslipGrid = `${managementTableGridClass} grid-cols-[minmax(0,1fr)_minmax(0,1.65fr)_minmax(0,.7fr)_minmax(0,1fr)_6rem]`
+
+export const staffRequestGrid = `${managementTableGridClass} grid-cols-[minmax(0,1.5fr)_minmax(0,.8fr)_minmax(0,1fr)_6rem]`
+
+export const staffTableRow =
+  "min-h-14 bg-background text-xs text-foreground @max-[900px]:grid-cols-2 @max-[900px]:items-start"
+
+export const staffTableFieldLabel =
+  "mb-1 hidden text-[11px] text-muted-foreground @max-[900px]:block"
 
 export function PayrollSidePanel({
   title,
@@ -45,6 +55,7 @@ export function PayrollSidePanel({
   onPreventClose,
   children,
   footer,
+  compact = false,
 }: {
   title: string
   description: string
@@ -54,6 +65,7 @@ export function PayrollSidePanel({
   onPreventClose?: () => void
   children: ReactNode
   footer?: ReactNode
+  compact?: boolean
 }) {
   const panel = useSidePanel(onClose)
   function handleOpenChange(open: boolean) {
@@ -65,8 +77,14 @@ export function PayrollSidePanel({
   }
   return (
     <SidePanel open={panel.open} onOpenChange={handleOpenChange} busy={busy}>
-      <SidePanelHeader title={title} description={description} />
-      <SidePanelBody>{children}</SidePanelBody>
+      <SidePanelHeader
+        title={title}
+        description={description}
+        closeDisabled={busy}
+      />
+      <SidePanelBody density={compact ? "compact" : "default"}>
+        {children}
+      </SidePanelBody>
       {footer}
     </SidePanel>
   )
@@ -82,6 +100,7 @@ export function PayrollRecordDetail({
   footer,
   preventClose,
   onPreventClose,
+  compact,
 }: {
   sidePanel: boolean
   title: string
@@ -92,6 +111,7 @@ export function PayrollRecordDetail({
   footer?: ReactNode
   preventClose?: boolean
   onPreventClose?: () => void
+  compact?: boolean
 }) {
   if (sidePanel)
     return (
@@ -103,6 +123,7 @@ export function PayrollRecordDetail({
         preventClose={preventClose}
         onPreventClose={onPreventClose}
         footer={footer}
+        compact={compact}
       >
         {children}
       </PayrollSidePanel>
@@ -165,7 +186,13 @@ export function RecordTable({
           rowClassName={responsive.grid}
         >
           {headings.map((heading) => (
-            <ResponsiveDataTableColumnHeader key={heading}>
+            <ResponsiveDataTableColumnHeader
+              key={heading}
+              className={cn(
+                alignments?.[heading] === "right" && "text-right",
+                alignments?.[heading] === "center" && "text-center",
+              )}
+            >
               {heading}
             </ResponsiveDataTableColumnHeader>
           ))}
@@ -174,7 +201,11 @@ export function RecordTable({
           {loading ? (
             <DataTableSkeletonRows
               label={responsive.label}
-              rowClassName={responsive.grid + " " + staffTableRow}
+              rowClassName={cn(
+                responsive.grid,
+                staffTableRow,
+                "border-b border-border px-4 py-3 last:border-b-0",
+              )}
               cellClassNames={headings.map(() => "")}
               rows={3}
             />
@@ -202,8 +233,8 @@ export function RecordTable({
       )}
       aria-busy={loading}
     >
-      <TableHeader className="bg-[#e8eef2]">
-        <TableRow className="hover:bg-[#e8eef2]">
+      <TableHeader className="bg-[var(--portal-elevated,#e8eef2)]">
+        <TableRow className="hover:bg-[var(--portal-hover,#e8eef2)]">
           {headings.map((heading) => (
             <TableHead
               key={heading}
@@ -230,13 +261,9 @@ export function RecordTable({
       ) : (
         <TableBody>
           {empty ? (
-            <TableRow>
-              <TableCell colSpan={headings.length} className="p-0">
-                <div className="grid min-h-[170px] place-content-center p-6 text-center text-xs text-[#7183a2]">
-                  <span role="status">{emptyMessage}</span>
-                </div>
-              </TableCell>
-            </TableRow>
+            <TableEmptyRow colSpan={headings.length}>
+              {emptyMessage}
+            </TableEmptyRow>
           ) : (
             children
           )}
@@ -248,15 +275,11 @@ export function RecordTable({
 
 export function PayrollPageSection({
   title,
-  staff,
   children,
 }: {
   title: string
-  staff: boolean
   children: ReactNode
 }) {
-  if (staff) return <Section title={title}>{children}</Section>
-
   return <section aria-label={title}>{children}</section>
 }
 

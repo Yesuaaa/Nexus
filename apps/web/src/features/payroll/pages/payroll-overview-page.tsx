@@ -14,7 +14,6 @@ import { useState, type ReactNode } from "react"
 import { PageHeader } from "@/components/layout/page-header"
 import { contentClass } from "@/components/layout/styles"
 import { Button } from "@/components/ui/button"
-import { EmptyState } from "@/components/ui/empty-state"
 import { FilterSelect } from "@/components/ui/filter-select"
 import { KpiCards } from "@/components/ui/kpi-cards"
 import { KpiDonutChart } from "@/components/ui/kpi-donut-chart"
@@ -23,6 +22,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { SidePanelError } from "@/components/ui/side-panel"
 import {
   DataTableEmptyRow,
+  DataTableEmptyState,
   ResponsiveDataTable,
   ResponsiveDataTableBody,
   ResponsiveDataTableCell,
@@ -62,7 +62,13 @@ type Overview = {
   }[]
 }
 
-const colors = ["#274b9d", "#537bc6", "#ae671e", "#9e4658", "#708196"]
+const colors = [
+  "var(--portal-chart-series, #274b9d)",
+  "var(--portal-chart-secondary, #537bc6)",
+  "var(--portal-chart-warning, #ae671e)",
+  "var(--portal-chart-danger, #9e4658)",
+  "var(--portal-chart-neutral, #708196)",
+]
 const payoutLabels: Record<string, string> = {
   SUCCEEDED: "Simulated confirmed",
   PENDING: "Pending",
@@ -88,7 +94,7 @@ function AnalyticsPanel({
   return (
     <section
       aria-label={title}
-      className="@container min-w-0 rounded-xl border border-border bg-card p-4"
+      className="@container min-w-0 rounded-xl border border-border portal-content-card bg-card p-4"
     >
       <h2 className="m-0 mb-4 text-sm font-semibold">{title}</h2>
       {loading ? <Skeleton className="h-44 w-full" /> : children}
@@ -313,7 +319,7 @@ export function PayrollOverviewPage() {
                 (data?.approvedRuns ?? 0) +
                 (data?.approvedRuns === 1 ? " approved run" : " approved runs"),
               icon: Banknote,
-              iconClassName: "text-[#274b9d]",
+              iconClassName: "text-[color:var(--portal-selected-text,#274b9d)]",
             },
             {
               label: "Confirmed Paid",
@@ -321,21 +327,21 @@ export function PayrollOverviewPage() {
               formattedValue: formatPayrollMoney(data?.realConfirmedPaid),
               description: "Real provider confirmations only",
               icon: Wallet,
-              iconClassName: "text-[#274b9d]",
+              iconClassName: "text-[color:var(--portal-selected-text,#274b9d)]",
             },
             {
               label: "Pending Approvals",
               value: data?.pendingApprovals ?? 0,
               description: "Runs awaiting a decision",
               icon: ClipboardCheck,
-              iconClassName: "text-[#274b9d]",
+              iconClassName: "text-[color:var(--portal-selected-text,#274b9d)]",
             },
             {
               label: "Open Exceptions",
               value: data?.currentExceptions ?? 0,
               description: "Current financial discrepancies",
               icon: CircleAlert,
-              iconClassName: "text-[#ae671e]",
+              iconClassName: "text-[color:var(--portal-warning,#ae671e)]",
             },
           ]}
         />
@@ -351,11 +357,13 @@ export function PayrollOverviewPage() {
               {data?.trend.length ? (
                 <ExpenditureTrend periods={data.trend} />
               ) : (
-                <EmptyState
-                  size="sm"
-                  title="No approved payroll data"
-                  description="Approved payroll totals will appear here once payroll runs are approved."
-                />
+                <DataTableEmptyState>
+                  No approved payroll data
+                  <p className="mt-1 mb-0">
+                    Approved payroll totals will appear here once payroll runs
+                    are approved.
+                  </p>
+                </DataTableEmptyState>
               )}
             </AnalyticsPanel>
             <AnalyticsPanel
@@ -365,7 +373,9 @@ export function PayrollOverviewPage() {
               {data?.trend.length ? (
                 <PayrollComposition periods={data.trend} />
               ) : (
-                <EmptyState size="sm" title="No approved payroll to compare" />
+                <DataTableEmptyState>
+                  No approved payroll to compare
+                </DataTableEmptyState>
               )}
             </AnalyticsPanel>
             <AnalyticsPanel
@@ -410,7 +420,9 @@ export function PayrollOverviewPage() {
                   )}
                 </div>
               ) : (
-                <EmptyState size="sm" title="No payout records in this range" />
+                <DataTableEmptyState>
+                  No payout records in this range
+                </DataTableEmptyState>
               )}
             </AnalyticsPanel>
             <AnalyticsPanel
@@ -440,7 +452,7 @@ export function PayrollOverviewPage() {
                         title={humanizeEnum(category) + " · " + count}
                       >
                         <div
-                          className="h-full rounded-full bg-[#274b9d]"
+                          className="h-full rounded-full bg-[var(--portal-brand,#274b9d)]"
                           style={{ width: (count / maxExceptions) * 100 + "%" }}
                         />
                       </div>
@@ -448,11 +460,13 @@ export function PayrollOverviewPage() {
                   ))}
                 </ul>
               ) : (
-                <EmptyState
-                  size="sm"
-                  title="No current discrepancies"
-                  description="No reconciliation discrepancies were detected for the selected reporting scope."
-                />
+                <DataTableEmptyState>
+                  No current discrepancies
+                  <p className="mt-1 mb-0">
+                    No reconciliation discrepancies were detected for the
+                    selected reporting scope.
+                  </p>
+                </DataTableEmptyState>
               )}
             </AnalyticsPanel>
           </section>

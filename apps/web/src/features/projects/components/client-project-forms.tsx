@@ -29,6 +29,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import type { ProjectChangeRequestKind } from "../api/projects-api"
+import { useRestoreFocus } from "@/lib/use-restore-focus"
 
 /** Mount while open; closes itself once `onSave` resolves true. */
 export function ClientProjectBriefDrawer({
@@ -104,7 +105,7 @@ export function ClientProjectBriefDrawer({
               rows={8}
               placeholder="Describe the goals, scope, or context for this project."
             />
-            <span className="text-right text-[11px] font-normal text-[#71839d]">
+            <span className="text-right text-[11px] font-normal text-[color:var(--portal-muted-foreground,#71839d)]">
               {draftDescription.length}/6,000
             </span>
           </label>
@@ -148,6 +149,7 @@ export function RequestProjectDialog({
 }) {
   const [kind, setKind] = useState<ProjectChangeRequestKind>(defaultKind)
   const [details, setDetails] = useState("")
+  const restoreFocus = useRestoreFocus(undefined, open)
   const maxLength = kind === "CANCELLATION" ? 2000 : 4000
   const isCancellation = kind === "CANCELLATION"
 
@@ -156,7 +158,10 @@ export function RequestProjectDialog({
       open={open}
       onOpenChange={(nextOpen) => !busy && onOpenChange(nextOpen)}
     >
-      <DialogContent className="max-h-[calc(100dvh-32px)] w-[min(560px,calc(100vw-32px))] max-w-[560px] overflow-y-auto rounded-2xl p-6">
+      <DialogContent
+        className="max-h-[calc(100dvh-32px)] w-[min(560px,calc(100vw-32px))] max-w-[560px] overflow-y-auto rounded-2xl p-6"
+        onCloseAutoFocus={restoreFocus.onCloseAutoFocus}
+      >
         <DialogHeader>
           <DialogTitle>
             {isCancellation
@@ -187,7 +192,7 @@ export function RequestProjectDialog({
             >
               <SelectTrigger
                 aria-label="Project request type"
-                className="h-10 border-[#d7dfe8] text-sm font-normal"
+                className="h-10 border-[color:var(--portal-border,#d7dfe8)] text-sm font-normal"
               >
                 <SelectValue />
               </SelectTrigger>
@@ -204,7 +209,7 @@ export function RequestProjectDialog({
               </SelectContent>
             </Select>
             {!cancellationAvailable && cancellationDisabledReason && (
-              <span className="text-[11px] font-normal leading-5 text-[#71839d]">
+              <span className="text-[11px] font-normal leading-5 text-[color:var(--portal-muted-foreground,#71839d)]">
                 {cancellationDisabledReason}
               </span>
             )}
@@ -227,7 +232,7 @@ export function RequestProjectDialog({
                   : "Describe the requested change and why it is needed."
               }
             />
-            <span className="text-right text-[11px] font-normal text-[#71839d]">
+            <span className="text-right text-[11px] font-normal text-[color:var(--portal-muted-foreground,#71839d)]">
               {details.length}/{maxLength.toLocaleString()}
             </span>
           </label>
@@ -304,7 +309,7 @@ export function RequestDeliverableRevisionDialog({
               required
               placeholder="Describe the change you need."
             />
-            <span className="text-right text-[11px] font-normal text-[#71839d]">
+            <span className="text-right text-[11px] font-normal text-[color:var(--portal-muted-foreground,#71839d)]">
               {note.length}/2,000
             </span>
           </label>
@@ -378,7 +383,7 @@ export function ReviewProjectChangeDialog({
                 : "Add a reason so the client understands the decision."}
           </DialogDescription>
         </DialogHeader>
-        <div className="mt-2 rounded-lg bg-[#f5f7fa] p-3 text-xs leading-5 text-[#50627e]">
+        <div className="mt-2 rounded-lg bg-[var(--portal-elevated,#f5f7fa)] p-3 text-xs leading-5 text-[color:var(--portal-muted-foreground,#50627e)]">
           {requestDetails}
         </div>
         <form

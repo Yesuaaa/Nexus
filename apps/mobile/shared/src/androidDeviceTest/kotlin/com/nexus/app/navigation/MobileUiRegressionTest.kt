@@ -405,7 +405,13 @@ class MobileUiRegressionTest {
         }
         val openedRequestId = androidx.compose.runtime.mutableStateOf<String?>(null)
         val booking = BookingViewModel(gateway)
+        var dismissBookingKeyboard: () -> Unit = {}
         compose.setContent {
+            val focus = androidx.compose.ui.platform.LocalFocusManager.current
+            val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+            androidx.compose.runtime.SideEffect {
+                dismissBookingKeyboard = { focus.clearFocus(force = true); keyboard?.hide() }
+            }
             MaterialTheme {
                 CompositionLocalProvider(LocalNexusToast provides remember { NexusToastState() }) {
                     if (openedRequestId.value == null) {
@@ -437,7 +443,7 @@ class MobileUiRegressionTest {
             assertEquals("Responsive portal and onboarding", booking.state.value.draft.requirements)
             assertEquals("Within six weeks", booking.state.value.draft.expectedTimeline)
         }
-        androidx.test.espresso.Espresso.closeSoftKeyboard()
+        compose.runOnIdle { dismissBookingKeyboard() }
         compose.onNodeWithText("Continue  \u2192").performScrollTo()
             .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
         compose.runOnIdle {
@@ -597,6 +603,8 @@ class MobileUiRegressionTest {
                     "createdAt":"2026-11-01T00:00:00Z",
                     "request":{"id":"req-1","referenceNumber":"SR-2026-101","service":{"name":"Brand Design"}},
                     "progress":{"completed":2,"total":4},
+                    "notes":[{"id":"note-1","content":"Approved launch direction shared with the client.","reviewedAt":"2026-11-09T00:00:00Z","author":{"fullName":"Alex Lead"}}],
+                    "team":{"memberCount":2,"memberInitials":["AL","BM"],"leadInitials":"AL"},
                     "deliverables":[{
                         "id":"deliv-1",
                         "title":"Brand Guidelines v1",
@@ -637,11 +645,12 @@ class MobileUiRegressionTest {
 
         compose.onNodeWithText("Notes").performScrollTo().performClick()
         compose.onNodeWithText("Notes and project context shared with you.").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("Complete visual identity and launch kit.").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Approved launch direction shared with the client.").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Complete visual identity and launch kit.").assertDoesNotExist()
 
         compose.onNodeWithText("Team").performScrollTo().performClick()
         compose.onNodeWithText("People assigned to this project.").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("No team member assigned yet.").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("2 assigned · AL · BM").performScrollTo().assertIsDisplayed()
 
         compose.onNodeWithText("Deliverables").performScrollTo().performClick()
         compose.onNodeWithText("View deliverable details").performScrollTo().performClick()
@@ -738,6 +747,7 @@ class MobileUiRegressionTest {
             "state":"AGREEMENT_PAYMENT_PENDING",
             "version":4,
             "nextAction":"Complete payment to continue.",
+            "checkoutMode":"local-simulator",
             "permissions":{"isClient":true},
             "payment":{"status":"PENDING","amount":"15000.00","currency":"PHP"}
         }"""
@@ -746,6 +756,7 @@ class MobileUiRegressionTest {
             "state":"READY_FOR_ACTIVATION",
             "version":5,
             "nextAction":"Ready for project activation.",
+            "checkoutMode":"local-simulator",
             "permissions":{"isClient":true},
             "payment":{"status":"VERIFIED","amount":"15000.00","currency":"PHP","reference":"XENDIT-SANDBOX-999"}
         }"""
@@ -794,5 +805,94 @@ class MobileUiRegressionTest {
         }
         compose.runOnIdle { assertEquals(listOf("COMPLETE_SANDBOX_PAYMENT"), dispatchedActions) }
         assertTrue(dispatchedActions.contains("COMPLETE_SANDBOX_PAYMENT"))
+    }
+
+    @Test fun skeletonAndCountUpExposeAccessibleSemanticsAndClampNegativeCounts() {
+        compose.setContent {
+            MaterialTheme {
+                Column {
+                    NexusSkeletonPage(SkeletonLayout.DASHBOARD, Modifier.requiredSize(360.dp, 240.dp))
+                    NexusCountUp(count = 42)
+                    NexusCountUp(count = -7)
+                }
+            }
+        }
+        compose.onNodeWithContentDescription("Loading dashboard").assertExists()
+        compose.onNodeWithContentDescription("42").assertExists()
+        compose.onNodeWithContentDescription("0").assertExists()
+    }
+
+    @Test fun dashboardRoutesOutstandingQuotationDeliverableAndBookAgainActions() {
+        var routedWorkflow: Pair<String, Boolean>? = null
+        var routedDeliverable: String? = null
+        var bookedAgainService: String? = null
+        val jsonHeaders = headersOf(HttpHeaders.ContentType, "application/json")
+        val client = HttpClient(MockEngine { request ->
+            when (request.url.encodedPath) {
+                "/api/projects" -> respond("""[{"id":"proj-7","name":"Mobile Portal","status":"IN_PROGRESS","updatedAt":"2026-12-01T00:00:00Z","completedTasks":2,"taskCount":4,"deliverableCount":1}]""", headers = jsonHeaders)
+                "/api/projects/calendar" -> respond("[]", headers = jsonHeaders)
+                "/api/client/service-requests" -> respond("""{"requests":[{"id":"req-5","title":"App UX","status":"ACTIVATED","createdAt":"2026-12-02T08:00:00Z","service":{"id":"svc-ux","name":"UX Design"}}],"total":1,"page":1,"pageSize":10,"summary":{"total":1,"pending":0,"inProgress":1,"completed":0,"cancelled":0}}""", headers = jsonHeaders)
+                "/api/request-workflows/outstanding-actions" -> respond("""{"actions":[{"id":"quotation:q-1","requestId":"req-5","reference":"SR-500","service":"UX Design","title":"Review your quotation","reason":"Accept or request revisions."},{"id":"deliverable:wf-1","requestId":"req-5","service":"Mobile Portal","title":"Review your deliverable","reason":"Wireframe deck","destination":"/projects/proj-7/deliverables/ms-1"}],"total":2,"page":1,"pageSize":10}""", headers = jsonHeaders)
+                "/api/request-conversations" -> respond("""{"conversations":[{"id":"conv-1","title":"UX Design","unreadCount":150,"lastMessage":{"id":"m-1","body":"Ready for review","createdAt":"2026-12-03T01:00:00Z"}}]}""", headers = jsonHeaders)
+                "/api/project-conversations" -> respond("""{"conversations":[]}""", headers = jsonHeaders)
+                else -> respond("{}", headers = jsonHeaders)
+            }
+        }) {
+            install(ContentNegotiation) { json(Json { ignoreUnknownKeys = true }) }
+            defaultRequest { contentType(ContentType.Application.Json); url("https://nexus.test") }
+        }
+        compose.setContent {
+            DisposableEffect(client) { onDispose { client.close() } }
+            MaterialTheme {
+                val vm = remember {
+                    com.nexus.app.features.dashboard.viewmodel.DashboardViewModel(
+                        projects = ProjectsRepository(client),
+                        requests = com.nexus.app.features.booked_requests.api.BookedRequestsRepository(client),
+                        communication = ClientCommunicationRepository(client),
+                        workflows = WorkflowRepository(client),
+                    )
+                }
+                com.nexus.app.features.dashboard.screens.DashboardScreen(
+                    accountName = "Jane Doe",
+                    onWorkflow = { id, docs -> routedWorkflow = id to docs },
+                    onDeliverable = { routedDeliverable = it },
+                    onBookService = { bookedAgainService = it },
+                    viewModel = vm,
+                )
+            }
+        }
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("Welcome back, Jane!").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("2 items need your response.").assertIsDisplayed()
+        compose.onNodeWithText("Review quotation  ›").performScrollTo().performClick()
+        compose.runOnIdle { assertEquals("req-5" to true, routedWorkflow) }
+        compose.onNodeWithText("Open deliverable  ›").performScrollTo().performClick()
+        compose.runOnIdle { assertEquals("proj-7", routedDeliverable) }
+        compose.onNodeWithText("Book Again  ›").performScrollTo().performClick()
+        compose.runOnIdle { assertEquals("svc-ux", bookedAgainService) }
+        compose.onNodeWithText("99+").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test fun bookedRequestsAlignsConcludedKpiAndHidesEmptyPaginationAtCompactWidth() {
+        val emptyGateway = object : BookingGateway by FakeBookingGateway() {
+            override suspend fun requests(filters: RequestFilters): RequestsPage = RequestsPage(
+                requests = emptyList(),
+                total = 0,
+                summary = RequestSummary(total = 0, pending = 0, inProgress = 0, completed = 0, cancelled = 0),
+            )
+        }
+        compose.setContent {
+            Box(Modifier.requiredSize(320.dp, 640.dp)) {
+                MaterialTheme {
+                    CompositionLocalProvider(LocalNexusToast provides remember { NexusToastState() }) {
+                        BookedRequestsScreen(viewModel = remember { RequestsViewModel(emptyGateway) })
+                    }
+                }
+            }
+        }
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("No requests found").fetchSemanticsNodes().isNotEmpty() }
+        // Both KPI label and quick-filter tab use "Concluded" consistently
+        assertEquals(2, compose.onAllNodesWithText("Concluded").fetchSemanticsNodes().size)
+        compose.onNodeWithText("Newest first").assertExists()
+        compose.onNodeWithText("0 results").assertDoesNotExist()
     }
 }

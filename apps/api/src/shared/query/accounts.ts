@@ -18,10 +18,14 @@ export const activeStaff = {
   role: "STAFF",
 } as const satisfies Prisma.UserWhereInput
 
+export const departmentWithActiveHead = {
+  head: activeStaff,
+} as const satisfies Prisma.DepartmentWhereInput
+
 /** The department headed by `userId`, while that head is active STAFF. */
 export function activeDepartmentHead(userId: string) {
   return {
     headId: userId,
-    head: activeStaff,
+    ...departmentWithActiveHead,
   } as const satisfies Prisma.DepartmentWhereInput
 }

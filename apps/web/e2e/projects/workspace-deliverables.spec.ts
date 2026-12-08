@@ -4,7 +4,10 @@ import {
   configureRegressionTest,
   restoreSession,
 } from "../regression-support"
-import type { ProjectWorkspaceDetail } from "../../src/features/project-workspace/api/project-workspace-api"
+import type {
+  ProjectDeliverable as StaffDeliverable,
+  ProjectWorkspaceDetail,
+} from "../../src/features/project-workspace/api/project-workspace-api"
 import type {
   ProjectDeliverable,
   ProjectWorkspace,
@@ -27,16 +30,29 @@ test("[NEX-009] assigned staff upload and department head review deliverables be
   let deliveryStatus: DeliveryStatus = "NOT_SUBMITTED"
   let rejectionReason: string | null = null
   let fileName: string | null = null
+  let clientReview: StaffDeliverable["clientReview"] = null
   let uploadedFileCount = 0
   const rejectionReasons: string[] = []
 
-  function deliverable() {
+  function deliverable(): StaffDeliverable {
+    const workflowFile = fileName
+      ? {
+          id: "file-1",
+          name: fileName,
+          mimeType: "text/plain",
+          size: 16,
+          uploaderId: "nex009-staff",
+          createdAt: timestamp,
+          clientVisible: deliveryStatus === "SENT_TO_CLIENT",
+        }
+      : null
     return {
       id: "deliverable-1",
       title: "Brand guide",
       description: "Final brand direction for client review.",
       expectedFileType: "Plain text",
       deliveryStatus,
+      clientReview,
       rejectionReason,
       reviewedAt:
         deliveryStatus === "REJECTED" || deliveryStatus === "APPROVED"
@@ -46,17 +62,26 @@ test("[NEX-009] assigned staff upload and department head review deliverables be
       workflowFileId: fileName ? "file-1" : null,
       updatedAt: timestamp,
       completedAt: null,
-      workflowFile: fileName
-        ? {
-            id: "file-1",
-            name: fileName,
-            mimeType: "text/plain",
-            size: 16,
-            uploaderId: "nex009-staff",
-            createdAt: timestamp,
-            clientVisible: deliveryStatus === "SENT_TO_CLIENT",
-          }
-        : null,
+      workflowFile,
+      submissions:
+        workflowFile && deliveryStatus !== "NOT_SUBMITTED"
+          ? [
+              {
+                id: "submission-1",
+                version: uploadedFileCount,
+                note: null,
+                status: deliveryStatus,
+                submittedAt: timestamp,
+                submittedById: "nex009-staff",
+                submittedBy: { id: "nex009-staff", fullName: "Staff member" },
+                reviewedAt: null,
+                feedback: rejectionReason,
+                escalatedAt: null,
+                reviewedBy: null,
+                workflowFile,
+              },
+            ]
+          : [],
     }
   }
 
@@ -96,6 +121,7 @@ test("[NEX-009] assigned staff upload and department head review deliverables be
           milestones: [deliverable()],
           canUploadDeliverables: actor === "STAFF",
           canAssign: isHead,
+          isDepartmentHead: isHead,
         },
       ],
     }
@@ -210,6 +236,23 @@ test("[NEX-009] assigned staff upload and department head review deliverables be
     if (pathname === "/api/projects/project-1" && method === "GET")
       return route.fulfill({ json: clientProject() })
 
+    if (pathname === "/api/project-conversations/project-1" && method === "GET")
+      return route.fulfill({
+        json: {
+          conversation: { id: "project-1", fullName: "Website launch" },
+          participants: [],
+          archived: false,
+          canSend: true,
+          messages: [],
+          nextCursor: null,
+        },
+      })
+    if (pathname === "/api/project-conversations/project-1/events")
+      return route.fulfill({
+        contentType: "text/event-stream",
+        body: ": ready\n\n",
+      })
+
     return route.fallback()
   })
 
@@ -239,6 +282,7 @@ test("[NEX-009] assigned staff upload and department head review deliverables be
     mimeType: "text/plain",
     buffer: Buffer.from("draft brand guide"),
   })
+  await page.getByRole("button", { name: "Submit for review" }).click()
   await expect(table.getByText("In review", { exact: true })).toBeVisible()
   expect(uploadedFileCount).toBe(1)
   expect(rejectionReasons).toHaveLength(0)
@@ -276,7 +320,11 @@ test("[NEX-009] assigned staff upload and department head review deliverables be
   await page
     .getByRole("button", { name: "View details for Brand guide" })
     .click()
-  await expect(page.getByText("Please revise the contrast.")).toBeVisible()
+  await expect(
+    page
+      .getByRole("region", { name: "Submission history" })
+      .getByText("Please revise the contrast."),
+  ).toBeVisible()
   await expect(
     page.getByRole("button", { name: "Replace attachment" }),
   ).toBeVisible()
@@ -286,6 +334,7 @@ test("[NEX-009] assigned staff upload and department head review deliverables be
     mimeType: "text/plain",
     buffer: Buffer.from("revised brand guide"),
   })
+  await page.getByRole("button", { name: "Submit for review" }).click()
   await expect(table.getByText("In review", { exact: true })).toBeVisible()
   await expect(page.getByText("Please revise the contrast.")).toHaveCount(0)
   expect(uploadedFileCount).toBe(2)
@@ -321,4 +370,50 @@ test("[NEX-009] assigned staff upload and department head review deliverables be
   await expect(
     page.getByRole("link", { name: "View Brand guide" }),
   ).toBeVisible()
+  await page.getByRole("link", { name: "Messages", exact: true }).click()
+  await expect(page).toHaveURL(
+    "/messages?project=project-1&workspace=project-1",
+  )
+  await expect(
+    page.getByRole("main", { name: "Project messages" }),
+  ).toBeVisible()
+  await expect(
+    page.getByRole("navigation", { name: "Conversations" }),
+  ).toHaveCount(0)
+  await expect(
+    page.getByRole("link", { name: "Deliverables", exact: true }),
+  ).toHaveAttribute("href", "/projects/project-1?tab=deliverables")
+
+  actor = "STAFF"
+  await page.goto("/project-workspace/workspace-1?tab=deliverables")
+  await expect(table.getByText("Sent to client", { exact: true })).toBeVisible()
+  clientReview = {
+    status: "REVISION_REQUESTED",
+    note: "Please update the typography.",
+    createdAt: timestamp,
+  }
+  await expect(
+    table.getByText("Revision requested", { exact: true }),
+  ).toBeVisible({
+    timeout: 12_000,
+  })
+  await page
+    .getByRole("button", { name: "View details for Brand guide" })
+    .click()
+  await expect(page.getByText("Please update the typography.")).toBeVisible()
+  await page.getByRole("button", { name: "Close deliverable details" }).click()
+  await page.getByRole("link", { name: "Messages", exact: true }).click()
+  await page.getByRole("link", { name: "Website launch", exact: true }).click()
+  await expect(page).toHaveURL(
+    "/messages?project=project-1&workspace=workspace-1",
+  )
+  await expect(
+    page.getByRole("main", { name: "Project messages" }),
+  ).toBeVisible()
+  await expect(
+    page.getByRole("navigation", { name: "Conversations" }),
+  ).toHaveCount(0)
+  await expect(
+    page.getByRole("link", { name: "Deliverables", exact: true }),
+  ).toHaveAttribute("href", "/project-workspace/workspace-1?tab=deliverables")
 })

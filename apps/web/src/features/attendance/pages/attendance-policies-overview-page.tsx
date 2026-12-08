@@ -1,14 +1,16 @@
 "use client"
 
+import { DataTableEmptyState } from "@/components/ui/responsive-data-table"
 import Link from "next/link"
+import { Archive, CalendarDays, CheckCircle2, FileText } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import {
   cellClass,
   FiguresRow,
   headCellClass,
   InlineBar,
+  OverviewPanel,
   RowsSkeleton,
-  Section,
   tableClass,
 } from "@/components/ui/overview-panel"
 import { useAsyncResource } from "@/lib/use-async-resource"
@@ -43,6 +45,7 @@ export function AttendancePoliciesOverviewPage() {
     ...withHistory.map((policy) => policy._count?.assignments ?? 0),
   )
   const unavailable = Boolean(result.error)
+  const timeZones = [...new Set(policies.map((policy) => policy.timeZone))]
 
   return (
     <AttendanceShell
@@ -61,94 +64,143 @@ export function AttendancePoliciesOverviewPage() {
 
       <FiguresRow
         label="Policy figures"
+        variant="tiles"
+        iconPosition="label"
         loading={result.loading}
         items={[
           {
             label: "Policies",
+            description: "Total policies in the inventory",
+            icon: FileText,
             value: unavailable ? "—" : String(totalPolicies),
           },
           {
             label: "Active",
+            description: "Policies available for assignment",
+            icon: CheckCircle2,
             value: unavailable ? "—" : String(activePolicies),
           },
           {
             label: "Archived",
+            description: "Policies no longer active",
+            icon: Archive,
             value: unavailable ? "—" : String(archivedPolicies),
           },
           {
             label: "Assignment periods",
+            description: "Current, scheduled and ended assignments",
+            icon: CalendarDays,
             value: unavailable ? "—" : String(assignmentPeriods),
           },
         ]}
       />
 
-      <Section
-        title="Policy status"
-        aside={data ? `${totalPolicies} total` : undefined}
-        className="mt-7"
-      >
-        {result.loading ? (
-          <RowsSkeleton rows={2} />
-        ) : result.error ? (
-          <p className="m-0 text-xs leading-5 text-[#65718a]">
-            Policy summaries unavailable.
-          </p>
-        ) : totalPolicies === 0 ? (
-          <p className="m-0 text-xs text-[#8a94a6]">No policies yet.</p>
-        ) : (
-          <table className={tableClass}>
-            <thead>
-              <tr>
-                <th className={headCellClass}>Status</th>
-                <th className="border-b border-[#e3e7ed] pb-2 text-right text-[11px] font-medium text-[#738096]">
-                  Policies
-                </th>
-                <th className="w-[45%] border-b border-[#e3e7ed] pb-2 pl-5 text-left text-[11px] font-medium text-[#738096]">
-                  Share
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {[
-                { label: "Active", value: activePolicies },
-                { label: "Archived", value: archivedPolicies },
-              ].map((status) => (
-                <tr key={status.label}>
-                  <td className={`${cellClass} font-medium text-[#182235]`}>
-                    {status.label}
-                  </td>
-                  <td className={`${cellClass} text-right tabular-nums`}>
-                    {status.value}
-                  </td>
-                  <td className={`${cellClass} pl-5`}>
-                    <span className="flex items-center gap-3">
-                      <InlineBar
-                        value={status.value}
-                        max={totalPolicies}
-                        label={`${status.label}: ${status.value} policies`}
-                        className="min-w-12 flex-1"
-                      />
-                      <span className="w-8 text-right text-[#8a94a6] tabular-nums">
-                        {Math.round((status.value / totalPolicies) * 100)}%
-                      </span>
-                    </span>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </Section>
-
-      <div className="mt-9 grid gap-x-12 gap-y-9 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-        <Section
-          title="Assignment history by policy"
-          aside={`${withHistory.length} policies`}
+      <div className="mt-3 grid min-w-0 items-start gap-3 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+        <OverviewPanel
+          title="Policy status"
+          description="Share of policies in each state"
+          variant="compact"
         >
-          <p className="m-0 text-xs leading-5 text-[#65718a]">
-            The latest 200 policies, ranked by current, scheduled, and ended
-            assignment periods.
-          </p>
+          {result.loading ? (
+            <RowsSkeleton rows={2} />
+          ) : result.error ? (
+            <p className="m-0 text-xs leading-5 text-[color:var(--portal-muted-foreground,#65718a)]">
+              Policy summaries unavailable.
+            </p>
+          ) : totalPolicies === 0 ? (
+            <DataTableEmptyState>No policies yet.</DataTableEmptyState>
+          ) : (
+            <table className={tableClass}>
+              <thead>
+                <tr>
+                  <th className={headCellClass}>Status</th>
+                  <th className="border-b border-[color:var(--portal-border,#e3e7ed)] pb-2 text-right text-[11px] font-medium text-[color:var(--portal-muted-foreground,#738096)]">
+                    Policies
+                  </th>
+                  <th className="w-[45%] border-b border-[color:var(--portal-border,#e3e7ed)] pb-2 pl-5 text-left text-[11px] font-medium text-[color:var(--portal-muted-foreground,#738096)]">
+                    Share
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {[
+                  { label: "Active", value: activePolicies },
+                  { label: "Archived", value: archivedPolicies },
+                ].map((status) => (
+                  <tr key={status.label}>
+                    <td
+                      className={`${cellClass} font-medium text-[color:var(--portal-foreground,#182235)]`}
+                    >
+                      {status.label}
+                    </td>
+                    <td className={`${cellClass} text-right tabular-nums`}>
+                      {status.value}
+                    </td>
+                    <td className={`${cellClass} pl-5`}>
+                      <span className="flex items-center gap-3">
+                        <InlineBar
+                          value={status.value}
+                          max={totalPolicies}
+                          label={`${status.label}: ${status.value} policies`}
+                          className="min-w-12 flex-1"
+                        />
+                        <span className="w-8 text-right text-[color:var(--portal-muted-foreground,#8a94a6)] tabular-nums">
+                          {Math.round((status.value / totalPolicies) * 100)}%
+                        </span>
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </OverviewPanel>
+        <OverviewPanel title="Assignment coverage" variant="compact">
+          <FiguresRow
+            label="Assignment coverage figures"
+            variant="tiles"
+            tileSurface="background"
+            columns={2}
+            loading={result.loading}
+            items={[
+              {
+                label: "Assignment periods",
+                value: unavailable ? "—" : String(assignmentPeriods),
+              },
+              {
+                label: "Policies with history",
+                value: unavailable ? "—" : String(withHistory.length),
+              },
+              {
+                label: "Active without history",
+                value: unavailable ? "—" : String(withoutHistory.length),
+              },
+              {
+                label: "Time zone",
+                value:
+                  unavailable || timeZones.length === 0
+                    ? "—"
+                    : timeZones.length === 1
+                      ? timeZones[0]
+                      : "Multiple",
+              },
+            ]}
+          />
+        </OverviewPanel>
+      </div>
+
+      <div className="mt-3 grid min-w-0 items-start gap-3 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+        <OverviewPanel
+          title="Assignment history by policy"
+          description="Policies ranked by current, scheduled, and ended assignment periods."
+          variant="compact"
+
+          action={
+            <span className="text-xs text-muted-foreground">
+              {withHistory.length} policies
+            </span>
+          }
+        >
           <Button asChild variant="brandOutline" size="panel" className="mt-3">
             <Link href="/attendance/policies/management">
               Open policy management
@@ -159,11 +211,11 @@ export function AttendancePoliciesOverviewPage() {
               <RowsSkeleton rows={5} />
             </div>
           ) : result.error ? (
-            <p className="mt-4 mb-0 text-xs leading-5 text-[#65718a]">
+            <p className="mt-4 mb-0 text-xs leading-5 text-[color:var(--portal-muted-foreground,#65718a)]">
               Assignment history unavailable.
             </p>
           ) : withHistory.length === 0 ? (
-            <p className="mt-4 mb-0 text-xs text-[#8a94a6]">
+            <p className="mt-4 mb-0 text-xs text-[color:var(--portal-muted-foreground,#8a94a6)]">
               No assignment history among the latest policies.
             </p>
           ) : (
@@ -171,10 +223,10 @@ export function AttendancePoliciesOverviewPage() {
               <thead>
                 <tr>
                   <th className={headCellClass}>Policy</th>
-                  <th className="border-b border-[#e3e7ed] pb-2 text-right text-[11px] font-medium text-[#738096]">
+                  <th className="border-b border-[color:var(--portal-border,#e3e7ed)] pb-2 text-right text-[11px] font-medium text-[color:var(--portal-muted-foreground,#738096)]">
                     Periods
                   </th>
-                  <th className="w-[45%] border-b border-[#e3e7ed] pb-2 pl-5 text-left text-[11px] font-medium text-[#738096]">
+                  <th className="w-[45%] border-b border-[color:var(--portal-border,#e3e7ed)] pb-2 pl-5 text-left text-[11px] font-medium text-[color:var(--portal-muted-foreground,#738096)]">
                     Relative
                   </th>
                 </tr>
@@ -185,7 +237,7 @@ export function AttendancePoliciesOverviewPage() {
                   return (
                     <tr key={policy.id}>
                       <td
-                        className={`${cellClass} pr-3 font-medium text-[#182235]`}
+                        className={`${cellClass} pr-3 font-medium text-[color:var(--portal-foreground,#182235)]`}
                       >
                         {policy.name}
                       </td>
@@ -205,25 +257,29 @@ export function AttendancePoliciesOverviewPage() {
               </tbody>
             </table>
           )}
-        </Section>
+        </OverviewPanel>
 
-        <Section
+        <OverviewPanel
           title="Recent policy inventory"
-          aside={`${policies.length} shown`}
+          description="The latest eight policies and their assignment history."
+          variant="compact"
+
+          action={
+            <span className="text-xs text-muted-foreground">
+              {Math.min(policies.length, 8)} shown
+            </span>
+          }
         >
-          <p className="m-0 text-xs leading-5 text-[#65718a]">
-            The latest eight policies and their assignment history.
-          </p>
           {result.loading ? (
             <div className="mt-4">
               <RowsSkeleton rows={5} />
             </div>
           ) : result.error ? (
-            <p className="mt-4 mb-0 text-xs leading-5 text-[#65718a]">
+            <p className="mt-4 mb-0 text-xs leading-5 text-[color:var(--portal-muted-foreground,#65718a)]">
               Policy inventory unavailable.
             </p>
           ) : policies.length === 0 ? (
-            <p className="mt-4 mb-0 text-xs text-[#8a94a6]">
+            <p className="mt-4 mb-0 text-xs text-[color:var(--portal-muted-foreground,#8a94a6)]">
               No policies. Open Management to create a policy.
             </p>
           ) : (
@@ -231,10 +287,10 @@ export function AttendancePoliciesOverviewPage() {
               <thead>
                 <tr>
                   <th className={headCellClass}>Policy</th>
-                  <th className="border-b border-[#e3e7ed] pb-2 text-left text-[11px] font-medium text-[#738096] max-[560px]:hidden">
+                  <th className="border-b border-[color:var(--portal-border,#e3e7ed)] pb-2 text-left text-[11px] font-medium text-[color:var(--portal-muted-foreground,#738096)] max-[560px]:hidden">
                     Time zone
                   </th>
-                  <th className="border-b border-[#e3e7ed] pb-2 text-right text-[11px] font-medium text-[#738096]">
+                  <th className="border-b border-[color:var(--portal-border,#e3e7ed)] pb-2 text-right text-[11px] font-medium text-[color:var(--portal-muted-foreground,#738096)]">
                     History
                   </th>
                 </tr>
@@ -243,15 +299,15 @@ export function AttendancePoliciesOverviewPage() {
                 {policies.slice(0, 8).map((policy) => (
                   <tr key={policy.id}>
                     <td className={`${cellClass} pr-3`}>
-                      <span className="font-medium text-[#182235]">
+                      <span className="font-medium text-[color:var(--portal-foreground,#182235)]">
                         {policy.name}
                       </span>
-                      <span className="ml-2 text-[11px] text-[#8a94a6]">
+                      <span className="ml-2 text-[11px] text-[color:var(--portal-muted-foreground,#8a94a6)]">
                         {policy.archivedAt ? "Archived" : "Active"}
                       </span>
                     </td>
                     <td
-                      className={`${cellClass} text-[#3b4658] max-[560px]:hidden`}
+                      className={`${cellClass} text-[color:var(--portal-secondary-text,#3b4658)] max-[560px]:hidden`}
                     >
                       {policy.timeZone}
                     </td>
@@ -263,23 +319,30 @@ export function AttendancePoliciesOverviewPage() {
               </tbody>
             </table>
           )}
-        </Section>
+        </OverviewPanel>
       </div>
 
-      <Section
+      <OverviewPanel
         title="Active policies without assignment history"
-        aside={data ? `${withoutHistory.length} policies` : undefined}
-        description="Active versions among the latest 200 policies with no recorded assignment periods."
-        className="mt-9"
+        description="Active policies with no recorded assignment periods."
+        variant="compact"
+        className="mt-3"
+        action={
+          data ? (
+            <span className="text-xs text-muted-foreground">
+              {withoutHistory.length} policies
+            </span>
+          ) : undefined
+        }
       >
         {result.loading ? (
           <RowsSkeleton rows={3} />
         ) : result.error ? (
-          <p className="m-0 text-xs leading-5 text-[#65718a]">
+          <p className="m-0 text-xs leading-5 text-[color:var(--portal-muted-foreground,#65718a)]">
             Policy summaries unavailable.
           </p>
         ) : withoutHistory.length === 0 ? (
-          <p className="m-0 text-xs text-[#25745b]">
+          <p className="m-0 text-xs text-[color:var(--portal-success,#25745b)]">
             No active policies without assignment history in this preview.
           </p>
         ) : (
@@ -289,13 +352,17 @@ export function AttendancePoliciesOverviewPage() {
                 key={policy.id}
                 className="flex gap-4 max-[560px]:flex-col max-[560px]:gap-0.5"
               >
-                <dt className="w-48 shrink-0 text-[#805316]">{policy.name}</dt>
-                <dd className="m-0 text-[#182235]">No assignment history</dd>
+                <dt className="w-48 shrink-0 text-[color:var(--portal-warning,#805316)]">
+                  {policy.name}
+                </dt>
+                <dd className="m-0 text-[color:var(--portal-foreground,#182235)]">
+                  No assignment history
+                </dd>
               </div>
             ))}
           </dl>
         )}
-      </Section>
+      </OverviewPanel>
     </AttendanceShell>
   )
 }

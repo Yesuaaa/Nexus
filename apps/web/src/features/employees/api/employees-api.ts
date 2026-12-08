@@ -3,11 +3,12 @@ import type { DepartmentColor } from "@/features/departments/model/department-co
 
 export type EmploymentType = "FULL_TIME" | "PART_TIME" | "CONTRACT" | "INTERN"
 export type EmploymentStatus = "ACTIVE" | "INACTIVE" | "ON_LEAVE"
+export type EmployeeAccountRole = "ADMIN" | "STAFF"
 
 export type Employee = {
   id: string
   employeeId: string
-  accountRole?: "ADMIN" | "STAFF"
+  accountRole?: EmployeeAccountRole
   accountDeletedAt?: string | null
   accountId?: string
   hasEmployeeRecord?: boolean
@@ -47,6 +48,7 @@ export type EmployeeInput = {
   teamId?: string | null
   replacementHeadEmployeeId?: string
   password?: string
+  accountRole?: EmployeeAccountRole | "USER"
 }
 
 export type EmployeeStatusOptions = {
@@ -111,7 +113,9 @@ export async function getEmployeeStatusOptions(
   )
 }
 
-export async function createEmployee(input: EmployeeInput): Promise<Employee> {
+export async function createEmployee(
+  input: EmployeeInput & { accountRole?: EmployeeAccountRole },
+): Promise<Employee> {
   const result = await apiRequest<{ employee: Employee }>("/api/employees", {
     method: "POST",
     body: JSON.stringify(input),
@@ -176,5 +180,12 @@ export function permanentlyDeleteEmployeeLogin(id: string): Promise<void> {
   return apiRequest(
     `/api/employees/${encodeURIComponent(id)}/account/permanent`,
     { method: "DELETE" },
+  )
+}
+
+export function restoreEmployeeLogin(id: string): Promise<void> {
+  return apiRequest(
+    `/api/employees/${encodeURIComponent(id)}/account/restore`,
+    { method: "POST" },
   )
 }

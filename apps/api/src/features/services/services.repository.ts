@@ -1,19 +1,19 @@
 import type { Prisma } from "../../generated/prisma/client.js"
 import { writeServiceLog } from "../service-operation-logs/log-writer.js"
 import {
-  auditCode,
   auditList,
   auditText,
   type ServiceLogChange,
 } from "../service-operation-logs/audit-context.js"
 import { getPrisma } from "../../lib/db.js"
-import { activeStaff } from "../../shared/query/accounts.js"
+import {
+  activeStaff,
+  departmentWithActiveHead,
+} from "../../shared/query/accounts.js"
 import type {
-  PricingConfigurationInput,
   ServicePackageInput,
   ServicePersistenceInput,
 } from "./services.schema.js"
-import { lockRows } from "../../shared/db/locks.js"
 
 export const departmentSelect = {
   id: true,
@@ -111,18 +111,11 @@ function serviceChanges(
   ]
 }
 
-function price(value: {
-  pricingModel: string
-  currency: string
-  amount: { toString(): string } | null
-}) {
-  return value.pricingModel === "CUSTOM_QUOTE" || value.amount === null
-    ? "Custom quote"
-    : `${value.currency} ${value.amount.toString()}`
-}
-
 const availableServiceInclude = {
   ...serviceInclude,
+  _count: {
+    select: { departments: { where: departmentWithActiveHead } },
+  },
   packages: {
     where: { isActive: true },
     orderBy: [{ displayOrder: "asc" as const }, { name: "asc" as const }],
@@ -264,98 +257,6 @@ export const servicesRepository = {
     return getPrisma()!.pricingTemplate.findUnique({
       where: { id },
       select: { id: true },
-    })
-  },
-
-  async findPricingTemplates() {
-    return getPrisma()!.pricingTemplate.findMany({
-      orderBy: [{ name: "asc" }],
-      include: {
-        services: {
-          select: { id: true, name: true },
-          orderBy: { name: "asc" },
-        },
-      },
-    })
-  },
-
-  async updatePricingTemplate(id: string, data: PricingConfigurationInput) {
-    return getPrisma()!.$transaction(async (tx) => {
-      const before = await tx.pricingTemplate.findUniqueOrThrow({
-        where: { id },
-      })
-      const result = await tx.pricingTemplate.update({
-        where: { id },
-        data,
-        include: {
-          services: {
-            select: { id: true, name: true },
-            orderBy: { name: "asc" },
-          },
-        },
-      })
-      await writeServiceLog(
-        tx,
-        "PRICING_UPDATED",
-        id,
-        undefined,
-        undefined,
-        undefined,
-        {
-          targetLabel: result.name,
-          changes: [
-            {
-              field: "Name",
-              before: auditText(before.name),
-              after: auditText(result.name),
-            },
-            {
-              field: "Pricing model",
-              before: auditCode(before.pricingModel),
-              after: auditCode(result.pricingModel),
-            },
-            { field: "Amount", before: price(before), after: price(result) },
-            {
-              field: "Billing interval",
-              before: auditCode(before.billingInterval),
-              after: auditCode(result.billingInterval),
-            },
-            {
-              field: "Public pricing",
-              before: before.isPublic,
-              after: result.isPublic,
-            },
-          ],
-        },
-      )
-      return result
-    })
-  },
-
-  async deletePricingTemplate(id: string) {
-    return getPrisma()!.$transaction(async (tx) => {
-      // Lock the template so a concurrent service assignment cannot be detached by deletion.
-      await lockRows(tx, "PricingTemplate", id)
-      const template = await tx.pricingTemplate.findUnique({
-        where: { id },
-        select: { name: true, _count: { select: { services: true } } },
-      })
-      if (!template) return "not-found" as const
-      if (template._count.services > 0) return "in-use" as const
-      await tx.pricingTemplate.delete({ where: { id } })
-      await writeServiceLog(
-        tx,
-        "PRICING_DELETED",
-        id,
-        undefined,
-        undefined,
-        undefined,
-        {
-          targetLabel: template.name,
-          changes: [{ field: "Record", before: "Existing", after: "Deleted" }],
-        },
-      )
-      return "deleted" as const
     })
   },
 

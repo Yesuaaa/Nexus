@@ -124,7 +124,7 @@ export function ProjectPage({ projectId }: { projectId: string }) {
         <>
           <header className="flex flex-wrap items-start justify-between gap-4 border-b border-border pb-5">
             <div className="flex items-start gap-3">
-              <span className="grid size-11 place-items-center rounded-xl bg-[#e9eef8] text-[#203f8c]">
+              <span className="grid size-11 place-items-center rounded-xl bg-[var(--portal-elevated,#e9eef8)] text-[color:var(--portal-selected-text,#203f8c)]">
                 <FolderKanban size={23} aria-hidden="true" />
               </span>
               <div>
@@ -154,26 +154,26 @@ export function ProjectPage({ projectId }: { projectId: string }) {
           </header>
           {project.canReviewChanges &&
             Boolean(project.changeRequests?.length) && (
-              <section className="mt-5 rounded-xl border border-[#dce3eb] bg-white p-5">
+              <section className="portal-content-card mt-5 rounded-xl border border-[color:var(--portal-border,#dce3eb)] bg-[var(--portal-elevated,white)] p-5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <h2 className="m-0 text-sm font-semibold">
                       Client project requests
                     </h2>
-                    <p className="mt-1 mb-0 text-xs text-[#667894]">
+                    <p className="mt-1 mb-0 text-xs text-[color:var(--portal-muted-foreground,#667894)]">
                       Review scope changes and cancellation requests sent by the
                       client.
                     </p>
                   </div>
                 </div>
-                <ul className="mt-4 list-none divide-y divide-[#e8edf2] p-0">
+                <ul className="mt-4 list-none divide-y divide-[color:var(--portal-border,#e8edf2)] p-0">
                   {project.changeRequests?.map((changeRequest) => (
                     <li
                       key={changeRequest.id}
                       className="py-4 first:pt-0 last:pb-0"
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="text-xs text-[#667894]">
+                        <div className="text-xs text-[color:var(--portal-muted-foreground,#667894)]">
                           {changeRequest.kind === "CANCELLATION"
                             ? "Cancellation request"
                             : "Change request"}
@@ -196,11 +196,11 @@ export function ProjectPage({ projectId }: { projectId: string }) {
                                 : "Under review"}
                         </span>
                       </div>
-                      <p className="mt-3 mb-0 whitespace-pre-wrap text-xs leading-5 text-[#26364e] [overflow-wrap:anywhere]">
+                      <p className="mt-3 mb-0 whitespace-pre-wrap text-xs leading-5 text-[color:var(--portal-foreground,#26364e)] [overflow-wrap:anywhere]">
                         {changeRequest.details}
                       </p>
                       {changeRequest.responseNote && (
-                        <p className="mt-2 mb-0 text-xs leading-5 text-[#667894]">
+                        <p className="mt-2 mb-0 text-xs leading-5 text-[color:var(--portal-muted-foreground,#667894)]">
                           Response: {changeRequest.responseNote}
                         </p>
                       )}
@@ -250,7 +250,7 @@ export function ProjectPage({ projectId }: { projectId: string }) {
           <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_280px]">
             <section
               aria-labelledby="milestone-heading"
-              className="rounded-xl border border-border p-5"
+              className="portal-content-card rounded-xl border border-border p-5"
             >
               <div className="flex items-center justify-between gap-3">
                 <h2
@@ -335,7 +335,7 @@ export function ProjectPage({ projectId }: { projectId: string }) {
                 </p>
               )}
             </section>
-            <aside className="self-start rounded-xl border border-border p-5">
+            <aside className="portal-content-card self-start rounded-xl border border-border p-5">
               <h2 className="mt-0 text-sm font-semibold">Project overview</h2>
               <p className="text-xs leading-6 whitespace-pre-wrap [overflow-wrap:anywhere]">
                 {project.description ||

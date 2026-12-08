@@ -58,10 +58,10 @@ export function ClientProjectDetailsDrawer({
           </div>
         </div>
 
-        <section className="rounded-xl border border-[#e4e9f0] bg-[#f8fafd] p-4">
+        <section className="rounded-xl border border-[color:var(--portal-border,#e4e9f0)] bg-[var(--portal-elevated,#f8fafd)] p-4">
           <div className="flex items-center justify-between gap-3">
             <h3 className="m-0 text-xs font-semibold">Project progress</h3>
-            <span className="text-xs font-semibold text-[#294c96]">
+            <span className="text-xs font-semibold text-[color:var(--portal-selected-text,#294c96)]">
               {percent}%
             </span>
           </div>
@@ -70,10 +70,10 @@ export function ClientProjectDetailsDrawer({
               value={percent}
               max={100}
               label={`${project.name} progress`}
-              colorClass="bg-[#294c96]"
+              colorClass="bg-[var(--portal-brand,#294c96)]"
             />
           </div>
-          <p className="mt-2 mb-0 text-[11px] text-[#52627a]">
+          <p className="mt-2 mb-0 text-[11px] text-[color:var(--portal-secondary-text,#52627a)]">
             {project.completedTasks} of {project.taskCount} tasks complete
           </p>
         </section>
@@ -97,7 +97,7 @@ export function ClientProjectDetailsDrawer({
         </DetailList>
 
         <SidePanelSection title="Project brief">
-          <p className="m-0 text-xs leading-6 whitespace-pre-wrap text-[#52627a] [overflow-wrap:anywhere]">
+          <p className="m-0 text-xs leading-6 whitespace-pre-wrap text-[color:var(--portal-secondary-text,#52627a)] [overflow-wrap:anywhere]">
             {project.description || "No project brief provided."}
           </p>
         </SidePanelSection>

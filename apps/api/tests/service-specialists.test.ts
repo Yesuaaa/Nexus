@@ -115,6 +115,11 @@ test(
           userId: user?.id,
         },
       })
+      if (index === 0 && user)
+        await prisma.department.update({
+          where: { id: marketing.id },
+          data: { headId: user.id },
+        })
       if (index < 2)
         expected.push({
           id: employee.id,
@@ -817,6 +822,7 @@ test(
           data: {
             name: "Normalized booking service",
             description: "Client booking",
+            departments: { connect: { id: marketing.id } },
           },
         })
         const input = {

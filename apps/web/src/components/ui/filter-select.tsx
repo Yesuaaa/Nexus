@@ -7,7 +7,32 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
+import { Button } from "./button"
 import { cn } from "@/lib/utils"
+import { X } from "lucide-react"
+
+export function ClearFiltersButton({
+  onClear,
+  children = "Clear filters",
+  disabled = false,
+}: {
+  onClear: () => void
+  children?: React.ReactNode
+  disabled?: boolean
+}) {
+  return (
+    <Button
+      type="button"
+      variant="filterClear"
+      size={null}
+      onClick={onClear}
+      disabled={disabled}
+    >
+      <X size={13} aria-hidden="true" />
+      {children}
+    </Button>
+  )
+}
 
 export type FilterSelectOption<T extends string> = {
   value: T
@@ -30,7 +55,10 @@ export const filterGridClass =
 
 /** Toolbar filter/sort trigger: 34px tall (44px on phones), full width on phones. */
 export const filterSelectTriggerClass =
-  "h-[34px] border-[#e1e4ea] text-xs max-[560px]:h-11 max-[560px]:w-full"
+  "h-[34px] border-[color:var(--portal-border,#e1e4ea)] text-xs max-[560px]:h-11 max-[560px]:w-full"
+
+export const filterSelectLabelWrapClass =
+  "h-auto min-h-[34px] whitespace-normal max-[560px]:h-auto max-[560px]:min-h-11 [&>span]:line-clamp-none [&>span]:[overflow-wrap:anywhere]"
 
 /**
  * Select for table toolbars and simple forms. Unlike the Radix primitive it
@@ -53,6 +81,7 @@ export function FilterSelect<T extends string>({
   triggerClassName,
   menuClassName,
   fitOptions = false,
+  surface = "transparent",
 }: {
   value: T
   options: FilterSelectOption<T>[]
@@ -72,6 +101,7 @@ export function FilterSelect<T extends string>({
   menuClassName?: string
   /** Wrap trigger and option labels within the matching trigger/popup width. */
   fitOptions?: boolean
+  surface?: "transparent" | "card"
 }) {
   const selectedIndex = options.findIndex((option) => option.value === value)
   const selected = options[selectedIndex]
@@ -80,7 +110,10 @@ export function FilterSelect<T extends string>({
 
   return (
     <div
-      className={cn("relative min-w-0 flex-none max-[560px]:w-full", className)}
+      className={cn(
+        "relative w-max min-w-0 max-w-full flex-none max-[560px]:w-full",
+        className,
+      )}
     >
       <Select
         value={internalValue}
@@ -93,9 +126,9 @@ export function FilterSelect<T extends string>({
         <SelectTrigger
           className={cn(
             filterSelectTriggerClass,
+            surface === "card" && "bg-card",
             triggerClassName,
-            fitOptions &&
-              "h-auto min-h-[34px] whitespace-normal max-[560px]:h-auto max-[560px]:min-h-11 [&>span]:line-clamp-none [&>span]:[overflow-wrap:anywhere]",
+            fitOptions && filterSelectLabelWrapClass,
           )}
           aria-label={
             announceValue ? `${label}: ${selected?.label ?? ""}` : label

@@ -53,11 +53,11 @@ test("employee input rejects an invalid employment type and malformed email", ()
   })
 })
 
-test("employee identity fields match registration and account creation rules", () => {
+test("employee identity fields enforce employee names and shared email/mobile rules", () => {
   const accepted = validateEmployeeInput(
     {
       employeeId: "EXP-1",
-      fullName: "María O’Neil-Santos Jr.",
+      fullName: "María Santos",
       email: "maria@example.com.ph",
       contactNumber: "08123456789",
       position: "Designer",
@@ -82,6 +82,10 @@ test("employee identity fields match registration and account creation rules", (
 
   for (const input of [
     { fullName: "Jane123" },
+    { fullName: "Jane O’Neil" },
+    { fullName: "Jane-Santos" },
+    { position: "Senior/Lead" },
+    { position: "Engineer 2" },
     { email: "jane@localhost" },
     { email: "jane doe@example.com" },
     { contactNumber: "+63 912 345 6789" },

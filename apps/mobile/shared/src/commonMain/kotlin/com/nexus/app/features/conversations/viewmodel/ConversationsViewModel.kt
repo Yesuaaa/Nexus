@@ -20,6 +20,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 data class ConversationsState(
+    val replying: ReplyReference? = null, val messageBusy: Boolean = false,
     val archived: Boolean = false, val page: ConversationPage = ConversationPage(),
 
 
@@ -46,6 +47,26 @@ class ConversationsViewModel(private val repository: ClientCommunicationReposito
     private val historyMutex = Mutex()
     private val projectMutex = Mutex()
     private var foreground = false
+    val typing = ChatTyping(viewModelScope, { repository.actions.typing(it) })
+    fun typed() { state.value.id?.let { typing.outbound(it, foreground && state.value.history?.canSend == true) } }
+    fun reply(message: ChatMessage?) { mutable.update { it.copy(replying = message?.let { row -> ReplyReference(row.id, row.body, row.deletedAt, row.sender) }) } }
+    fun changeMessage(messageId: String, body: String?, done: () -> Unit = {}) {
+        val id = state.value.id ?: return
+        if(state.value.messageBusy || state.value.history?.canSend != true) return
+        mutable.update { it.copy(messageBusy = true) }
+        viewModelScope.launch {
+            attempt {
+                val message = repository.actions.changeRequest(id, messageId, body)
+                if(state.value.id == id) { mutable.update { it.copy(messages = mergeMessages(it.messages, listOf(message))) }; done(); refresh() }
+            }
+            if(state.value.id == id) mutable.update { it.copy(messageBusy = false) }
+        }
+    }
+    fun hideArchived(done: () -> Unit) {
+        val id = state.value.id ?: return
+        if(state.value.history?.archived != true) return
+        viewModelScope.launch { attempt { repository.actions.hide(id); close(); done() } }
+    }
     fun closeProfile() { mutable.update { it.copy(profile = null, profileLoading = false, profileError = null) } }
     fun profile() {
         val current = state.value
@@ -136,6 +157,7 @@ class ConversationsViewModel(private val repository: ClientCommunicationReposito
         }
     }
     fun open(id: String) {
+        if(state.value.id != id) { typing.clear(); reply(null) }
         streamJob?.cancel()
         mutable.update { if (it.id == id) it else it.copy(id = id, meetingBusy = false, meetingError = null, selectedBookingId = null, selectedWorkflow = null, reconnecting = false, history = null, attachments = emptyList(), attachmentError = null, messages = emptyList(), pending = emptyList(), error = null) }
         if (foreground) connect()
@@ -149,6 +171,7 @@ class ConversationsViewModel(private val repository: ClientCommunicationReposito
     }
     fun foreground(active: Boolean) {
         foreground = active
+        if(!active) typing.clear()
         streamJob?.cancel()
         if (active && state.value.id != null) connect()
         else if (active) refresh()
@@ -304,27 +327,32 @@ class ConversationsViewModel(private val repository: ClientCommunicationReposito
     private fun connect() {
         val id = state.value.id ?: return
         streamJob = viewModelScope.launch {
-            var backoff = 1000L
-            while (isActive) {
-                try {
-                    reconcile(id)
-                    mutable.update { it.copy(reconnecting = false, error = null) }
-                    repository.events(id) {
+            coroutineScope {
+                launch { while(isActive) { delay(30_000); attempt { reconcile(id) } } }
+                var backoff = 1_000L
+                while(isActive) {
+                    try {
                         reconcile(id)
-                        mutable.update { it.copy(reconnecting = false) }
-                        backoff = 1000L
+                        repository.actions.events(id) { event ->
+                            if(event == "typing") typing.received() else {
+                                reconcile(id)
+                                mutable.update { it.copy(reconnecting = false) }
+                                backoff = 1_000L
+                            }
+                        }
+                    } catch(e: CancellationException) { throw e }
+                    catch(e: Exception) {
+                        if(e is CommunicationException && e.status in setOf(401, 403, 404)) {
+                            typing.clear()
+                            mutable.update { it.copy(history = null, messages = emptyList(), pending = emptyList(), attachments = emptyList(), replying = null, error = e.message) }
+                            cancel()
+                            return@coroutineScope
+                        }
+                        mutable.update { it.copy(error = "Connection interrupted. Retrying…", reconnecting = true) }
                     }
-                } catch (e: CancellationException) { throw e }
-                catch (e: Exception) {
-                    if (e is CommunicationException && e.status in setOf(401, 403, 404)) {
-                        mutable.update { it.copy(history = null, attachments = emptyList(), attachmentError = null, messages = emptyList(), pending = emptyList(), error = e.message) }
-                        return@launch
-                    }
-                    mutable.update { it.copy(error = "Connection interrupted. Retrying...") }
+                    delay(backoff + kotlin.random.Random.nextLong(0, 250))
+                    backoff = (backoff * 2).coerceAtMost(30_000)
                 }
-                mutable.update { it.copy(reconnecting = true) }
-                delay(backoff)
-                backoff = (backoff * 2).coerceAtMost(30_000)
             }
         }
     }
@@ -341,8 +369,13 @@ class ConversationsViewModel(private val repository: ClientCommunicationReposito
             incoming = page.messages + incoming
             cursor = page.nextCursor
         }
+        val cachedIds = if(older) emptyList() else state.value.messages.map { it.id }
+        val updates = repository.actions.refreshRequest(id, cachedIds)
+        if(state.value.id != id) return@withLock
+        val refreshed = updates.associateBy { it.id }
         mutable.update {
-            val messages = mergeMessages(it.messages, incoming)
+            val retained = it.messages.filter { row -> row.id !in cachedIds || row.id in refreshed }
+            val messages = mergeMessages(retained, incoming + updates)
             val selected = it.selectedBookingId?.takeIf { selected ->
                 history.conversation?.bookings?.any { booking -> booking.id == selected } == true
             } ?: history.selectedBookingId
@@ -386,8 +419,8 @@ class ConversationsViewModel(private val repository: ClientCommunicationReposito
     fun older() { val id = state.value.id ?: return; viewModelScope.launch { attempt { reconcile(id, true) } } }
     fun send(body: String) {
         if (body.isBlank() || body.length > 4000 || '\u0000' in body || state.value.history?.canSend != true) return
-        val pending = PendingMessage(newSubmissionKey(), body.trim(), bookingId = state.value.selectedBookingId)
-        mutable.update { it.copy(pending = it.pending + pending) }
+        val pending = PendingMessage(newSubmissionKey(), body.trim(), bookingId = state.value.selectedBookingId, replyToId = state.value.replying?.id)
+        mutable.update { it.copy(pending = it.pending + pending, replying = null) }
         deliver(pending)
     }
     fun retry(pending: PendingMessage) { if (pending.failed && state.value.history?.canSend == true) deliver(pending) }
@@ -396,7 +429,7 @@ class ConversationsViewModel(private val repository: ClientCommunicationReposito
         mutable.update { it.copy(pending = it.pending.map { row -> if (row.clientMessageId == pending.clientMessageId) row.copy(failed = false, failureReason = null) else row }) }
         viewModelScope.launch {
             try {
-                val message = repository.send(id, SendMessage(pending.body, pending.clientMessageId, pending.bookingId))
+                val message = repository.send(id, SendMessage(pending.body, pending.clientMessageId, pending.bookingId, pending.replyToId))
                 if (state.value.id == id) mutable.update {
                     val messages = mergeMessages(it.messages, listOf(message))
                     it.copy(messages = messages, pending = reconcilePending(it.pending, messages))

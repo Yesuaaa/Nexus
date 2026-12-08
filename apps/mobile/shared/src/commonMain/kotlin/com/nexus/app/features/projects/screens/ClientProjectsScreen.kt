@@ -9,7 +9,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.*
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -29,6 +35,7 @@ import nexusmobile.shared.generated.resources.empty_projects_search
 import nexusmobile.shared.generated.resources.empty_projects_active
 import nexusmobile.shared.generated.resources.empty_projects_completed
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ClientProjectsScreen(
     onNewRequest: () -> Unit,
@@ -38,6 +45,10 @@ fun ClientProjectsScreen(
     viewModel: ClientProjectsViewModel = koinViewModel()
 ) {
     val state by viewModel.state.collectAsState()
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(viewModel, lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { viewModel.load() }
+    }
     val scrollState = rememberScrollState()
     if (state.loading && state.rawProjects.isEmpty()) {
         NexusSkeletonPage(SkeletonLayout.PROJECTS, modifier)
@@ -46,8 +57,24 @@ fun ClientProjectsScreen(
 
     val statusOptions = listOf("ALL" to "All Statuses", "ACTIVE" to "Active", "COMPLETED" to "Completed", "SHARED" to "Shared")
     val sortOptions = listOf("NEWEST" to "Latest", "OLDEST" to "Oldest")
+    val refreshState = rememberPullToRefreshState()
+    PullToRefreshBox(
+        isRefreshing = state.loading,
+        onRefresh = viewModel::load,
+        state = refreshState,
+        indicator = {
+            PullToRefreshDefaults.Indicator(
+                state = refreshState,
+                isRefreshing = state.loading,
+                modifier = Modifier.align(Alignment.TopCenter),
+                containerColor = com.nexus.app.core.theme.NexusColors.Background,
+                color = NexusColors.LinkBlue,
+            )
+        },
+        modifier = modifier.fillMaxSize().background(NexusCollectionStyle.Background),
+    ) {
     Column(
-        modifier = modifier.fillMaxSize().background(NexusCollectionStyle.Background).imePadding()
+        modifier = Modifier.fillMaxSize().imePadding()
             .verticalScroll(scrollState)
             .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 16.dp + LocalNexusBottomPadding.current),
         verticalArrangement = Arrangement.spacedBy(16.dp)
@@ -84,7 +111,7 @@ fun ClientProjectsScreen(
                         modifier = Modifier.weight(1f)
                     )
                     TextButton(onClick = viewModel::load) {
-                        Text("Retry", color = NexusColors.PrimaryBlue)
+                        Text("Retry", color = NexusColors.LinkBlue)
                     }
                 }
             }
@@ -95,8 +122,8 @@ fun ClientProjectsScreen(
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(12.dp),
-                color = Color.White,
-                border = BorderStroke(1.dp, Color(0xFFE2E8F0))
+                color = com.nexus.app.core.theme.NexusColors.Background,
+                border = BorderStroke(1.dp, com.nexus.app.core.theme.NexusColors.Border)
             ) {
                 Column(
                     modifier = Modifier.padding(16.dp),
@@ -121,8 +148,8 @@ fun ClientProjectsScreen(
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(12.dp),
-                color = Color.White,
-                border = BorderStroke(1.dp, Color(0xFFE2E8F0))
+                color = com.nexus.app.core.theme.NexusColors.Background,
+                border = BorderStroke(1.dp, com.nexus.app.core.theme.NexusColors.Border)
             ) {
                 Column(
                     modifier = Modifier.padding(16.dp),
@@ -161,7 +188,7 @@ fun ClientProjectsScreen(
                     .fillMaxWidth()
                     .clickable { viewModel.selectProject(project) },
                 shape = RoundedCornerShape(18.dp),
-                color = Color.White,
+                color = com.nexus.app.core.theme.NexusColors.Background,
                 shadowElevation = 3.dp
             ) {
                 Column(
@@ -195,7 +222,7 @@ fun ClientProjectsScreen(
                             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Medium,
-                            color = NexusColors.PrimaryBlue
+                            color = NexusColors.LinkBlue
                         )
                         Text(
                             text = project.request?.referenceNumber ?: project.id,
@@ -221,7 +248,7 @@ fun ClientProjectsScreen(
                     }
 
                     // Progress bar
-                    Column(Modifier.fillMaxWidth().background(Color(0xFFE2ECFF), RoundedCornerShape(8.dp)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Column(Modifier.fillMaxWidth().background(com.nexus.app.core.theme.NexusColors.SurfaceHover, RoundedCornerShape(8.dp)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween
@@ -235,7 +262,7 @@ fun ClientProjectsScreen(
                                 text = "$percent%",
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = NexusColors.PrimaryBlue
+                                color = NexusColors.LinkBlue
                             )
                         }
                         NexusProgressBar(fraction)
@@ -267,6 +294,7 @@ fun ClientProjectsScreen(
             NexusCollectionPagination("Showing ${state.fromItem}–${state.toItem} of ${state.visibleProjects.size}",
                 state.currentPage, state.totalPages, !state.loading, viewModel::onPageChange)
         }
+    }
     }
 
     // Quick-View Drawer / Bottom Sheet

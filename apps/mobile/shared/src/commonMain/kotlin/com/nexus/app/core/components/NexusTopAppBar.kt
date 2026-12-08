@@ -62,8 +62,8 @@ fun NexusTopAppBar(
     var accountMenu by remember { mutableStateOf(false) }
     LaunchedEffect(accountMenu) { onAccountMenuChange(accountMenu) }
     DisposableEffect(Unit) { onDispose { onAccountMenuChange(false) } }
-    val foreground = if (scrolled) Color.White else NexusColors.PrimaryBlue
-    Column(modifier.fillMaxWidth().background(if (scrolled) NexusColors.PrimaryBlue else Color.White).statusBarsPadding()) {
+    val foreground = if (scrolled) Color.White else NexusColors.LinkBlue
+    Column(modifier.fillMaxWidth().background(if (scrolled) NexusColors.PrimaryBlue else NexusColors.Background).statusBarsPadding()) {
         Row(
             modifier = Modifier.fillMaxWidth().height(63.dp).padding(start = 20.dp, end = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -75,7 +75,7 @@ fun NexusTopAppBar(
                 fontSize = 22.sp,
                 lineHeight = 28.sp,
                 fontWeight = FontWeight.SemiBold,
-                color = if (scrolled) Color.White else NexusColors.HeaderDarkNavy,
+                color = if (scrolled) Color.White else NexusColors.TextPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -122,7 +122,7 @@ fun NexusTopAppBar(
                             tint = foreground
                         )
                     }
-                    DropdownMenu(expanded = accountMenu && accountActionsEnabled, onDismissRequest = { accountMenu = false }, modifier = Modifier.width(236.dp), shape = RoundedCornerShape(8.dp), containerColor = Color.White, tonalElevation = 0.dp, shadowElevation = 6.dp, border = androidx.compose.foundation.BorderStroke(1.dp, NexusColors.Border)) {
+                    DropdownMenu(expanded = accountMenu && accountActionsEnabled, onDismissRequest = { accountMenu = false }, modifier = Modifier.width(236.dp), shape = RoundedCornerShape(8.dp), containerColor = NexusColors.Background, tonalElevation = 0.dp, shadowElevation = 6.dp, border = androidx.compose.foundation.BorderStroke(1.dp, NexusColors.Border)) {
                         Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                             Text(accountName, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = NexusColors.TextPrimary)
                             Text(accountEmail, fontSize = 12.sp, color = NexusColors.TextSecondary)
@@ -138,6 +138,6 @@ fun NexusTopAppBar(
                 }
             }
         }
-        if (!scrolled) HorizontalDivider(thickness = 1.dp, color = Color(0xFFECEEF1))
+        if (!scrolled) HorizontalDivider(thickness = 1.dp, color = NexusColors.Border)
     }
 }

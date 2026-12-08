@@ -1,12 +1,28 @@
 "use client"
 
+import {
+  canManageBilling,
+  canUseAdminPage,
+} from "@/features/auth/model/permissions"
 import { useState } from "react"
-import { PageHeader } from "@/components/layout/page-header"
+import { managementTableRowClass } from "../model/management-table-styles"
+import {
+  PageHeader,
+  PageHeaderButton,
+  PageHeaderPlusIcon,
+} from "@/components/layout/page-header"
+import { Banknote, Clock3, TriangleAlert, Eye } from "lucide-react"
+import { KpiCards } from "@/components/ui/kpi-cards"
+import { Alert } from "@/components/ui/alert"
+import { formatPayrollMoney } from "@/features/payroll/model/money"
+import { day, invoiceStatus } from "../model/format"
 import { contentClass } from "@/components/layout/styles"
 import { EmptyState } from "@/components/ui/empty-state"
+import { DataTableSkeletonRows } from "@/components/ui/data-table-skeleton"
 import { SearchField } from "@/components/ui/search-field"
 import { useTableSearchQuery } from "@/components/ui/use-table-search-query"
 import {
+  DataTableEmptyRow,
   DataTableErrorRow,
   ResponsiveDataTable,
   ResponsiveDataTableBody,
@@ -22,9 +38,14 @@ import {
 import { Pill } from "@/components/ui/pill"
 import { apiRequest } from "@/features/auth/api/auth-api"
 import { useAsyncResource } from "@/lib/use-async-resource"
+import { RecurringBillingPage } from "./recurring-billing"
 import { usePortalAccount } from "@/features/auth/providers/account-context"
 import { Button } from "@/components/ui/button"
-import { FilterSelect } from "@/components/ui/filter-select"
+import {
+  ClearFiltersButton,
+  FilterSelect,
+  filterBarClass,
+} from "@/components/ui/filter-select"
 import { InvoicePanel, type BillingInvoice } from "../components/invoice-panel"
 import { InvoiceDraftPanel } from "../components/invoice-draft-panel"
 import { PaymentsPage } from "./payments-page"
@@ -42,22 +63,82 @@ type InvoiceList = {
 
 function Invoices() {
   const account = usePortalAccount()
+  const canViewTotals = canUseAdminPage(account, "billing-overview", "read")
   const [selected, setSelected] = useState<BillingInvoice | null>(null)
   const [draft, setDraft] = useState<BillingInvoice | "new" | null>(null)
+  const [replacement, setReplacement] = useState(false)
   const [search, setSearch] = useState("")
   const [page, setPage] = useState(1)
   const [status, setStatus] = useState("")
-  const { query } = useTableSearchQuery(search)
+  const [clientId, setClientId] = useState("")
+  const [due, setDue] = useState("")
+  const { query, pending: searchPending } = useTableSearchQuery(search)
   const result = useAsyncResource(
     (signal) =>
       apiRequest<InvoiceList>(
-        `/api/billing/invoices?${new URLSearchParams({ page: String(page), search: query, status })}`,
+        `/api/billing/invoices?${new URLSearchParams({ page: String(page), search: query, status, clientId, due })}`,
         { signal },
       ),
-    [page, query, status],
+    [page, query, status, clientId, due],
     { fallbackError: "Couldn't load invoices." },
   )
   const data = result.data
+  const summary = useAsyncResource(
+    (signal) =>
+      apiRequest<{
+        totals: { invoiced: string; outstanding: string; overdue: string }
+      }>("/api/billing/overview", { signal }),
+    [],
+    { fallbackError: "Couldn't load invoice totals.", enabled: canViewTotals },
+  )
+  const clients = useAsyncResource(
+    (signal) =>
+      apiRequest<{ id: string; label: string }[]>(
+        "/api/billing/invoice-clients",
+        { signal },
+      ),
+    [],
+    { fallbackError: "Couldn't load clients." },
+  )
+  const metrics = [
+    {
+      label: "Total Invoiced",
+      key: "invoiced" as const,
+      description: "Issued invoice value",
+      icon: Banknote,
+      iconClassName: "text-[#274b9d]",
+    },
+    {
+      label: "Outstanding Balance",
+      key: "outstanding" as const,
+      description: "Awaiting collection",
+      icon: Clock3,
+      iconClassName: "text-[#805316]",
+    },
+    {
+      label: "Overdue Balance",
+      key: "overdue" as const,
+      description: "Past due payments",
+      icon: TriangleAlert,
+      iconClassName: "text-[#b4234d]",
+    },
+  ].map(({ key, ...metric }) => {
+    const amount = formatPayrollMoney(summary.data?.totals[key])
+    return {
+      ...metric,
+      value: 0,
+      formattedValue: amount.startsWith("₱") ? (
+        <span aria-label={amount}>
+          <span aria-hidden="true" className="font-medium">
+            ₱
+          </span>
+          <span aria-hidden="true">{amount.slice(1)}</span>
+        </span>
+      ) : (
+        amount
+      ),
+    }
+  })
   const columns = [
     "Invoice #",
     "Client",
@@ -68,142 +149,263 @@ function Invoices() {
     "Status",
     "Actions",
   ]
-  const grid =
-    "grid grid-cols-[1.1fr_1.2fr_1.2fr_1fr_1fr_1fr_1fr_auto] items-center gap-3 max-[850px]:grid-cols-2"
+  const grid = `${managementTableRowClass} grid-cols-[minmax(0,1.1fr)_minmax(0,1.2fr)_minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_3.5rem]`
   return (
-    <section className="mt-5">
-      <div className="mb-4">
-        {account.role === "ADMIN" && (
-          <Button variant="brand" onClick={() => setDraft("new")}>
-            Create invoice
-          </Button>
+    <>
+      <PageHeader
+        title="Invoices"
+        description="Review invoices and their outstanding balances."
+        actions={
+          canManageBilling(account) &&
+          canUseAdminPage(account, "billing-invoices", "create") ? (
+            <PageHeaderButton
+              onClick={() => {
+                setReplacement(false)
+                setDraft("new")
+              }}
+            >
+              <PageHeaderPlusIcon /> Create invoice
+            </PageHeaderButton>
+          ) : undefined
+        }
+      />
+      <section className="mt-5 grid gap-5">
+        {canViewTotals && (
+          <KpiCards
+            valueWeight="medium"
+            label="Invoice totals"
+            metrics={metrics}
+            pending={summary.loading}
+            unavailable={Boolean(summary.error)}
+            showCharts={false}
+            variant="compact"
+            className="md:grid-cols-3"
+          />
         )}
-        <SearchField
-          label="Search invoices"
-          placeholder="Search invoices"
-          value={search}
-          onChange={(event) => {
-            setSearch(event.target.value)
-            setPage(1)
-          }}
-        />
-        <FilterSelect
-          label="Invoice status"
-          value={status}
-          options={[
-            { value: "", label: "All statuses" },
-            { value: "DRAFT", label: "Draft" },
-            { value: "ISSUED", label: "Issued (all payment states)" },
-            { value: "CANCELLED", label: "Cancelled" },
-          ]}
-          onChange={(value) => {
-            setStatus(value)
-            setPage(1)
-          }}
-        />
-      </div>
-      <ResponsiveDataTable label="Invoices" aria-busy={result.loading}>
-        <ResponsiveDataTableHeader rowClassName={`${grid} max-[850px]:hidden`}>
-          {columns.map((column) => (
-            <ResponsiveDataTableColumnHeader key={column}>
-              {column}
-            </ResponsiveDataTableColumnHeader>
-          ))}
-        </ResponsiveDataTableHeader>
-        <ResponsiveDataTableBody>
-          {result.loading ? (
-            <ResponsiveDataTableRow>
-              <ResponsiveDataTableCell>
-                <p role="status">Loading invoices…</p>
-              </ResponsiveDataTableCell>
-            </ResponsiveDataTableRow>
-          ) : result.error ? (
-            <DataTableErrorRow
-              message={result.error}
-              onRetry={result.retry}
-              colSpan={8}
+        {summary.error && (
+          <div>
+            <Alert>{summary.error}</Alert>
+            <Button variant="outline" size="sm" onClick={summary.retry}>
+              Try again
+            </Button>
+          </div>
+        )}
+        <section aria-label="Invoice records" className="min-w-0">
+          <div className={`${filterBarClass} pb-4`}>
+            <SearchField
+              label="Search invoices"
+              placeholder="Search invoices"
+              value={search}
+              onChange={(event) => {
+                setSearch(event.target.value)
+                setPage(1)
+              }}
             />
-          ) : !data?.rows.length ? (
-            <EmptyState
-              title="No invoices found"
-              description={
-                query
-                  ? "Try a different search."
-                  : "Invoices will appear here when they are created."
-              }
+            <FilterSelect
+              fitOptions
+              label="Invoice status"
+              value={status}
+              options={[
+                { value: "", label: "All statuses" },
+                { value: "DRAFT", label: "Draft" },
+                { value: "ISSUED", label: "Issued (all payment states)" },
+                { value: "CANCELLED", label: "Cancelled" },
+                { value: "PAID", label: "Paid" },
+                { value: "PARTIALLY_PAID", label: "Partially paid" },
+                { value: "OVERDUE", label: "Overdue" },
+              ]}
+              onChange={(value) => {
+                setStatus(value)
+                setPage(1)
+              }}
             />
-          ) : (
-            data.rows.map((invoice) => (
-              <ResponsiveDataTableRow
-                key={invoice.id}
-                variant="directory"
-                className={grid}
-              >
-                <ResponsiveDataTableCell>
-                  {invoice.invoiceNumber}
-                </ResponsiveDataTableCell>
-                <ResponsiveDataTableCell>
-                  {invoice.client.fullName || invoice.client.email}
-                </ResponsiveDataTableCell>
-                <ResponsiveDataTableCell>
-                  {invoice.request.title}
-                </ResponsiveDataTableCell>
-                <ResponsiveDataTableCell>
-                  {new Date(invoice.dueDate).toLocaleDateString("en-PH", {
-                    timeZone: "UTC",
-                  })}
-                </ResponsiveDataTableCell>
-                <ResponsiveDataTableCell>
-                  ₱{invoice.total}
-                </ResponsiveDataTableCell>
-                <ResponsiveDataTableCell>
-                  ₱{invoice.outstanding}
-                </ResponsiveDataTableCell>
-                <ResponsiveDataTableCell>
-                  <Pill>{invoice.displayStatus.replaceAll("_", " ")}</Pill>
-                </ResponsiveDataTableCell>
-                <ResponsiveDataTableCell>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => setSelected(invoice)}
+            {clients.data && (
+              <FilterSelect
+                fitOptions
+                label="Client"
+                value={clientId}
+                options={[
+                  { value: "", label: "All clients" },
+                  ...clients.data.map((client) => ({
+                    value: client.id,
+                    label: client.label,
+                  })),
+                ]}
+                onChange={(value) => {
+                  setClientId(value)
+                  setPage(1)
+                }}
+              />
+            )}
+            {clients.error && <Alert>{clients.error}</Alert>}
+            <FilterSelect
+              fitOptions
+              label="Due date"
+              value={due}
+              options={[
+                { value: "", label: "All due dates" },
+                { value: "PAST", label: "Past due date" },
+                { value: "NEXT_30", label: "Next 30 days" },
+              ]}
+              onChange={(value) => {
+                setDue(value)
+                setPage(1)
+              }}
+            />
+            {(search.trim() || status || clientId || due) && (
+              <ClearFiltersButton
+                onClear={() => {
+                  setSearch("")
+                  setStatus("")
+                  setClientId("")
+                  setDue("")
+                  setPage(1)
+                }}
+              />
+            )}
+          </div>
+          <ResponsiveDataTable
+            label="Invoices"
+            aria-busy={searchPending || result.loading}
+            className="text-xs"
+          >
+            <ResponsiveDataTableHeader
+              rowClassName={`${grid} max-[850px]:hidden`}
+            >
+              {columns.map((column) => (
+                <ResponsiveDataTableColumnHeader
+                  key={column}
+                  className={
+                    column === "Total" || column === "Outstanding"
+                      ? "text-right"
+                      : ["Service", "Due Date", "Status", "Actions"].includes(
+                            column,
+                          )
+                        ? "text-center"
+                        : undefined
+                  }
+                >
+                  {column}
+                </ResponsiveDataTableColumnHeader>
+              ))}
+            </ResponsiveDataTableHeader>
+            <ResponsiveDataTableBody>
+              {searchPending || result.loading ? (
+                <DataTableSkeletonRows
+                  label="invoices"
+                  rowClassName={grid + " min-h-14 px-4 py-3"}
+                  cellClassNames={columns.map(() => "")}
+                />
+              ) : result.error ? (
+                <DataTableErrorRow
+                  message={result.error}
+                  onRetry={result.retry}
+                  colSpan={8}
+                />
+              ) : !data?.rows.length ? (
+                <DataTableEmptyRow
+                  colSpan={columns.length}
+                  title="No invoices found"
+                  description={
+                    query || status || clientId || due
+                      ? "Try a different search."
+                      : "Invoices will appear here when they are created."
+                  }
+                />
+              ) : (
+                data.rows.map((invoice) => (
+                  <ResponsiveDataTableRow
+                    key={invoice.id}
+                    variant="directory"
+                    className={grid}
                   >
-                    View invoice
-                  </Button>
-                </ResponsiveDataTableCell>
-              </ResponsiveDataTableRow>
-            ))
+                    <ResponsiveDataTableCell className="min-w-0 break-words font-medium">
+                      {invoice.invoiceNumber}
+                    </ResponsiveDataTableCell>
+                    <ResponsiveDataTableCell className="min-w-0 break-words">
+                      {invoice.client.fullName || invoice.client.email}
+                    </ResponsiveDataTableCell>
+                    <ResponsiveDataTableCell className="min-w-0 break-words text-center max-[850px]:text-left">
+                      {invoice.request.service?.name ?? invoice.request.title}
+                    </ResponsiveDataTableCell>
+                    <ResponsiveDataTableCell className="text-center max-[850px]:text-left">
+                      {day(invoice.dueDate)}
+                    </ResponsiveDataTableCell>
+                    <ResponsiveDataTableCell className="text-right tabular-nums">
+                      {formatPayrollMoney(invoice.total)}
+                    </ResponsiveDataTableCell>
+                    <ResponsiveDataTableCell className="text-right tabular-nums">
+                      {formatPayrollMoney(invoice.outstanding)}
+                    </ResponsiveDataTableCell>
+                    <ResponsiveDataTableCell className="flex items-center justify-center max-[850px]:justify-start">
+                      <Pill tone={invoiceStatus(invoice.displayStatus).tone}>
+                        {invoiceStatus(invoice.displayStatus).label}
+                      </Pill>
+                    </ResponsiveDataTableCell>
+                    <ResponsiveDataTableCell className="flex items-center justify-center max-[850px]:justify-start">
+                      <Button
+                        type="button"
+                        variant="rowAction"
+                        size={null}
+                        aria-label={`View invoice ${invoice.invoiceNumber}`}
+                        onClick={() => setSelected(invoice)}
+                      >
+                        <Eye size={14} aria-hidden="true" />
+                      </Button>
+                    </ResponsiveDataTableCell>
+                  </ResponsiveDataTableRow>
+                ))
+              )}
+            </ResponsiveDataTableBody>
+          </ResponsiveDataTable>
+          {data && !result.error && (
+            <TablePaginationFooter
+              {...pageRange(page, data.pageSize, data.total)}
+              total={data.total}
+              page={page}
+              totalPages={Math.ceil(data.total / data.pageSize)}
+              label="Invoice pages"
+              onPageChange={setPage}
+              disabled={searchPending || result.loading}
+            />
           )}
-        </ResponsiveDataTableBody>
-      </ResponsiveDataTable>
-      {data && !result.error && (
-        <TablePaginationFooter
-          {...pageRange(page, data.pageSize, data.total)}
-          total={data.total}
-          page={page}
-          totalPages={Math.ceil(data.total / data.pageSize)}
-          label="Invoice pages"
-          onPageChange={setPage}
-          disabled={result.loading}
-        />
-      )}
-      {selected && (
-        <InvoicePanel
-          invoice={selected}
-          canManage={account.role === "ADMIN"}
-          onClose={() => setSelected(null)}
-          onChanged={result.retry}
-          onEdit={setDraft}
-        />
-      )}
-      {draft && (
-        <InvoiceDraftPanel
-          invoice={draft === "new" ? undefined : draft}
-          onClose={() => setDraft(null)}
-          onSaved={result.retry}
-        />
-      )}
-    </section>
+        </section>
+        {selected && (
+          <InvoicePanel
+            invoice={selected}
+            canManage={
+              canManageBilling(account) &&
+              canUseAdminPage(account, "billing-invoices", "edit")
+            }
+            onClose={() => setSelected(null)}
+            onChanged={() => {
+              result.retry()
+              summary.retry()
+            }}
+            onEdit={(invoice) => {
+              setReplacement(false)
+              setDraft(invoice)
+            }}
+            onReplace={(invoice) => {
+              setReplacement(true)
+              setDraft(invoice)
+            }}
+          />
+        )}
+        {draft && (
+          <InvoiceDraftPanel
+            invoice={draft === "new" ? undefined : draft}
+            replacement={replacement}
+            onClose={() => setDraft(null)}
+            onSaved={() => {
+              result.retry()
+              summary.retry()
+              clients.retry()
+            }}
+          />
+        )}
+      </section>
+    </>
   )
 }
 export function BillingPage({
@@ -217,25 +419,26 @@ export function BillingPage({
 }) {
   return (
     <main className={`${contentClass} p-[clamp(16px,2.1vw,32px)]`}>
-      <PageHeader title={title} description={description} />
+      {title !== "Overview" &&
+        title !== "Expenses" &&
+        title !== "Recurring Billing" &&
+        !invoices && <PageHeader title={title} description={description} />}
       {invoices ? (
         <Invoices />
       ) : title === "Overview" ? (
-        <BillingOverview />
+        <BillingOverview description={description} />
+      ) : title === "Recurring Billing" ? (
+        <RecurringBillingPage description={description} />
       ) : title === "Payments" ? (
         <PaymentsPage />
       ) : title === "Expenses" ? (
-        <ExpensesPage />
+        <ExpensesPage description={description} />
       ) : ["Revenue", "Collections", "Receivables", "Expense Summary"].includes(
           title,
         ) ? (
         <BillingReport title={title} />
-      ) : [
-          "Billing Configuration",
-          "Payment Methods",
-          "Invoice Numbering",
-        ].includes(title) ? (
-        <BillingSettings title={title} />
+      ) : title === "Billing Settings" ? (
+        <BillingSettings />
       ) : (
         <div className="mt-5">
           <EmptyState

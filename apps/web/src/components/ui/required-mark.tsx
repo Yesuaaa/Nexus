@@ -7,7 +7,10 @@ import { cn } from "@/lib/utils"
 export function RequiredMark({ className }: { className?: string }) {
   return (
     <>
-      <span aria-hidden="true" className={cn("text-[#d04b56]", className)}>
+      <span
+        aria-hidden="true"
+        className={cn("text-[color:var(--portal-danger,#d04b56)]", className)}
+      >
         *
       </span>
       <span className="sr-only">required</span>

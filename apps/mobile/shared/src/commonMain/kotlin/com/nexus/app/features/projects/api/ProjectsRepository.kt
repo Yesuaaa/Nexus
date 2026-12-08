@@ -13,6 +13,7 @@ import io.ktor.http.isSuccess
 import kotlinx.serialization.json.*
 
 class ProjectsRepository(private val client: HttpClient) {
+    val actions = com.nexus.app.features.conversations.api.ChatActionsRepository(client, "/api/project-conversations")
     private suspend inline fun <reified T> HttpResponse.checked(): T {
         if (!status.isSuccess()) {
             val message = try { body<JsonObject>()["error"]?.jsonPrimitive?.content } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }
@@ -43,8 +44,8 @@ class ProjectsRepository(private val client: HttpClient) {
     suspend fun history(id: String, before: String? = null): ProjectChatHistory = client.get(ApiEndpoints.projectConversationMessages(id)) {
         before?.let { parameter("before", it) }
     }.checked()
-    suspend fun send(id: String, body: String, key: String): ProjectChatMessage = client.post(ApiEndpoints.sendProjectConversationMessage(id)) {
-        setBody(buildJsonObject { put("body", body); put("clientMessageId", key) })
+    suspend fun send(id: String, body: String, key: String, replyToId: String? = null): ProjectChatMessage = client.post(ApiEndpoints.sendProjectConversationMessage(id)) {
+        setBody(buildJsonObject { put("body", body); put("clientMessageId", key); replyToId?.let { put("replyToId", it) } })
     }.checked<ProjectMessageResponse>().message
     suspend fun markRead(id: String) { client.patch(ApiEndpoints.markProjectConversationRead(id)).checked<JsonObject>() }
 }

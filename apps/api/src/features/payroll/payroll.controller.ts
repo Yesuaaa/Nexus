@@ -40,7 +40,7 @@ import {
 import { payrollService } from "./payroll.service.js"
 import { payrollRunsService } from "./payroll-runs.service.js"
 import { isPayrollSimulatorEnabled } from "./payroll-simulator.js"
-import { payMongoDisbursements } from "./paymongo-disbursements.js"
+import { livePayrollDisbursements } from "./payroll-xendit-payout.js"
 import {
   readPayrollPreferences,
   updatePayrollPreferences,
@@ -53,7 +53,7 @@ import {
 import { payrollDocumentsRouter } from "./payroll-documents.controller.js"
 
 export const payrollRouter = Router()
-payrollRouter.use(requireAuth)
+payrollRouter.use(requireAuth, guardAdminPages(payrollPageGrants))
 payrollRouter.use(payrollDocumentsRouter, disbursementsRouter)
 
 payrollRouter.get(
@@ -537,7 +537,7 @@ payrollRouter.get(
       ...(await payrollService.getPayrollSettings()),
       capabilities: {
         simulatorEnabled: isPayrollSimulatorEnabled(),
-        payMongoEnabled: payMongoDisbursements.enabled,
+        liveDisbursementsEnabled: livePayrollDisbursements.enabled,
         sandboxDestinationKinds: Object.values(PayrollSandboxDestinationKind),
       },
     }),
@@ -583,3 +583,5 @@ payrollRouter.use(
     },
   }),
 )
+import { guardAdminPages } from "../auth/admin-page.middleware.js"
+import { payrollPageGrants } from "../auth/finance-page-access.js"

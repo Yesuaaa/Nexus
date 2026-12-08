@@ -6,7 +6,11 @@ import { useState } from "react"
 import { PageHeader } from "@/components/layout/page-header"
 import { contentClass } from "@/components/layout/styles"
 import { Button } from "@/components/ui/button"
-import { FilterSelect, filterBarClass } from "@/components/ui/filter-select"
+import {
+  ClearFiltersButton,
+  FilterSelect,
+  filterBarClass,
+} from "@/components/ui/filter-select"
 import { usePaginatedList } from "@/components/ui/use-paginated-list"
 import { TableSearchStatus } from "@/components/ui/table-search-status"
 import { TablePaginationFooter } from "@/components/ui/table-pagination-footer"
@@ -142,15 +146,7 @@ export function BookedServicesPage({
               setPage(1)
             }}
           />
-          {filtered && (
-            <Button
-              variant="outline"
-              onClick={clearFilters}
-              className="h-[34px] text-xs text-[#244993] max-[560px]:h-11"
-            >
-              Clear filters
-            </Button>
-          )}
+          {filtered && <ClearFiltersButton onClear={clearFilters} />}
         </div>
         <BookedServicesTable
           bookings={list.rows}
@@ -182,7 +178,7 @@ export function BookedServicesPage({
             {...list.footer}
             label="Booked service pages"
             onPageChange={setPage}
-            className="text-[#52627a]"
+            className="text-[color:var(--portal-secondary-text,#52627a)]"
           />
         )}
       </section>

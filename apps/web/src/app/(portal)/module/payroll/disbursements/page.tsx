@@ -94,6 +94,7 @@ type Batch = {
 }
 type Detail = Batch & {
   simulatorEnabled: boolean
+  xenditSandboxEnabled?: boolean
   itemsPage: {
     page: number
     pageSize: number
@@ -111,6 +112,7 @@ type Detail = Batch & {
     approvedNet: string
     destination: { kind: string; masked: string } | null
     attempt: { outcome: string } | null
+    xenditPayout?: { providerId: string | null; status: string } | null
     reason: string
     status: string
   }[]
@@ -678,7 +680,7 @@ export default function DisbursementsPage() {
                   </span>
                 </DetailItem>
                 <DetailItem label="Approved net payroll">
-                  <span className="font-semibold tabular-nums text-[#101d35]">
+                  <span className="font-semibold tabular-nums text-[color:var(--portal-foreground,#101d35)]">
                     {formatPayrollMoney(selectedRun.latestCalculation.netTotal)}
                   </span>
                 </DetailItem>
@@ -728,7 +730,7 @@ export default function DisbursementsPage() {
                     {humanizeEnum(batch.status)}
                   </Pill>
                   <span
-                    className="max-w-[110px] truncate text-[10px] text-[#738096]"
+                    className="max-w-[110px] truncate text-[10px] text-[color:var(--portal-muted-foreground,#738096)]"
                     title={`Batch reference ${selected}`}
                   >
                     Ref {selected.slice(0, 8)}…
@@ -791,12 +793,12 @@ export default function DisbursementsPage() {
                           {batch.revision}
                         </DetailItem>
                         <DetailItem label="Approved net pay">
-                          <span className="font-semibold tabular-nums text-[#101d35]">
+                          <span className="font-semibold tabular-nums text-[color:var(--portal-foreground,#101d35)]">
                             {formatPayrollMoney(batch.totalNet)}
                           </span>
                         </DetailItem>
                         <DetailItem label="Proposed payout">
-                          <span className="font-semibold tabular-nums text-[#52627a]">
+                          <span className="font-semibold tabular-nums text-[color:var(--portal-secondary-text,#52627a)]">
                             {formatPayrollMoney(batch.proposedAmount)}
                           </span>
                         </DetailItem>
@@ -921,7 +923,13 @@ export default function DisbursementsPage() {
                                   batch.simulatorEnabled &&
                                   batch.status !== "CANCELLED" &&
                                   item.status !== "NO_PAYMENT"
-                                const actionItems = actionsEnabled
+                                const xenditActionEnabled =
+                                  manage &&
+                                  batch.xenditSandboxEnabled &&
+                                  item.status !== "NO_PAYMENT" &&
+                                  (Boolean(item.xenditPayout?.providerId) ||
+                                    batch.status === "BLOCKED")
+                                const simulatorActions = actionsEnabled
                                   ? item.attempt
                                     ? [
                                         {
@@ -990,10 +998,29 @@ export default function DisbursementsPage() {
                                         disabled: true,
                                       },
                                     ]
+                                const actionItems = xenditActionEnabled
+                                  ? [
+                                      ...(actionsEnabled
+                                        ? simulatorActions
+                                        : []),
+                                      {
+                                        action: "xendit-test" as const,
+                                        label: (
+                                          <RowActionLabel icon={Clock3}>
+                                            {item.xenditPayout?.providerId
+                                              ? "Check Xendit sandbox payout"
+                                              : item.xenditPayout
+                                                ? "Retry Xendit sandbox payout"
+                                                : "Send Xendit sandbox payout"}
+                                          </RowActionLabel>
+                                        ),
+                                      },
+                                    ]
+                                  : simulatorActions
                                 return (
                                   <ResponsiveDataTableRow
                                     key={item.id}
-                                    className={`${payoutGrid} min-h-[54px] border-b border-[#eceef1] px-3 py-2 text-[11px] last:border-0`}
+                                    className={`${payoutGrid} min-h-[54px] border-b border-[color:var(--portal-border,#eceef1)] px-3 py-2 text-[11px] last:border-0`}
                                   >
                                     <ResponsiveDataTableCell className="min-w-0">
                                       <span
@@ -1003,7 +1030,7 @@ export default function DisbursementsPage() {
                                         {item.employeeNameSnapshot}
                                       </span>
                                       <span
-                                        className="block truncate text-[10px] text-[#738096]"
+                                        className="block truncate text-[10px] text-[color:var(--portal-muted-foreground,#738096)]"
                                         title={
                                           item.employeeEmail
                                             ? `${item.employeeNumberSnapshot} · ${item.employeeEmail}`
@@ -1020,7 +1047,7 @@ export default function DisbursementsPage() {
                                       {formatPayrollMoney(item.approvedNet)}
                                     </ResponsiveDataTableCell>
                                     <ResponsiveDataTableCell
-                                      className="min-w-0 truncate text-[10px] text-[#52627a]"
+                                      className="min-w-0 truncate text-[10px] text-[color:var(--portal-secondary-text,#52627a)]"
                                       title={
                                         item.destination
                                           ? `Generated test destination ${item.destination.masked}`
@@ -1040,6 +1067,14 @@ export default function DisbursementsPage() {
                                       >
                                         {humanizeEnum(item.status)}
                                       </Pill>
+                                      {item.xenditPayout && (
+                                        <span className="mt-1 block text-[10px]">
+                                          Xendit test ·{" "}
+                                          {humanizeEnum(
+                                            item.xenditPayout.status,
+                                          )}
+                                        </span>
+                                      )}
                                     </ResponsiveDataTableCell>
                                     <ResponsiveDataTableCell className="flex justify-center">
                                       <RowActionsMenu
@@ -1049,9 +1084,16 @@ export default function DisbursementsPage() {
                                         disabled={
                                           busy ||
                                           preferences.loading ||
-                                          !actionsEnabled
+                                          (!actionsEnabled &&
+                                            !xenditActionEnabled)
                                         }
                                         onAction={(action) => {
+                                          if (action === "xendit-test") {
+                                            void mutate(
+                                              `/${batch.id}/items/${item.id}/xendit-test`,
+                                            )
+                                            return
+                                          }
                                           if (action === "configure") {
                                             setError("")
                                             setConfigureItem(item.id)
@@ -1146,7 +1188,7 @@ export default function DisbursementsPage() {
                             >
                               <h4
                                 id={`activity-date-${group.key}`}
-                                className="m-0 text-[10px] font-semibold uppercase tracking-[0.08em] text-[#738096]"
+                                className="m-0 text-[10px] font-semibold uppercase tracking-[0.08em] text-[color:var(--portal-muted-foreground,#738096)]"
                               >
                                 {group.label}
                               </h4>
@@ -1157,12 +1199,12 @@ export default function DisbursementsPage() {
                                 {group.entries.map((entry) => (
                                   <li
                                     key={entry.id}
-                                    className="relative grid gap-1 border-b border-[#eceef1] pb-4 pl-5 pt-0 last:border-0 last:pb-0 before:absolute before:left-0 before:top-1.5 before:z-10 before:size-2.5 before:rounded-full before:bg-[#284f9e] before:ring-4 before:ring-background after:absolute after:bottom-0 after:left-[4px] after:top-4 after:w-px after:bg-[#dfe6eb] last:after:hidden"
+                                    className="relative grid gap-1 border-b border-[color:var(--portal-border,#eceef1)] pb-4 pl-5 pt-0 last:border-0 last:pb-0 before:absolute before:left-0 before:top-1.5 before:z-10 before:size-2.5 before:rounded-full before:bg-[var(--portal-brand,#284f9e)] before:ring-4 before:ring-background after:absolute after:bottom-0 after:left-[4px] after:top-4 after:w-px after:bg-[var(--portal-elevated,#dfe6eb)] last:after:hidden"
                                   >
-                                    <span className="text-xs font-medium text-[#182235]">
+                                    <span className="text-xs font-medium text-[color:var(--portal-foreground,#182235)]">
                                       {humanizeEnum(entry.changes.activity)}
                                     </span>
-                                    <span className="text-[10px] text-[#738096]">
+                                    <span className="text-[10px] text-[color:var(--portal-muted-foreground,#738096)]">
                                       {timestamp(entry.createdAt)} · Actor{" "}
                                       <span title={entry.actorAccountId}>
                                         {entry.actorName ||
@@ -1170,7 +1212,7 @@ export default function DisbursementsPage() {
                                       </span>
                                     </span>
                                     <span
-                                      className="truncate text-[10px] text-[#94a3b8]"
+                                      className="truncate text-[10px] text-[color:var(--portal-muted-foreground,#94a3b8)]"
                                       title={entry.id}
                                     >
                                       Event {entry.id}
@@ -1182,7 +1224,7 @@ export default function DisbursementsPage() {
                           ))}
                         </div>
                       ) : (
-                        <p className="m-0 text-xs text-[#738096]">
+                        <p className="m-0 text-xs text-[color:var(--portal-muted-foreground,#738096)]">
                           No activity recorded for this batch.
                         </p>
                       )}

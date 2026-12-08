@@ -20,7 +20,7 @@ export function ServicePagination({
   onPageChange: (page: number) => void
 }) {
   const arrowClass = cn(
-    "grid size-9 cursor-pointer place-items-center rounded-lg border border-[#dce3ee] bg-transparent text-[#294c96] hover:bg-[#eef3ff] disabled:cursor-not-allowed disabled:opacity-35!",
+    "grid size-9 cursor-pointer place-items-center rounded-lg border border-[var(--portal-border,#dce3ee)] bg-transparent text-[var(--portal-selected-text,#294c96)] hover:bg-[var(--portal-hover,#eef3ff)] disabled:cursor-not-allowed disabled:opacity-35!",
     focusRing,
   )
   const pages = Array.from(
@@ -28,8 +28,12 @@ export function ServicePagination({
     (_, index) => Math.max(1, Math.min(page - 2, pageCount - 4)) + index,
   )
   return (
-    <footer className="mt-5 flex min-h-[62px] items-center justify-between gap-4 rounded-xl border border-[#dce3ee] bg-transparent px-4 py-2 text-xs text-[#60789e] max-[560px]:flex-col max-[560px]:justify-center">
-      <span role="status" aria-live="polite" className="text-[#60789e]">
+    <footer className="mt-5 flex min-h-[62px] items-center justify-between gap-4 rounded-xl border border-[var(--portal-border,#dce3ee)] bg-transparent px-4 py-2 text-xs text-[var(--portal-muted-foreground,#60789e)] max-[560px]:flex-col max-[560px]:justify-center">
+      <span
+        role="status"
+        aria-live="polite"
+        className="text-[var(--portal-muted-foreground,#60789e)]"
+      >
         Showing {from}&ndash;{to} of {total} services
       </span>
       <nav className="flex items-center gap-1.5" aria-label="Service pages">
@@ -49,8 +53,8 @@ export function ServicePagination({
             className={cn(
               "size-9 cursor-pointer rounded-lg border-0 text-xs font-bold",
               number === page
-                ? "bg-[#294c96] text-white"
-                : "bg-transparent text-[#294c96] hover:bg-[#eef3ff]",
+                ? "bg-[var(--portal-brand,#294c96)] text-white"
+                : "bg-transparent text-[var(--portal-selected-text,#294c96)] hover:bg-[var(--portal-hover,#eef3ff)]",
               focusRing,
             )}
             onClick={() => onPageChange(number)}

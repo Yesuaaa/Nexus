@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useState } from "react"
 import { Download, ArrowLeft, RefreshCw } from "lucide-react"
 import { EmptyState } from "@/components/ui/empty-state"
 import {
@@ -14,9 +14,9 @@ import { Pill } from "@/components/ui/pill"
 import { MemberRowSkeleton } from "@/components/ui/panel-loading"
 import {
   apiRequest,
-  apiStreamRequest,
   downloadAuthenticatedFile,
 } from "@/features/auth/api/auth-api"
+import { useAuthenticatedPdfPreview } from "@/features/auth/api/use-authenticated-pdf-preview"
 import { errorMessage } from "@/lib/error-message"
 import { sileo } from "@/lib/toast"
 import { formatPayrollMoney } from "../../model/money"
@@ -27,51 +27,12 @@ import {
 } from "../../model/payroll-documents"
 
 export function usePayslipPreview(payslipId: string, generatedAt: string) {
-  const [preview, setPreview] = useState({
-    key: "",
-    url: "",
-    error: "",
-  })
-  const previewKey = payslipId + ":" + generatedAt
-  const previewLoading = Boolean(payslipId && preview.key !== previewKey)
-  const previewUrl = preview.key === previewKey ? preview.url : ""
-  const previewError = preview.key === previewKey ? preview.error : ""
-  useEffect(() => {
-    let active = true
-    let url = ""
-    if (!payslipId) return
-    const controller = new AbortController()
-    void apiStreamRequest(
-      "/api/payroll/payslips/" + encodeURIComponent(payslipId) + "/preview",
-      { signal: controller.signal },
-    )
-      .then((response) => {
-        if (!response.headers.get("content-type")?.includes("application/pdf"))
-          throw new Error("Invalid payslip document")
-        return response.blob()
-      })
-      .then(async (blob) => {
-        if ((await blob.slice(0, 5).text()) !== "%PDF-")
-          throw new Error("Invalid payslip document")
-        if (!active) return
-        url = URL.createObjectURL(blob)
-        setPreview({ key: previewKey, url, error: "" })
-      })
-      .catch(() => {
-        if (active)
-          setPreview({
-            key: previewKey,
-            url: "",
-            error: "Couldn't load the payslip preview.",
-          })
-      })
-    return () => {
-      active = false
-      controller.abort()
-      if (url) URL.revokeObjectURL(url)
-    }
-  }, [payslipId, previewKey])
-  return { previewLoading, previewUrl, previewError }
+  return useAuthenticatedPdfPreview(
+    payslipId
+      ? "/api/payroll/payslips/" + encodeURIComponent(payslipId) + "/preview"
+      : "",
+    generatedAt,
+  )
 }
 
 export function PayslipReview({
@@ -164,7 +125,7 @@ export function PayslipReview({
           <iframe
             title={`Payslip preview for ${item.employeeName}`}
             src={previewUrl}
-            className="h-[min(58dvh,560px)] min-h-[320px] w-full rounded-lg border-0 bg-[#f4f6f9]"
+            className="h-[min(58dvh,560px)] min-h-[320px] w-full rounded-lg border-0 bg-[var(--portal-elevated,#f4f6f9)]"
           />
         ) : (
           <EmptyState

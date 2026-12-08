@@ -62,9 +62,9 @@ import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import org.koin.compose.viewmodel.koinViewModel
 
-private val DueCardBackground = Color(0xFFEAF1FD)
-private val DueCardBorder = Color(0xFFB9CBEE)
-private val DueCardDivider = Color(0xFFC7D7EF)
+private val DueCardBackground get() = com.nexus.app.core.theme.NexusColors.SurfaceHover
+private val DueCardBorder get() = com.nexus.app.core.theme.NexusColors.Border
+private val DueCardDivider get() = com.nexus.app.core.theme.NexusColors.Border
 private val BillingActionBlue = Color(0xFF203F8C)
 private val SlateBg = Color(0xFFF1F5F9)
 private val SlateText = Color(0xFF334155)
@@ -76,7 +76,9 @@ fun BillingLogsScreen(
     onGoToChats: (requestId: String) -> Unit,
     onPay: (requestId: String) -> Unit,
     viewModel: BillingViewModel = koinViewModel(),
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    initialInvoiceId: String? = null,
+    invoiceViewModel: com.nexus.app.features.billing.viewmodel.InvoiceViewModel? = null
 ) {
     val state by viewModel.state.collectAsState()
     val platformFiles = LocalPlatformFiles.current
@@ -99,6 +101,7 @@ fun BillingLogsScreen(
             color = NexusColors.TextSecondary
         )
 
+        invoiceViewModel?.let { IssuedInvoices(it, initialInvoiceId, viewModel::load) }
         when {
             state.loading -> {
                 NexusSkeletonContent(SkeletonLayout.BILLING)
@@ -189,7 +192,6 @@ private fun DueNextSection(
             ) {
                 Column {
                     payments.forEachIndexed { index, payment ->
-                        val isDemo = payment.bookingReference == "DEMO-BILLING-001"
                         if (index > 0) {
                             HorizontalDivider(color = DueCardDivider, thickness = 1.dp)
                         }
@@ -206,17 +208,13 @@ private fun DueNextSection(
                                 verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
                                 Text(
-                                    text = if (isDemo) "Website Development" else payment.serviceName,
+                                    text = payment.serviceName,
                                     fontSize = 14.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     color = NexusColors.TextPrimary
                                 )
                                 Text(
-                                    text = if (isDemo) {
-                                        "INV-003 \u00b7 BK-2026-0142"
-                                    } else {
-                                        payment.bookingReference ?: "Booked service"
-                                    },
+                                    text = payment.bookingReference ?: "Booked service",
                                     fontSize = 12.sp,
                                     color = NexusColors.TextSecondary
                                 )
@@ -236,7 +234,7 @@ private fun DueNextSection(
                                         color = NexusColors.TextSecondary
                                     )
                                     Text(
-                                        text = if (isDemo) "Due Nov 20, 2026" else "Payment due",
+                                        text = "Payment due",
                                         fontSize = 12.sp,
                                         color = NexusColors.TextSecondary
                                     )
@@ -796,11 +794,7 @@ private fun buildMetadataRows(payment: BillingPayment): List<Pair<String, String
     if (payment.status == "PENDING" && !payment.approvedAt.isNullOrBlank()) {
         add("Quotation accepted on" to formatBillingDate(payment.approvedAt))
     }
-    if (payment.status == "PENDING") {
-        add("Due date" to "Not specified")
-    }
     if (payment.proofFile != null && !payment.sandbox) {
-        add("Payment method" to "Not recorded")
         if (!payment.submittedAt.isNullOrBlank()) {
             add("Submitted" to formatBillingDate(payment.submittedAt))
         }
@@ -832,10 +826,4 @@ private fun formatDoubleTwoDecimals(value: Double): String {
     return "$whole.$frac"
 }
 
-private fun formatBillingDate(iso: String): String = try {
-    val dt = Instant.parse(iso).toLocalDateTime(TimeZone.of("Asia/Manila"))
-    val months = listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
-    "${months[dt.monthNumber - 1]} ${dt.dayOfMonth}, ${dt.year}"
-} catch (_: Exception) {
-    iso
-}
+private fun formatBillingDate(iso: String): String = com.nexus.app.core.config.formatUserDate(iso)

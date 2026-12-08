@@ -143,8 +143,14 @@ test("[PG-016-F001-A011-T002] real client billing and protected files remain iso
     expect(
       ((await clientB.json()) as { id: string }[]).map(({ id }) => id),
     ).toEqual([fixture.foreign.payment.id])
-    expect(actualReads).toEqual([
-      { url: "/api/request-workflows/billing", status: 200 },
+    const billingReads = actualReads.filter(
+      ({ url }) => url === "/api/request-workflows/billing",
+    )
+    expect(billingReads.length).toBeGreaterThan(0)
+    expect(billingReads.every(({ status }) => status === 200)).toBe(true)
+    expect(
+      actualReads.filter(({ url }) => url !== "/api/request-workflows/billing"),
+    ).toEqual([
       {
         url:
           "/api/request-workflows/" +

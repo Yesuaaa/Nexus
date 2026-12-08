@@ -1,3 +1,4 @@
+import { requireAdminPage } from "../auth/admin-page.middleware.js"
 import { json, Router } from "express"
 import { requireAuth, requirePermission } from "../auth/auth.middleware.js"
 import { Permission } from "../auth/auth.permissions.js"
@@ -20,37 +21,6 @@ servicesRouter.get(
   async (_request, response) => {
     const services = await servicesService.getAll()
     response.json({ services })
-  },
-)
-
-servicesRouter.get(
-  "/pricing-templates",
-  requirePermission(Permission.SERVICES_READ),
-  async (_request, response) => {
-    const pricingTemplates = await servicesService.getPricingTemplates()
-    response.json({ pricingTemplates })
-  },
-)
-
-servicesRouter.put(
-  "/pricing-templates/:id",
-  requirePermission(Permission.SERVICES_MANAGE),
-  async (request, response) => {
-    const pricingTemplate = await servicesService.updatePricingTemplate(
-      String(request.params.id),
-      request.body,
-    )
-    return response.json({ pricingTemplate })
-  },
-)
-
-servicesRouter.delete(
-  "/pricing-templates/:id",
-  requirePermission(Permission.SERVICES_MANAGE),
-  async (request, response) => {
-    return response.json(
-      await servicesService.deletePricingTemplate(String(request.params.id)),
-    )
   },
 )
 
@@ -83,7 +53,8 @@ servicesRouter.get(
 
 servicesRouter.post(
   "/",
-  requirePermission(Permission.SERVICES_MANAGE),
+  requireAdminPage("services", "create"),
+  requirePermission(Permission.SERVICES_CREATE),
   async (request, response) => {
     const service = await servicesService.create(request.body)
     return response.status(201).json({ service })
@@ -92,6 +63,7 @@ servicesRouter.post(
 
 servicesRouter.put(
   "/:id",
+  requireAdminPage("services", "edit"),
   requirePermission(Permission.SERVICES_MANAGE),
   async (request, response) => {
     const service = await servicesService.update(
@@ -104,6 +76,7 @@ servicesRouter.put(
 
 servicesRouter.patch(
   "/:id/status",
+  requireAdminPage("services", "edit"),
   requirePermission(Permission.SERVICES_MANAGE),
   async (request, response) => {
     const service = await servicesService.updateStatus(
@@ -116,6 +89,7 @@ servicesRouter.patch(
 
 servicesRouter.delete(
   "/:id",
+  requireAdminPage("services", "delete"),
   requirePermission(Permission.SERVICES_MANAGE),
   async (request, response) => {
     const result = await servicesService.delete(String(request.params.id))

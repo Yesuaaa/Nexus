@@ -29,7 +29,7 @@ function Field({
       {label}
       {children}
       {hint && (
-        <span className="text-[11px] font-normal leading-5 text-[#738096]">
+        <span className="text-[11px] font-normal leading-5 text-[color:var(--portal-muted-foreground,#738096)]">
           {hint}
         </span>
       )}
@@ -50,11 +50,13 @@ function Section({
   return (
     <section
       id={id}
-      className="scroll-mt-6 rounded-xl border border-[#e1e6ee] bg-background p-5 sm:p-6"
+      className="scroll-mt-6 rounded-xl border border-[color:var(--portal-border,#e1e6ee)] bg-background p-5 sm:p-6"
     >
       <header className="mb-6 pr-8">
-        <h2 className="m-0 text-base font-semibold text-[#182235]">{title}</h2>
-        <p className="mt-2 mb-0 text-xs leading-5 text-[#738096]">
+        <h2 className="m-0 text-base font-semibold text-[color:var(--portal-foreground,#182235)]">
+          {title}
+        </h2>
+        <p className="mt-2 mb-0 text-xs leading-5 text-[color:var(--portal-muted-foreground,#738096)]">
           {description}
         </p>
       </header>
@@ -168,7 +170,7 @@ export function SecurityDetails({
           </div>
         </fieldset>
         <ErrorMessage message={error} />
-        <div className="flex justify-end border-t border-[#eceef1] pt-4">
+        <div className="flex justify-end border-t border-[color:var(--portal-border,#eceef1)] pt-4">
           <Button variant="brand" size="touch" disabled={busy}>
             {busy ? "Updating…" : "Update password"}
           </Button>

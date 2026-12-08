@@ -36,7 +36,7 @@ fun NexusAlertDialog(
         title = title,
         text = text,
         shape = RoundedCornerShape(12.dp),
-        containerColor = Color.White,
+        containerColor = NexusColors.Background,
         tonalElevation = 0.dp,
         titleContentColor = NexusColors.TextPrimary,
         textContentColor = NexusColors.TextSecondary,

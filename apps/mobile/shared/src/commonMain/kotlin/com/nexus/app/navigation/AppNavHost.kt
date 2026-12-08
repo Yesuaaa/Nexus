@@ -81,6 +81,7 @@ import com.nexus.app.features.projects.screens.*
 
 object Routes {
     const val BILLING_LOGS = "billing_logs"
+    const val BILLING_INVOICE = "billing_logs/invoice/{invoiceId}"
     const val CHECKING = "checking"
     const val LANDING = "landing"
     const val LOGIN = "login"
@@ -105,7 +106,7 @@ object Routes {
     const val HELP = "help"
     const val REQUEST_DETAIL = "request/{requestId}"
 
-    val main = setOf(BILLING_LOGS, NOTIFICATIONS, MESSAGES, CHAT, WORKFLOW, DASHBOARD, SERVICES, BOOK_SERVICE, BOOKED_REQUESTS, PROFILE, SETTINGS, HELP, REQUEST_DETAIL, CALENDAR, PROJECTS, PROJECT_DETAILS, PROJECT_OVERVIEW, PROJECT_BRIEF, PROJECT_REQUEST, PROJECT_CHAT)
+    val main = setOf(BILLING_INVOICE, BILLING_LOGS, NOTIFICATIONS, MESSAGES, CHAT, WORKFLOW, DASHBOARD, SERVICES, BOOK_SERVICE, BOOKED_REQUESTS, PROFILE, SETTINGS, HELP, REQUEST_DETAIL, CALENDAR, PROJECTS, PROJECT_DETAILS, PROJECT_OVERVIEW, PROJECT_BRIEF, PROJECT_REQUEST, PROJECT_CHAT)
 }
 
 private fun BottomTab.route() = when (this) {
@@ -163,10 +164,10 @@ fun AppNavHost(modifier: Modifier = Modifier) {
     val coroutineScope = rememberCoroutineScope()
     val toast = LocalNexusToast.current
 
-    val notificationViewModel: NotificationsViewModel = koinViewModel()
+    val sessionState by session.state.collectAsState()
+    val notificationViewModel: NotificationsViewModel = koinViewModel(key = "notifications-${sessionState.generation}")
     val notificationState by notificationViewModel.state.collectAsState()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    val sessionState by session.state.collectAsState()
     val conversationsViewModel: ConversationsViewModel = koinViewModel(key = "header-conversations-${sessionState.generation}")
     val conversationsState by conversationsViewModel.state.collectAsState()
     val user = sessionState.user
@@ -175,6 +176,13 @@ fun AppNavHost(modifier: Modifier = Modifier) {
         if (user != null) lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             while (isActive) { notificationViewModel.refresh(); conversationsViewModel.refresh(); delay(30_000) }
         }
+    }
+    val recovery = org.koin.compose.koinInject<com.nexus.app.core.storage.CheckoutRecovery>()
+    LaunchedEffect(user?.id, sessionState.generation) {
+        val pending = user?.id?.let(recovery::read)
+        if (DeepLinks.pending.value == null && pending != null) DeepLinks.offer(
+            if(pending.kind == "invoice") "nexus://billing-logs?invoice=${pending.id}" else "nexus://requests/${pending.id}?checkout=return"
+        )
     }
     val notice = sessionState.notice
     val pendingLink by DeepLinks.pending.collectAsState()
@@ -231,10 +239,10 @@ fun AppNavHost(modifier: Modifier = Modifier) {
         val link = pendingLink ?: return@LaunchedEffect
         when {
             // Signed out: drop the link (it is not remembered across sign-in).
-            route == Routes.LANDING || route == Routes.LOGIN || route == Routes.REGISTER -> DeepLinks.consume()
+            route == Routes.LANDING || route == Routes.LOGIN || route == Routes.REGISTER -> Unit
             user != null && route in Routes.main -> {
                 val target = DeepLinks.routeFor(link)
-                if (target != null && target != route) navController.switchTab(target)
+                if (target != null && target != route) navController.navigate(target) { launchSingleTop = true }
                 DeepLinks.consume()
             }
         }
@@ -283,7 +291,7 @@ fun AppNavHost(modifier: Modifier = Modifier) {
         mutableStateOf(if (route == Routes.SETTINGS) "Settings" else "Profile")
     }
     val pageTitle = when (route) {
-        Routes.BILLING_LOGS -> "Billing Logs"
+        Routes.BILLING_LOGS, Routes.BILLING_INVOICE -> "Billing Logs"
         Routes.DASHBOARD -> "Dashboard"
         Routes.SERVICES, Routes.BOOK_SERVICE -> "Services"
         Routes.BOOKED_REQUESTS -> "Booked Requests"
@@ -479,7 +487,8 @@ fun AppNavHost(modifier: Modifier = Modifier) {
                         com.nexus.app.features.projects.screens.ClientProjectsScreen(
                             onNewRequest = { navController.switchTab(Routes.SERVICES) },
                             onOpenProject = { navController.navigate("projects/$it/details") },
-                            onProjectChat = { navController.navigate("projects/$it/chat") }
+                            onProjectChat = { navController.navigate("projects/$it/chat") },
+                            viewModel = koinViewModel(key = "client-projects-${sessionState.generation}"),
                         )
                     }
                     composable(Routes.PROJECT_DETAILS) { entry ->
@@ -525,14 +534,17 @@ fun AppNavHost(modifier: Modifier = Modifier) {
                             onProject = { navController.navigate("projects/$it/overview") },
                             onDeliverable = { navController.navigate("projects/$it/overview?tab=DELIVERABLES") },
                             onRequest = { navController.navigate("request/$it") },
+                            onWorkflow = { id, docs -> navController.navigate("workflow/$id?documents=$docs") },
                             onConversation = { id, project -> navController.navigate(if (project) "projects/$id/chat" else "chat/$id") },
                             onBookService = { navController.navigate("services/book/$it") },
+                            viewModel = koinViewModel(key = "dashboard-${sessionState.generation}"),
                         )
                     }
                     composable(Routes.SERVICES) {
                         ServicesScreen(
                             onBookedRequests = { navController.switchTab(Routes.BOOKED_REQUESTS) },
-                            onRequestCreated = { id -> navController.navigate("request/$id") }
+                            onRequestCreated = { id -> navController.navigate("request/$id") },
+                            viewModel = koinViewModel(key = "services-${sessionState.generation}"),
                         )
                     }
                     composable(Routes.BOOK_SERVICE) { entry ->
@@ -540,12 +552,14 @@ fun AppNavHost(modifier: Modifier = Modifier) {
                             initialServiceId = entry.arguments?.getString("serviceId"),
                             onBookedRequests = { navController.switchTab(Routes.BOOKED_REQUESTS) },
                             onRequestCreated = { id -> navController.navigate("request/$id") },
+                            viewModel = koinViewModel(key = "book-service-${sessionState.generation}"),
                         )
                     }
                     composable(Routes.BOOKED_REQUESTS) {
                         BookedRequestsScreen(
                             onNewRequestClick = { navController.switchTab(Routes.SERVICES) },
                             onOpenMessages = { navController.navigate("chat/$it") },
+                            viewModel = koinViewModel(key = "booked-requests-${sessionState.generation}"),
                         )
                     }
                     composable(Routes.REQUEST_DETAIL) { entry ->
@@ -554,10 +568,21 @@ fun AppNavHost(modifier: Modifier = Modifier) {
                             initialRequestId = entry.arguments?.getString("requestId"),
                             onBackFromDetails = { navController.popBackStack() },
                             onOpenMessages = { navController.navigate("chat/$it") },
+                            viewModel = koinViewModel(key = "request-detail-${sessionState.generation}"),
+                        )
+                    }
+                    composable(Routes.BILLING_INVOICE) { entry ->
+                        com.nexus.app.features.billing.screens.BillingLogsScreen(
+                            onGoToChats = { navController.navigate("chat/$it") },
+                            onPay = { navController.navigate("workflow/$it?documents=true") },
+                            initialInvoiceId = entry.arguments?.getString("invoiceId"),
+                            invoiceViewModel = koinViewModel(key = "invoices-${sessionState.generation}"),
+                            viewModel = koinViewModel(key = "billing-${sessionState.generation}"),
                         )
                     }
                     composable(Routes.BILLING_LOGS) {
                         com.nexus.app.features.billing.screens.BillingLogsScreen(
+                            invoiceViewModel = koinViewModel(key = "invoices-${sessionState.generation}"),
                             onGoToChats = { navController.navigate("chat/$it") },
                             onPay = { navController.navigate("workflow/$it?documents=true") },
                         )

@@ -23,7 +23,7 @@ fun ProjectConversationContext(
     project: ProjectConversationDetails, participants: List<Person>, userId: String,
     onDismiss: () -> Unit, onOpenProject: (String) -> Unit,
 ) {
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Color.White,
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = com.nexus.app.core.theme.NexusColors.Background,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)) {

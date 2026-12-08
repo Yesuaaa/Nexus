@@ -1,0 +1,57 @@
+name: Database release
+
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+concurrency:
+  group: database-release
+  cancel-in-progress: false
+
+jobs:
+  migrate:
+    name: Migrate production
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: production
+    steps:
+      - name: Verify production project ref
+        env:
+          PRODUCTION_PROJECT: ${{ vars.PRODUCTION_SUPABASE_PROJECT_REF }}
+        run: |
+          if [[ ! "$PRODUCTION_PROJECT" =~ ^[a-z0-9]{20}$ ]]; then
+            echo "::error::Set PRODUCTION_SUPABASE_PROJECT_REF to the production Supabase project ID."
+            exit 1
+          fi
+
+      - name: Check out the release commit
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@7088e561eb65bb68695d245aa206f005ef30921d # v4.1.0
+
+      - name: Set up Node.js
+        uses: actions/setup-node@2028fbc5c25fe9cf00d9f06a71cc4710d4507903 # v6.0.0
+        with:
+          node-version: "24"
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build the API
+        run: pnpm --filter @nexus/api build
+
+      - name: Apply migrations and verify the runtime schema
+        working-directory: apps/api
+        env:
+          NEXUS_MIGRATION_ENVIRONMENT: production
+          SUPABASE_PROJECT_REF: ${{ vars.PRODUCTION_SUPABASE_PROJECT_REF }}
+          SUPABASE_POOLER_HOST: ${{ vars.SUPABASE_POOLER_HOST }}
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          DIRECT_URL: ${{ secrets.DIRECT_URL }}
+        run: node scripts/deploy-migrations.mjs

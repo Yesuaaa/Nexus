@@ -55,6 +55,9 @@ fun AuthScreenLayout(
                     modifier = Modifier.width(174.dp).height(30.dp),
                 )
                 Spacer(Modifier.height(18.dp))
+                androidx.compose.material3.TextButton(onClick = { AuthLanguage.filipino = !AuthLanguage.filipino }) {
+                    Text(if (AuthLanguage.filipino) "FIL · Switch to English" else "EN · Lumipat sa Filipino")
+                }
                 header()
                 Spacer(Modifier.height(24.dp))
                 content()
@@ -86,14 +89,6 @@ private fun AuthFooter() {
             fontSize = 12.sp,
             fontWeight = FontWeight.SemiBold,
         )
-        FlowRow(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(20.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            listOf("About Converyn", "Terms of Use", "Privacy Policy").forEach {
-                Text(it, fontSize = 11.sp, color = AuthPalette.Muted, textAlign = TextAlign.Start)
-            }
-        }
+        com.nexus.app.features.legal.LegalLinks()
     }
 }

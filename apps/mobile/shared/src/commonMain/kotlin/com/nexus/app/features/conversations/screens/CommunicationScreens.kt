@@ -100,7 +100,7 @@ fun NotificationsScreen(
                         verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(if (latest.projectId != null) "Project updates" else
                             booking?.title?.takeIf { it.isNotBlank() } ?: booking?.serviceName?.takeIf { it.isNotBlank() }
-                            ?: "Service updates", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = NexusColors.PrimaryBlue)
+                            ?: "Service updates", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = NexusColors.LinkBlue)
                         booking?.referenceNumber?.let { Text(it, fontSize = 11.sp, color = NexusColors.TextSecondary) }
                         Text(latest.summary, fontSize = 14.sp,
                             fontWeight = if (unread) FontWeight.SemiBold else FontWeight.Normal,
@@ -213,7 +213,7 @@ fun MessagesScreen(
                 textStyle = androidx.compose.ui.text.TextStyle(fontSize = 14.sp, color = ConversationStyle.Ink),
                 cursorBrush = androidx.compose.ui.graphics.SolidColor(ConversationStyle.Navy),
                 decorationBox = { input ->
-                    Surface(Modifier.fillMaxSize(), shape = RoundedCornerShape(6.dp), color = Color.White,
+                    Surface(Modifier.fillMaxSize(), shape = RoundedCornerShape(6.dp), color = com.nexus.app.core.theme.NexusColors.Background,
                         border = androidx.compose.foundation.BorderStroke(1.dp, if (searchFocused) ConversationStyle.Navy else NexusColors.Border)) {
                         Row(Modifier.fillMaxSize().padding(horizontal = 12.dp),
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -239,7 +239,7 @@ fun MessagesScreen(
                             if (state.archived != archivedTab) viewModel.setArchived(archivedTab)
                         },
                         shape = RoundedCornerShape(8.dp),
-                        color = if (selected) Color(0xFFDBEAFE) else Color(0xFFF3F7FF),
+                        color = if (selected) Color(0xFFDBEAFE) else com.nexus.app.core.theme.NexusColors.SurfaceHover,
                         border = androidx.compose.foundation.BorderStroke(1.dp,
                             if (selected) ConversationStyle.Navy.copy(alpha = .45f) else NexusColors.Border),
                     ) {
@@ -294,7 +294,7 @@ fun MessagesScreen(
                 val row = requestConversations[entry.id] ?: return@items
                 Card(
                     onClick = { onConversation(row.id) },
-                    colors = CardDefaults.cardColors(containerColor = Color.White),
+                    colors = CardDefaults.cardColors(containerColor = com.nexus.app.core.theme.NexusColors.Background),
                     border = androidx.compose.foundation.BorderStroke(1.dp, NexusColors.Border),
                 ) {
                     Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -375,7 +375,7 @@ private fun ProjectConversationCard(
 
     Card(
         onClick = onClick,
-        colors = CardDefaults.cardColors(containerColor = Color.White),
+        colors = CardDefaults.cardColors(containerColor = com.nexus.app.core.theme.NexusColors.Background),
         border = androidx.compose.foundation.BorderStroke(1.dp, NexusColors.Border),
     ) {
         Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -426,6 +426,9 @@ fun ChatScreen(
     val workflowState by workflowViewModel.state.collectAsState()
     val files = com.nexus.app.core.files.LocalPlatformFiles.current
     var draft by rememberSaveable(id, state.selectedBookingId) { mutableStateOf("") }
+    var editing by remember(id) { mutableStateOf<com.nexus.app.features.conversations.model.ChatMessage?>(null) }
+    var editDraft by remember(id) { mutableStateOf("") }
+    val typing by viewModel.typing.visible.collectAsState()
     var tools by remember(id) { mutableStateOf(false) }
     var attachmentChooser by remember(id) { mutableStateOf(false) }
     var chooser by remember(id) { mutableStateOf(false) }
@@ -465,7 +468,7 @@ fun ChatScreen(
 
     if (state.loading && state.history == null) { NexusSkeletonPage(SkeletonLayout.CHAT); return }
     Column(Modifier.fillMaxSize().imePadding().background(ConversationStyle.Background)) {
-        Row(Modifier.fillMaxWidth().height(60.dp).background(Color.White).padding(horizontal = 12.dp),
+        Row(Modifier.fillMaxWidth().height(60.dp).background(com.nexus.app.core.theme.NexusColors.Background).padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack, modifier = Modifier.size(32.dp)) {
                 Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back to messages", Modifier.size(20.dp), tint = ConversationStyle.Navy)
@@ -485,7 +488,7 @@ fun ChatScreen(
             }
         }
         selectedBooking?.let { booking ->
-            Text(booking.title, Modifier.fillMaxWidth().background(Color.White).padding(horizontal = 20.dp, vertical = 8.dp),
+            Text(booking.title, Modifier.fillMaxWidth().background(com.nexus.app.core.theme.NexusColors.Background).padding(horizontal = 20.dp, vertical = 8.dp),
                 fontSize = 12.sp, color = ConversationStyle.Muted)
         }
         HorizontalDivider(color = ConversationStyle.Divider)
@@ -525,8 +528,13 @@ fun ChatScreen(
                 val own = message.sender.id == userId
                 Column(Modifier.fillMaxWidth(), horizontalAlignment = if (own) Alignment.End else Alignment.Start) {
                     ChatMessageBubble(own, deleted = message.deletedAt != null) {
-                        Text(if (message.deletedAt != null) "Message deleted" else message.body.orEmpty())
+                        message.replyTo?.let { QuotedMessage(it) }
+                        Text(if (message.deletedAt != null) "Message unsent" else message.body.orEmpty())
                     }
+                    MessageInteractions(own, message.createdAt, message.deletedAt != null, state.history?.canSend == true,
+                        reply = { editing = null; viewModel.reply(message) },
+                        edit = { editing = message; editDraft = message.body.orEmpty(); viewModel.reply(null) },
+                        unsend = { viewModel.changeMessage(message.id, null) })
                     if (message.booking == null && conversation?.bookings.orEmpty().size > 1) {
                         Text("Shared conversation", fontSize = 10.sp, color = ConversationStyle.Muted)
                     }
@@ -544,9 +552,19 @@ fun ChatScreen(
                 }
             }
         }
+        if(typing) Text("Someone is typing…", style = MaterialTheme.typography.bodySmall)
+        state.replying?.let { reply -> Row(verticalAlignment = Alignment.CenterVertically) { QuotedMessage(reply); TextButton(onClick = {viewModel.reply(null)}) {Text("Cancel reply")} } }
+        editing?.let { message ->
+            OutlinedTextField(editDraft, { editDraft = it.take(4000) }, Modifier.fillMaxWidth(), label = {Text("Edit message")})
+            Row {
+                TextButton(enabled = !state.messageBusy && editDraft.isNotBlank(), onClick = {viewModel.changeMessage(message.id, editDraft) {editing = null}}) {Text("Save edit")}
+                TextButton(onClick = {editing = null}) {Text("Cancel edit")}
+            }
+        }
+        if(state.history?.archived == true) TextButton(onClick = {viewModel.hideArchived(onBack)}) {Text("Remove from inbox")}
         HorizontalDivider(color = ConversationStyle.Divider)
-        Column(Modifier.fillMaxWidth().background(Color.White).padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (tools) Surface(modifier = Modifier.widthIn(max = 285.dp).fillMaxWidth(), color = Color.White,
+        Column(Modifier.fillMaxWidth().background(com.nexus.app.core.theme.NexusColors.Background).padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (tools) Surface(modifier = Modifier.widthIn(max = 285.dp).fillMaxWidth(), color = com.nexus.app.core.theme.NexusColors.Background,
                 shape = RoundedCornerShape(8.dp), border = androidx.compose.foundation.BorderStroke(1.dp, ConversationStyle.Border)) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text("Conversation tools", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = ConversationStyle.Muted)
@@ -571,12 +589,12 @@ fun ChatScreen(
             if (state.history?.canSend == true) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     SquareChatAction(Icons.Outlined.Add, "Conversation tools", { tools = !tools })
-                    Box(Modifier.weight(1f).heightIn(min = 48.dp).clip(RoundedCornerShape(16.dp)).background(Color(0xFFFAFAF9)).border(1.dp, Color(0xFFE8E9EB), RoundedCornerShape(16.dp)).padding(12.dp), contentAlignment = Alignment.CenterStart) {
-                        androidx.compose.foundation.text.BasicTextField(value = draft, onValueChange = { if (it.length <= 4000) draft = it },
+                    Box(Modifier.weight(1f).heightIn(min = 48.dp).clip(RoundedCornerShape(16.dp)).background(com.nexus.app.core.theme.NexusColors.Background).border(1.dp, com.nexus.app.core.theme.NexusColors.Border, RoundedCornerShape(16.dp)).padding(12.dp), contentAlignment = Alignment.CenterStart) {
+                        androidx.compose.foundation.text.BasicTextField(value = draft, onValueChange = { if (it.length <= 4000) { draft = it; if(it.isNotBlank()) viewModel.typed() } },
                             modifier = Modifier.fillMaxWidth(), maxLines = 4, textStyle = androidx.compose.ui.text.TextStyle(fontSize = 14.sp, color = ConversationStyle.Ink),
                             decorationBox = { input -> if (draft.isEmpty()) Text("Write a message...", color = ConversationStyle.Muted, fontSize = 14.sp); input() })
                     }
-                    SquareChatAction(Icons.AutoMirrored.Outlined.Send, "Send message", { viewModel.send(draft); draft = "" }, draft.isNotBlank())
+                    SquareChatAction(Icons.AutoMirrored.Outlined.Send, "Send message", { viewModel.send(draft); draft = "" }, draft.isNotBlank() && editing == null)
                 }
                 Text("0/4000 \u00B7 Attachments up to 5 MB".replace("0/4000", "${draft.length}/4000"), fontSize = 11.sp, lineHeight = 18.sp, color = ConversationStyle.Muted)
             } else Text(if (state.history?.archived == true) "This conversation is read only." else "Messaging is unavailable.", fontSize = 12.sp, color = ConversationStyle.Muted)
@@ -614,7 +632,7 @@ private fun ConversationTool(icon: androidx.compose.ui.graphics.vector.ImageVect
 internal fun ConversationBookingSheet(bookings: List<ConversationBooking>, onDismiss: () -> Unit, onContinue: (String) -> Unit, attachment: Boolean = false, loading: Boolean = false, error: String? = null, onRetry: () -> Unit = {}) {
     var selected by remember { mutableStateOf<String?>(null) }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = Color.White, scrimColor = ConversationStyle.Ink.copy(alpha = .4f), shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp), dragHandle = null) {
+        containerColor = com.nexus.app.core.theme.NexusColors.Background, scrimColor = ConversationStyle.Ink.copy(alpha = .4f), shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp), dragHandle = null) {
         Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(verticalAlignment = Alignment.Top) {
@@ -644,11 +662,7 @@ internal fun ConversationBookingSheet(bookings: List<ConversationBooking>, onDis
     }
 }
 
-private fun displayTime(value: String): String = try {
-    kotlinx.datetime.Instant.parse(value).toLocalDateTime(kotlinx.datetime.TimeZone.currentSystemDefault()).let {
-        "${it.date} ${it.hour.toString().padStart(2, '0')}:${it.minute.toString().padStart(2, '0')}"
-    }
-} catch (_: IllegalArgumentException) { value }
+private fun displayTime(value: String): String = com.nexus.app.core.config.formatUserTime(value)
 
 @Composable
 fun ProjectConversationScreen(
@@ -693,7 +707,7 @@ fun ProjectConversationScreen(
 
     Column(Modifier.fillMaxSize().imePadding().background(ConversationStyle.Background)) {
         Row(
-            Modifier.fillMaxWidth().height(60.dp).background(Color.White).padding(horizontal = 12.dp),
+            Modifier.fillMaxWidth().height(60.dp).background(com.nexus.app.core.theme.NexusColors.Background).padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(onClick = onBack, modifier = Modifier.size(32.dp)) {
@@ -790,7 +804,7 @@ fun ProjectConversationScreen(
         }
         HorizontalDivider(color = ConversationStyle.Divider)
         Column(
-            Modifier.fillMaxWidth().background(Color.White).padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 16.dp),
+            Modifier.fillMaxWidth().background(com.nexus.app.core.theme.NexusColors.Background).padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             if (history?.canSend == true) {
@@ -803,14 +817,14 @@ fun ProjectConversationScreen(
                         Modifier.weight(1f)
                             .heightIn(min = 48.dp)
                             .clip(RoundedCornerShape(16.dp))
-                            .background(Color(0xFFFAFAF9))
-                            .border(1.dp, Color(0xFFE8E9EB), RoundedCornerShape(16.dp))
+                            .background(com.nexus.app.core.theme.NexusColors.Background)
+                            .border(1.dp, com.nexus.app.core.theme.NexusColors.Border, RoundedCornerShape(16.dp))
                             .padding(12.dp),
                         contentAlignment = Alignment.CenterStart,
                     ) {
                         androidx.compose.foundation.text.BasicTextField(
                             value = draft,
-                            onValueChange = { if (it.length <= 4000) draft = it },
+                            onValueChange = { if (it.length <= 4000) { draft = it; if(it.isNotBlank()) viewModel.typed() } },
                             modifier = Modifier.fillMaxWidth(),
                             maxLines = 4,
                             textStyle = androidx.compose.ui.text.TextStyle(fontSize = 14.sp, color = ConversationStyle.Ink),
@@ -882,7 +896,7 @@ private fun ProjectMessageItem(
                 message.deliverable?.let { attachment ->
                     Surface(
                         shape = RoundedCornerShape(8.dp),
-                        color = Color.White,
+                        color = com.nexus.app.core.theme.NexusColors.Background,
                         border = androidx.compose.foundation.BorderStroke(1.dp, ConversationStyle.Border),
                     ) {
                         Column(

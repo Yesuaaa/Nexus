@@ -1,14 +1,18 @@
 "use client"
 
 import { useRef, useState } from "react"
-import { useRouter } from "next/navigation"
+import { useRouter, useSearchParams } from "next/navigation"
 import { sileo } from "@/lib/toast"
 import { PageHeader } from "@/components/layout/page-header"
 import { contentClass } from "@/components/layout/styles"
 import { Alert } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { ConfirmationDialog } from "@/components/ui/confirmation-dialog"
-import { FilterSelect, filterBarClass } from "@/components/ui/filter-select"
+import {
+  ClearFiltersButton,
+  FilterSelect,
+  filterBarClass,
+} from "@/components/ui/filter-select"
 import { usePaginatedList } from "@/components/ui/use-paginated-list"
 import { TableSearchStatus } from "@/components/ui/table-search-status"
 import { TablePaginationFooter } from "@/components/ui/table-pagination-footer"
@@ -55,12 +59,21 @@ function matchesTableSearch(item: InboxRequest, query: string) {
 
 export function RequestInboxPage() {
   const router = useRouter()
+  const searchParams = useSearchParams()
   const account = usePortalAccount()
-  const [search, setSearch] = useState("")
+  const [linkedRequestId, setLinkedRequestId] = useState(() => {
+    const request = searchParams.get("request")
+    return request && /^[a-zA-Z0-9_-]{1,100}$/.test(request) ? request : null
+  })
+  const [search, setSearch] = useState(linkedRequestId ?? "")
   const query = search.trim()
-  const [view, setView] = useState<InboxView>("all")
+  const [view, setView] = useState<InboxView>(
+    () =>
+      viewOptions.find((option) => option.value === searchParams.get("view"))
+        ?.value ?? "all",
+  )
   const [sortBy, setSortBy] = useState<InboxSort>("createdAt")
-  const [sortDir, setSortDir] = useState<"asc" | "desc">("asc")
+  const [sortDir, setSortDir] = useState<"asc" | "desc">("desc")
   const [selected, setSelected] = useState<InboxRequest | null>(null)
   const [accepting, setAccepting] = useState(false)
   const acceptingRef = useRef(false)
@@ -80,6 +93,12 @@ export function RequestInboxPage() {
     fallbackError: "Couldn't load requests.",
   })
   const { setPage, retry: refresh } = list
+  const selectedRequest =
+    selected ??
+    (linkedRequestId
+      ? list.rows.find((request) => request.id === linkedRequestId)
+      : null) ??
+    null
 
   async function goToChat(request: InboxRequest) {
     if (
@@ -237,17 +256,14 @@ export function RequestInboxPage() {
               setPage(1)
             }}
           />
-          {search && (
-            <Button
-              variant="outline"
-              className="h-[34px] text-xs max-[560px]:h-11"
-              onClick={() => {
+          {(search || view !== "all") && (
+            <ClearFiltersButton
+              onClear={() => {
                 setSearch("")
+                setView("all")
                 setPage(1)
               }}
-            >
-              Clear search
-            </Button>
+            />
           )}
         </div>
         <RequestInboxTable
@@ -266,6 +282,7 @@ export function RequestInboxPage() {
           }}
           onRetry={refresh}
           onView={(request) => {
+            setLinkedRequestId(null)
             setSelected(request)
             setAcceptError("")
           }}
@@ -283,18 +300,21 @@ export function RequestInboxPage() {
             {...list.footer}
             label="Request inbox pages"
             onPageChange={setPage}
-            className="text-[#52627a]"
+            className="text-[color:var(--portal-secondary-text,#52627a)]"
           />
         )}
       </section>
-      {selected && (
+      {selectedRequest && (
         <BookingDetailsDrawer
-          key={selected.id}
-          id={selected.id}
+          key={selectedRequest.id}
+          id={selectedRequest.id}
           loadDetails={getInboxRequest}
           panelStyle="management"
           closeDisabled={accepting || !!confirm}
-          onClose={() => setSelected(null)}
+          onClose={() => {
+            setSelected(null)
+            setLinkedRequestId(null)
+          }}
           description="Review the client's booking before accepting it for department review."
           fallbackFocusId="request-inbox-heading"
           refreshKey={detailsRevision}
@@ -303,9 +323,12 @@ export function RequestInboxPage() {
             details.acceptedDepartmentId === account.headOf?.id
           }
           additionalFields={[
-            ["Client", selected.client.fullName || "Client"],
-            ["Email", selected.client.email],
-            ["Contact number", selected.client.contactNumber || "Not provided"],
+            ["Client", selectedRequest.client.fullName || "Client"],
+            ["Email", selectedRequest.client.email],
+            [
+              "Contact number",
+              selectedRequest.client.contactNumber || "Not provided",
+            ],
           ]}
           renderActions={(details) => (
             <div>
@@ -318,7 +341,7 @@ export function RequestInboxPage() {
                 details.status === "UNDER_REVIEW") &&
               !details.acceptedDepartmentId ? (
                 <>
-                  <p className="mt-0 mb-3 text-xs leading-relaxed text-[#52627a]">
+                  <p className="mt-0 mb-3 text-xs leading-relaxed text-[color:var(--portal-secondary-text,#52627a)]">
                     {details.status === "SUBMITTED"
                       ? "Accepting starts a consultation and opens a private request workspace with the client. Service delivery requires a separate quotation approval."
                       : "Start a conversation to claim this previously accepted booking for your department."}
@@ -341,7 +364,10 @@ export function RequestInboxPage() {
                       className="w-full"
                       disabled={accepting || confirming}
                       onClick={() =>
-                        setConfirm({ kind: "decline", request: selected })
+                        setConfirm({
+                          kind: "decline",
+                          request: selectedRequest,
+                        })
                       }
                     >
                       Decline request
@@ -350,7 +376,7 @@ export function RequestInboxPage() {
                 </>
               ) : (
                 <>
-                  <p className="m-0 text-xs text-[#52627a]">
+                  <p className="m-0 text-xs text-[color:var(--portal-secondary-text,#52627a)]">
                     {details.acceptedDepartmentId === account.headOf?.id
                       ? "Your department accepted this consultation. Open the request workspace to gather requirements and prepare a quotation."
                       : details.acceptedDepartmentId
@@ -361,7 +387,7 @@ export function RequestInboxPage() {
                     <Button
                       variant="brand"
                       className="mt-3 w-full"
-                      onClick={() => void goToChat(selected)}
+                      onClick={() => void goToChat(selectedRequest)}
                     >
                       Go to chat
                     </Button>

@@ -22,11 +22,11 @@ export function ProjectDeliverableMessage({
   if (!card) return null
   const status = card.kind === "submission" ? "IN_REVIEW" : "SENT_TO_CLIENT"
   return (
-    <div className="w-[min(65vw,340px)] max-w-full space-y-3 rounded-xl border border-[#d8e1ef] bg-[#f6f8fc] p-3 text-[#182235]">
+    <div className="w-[min(65vw,340px)] max-w-full space-y-3 rounded-xl border border-[color:var(--portal-border,#d8e1ef)] bg-[var(--portal-elevated,#f6f8fc)] p-3 text-[color:var(--portal-foreground,#182235)]">
       <div className="flex items-start gap-2">
         <FileText
           size={18}
-          className="shrink-0 text-[#294a9b]"
+          className="shrink-0 text-[color:var(--portal-selected-text,#294a9b)]"
           aria-hidden="true"
         />
         <span className="text-xs font-semibold [overflow-wrap:anywhere]">
@@ -36,7 +36,7 @@ export function ProjectDeliverableMessage({
       <Pill tone={deliverableStatusTone(status)}>
         {deliverableStatusLabel(status)}
       </Pill>
-      <p className="m-0 text-xs text-[#52627a] [overflow-wrap:anywhere]">
+      <p className="m-0 text-xs text-[color:var(--portal-secondary-text,#52627a)] [overflow-wrap:anywhere]">
         {card.fileName}
       </p>
       {message.body && (
@@ -45,7 +45,7 @@ export function ProjectDeliverableMessage({
         </p>
       )}
       {card.kind === "submission" && (
-        <p className="m-0 text-[10px] text-[#52627a]">
+        <p className="m-0 text-[10px] text-[color:var(--portal-secondary-text,#52627a)]">
           Submitted for review · Visible to staff only
         </p>
       )}
@@ -55,7 +55,7 @@ export function ProjectDeliverableMessage({
             ? `/projects/${encodeURIComponent(project.id)}/deliverables/${encodeURIComponent(card.id)}`
             : `/project-workspace/${encodeURIComponent(project.workspaceId)}?tab=deliverables`
         }
-        className={`inline-block rounded-md text-xs font-medium text-[#294a9b] ${focusRing}`}
+        className={`inline-block rounded-md text-xs font-medium text-[color:var(--portal-selected-text,#294a9b)] ${focusRing}`}
       >
         View deliverable
       </Link>

@@ -1,5 +1,6 @@
 package com.nexus.app.features.workflow.api
 
+import com.nexus.app.core.network.ApiEndpoints
 import com.nexus.app.features.conversations.api.CommunicationException
 import com.nexus.app.features.workflow.model.*
 import com.nexus.app.core.files.*
@@ -33,7 +34,11 @@ class WorkflowRepository(private val client: HttpClient) {
         if (!response.status.isSuccess()) throw CommunicationException(response.status.value, "File is unavailable")
         return SelectedFile(file.name, file.mimeType, response.bodyAsBytes())
     }
+    suspend fun startCheckout(id: String): com.nexus.app.features.billing.model.CheckoutActionResponse = client.post("/api/request-workflows/$id/xendit/checkout") { setBody(buildJsonObject { put("returnTarget", "mobile") }) }.checked()
+    suspend fun checkCheckout(id: String): com.nexus.app.features.billing.model.CheckoutVerification = client.post("/api/request-workflows/$id/xendit/check").checked()
     suspend fun get(id: String): ClientWorkflow = client.get("/api/request-workflows/$id").checked()
+    suspend fun outstandingActions(page: Int = 1): OutstandingActionsPage =
+        client.get("${ApiEndpoints.OUTSTANDING_ACTIONS}?page=$page").checked()
     suspend fun project(id: String): ProjectWorkspace = client.get("/api/projects/$id").checked()
     suspend fun action(id: String, version: Int, actionId: String, type: String, fields: Map<String, String>): ClientWorkflow =
         client.post("/api/request-workflows/$id/actions") {

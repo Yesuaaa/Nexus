@@ -46,7 +46,8 @@ fun DashboardScreen(
     onRequests: () -> Unit = {},
     onProjects: () -> Unit = {}, onCalendar: () -> Unit = {}, onInbox: () -> Unit = {},
     onProject: (String) -> Unit = {}, onDeliverable: (String) -> Unit = {},
-    onRequest: (String) -> Unit = {}, onConversation: (String, Boolean) -> Unit = { _, _ -> },
+    onRequest: (String) -> Unit = {}, onWorkflow: (String, Boolean) -> Unit = { _, _ -> },
+    onConversation: (String, Boolean) -> Unit = { _, _ -> },
     onBookService: (String) -> Unit = {}, viewModel: DashboardViewModel = koinViewModel(),
 ) {
     val state by viewModel.state.collectAsState()
@@ -65,7 +66,7 @@ fun DashboardScreen(
             Text(if (name == null) "Welcome back!" else "Welcome back, $name!", fontSize = 20.sp,
                 lineHeight = 28.sp, fontWeight = FontWeight.SemiBold, color = Ink)
             Copy(when {
-                state.errors.any { it in setOf("projects", "needs input", "deliverables") } -> "Some updates couldn't be loaded."
+                "actions" in state.errors -> "Some updates couldn't be loaded."
                 state.actionCount == 0 -> "You're all caught up."
                 state.actionCount == 1 -> "1 item needs your response."
                 else -> "${state.actionCount} items need your response."
@@ -97,29 +98,35 @@ fun DashboardScreen(
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(next?.title ?: if ("calendar" in state.errors) "Schedule unavailable" else "No upcoming appointments",
                         fontSize = 14.sp, lineHeight = 19.sp, color = Color.White, fontWeight = FontWeight.Medium)
-                    next?.let { Text("${displayDate(it.startsAt)} · ${calendarTime(it.startsAt)} PHT", color = Color.White.copy(alpha = .85f), fontSize = 11.sp) }
+                    next?.let { Text("${displayDate(it.startsAt)} · ${com.nexus.app.core.config.formatUserTime(it.startsAt)} (${com.nexus.app.core.config.UserPreferences.current.timeZone})", color = Color.White.copy(alpha = .85f), fontSize = 11.sp) }
                 }
                 DashboardButton("View Calendar  →", onCalendar, Modifier.widthIn(max = 142.dp), light = true, compact = true)
             }
         }
-        DashboardPanel(container = Color(0xFFF2F5FB)) {
+        DashboardPanel(container = com.nexus.app.core.theme.NexusColors.SurfaceLight) {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Surface(color = Color(0xFFE5ECFF), shape = RoundedCornerShape(10.dp)) {
+                Surface(color = com.nexus.app.core.theme.NexusColors.SurfaceHover, shape = RoundedCornerShape(10.dp)) {
                     Icon(Icons.Outlined.Assignment, null, Modifier.padding(9.dp).size(18.dp), tint = Blue)
                 }
                 Column {
                     Heading("Needs Your Input")
-                    Copy(if (state.errors.any { it in setOf("projects", "needs input", "deliverables") }) "Some updates unavailable"
+                    Copy(if ("actions" in state.errors) "Some updates unavailable"
                         else "${state.actionCount} ${if (state.actionCount == 1) "action" else "actions"}")
                 }
             }
-            if (state.actions.isEmpty()) Copy(if (state.errors.any { it in setOf("projects", "deliverables", "needs input") })
+            if (state.actions.isEmpty()) Copy(if ("actions" in state.errors)
                 "Your action items couldn't be fully loaded." else "No items need your response right now.")
             state.actions.take(3).forEach { action ->
-                Surface(color = Color(0xFFFFFEFA), shape = RoundedCornerShape(10.dp)) {
+                Surface(color = com.nexus.app.core.theme.NexusColors.SurfaceLight, shape = RoundedCornerShape(10.dp)) {
                     Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Heading(action.title, 14); Copy(action.context)
-                        TextButton(onClick = { action.projectId?.let(onDeliverable) ?: action.requestId?.let(onRequest) },
+                        TextButton(onClick = {
+                            when {
+                                action.projectId != null -> onDeliverable(action.projectId)
+                                action.workflowId != null -> onWorkflow(action.workflowId, action.documents)
+                                action.requestId != null -> onRequest(action.requestId)
+                            }
+                        },
                             modifier = Modifier.align(Alignment.Start), contentPadding = PaddingValues(0.dp)) {
                             Text("${action.action}  ›", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Blue)
                         }
@@ -157,7 +164,8 @@ fun DashboardScreen(
                     Text("›", color = Blue)
                 }
                 DashboardStatus(request.status)
-                Metadata(Icons.Outlined.CalendarMonth, "Requested ${displayDate(request.createdAt)} · ${runCatching { calendarTime(request.createdAt) }.getOrDefault("")} PHT")
+                val requestedTime = com.nexus.app.core.config.formatUserTime(request.createdAt)
+                Metadata(Icons.Outlined.CalendarMonth, if (requestedTime.isBlank()) "Requested ${displayDate(request.createdAt)}" else "Requested ${displayDate(request.createdAt)} · $requestedTime PHT")
                 Metadata(Icons.Outlined.PersonOutline, request.preferredSpecialistName?.let { "Preferred: $it" } ?: request.packageName ?: "Standard service")
             } }
         }
@@ -188,7 +196,7 @@ fun DashboardScreen(
                         }
                         Text(message.preview, color = Muted, fontSize = 12.sp, lineHeight = 17.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
-                    if (message.unread > 0) Badge(containerColor = Blue) { Text(message.unread.toString(), color = Color.White) }
+                    if (message.unread > 0) Badge(containerColor = Blue) { Text(if (message.unread > 99) "99+" else message.unread.toString(), color = Color.White) }
                     Text("›", color = Blue)
                 }
             } }
@@ -221,7 +229,7 @@ private fun DashboardSection(title: String, subtitle: String? = null, onViewAll:
 
 @Composable
 private fun DashboardRow(onClick: () -> Unit, grouped: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
-    Surface(onClick = onClick, color = Color.White, shape = RoundedCornerShape(14.dp), shadowElevation = if (grouped) 0.dp else 2.dp) {
+    Surface(onClick = onClick, color = com.nexus.app.core.theme.NexusColors.Background, shape = RoundedCornerShape(14.dp), shadowElevation = if (grouped) 0.dp else 2.dp) {
         Column(Modifier.fillMaxWidth().padding(horizontal = if (grouped) 0.dp else 14.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
     }
     if (grouped) HorizontalDivider(color = NexusColors.Border.copy(alpha = .7f))
@@ -262,7 +270,7 @@ private fun DashboardButton(label: String, onClick: () -> Unit, modifier: Modifi
 }
 
 @Composable private fun Initials(text: String, modifier: Modifier) {
-    Surface(modifier, shape = RoundedCornerShape(50), color = Color(0xFFEBF0FF)) {
+    Surface(modifier, shape = RoundedCornerShape(50), color = com.nexus.app.core.theme.NexusColors.SurfaceHover) {
         Box(contentAlignment = Alignment.Center) { Text(text, fontSize = 9.sp, color = Blue) }
     }
 }

@@ -86,10 +86,13 @@ test("[NEX-012] admin can browse paginated client requests and projects in read-
   await page.goto("/clients")
   const directory = page.getByRole("table", { name: "Clients" })
   const view = directory.getByRole("button", {
-    name: "View Morgan Client",
+    name: "More actions for Morgan Client",
     exact: true,
   })
   await view.click()
+  await page
+    .getByRole("menuitem", { name: "View client details", exact: true })
+    .click()
   const details = page.getByRole("dialog")
   await expect(
     details.getByRole("region", { name: "Personal information" }),
@@ -128,11 +131,14 @@ test("[NEX-012] admin can browse paginated client requests and projects in read-
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 900 })
     const opener = directory.getByRole("button", {
-      name: "View Morgan Client",
+      name: "More actions for Morgan Client",
       exact: true,
     })
     await opener.focus()
     await page.keyboard.press("Enter")
+    await page
+      .getByRole("menuitem", { name: "View client details", exact: true })
+      .press("Enter")
     const panel = page.getByRole("dialog")
     await panel.getByRole("tab", { name: "Overview", exact: true }).focus()
     await page.keyboard.press("ArrowRight")
@@ -144,6 +150,9 @@ test("[NEX-012] admin can browse paginated client requests and projects in read-
     await expect(opener).toBeFocused()
     if (width === 1440) {
       await page.keyboard.press("Enter")
+      await page
+        .getByRole("menuitem", { name: "View client details", exact: true })
+        .press("Enter")
       await expect(page.getByRole("dialog")).toBeVisible()
       await page.mouse.click(1, 1)
       await expect(page.getByRole("dialog")).toHaveCount(0)
@@ -151,11 +160,14 @@ test("[NEX-012] admin can browse paginated client requests and projects in read-
     }
   }
   const lastOpener = directory.getByRole("button", {
-    name: "View Morgan Client",
+    name: "More actions for Morgan Client",
     exact: true,
   })
   await lastOpener.focus()
   await page.keyboard.press("Enter")
+  await page
+    .getByRole("menuitem", { name: "View client details", exact: true })
+    .press("Enter")
   await expect(page.getByRole("dialog")).toBeVisible()
   // A fixture-only DOM removal exercises the documented disconnected-opener branch;
   // it does not claim this page polls while the drawer is open.

@@ -31,11 +31,7 @@ import com.nexus.app.core.theme.NexusButtonShape
 import com.nexus.app.features.workflow.model.ClientWorkflow
 import com.nexus.app.features.workflow.model.WorkflowFile
 
-private fun formatWorkflowTimestamp(value: String): String = runCatching {
-    Instant.parse(value).toLocalDateTime(TimeZone.currentSystemDefault()).let {
-        "${it.date} ${it.hour.toString().padStart(2, '0')}:${it.minute.toString().padStart(2, '0')}"
-    }
-}.getOrDefault(value)
+private fun formatWorkflowTimestamp(value: String): String = "${com.nexus.app.core.config.formatUserDate(value)} ${com.nexus.app.core.config.formatUserTime(value)}"
 
 /** Forms are keyed by booking and record so drafts never bleed into another thread. */
 @Composable
@@ -216,7 +212,7 @@ fun ChatWorkflowForms(
             }
         }
     }
-    Surface(shape = RoundedCornerShape(12.dp), color = Color.White, border = BorderStroke(1.dp, Color(0xFFD8E1EF))) {
+    Surface(shape = RoundedCornerShape(12.dp), color = com.nexus.app.core.theme.NexusColors.Background, border = BorderStroke(1.dp, Color(0xFFD8E1EF))) {
         Text(workflow.nextAction, Modifier.padding(12.dp), fontSize = 12.sp, color = ConversationStyle.Muted)
     }
 }
@@ -238,26 +234,22 @@ fun ConversationMeetingCard(
     val scope = rememberCoroutineScope()
     val uriHandler = LocalUriHandler.current
     var linkError by remember(meeting.id) { mutableStateOf<String?>(null) }
-    fun formatted(value: String): String = runCatching {
-        Instant.parse(value).toLocalDateTime(TimeZone.currentSystemDefault()).let {
-            "${it.date} ${it.hour.toString().padStart(2, '0')}:${it.minute.toString().padStart(2, '0')}"
-        }
-    }.getOrDefault(value)
+    fun formatted(value: String): String = formatWorkflowTimestamp(value)
     DocumentFrame("Consultation/meeting", Icons.Outlined.Event, humanStatus(meeting.status)) {
         Text(meeting.notes.ifBlank { "General meeting" }, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = ConversationStyle.Ink)
-        Text("${formatted(meeting.startsAt)} ? ${formatted(meeting.endsAt)}", fontSize = 13.sp, color = ConversationStyle.Muted)
+        Text("${formatted(meeting.startsAt)} – ${formatted(meeting.endsAt)}", fontSize = 13.sp, color = ConversationStyle.Muted)
         val isLink = meeting.location.startsWith("https://", true) || meeting.location.startsWith("http://", true)
         if (isLink) TextButton(onClick = {
             linkError = runCatching { uriHandler.openUri(meeting.location) }.exceptionOrNull()?.let { "Unable to open this meeting link." }
         }) { Text("Join meeting: ${meeting.location}") }
         else Text(meeting.location, fontSize = 13.sp, color = ConversationStyle.Muted)
         linkError?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 12.sp) }
-        if (meeting.bookings.isEmpty()) Text("General meeting ? No specific service", fontSize = 11.sp, color = ConversationStyle.Muted)
+        if (meeting.bookings.isEmpty()) Text("General meeting · No specific service", fontSize = 11.sp, color = ConversationStyle.Muted)
         else Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("Related services", fontSize = 12.sp, color = ConversationStyle.Muted)
             meeting.bookings.forEach { related ->
                 Surface(shape = RoundedCornerShape(6.dp), color = ConversationStyle.Notice) {
-                    Text("${related.booking.service.name} ? ${related.booking.referenceNumber ?: related.booking.id}",
+                    Text("${related.booking.service.name} · ${related.booking.referenceNumber ?: related.booking.id}",
                         Modifier.padding(8.dp), fontSize = 11.sp, color = ConversationStyle.Navy)
                 }
             }
@@ -277,8 +269,7 @@ fun ConversationMeetingCard(
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("Propose a new time in your local time zone. The current schedule remains until confirmed.", fontSize = 13.sp)
-                OutlinedTextField(proposed, { proposed = it; validation = null }, Modifier.fillMaxWidth(),
-                    enabled = !busy, label = { Text("Proposed date and time") }, placeholder = { Text("YYYY-MM-DD HH:mm") }, singleLine = true)
+                com.nexus.app.core.components.NexusDateTimeField(proposed, { proposed = it; validation = null }, enabled = !busy)
                 OutlinedTextField(reason, { reason = it.take(2000) }, Modifier.fillMaxWidth(),
                     enabled = !busy, label = { Text("Reason for rescheduling") }, minLines = 2, maxLines = 4)
                 (validation ?: error)?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 12.sp) }
@@ -286,17 +277,15 @@ fun ConversationMeetingCard(
         },
         confirmButton = {
             NexusDialogButton(enabled = !busy && proposed.isNotBlank() && reason.isNotBlank(), onClick = {
-                val instant = runCatching {
-                    LocalDateTime.parse(proposed.trim().replace(' ', 'T')).toInstant(TimeZone.currentSystemDefault())
-                }.getOrNull()
-                if (instant == null) validation = "Enter a valid date and time (YYYY-MM-DD HH:mm)."
+                val instant = com.nexus.app.core.config.parseFutureLocalDateTime(proposed)
+                if (instant == null) validation = "Choose a valid future date and time."
                 else if (instant <= Clock.System.now()) validation = "Choose a future date and time."
                 else scope.launch {
                     if (requestReschedule(meeting, instant.toString(), reason)) {
                         dialog = false; proposed = ""; reason = ""
                     }
                 }
-            }) { Text(if (busy) "Sending?" else "Send request") }
+            }) { Text(if (busy) "Sending…" else "Send request") }
         },
         dismissButton = { NexusDialogButton(enabled = !busy, onClick = { dialog = false }) { Text("Cancel") } },
     )

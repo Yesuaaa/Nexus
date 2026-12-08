@@ -29,7 +29,10 @@ class ProfileViewModel(private val repository: ProfileRepository, private val se
                 if (session.generation != generation) return@launch
                 session.updateUser(profile.user, generation)
                 mutable.value = mutable.value.copy(profile = profile)
-                mutable.value = mutable.value.copy(settings = repository.settings())
+                val settings = repository.settings()
+                if (session.generation != generation) return@launch
+                com.nexus.app.core.config.UserPreferences.current = settings.preferences
+                mutable.value = mutable.value.copy(settings = settings)
             } catch (e: CancellationException) { throw e }
               catch (e: Exception) { mutable.value = mutable.value.copy(error = e.message ?: "Unable to load account. Please retry.") }
             finally { mutable.value = mutable.value.copy(loading = false) }
@@ -68,11 +71,20 @@ class ProfileViewModel(private val repository: ProfileRepository, private val se
     }
     fun preferences(value: Preferences) = mutate("Preferences saved") {
         val saved = repository.preferences(value)
+        if (session.generation != generation) return@mutate
+        com.nexus.app.core.config.UserPreferences.current = saved
         mutable.value = mutable.value.copy(settings = mutable.value.settings?.copy(preferences = saved))
     }
     fun revoke(id: String? = null) = mutate("Sessions updated") {
         if (id == null) repository.revokeOthers() else repository.revoke(id)
         mutable.value = mutable.value.copy(settings = repository.settings())
+    }
+    fun about(value: String, done: () -> Unit) = mutate("About saved", done) { require(value.length <= 2000); apply(repository.about(value)) }
+    fun appearance(value: String) = mutate("Appearance saved") {
+        val saved = repository.appearance(value)
+        if (session.generation != generation) return@mutate
+        mutable.value = mutable.value.copy(settings = mutable.value.settings?.copy(preferences = saved))
+        com.nexus.app.core.config.UserPreferences.current = saved
     }
     fun clearFeedback() { mutable.value = mutable.value.copy(error = null, message = null) }
 }

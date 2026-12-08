@@ -84,12 +84,12 @@ export function Modal({
       <DialogContent
         showCloseButton={false}
         overlayClassName={cn(
-          "bg-[rgb(13_28_57_/_48%)]",
+          "bg-[var(--portal-backdrop,rgb(13_28_57_/_48%))]",
           elevated && "z-[110]",
           overlayClassName,
         )}
         className={cn(
-          "max-h-[calc(100dvh-28px)] max-w-none gap-0 overflow-y-auto rounded-[13px] border border-[#dedede] bg-background p-0 text-foreground shadow-[0_22px_75px_rgb(18_36_73_/_22%)]",
+          "max-h-[calc(100dvh-28px)] max-w-none gap-0 overflow-y-auto rounded-[13px] border border-[color:var(--portal-border,#dedede)] bg-[var(--portal-elevated,var(--background))] p-0 text-foreground shadow-[0_22px_75px_rgb(18_36_73_/_22%)]",
           sizes[size],
           elevated && "z-[110]",
           className,
@@ -131,13 +131,13 @@ export function ModalHeader({
   return (
     <header
       className={cn(
-        "flex flex-none items-start justify-between gap-4 border-b border-[#eceef1] p-5 sm:px-6 sm:pt-6 sm:pb-5",
+        "flex flex-none items-start justify-between gap-4 border-b border-[color:var(--portal-border,#eceef1)] p-5 sm:px-6 sm:pt-6 sm:pb-5",
         className,
       )}
     >
       <div className="min-w-0">
         {eyebrow && (
-          <p className="mt-0 mb-1 text-[10px] font-semibold tracking-wide text-[#738096] uppercase">
+          <p className="mt-0 mb-1 text-[10px] font-semibold tracking-wide text-[color:var(--portal-muted-foreground,#738096)] uppercase">
             {eyebrow}
           </p>
         )}
@@ -148,7 +148,7 @@ export function ModalHeader({
           className={
             hideDescription
               ? "sr-only"
-              : "mt-1 mb-0 text-xs leading-5 text-[#738096]"
+              : "mt-1 mb-0 text-xs leading-5 text-[color:var(--portal-muted-foreground,#738096)]"
           }
         >
           {description}
@@ -184,7 +184,7 @@ export function ModalFooter({
   return (
     <footer
       className={cn(
-        "flex flex-none justify-end gap-2 border-t border-[#eceef1] px-5 py-4 sm:px-6",
+        "flex flex-none justify-end gap-2 border-t border-[color:var(--portal-border,#eceef1)] px-5 py-4 sm:px-6",
         className,
       )}
       {...props}

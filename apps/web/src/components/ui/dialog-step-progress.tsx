@@ -18,7 +18,7 @@ export function DialogStepProgress({
 
   return (
     <nav
-      className="shrink-0 border-b border-[#eceef1] px-5 pt-5 pb-4"
+      className="shrink-0 border-b border-[color:var(--portal-border,#eceef1)] px-5 pt-5 pb-4"
       aria-label={label}
     >
       <ol
@@ -40,7 +40,9 @@ export function DialogStepProgress({
                 <span
                   className={cn(
                     "absolute top-[14px] right-1/2 h-px w-full -translate-y-1/2",
-                    index <= activeStep ? "bg-[#203f8c]" : "bg-[#dce3ed]",
+                    index <= activeStep
+                      ? "bg-[var(--portal-brand,#203f8c)]"
+                      : "bg-[var(--portal-skeleton,#dce3ed)]",
                   )}
                   aria-hidden="true"
                 />
@@ -50,10 +52,10 @@ export function DialogStepProgress({
                 className={cn(
                   "relative z-10 grid size-7 place-items-center rounded-full border text-[11px] font-bold transition-colors motion-reduce:transition-none",
                   complete
-                    ? "border-[#203f8c] bg-[#203f8c] text-white"
+                    ? "border-[color:var(--portal-brand,#203f8c)] bg-[var(--portal-brand,#203f8c)] text-white"
                     : current
-                      ? "border-[#203f8c] bg-white text-[#203f8c] ring-2 ring-[#dce6fb]"
-                      : "border-[#d4dce8] bg-white text-[#8290a5]",
+                      ? "border-[color:var(--portal-brand,#203f8c)] bg-[var(--portal-elevated,white)] text-[color:var(--portal-selected-text,#203f8c)] ring-2 ring-[color:var(--portal-ring,#dce6fb)]"
+                      : "border-[color:var(--portal-border,#d4dce8)] bg-[var(--portal-elevated,white)] text-[color:var(--portal-muted-foreground,#8290a5)]",
                 )}
               >
                 {complete ? (
@@ -65,7 +67,9 @@ export function DialogStepProgress({
               <span
                 className={cn(
                   "truncate text-[10px] font-semibold sm:text-[11px]",
-                  complete || current ? "text-[#203f8c]" : "text-[#8290a5]",
+                  complete || current
+                    ? "text-[color:var(--portal-selected-text,#203f8c)]"
+                    : "text-[color:var(--portal-muted-foreground,#8290a5)]",
                 )}
               >
                 {step.label}

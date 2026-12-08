@@ -176,13 +176,11 @@ test("submitted service request is reachable from confirmation in client history
     .getByRole("button", { name: "Explore Conversion Support", exact: true })
     .click()
   await page
-    .getByRole("dialog")
-    .getByRole("button", { name: "EXPlore", exact: true })
-    .click()
-  await page
     .getByRole("button", { name: "Select Standard service", exact: true })
     .click()
-  await page.getByRole("button", { name: "Continue", exact: true }).click()
+  await page
+    .getByRole("button", { name: "Continue to requirements", exact: true })
+    .click()
   await page
     .getByRole("textbox", { name: "Project goals", exact: true })
     .fill("Launch an accessible campaign page.")
@@ -192,7 +190,6 @@ test("submitted service request is reachable from confirmation in client history
   await page
     .getByRole("textbox", { name: "Expected timeline", exact: true })
     .fill("Within six weeks.")
-  await page.getByRole("button", { name: "Continue", exact: true }).click()
   await page
     .getByRole("button", {
       name: "Submit service request for review",
@@ -213,13 +210,14 @@ test("submitted service request is reachable from confirmation in client history
 
   const row = page.getByRole("row").filter({ hasText: "SR-PAGE9-20261113-001" })
   await expect(row).toContainText("Conversion Support")
-  await expect(row).toContainText("Pending review")
+  await expect(row).toContainText("Pending")
   await row
     .getByRole("button", {
-      name: "View request: Conversion Support",
+      name: "More actions for Conversion Support",
       exact: true,
     })
     .click()
+  await page.getByRole("menuitem", { name: "View request" }).click()
   const details = page.getByRole("dialog")
   await expect(details).toContainText("Launch an accessible campaign page.")
   await expect(details).toContainText(
@@ -297,12 +295,15 @@ test("client cancellation shows a rejected response and succeeds on retry", asyn
   await expect.poll(() => attempts).toBe(2)
   await expect(confirmation).toHaveCount(0)
   await expect(row).toContainText("Cancelled")
+  await row
+    .getByRole("button", { name: "More actions for Brand Strategy" })
+    .click()
   await expect(
-    row.getByRole("button", {
-      name: "More actions for Brand Strategy",
-      exact: true,
-    }),
+    page.getByRole("menuitem", { name: "Cancel request" }),
   ).toHaveCount(0)
+  await expect(
+    page.getByRole("menuitem", { name: "View request" }),
+  ).toBeVisible()
 })
 
 test("request chat action is available only after department acceptance", async ({
@@ -334,15 +335,16 @@ test("request chat action is available only after department acceptance", async 
   const acceptedRow = page
     .getByRole("row")
     .filter({ hasText: "SR-PAGE9-ACCEPTED" })
+  await pendingRow
+    .getByRole("button", { name: "More actions for Unaccepted Service" })
+    .click()
   await expect(
-    pendingRow.getByRole("button", {
-      name: /Go to chat unavailable/,
-    }),
+    page.getByRole("menuitem", { name: "Chat available after acceptance" }),
   ).toBeDisabled()
-  await expect(
-    acceptedRow.getByRole("link", {
-      name: "Go to chat: Accepted Service",
-      exact: true,
-    }),
-  ).toHaveAttribute("href", "/messages?request=page-9-accepted")
+  await page.keyboard.press("Escape")
+  await acceptedRow
+    .getByRole("button", { name: "More actions for Accepted Service" })
+    .click()
+  await page.getByRole("menuitem", { name: "Go to chat" }).click()
+  await expect(page).toHaveURL(/\/messages\?request=page-9-accepted/)
 })

@@ -529,7 +529,7 @@ test(
     )
 
     await t.test(
-      "team leads step down without login deactivation and synchronization-only repairs are not lost",
+      "inactive team leads lose sign-in and synchronization-only repairs are not lost",
       async () => {
         const dept = await prisma.department.create({
           data: { name: "Team led" },
@@ -555,7 +555,7 @@ test(
               where: { id: "lead-target" },
             })
           ).isActive,
-          true,
+          false,
         )
         assert.equal(
           (
@@ -772,7 +772,15 @@ test(
           ...tokens.values(),
         ])
           assert.ok(!serialized.includes(value))
-        assert.equal(await prisma.accountManagementChange.count(), 0)
+        const accountChanges = await prisma.accountManagementChange.findMany({
+          where: { action: "STATUS_CHANGED" },
+        })
+        assert.ok(accountChanges.length > 0)
+        assert.ok(
+          accountChanges.every(
+            (change) => change.origin === "EMPLOYEE_MANAGEMENT",
+          ),
+        )
         assert.equal(
           await prisma.employee.count({ where: { userId: "root" } }),
           0,

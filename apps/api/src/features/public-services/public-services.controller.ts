@@ -1,3 +1,4 @@
+import { requireAdminPage } from "../auth/admin-page.middleware.js"
 import { json, Router } from "express"
 import { requireAuth, requirePermission } from "../auth/auth.middleware.js"
 import { Permission } from "../auth/auth.permissions.js"
@@ -55,6 +56,7 @@ serviceInquiriesRouter.get(
 serviceInquiriesRouter.patch(
   "/:id",
   requirePermission(Permission.SERVICE_INQUIRIES_MANAGE),
+  requireAdminPage("service-inquiries", "edit"),
   json({ limit: "8kb" }),
   async (request, response) => {
     const inquiry = await publicServicesService.review(

@@ -116,6 +116,7 @@ test(
           timeFormat: "24h",
           workflowNotifications: false,
         }
+        const expectedSettings = { ...preferences, appearance: "dark" }
         for (const role of roles) {
           const others = await prisma.user.findMany({
             where: { id: { not: role } },
@@ -127,10 +128,18 @@ test(
               .status,
             200,
           )
+          assert.equal(
+            (
+              await request("/auth/settings", role, "PATCH", {
+                appearance: "dark",
+              })
+            ).status,
+            200,
+          )
           const saved = (await (
             await request("/auth/settings", role)
           ).json()) as { preferences: unknown }
-          assert.deepEqual(saved.preferences, preferences)
+          assert.deepEqual(saved.preferences, expectedSettings)
           for (const invalid of [
             { ...preferences, role: "SUPERADMIN" },
             { ...preferences, timeZone: "Invalid/Zone" },
@@ -145,7 +154,7 @@ test(
             where: { id: role },
           })
           assert.equal(user.role, role)
-          assert.deepEqual(user.settings, preferences)
+          assert.deepEqual(user.settings, expectedSettings)
           assert.deepEqual(
             await prisma.user.findMany({
               where: { id: { not: role } },

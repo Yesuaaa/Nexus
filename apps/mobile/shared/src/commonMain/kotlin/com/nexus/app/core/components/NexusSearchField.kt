@@ -26,7 +26,7 @@ fun NexusSearchField(value: String, onValueChange: (String) -> Unit, placeholder
     val shape = if (soft) RoundedCornerShape(12.dp) else NexusButtonShape
     Surface(modifier.fillMaxWidth().height(48.dp).then(if (soft) Modifier.shadow(5.dp, shape,
         ambientColor = NexusColors.PrimaryBlue.copy(alpha = .06f), spotColor = NexusColors.PrimaryBlue.copy(alpha = .06f)) else Modifier), shape = shape,
-        color = Color.White, border = if (soft) null else BorderStroke(1.dp, NexusColors.Border)) {
+        color = NexusColors.Background, border = if (soft) null else BorderStroke(1.dp, NexusColors.Border)) {
         Row(Modifier.padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Icon(Icons.Outlined.Search, null, Modifier.size(20.dp), tint = NexusColors.TextSecondary)

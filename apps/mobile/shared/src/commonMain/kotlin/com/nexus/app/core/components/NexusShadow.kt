@@ -1,21 +1,16 @@
 package com.nexus.app.core.components
 
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import com.nexus.app.core.theme.NexusColors
 
-/** Draws only below the trigger; no platform shadow can bleed above it. */
-internal fun Modifier.dropdownShadow(): Modifier = drawWithContent {
-    val depth = 6.dp.toPx()
-    drawRoundRect(brush = Brush.verticalGradient(listOf(Color.Black.copy(alpha = .14f), Color.Transparent),
-        startY = size.height, endY = size.height + depth),
-        topLeft = Offset(4.dp.toPx(), size.height - 1.dp.toPx()),
-        size = Size((size.width - 8.dp.toPx()).coerceAtLeast(0f), depth + 1.dp.toPx()),
-        cornerRadius = CornerRadius(4.dp.toPx()))
-    drawContent()
-}
+/** Subtle elevation shadow aligned to the 8dp dropdown surface bounds without detached bars. */
+internal fun Modifier.dropdownShadow(): Modifier = shadow(
+    elevation = 3.dp,
+    shape = RoundedCornerShape(8.dp),
+    ambientColor = NexusColors.PrimaryBlue.copy(alpha = .08f),
+    spotColor = Color.Black.copy(alpha = .12f),
+)

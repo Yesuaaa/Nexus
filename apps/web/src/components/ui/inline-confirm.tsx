@@ -92,21 +92,21 @@ export function InlineConfirm({
       aria-labelledby={`${id}-message`}
       aria-describedby={detail || error ? `${id}-detail` : undefined}
       className={cn(
-        "flex min-h-14 w-full min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-2 bg-[#fff6f7] px-4 py-3",
+        "flex min-h-14 w-full min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-2 bg-[var(--portal-danger-hover,#fff6f7)] px-4 py-3",
         className,
       )}
     >
       <div className="min-w-0 flex-1 basis-[180px]">
         <p
           id={`${id}-message`}
-          className="m-0 text-xs font-semibold break-words text-[#8f2433]"
+          className="m-0 text-xs font-semibold break-words text-[color:var(--portal-danger,#8f2433)]"
         >
           {message}
         </p>
         {(detail || error) && (
           <p
             id={`${id}-detail`}
-            className="mt-0.5 mb-0 text-[11px] break-words text-[#a0525d]"
+            className="mt-0.5 mb-0 text-[11px] break-words text-[color:var(--portal-danger,#a0525d)]"
             role={error ? "alert" : undefined}
           >
             {error || detail}
@@ -119,7 +119,7 @@ export function InlineConfirm({
           type="button"
           className={cn(
             buttonClass,
-            "border-[#e8c9ce] bg-background text-foreground hover:enabled:bg-[#fdeef0]",
+            "border-[color:var(--portal-danger-border,#e8c9ce)] bg-background text-foreground hover:enabled:bg-[var(--portal-danger-hover,#fdeef0)]",
           )}
           disabled={pending}
           onClick={onCancel}

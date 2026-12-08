@@ -182,7 +182,7 @@ export const publicServicesRepository = {
               "Too many inquiries. Please try again in an hour.",
             )
           const inquiry = await tx.serviceInquiry.create({
-            data,
+            data: { ...data, termsAcceptedAt: new Date() },
             select: receiptSelect,
           })
           return { inquiry, replayed: false }

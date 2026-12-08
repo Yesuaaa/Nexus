@@ -24,7 +24,7 @@ export function PlanEditor({
       {plan.phases.map((phase, index) => (
         <section
           key={phase.id}
-          className="rounded-lg border border-[#dfe4ec] p-4"
+          className="rounded-lg border border-[color:var(--portal-border,#dfe4ec)] p-4"
         >
           <div className="grid items-center gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
             <FormInput
@@ -44,7 +44,7 @@ export function PlanEditor({
             <span aria-hidden="true" className="hidden sm:block" />
             <Button
               variant="outline"
-              className="justify-self-start border-[#d64557] text-xs text-[#b3343b] hover:bg-[#fff0f1] hover:text-[#9f2638] focus-visible:ring-[#b3343b] sm:justify-self-end"
+              className="justify-self-start border-[color:var(--portal-danger-border,#d64557)] text-xs text-[color:var(--portal-danger,#b3343b)] hover:bg-[var(--portal-danger-hover,#fff0f1)] hover:text-[color:var(--portal-danger,#9f2638)] focus-visible:ring-[color:var(--portal-danger-border,#b3343b)] sm:justify-self-end"
               disabled={plan.phases.length === 1}
               onClick={() =>
                 onChange({
@@ -105,7 +105,7 @@ export function PlanEditor({
               />
               <Button
                 variant="outline"
-                className="border-[#d64557] text-xs text-[#b3343b] hover:bg-[#fff0f1] hover:text-[#9f2638] focus-visible:ring-[#b3343b]"
+                className="border-[color:var(--portal-danger-border,#d64557)] text-xs text-[color:var(--portal-danger,#b3343b)] hover:bg-[var(--portal-danger-hover,#fff0f1)] hover:text-[color:var(--portal-danger,#9f2638)] focus-visible:ring-[color:var(--portal-danger-border,#b3343b)]"
                 onClick={() =>
                   onChange({
                     phases: plan.phases.map((item) =>

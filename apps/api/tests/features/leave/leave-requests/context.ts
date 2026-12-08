@@ -196,15 +196,15 @@ export async function createLeaveContext(t: TestContext) {
     return request.id
   }
 
-  async function expectRequesterConflict(requestId: string) {
+  async function expectRequesterConflict(
+    requestId: string,
+    message = /active linked Staff or Admin account/,
+  ) {
     const before = await savedLeave(requestId)
     for (const reviewer of [admin, superadmin]) {
       const response = await action(reviewer, requestId, "approve", 2)
       assert.equal(response.status, 409, await response.clone().text())
-      assert.match(
-        await response.text(),
-        /active linked Staff or Admin account/,
-      )
+      assert.match(await response.text(), message)
       assert.deepEqual(await savedLeave(requestId), before)
     }
   }

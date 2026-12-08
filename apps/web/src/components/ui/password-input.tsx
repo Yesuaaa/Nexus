@@ -44,7 +44,7 @@ const PasswordInput = React.forwardRef<HTMLInputElement, PasswordInputProps>(
           type={visible ? "text" : "password"}
           className={cn(
             className,
-            "pr-10 group-focus-within/password:border-[#9aaecb] aria-invalid:group-focus-within/password:border-[#d64557] data-[validation-invalid=true]:group-focus-within/password:border-[#d64557]",
+            "pr-10 group-focus-within/password:border-[color:var(--portal-ring,#9aaecb)] aria-invalid:group-focus-within/password:border-[color:var(--portal-danger-border,#d64557)] data-[validation-invalid=true]:group-focus-within/password:border-[color:var(--portal-danger-border,#d64557)]",
           )}
           disabled={disabled}
           {...props}
@@ -57,7 +57,7 @@ const PasswordInput = React.forwardRef<HTMLInputElement, PasswordInputProps>(
               : (showLabel ?? `Show ${toggleLabel}`)
           }
           aria-pressed={visible}
-          className="absolute inset-y-0 right-0 grid w-10 cursor-pointer place-items-center rounded-r-lg text-[#65718a] outline-none focus:outline-none focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-60"
+          className="absolute inset-y-0 right-0 grid w-10 cursor-pointer place-items-center rounded-r-lg text-[color:var(--portal-muted-foreground,#65718a)] outline-none focus:outline-none focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-60"
           disabled={disabled}
           onClick={() => setVisible((value) => !value)}
         >

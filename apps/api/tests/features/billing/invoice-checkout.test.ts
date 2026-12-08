@@ -1,0 +1,297 @@
+import assert from "node:assert/strict"
+import { test } from "node:test"
+import { issueSession } from "../../../src/features/auth/auth.service.js"
+import { Role } from "../../../src/generated/prisma/client.js"
+import { startPgliteApp } from "../../support/pglite-app.js"
+
+test(
+  "local invoice checkout is owner-scoped and records sandbox outcomes without posting money",
+  { timeout: 120_000 },
+  async (t) => {
+    const { prisma, base } = await startPgliteApp(t)
+    const previous = process.env.BILLING_LOCAL_SIMULATOR
+    const environment = process.env.NODE_ENV
+    process.env.BILLING_LOCAL_SIMULATOR = "true"
+    process.env.NODE_ENV = "test"
+    t.after(() => {
+      if (previous === undefined) delete process.env.BILLING_LOCAL_SIMULATOR
+      else process.env.BILLING_LOCAL_SIMULATOR = previous
+      if (environment === undefined) delete process.env.NODE_ENV
+      else process.env.NODE_ENV = environment
+    })
+    const user = (name: string, role: Role) =>
+      prisma.user.create({
+        data: {
+          email: name + "@example.test",
+          passwordHash: "test-only",
+          role,
+        },
+      })
+    const client = await user("checkout-client", Role.USER)
+    const other = await user("checkout-other", Role.USER)
+    const admin = await user("checkout-admin", Role.ADMIN)
+    const superadmin = await user("checkout-superadmin", Role.SUPERADMIN)
+    const service = await prisma.service.create({
+      data: { name: "Checkout service", description: "Test" },
+    })
+    const request = await prisma.serviceRequest.create({
+      data: { clientId: client.id, serviceId: service.id, title: "Checkout" },
+    })
+    const invoice = await prisma.invoice.create({
+      data: {
+        invoiceNumber: "CHECKOUT-001",
+        clientId: client.id,
+        requestId: request.id,
+        description: "Test",
+        total: "100.00",
+        status: "ISSUED",
+        issueDate: new Date("2026-11-01"),
+        dueDate: new Date("2099-01-01"),
+        createdById: admin.id,
+      },
+    })
+    const path = base + "/request-workflows/billing/invoices/" + invoice.id
+    const headers = async (actor: typeof client) => ({
+      Authorization: "Bearer " + (await issueSession(actor)).token,
+      "Content-Type": "application/json",
+    })
+    const owner = await headers(client)
+    const attempt = async (response: Response) =>
+      (await response.json()) as { reference: string; status: string }
+    const post = (action: string, reference?: string, auth = owner) =>
+      fetch(path + "/checkout", {
+        method: "POST",
+        headers: auth,
+        body: JSON.stringify({ action, reference, amount: "0.01" }),
+      })
+    assert.equal(
+      (await post("start", undefined, await headers(other))).status,
+      404,
+    )
+    const started = await post("start")
+    assert.equal(started.status, 200, await started.clone().text())
+    const first = (await started.json()) as {
+      reference: string
+      amount: string
+    }
+    assert.equal(first.amount, "100")
+    assert.equal(
+      (await attempt(await post("start"))).reference,
+      first.reference,
+    )
+    assert.equal((await post("succeed", "unknown")).status, 404)
+    const completions = await Promise.all([
+      post("succeed", first.reference),
+      post("succeed", first.reference),
+    ])
+    for (const completion of completions) {
+      assert.equal(completion.status, 200)
+      assert.equal((await attempt(completion)).status, "SUCCEEDED")
+    }
+    assert.equal(
+      (await attempt(await post("fail", first.reference))).status,
+      "SUCCEEDED",
+    )
+    assert.equal(
+      await prisma.serviceOperationLog.count({
+        where: { subjectId: invoice.id, event: "INVOICE_CHECKOUT_FINISHED" },
+      }),
+      1,
+    )
+    assert.equal(await prisma.invoicePayment.count(), 0)
+    const detail = (await (await fetch(path, { headers: owner })).json()) as {
+      outstanding: string
+      checkouts: { status: string }[]
+    }
+    assert.equal(detail.outstanding, "100.00")
+    assert.equal(detail.checkouts[0].status, "SUCCEEDED")
+
+    const next = await attempt(await post("start"))
+    await prisma.invoicePayment.create({
+      data: {
+        invoiceId: invoice.id,
+        amount: "10.00",
+        paidAt: new Date(),
+        createdById: admin.id,
+        idempotencyKey: "2dc129a0-dcc2-4d9c-8f12-8b0ba2862b1d",
+      },
+    })
+    assert.equal(
+      (await attempt(await post("succeed", next.reference))).status,
+      "EXCEPTION",
+    )
+    const reconciliation =
+      base + "/billing/payments/reconciliation?filter=exceptions"
+    assert.equal((await fetch(reconciliation, { headers: owner })).status, 403)
+    const review = await fetch(reconciliation, {
+      headers: await headers(superadmin),
+    })
+    assert.equal(review.status, 200)
+    assert.equal(((await review.json()) as { total: number }).total, 1)
+    assert.equal(await prisma.invoicePayment.count(), 1)
+    delete process.env.BILLING_LOCAL_SIMULATOR
+    assert.equal((await post("start")).status, 403)
+  },
+)
+
+test(
+  "Xendit invoice checkout verifies captures and refunds exactly once",
+  { timeout: 120_000 },
+  async (t) => {
+    const { prisma, base } = await startPgliteApp(t)
+    const environment = {
+      NODE_ENV: "production",
+      WORKFLOW_XENDIT_LIVE_ENABLED: "true",
+      XENDIT_LIVE_SECRET_KEY: "xnd_production_mock",
+      XENDIT_LIVE_WEBHOOK_TOKEN: "mock-token",
+      XENDIT_LIVE_PUBLIC_API_ORIGIN: "https://api.example.test",
+      WEB_ORIGIN: "https://app.example.test",
+    }
+    for (const [key, value] of Object.entries(environment)) {
+      const original = process.env[key]
+      process.env[key] = value
+      t.after(() => {
+        if (original === undefined) delete process.env[key]
+        else process.env[key] = original
+      })
+    }
+    const client = await prisma.user.create({
+      data: {
+        email: "live-invoice@example.test",
+        role: "USER",
+        passwordHash: "test",
+      },
+    })
+    const service = await prisma.service.create({
+      data: { name: "Service", description: "Test" },
+    })
+    const request = await prisma.serviceRequest.create({
+      data: { clientId: client.id, serviceId: service.id, title: "Invoice" },
+    })
+    const invoice = await prisma.invoice.create({
+      data: {
+        invoiceNumber: "HOSTED-001",
+        requestId: request.id,
+        clientId: client.id,
+        createdById: client.id,
+        description: "Test",
+        status: "ISSUED",
+        total: "120.00",
+        issueDate: new Date("2026-01-01"),
+        dueDate: new Date("2099-01-01"),
+      },
+    })
+    const auth = {
+      Authorization: "Bearer " + (await issueSession(client)).token,
+      "Content-Type": "application/json",
+    }
+    const path = base + "/request-workflows/billing/invoices/" + invoice.id
+    const sessionId = "ps-hosted-invoice"
+    const paymentId = "py-hosted-invoice"
+    const refundId = "rfd-hosted-invoice"
+    let reference = ""
+    let completed = false
+    let created = 0
+    const fetchOriginal = globalThis.fetch
+    t.mock.method(
+      globalThis,
+      "fetch",
+      async (
+        input: Parameters<typeof fetchOriginal>[0],
+        init?: RequestInit,
+      ) => {
+        const url = new URL(String(input))
+        if (url.hostname !== "api.xendit.co") return fetchOriginal(input, init)
+        if (url.pathname === "/sessions") {
+          created++
+          const payload = JSON.parse(String(init?.body)) as {
+            reference_id: string
+            amount: number
+          }
+          reference = payload.reference_id
+          assert.equal(payload.amount, 120)
+        } else if (url.pathname === "/v3/payments/" + paymentId) {
+          return Response.json({
+            payment_id: paymentId,
+            status: "SUCCEEDED",
+            currency: "PHP",
+            country: "PH",
+            capture_method: "AUTOMATIC",
+            request_amount: 120,
+            captures: [
+              {
+                capture_amount: 120,
+                capture_timestamp: "2026-01-01T00:00:00.000Z",
+              },
+            ],
+          })
+        } else if (url.pathname === "/v3/refunds/" + refundId) {
+          return Response.json({
+            refund_id: refundId,
+            payment_id: paymentId,
+            status: "SUCCEEDED",
+            currency: "PHP",
+            amount: 30,
+            updated: "2026-01-02T00:00:00.000Z",
+          })
+        } else {
+          assert.equal(url.pathname, "/sessions/" + sessionId)
+        }
+        return Response.json({
+          payment_session_id: sessionId,
+          payment_id: paymentId,
+          session_type: "PAY",
+          mode: "PAYMENT_LINK",
+          country: "PH",
+          currency: "PHP",
+          amount: 120,
+          reference_id: reference,
+          status: completed ? "COMPLETED" : "ACTIVE",
+          payment_link_url: "https://checkout.xendit.co/invoice-test",
+        })
+      },
+    )
+    const checkout = (action: string) =>
+      fetch(path + "/checkout", {
+        method: "POST",
+        headers: auth,
+        body: JSON.stringify({ action, amount: "0.01" }),
+      })
+    assert.equal((await checkout("succeed")).status, 400)
+    assert.equal((await checkout("start")).status, 200)
+    assert.equal((await checkout("start")).status, 200)
+    assert.equal(created, 1)
+    assert.equal(await prisma.invoicePayment.count(), 0)
+    const callback = (event: string, data: object, token = "mock-token") =>
+      fetch(base + "/webhooks/xendit", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-callback-token": token,
+        },
+        body: JSON.stringify({ event, data }),
+      })
+    const capture = { payment_session_id: sessionId }
+    assert.equal(
+      (await callback("payment_session.completed", capture, "wrong")).status,
+      401,
+    )
+    completed = true
+    assert.equal(
+      (await callback("payment_session.completed", capture)).status,
+      200,
+    )
+    assert.equal((await checkout("check")).status, 200)
+    assert.equal(await prisma.invoicePayment.count(), 1)
+    const refund = { refund_id: refundId, payment_id: paymentId }
+    assert.equal((await callback("refund.succeeded", refund)).status, 200)
+    assert.equal((await callback("refund.succeeded", refund)).status, 200)
+    assert.equal(await prisma.invoicePayment.count(), 2)
+    const detail = await fetch(path, { headers: auth })
+    assert.equal(detail.status, 200)
+    assert.equal(
+      ((await detail.json()) as { outstanding: string }).outstanding,
+      "30.00",
+    )
+  },
+)

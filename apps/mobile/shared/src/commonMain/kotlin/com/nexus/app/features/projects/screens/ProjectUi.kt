@@ -29,7 +29,7 @@ internal fun ProjectPage(content: @Composable ColumnScope.() -> Unit) {
 }
 @Composable
 internal fun ProjectCard(content: @Composable ColumnScope.() -> Unit) {
-    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), color = Color.White, border = BorderStroke(1.dp, NexusColors.Border)) {
+    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), color = com.nexus.app.core.theme.NexusColors.Background, border = BorderStroke(1.dp, NexusColors.Border)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
     }
 }
@@ -57,11 +57,11 @@ internal fun ProjectStatus(status: String) {
 @Composable
 internal fun ProjectProgressBar(completed: Int, total: Int) {
     val fraction = progressFraction(completed, total)
-    Surface(color = Color(0xFFE2ECFF), shape = RoundedCornerShape(8.dp), border = BorderStroke(1.dp, Color(0xFFACC8F5))) {
+    Surface(color = com.nexus.app.core.theme.NexusColors.SurfaceHover, shape = RoundedCornerShape(8.dp), border = BorderStroke(1.dp, Color(0xFFACC8F5))) {
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("Overall progress", fontSize = 12.sp, color = NexusColors.TextPrimary)
-                Text("${(fraction * 100).toInt()}%", fontSize = 12.sp, color = NexusColors.PrimaryBlue)
+                Text("${(fraction * 100).toInt()}%", fontSize = 12.sp, color = NexusColors.LinkBlue)
             }
             NexusProgressBar(fraction)
             ProjectCopy("$completed of $total tasks complete")
@@ -79,7 +79,7 @@ internal fun ProjectFeedback(state: ProjectsState, retry: () -> Unit) {
 }
 @Composable
 internal fun ProjectBack(label: String, onBack: () -> Unit, enabled: Boolean = true) {
-    TextButton(onClick = onBack, enabled = enabled, contentPadding = PaddingValues(0.dp)) { Text("←  $label", fontSize = 13.sp, color = NexusColors.PrimaryBlue) }
+    TextButton(onClick = onBack, enabled = enabled, contentPadding = PaddingValues(0.dp)) { Text("←  $label", fontSize = 13.sp, color = NexusColors.LinkBlue) }
 }
 
 @Composable
