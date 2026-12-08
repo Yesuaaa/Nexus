@@ -1,6 +1,9 @@
-import { isRecordId } from "../../shared/validation.js"
+import { isRecordId, isUuidV4 } from "../../shared/validation.js"
 import {
   CompensationComponentType,
+  AllowanceAmountBasis,
+  AllowanceCutoffAllocation,
+  AllowanceProration,
   PayrollFrequency,
   PayrollPayType,
 } from "../../generated/prisma/client.js"
@@ -15,6 +18,10 @@ export type CompensationVersionInput = {
     type: CompensationComponentType
     name: string
     amount: string
+    allowanceBasis?: AllowanceAmountBasis
+    allowanceAllocation?: AllowanceCutoffAllocation
+    allowanceProration?: AllowanceProration
+    allowanceLineageId?: string
   }[]
 }
 
@@ -110,7 +117,15 @@ export function validateCompensationVersion(
   const components: CompensationVersionInput["components"] = []
   for (const component of input.components) {
     if (
-      !hasExactKeys(component, ["type", "name", "amount"]) ||
+      !hasExactKeys(component, [
+        "type",
+        "name",
+        "amount",
+        "allowanceBasis",
+        "allowanceAllocation",
+        "allowanceProration",
+        "allowanceLineageId",
+      ]) ||
       ["type", "name", "amount"].some((key) => !Object.hasOwn(component, key))
     )
       return { error: "Enter valid fixed compensation components" }
@@ -130,10 +145,50 @@ export function validateCompensationVersion(
     const amount = money(component.amount, true)
     if (amount === null)
       return { error: "Enter a valid nonnegative component amount" }
+    const classified = [
+      "allowanceBasis",
+      "allowanceAllocation",
+      "allowanceProration",
+      "allowanceLineageId",
+    ].some((key) => Object.hasOwn(component, key))
+    if (
+      classified &&
+      (component.type !== "ALLOWANCE" ||
+        !Object.values(AllowanceAmountBasis).includes(
+          component.allowanceBasis as AllowanceAmountBasis,
+        ) ||
+        !Object.values(AllowanceCutoffAllocation).includes(
+          component.allowanceAllocation as AllowanceCutoffAllocation,
+        ) ||
+        !Object.values(AllowanceProration).includes(
+          component.allowanceProration as AllowanceProration,
+        ) ||
+        (Object.hasOwn(component, "allowanceLineageId") &&
+          !isUuidV4(component.allowanceLineageId)))
+    )
+      return {
+        error:
+          "Choose an amount basis, cutoff allocation and proration for the allowance",
+      }
     components.push({
       type: component.type as CompensationComponentType,
       name: component.name.trim(),
       amount,
+      ...(classified
+        ? {
+            allowanceBasis: component.allowanceBasis as AllowanceAmountBasis,
+            allowanceAllocation:
+              component.allowanceAllocation as AllowanceCutoffAllocation,
+            allowanceProration:
+              component.allowanceProration as AllowanceProration,
+            ...(typeof component.allowanceLineageId === "string"
+              ? {
+                  allowanceLineageId:
+                    component.allowanceLineageId.toLowerCase(),
+                }
+              : {}),
+          }
+        : {}),
     })
   }
 

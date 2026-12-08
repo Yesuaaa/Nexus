@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto"
 import {
   CompensationComponentType,
   EmployeeStatus,
@@ -39,6 +40,10 @@ const compensationSelect = {
       name: true,
       amount: true,
       calculationType: true,
+      allowanceBasis: true,
+      allowanceAllocation: true,
+      allowanceProration: true,
+      allowanceLineageId: true,
     },
     orderBy: [{ type: "asc" }, { name: "asc" }],
   },
@@ -77,8 +82,33 @@ function mapComponent(component: {
   name: string
   amount: Prisma.Decimal
   calculationType: "FIXED"
+  allowanceBasis:
+    CompensationVersionInput["components"][number]["allowanceBasis"] | null
+  allowanceAllocation:
+    CompensationVersionInput["components"][number]["allowanceAllocation"] | null
+  allowanceProration:
+    CompensationVersionInput["components"][number]["allowanceProration"] | null
+  allowanceLineageId: string | null
 }) {
-  return { ...component, amount: component.amount.toFixed(2) }
+  const {
+    allowanceBasis,
+    allowanceAllocation,
+    allowanceProration,
+    allowanceLineageId,
+    ...fixed
+  } = component
+  return {
+    ...fixed,
+    amount: component.amount.toFixed(2),
+    ...(allowanceBasis
+      ? {
+          allowanceBasis,
+          allowanceAllocation,
+          allowanceProration,
+          allowanceLineageId,
+        }
+      : {}),
+  }
 }
 
 function mapCompensation<
@@ -334,6 +364,27 @@ export const payrollService = {
       })
       if (previous && input.effectiveFrom <= previous.effectiveFrom)
         fail(409, "A compensation version already exists on or after this date")
+      const requestedLineages = input.components.flatMap(
+        ({ allowanceLineageId }) =>
+          allowanceLineageId ? [allowanceLineageId] : [],
+      )
+      if (new Set(requestedLineages).size !== requestedLineages.length)
+        fail(400, "An allowance can only appear once in a compensation version")
+      if (
+        requestedLineages.length &&
+        (!previous ||
+          (await tx.compensationComponent.count({
+            where: {
+              compensationId: previous.id,
+              type: "ALLOWANCE",
+              allowanceLineageId: { in: requestedLineages },
+            },
+          })) !== requestedLineages.length)
+      )
+        fail(
+          409,
+          "Reload the latest compensation version before carrying forward allowances",
+        )
       if (previous)
         await tx.employeeCompensation.update({
           where: { id: previous.id },
@@ -351,6 +402,12 @@ export const payrollService = {
           components: {
             create: input.components.map((component) => ({
               ...component,
+              ...(component.allowanceBasis
+                ? {
+                    allowanceLineageId:
+                      component.allowanceLineageId ?? randomUUID(),
+                  }
+                : {}),
               calculationType: "FIXED",
             })),
           },

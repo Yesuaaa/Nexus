@@ -72,6 +72,9 @@ import {
   getPayrollCompensationHistory,
   listPayrollCompensation,
   type CompensationComponentType,
+  type AllowanceBasis,
+  type AllowanceAllocation,
+  type AllowanceProration,
   type CompensationVersion,
   type PayrollCompensationRow,
   type PayrollPayType,
@@ -464,6 +467,47 @@ type ComponentDraft = {
   type: CompensationComponentType
   name: string
   amount: string
+  allowanceBasis?: AllowanceBasis
+  allowanceAllocation?: AllowanceAllocation
+  allowanceProration?: AllowanceProration
+  allowanceLineageId?: string
+}
+
+const allowanceOptions = {
+  allowanceBasis: [
+    ["MONTHLY", "Monthly amount"],
+    ["PER_CUTOFF", "Per cutoff"],
+  ],
+  allowanceAllocation: [
+    ["BOTH_CUTOFFS", "Both cutoffs"],
+    ["FIRST_CUTOFF_ONLY", "First cutoff only"],
+    ["SECOND_CUTOFF_ONLY", "Second cutoff only"],
+  ],
+  allowanceProration: [
+    ["PRORATABLE", "Proratable"],
+    ["NON_PRORATABLE", "Non-proratable"],
+  ],
+} as const
+
+const allowanceLabels = {
+  allowanceBasis: "Amount basis",
+  allowanceAllocation: "Cutoff allocation",
+  allowanceProration: "Proration",
+} as const
+
+function allowanceRuleSummary(
+  component: CompensationVersion["components"][number],
+) {
+  if (!component.allowanceBasis) return "Unclassified"
+  return (Object.keys(allowanceOptions) as (keyof typeof allowanceOptions)[])
+    .map(
+      (field) =>
+        allowanceOptions[field].find(
+          ([value]) => value === component[field],
+        )?.[1],
+    )
+    .filter(Boolean)
+    .join(" · ")
 }
 
 function CompensationPanel({
@@ -525,7 +569,7 @@ function CompensationPanel({
   )
 
   function beginEdit() {
-    const source = current ?? future
+    const source = history[0] ?? current ?? future
     const latestStart = panel.data?.history[0]?.effectiveFrom
     const nextAllowed = latestStart ? dayAfter(latestStart) : todayInManila()
     const nextDate =
@@ -536,12 +580,26 @@ function CompensationPanel({
     setMinEffectiveDate(nextDate)
     setChangeReason("")
     setComponents(
-      source?.components.map(({ type, name, amount }) => ({
-        key: nextComponentKey.current++,
-        type,
-        name,
-        amount,
-      })) ?? [],
+      source?.components.map(
+        ({
+          type,
+          name,
+          amount,
+          allowanceBasis,
+          allowanceAllocation,
+          allowanceProration,
+          allowanceLineageId,
+        }) => ({
+          key: nextComponentKey.current++,
+          type,
+          name,
+          amount,
+          allowanceBasis: allowanceBasis ?? undefined,
+          allowanceAllocation: allowanceAllocation ?? undefined,
+          allowanceProration: allowanceProration ?? undefined,
+          allowanceLineageId: allowanceLineageId ?? undefined,
+        }),
+      ) ?? [],
     )
     setFormError("")
     setEditing(true)
@@ -603,6 +661,20 @@ function CompensationPanel({
       setFormError("Enter up to 30 fixed compensation components.")
       return
     }
+    if (
+      components.some(
+        (component) =>
+          component.type === "ALLOWANCE" &&
+          (!component.allowanceBasis ||
+            !component.allowanceAllocation ||
+            !component.allowanceProration),
+      )
+    ) {
+      setFormError(
+        "Choose an amount basis, cutoff allocation and proration for each allowance.",
+      )
+      return
+    }
     setFormError("")
     setRevision({
       payType,
@@ -610,11 +682,29 @@ function CompensationPanel({
       currency: "PHP",
       effectiveFrom,
       changeReason: changeReason.trim(),
-      components: components.map(({ type, name, amount }) => ({
-        type,
-        name: name.trim(),
-        amount: decimalMoneyValue(amount),
-      })),
+      components: components.map(
+        ({
+          type,
+          name,
+          amount,
+          allowanceBasis,
+          allowanceAllocation,
+          allowanceProration,
+          allowanceLineageId,
+        }) => ({
+          type,
+          name: name.trim(),
+          amount: decimalMoneyValue(amount),
+          ...(type === "ALLOWANCE"
+            ? {
+                allowanceBasis,
+                allowanceAllocation,
+                allowanceProration,
+                allowanceLineageId,
+              }
+            : {}),
+        }),
+      ),
     })
   }
 
@@ -779,7 +869,11 @@ function CompensationPanel({
                       className="grid gap-1 text-[11px] font-medium"
                       htmlFor={`component-amount-${index}`}
                     >
-                      Amount (PHP)
+                      {component.allowanceBasis === "MONTHLY"
+                        ? "Amount (PHP per month)"
+                        : component.allowanceBasis === "PER_CUTOFF"
+                          ? "Amount (PHP per cutoff)"
+                          : "Amount (PHP)"}
                       <MoneyInput
                         id={`component-amount-${index}`}
                         value={component.amount}
@@ -802,6 +896,45 @@ function CompensationPanel({
                     >
                       <X size={16} aria-hidden="true" />
                     </Button>
+                    {component.type === "ALLOWANCE" && (
+                      <div className="grid gap-2 sm:col-span-3 sm:grid-cols-3">
+                        {(
+                          Object.keys(
+                            allowanceOptions,
+                          ) as (keyof typeof allowanceOptions)[]
+                        ).map((field) => (
+                          <label
+                            key={field}
+                            className="grid min-w-0 gap-1 text-[11px] font-medium"
+                            htmlFor={`${field}-${index}`}
+                          >
+                            {allowanceLabels[field]}
+                            <Select
+                              value={component[field] ?? ""}
+                              onValueChange={(value) =>
+                                updateComponent(index, { [field]: value })
+                              }
+                            >
+                              <SelectTrigger
+                                id={`${field}-${index}`}
+                                aria-label={allowanceLabels[field]}
+                              >
+                                <SelectValue placeholder="Unclassified" />
+                              </SelectTrigger>
+                              <SelectContent>
+                                {allowanceOptions[field].map(
+                                  ([value, label]) => (
+                                    <SelectItem key={value} value={value}>
+                                      {label}
+                                    </SelectItem>
+                                  ),
+                                )}
+                              </SelectContent>
+                            </Select>
+                          </label>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 ))}
                 <div className="flex flex-wrap gap-2 sm:col-span-2">
@@ -914,6 +1047,17 @@ function CompensationPanel({
                         <DetailItem label="Change reason">
                           {current.changeReason}
                         </DetailItem>
+                        {current.components
+                          .filter(({ type }) => type === "ALLOWANCE")
+                          .map((component) => (
+                            <DetailItem
+                              key={component.id}
+                              label={component.name}
+                            >
+                              {formatPayrollMoney(component.amount)} ·{" "}
+                              {allowanceRuleSummary(component)}
+                            </DetailItem>
+                          ))}
                       </DetailList>
                     ) : (
                       <p className="m-0 text-xs text-[color:var(--portal-muted-foreground,#738096)]">
@@ -934,6 +1078,17 @@ function CompensationPanel({
                         <DetailItem label="Base rate">
                           {formatPayrollMoney(future.baseRate)}
                         </DetailItem>
+                        {future.components
+                          .filter(({ type }) => type === "ALLOWANCE")
+                          .map((component) => (
+                            <DetailItem
+                              key={component.id}
+                              label={component.name}
+                            >
+                              {formatPayrollMoney(component.amount)} ·{" "}
+                              {allowanceRuleSummary(component)}
+                            </DetailItem>
+                          ))}
                       </DetailList>
                     </SidePanelSection>
                   )}
@@ -1026,6 +1181,9 @@ function CompensationHistoryItem({
             <li key={component.id ?? `${component.type}-${component.name}`}>
               {component.type === "ALLOWANCE" ? "Allowance" : "Deduction"}:{" "}
               {component.name} · {formatPayrollMoney(component.amount)}
+              {component.type === "ALLOWANCE" && (
+                <span> · {allowanceRuleSummary(component)}</span>
+              )}
             </li>
           ))}
         </ul>

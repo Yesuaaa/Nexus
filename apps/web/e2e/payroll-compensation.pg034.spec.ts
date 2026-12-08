@@ -62,6 +62,11 @@ type Handler = (
 ) => Promise<boolean>
 
 async function mock(page: Page, rows: Row[], handler?: Handler) {
+  await page.route("**/api/payroll/periods/current", (route) =>
+    route.fulfill({
+      json: { today: "2026-05-01", candidate: null, period: null },
+    }),
+  )
   const hits: {
     method: string
     path: string
@@ -178,7 +183,7 @@ async function choose(page: Page, label: string, value: string) {
 
 async function typeDraft(page: Page, reason = "Synthetic reason") {
   await choose(page, "Rate basis", "Monthly")
-  await page.getByLabel("Base rate (PHP)").fill("42000.10")
+  await page.getByLabel("Base rate (PHP per month)").fill("42000.10")
   await page.getByLabel("Reason for change").fill(reason)
 }
 
@@ -443,7 +448,7 @@ for (const { kind, width } of widths) {
       await panel(page)
         .getByRole("button", { name: "Create revision", exact: true })
         .click()
-      await expect(page.getByLabel("Base rate (PHP)")).toBeVisible()
+      await expect(page.getByLabel("Base rate (PHP per month)")).toBeVisible()
       const sized = await panel(page).evaluate((el) => ({
         width: Math.round(el.getBoundingClientRect().width),
         max: getComputedStyle(el).maxWidth,
@@ -484,13 +489,13 @@ for (const kind of ["invalid form", "component cap"] as const) {
       await page.getByLabel("Reason for change").fill("Synthetic draft")
       await review(page).click()
       await expect(panel(page).getByRole("alert")).toContainText(
-        "Choose a pay type before continuing.",
+        "Choose a rate basis before continuing.",
       )
       await expect(confirmation(page)).toHaveCount(0)
     }
     await typeDraft(page, "")
     if (kind === "invalid form") {
-      const rate = page.getByLabel("Base rate (PHP)")
+      const rate = page.getByLabel("Base rate (PHP per month)")
       await rate.fill("0")
       await review(page).click()
       await expect(rate).toBeFocused()
@@ -582,15 +587,22 @@ for (const kind of ["cancel", "pending", "pre-commit error"] as const) {
       await page.goto(routePath)
       await startEdit(page, item)
       await typeDraft(page)
+      await choose(page, "Amount basis", "Monthly amount")
+      await choose(page, "Cutoff allocation", "Both cutoffs")
+      await choose(page, "Proration", "Proratable")
       await review(page).click()
       await expect(confirmation(page)).toBeVisible()
       if (kind === "cancel") {
-        await confirmation(page)
-          .getByRole("button", { name: "Cancel", exact: true })
-          .click()
+        const cancelConfirmation = confirmation(page).getByRole("button", {
+          name: "Cancel",
+          exact: true,
+        })
+        await cancelConfirmation.click()
         await expect(review(page)).toBeFocused()
         await review(page).click()
+        await expect(cancelConfirmation).toBeFocused()
         await page.keyboard.press("Escape")
+        await expect(confirmation(page)).toBeHidden()
         await expect(review(page)).toBeFocused()
         await panel(page)
           .getByRole("button", { name: "Cancel", exact: true })
@@ -616,7 +628,7 @@ for (const kind of ["cancel", "pending", "pre-commit error"] as const) {
         await expect(panel(page).getByRole("alert")).toContainText(
           "Synthetic revision rejected",
         )
-        await expect(page.getByLabel("Base rate (PHP)")).toHaveValue(
+        await expect(page.getByLabel("Base rate (PHP per month)")).toHaveValue(
           "42,000.10",
         )
         await expect(page.getByLabel("Reason for change")).toHaveValue(
@@ -914,7 +926,7 @@ test("PG-034-F006-A003-T018 literal name, history and component text", async ({
   const history = panel(page).getByRole("tabpanel", { name: "History" })
   await expect(history.getByText(marker, { exact: true })).toBeVisible()
   await expect(
-    history.getByText("Allowance: " + marker + " · ₱1,250.05", {
+    history.getByText("Allowance: " + marker + " · ₱1,250.05 · Unclassified", {
       exact: true,
     }),
   ).toBeVisible()

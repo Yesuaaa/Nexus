@@ -53,6 +53,20 @@ async function mockPayroll(
     const path = new URL(request.url()).pathname
     if (method === "GET" && path.startsWith("/api/payroll/compensation"))
       scenario?.reads.push(path)
+    if (method === "GET" && path === "/api/payroll/periods/current")
+      return route.fulfill({
+        json: {
+          today: "2026-05-01",
+          candidate: {
+            configurationId: "configuration-1",
+            frequency: "MONTHLY",
+            startDate: "2026-05-01",
+            endDate: "2026-05-31",
+            cutoffLabel: "2026-05",
+          },
+          period: null,
+        },
+      })
     if (path.endsWith("/settings/preferences")) {
       if (method === "PUT") {
         const payload = request.postDataJSON()
@@ -225,12 +239,15 @@ test("Admin creates effective-dated compensation and payroll schedule revisions"
   await page
     .getByRole("button", { name: "Create revision", exact: true })
     .click()
-  const baseRate = page.getByLabel("Base rate (PHP)")
+  const baseRate = page.getByLabel("Base rate (PHP per month)")
   await expect(baseRate).toHaveValue("72,500.10")
   // PG-034-F005-A002-T014 extends the original draft and confirmation assertions.
-  await expect(page.getByRole("combobox", { name: "Rate basis" })).toContainText(
-    "Monthly",
-  )
+  await expect(
+    page.getByRole("combobox", { name: "Rate basis" }),
+  ).toContainText("Monthly")
+  await expect(
+    page.getByText("Current pay schedule: Monthly (once a month)"),
+  ).toBeVisible()
   await expect(page.getByLabel("Effective from")).toHaveValue("2026-05-01")
   await expect(page.getByLabel("Effective from")).toHaveAttribute(
     "min",
@@ -266,6 +283,22 @@ test("Admin creates effective-dated compensation and payroll schedule revisions"
     .getByLabel("Reason for change")
     .fill("  Annual compensation adjustment  ")
   await page.getByRole("button", { name: "Review revision" }).click()
+  await expect(page.getByRole("dialog").getByRole("alert")).toContainText(
+    "Choose an amount basis, cutoff allocation and proration for each allowance.",
+  )
+  expect(writes).toEqual([])
+  for (const [label, option] of [
+    ["Amount basis", "Monthly amount"],
+    ["Cutoff allocation", "Both cutoffs"],
+    ["Proration", "Proratable"],
+  ]) {
+    await page.getByRole("combobox", { name: label, exact: true }).click()
+    await page.getByRole("option", { name: option, exact: true }).click()
+  }
+  await expect(page.getByLabel("Amount (PHP per month)")).toHaveValue(
+    "1,250.50",
+  )
+  await page.getByRole("button", { name: "Review revision" }).click()
   await expect(
     page.getByRole("heading", { name: "Create this compensation revision?" }),
   ).toBeVisible()
@@ -289,7 +322,14 @@ test("Admin creates effective-dated compensation and payroll schedule revisions"
     effectiveFrom: "2026-05-01",
     changeReason: "Annual compensation adjustment",
     components: [
-      { type: "ALLOWANCE", name: "Transport", amount: "1250.50" },
+      {
+        type: "ALLOWANCE",
+        name: "Transport",
+        amount: "1250.50",
+        allowanceBasis: "MONTHLY",
+        allowanceAllocation: "BOTH_CUTOFFS",
+        allowanceProration: "PRORATABLE",
+      },
       { type: "RECURRING_DEDUCTION", name: "Equipment", amount: "1500.00" },
     ],
   })
@@ -299,7 +339,14 @@ test("Admin creates effective-dated compensation and payroll schedule revisions"
     currency: "PHP",
     changeReason: "Annual compensation adjustment",
     components: expect.arrayContaining([
-      { type: "ALLOWANCE", name: "Transport", amount: "1250.50" },
+      expect.objectContaining({
+        type: "ALLOWANCE",
+        name: "Transport",
+        amount: "1250.50",
+        allowanceBasis: "MONTHLY",
+        allowanceAllocation: "BOTH_CUTOFFS",
+        allowanceProration: "PRORATABLE",
+      }),
       { type: "RECURRING_DEDUCTION", name: "Equipment", amount: "1500.00" },
     ]),
   })

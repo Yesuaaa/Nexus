@@ -970,6 +970,7 @@ model Team {
 }
 
 model Employee {
+  payrollAllowanceClaims PayrollAllowanceClaim[]
   payrollEmploymentPeriods PayrollEmploymentPeriod[]
   attendanceAdjustments    AttendanceAdjustment[]
   attendanceAudit          AttendanceAudit[]
@@ -1051,6 +1052,10 @@ model EmployeeCompensation {
 }
 
 model CompensationComponent {
+  allowanceBasis AllowanceAmountBasis?
+  allowanceAllocation AllowanceCutoffAllocation?
+  allowanceProration AllowanceProration?
+  allowanceLineageId String? @db.Uuid
   id              String                      @id @default(cuid())
   compensationId  String
   compensation    EmployeeCompensation        @relation(fields: [compensationId], references: [id], onDelete: Cascade)
@@ -1061,6 +1066,37 @@ model CompensationComponent {
   createdAt       DateTime                    @default(now()) @db.Timestamptz(3)
 
   @@index([compensationId, type], map: "compensation_component_type_idx")
+  @@unique([compensationId, allowanceLineageId])
+}
+
+enum AllowanceAmountBasis {
+  MONTHLY
+  PER_CUTOFF
+}
+
+enum AllowanceCutoffAllocation {
+  BOTH_CUTOFFS
+  FIRST_CUTOFF_ONLY
+  SECOND_CUTOFF_ONLY
+}
+
+enum AllowanceProration {
+  PRORATABLE
+  NON_PRORATABLE
+}
+
+model PayrollAllowanceClaim {
+  employeeId String
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  lineageId String @db.Uuid
+  nominalMonth DateTime @db.Date
+  slot Int
+  calculationId String
+  calculation PayrollRunCalculation @relation(fields: [calculationId], references: [id], onDelete: Restrict)
+  entitlementDate DateTime @db.Date
+
+  @@id([employeeId, lineageId, nominalMonth, slot])
+  @@index([calculationId])
 }
 
 model PayrollPreferences {
@@ -1134,6 +1170,7 @@ model PayrollRunReferenceCounter {
 }
 
 model PayrollRunCalculation {
+  allowanceClaims PayrollAllowanceClaim[]
   paymentSchedule           PayrollPaymentSchedule?
   reconciliationExceptions PayrollReconciliationException[]
   disbursement             PayrollDisbursementBatch?

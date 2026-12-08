@@ -1,6 +1,11 @@
 import { attendanceWorkedMilliseconds } from "../attendance/attendance.validation.js"
 import { attendanceWorkDate } from "../attendance/attendance.validation.js"
 import { nominalMonthlyPeriod, semiMonthlyCutoff } from "./payroll-periods.js"
+import {
+  parseDeductionRule,
+  planDeductionCollections,
+  type DeductionRule,
+} from "./payroll-deduction-rules.js"
 
 type PayType = "MONTHLY" | "DAILY" | "HOURLY"
 type Frequency = "MONTHLY" | "SEMI_MONTHLY"
@@ -16,6 +21,13 @@ export type PayrollCompensationComponentInput = {
   name: string
   amount: string
   calculationType: "FIXED"
+  allowanceBasis?: "MONTHLY" | "PER_CUTOFF" | null
+  allowanceAllocation?:
+    "BOTH_CUTOFFS" | "FIRST_CUTOFF_ONLY" | "SECOND_CUTOFF_ONLY" | null
+  allowanceProration?: "PRORATABLE" | "NON_PRORATABLE" | null
+  allowanceLineageId?: string | null
+  deductionRule?: unknown
+  deductionLineageId?: string | null
 }
 
 export type PayrollCompensationVersionInput = {
@@ -51,6 +63,10 @@ export type PayrollEmployeeCalculationInput = {
     transitionAdjustment?: boolean
     transitionReviewStart?: string
     nextScheduleId?: string
+    allowancePeriodId?: string
+    allowanceWindows?: { id: string; startDate: string; endDate: string }[]
+    allowanceTransitionStart?: string
+    allowanceCoveredDates?: Record<string, number>
     currency: string
   }
   employee: {
@@ -68,6 +84,7 @@ export type PayrollEmployeeCalculationInput = {
     }[]
   }
   compensationVersions: PayrollCompensationVersionInput[]
+  allowanceVersions?: PayrollCompensationVersionInput[]
   attendance: {
     policyMissing: boolean
     expectedWorkdays: {
@@ -343,6 +360,458 @@ function dayWorkMilliseconds(
     )
     return null
   }
+}
+
+function hasAllowanceRule(component: PayrollCompensationComponentInput) {
+  return (
+    component.type === "ALLOWANCE" &&
+    Boolean(
+      component.allowanceBasis ||
+      component.allowanceAllocation ||
+      component.allowanceProration ||
+      component.allowanceLineageId,
+    )
+  )
+}
+
+export function allowanceTransitionIssue(
+  input: PayrollEmployeeCalculationInput,
+) {
+  const { period, employee } = input
+  const transitionStart = period.allowanceTransitionStart
+  if (!transitionStart || period.transitionAdjustment) return
+  const nominal = nominalMonthlyPeriod(period.startDate)
+  const history = employee.employmentPeriods ?? []
+  for (const version of input.allowanceVersions ?? input.compensationVersions) {
+    if (
+      version.effectiveFrom >= transitionStart ||
+      (version.effectiveTo && version.effectiveTo < nominal.startDate)
+    )
+      continue
+    for (const component of version.components) {
+      if (
+        component.type !== "ALLOWANCE" ||
+        (cents(component.amount) ?? 0n) <= 0n
+      )
+        continue
+      for (
+        let instant = Date.parse(nominal.startDate);
+        instant < Date.parse(transitionStart);
+        instant += 86_400_000
+      ) {
+        const day = new Date(instant).toISOString().slice(0, 10)
+        if (!dateIsCovered(version, day)) continue
+        const employment = history.filter(
+          ({ startDate, lastEmployedDate }) =>
+            startDate <= day && (!lastEmployedDate || lastEmployedDate >= day),
+        )
+        if (
+          !history.length ||
+          employment.length > 1 ||
+          employment.some(({ verified }) => !verified)
+        )
+          return issue(
+            "ALLOWANCE_EMPLOYMENT_UNVERIFIED",
+            "Verify employment dates before reconciling the prior monthly allowance.",
+          )
+        if (
+          employment.length &&
+          period.allowanceCoveredDates?.[
+            `${component.allowanceLineageId ?? component.id}:${day}`
+          ] !== 1
+        )
+          return issue(
+            "ALLOWANCE_TRANSITION_REVIEW_REQUIRED",
+            "Prior monthly allowance dates need approved coverage before the new schedule can be approved.",
+          )
+      }
+    }
+  }
+}
+
+export function allocateClassifiedAllowances(
+  input: PayrollEmployeeCalculationInput,
+) {
+  const { period, employee } = input
+  const monthly = period.frequency === "MONTHLY"
+  const month = nominalMonthlyPeriod(period.startDate)
+  const cutoff = monthly
+    ? { ...month, first: false }
+    : semiMonthlyCutoff(period.startDate, period.firstCutoffDay!)
+  const dayMs = 86_400_000
+  const dateList = (start: string, end: string) =>
+    Array.from(
+      {
+        length: Math.max(0, (Date.parse(end) - Date.parse(start)) / dayMs + 1),
+      },
+      (_, index) =>
+        new Date(Date.parse(start) + index * dayMs).toISOString().slice(0, 10),
+    )
+  const days = dateList(cutoff.startDate, cutoff.endDate)
+  const versions = input.allowanceVersions ?? input.compensationVersions
+  const groups = new Map<
+    string,
+    {
+      version: PayrollCompensationVersionInput
+      component: PayrollCompensationComponentInput
+    }[]
+  >()
+  const issues: PayrollCalculationIssue[] = []
+  const lines: PayrollCalculationComponent[] = []
+  let total = 0n
+  for (const version of versions)
+    for (const component of version.components) {
+      if (
+        !hasAllowanceRule(component) ||
+        version.effectiveFrom > cutoff.endDate ||
+        (version.effectiveTo && version.effectiveTo < cutoff.startDate)
+      )
+        continue
+      const id = component.allowanceLineageId
+      if (
+        !id ||
+        !component.allowanceBasis ||
+        !component.allowanceAllocation ||
+        !component.allowanceProration ||
+        cents(component.amount) === null ||
+        version.currency !== period.currency ||
+        !validDateKey(version.effectiveFrom) ||
+        (version.effectiveTo && !validDateKey(version.effectiveTo))
+      ) {
+        issues.push(
+          issue(
+            "ALLOWANCE_RULE_INVALID",
+            "The allowance has an incomplete or invalid payout rule.",
+            component.id,
+          ),
+        )
+        continue
+      }
+      const entries = groups.get(id) ?? []
+      entries.push({ version, component })
+      groups.set(id, entries)
+    }
+  const history = employee.employmentPeriods ?? []
+  const transitionIssue = allowanceTransitionIssue(input)
+  if (transitionIssue) issues.push(transitionIssue)
+  if (!groups.size) return { total, lines, issues }
+  if (
+    !history.length ||
+    history.some(
+      (range) =>
+        !range.verified ||
+        !validDateKey(range.startDate) ||
+        (range.lastEmployedDate !== null &&
+          (!validDateKey(range.lastEmployedDate) ||
+            range.lastEmployedDate < range.startDate)),
+    )
+  ) {
+    issues.push(
+      issue(
+        "ALLOWANCE_EMPLOYMENT_UNVERIFIED",
+        "Verified employment dates are required for classified allowances.",
+      ),
+    )
+    return { total, lines, issues }
+  }
+  const employment = (day: string) =>
+    history.filter(
+      (range) =>
+        range.startDate <= day &&
+        (!range.lastEmployedDate || range.lastEmployedDate >= day),
+    )
+  if (days.some((day) => employment(day).length > 1)) {
+    issues.push(
+      issue(
+        "ALLOWANCE_EMPLOYMENT_OVERLAP",
+        "Employment dates overlap in the allowance cutoff.",
+      ),
+    )
+    return { total, lines, issues }
+  }
+  for (const [lineage, entries] of groups) {
+    const applicable = entries.filter(
+      ({ component }) =>
+        monthly ||
+        component.allowanceAllocation === "BOTH_CUTOFFS" ||
+        component.allowanceAllocation ===
+          (cutoff.first ? "FIRST_CUTOFF_ONLY" : "SECOND_CUTOFF_ONLY"),
+    )
+    if (!applicable.length) continue
+    if (
+      monthly &&
+      applicable.some(
+        ({ component }) =>
+          component.allowanceBasis !== "MONTHLY" ||
+          component.allowanceAllocation !== "BOTH_CUTOFFS",
+      )
+    ) {
+      issues.push(
+        issue(
+          "ALLOWANCE_MONTHLY_INCOMPATIBLE",
+          "Monthly schedules require a monthly allowance assigned to both cutoffs.",
+          lineage,
+        ),
+      )
+      continue
+    }
+    const active = applicable
+      .flatMap((entry) =>
+        days
+          .filter(
+            (day) =>
+              employment(day).length === 1 && dateIsCovered(entry.version, day),
+          )
+          .map((day) => ({ ...entry, day })),
+      )
+      .sort((a, b) => a.day.localeCompare(b.day))
+    if (new Set(active.map(({ day }) => day)).size !== active.length) {
+      issues.push(
+        issue(
+          "ALLOWANCE_VERSION_OVERLAP",
+          "Allowance versions overlap in this cutoff.",
+          lineage,
+        ),
+      )
+      continue
+    }
+    if (!active.length) continue
+    const first = active[0]!
+    const nonProratable =
+      first.component.allowanceProration === "NON_PRORATABLE"
+    if (
+      active.some(
+        ({ component }) =>
+          component.allowanceProration !== first.component.allowanceProration,
+      )
+    ) {
+      issues.push(
+        issue(
+          "ALLOWANCE_PRORATION_CHANGED",
+          "The proration rule changes within this cutoff. Review the installment.",
+          lineage,
+        ),
+      )
+      continue
+    }
+    const owned = active.filter(
+      ({ day }) => day >= period.startDate && day <= period.endDate,
+    )
+    if (nonProratable) {
+      const owners = period.allowanceWindows?.filter(
+        (window) =>
+          window.startDate <= first.day && window.endDate >= first.day,
+      )
+      if (owners && owners.length !== 1) {
+        issues.push(
+          issue(
+            "ALLOWANCE_ENTITLEMENT_OWNER_INVALID",
+            "Exactly one payroll run must cover this allowance entitlement date.",
+            lineage,
+          ),
+        )
+        continue
+      }
+      if (
+        owners
+          ? owners[0]!.id !== period.allowancePeriodId
+          : !owned.some(({ day }) => day === first.day)
+      )
+        continue
+    }
+    const paidDays = nonProratable ? [first] : owned
+    if (!paidDays.length) continue
+    const installNumerator = (component: PayrollCompensationComponentInput) =>
+      cents(component.amount)! *
+      (!monthly &&
+      component.allowanceBasis === "MONTHLY" &&
+      component.allowanceAllocation === "BOTH_CUTOFFS"
+        ? 1n
+        : 2n)
+    const numerator = paidDays.reduce(
+      (sum, entry) => sum + installNumerator(entry.component),
+      0n,
+    )
+    const denominator = nonProratable ? 2n : BigInt(days.length) * 2n
+    const unchangedFull =
+      !monthly &&
+      period.startDate === cutoff.startDate &&
+      period.endDate === cutoff.endDate &&
+      (nonProratable ||
+        (paidDays.length === days.length &&
+          paidDays.every(
+            ({ component }) =>
+              cents(component.amount) === cents(first.component.amount) &&
+              component.allowanceBasis === first.component.allowanceBasis &&
+              component.allowanceAllocation ===
+                first.component.allowanceAllocation,
+          )))
+    const floor =
+      unchangedFull &&
+      cutoff.first &&
+      first.component.allowanceBasis === "MONTHLY" &&
+      first.component.allowanceAllocation === "BOTH_CUTOFFS"
+    const amount = floor
+      ? numerator / denominator
+      : roundedQuotient(numerator, denominator)
+    total += amount
+    lines.push({
+      componentType: "ALLOWANCE",
+      status: "CALCULATED",
+      sourceId: paidDays[0]!.component.id,
+      name: paidDays[0]!.component.name,
+      amount: money(amount),
+      metadata: {
+        allowanceLineageId: lineage,
+        configuredAmount: paidDays[0]!.component.amount,
+        compensationVersionId: paidDays[0]!.version.id,
+        allowanceBasis: paidDays[0]!.component.allowanceBasis ?? null,
+        allowanceAllocation: paidDays[0]!.component.allowanceAllocation ?? null,
+        allowanceProration: first.component.allowanceProration ?? null,
+        nominalStartDate: cutoff.startDate,
+        nominalEndDate: cutoff.endDate,
+        actualStartDate: period.startDate,
+        actualEndDate: period.endDate,
+        nominalMonth: month.startDate,
+        eligibleDays: paidDays.length,
+        normalDays: days.length,
+        numerator: numerator.toString(),
+        denominator: denominator.toString(),
+        rounding: floor ? "DOWN" : "HALF_UP",
+        entitlementDate: nonProratable ? first.day : null,
+        entitlementSlots: nonProratable
+          ? monthly
+            ? "1,2"
+            : cutoff.first
+              ? "1"
+              : "2"
+          : null,
+        allowanceSegments: JSON.stringify(
+          paidDays.map(({ day, version, component }) => ({
+            day,
+            versionId: version.id,
+            componentId: component.id,
+            effectiveFrom: version.effectiveFrom,
+            effectiveTo: version.effectiveTo,
+            configuredAmount: component.amount,
+            basis: component.allowanceBasis,
+            allocation: component.allowanceAllocation,
+            proration: component.allowanceProration,
+          })),
+        ),
+      },
+    })
+  }
+  return { total, lines, issues }
+}
+
+function planRecurringDeductions(input: PayrollEmployeeCalculationInput) {
+  const { period, employee } = input
+  const month = nominalMonthlyPeriod(period.startDate)
+  const cutoff =
+    period.frequency === "MONTHLY"
+      ? { ...month, first: true }
+      : semiMonthlyCutoff(period.startDate, period.firstCutoffDay!)
+  const dayMs = 86_400_000
+  const days = Array.from(
+    { length: (Date.parse(cutoff.endDate) - Date.parse(cutoff.startDate)) / dayMs + 1 },
+    (_, index) => new Date(Date.parse(cutoff.startDate) + index * dayMs).toISOString().slice(0, 10),
+  )
+  const history = employee.employmentPeriods ?? []
+  const groups = new Map<string, {
+    component: PayrollCompensationComponentInput
+    version: PayrollCompensationVersionInput
+    rule: DeductionRule
+    amount: bigint
+  }[]>()
+  const issues: PayrollCalculationIssue[] = []
+  const plans: {
+    component: PayrollCompensationComponentInput
+    lineage: string
+    scheduled: bigint
+    allowPartial: boolean
+    allowCarryForward: boolean
+  }[] = []
+  for (const version of input.allowanceVersions ?? input.compensationVersions) {
+    if (version.effectiveFrom > cutoff.endDate ||
+      (version.effectiveTo && version.effectiveTo < cutoff.startDate))
+      continue
+    for (const component of version.components) {
+      if (component.type !== "RECURRING_DEDUCTION" || component.deductionRule == null)
+        continue
+      const rule = parseDeductionRule(component.deductionRule)
+      const lineage = component.deductionLineageId
+      const amount = cents(component.amount)
+      if (!rule || !lineage || amount === null || version.currency !== period.currency) {
+        issues.push(issue("DEDUCTION_RULE_INVALID", "Review the recurring deduction configuration.", component.id))
+        continue
+      }
+      if (period.frequency === "MONTHLY" &&
+        (rule.basis !== "MONTHLY" || rule.allocation !== "BOTH_CUTOFFS")) {
+        issues.push(issue("DEDUCTION_SCHEDULE_INCOMPATIBLE", "The deduction is incompatible with the saved Monthly schedule.", component.id))
+        continue
+      }
+      if (rule.allocation !== "BOTH_CUTOFFS" &&
+        rule.allocation !== (cutoff.first ? "FIRST_CUTOFF_ONLY" : "SECOND_CUTOFF_ONLY"))
+        continue
+      const entries = groups.get(lineage) ?? []
+      entries.push({ component, version, rule, amount })
+      groups.set(lineage, entries)
+    }
+  }
+  if (!groups.size) return { plans, issues }
+  const employmentOn = (day: string) => history.filter(
+    ({ startDate, lastEmployedDate }) =>
+      startDate <= day && (lastEmployedDate === null || day <= lastEmployedDate),
+  )
+  if (!history.length || history.some(({ verified }) => !verified) ||
+    days.some((day) => employmentOn(day).length > 1)) {
+    issues.push(issue("DEDUCTION_EMPLOYMENT_UNVERIFIED", "Verified, nonoverlapping employment is required for recurring deductions."))
+    return { plans, issues }
+  }
+  for (const [lineage, entries] of groups) {
+    const active = days.flatMap((day) =>
+      employmentOn(day).length === 1
+        ? entries.filter(({ version }) => dateIsCovered(version, day)).map((entry) => ({ ...entry, day }))
+        : [],
+    )
+    const first = active[0]
+    if (!first) continue
+    if (new Set(active.map(({ day }) => day)).size !== active.length ||
+      active.some(({ rule }) => rule.proration !== first.rule.proration)) {
+      issues.push(issue("DEDUCTION_RULE_CONFLICT", "Review overlapping or incompatible deduction versions.", lineage))
+      continue
+    }
+    const inRun = ({ day }: { day: string }) => day >= period.startDate && day <= period.endDate
+    const nonProratable = first.rule.proration === "NON_PRORATABLE"
+    const due = nonProratable ? [first].filter(inRun) : active.filter(inRun)
+    if (!due.length) continue
+    if (due.some(({ rule, day }) =>
+      rule.authorizationStatus !== "AUTHORIZED" ||
+      rule.authorizedFrom > day ||
+      (rule.authorizedThrough !== null && rule.authorizedThrough < day))) {
+      issues.push(issue("DEDUCTION_AUTHORIZATION_REQUIRED", "The deduction needs a current authorization.", lineage))
+      continue
+    }
+    const split = (rule: DeductionRule) =>
+      period.frequency === "SEMI_MONTHLY" && rule.basis === "MONTHLY" && rule.allocation === "BOTH_CUTOFFS"
+    const unchangedFull = period.startDate === cutoff.startDate && period.endDate === cutoff.endDate &&
+      (nonProratable || (due.length === days.length && due.every(({ rule, amount }) =>
+        split(rule) && amount === first.amount)))
+    const numerator = due.reduce((sum, { rule, amount }) => sum + amount * (split(rule) ? 1n : 2n), 0n)
+    const denominator = (nonProratable ? 1n : BigInt(days.length)) * 2n
+    const scheduled = unchangedFull && split(first.rule) && cutoff.first
+      ? numerator / denominator
+      : roundedQuotient(numerator, denominator)
+    plans.push({
+      component: first.component,
+      lineage,
+      scheduled,
+      allowPartial: due.every(({ rule }) => rule.allowPartial),
+      allowCarryForward: due.every(({ rule }) => rule.allowCarryForward),
+    })
+  }
+  return { plans, issues }
 }
 
 export function calculatePayrollEmployee(
@@ -1113,6 +1582,19 @@ export function calculatePayrollEmployee(
 
   let allowanceCents = 0n
   let deductionCents = 0n
+  if (
+    !adjustment &&
+    validPeriod &&
+    (frequency === "MONTHLY" ||
+      (Number.isInteger(input.period.firstCutoffDay) &&
+        input.period.firstCutoffDay! >= 1 &&
+        input.period.firstCutoffDay! <= 27))
+  ) {
+    const allocated = allocateClassifiedAllowances(input)
+    allowanceCents += allocated.total
+    components.push(...allocated.lines)
+    for (const problem of allocated.issues) addIssue(blocks, problem)
+  }
   const componentEligible =
     frequency === "MONTHLY" &&
     periodIsFullCalendarMonth(startDate, endDate) &&
@@ -1124,6 +1606,9 @@ export function calculatePayrollEmployee(
       : versionsIntersecting
   for (const version of componentVersions) {
     for (const component of version.components) {
+      if (hasAllowanceRule(component)) continue
+      if (component.type === "RECURRING_DEDUCTION" && component.deductionRule != null)
+        continue
       const amount = cents(component.amount)
       if (
         !componentEligible ||
@@ -1169,6 +1654,36 @@ export function calculatePayrollEmployee(
     }
   }
   const grossCents = baseCents + allowanceCents
+  if (!adjustment && validPeriod &&
+    (frequency === "MONTHLY" ||
+      (Number.isInteger(input.period.firstCutoffDay) &&
+        input.period.firstCutoffDay! >= 1 && input.period.firstCutoffDay! <= 27))) {
+    const { plans, issues } = planRecurringDeductions(input)
+    for (const problem of issues) addIssue(blocks, problem)
+    const collections = planDeductionCollections(grossCents - deductionCents, plans)
+    collections.forEach(({ scheduled, collected, outstanding }, index) => {
+      const { component, lineage } = plans[index]!
+      deductionCents += collected
+      components.push({
+        componentType: "DEDUCTION",
+        status: "UNRESOLVED",
+        sourceId: component.id,
+        name: component.name,
+        amount: money(collected),
+        metadata: {
+          deductionLineageId: lineage,
+          scheduled: money(scheduled),
+          proposedCollection: money(collected),
+          outstanding: money(outstanding),
+        },
+      })
+      addIssue(warnings, issue(
+        "DEDUCTION_COLLECTION_NOT_AVAILABLE",
+        "The configured deduction requires transactional collection tracking before approval.",
+        lineage,
+      ))
+    })
+  }
   const netCents = grossCents - deductionCents
   if (grossCents > MAX_CENTS || deductionCents > MAX_CENTS)
     addIssue(

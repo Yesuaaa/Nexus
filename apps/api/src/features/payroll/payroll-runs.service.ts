@@ -6,6 +6,11 @@ import {
 } from "../billing/billing-payroll-settlements.js"
 import { verifiedObligationBalance } from "./payroll-phase-one-evidence.js"
 import { approvedSnapshotWhere } from "./payroll-approved-snapshot.js"
+import {
+  allowanceClaimSlots,
+  readAllowanceTransitionCoverage,
+  revalidateAllowanceApproval,
+} from "./payroll-allowance-claims.js"
 import { isRecordId } from "../../shared/validation.js"
 import { randomUUID } from "node:crypto"
 import {
@@ -37,6 +42,8 @@ import {
   salaryDays,
 } from "./payroll-transition-evidence.js"
 import {
+  allocateClassifiedAllowances,
+  allowanceTransitionIssue,
   calculatePayrollEmployee,
   type PayrollEmployeeCalculationInput,
 } from "./payroll-calculator.js"
@@ -589,6 +596,10 @@ function inputForEmployee(
       components: {
         id: string
         type: PayrollEmployeeCalculationInput["compensationVersions"][number]["components"][number]["type"]
+        allowanceBasis: PayrollEmployeeCalculationInput["compensationVersions"][number]["components"][number]["allowanceBasis"]
+        allowanceAllocation: PayrollEmployeeCalculationInput["compensationVersions"][number]["components"][number]["allowanceAllocation"]
+        allowanceProration: PayrollEmployeeCalculationInput["compensationVersions"][number]["components"][number]["allowanceProration"]
+        allowanceLineageId: string | null
         name: string
         amount: Prisma.Decimal
         calculationType: "FIXED"
@@ -671,6 +682,41 @@ function inputForEmployee(
       pendingCorrections: session.adjustments.map(({ id }) => id),
     })),
   }))
+  const compensationVersions = employee.compensations.map((version) => ({
+    id: version.id,
+    payType: version.payType,
+    baseRate: version.baseRate.toFixed(2),
+    currency: version.currency.trim(),
+    effectiveFrom: dateKey(version.effectiveFrom),
+    effectiveTo: version.effectiveTo ? dateKey(version.effectiveTo) : null,
+    components: version.components.map(
+      ({
+        id,
+        type,
+        name,
+        calculationType,
+        amount,
+        allowanceBasis,
+        allowanceAllocation,
+        allowanceProration,
+        allowanceLineageId,
+      }) => ({
+        id,
+        type,
+        name,
+        calculationType,
+        amount: amount.toFixed(2),
+        ...(allowanceBasis
+          ? {
+              allowanceBasis,
+              allowanceAllocation,
+              allowanceProration,
+              allowanceLineageId,
+            }
+          : {}),
+      }),
+    ),
+  }))
   return {
     period: {
       startDate,
@@ -697,21 +743,12 @@ function inputForEmployee(
         }),
       ),
     },
-    compensationVersions: employee.compensations.map((version) => ({
-      id: version.id,
-      payType: version.payType,
-      baseRate: version.baseRate.toFixed(2),
-      currency: version.currency.trim(),
-      effectiveFrom: dateKey(version.effectiveFrom),
-      effectiveTo: version.effectiveTo ? dateKey(version.effectiveTo) : null,
-      components: version.components.map((component) => ({
-        id: component.id,
-        type: component.type,
-        name: component.name,
-        amount: component.amount.toFixed(2),
-        calculationType: component.calculationType,
-      })),
-    })),
+    compensationVersions: compensationVersions.filter(
+      (version) =>
+        version.effectiveFrom <= endDate &&
+        (!version.effectiveTo || version.effectiveTo >= startDate),
+    ),
+    allowanceVersions: compensationVersions,
     attendance: {
       policyMissing: expected.policyMissing,
       expectedWorkdays: expected.expectedWorkdays,
@@ -932,6 +969,12 @@ export const payrollRunsService = {
         )
       if (action !== "reject") {
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(848234, 1)`
+        await revalidateAllowanceApproval(
+          tx,
+          run,
+          revision,
+          action === "approve",
+        )
         const overlap = {
           startDate: { lte: run.period.endDate },
           endDate: { gte: run.period.startDate },
@@ -1119,6 +1162,7 @@ export const payrollRunsService = {
     return prisma.$transaction(
       async (tx) => {
         await tx.$executeRaw`SELECT pg_advisory_xact_lock_shared(848222, 1)`
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock_shared(848234, 1)`
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(848223, ${year})`
         const configurations = await tx.payrollConfiguration.findMany({
           where: {
@@ -1632,6 +1676,15 @@ export const payrollRunsService = {
               "Resolve overlapping payroll runs before calculating this cutoff",
             )
           const previousCalculationId = run.calculations[0]?.id ?? null
+          const nominalMonth = nominalMonthlyPeriod(
+            dateKey(run.period.startDate),
+          )
+          const allowanceFrom = adjustment
+            ? run.period.startDate
+            : dateFromKey(nominalMonth.startDate)
+          const allowanceTo = adjustment
+            ? run.period.endDate
+            : dateFromKey(nominalMonth.endDate)
           const employees = await tx.employee.findMany({
             where: {
               OR: [
@@ -1664,10 +1717,10 @@ export const payrollRunsService = {
               },
               compensations: {
                 where: {
-                  effectiveFrom: { lte: run.period.endDate },
+                  effectiveFrom: { lte: allowanceTo },
                   OR: [
                     { effectiveTo: null },
-                    { effectiveTo: { gte: run.period.startDate } },
+                    { effectiveTo: { gte: allowanceFrom } },
                   ],
                 },
                 orderBy: [{ effectiveFrom: "asc" }, { id: "asc" }],
@@ -1726,9 +1779,24 @@ export const payrollRunsService = {
             endDate: run.period.endDate,
             configuration: run.period.configuration,
           }
-          const inputs = employees
-            .map((employee) => inputForEmployee(period, employee))
-            .filter(({ employee, compensationVersions }) => {
+          const allInputs = employees.map((employee) =>
+            inputForEmployee(period, employee),
+          )
+          const allowanceTransition = !adjustment
+            ? await readAllowanceTransitionCoverage(
+                tx,
+                period.configuration,
+                nominalMonth,
+              )
+            : null
+          for (const input of allInputs) {
+            input.period.allowanceTransitionStart =
+              allowanceTransition?.transitionStart
+            input.period.allowanceCoveredDates =
+              allowanceTransition?.covered.get(input.employee.id)
+          }
+          const inputs = allInputs.filter(
+            ({ employee, compensationVersions }) => {
               const history = employee.employmentPeriods ?? []
               if (
                 adjustment &&
@@ -1757,7 +1825,16 @@ export const payrollRunsService = {
                         lastEmployedDate >= dateKey(period.startDate))),
                 )
               )
-            })
+            },
+          )
+          const includedEmployees = new Set(
+            inputs.map(({ employee }) => employee.id),
+          )
+          for (const input of allInputs) {
+            if (includedEmployees.has(input.employee.id)) continue
+            const problem = allowanceTransitionIssue(input)
+            if (problem) fail(409, problem.message)
+          }
           if (!inputs.length)
             fail(409, "No employees are eligible for this payroll period")
           const transitionEvidence = await readTransitionEvidence(
@@ -1769,7 +1846,49 @@ export const payrollRunsService = {
             },
             inputs.map(({ employee }) => employee.id),
           )
+          const hasClassifiedAllowance =
+            !adjustment &&
+            allInputs.some((input) =>
+              input.allowanceVersions?.some((version) =>
+                version.components.some(({ allowanceBasis }) => allowanceBasis),
+              ),
+            )
+          const allowanceWindows = hasClassifiedAllowance
+            ? (
+                await tx.payrollPeriod.findMany({
+                  where: {
+                    isTransitionAdjustment: false,
+                    run: { isNot: null },
+                    startDate: { lte: allowanceTo },
+                    endDate: { gte: allowanceFrom },
+                  },
+                  select: { id: true, startDate: true, endDate: true },
+                })
+              ).map((window) => ({
+                id: window.id,
+                startDate: dateKey(window.startDate),
+                endDate: dateKey(window.endDate),
+              }))
+            : undefined
+          if (allowanceWindows) {
+            for (const input of allInputs) {
+              if (includedEmployees.has(input.employee.id)) continue
+              const problem = allocateClassifiedAllowances({
+                ...input,
+                period: {
+                  ...input.period,
+                  allowanceWindows,
+                  allowancePeriodId: run.period.id,
+                },
+              }).issues.find(
+                ({ code }) => code === "ALLOWANCE_ENTITLEMENT_OWNER_INVALID",
+              )
+              if (problem) fail(409, problem.message)
+            }
+          }
           for (const input of inputs) {
+            input.period.allowancePeriodId = run.period.id
+            input.period.allowanceWindows = allowanceWindows
             input.period.transitionAdjustment = adjustment
             input.period.transitionCoverage = transitionEvidence.coverage.get(
               input.employee.id,
@@ -1796,6 +1915,36 @@ export const payrollRunsService = {
             )
           if (!results.length)
             fail(409, "No uncovered eligible monthly salary dates remain")
+          for (const result of results) {
+            const claims = result.components.flatMap(({ metadata }) =>
+              allowanceClaimSlots(metadata),
+            )
+            if (
+              claims.length &&
+              (await tx.payrollAllowanceClaim.findFirst({
+                where: {
+                  employeeId: result.employee.id,
+                  OR: claims.map(({ lineageId, nominalMonth, slot }) => ({
+                    lineageId,
+                    nominalMonth,
+                    slot,
+                  })),
+                },
+                select: { calculationId: true },
+              }))
+            ) {
+              result.status = "BLOCKED"
+              result.grossAmount =
+                result.deductionsAmount =
+                result.netAmount =
+                  null
+              result.blocks.push({
+                code: "ALLOWANCE_ENTITLEMENT_ALREADY_CLAIMED",
+                message:
+                  "An approved payroll revision already claims this allowance installment.",
+              })
+            }
+          }
           const calculatedCount = results.filter(
             (item) => item.status === "CALCULATED",
           ).length
@@ -1842,9 +1991,11 @@ export const payrollRunsService = {
               inputSnapshot: {
                 algorithmVersion: adjustment
                   ? "monthly-transition-1"
-                  : run.period.configuration.frequency === "SEMI_MONTHLY"
-                    ? "monthly-base-3"
-                    : "conservative-1",
+                  : hasClassifiedAllowance
+                    ? "allowance-1"
+                    : run.period.configuration.frequency === "SEMI_MONTHLY"
+                      ? "monthly-base-3"
+                      : "conservative-1",
                 period: {
                   id: run.period.id,
                   startDate: dateKey(run.period.startDate),
@@ -1856,6 +2007,7 @@ export const payrollRunsService = {
                 },
                 employeeCount: results.length,
                 ...(adjustment ||
+                hasClassifiedAllowance ||
                 run.period.configuration.frequency === "SEMI_MONTHLY"
                   ? {
                       employment: inputs.map(({ employee }) => ({

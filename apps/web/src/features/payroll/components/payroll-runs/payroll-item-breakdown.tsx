@@ -118,6 +118,33 @@ export function PayrollItemBreakdown({ item }: { item: PayrollRunItem }) {
                         ? ` · source ${component.sourceId}`
                         : ""}
                     </span>
+                    {component.componentType === "ALLOWANCE" &&
+                      component.metadata.allowanceLineageId && (
+                        <span className="block text-[10px] text-muted-foreground">
+                          {typeof component.metadata.configuredAmount ===
+                          "string"
+                            ? `${formatMoney(component.metadata.configuredAmount)} configured · `
+                            : ""}
+                          {String(component.metadata.allowanceBasis)
+                            .toLowerCase()
+                            .replaceAll("_", " ")}
+                          {" · "}
+                          {String(component.metadata.allowanceAllocation)
+                            .toLowerCase()
+                            .replaceAll("_", " ")}
+                          {" · "}
+                          {String(component.metadata.allowanceProration)
+                            .toLowerCase()
+                            .replaceAll("_", " ")}
+                          {" · "}
+                          {component.metadata.entitlementDate
+                            ? `Entitlement ${component.metadata.entitlementDate}`
+                            : `${component.metadata.eligibleDays}/${component.metadata.normalDays} eligible days`}
+                          {typeof component.metadata.compensationVersionId ===
+                            "string" &&
+                            ` · revision source ${component.metadata.compensationVersionId}`}
+                        </span>
+                      )}
                   </span>
                   <span className="flex-none font-semibold tabular-nums">
                     {component.amount === null

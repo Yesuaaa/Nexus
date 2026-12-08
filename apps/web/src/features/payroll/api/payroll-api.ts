@@ -2,11 +2,19 @@ import { apiRequest } from "@/features/auth/api/auth-api"
 
 export type PayrollPayType = "MONTHLY" | "DAILY" | "HOURLY"
 export type CompensationComponentType = "ALLOWANCE" | "RECURRING_DEDUCTION"
+export type AllowanceBasis = "MONTHLY" | "PER_CUTOFF"
+export type AllowanceAllocation =
+  "BOTH_CUTOFFS" | "FIRST_CUTOFF_ONLY" | "SECOND_CUTOFF_ONLY"
+export type AllowanceProration = "PRORATABLE" | "NON_PRORATABLE"
 export type PayrollFrequency = "MONTHLY" | "SEMI_MONTHLY"
 export type CompensationConfigurationStatus =
   "CONFIGURED" | "NOT_CONFIGURED" | "FUTURE_REVISION"
 
 export type CompensationComponent = {
+  allowanceBasis?: AllowanceBasis | null
+  allowanceAllocation?: AllowanceAllocation | null
+  allowanceProration?: AllowanceProration | null
+  allowanceLineageId?: string | null
   id?: string
   type: CompensationComponentType
   name: string
