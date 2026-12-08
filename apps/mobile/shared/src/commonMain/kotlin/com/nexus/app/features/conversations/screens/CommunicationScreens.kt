@@ -72,22 +72,34 @@ fun NotificationsScreen(
     var expanded by rememberSaveable { mutableStateOf<String?>(null) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.refresh() }
     if (state.loading && groups.isEmpty()) { NexusSkeletonPage(SkeletonLayout.NOTIFICATIONS); return }
-    LazyColumn(Modifier.fillMaxSize().background(NexusColors.SurfaceLight).padding(horizontal = 20.dp),
+    LazyColumn(Modifier.fillMaxSize().background(Color(0xFFF1F4FC)).padding(horizontal = 20.dp),
         contentPadding = PaddingValues(bottom = LocalNexusBottomPadding.current),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             Row(Modifier.fillMaxWidth().padding(vertical = 8.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically) {
-                TextButton(shape = NexusButtonShape, onClick = viewModel::refresh,
-                    contentPadding = PaddingValues(0.dp)) { Text("Refresh", fontSize = 14.sp) }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Unread", fontSize = 14.sp, color = NexusColors.TextSecondary)
+                    Surface(color = NexusColors.PrimaryBlue, shape = RoundedCornerShape(50)) {
+                        Text(state.feed.unreadCount.toString(), Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+                    }
+                    IconButton(onClick = viewModel::refresh, modifier = Modifier.size(40.dp)) {
+                        Icon(Icons.Outlined.Refresh, "Refresh notifications", tint = NexusColors.PrimaryBlue, modifier = Modifier.size(18.dp))
+                    }
+                }
                 TextButton(shape = NexusButtonShape, onClick = viewModel::readAll,
                     enabled = state.feed.unreadCount > 0,
-                    contentPadding = PaddingValues(0.dp)) { Text("Mark all as read", fontSize = 14.sp) }
+                    contentPadding = PaddingValues(0.dp)) {
+                    Icon(Icons.Outlined.DoneAll, null, Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Mark all as read", fontSize = 13.sp)
+                }
             }
         }
-        item {
-            state.error?.let { Text(it, color = NexusColors.ErrorRed, modifier = Modifier.padding(vertical = 12.dp)) }
+        state.error?.let { error ->
+            item { Text(error, color = NexusColors.ErrorRed, modifier = Modifier.padding(vertical = 12.dp)) }
         }
         if (!state.loading && groups.isEmpty()) item { Text("You're all caught up.", Modifier.padding(16.dp)) }
         items(groups, key = { it.first().routingKey }) { updates ->
@@ -95,20 +107,25 @@ fun NotificationsScreen(
             val groupKey = latest.routingKey
             val unread = updates.any { it.readAt == null }
             val booking = latest.requestId?.let(bookings::get)
-            Surface(color = if (unread) Color(0xFFDFE6F2) else Color.White, shape = NexusCardShape,
-                border = androidx.compose.foundation.BorderStroke(1.dp, if (unread) Color(0xFFA7B5CF) else NexusColors.Border)) {
+            Surface(color = if (unread) Color(0xFFEAF0FF) else Color.White, shape = NexusCardShape,
+                border = androidx.compose.foundation.BorderStroke(1.dp, if (unread) Color(0xFFD3DFFA) else NexusColors.Border)) {
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Column(Modifier.fillMaxWidth().clickable {
                         viewModel.openGroup(updates, onProject = onProject, onRequest = onRequest)
                     },
                         verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(if (latest.projectId != null) "Project updates" else
-                            booking?.title?.takeIf { it.isNotBlank() } ?: booking?.serviceName?.takeIf { it.isNotBlank() }
-                            ?: "Service updates", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = NexusColors.PrimaryBlue)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            if (unread) Icon(Icons.Outlined.Circle, "Unread notification", tint = NexusColors.PrimaryBlue,
+                                modifier = Modifier.size(8.dp).background(NexusColors.PrimaryBlue, RoundedCornerShape(50)))
+                            Text(if (latest.projectId != null) "Project updates" else
+                                booking?.title?.takeIf { it.isNotBlank() } ?: booking?.serviceName?.takeIf { it.isNotBlank() }
+                                ?: "Service updates", fontSize = 14.sp, lineHeight = 20.sp,
+                                fontWeight = FontWeight.SemiBold, color = NexusColors.PrimaryBlue)
+                        }
                         booking?.referenceNumber?.let { Text(it, fontSize = 11.sp, color = NexusColors.TextSecondary) }
-                        Text(latest.summary, fontSize = 14.sp,
+                        Text(latest.summary, fontSize = 14.sp, lineHeight = 21.sp,
                             fontWeight = if (unread) FontWeight.SemiBold else FontWeight.Normal,
-                            color = NexusColors.TextPrimary)
+                            color = if (unread) NexusColors.TextPrimary else NexusColors.TextSecondary)
                         Text(displayTime(latest.createdAt), fontSize = 12.sp, color = NexusColors.TextSecondary)
                     }
                     if (updates.size > 1) {

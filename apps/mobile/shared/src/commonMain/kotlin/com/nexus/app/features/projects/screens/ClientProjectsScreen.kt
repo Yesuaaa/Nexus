@@ -261,7 +261,7 @@ fun ClientProjectsScreen(
                         NexusButton(
                             text = "View details  ›",
                             onClick = { viewModel.selectProject(project) },
-                            variant = NexusButtonVariant.OUTLINE,
+                            variant = NexusButtonVariant.PRIMARY,
                             compact = true,
                             modifier = Modifier.fillMaxWidth()
                         )

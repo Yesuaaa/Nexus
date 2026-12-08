@@ -61,7 +61,7 @@ import kotlinx.coroutines.launch
 import kotlinx.datetime.*
 import org.koin.compose.viewmodel.koinViewModel
 
-private val pageBackground = Color(0xFFF7F8FA)
+private val pageBackground = Color(0xFFF1F4FC)
 private val ink = Color(0xFF1A2233)
 private val muted = Color(0xFF52627A)
 private val blue = NexusColors.PrimaryBlue
@@ -113,7 +113,7 @@ fun ProfileScreen(
                     ProfileIdentity(profile, account, preferences, { nav.navigate("images") }, { nav.navigate("details") })
                     AccountCard {
                         CardHeading("About", { nav.navigate("details") })
-                        Hint("Manage your contact details and account information from your profile.")
+                        Hint("View and update your personal details and account information.")
                     }
                     AccountCard {
                         CardHeading("Contact information", { nav.navigate("details") })
@@ -126,9 +126,13 @@ fun ProfileScreen(
                         Detail(Icons.Outlined.VerifiedUser, "", "Keep your account protected with a strong password.")
                         Action("Change password", { nav.navigate("password") }, outlined = true)
                         HorizontalDivider(color = NexusColors.Border)
-                        account.createdAt?.let { Detail(Icons.Outlined.CalendarMonth, "Joined", dateLabel(it, preferences)) }
+                        account.createdAt?.let {
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Outlined.CalendarMonth, null, tint = muted, modifier = Modifier.size(18.dp))
+                                Text("Joined ${dateLabel(it, preferences)}", fontSize = 13.sp, lineHeight = 20.sp, color = muted)
+                            }
+                        }
                     }
-                    Action("Settings", { nav.navigate("settings") }, outlined = true)
                 }
             }
             composable("details") {
@@ -174,52 +178,61 @@ fun ProfileScreen(
 }
 @Composable private fun CardHeading(title: String, edit: (() -> Unit)? = null) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(title, Modifier.weight(1f), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = ink)
+        Text(title, Modifier.weight(1f), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = ink)
         if (edit != null) IconButton(onClick = edit, modifier = Modifier.size(32.dp)) { Icon(Icons.Outlined.Edit, "Edit $title", tint = blue, modifier = Modifier.size(18.dp)) }
     }
 }
-@Composable private fun Hint(text: String) { Text(text, fontSize = 12.sp, lineHeight = 18.sp, color = muted) }
+@Composable private fun Hint(text: String) { Text(text, fontSize = 13.sp, lineHeight = 20.sp, color = muted) }
 @Composable private fun Detail(icon: ImageVector, label: String, value: String) {
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Icon(icon, null, tint = muted, modifier = Modifier.size(18.dp))
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            if (label.isNotBlank()) Text(label, fontSize = 11.sp, color = muted)
-            Text(value, fontSize = 13.sp, color = ink)
+            if (label.isNotBlank()) Text(label, fontSize = 12.sp, color = muted)
+            Text(value, fontSize = 14.sp, lineHeight = 20.sp, color = ink)
         }
     }
 }
-@Composable private fun Action(text: String, click: () -> Unit, enabled: Boolean = true, outlined: Boolean = false) {
+@Composable private fun Action(text: String, click: () -> Unit, enabled: Boolean = true, outlined: Boolean = false, icon: ImageVector? = null) {
     if (outlined) OutlinedButton(onClick = click, enabled = enabled, modifier = Modifier.fillMaxWidth().heightIn(min = NexusButtonHeight), shape = NexusButtonShape, border = BorderStroke(1.dp, NexusColors.Border)) { Text(text, color = if (enabled) blue else muted, fontSize = 13.sp) }
-    else Button(onClick = click, enabled = enabled, modifier = Modifier.fillMaxWidth().heightIn(min = NexusButtonHeight), shape = NexusButtonShape, colors = ButtonDefaults.buttonColors(containerColor = blue)) { Text(text, color = Color.White, fontSize = 13.sp) }
+    else Button(onClick = click, enabled = enabled, elevation = null, modifier = Modifier.fillMaxWidth().heightIn(min = NexusButtonHeight), shape = NexusButtonShape, colors = ButtonDefaults.buttonColors(containerColor = blue)) {
+        if (icon != null) { Icon(icon, null, Modifier.size(16.dp)); Spacer(Modifier.width(8.dp)) }
+        Text(text, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+    }
 }
 @Composable private fun ProfileIdentity(profile: Profile?, user: AuthUser, preferences: Preferences, images: () -> Unit, edit: () -> Unit) {
     Surface(shape = NexusCardShape, color = Color.White, border = BorderStroke(1.dp, NexusColors.Border)) {
         Column {
-            Box(Modifier.fillMaxWidth().height(148.dp).background(blue)) {
+            Box(Modifier.fillMaxWidth().height(112.dp).background(blue)) {
                 if (profile?.bannerUrl != null) AsyncImage(profile.bannerUrl, "Cover banner", Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                 else {
                     Box(Modifier.size(180.dp).offset(160.dp, 60.dp).background(Color.White.copy(alpha = .05f), CircleShape))
                     Box(Modifier.size(150.dp).offset(240.dp, (-40).dp).background(Color.White.copy(alpha = .05f), CircleShape))
                 }
-                TextButton(shape = NexusButtonShape, onClick = images, modifier = Modifier.align(Alignment.TopEnd).padding(8.dp), colors = ButtonDefaults.textButtonColors(contentColor = Color.White)) {
+                TextButton(shape = NexusButtonShape, onClick = images, modifier = Modifier.align(Alignment.TopEnd).padding(12.dp), colors = ButtonDefaults.textButtonColors(containerColor = Color.Black.copy(alpha = .16f), contentColor = Color.White)) {
                     Icon(Icons.Outlined.PhotoCamera, null, Modifier.size(14.dp)); Spacer(Modifier.width(6.dp)); Text("Edit banner", color = Color.White, fontSize = 11.sp)
                 }
             }
-            Column(Modifier.padding(horizontal = 16.dp).offset(y = (-36).dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Box {
-                    Box(Modifier.size(84.dp).clip(CircleShape).background(Color(0xFFE9EFF9)).clickable(onClick = images), contentAlignment = Alignment.Center) {
-                        if (profile?.imageUrl != null) AsyncImage(profile.imageUrl, "Profile picture", Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                        else Text((user.fullName ?: user.email).take(1).uppercase(), fontSize = 28.sp, color = blue)
+            Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Box(Modifier.fillMaxWidth().height(40.dp)) {
+                    Box(Modifier.wrapContentSize(Alignment.TopStart, unbounded = true).offset(y = (-40).dp).size(80.dp).background(Color.White, CircleShape).padding(3.dp)) {
+                        Box(Modifier.fillMaxSize().clip(CircleShape).background(Color(0xFFE9EFF9)).clickable(onClick = images), contentAlignment = Alignment.Center) {
+                            if (profile?.imageUrl != null) AsyncImage(profile.imageUrl, "Profile picture", Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                            else {
+                                val names = user.fullName.orEmpty().trim().split(Regex("\\s+")).filter { it.isNotBlank() }
+                                val initials = if (names.size > 1) "${names.first().first()}${names.last().first()}" else (names.firstOrNull() ?: user.email).take(2)
+                                Text(initials.uppercase(), fontSize = 26.sp, fontWeight = FontWeight.SemiBold, color = blue)
+                            }
+                        }
+                        IconButton(onClick = images, modifier = Modifier.align(Alignment.BottomEnd).offset(x = 2.dp, y = 2.dp).size(26.dp).background(Color.White, CircleShape)) { Icon(Icons.Outlined.PhotoCamera, "Edit profile photo", Modifier.size(14.dp), tint = blue) }
                     }
-                    IconButton(onClick = images, modifier = Modifier.align(Alignment.BottomEnd).size(32.dp).background(Color.White, CircleShape)) { Icon(Icons.Outlined.PhotoCamera, "Edit profile photo", Modifier.size(16.dp), tint = blue) }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(user.fullName ?: "Your profile", fontWeight = FontWeight.SemiBold, color = ink)
+                    Text(user.fullName ?: "Your profile", Modifier.weight(1f, fill = false), fontSize = 23.sp, lineHeight = 29.sp, fontWeight = FontWeight.SemiBold, color = ink)
                     Surface(color = Color(0xFFE9EFF9), shape = RoundedCornerShape(4.dp)) { Text(roleLabel(user.role), Modifier.padding(horizontal = 6.dp, vertical = 2.dp), fontSize = 10.sp, color = blue) }
                 }
                 Hint(if (user.role == "USER") "Client at Converyn" else "Converyn")
                 user.createdAt?.let { Detail(Icons.Outlined.CalendarMonth, "", "Member since ${dateLabel(it, preferences)}") }
-                Action("Edit profile", edit, enabled = profile != null)
+                Action("Edit profile", edit, enabled = profile != null, icon = Icons.Outlined.Edit)
             }
         }
     }

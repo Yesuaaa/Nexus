@@ -26,6 +26,7 @@ import org.koin.compose.viewmodel.koinViewModel
 
 @Composable
 fun LoginScreen(onLoggedIn: (AuthUser) -> Unit, onNavigateToRegister: () -> Unit = {}, sessionNotice: String? = null,
+    onPrivacyPolicy: () -> Unit = {}, onTermsOfUse: () -> Unit = {},
     modifier: Modifier = Modifier, viewModel: AuthViewModel = koinViewModel()) {
     val state by viewModel.state.collectAsState()
     val toast = LocalNexusToast.current
@@ -33,6 +34,7 @@ fun LoginScreen(onLoggedIn: (AuthUser) -> Unit, onNavigateToRegister: () -> Unit
     var recovery by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(viewModel) { viewModel.toasts.collect { toast.show(it.title, it.message, it.kind) } }
     AuthScreenLayout(modifier = modifier, registering = false,
+        onPrivacyPolicy = onPrivacyPolicy, onTermsOfUse = onTermsOfUse,
         header = { AuthHeader() },
         action = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

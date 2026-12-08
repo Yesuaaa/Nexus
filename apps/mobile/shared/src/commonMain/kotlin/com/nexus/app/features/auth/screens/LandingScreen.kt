@@ -51,7 +51,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nexus.app.core.theme.NexusColors
 import com.nexus.app.features.auth.components.LandingHalftone
-import com.nexus.app.features.auth.components.AuthPalette.Paper as LandingPaper
+import com.nexus.app.features.auth.components.AuthPalette.Background as LandingBackground
 import com.nexus.app.features.auth.components.AuthPalette.Ink as LandingInk
 import com.nexus.app.features.auth.components.AuthPalette.Muted as LandingMuted
 import com.nexus.app.features.auth.components.AuthPalette.Accent as LandingAccent
@@ -70,7 +70,7 @@ fun LandingScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(LandingPaper)
+            .background(LandingBackground)
             .windowInsetsPadding(WindowInsets.safeDrawing),
         contentAlignment = Alignment.TopCenter,
     ) {
