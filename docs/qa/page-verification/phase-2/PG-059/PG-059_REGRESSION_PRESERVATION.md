@@ -1,0 +1,11 @@
+# PG-059 Regression Preservation
+
+Entry HEAD e2e8786916b363cf8f5dfbf7acec3d3f0fd4cc59, staged-entry digest f35d30a8eee61db9302d50396f1c1098adbd1622. The approved eight designs and existing Phase 2.1 ledger append were inherited. Their source hashes are recorded in [design-entry-hashes.txt](evidence/design-entry-hashes.txt).
+
+The only extended originals are the four existing API nested declarations and four browser declaration templates. Existing snippets, conditions, fixture operations, tests and original variant multiplicity remain. Added groups run only in the PG-059 configured scope. The parent and nested legacy checks remain separate. Initial API attempt found that newly added synthetic services were visible to downstream original catalog assertions, cascading to the dependent lifecycle fixture. The next attempt restricts visibility of only the newly seeded services and preserves the original fixtures and predicates. The corrected original parent and all original sibling results passed.
+
+Initial Chromium syntax, cold navigation, fixture identity, and observer failures are retained in the execution history. Exact original navigation oracles remain. Correction of test-only readiness, credential setup, keyboard focus entry and supporting response fixtures does not change production. The absence of the expected clipboard toast remains a separate result from successful clipboard copying and the accepted chat handoff.
+
+The PG-057 status-order, browser and T021/V097 findings remain historical. PG-058 Read Committed mixed snapshot, deferred contracts, retained API parent failure, historical 50 archive hashes and 12 transfers remain preserved. The referenced manifest is absent from this checkout. PG-056 unavailable archive and PG-039 generated-validator custody limitation are retained. No hosted or historical database was contacted. PG-028 remains OPEN.
+
+Original API and browser byte snapshots were verified before editing. The workspace production tree, schema, migrations, package and CI configuration, scanner exclusions, shared generated artifacts and staged entries were preserved. All independent native writes and generated outputs stayed in verified disposable resources.

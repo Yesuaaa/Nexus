@@ -9,6 +9,12 @@ import {
 } from "../src/generated/prisma/client.js"
 import { issueSession } from "../src/features/auth/auth.service.js"
 import { readMigration, startPgliteApp } from "./support/pglite-app.js"
+import {
+  pg059Vertical,
+  pg059OrderedHistory,
+  pg059Cancellation,
+  pg059Submission,
+} from "./support/pg059-additive.js"
 
 const historicalStatusLabels = [
   "SUBMITTED",
@@ -124,7 +130,7 @@ test(
   "Client portal service request submission and dynamic requirements validation",
   { timeout: 90_000 },
   async (t) => {
-    const { prisma, origin } = await startPgliteApp(t)
+    const { prisma, db, origin } = await startPgliteApp(t)
     const base = `${origin}/api/client`
 
     // Seed roles and sessions
@@ -272,7 +278,7 @@ test(
     }
     await t.test(
       "client routes reject anonymous and non-client accounts",
-      async () => {
+      async (check) => {
         for (const path of [
           "/services",
           `/services/${activeService.id}`,
@@ -287,6 +293,8 @@ test(
           (await request("/service-requests", "ADMIN", "POST", input)).status,
           403,
         )
+        if (process.env.PG059_ADDITIVE === "1")
+          await pg059Vertical(check, { prisma, db, origin })
       },
     )
     await t.test(
@@ -453,7 +461,7 @@ test(
     let requestId = ""
     await t.test(
       "submission snapshots public pricing, preserves requirements and safely replays retries",
-      async () => {
+      async (check) => {
         const response = await request("/service-requests", "USER", "POST", {
           ...input,
           clientId: clientB.id,
@@ -543,6 +551,8 @@ test(
           }),
           1,
         )
+        if (process.env.PG059_ADDITIVE === "1")
+          await pg059Submission(check, { prisma, db, origin })
       },
     )
     await t.test(
@@ -629,7 +639,7 @@ test(
     )
     await t.test(
       "history validates filters, paginates, sorts and searches across all records",
-      async () => {
+      async (check) => {
         for (const query of [
           "page=0",
           "page=abc",
@@ -689,6 +699,8 @@ test(
           await request("/service-requests?search=another-client-secret")
         ).json()) as { total: number }
         assert.equal(noMatch.total, 0)
+        if (process.env.PG059_ADDITIVE === "1")
+          await pg059OrderedHistory(check, { prisma, db, origin })
       },
     )
     await t.test(
@@ -735,7 +747,7 @@ test(
     )
     await t.test(
       "client cancellation updates only owner-held requests in cancellable states",
-      async () => {
+      async (check) => {
         const cancellableStatuses = [
           ServiceRequestStatus.SUBMITTED,
           ServiceRequestStatus.UNDER_REVIEW,
@@ -833,6 +845,8 @@ test(
           ).status,
           ServiceRequestStatus.CLOSED,
         )
+        if (process.env.PG059_ADDITIVE === "1")
+          await pg059Cancellation(check, { prisma, db, origin })
       },
     )
   },
