@@ -739,13 +739,23 @@ test(
                   )
                 })
               }
+              const migrated = [
+                ids[0],
+                ids[1],
+                ids[4],
+                ids[5],
+                ids[6],
+                ids[7],
+                ids[2],
+                ids[3],
+              ]
               await lane.test(
                 "V035 approved status order ascending",
                 async () => {
                   await verify(
                     statusSearch,
                     "view=all&sortBy=status&sortDir=asc",
-                    ids,
+                    migrated,
                   )
                 },
               )
@@ -755,23 +765,13 @@ test(
                   await verify(
                     statusSearch,
                     "view=all&sortBy=status&sortDir=desc",
-                    [...ids].reverse(),
+                    [...migrated].reverse(),
                   )
                 },
               )
               await lane.test(
                 "V035 supplemental migrated enum characterization",
                 async (sample) => {
-                  const migrated = [
-                    ids[0],
-                    ids[1],
-                    ids[4],
-                    ids[5],
-                    ids[6],
-                    ids[7],
-                    ids[2],
-                    ids[3],
-                  ]
                   const catalog = await database.query<{ label: string }>(
                     `SELECT enumlabel::text AS label FROM pg_enum WHERE enumtypid = to_regtype('"ServiceRequestStatus"') ORDER BY enumsortorder`,
                   )

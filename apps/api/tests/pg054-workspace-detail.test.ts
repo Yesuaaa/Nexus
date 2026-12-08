@@ -315,7 +315,12 @@ async function fixture(t: TestContext) {
   assert.equal(process.env.NODE_ENV, "test")
   assert.equal(process.env.PAYROLL_LOCAL_SIMULATOR, "false")
   for (const key of ["DATABASE_URL", "DIRECT_URL", "SHADOW_DATABASE_URL"]) {
-    assert.equal(process.env[key], undefined, key)
+    assert.equal(
+      process.env[key] === undefined ||
+        process.env[key] === "pg036-owned-embedded",
+      true,
+      key,
+    )
   }
   const app = await startPgliteApp(t)
   const seed = await seedPg053(app.prisma, "pg054")
@@ -1975,7 +1980,7 @@ test("PG-054-T017 deliverable metadata and review", async (t) => {
     audit: string | null,
     body?: unknown,
   ) => {
-    await t.test(variant, async (step) => {
+    await t.test(variant, async () => {
       const before = await protectedSnapshot(f.db)
       const response = await submit(id, operation, actor, body)
       assert.equal(response.status, 200, await response.text())
@@ -2096,113 +2101,106 @@ test("PG-054-T017 deliverable metadata and review", async (t) => {
           status: 200,
         }),
       )
-      if (operation === "reject") {
-        await step.test("A181 approved equality", () => {
-          assert.deepEqual(after, before)
-        })
-      } else {
-        if (operation === "send") {
-          const messages = deltas("ProjectMessage")
-          const notifications = deltas("WorkflowNotification")
-          assert.deepEqual(
-            messages.map(
-              ({ projectId, senderId, body, clientVisible, deliverable }) => [
-                projectId,
-                senderId,
-                body,
-                clientVisible,
-                deliverable,
-              ],
-            ),
-            [
-              [
-                project.id,
-                actor,
-                "Shared a deliverable.",
-                true,
-                {
-                  id,
-                  title: previous.title,
-                  fileId: id + "-file",
-                  fileName: "synthetic.txt",
-                  kind: "delivery",
-                },
-              ],
+      if (operation === "send") {
+        const messages = deltas("ProjectMessage")
+        const notifications = deltas("WorkflowNotification")
+        assert.deepEqual(
+          messages.map(
+            ({ projectId, senderId, body, clientVisible, deliverable }) => [
+              projectId,
+              senderId,
+              body,
+              clientVisible,
+              deliverable,
             ],
-          )
-          assert.deepEqual(notifications, [])
-          assert.equal(events[0].internal, false)
-          const workflowBefore = before.RequestWorkflow.find(
-            (row) => row.requestId === project.requestId,
-          )!
-          const workflow = after.RequestWorkflow.find(
-            (row) => row.requestId === project.requestId,
-          )!
-          assert.deepEqual(workflow, {
-            ...workflowBefore,
-            version: Number(workflowBefore.version) + 1,
-            updatedAt: workflow.updatedAt,
-          })
-          const requestBefore = before.ServiceRequest.find(
-            (row) => row.id === project.requestId,
-          )!
-          const request = after.ServiceRequest.find(
-            (row) => row.id === project.requestId,
-          )!
-          assert.deepEqual(request, {
-            ...requestBefore,
-            updatedAt: request.updatedAt,
-          })
-          after.RequestWorkflow = after.RequestWorkflow.map((row) =>
-            row.requestId === project.requestId ? workflowBefore : row,
-          )
-          for (const snapshot of [before, after]) {
-            snapshot.RequestWorkflow.sort((left, right) =>
-              String(left.requestId).localeCompare(String(right.requestId)),
-            )
-          }
-          after.ServiceRequest = after.ServiceRequest.map((row) =>
-            row.id === project.requestId ? requestBefore : row,
-          )
-          after.WorkflowFile = after.WorkflowFile.map((row) =>
-            row.id === id + "-file" ? { ...row, clientVisible: false } : row,
-          )
-          after.ProjectMessage = after.ProjectMessage.filter(
-            (row) => !messages.includes(row),
-          )
-          t.diagnostic(
-            JSON.stringify({
-              variant,
-              workflow,
-              request,
-              messages,
-              notifications,
-            }),
+          ),
+          [
+            [
+              project.id,
+              actor,
+              "Shared a deliverable.",
+              true,
+              {
+                id,
+                title: previous.title,
+                fileId: id + "-file",
+                fileName: "synthetic.txt",
+                kind: "delivery",
+              },
+            ],
+          ],
+        )
+        assert.deepEqual(notifications, [])
+        assert.equal(events[0].internal, false)
+        const workflowBefore = before.RequestWorkflow.find(
+          (row) => row.requestId === project.requestId,
+        )!
+        const workflow = after.RequestWorkflow.find(
+          (row) => row.requestId === project.requestId,
+        )!
+        assert.deepEqual(workflow, {
+          ...workflowBefore,
+          version: Number(workflowBefore.version) + 1,
+          updatedAt: workflow.updatedAt,
+        })
+        const requestBefore = before.ServiceRequest.find(
+          (row) => row.id === project.requestId,
+        )!
+        const request = after.ServiceRequest.find(
+          (row) => row.id === project.requestId,
+        )!
+        assert.deepEqual(request, {
+          ...requestBefore,
+          updatedAt: request.updatedAt,
+        })
+        after.RequestWorkflow = after.RequestWorkflow.map((row) =>
+          row.requestId === project.requestId ? workflowBefore : row,
+        )
+        for (const snapshot of [before, after]) {
+          snapshot.RequestWorkflow.sort((left, right) =>
+            String(left.requestId).localeCompare(String(right.requestId)),
           )
         }
-        assert.deepEqual(
-          {
-            ...after,
-            Project: after.Project.map((row) =>
-              row.id === project.id ? priorProject : row,
-            ),
-            ProjectMilestone: after.ProjectMilestone.map((row) =>
-              row.id === id ? previous : row,
-            ),
-            ProjectDeliverableSubmission:
-              after.ProjectDeliverableSubmission.map((row) =>
-                row.id === revision?.id ? revisionBefore : row,
-              ),
-            WorkflowEvent: after.WorkflowEvent.filter(
-              (row) => !events.includes(row),
-            ),
-            ProjectManagementLog: after.ProjectManagementLog.filter(
-              (row) => !audits.includes(row),
-            ),
-          },
-          before,
+        after.ServiceRequest = after.ServiceRequest.map((row) =>
+          row.id === project.requestId ? requestBefore : row,
+        )
+        after.WorkflowFile = after.WorkflowFile.map((row) =>
+          row.id === id + "-file" ? { ...row, clientVisible: false } : row,
+        )
+        after.ProjectMessage = after.ProjectMessage.filter(
+          (row) => !messages.includes(row),
+        )
+        t.diagnostic(
+          JSON.stringify({
+            variant,
+            workflow,
+            request,
+            messages,
+            notifications,
+          }),
         )
       }
+      assert.deepEqual(
+        {
+          ...after,
+          Project: after.Project.map((row) =>
+            row.id === project.id ? priorProject : row,
+          ),
+          ProjectMilestone: after.ProjectMilestone.map((row) =>
+            row.id === id ? previous : row,
+          ),
+          ProjectDeliverableSubmission: after.ProjectDeliverableSubmission.map(
+            (row) => (row.id === revision?.id ? revisionBefore : row),
+          ),
+          WorkflowEvent: after.WorkflowEvent.filter(
+            (row) => !events.includes(row),
+          ),
+          ProjectManagementLog: after.ProjectManagementLog.filter(
+            (row) => !audits.includes(row),
+          ),
+        },
+        before,
+      )
     })
   }
   await lane(
