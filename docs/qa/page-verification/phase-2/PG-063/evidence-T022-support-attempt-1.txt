@@ -1,0 +1,60 @@
+﻿PG-063 T020–T022 mocked Chromium attempt 1
+Revision 74cfad2937128ef1a3e3ebe474558b7efabb1146
+Preflight: All copied mirror inputs hash-confirmed, dotenv-free app and parent dirs, owned output and TEMP, installed dependency junctions accessed for runtime reads, three database targets non-DSNs and not used, external credentials and proxies removed, telemetry and geolocation disabled. Next rewrite may target only the owned non-forwarding stub selected at startup. No Express or external provider is used.
+Commands: node pg063-owned-stub.cjs; node node_modules/next/dist/bin/next dev --webpack --hostname 127.0.0.1 --port 51974; node node_modules/@playwright/test/cli.js test --config playwright.pg063.config.ts --grep PG-063.targeted.capacity --output test-results-pg063-support
+Stub loopback verified as PID 15396 on port 60269
+Browser preflight: verified task-owned Next loopback PID 16348; live mode disabled; test-scoped API mocks; no real credentials; output in owned mirror.
+
+Running 1 test using 1 worker
+
+(node:26572) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  x  1 [chromium] › e2e\staff-workload\pg063.spec.ts:65:1 › PG-063 targeted capacity dialog supporting checks (30.0s)
+
+
+  1) [chromium] › e2e\staff-workload\pg063.spec.ts:65:1 › PG-063 targeted capacity dialog supporting checks › V163 
+
+    Test timeout of 30000ms exceeded.
+
+    Error: browserContext.newPage: Target page, context or browser has been closed
+
+      66 |   const failures: Error[] = []
+      67 |   for (const id of ["V162", "V163", "V168"] as const) {
+    > 68 |     const page = await context.newPage()
+         |                                ^
+      69 |     let release!: () => void
+      70 |     const held = new Promise<void>((resolve) => { release = resolve })
+      71 |     const writes: unknown[] = []
+        at C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-a9df5653b22c436a9ed9173088af11e5\apps\web\e2e\staff-workload\pg063.spec.ts:68:32
+
+    Error Context: test-results-pg063-support\staff-workload-pg063-PG-06-4f66b-ty-dialog-supporting-checks-chromium\error-context.md
+
+  1 failed
+    [chromium] › e2e\staff-workload\pg063.spec.ts:65:1 › PG-063 targeted capacity dialog supporting checks 
+Playwright exit 1
+Owned PID 5608 exit  (may be forced)
+Owned PID 15396 exit  (may be forced)
+Owned PID 16348 exit  (may be forced)
+Owned log stub.remaining.stdout
+OWNED_STUB 60269
+Owned log stub.remaining.stderr
+Owned log next.remaining.stdout
+â–² Next.js 16.4.6 (webpack)
+- Local:         http://127.0.0.1:51974
+- Network:       http://127.0.0.1:51974
+âœ“ Ready in 675ms
+âœ“ Running next.config.ts took 52ms
+
+  We detected TypeScript in your project and reconfigured your tsconfig.json file for you.
+  The following suggested values were added to your tsconfig.json. These values can be changed to fit your project's needs:
+
+  	- include was updated to add '.next-pg063-mocked/types/**/*.ts'
+  	- include was updated to add '.next-pg063-mocked/dev/types/**/*.ts'
+
+
+âœ“ Generated AGENTS.md for AI agents. Set `agentRules: false` in next.config to disable.
+â—‹ Compiling /(portal)/staff-workload/page ...
+ GET /staff-workload 200 in 12.2s (next.js: 11.8s, proxy.ts: 102ms, application-code: 352ms)
+ GET /staff-workload 200 in 44ms (next.js: 4ms, proxy.ts: 5ms, application-code: 35ms)
+Owned log next.remaining.stderr
+Wrapper numeric exit 1

@@ -1,0 +1,35 @@
+﻿PG-063 T005 attempt 1
+Revision 74cfad2937128ef1a3e3ebe474558b7efabb1146
+Working directory C:/Users/ADMIN/Documents/Thesis/Nexus/apps/web
+Command node --experimental-strip-types --test test/workload.pg063.test.mjs
+Preflight: pure unit subject has no connection imports. DB, direct and shadow targets are explicitly non-DSN; no provider imports. API runner uses its embedded-only sentinel for the child. Footprint: pure TypeScript import and Node test.
+✖ test\workload.pg063.test.mjs (2.4352ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 0
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 9.4622
+
+✖ failing tests:
+
+test at test\workload.pg063.test.mjs:1:1
+✖ test\workload.pg063.test.mjs (2.4352ms)
+  Error: spawn EPERM
+      at ChildProcess.spawn (node:internal/child_process:441:11)
+      at spawn (node:child_process:796:9)
+      at TestContext.<anonymous> (node:internal/test_runner/runner:454:19)
+      at FileTest.runInAsyncScope (node:async_hooks:227:14)
+      at FileTest.run (node:internal/test_runner/test:1306:25)
+      at FileTest.start (node:internal/test_runner/test:1177:17)
+      at runTestFile (node:internal/test_runner/runner:536:32)
+      at node:internal/test_runner/runner:925:25
+      at node:internal/per_context/primordials:561:37
+      at new Promise (<anonymous>) {
+    errno: -4048,
+    code: 'EPERM',
+    syscall: 'spawn'
+  }
+Numeric exit: 1

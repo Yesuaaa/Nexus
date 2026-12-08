@@ -20,3 +20,9 @@ pnpm-lock.yaml
 !.env.example
 apps/mobile/
 docs/testing/migrations/phase4/baseline/artifacts/
+
+# Preserve the original bytes of captured PG-063 test evidence.
+docs/qa/page-verification/phase-2/PG-063/browser-closeout/
+docs/qa/page-verification/phase-2/PG-063/browser-targeted/
+docs/qa/page-verification/phase-2/PG-063/mock-attempt-*/
+docs/qa/page-verification/phase-2/PG-063/rewrite-attempt-*/

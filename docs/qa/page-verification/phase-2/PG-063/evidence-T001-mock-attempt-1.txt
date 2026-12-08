@@ -1,0 +1,63 @@
+﻿PG-063 T001 mocked Chromium attempt 1
+Revision 74cfad2937128ef1a3e3ebe474558b7efabb1146
+Preflight: 860 mirror inputs hash-confirmed, dotenv-free app and parent dirs, owned output and TEMP, installed dependency junctions accessed for runtime reads, three database targets non-DSNs and not used, external credentials and proxies removed, telemetry and geolocation disabled. Next rewrite may target only the owned non-forwarding stub selected at startup. No Express or external provider is used.
+Commands: node pg063-owned-stub.cjs; node node_modules/next/dist/bin/next dev --webpack --hostname 127.0.0.1 --port 51969; node node_modules/@playwright/test/cli.js test --config playwright.pg063.config.ts auth/portal-regression.spec.ts --output test-results-pg063-T001
+Stub loopback verified as PID 15376 on port 65290
+Browser preflight: verified task-owned Next loopback PID 20112; live mode disabled; test-scoped API mocks; no real credentials; output in owned mirror.
+
+Running 5 tests using 1 worker
+
+(node:13008) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ok 1 [chromium] › e2e\auth\portal-regression.spec.ts:14:3 › SUPERADMIN opens settings without losing its session and cannot open head-only workload (25.2s)
+  ok 2 [chromium] › e2e\auth\portal-regression.spec.ts:14:3 › ADMIN opens settings without losing its session and cannot open head-only workload (3.9s)
+  ok 3 [chromium] › e2e\auth\portal-regression.spec.ts:14:3 › STAFF opens settings without losing its session and cannot open head-only workload (3.5s)
+  ok 4 [chromium] › e2e\auth\portal-regression.spec.ts:14:3 › USER opens settings without losing its session and cannot open head-only workload (5.0s)
+  ok 5 [chromium] › e2e\auth\portal-regression.spec.ts:49:1 › department head opens workload with a Monday query and retains access after reload (9.5s)
+
+  5 passed (47.9s)
+Playwright exit 0
+Owned PID 15376 exit  (may be forced)
+Owned PID 20112 exit  (may be forced)
+Owned PID 22580 exit  (may be forced)
+Owned log stub.stdout
+OWNED_STUB 65290
+Owned log stub.stderr
+Owned log next.stdout
+ GET /settings 200 in 11.8s (next.js: 11.4s, proxy.ts: 95ms, application-code: 375ms)
+ GET /settings 200 in 67ms (next.js: 6ms, proxy.ts: 8ms, application-code: 53ms)
+ GET /staff-workload 200 in 3.2s (next.js: 2.9s, proxy.ts: 9ms, application-code: 319ms)
+ GET /module 200 in 1196ms (next.js: 1154ms, proxy.ts: 6ms, application-code: 37ms)
+ GET /module/project-management 200 in 3.6s (next.js: 3.2s, proxy.ts: 29ms, application-code: 337ms)
+ GET /settings 200 in 66ms (next.js: 19ms, proxy.ts: 6ms, application-code: 41ms)
+ GET /settings 200 in 40ms (next.js: 4ms, proxy.ts: 5ms, application-code: 32ms)
+ GET /staff-workload 200 in 55ms (next.js: 20ms, proxy.ts: 6ms, application-code: 29ms)
+ GET /module 200 in 49ms (next.js: 13ms, proxy.ts: 6ms, application-code: 30ms)
+ GET /module/project-management 200 in 50ms (next.js: 11ms, proxy.ts: 5ms, application-code: 33ms)
+ GET /settings 200 in 39ms (next.js: 3ms, proxy.ts: 6ms, application-code: 30ms)
+ GET /settings 200 in 38ms (next.js: 3ms, proxy.ts: 5ms, application-code: 30ms)
+ GET /staff-workload 200 in 36ms (next.js: 3ms, proxy.ts: 4ms, application-code: 28ms)
+ GET /module 200 in 39ms (next.js: 5ms, proxy.ts: 7ms, application-code: 28ms)
+ GET /module/project-management 200 in 67ms (next.js: 13ms, proxy.ts: 9ms, application-code: 45ms)
+ GET /settings 200 in 35ms (next.js: 3ms, proxy.ts: 5ms, application-code: 27ms)
+ GET /settings 200 in 36ms (next.js: 3ms, proxy.ts: 5ms, application-code: 29ms)
+ GET /staff-workload 200 in 35ms (next.js: 3ms, proxy.ts: 4ms, application-code: 28ms)
+ GET /dashboard 200 in 1250ms (next.js: 1208ms, proxy.ts: 5ms, application-code: 37ms)
+ GET /module/project-management 200 in 403ms (next.js: 32ms, proxy.ts: 5ms, application-code: 365ms)
+ GET /staff-workload 200 in 70ms (next.js: 26ms, proxy.ts: 5ms, application-code: 39ms)
+ GET /staff-workload 200 in 118ms (next.js: 3ms, proxy.ts: 4ms, application-code: 111ms)
+ GET /staff-workload 200 in 34ms (next.js: 3ms, proxy.ts: 4ms, application-code: 27ms)
+ GET /login 200 in 2.9s (next.js: 2.9s, proxy.ts: 6ms, application-code: 28ms)
+ GET /login 200 in 2.9s (next.js: 2.9s, proxy.ts: 6ms, application-code: 62ms)
+ GET /staff-workload 200 in 342ms (next.js: 20ms, proxy.ts: 4ms, application-code: 318ms)
+ GET /staff-workload 200 in 34ms (next.js: 3ms, proxy.ts: 5ms, application-code: 26ms)
+ GET /staff-workload 200 in 46ms (next.js: 4ms, proxy.ts: 5ms, application-code: 36ms)
+ GET /module 200 in 38ms (next.js: 13ms, proxy.ts: 5ms, application-code: 20ms)
+ GET /module/project-management 200 in 130ms (next.js: 45ms, proxy.ts: 7ms, application-code: 77ms)
+Owned log next.stderr
+âš  Fast Refresh had to perform a full reload. Read more: https://nextjs.org/docs/messages/fast-refresh-reload
+[browser] You have Reduced Motion enabled on your device. Animations may not appear as expected.. For more information and steps for solving, visit https://motion.dev/troubleshooting/reduced-motion-disabled (src\components\ui\menu-motion.tsx:15:43)
+[browser] You have Reduced Motion enabled on your device. Animations may not appear as expected.. For more information and steps for solving, visit https://motion.dev/troubleshooting/reduced-motion-disabled (src\components\ui\menu-motion.tsx:15:43)
+[browser] You have Reduced Motion enabled on your device. Animations may not appear as expected.. For more information and steps for solving, visit https://motion.dev/troubleshooting/reduced-motion-disabled (src\components\ui\menu-motion.tsx:15:43)
+[browser] You have Reduced Motion enabled on your device. Animations may not appear as expected.. For more information and steps for solving, visit https://motion.dev/troubleshooting/reduced-motion-disabled (src\components\ui\menu-motion.tsx:15:43)
+Wrapper numeric exit 0

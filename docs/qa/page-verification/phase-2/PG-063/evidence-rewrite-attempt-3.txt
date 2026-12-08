@@ -1,0 +1,104 @@
+﻿PG-063 T023 V169/V170 rewrite attempt 3; initial and remount bodies consumed immediately, awaited refresh before remount
+Revision 74cfad2937128ef1a3e3ebe474558b7efabb1146
+Preflight: owned hashed API and web fixture source, no dotenv in app or nested workspace ancestors, all effective database/direct/shadow targets non-DSN before owned socket provisioning, fixture asserts sentinel and provider disables; Express bound to owned 51964 before Next launch, loopback 51965 verified before browser operation. Synthetic data and no provider endpoints. Build footprint limited to mirror and attempt evidence.
+Commands: node scripts/run-tests.mjs --fixture tests/support/pg063-rewrite.ts; node node_modules/next/dist/bin/next dev --webpack --hostname 127.0.0.1 --port 51965; node node_modules/@playwright/test/cli.js test --config playwright.pg063-rewrite.config.ts --output test-results-pg063-rewrite-3
+Owned listener 51964 PID 21972
+Owned listener 51965 PID 25240
+Browser preflight: verified live local Express and Next owned listeners. No route interception.
+
+Running 1 test using 1 worker
+
+(node:10356) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  x  1 [chromium] › e2e-integrated\staff-workload.pg063.spec.ts:26:1 › PG-063 T023 operational workload through genuine rewrite (9.1s)
+
+
+  1) [chromium] › e2e-integrated\staff-workload.pg063.spec.ts:26:1 › PG-063 T023 operational workload through genuine rewrite 
+
+    Error: expect(received).toContainEqual(expected) // deep equality
+
+    Expected value: {"actor": "pg063-head", "correlation": "afa7f138-6b64-4279-a95c-ed800ea7f40b", "method": "GET", "path": "/api/workload", "receipt": "161fd325-b7c5-4f39-b04c-707275767553", "status": 200}
+    Received array: [{"actor": "pg063-head", "correlation": "d93dbe35-5bd9-401b-98ee-1b8fae29087f", "method": "GET", "path": "/", "receipt": "6458dceb-a9f6-4644-85bb-a5ddfa583d34", "status": 200}, {"actor": "pg063-head", "correlation": "afa7f138-6b64-4279-a95c-ed800ea7f40b", "method": "GET", "path": "/", "receipt": "161fd325-b7c5-4f39-b04c-707275767553", "status": 200}, {"actor": "pg063-head", "correlation": "6f6b70a7-dd7b-4fa2-af94-6f16d999577c", "method": "PUT", "path": "/capacity", "receipt": "fd6d1244-6b09-4744-a4a1-6d84aeaed3c5", "status": 200}, {"actor": "pg063-head", "correlation": "e479110f-19c4-4667-b4da-5065df359d3d", "method": "GET", "path": "/", "receipt": "b3d9ba85-7e60-4dc8-a327-d572641ec900", "status": 200}, {"actor": "pg063-head", "correlation": "e6d2df65-2a16-4a80-847e-cbb51acf43f2", "method": "GET", "path": "/", "receipt": "464d3cf1-b32d-4ae8-bdd7-d97260d65e78", "status": 200}, {"actor": "pg063-head", "correlation": "9a3b0627-a9fe-445e-92b4-bc59d8923c6d", "method": "GET", "path": "/", "receipt": "f7548656-8768-43d8-b3f3-edc7b51bed23", "status": 200}, {"actor": "pg063-staff", "correlation": "b75416f7-06ce-41c4-91cd-c6f2dac5d6ce", "method": "PUT", "path": "/api/workload/capacity", "receipt": "24469359-b31f-421e-ad76-3b4f5806ad78", "status": 403}, {"actor": "pg063-foreign", "correlation": "eea3fa5c-a9f0-4767-89c1-3d77e7206444", "method": "PUT", "path": "/api/workload/capacity", "receipt": "3af73087-e6c4-4807-85c7-4371277f9c6f", "status": 404}]
+
+      173 |   )
+      174 |   for (const receipt of [...observed, ...denialReceipts])
+    > 175 |     expect(after.receipts).toContainEqual(receipt)
+          |                            ^
+      176 |   expect(after.capacities).toEqual([
+      177 |     {
+      178 |       employeeId,
+        at C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-c12927fec1834f558801d8cc1746a197\apps\web\e2e-integrated\staff-workload.pg063.spec.ts:175:28
+
+    Error Context: test-results-pg063-rewrite-3\staff-workload.pg063-PG-06-ef572-oad-through-genuine-rewrite-chromium\error-context.md
+
+  1 failed
+    [chromium] › e2e-integrated\staff-workload.pg063.spec.ts:26:1 › PG-063 T023 operational workload through genuine rewrite 
+Playwright numeric exit 1
+Owned listener 51964 PID 21972
+Express shutdown receipt 204
+Process 25240 numeric exit -1; forced=True
+Process 356 numeric exit -1; forced=True
+Process 21972 numeric exit 0; forced=False
+Owned log rewrite-api.attempt3.stdout
+âœ” PG-063 T023 genuine workload rewrite fixture (14929.3301ms)
+â„¹ tests 1
+â„¹ suites 0
+â„¹ pass 1
+â„¹ fail 0
+â„¹ cancelled 0
+â„¹ skipped 0
+â„¹ todo 0
+â„¹ duration_ms 14936.6622
+Owned log rewrite-api.attempt3.stderr
+} HttpError: Live messaging is temporarily unavailable. You can refresh to check for messages.
+    at Object.subscribe (file:///C:/Users/ADMIN/Documents/Thesis/Nexus/.pg063-browser-c12927fec1834f558801d8cc1746a197/apps/api/.test-build/run-cwCcYt/apps/api/src/features/request-conversations/request-conversations.realtime.js:19:27)
+    at file:///C:/Users/ADMIN/Documents/Thesis/Nexus/.pg063-browser-c12927fec1834f558801d8cc1746a197/apps/api/.test-build/run-cwCcYt/apps/api/src/features/request-conversations/conversation-stream.js:89:38
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5) {
+  status: 503,
+  details: undefined
+}
+API request failed {
+  correlationId: 'b8973020-a38e-451e-86e5-4e052d3bcb9c',
+  endpoint: 'GET /api/inquiry-conversations/events',
+  status: 503
+} HttpError: Live messaging is temporarily unavailable. You can refresh to check for messages.
+    at Object.subscribe (file:///C:/Users/ADMIN/Documents/Thesis/Nexus/.pg063-browser-c12927fec1834f558801d8cc1746a197/apps/api/.test-build/run-cwCcYt/apps/api/src/features/request-conversations/request-conversations.realtime.js:19:27)
+    at file:///C:/Users/ADMIN/Documents/Thesis/Nexus/.pg063-browser-c12927fec1834f558801d8cc1746a197/apps/api/.test-build/run-cwCcYt/apps/api/src/features/request-conversations/conversation-stream.js:89:38
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5) {
+  status: 503,
+  details: undefined
+}
+API request failed {
+  correlationId: '86cc56ae-3514-4461-968a-2351df55d022',
+  endpoint: 'GET /api/inquiry-conversations/events',
+  status: 503
+} HttpError: Live messaging is temporarily unavailable. You can refresh to check for messages.
+    at Object.subscribe (file:///C:/Users/ADMIN/Documents/Thesis/Nexus/.pg063-browser-c12927fec1834f558801d8cc1746a197/apps/api/.test-build/run-cwCcYt/apps/api/src/features/request-conversations/request-conversations.realtime.js:19:27)
+    at file:///C:/Users/ADMIN/Documents/Thesis/Nexus/.pg063-browser-c12927fec1834f558801d8cc1746a197/apps/api/.test-build/run-cwCcYt/apps/api/src/features/request-conversations/conversation-stream.js:89:38
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5) {
+  status: 503,
+  details: undefined
+}
+API request failed {
+  correlationId: '2b95dfc0-b199-4638-a654-15b7efa9dd7d',
+  endpoint: 'GET /api/inquiry-conversations/events',
+  status: 503
+} HttpError: Live messaging is temporarily unavailable. You can refresh to check for messages.
+    at Object.subscribe (file:///C:/Users/ADMIN/Documents/Thesis/Nexus/.pg063-browser-c12927fec1834f558801d8cc1746a197/apps/api/.test-build/run-cwCcYt/apps/api/src/features/request-conversations/request-conversations.realtime.js:19:27)
+    at file:///C:/Users/ADMIN/Documents/Thesis/Nexus/.pg063-browser-c12927fec1834f558801d8cc1746a197/apps/api/.test-build/run-cwCcYt/apps/api/src/features/request-conversations/conversation-stream.js:89:38
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5) {
+  status: 503,
+  details: undefined
+}
+Owned log rewrite-next.attempt3.stdout
+â–² Next.js 16.4.6 (webpack)
+- Local:         http://127.0.0.1:51965
+- Network:       http://127.0.0.1:51965
+âœ“ Ready in 804ms
+âœ“ Running next.config.ts took 64ms
+
+â—‹ Compiling /(portal)/staff-workload/page ...
+ GET /staff-workload 200 in 4.1s (next.js: 3.6s, proxy.ts: 90ms, application-code: 362ms)
+ GET /staff-workload 200 in 46ms (next.js: 5ms, proxy.ts: 6ms, application-code: 35ms)
+Owned log rewrite-next.attempt3.stderr
+Wrapper numeric exit 1

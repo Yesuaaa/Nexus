@@ -1,0 +1,13 @@
+Error: spawn EPERM
+    at ChildProcess.spawn (node:internal/child_process:441:11)
+    at spawn (node:child_process:796:9)
+    at fork (node:child_process:174:10)
+    at C:\Users\ADMIN\Documents\Thesis\Nexus\node_modules\.pnpm\next@16.4.6_@babel+core@7.2_45746862b85c45a61d4154aff1a2db81\node_modules\next\dist\cli\next-dev.js:393:45
+    at new Promise (<anonymous>)
+    at startServer (C:\Users\ADMIN\Documents\Thesis\Nexus\node_modules\.pnpm\next@16.4.6_@babel+core@7.2_45746862b85c45a61d4154aff1a2db81\node_modules\next\dist\cli\next-dev.js:360:16)
+    at runDevServer (C:\Users\ADMIN\Documents\Thesis\Nexus\node_modules\.pnpm\next@16.4.6_@babel+core@7.2_45746862b85c45a61d4154aff1a2db81\node_modules\next\dist\cli\next-dev.js:533:23)
+    at Module.nextDev (C:\Users\ADMIN\Documents\Thesis\Nexus\node_modules\.pnpm\next@16.4.6_@babel+core@7.2_45746862b85c45a61d4154aff1a2db81\node_modules\next\dist\cli\next-dev.js:543:11) {
+  errno: -4048,
+  code: 'EPERM',
+  syscall: 'spawn'
+}

@@ -1,0 +1,33 @@
+API request failed {
+  correlationId: '76fcf4e1-2614-465f-a030-0b96da93c129',
+  endpoint: 'GET /api/inquiry-conversations/events',
+  status: 503
+} HttpError: Live messaging is temporarily unavailable. You can refresh to check for messages.
+    at Object.subscribe (file:///C:/Users/ADMIN/Documents/Thesis/Nexus/.pg063-browser-c12927fec1834f558801d8cc1746a197/apps/api/.test-build/run-G7L8Qb/apps/api/src/features/request-conversations/request-conversations.realtime.js:19:27)
+    at file:///C:/Users/ADMIN/Documents/Thesis/Nexus/.pg063-browser-c12927fec1834f558801d8cc1746a197/apps/api/.test-build/run-G7L8Qb/apps/api/src/features/request-conversations/conversation-stream.js:89:38
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5) {
+  status: 503,
+  details: undefined
+}
+API request failed {
+  correlationId: '42f38fb7-5cb5-4f42-b337-5d3e4ef1e135',
+  endpoint: 'GET /api/inquiry-conversations/events',
+  status: 503
+} HttpError: Live messaging is temporarily unavailable. You can refresh to check for messages.
+    at Object.subscribe (file:///C:/Users/ADMIN/Documents/Thesis/Nexus/.pg063-browser-c12927fec1834f558801d8cc1746a197/apps/api/.test-build/run-G7L8Qb/apps/api/src/features/request-conversations/request-conversations.realtime.js:19:27)
+    at file:///C:/Users/ADMIN/Documents/Thesis/Nexus/.pg063-browser-c12927fec1834f558801d8cc1746a197/apps/api/.test-build/run-G7L8Qb/apps/api/src/features/request-conversations/conversation-stream.js:89:38
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5) {
+  status: 503,
+  details: undefined
+}
+API request failed {
+  correlationId: 'b6d8abba-4dd8-4d3b-9a9d-dbedfae3caaf',
+  endpoint: 'GET /api/inquiry-conversations/events',
+  status: 503
+} HttpError: Live messaging is temporarily unavailable. You can refresh to check for messages.
+    at Object.subscribe (file:///C:/Users/ADMIN/Documents/Thesis/Nexus/.pg063-browser-c12927fec1834f558801d8cc1746a197/apps/api/.test-build/run-G7L8Qb/apps/api/src/features/request-conversations/request-conversations.realtime.js:19:27)
+    at file:///C:/Users/ADMIN/Documents/Thesis/Nexus/.pg063-browser-c12927fec1834f558801d8cc1746a197/apps/api/.test-build/run-G7L8Qb/apps/api/src/features/request-conversations/conversation-stream.js:89:38
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5) {
+  status: 503,
+  details: undefined
+}

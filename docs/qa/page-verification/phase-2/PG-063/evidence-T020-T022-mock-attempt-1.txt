@@ -1,0 +1,917 @@
+﻿PG-063 T020–T022 mocked Chromium attempt 1
+Revision 74cfad2937128ef1a3e3ebe474558b7efabb1146
+Preflight: 860 mirror inputs hash-confirmed, dotenv-free app and parent dirs, owned output and TEMP, installed dependency junctions accessed for runtime reads, three database targets non-DSNs and not used, external credentials and proxies removed, telemetry and geolocation disabled. Next rewrite may target only the owned non-forwarding stub selected at startup. No Express or external provider is used.
+Commands: node pg063-owned-stub.cjs; node node_modules/next/dist/bin/next dev --webpack --hostname 127.0.0.1 --port 51970; node node_modules/@playwright/test/cli.js test --config playwright.pg063.config.ts --grep PG-063.T02 --output test-results-pg063-T020-T022
+Stub loopback verified as PID 10760 on port 53692
+Browser preflight: verified task-owned Next loopback PID 2368; live mode disabled; test-scoped API mocks; no real credentials; output in owned mirror.
+
+Running 3 tests using 1 worker
+
+(node:26732) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  x  1 [chromium] › e2e\staff-workload\pg063.spec.ts:113:1 › PG-063 T020 keyboard controls and measured responsive layout (2.4m)
+(node:13724) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  x  2 [chromium] › e2e\staff-workload\pg063.spec.ts:190:1 › PG-063 T022 keyboard validation and draft-preserving retry (37.5s)
+(node:24148) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  x  3 [chromium] › e2e\staff-workload\pg063.spec.ts:306:1 › PG-063 T021 real cancellation, obsolete delivery and account teardown (27.1s)
+
+
+  1) [chromium] › e2e\staff-workload\pg063.spec.ts:113:1 › PG-063 T020 keyboard controls and measured responsive layout 
+
+    AggregateError: Independent PG-063 T020 lanes failed
+
+      185 |     }
+      186 |   }
+    > 187 |   if (failures.length) throw new AggregateError(failures, "Independent PG-063 T020 lanes failed")
+          |                              ^
+      188 | })
+      189 |
+      190 | test("PG-063 T022 keyboard validation and draft-preserving retry", async ({ page }) => {
+        at C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-b2c418ce9e214df39051169d3880519b\apps\web\e2e\staff-workload\pg063.spec.ts:187:30
+
+    Error: V133 390 View workload
+
+      181 |         })
+      182 |       } catch (error) {
+    > 183 |         failures.push(new Error(`${id} ${width} ${action}`, { cause: error }))
+          |                       ^
+      184 |       }
+      185 |     }
+      186 |   }
+        at C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-b2c418ce9e214df39051169d3880519b\apps\web\e2e\staff-workload\pg063.spec.ts:183:23
+    [cause]: TimeoutError: page.goto: Timeout 3000ms exceeded.
+    Call log:
+      - navigating to "http://127.0.0.1:51970/staff-workload", waiting until "load"
+
+        at C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-b2c418ce9e214df39051169d3880519b\apps\web\e2e\staff-workload\pg063.spec.ts:131:22
+        at C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-b2c418ce9e214df39051169d3880519b\apps\web\e2e\staff-workload\pg063.spec.ts:129:9
+
+    Error: V134 390 Edit capacity
+
+      181 |         })
+      182 |       } catch (error) {
+    > 183 |         failures.push(new Error(`${id} ${width} ${action}`, { cause: error }))
+          |                       ^
+      184 |       }
+      185 |     }
+      186 |   }
+        at C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-b2c418ce9e214df39051169d3880519b\apps\web\e2e\staff-workload\pg063.spec.ts:183:23
+    [cause]: TimeoutError: page.goto: Timeout 3000ms exceeded.
+    Call log:
+      - navigating to "http://127.0.0.1:51970/staff-workload", waiting until "load"
+
+        at C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-b2c418ce9e214df39051169d3880519b\apps\web\e2e\staff-workload\pg063.spec.ts:131:22
+        at C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-b2c418ce9e214df39051169d3880519b\apps\web\e2e\staff-workload\pg063.spec.ts:129:9
+
+    Error: V135 390 Assign to project
+
+      181 |         })
+      182 |       } catch (error) {
+    > 183 |         failures.push(new Error(`${id} ${width} ${action}`, { cause: error }))
+          |                       ^
+      184 |       }
+      185 |     }
+      186 |   }
+        at C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-b2c418ce9e214df39051169d3880519b\apps\web\e2e\staff-workload\pg063.spec.ts:183:23
+    [cause]: Error: page.goto: net::ERR_ABORTED at http://127.0.0.1:51970/staff-workload
+    Call log:
+      - navigating to "http://127.0.0.1:51970/staff-workload", waiting until "load"
+
+        at C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-b2c418ce9e214df39051169d3880519b\apps\web\e2e\staff-workload\pg063.spec.ts:131:22
+        at C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-b2c418ce9e214df39051169d3880519b\apps\web\e2e\staff-workload\pg063.spec.ts:129:9
+
+    Error: V136 390 Unassign
+
+      181 |         })
+      182 |       } catch (error) {
+    > 183 |         failures.push(new Error(`${id} ${width} ${action}`, { cause: error }))
+          |                       ^
+      184 |       }
+      185 |     }
+      186 |   }
+        at C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-b2c418ce9e214df39051169d3880519b\apps\web\e2e\staff-workload\pg063.spec.ts:183:23
+    [cause]: Error: page.goto: net::ERR_ABORTED at http://127.0.0.1:51970/staff-workload
+    Call log:
+      - navigating to "http://127.0.0.1:51970/staff-workload", waiting until "load"
+
+        at C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-b2c418ce9e214df39051169d3880519b\apps\web\e2e\staff-workload\pg063.spec.ts:131:22
+        at C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-b2c418ce9e214df39051169d3880519b\apps\web\e2e\staff-workload\pg063.spec.ts:129:9
+
+    Error: V137 559 View workload
+
+      181 |         })
+      182 |       } catch (error) {
+    > 183 |         failures.push(new Error(`${id} ${width} ${action}`, { cause: error }))
+          |                       ^
+      184 |       }
+      185 |     }
+      186 |   }
+        at C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-b2c418ce9e214df39051169d3880519b\apps\web\e2e\staff-workload\pg063.spec.ts:183:23
+    [cause]: Error: expect(locator).toBeVisible() failed
+
+    Locator: getByRole('dialog', { name: 'Alice', exact: true })
+    Expected: visible
+    Timeout: 5000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" getByRole('dialog', { name: 'Alice', exact: true }) with timeout 5000ms
+      - waiting for getByRole('dialog', { name: 'Alice', exact: true })
+
+        at C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-b2c418ce9e214df39051169d3880519b\apps\web\e2e\staff-workload\pg063.spec.ts:149:32
+        at C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-b2c418ce9e214df39051169d3880519b\apps\web\e2e\staff-workload\pg063.spec.ts:129:9
+
+    Error: V138 559 Edit capacity
+
+      181 |         })
+      182 |       } catch (error) {
+    > 183 |         failures.push(new Error(`${id} ${width} ${action}`, { cause: error }))
+          |                       ^
+      184 |       }
+      185 |     }
+      186 |   }
+        at C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-b2c418ce9e214df39051169d3880519b\apps\web\e2e\staff-workload\pg063.spec.ts:183:23
+    [cause]: Error: expect(locator).toBeVisible() failed
+
+    Locator: getByRole('dialog', { name: 'Edit weekly capacity', exact: true })
+    Expected: visible
+    Timeout: 5000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" getByRole('dialog', { name: 'Edit weekly capacity', exact: true }) with timeout 5000ms
+      - waiting for getByRole('dialog', { name: 'Edit weekly capacity', exact: true })
+
+        at C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-b2c418ce9e214df39051169d3880519b\apps\web\e2e\staff-workload\pg063.spec.ts:149:32
+        at C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-b2c418ce9e214df39051169d3880519b\apps\web\e2e\staff-workload\pg063.spec.ts:129:9
+
+    Error: V139 559 Assign to project
+
+      181 |         })
+      182 |       } catch (error) {
+    > 183 |         failures.push(new Error(`${id} ${width} ${action}`, { cause: error }))
+          |                       ^
+      184 |       }
+      185 |     }
+      186 |   }
+        at C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-b2c418ce9e214df39051169d3880519b\apps\web\e2e\staff-workload\pg063.spec.ts:183:23
+    [cause]: Error: expect(locator).toBeVisible() failed
+
+    Locator: getByRole('dialog', { name: 'Assign staff', exact: true })
+    Expected: visible
+    Timeout: 5000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" getByRole('dialog', { name: 'Assign staff', exact: true }) with timeout 5000ms
+      - waiting for getByRole('dialog', { name: 'Assign staff', exact: true })
+
+        at C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-b2c418ce9e214df39051169d3880519b\apps\web\e2e\staff-workload\pg063.spec.ts:149:32
+        at C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-b2c418ce9e214df39051169d3880519b\apps\web\e2e\staff-workload\pg063.spec.ts:129:9
+
+    Error: V140 559 Unassign
+
+      181 |         })
+      182 |       } catch (error) {
+    > 183 |         failures.push(new Error(`${id} ${width} ${action}`, { cause: error }))
+          |                       ^
+      184 |       }
+      185 |     }
+      186 |   }
+        at C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-b2c418ce9e214df39051169d3880519b\apps\web\e2e\staff-workload\pg063.spec.ts:183:23
+    [cause]: Error: expect(locator).toBeVisible() failed
+
+    Locator: getByRole('dialog', { name: 'Unassign staff?', exact: true })
+    Expected: visible
+    Timeout: 5000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" getByRole('dialog', { name: 'Unassign staff?', exact: true }) with timeout 5000ms
+      - waiting for getByRole('dialog', { name: 'Unassign staff?', exact: true })
+
+        at C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-b2c418ce9e214df39051169d3880519b\apps\web\e2e\staff-workload\pg063.spec.ts:149:32
+        at C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-b2c418ce9e214df39051169d3880519b\apps\web\e2e\staff-workload\pg063.spec.ts:129:9
+
+    Error: V141 560 View workload
+
+      181 |         })
+      182 |       } catch (error) {
+    > 183 |         failures.push(new Error(`${id} ${width} ${action}`, { cause: error }))
+          |                       ^
+      184 |       }
+      185 |     }
+      186 |   }
+        at C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-b2c418ce9e214df39051169d3880519b\apps\web\e2e\staff-workload\pg063.spec.ts:183:23
+    [cause]: Error: expect(locator).toBeVisible() failed
+
+    Locator: getByRole('dialog', { name: 'Alice', exact: true })
+    Expected: visible
+    Timeout: 5000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" getByRole('dialog', { name: 'Alice', exact: true }) with timeout 5000ms
+      - waiting for getByRole('dialog', { name: 'Alice', exact: true })
+
+        at C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-b2c418ce9e214df39051169d3880519b\apps\web\e2e\staff-workload\pg063.spec.ts:149:32
+        at C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-b2c418ce9e214df39051169d3880519b\apps\web\e2e\staff-workload\pg063.spec.ts:129:9
+
+    Error: V142 560 Edit capacity
+
+      181 |         })
+      182 |       } catch (error) {
+    > 183 |         failures.push(new Error(`${id} ${width} ${action}`, { cause: error }))
+          |                       ^
+      184 |       }
+      185 |     }
+      186 |   }
+        at C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-b2c418ce9e214df39051169d3880519b\apps\web\e2e\staff-workload\pg063.spec.ts:183:23
+    [cause]: Error: expect(locator).toBeVisible() failed
+
+    Locator: getByRole('dialog', { name: 'Edit weekly capacity', exact: true })
+    Expected: visible
+    Timeout: 5000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" getByRole('dialog', { name: 'Edit weekly capacity', exact: true }) with timeout 5000ms
+      - waiting for getByRole('dialog', { name: 'Edit weekly capacity', exact: true })
+
+        at C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-b2c418ce9e214df39051169d3880519b\apps\web\e2e\staff-workload\pg063.spec.ts:149:32
+        at C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-b2c418ce9e214df39051169d3880519b\apps\web\e2e\staff-workload\pg063.spec.ts:129:9
+
+    Error: V143 560 Assign to project
+
+      181 |         })
+      182 |       } catch (error) {
+    > 183 |         failures.push(new Error(`${id} ${width} ${action}`, { cause: error }))
+          |                       ^
+      184 |       }
+      185 |     }
+      186 |   }
+        at C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-b2c418ce9e214df39051169d3880519b\apps\web\e2e\staff-workload\pg063.spec.ts:183:23
+    [cause]: Error: expect(locator).toBeVisible() failed
+
+    Locator: getByRole('dialog', { name: 'Assign staff', exact: true })
+    Expected: visible
+    Timeout: 5000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" getByRole('dialog', { name: 'Assign staff', exact: true }) with timeout 5000ms
+      - waiting for getByRole('dialog', { name: 'Assign staff', exact: true })
+
+        at C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-b2c418ce9e214df39051169d3880519b\apps\web\e2e\staff-workload\pg063.spec.ts:149:32
+        at C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-b2c418ce9e214df39051169d3880519b\apps\web\e2e\staff-workload\pg063.spec.ts:129:9
+
+    Error: V144 560 Unassign
+
+      181 |         })
+      182 |       } catch (error) {
+    > 183 |         failures.push(new Error(`${id} ${width} ${action}`, { cause: error }))
+          |                       ^
+      184 |       }
+      185 |     }
+      186 |   }
+        at C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-b2c418ce9e214df39051169d3880519b\apps\web\e2e\staff-workload\pg063.spec.ts:183:23
+    [cause]: Error: expect(locator).toBeVisible() failed
+
+    Locator: getByRole('dialog', { name: 'Unassign staff?', exact: true })
+    Expected: visible
+    Timeout: 5000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" getByRole('dialog', { name: 'Unassign staff?', exact: true }) with timeout 5000ms
+      - waiting for getByRole('dialog', { name: 'Unassign staff?', exact: true })
+
+        at C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-b2c418ce9e214df39051169d3880519b\apps\web\e2e\staff-workload\pg063.spec.ts:149:32
+        at C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-b2c418ce9e214df39051169d3880519b\apps\web\e2e\staff-workload\pg063.spec.ts:129:9
+
+    Error: V145 767 View workload
+
+      181 |         })
+      182 |       } catch (error) {
+    > 183 |         failures.push(new Error(`${id} ${width} ${action}`, { cause: error }))
+          |                       ^
+      184 |       }
+      185 |     }
+      186 |   }
+        at C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-b2c418ce9e214df39051169d3880519b\apps\web\e2e\staff-workload\pg063.spec.ts:183:23
+    [cause]: Error: expect(locator).toBeVisible() failed
+
+    Locator: getByRole('dialog', { name: 'Alice', exact: true })
+    Expected: visible
+    Timeout: 5000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" getByRole('dialog', { name: 'Alice', exact: true }) with timeout 5000ms
+      - waiting for getByRole('dialog', { name: 'Alice', exact: true })
+
+        at C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-b2c418ce9e214df39051169d3880519b\apps\web\e2e\staff-workload\pg063.spec.ts:149:32
+        at C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-b2c418ce9e214df39051169d3880519b\apps\web\e2e\staff-workload\pg063.spec.ts:129:9
+
+    Error: V146 767 Edit capacity
+
+      181 |         })
+      182 |       } catch (error) {
+    > 183 |         failures.push(new Error(`${id} ${width} ${action}`, { cause: error }))
+          |                       ^
+      184 |       }
+      185 |     }
+      186 |   }
+        at C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-b2c418ce9e214df39051169d3880519b\apps\web\e2e\staff-workload\pg063.spec.ts:183:23
+    [cause]: Error: expect(locator).toBeVisible() failed
+
+    Locator: getByRole('dialog', { name: 'Edit weekly capacity', exact: true })
+    Expected: visible
+    Timeout: 5000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" getByRole('dialog', { name: 'Edit weekly capacity', exact: true }) with timeout 5000ms
+      - waiting for getByRole('dialog', { name: 'Edit weekly capacity', exact: true })
+
+        at C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-b2c418ce9e214df39051169d3880519b\apps\web\e2e\staff-workload\pg063.spec.ts:149:32
+        at C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-b2c418ce9e214df39051169d3880519b\apps\web\e2e\staff-workload\pg063.spec.ts:129:9
+
+    Error: V147 767 Assign to project
+
+      181 |         })
+      182 |       } catch (error) {
+    > 183 |         failures.push(new Error(`${id} ${width} ${action}`, { cause: error }))
+          |                       ^
+      184 |       }
+      185 |     }
+      186 |   }
+        at C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-b2c418ce9e214df39051169d3880519b\apps\web\e2e\staff-workload\pg063.spec.ts:183:23
+    [cause]: Error: expect(locator).toBeFocused() failed
+
+    Locator:  getByRole('menu', { name: 'Actions for Alice' }).getByRole('menuitem', { name: 'Assign to project', exact: true })
+    Expected: focused
+    Received: inactive
+    Timeout:  5000ms
+
+    Call log:
+      - Expect "toBeFocused" getByRole('menu', { name: 'Actions for Alice' }).getByRole('menuitem', { name: 'Assign to project', exact: true }) with timeout 5000ms
+      - waiting for getByRole('menu', { name: 'Actions for Alice' }).getByRole('menuitem', { name: 'Assign to project', exact: true })
+        14 × locator resolved to <div tabindex="-1" role="menuitem" data-orientation="vertical" data-radix-collection-item="" class="relative select-none py-1.5 outline-none transition-colors focus:bg-accent focus:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50 [&>svg]:size-4 [&>svg]:shrink-0 flex min-h-[38px] w-full items-center justify-between gap-3 rounded-md border-0 bg-transparent px-[10px] text-left text-foreground cursor-pointer hover:bg-[var(--portal-hover,#eef1f8)] focus-visible:bg-[v…>…</div>
+           - unexpected value "inactive"
+
+        at keyboardFocus (C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-b2c418ce9e214df39051169d3880519b\apps\web\e2e\staff-workload\pg063.spec.ts:64:24)
+        at chooseWorkloadAction (C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-b2c418ce9e214df39051169d3880519b\apps\web\e2e\staff-workload\pg063.spec.ts:108:3)
+        at C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-b2c418ce9e214df39051169d3880519b\apps\web\e2e\staff-workload\pg063.spec.ts:147:27
+        at C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-b2c418ce9e214df39051169d3880519b\apps\web\e2e\staff-workload\pg063.spec.ts:129:9
+
+    Error: V148 767 Unassign
+
+      181 |         })
+      182 |       } catch (error) {
+    > 183 |         failures.push(new Error(`${id} ${width} ${action}`, { cause: error }))
+          |                       ^
+      184 |       }
+      185 |     }
+      186 |   }
+        at C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-b2c418ce9e214df39051169d3880519b\apps\web\e2e\staff-workload\pg063.spec.ts:183:23
+    [cause]: Error: expect(locator).toBeVisible() failed
+
+    Locator: getByRole('dialog', { name: 'Unassign staff?', exact: true })
+    Expected: visible
+    Timeout: 5000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" getByRole('dialog', { name: 'Unassign staff?', exact: true }) with timeout 5000ms
+      - waiting for getByRole('dialog', { name: 'Unassign staff?', exact: true })
+
+        at C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-b2c418ce9e214df39051169d3880519b\apps\web\e2e\staff-workload\pg063.spec.ts:149:32
+        at C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-b2c418ce9e214df39051169d3880519b\apps\web\e2e\staff-workload\pg063.spec.ts:129:9
+
+    Error: V149 768 View workload
+
+      181 |         })
+      182 |       } catch (error) {
+    > 183 |         failures.push(new Error(`${id} ${width} ${action}`, { cause: error }))
+          |                       ^
+      184 |       }
+      185 |     }
+      186 |   }
+        at C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-b2c418ce9e214df39051169d3880519b\apps\web\e2e\staff-workload\pg063.spec.ts:183:23
+    [cause]: Error: expect(locator).toBeVisible() failed
+
+    Locator: getByRole('dialog', { name: 'Alice', exact: true })
+    Expected: visible
+    Timeout: 5000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" getByRole('dialog', { name: 'Alice', exact: true }) with timeout 5000ms
+      - waiting for getByRole('dialog', { name: 'Alice', exact: true })
+
+        at C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-b2c418ce9e214df39051169d3880519b\apps\web\e2e\staff-workload\pg063.spec.ts:149:32
+        at C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-b2c418ce9e214df39051169d3880519b\apps\web\e2e\staff-workload\pg063.spec.ts:129:9
+
+    Error: V150 768 Edit capacity
+
+      181 |         })
+      182 |       } catch (error) {
+    > 183 |         failures.push(new Error(`${id} ${width} ${action}`, { cause: error }))
+          |                       ^
+      184 |       }
+      185 |     }
+      186 |   }
+        at C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-b2c418ce9e214df39051169d3880519b\apps\web\e2e\staff-workload\pg063.spec.ts:183:23
+    [cause]: Error: expect(locator).toBeVisible() failed
+
+    Locator: getByRole('dialog', { name: 'Edit weekly capacity', exact: true })
+    Expected: visible
+    Timeout: 5000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" getByRole('dialog', { name: 'Edit weekly capacity', exact: true }) with timeout 5000ms
+      - waiting for getByRole('dialog', { name: 'Edit weekly capacity', exact: true })
+
+        at C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-b2c418ce9e214df39051169d3880519b\apps\web\e2e\staff-workload\pg063.spec.ts:149:32
+        at C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-b2c418ce9e214df39051169d3880519b\apps\web\e2e\staff-workload\pg063.spec.ts:129:9
+
+    Error: V151 768 Assign to project
+
+      181 |         })
+      182 |       } catch (error) {
+    > 183 |         failures.push(new Error(`${id} ${width} ${action}`, { cause: error }))
+          |                       ^
+      184 |       }
+      185 |     }
+      186 |   }
+        at C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-b2c418ce9e214df39051169d3880519b\apps\web\e2e\staff-workload\pg063.spec.ts:183:23
+    [cause]: Error: expect(locator).toBeVisible() failed
+
+    Locator: getByRole('dialog', { name: 'Assign staff', exact: true })
+    Expected: visible
+    Timeout: 5000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" getByRole('dialog', { name: 'Assign staff', exact: true }) with timeout 5000ms
+      - waiting for getByRole('dialog', { name: 'Assign staff', exact: true })
+
+        at C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-b2c418ce9e214df39051169d3880519b\apps\web\e2e\staff-workload\pg063.spec.ts:149:32
+        at C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-b2c418ce9e214df39051169d3880519b\apps\web\e2e\staff-workload\pg063.spec.ts:129:9
+
+    Error: V152 768 Unassign
+
+      181 |         })
+      182 |       } catch (error) {
+    > 183 |         failures.push(new Error(`${id} ${width} ${action}`, { cause: error }))
+          |                       ^
+      184 |       }
+      185 |     }
+      186 |   }
+        at C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-b2c418ce9e214df39051169d3880519b\apps\web\e2e\staff-workload\pg063.spec.ts:183:23
+    [cause]: Error: expect(locator).toBeVisible() failed
+
+    Locator: getByRole('dialog', { name: 'Unassign staff?', exact: true })
+    Expected: visible
+    Timeout: 5000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" getByRole('dialog', { name: 'Unassign staff?', exact: true }) with timeout 5000ms
+      - waiting for getByRole('dialog', { name: 'Unassign staff?', exact: true })
+
+        at C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-b2c418ce9e214df39051169d3880519b\apps\web\e2e\staff-workload\pg063.spec.ts:149:32
+        at C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-b2c418ce9e214df39051169d3880519b\apps\web\e2e\staff-workload\pg063.spec.ts:129:9
+
+    Error: V153 1440 View workload
+
+      181 |         })
+      182 |       } catch (error) {
+    > 183 |         failures.push(new Error(`${id} ${width} ${action}`, { cause: error }))
+          |                       ^
+      184 |       }
+      185 |     }
+      186 |   }
+        at C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-b2c418ce9e214df39051169d3880519b\apps\web\e2e\staff-workload\pg063.spec.ts:183:23
+    [cause]: Error: expect(locator).toBeVisible() failed
+
+    Locator: getByRole('dialog', { name: 'Alice', exact: true })
+    Expected: visible
+    Timeout: 5000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" getByRole('dialog', { name: 'Alice', exact: true }) with timeout 5000ms
+      - waiting for getByRole('dialog', { name: 'Alice', exact: true })
+
+        at C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-b2c418ce9e214df39051169d3880519b\apps\web\e2e\staff-workload\pg063.spec.ts:149:32
+        at C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-b2c418ce9e214df39051169d3880519b\apps\web\e2e\staff-workload\pg063.spec.ts:129:9
+
+    Error: V154 1440 Edit capacity
+
+      181 |         })
+      182 |       } catch (error) {
+    > 183 |         failures.push(new Error(`${id} ${width} ${action}`, { cause: error }))
+          |                       ^
+      184 |       }
+      185 |     }
+      186 |   }
+        at C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-b2c418ce9e214df39051169d3880519b\apps\web\e2e\staff-workload\pg063.spec.ts:183:23
+    [cause]: Error: expect(locator).toBeVisible() failed
+
+    Locator: getByRole('dialog', { name: 'Edit weekly capacity', exact: true })
+    Expected: visible
+    Timeout: 5000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" getByRole('dialog', { name: 'Edit weekly capacity', exact: true }) with timeout 5000ms
+      - waiting for getByRole('dialog', { name: 'Edit weekly capacity', exact: true })
+
+        at C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-b2c418ce9e214df39051169d3880519b\apps\web\e2e\staff-workload\pg063.spec.ts:149:32
+        at C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-b2c418ce9e214df39051169d3880519b\apps\web\e2e\staff-workload\pg063.spec.ts:129:9
+
+    Error: V155 1440 Assign to project
+
+      181 |         })
+      182 |       } catch (error) {
+    > 183 |         failures.push(new Error(`${id} ${width} ${action}`, { cause: error }))
+          |                       ^
+      184 |       }
+      185 |     }
+      186 |   }
+        at C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-b2c418ce9e214df39051169d3880519b\apps\web\e2e\staff-workload\pg063.spec.ts:183:23
+    [cause]: Error: expect(locator).toBeVisible() failed
+
+    Locator: getByRole('dialog', { name: 'Assign staff', exact: true })
+    Expected: visible
+    Timeout: 5000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" getByRole('dialog', { name: 'Assign staff', exact: true }) with timeout 5000ms
+      - waiting for getByRole('dialog', { name: 'Assign staff', exact: true })
+
+        at C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-b2c418ce9e214df39051169d3880519b\apps\web\e2e\staff-workload\pg063.spec.ts:149:32
+        at C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-b2c418ce9e214df39051169d3880519b\apps\web\e2e\staff-workload\pg063.spec.ts:129:9
+
+    Error: V156 1440 Unassign
+
+      181 |         })
+      182 |       } catch (error) {
+    > 183 |         failures.push(new Error(`${id} ${width} ${action}`, { cause: error }))
+          |                       ^
+      184 |       }
+      185 |     }
+      186 |   }
+        at C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-b2c418ce9e214df39051169d3880519b\apps\web\e2e\staff-workload\pg063.spec.ts:183:23
+    [cause]: Error: expect(locator).toBeVisible() failed
+
+    Locator: getByRole('dialog', { name: 'Unassign staff?', exact: true })
+    Expected: visible
+    Timeout: 5000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" getByRole('dialog', { name: 'Unassign staff?', exact: true }) with timeout 5000ms
+      - waiting for getByRole('dialog', { name: 'Unassign staff?', exact: true })
+
+        at C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-b2c418ce9e214df39051169d3880519b\apps\web\e2e\staff-workload\pg063.spec.ts:149:32
+        at C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-b2c418ce9e214df39051169d3880519b\apps\web\e2e\staff-workload\pg063.spec.ts:129:9
+
+    Error Context: test-results-pg063-T020-T022\staff-workload-pg063-PG-06-4a697--measured-responsive-layout-chromium\error-context.md
+
+  2) [chromium] › e2e\staff-workload\pg063.spec.ts:190:1 › PG-063 T022 keyboard validation and draft-preserving retry 
+
+    AggregateError: Independent PG-063 T022 lanes failed
+
+      301 |   } catch (error) { failures.push(new Error("V168", { cause: error })) }
+      302 |   finally { releaseFailure?.() }
+    > 303 |   if (failures.length) throw new AggregateError(failures, "Independent PG-063 T022 lanes failed")
+          |                              ^
+      304 | })
+      305 |
+      306 | test("PG-063 T021 real cancellation, obsolete delivery and account teardown", async ({ page }) => {
+        at C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-b2c418ce9e214df39051169d3880519b\apps\web\e2e\staff-workload\pg063.spec.ts:303:30
+
+    Error: V161
+
+      244 |         expect(fixture.mutationMethods).toHaveLength(before)
+      245 |       })
+    > 246 |     } catch (error) { failures.push(new Error(id, { cause: error })) }
+          |                                     ^
+      247 |   }
+      248 |   for (const [id, focus] of [["V164", "Project"], ["V165", "Staff"], ["V166", "Hours per week"], ["V167", "End date"]] as const) {
+      249 |     try {
+        at C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-b2c418ce9e214df39051169d3880519b\apps\web\e2e\staff-workload\pg063.spec.ts:246:37
+    [cause]: Error: expect(locator).toBeFocused() failed
+
+    Locator: getByRole('dialog', { name: 'Edit weekly capacity' }).getByLabel('Scheduled hours', { exact: true })
+    Expected: focused
+    Timeout: 5000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeFocused" getByRole('dialog', { name: 'Edit weekly capacity' }).getByLabel('Scheduled hours', { exact: true }) with timeout 5000ms
+      - waiting for getByRole('dialog', { name: 'Edit weekly capacity' }).getByLabel('Scheduled hours', { exact: true })
+
+        at C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-b2c418ce9e214df39051169d3880519b\apps\web\e2e\staff-workload\pg063.spec.ts:240:29
+        at C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-b2c418ce9e214df39051169d3880519b\apps\web\e2e\staff-workload\pg063.spec.ts:233:7
+
+    Error: V162
+
+      244 |         expect(fixture.mutationMethods).toHaveLength(before)
+      245 |       })
+    > 246 |     } catch (error) { failures.push(new Error(id, { cause: error })) }
+          |                                     ^
+      247 |   }
+      248 |   for (const [id, focus] of [["V164", "Project"], ["V165", "Staff"], ["V166", "Hours per week"], ["V167", "End date"]] as const) {
+      249 |     try {
+        at C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-b2c418ce9e214df39051169d3880519b\apps\web\e2e\staff-workload\pg063.spec.ts:246:37
+    [cause]: TimeoutError: locator.evaluate: Timeout 2500ms exceeded.
+    Call log:
+      - waiting for getByRole('dialog', { name: 'Edit weekly capacity' }).getByLabel('Scheduled hours', { exact: true })
+
+        at keyboardFocus (C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-b2c418ce9e214df39051169d3880519b\apps\web\e2e\staff-workload\pg063.spec.ts:61:22)
+        at enter (C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-b2c418ce9e214df39051169d3880519b\apps\web\e2e\staff-workload\pg063.spec.ts:212:11)
+        at C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-b2c418ce9e214df39051169d3880519b\apps\web\e2e\staff-workload\pg063.spec.ts:236:15
+        at C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-b2c418ce9e214df39051169d3880519b\apps\web\e2e\staff-workload\pg063.spec.ts:233:7
+
+    Error: V163
+
+      244 |         expect(fixture.mutationMethods).toHaveLength(before)
+      245 |       })
+    > 246 |     } catch (error) { failures.push(new Error(id, { cause: error })) }
+          |                                     ^
+      247 |   }
+      248 |   for (const [id, focus] of [["V164", "Project"], ["V165", "Staff"], ["V166", "Hours per week"], ["V167", "End date"]] as const) {
+      249 |     try {
+        at C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-b2c418ce9e214df39051169d3880519b\apps\web\e2e\staff-workload\pg063.spec.ts:246:37
+    [cause]: TimeoutError: locator.evaluate: Timeout 2500ms exceeded.
+    Call log:
+      - waiting for getByRole('dialog', { name: 'Edit weekly capacity' }).getByLabel('Scheduled hours', { exact: true })
+
+        at keyboardFocus (C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-b2c418ce9e214df39051169d3880519b\apps\web\e2e\staff-workload\pg063.spec.ts:61:22)
+        at enter (C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-b2c418ce9e214df39051169d3880519b\apps\web\e2e\staff-workload\pg063.spec.ts:212:11)
+        at C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-b2c418ce9e214df39051169d3880519b\apps\web\e2e\staff-workload\pg063.spec.ts:236:15
+        at C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-b2c418ce9e214df39051169d3880519b\apps\web\e2e\staff-workload\pg063.spec.ts:233:7
+
+    Error: V164
+
+      278 |         expect(fixture.mutationMethods).toHaveLength(before)
+      279 |       })
+    > 280 |     } catch (error) { failures.push(new Error(id, { cause: error })) }
+          |                                     ^
+      281 |   }
+      282 |   try {
+      283 |     await test.step("V168 one pending request and successful retry", async () => {
+        at C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-b2c418ce9e214df39051169d3880519b\apps\web\e2e\staff-workload\pg063.spec.ts:280:37
+    [cause]: TimeoutError: locator.evaluate: Timeout 2500ms exceeded.
+    Call log:
+      - waiting for getByRole('dialog', { name: 'Assign staff', exact: true }).getByLabel('Hours per week', { exact: true })
+
+        at keyboardFocus (C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-b2c418ce9e214df39051169d3880519b\apps\web\e2e\staff-workload\pg063.spec.ts:61:22)
+        at enter (C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-b2c418ce9e214df39051169d3880519b\apps\web\e2e\staff-workload\pg063.spec.ts:212:11)
+        at C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-b2c418ce9e214df39051169d3880519b\apps\web\e2e\staff-workload\pg063.spec.ts:267:15
+        at C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-b2c418ce9e214df39051169d3880519b\apps\web\e2e\staff-workload\pg063.spec.ts:250:7
+
+    Error: V165
+
+      278 |         expect(fixture.mutationMethods).toHaveLength(before)
+      279 |       })
+    > 280 |     } catch (error) { failures.push(new Error(id, { cause: error })) }
+          |                                     ^
+      281 |   }
+      282 |   try {
+      283 |     await test.step("V168 one pending request and successful retry", async () => {
+        at C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-b2c418ce9e214df39051169d3880519b\apps\web\e2e\staff-workload\pg063.spec.ts:280:37
+    [cause]: Error: expect(locator).toBeFocused() failed
+
+    Locator:  getByRole('dialog', { name: 'Assign staff', exact: true }).getByRole('combobox', { name: 'Staff', exact: true })
+    Expected: focused
+    Received: inactive
+    Timeout:  5000ms
+
+    Call log:
+      - Expect "toBeFocused" getByRole('dialog', { name: 'Assign staff', exact: true }).getByRole('combobox', { name: 'Staff', exact: true }) with timeout 5000ms
+      - waiting for getByRole('dialog', { name: 'Assign staff', exact: true }).getByRole('combobox', { name: 'Staff', exact: true })
+        14 × locator resolved to <button dir="ltr" type="button" role="combobox" aria-label="Staff" data-state="closed" data-placeholder="" aria-required="true" aria-expanded="false" aria-autocomplete="none" class="flex items-center justify-between gap-2 whitespace-nowrap border [body[data-internal-controls=true]_&]:shadow-none ring-offset-background focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50 [&>span]:min-w-0 [&>span]:line-clamp-1 w-full py-2 h-[34px] min-w-0 rounded-lg border-[col…>…</button>
+           - unexpected value "inactive"
+
+        at C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-b2c418ce9e214df39051169d3880519b\apps\web\e2e\staff-workload\pg063.spec.ts:277:30
+        at C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-b2c418ce9e214df39051169d3880519b\apps\web\e2e\staff-workload\pg063.spec.ts:250:7
+
+    Error: V166
+
+      278 |         expect(fixture.mutationMethods).toHaveLength(before)
+      279 |       })
+    > 280 |     } catch (error) { failures.push(new Error(id, { cause: error })) }
+          |                                     ^
+      281 |   }
+      282 |   try {
+      283 |     await test.step("V168 one pending request and successful retry", async () => {
+        at C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-b2c418ce9e214df39051169d3880519b\apps\web\e2e\staff-workload\pg063.spec.ts:280:37
+    [cause]: TimeoutError: locator.evaluate: Timeout 2500ms exceeded.
+    Call log:
+      - waiting for getByRole('dialog', { name: 'Assign staff', exact: true }).getByRole('combobox', { name: 'Project', exact: true })
+
+        at keyboardFocus (C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-b2c418ce9e214df39051169d3880519b\apps\web\e2e\staff-workload\pg063.spec.ts:61:22)
+        at submit (C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-b2c418ce9e214df39051169d3880519b\apps\web\e2e\staff-workload\pg063.spec.ts:218:11)
+        at C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-b2c418ce9e214df39051169d3880519b\apps\web\e2e\staff-workload\pg063.spec.ts:262:17
+        at C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-b2c418ce9e214df39051169d3880519b\apps\web\e2e\staff-workload\pg063.spec.ts:250:7
+
+    Error: V167
+
+      278 |         expect(fixture.mutationMethods).toHaveLength(before)
+      279 |       })
+    > 280 |     } catch (error) { failures.push(new Error(id, { cause: error })) }
+          |                                     ^
+      281 |   }
+      282 |   try {
+      283 |     await test.step("V168 one pending request and successful retry", async () => {
+        at C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-b2c418ce9e214df39051169d3880519b\apps\web\e2e\staff-workload\pg063.spec.ts:280:37
+    [cause]: TimeoutError: locator.evaluate: Timeout 2500ms exceeded.
+    Call log:
+      - waiting for getByRole('dialog', { name: 'Assign staff', exact: true }).getByRole('combobox', { name: 'Project', exact: true })
+
+        at keyboardFocus (C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-b2c418ce9e214df39051169d3880519b\apps\web\e2e\staff-workload\pg063.spec.ts:61:22)
+        at submit (C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-b2c418ce9e214df39051169d3880519b\apps\web\e2e\staff-workload\pg063.spec.ts:218:11)
+        at C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-b2c418ce9e214df39051169d3880519b\apps\web\e2e\staff-workload\pg063.spec.ts:262:17
+        at C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-b2c418ce9e214df39051169d3880519b\apps\web\e2e\staff-workload\pg063.spec.ts:250:7
+
+    Error: V168
+
+      299 |       expect(payloads).toEqual(Array(2).fill({ employeeId: "alice", week, scheduledHours: 36, timeOffHours: 4 }))
+      300 |     })
+    > 301 |   } catch (error) { failures.push(new Error("V168", { cause: error })) }
+          |                                   ^
+      302 |   finally { releaseFailure?.() }
+      303 |   if (failures.length) throw new AggregateError(failures, "Independent PG-063 T022 lanes failed")
+      304 | })
+        at C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-b2c418ce9e214df39051169d3880519b\apps\web\e2e\staff-workload\pg063.spec.ts:301:35
+    [cause]: TimeoutError: locator.evaluate: Timeout 2500ms exceeded.
+    Call log:
+      - waiting for getByRole('dialog', { name: 'Edit weekly capacity' }).getByLabel('Scheduled hours', { exact: true })
+
+        at keyboardFocus (C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-b2c418ce9e214df39051169d3880519b\apps\web\e2e\staff-workload\pg063.spec.ts:61:22)
+        at enter (C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-b2c418ce9e214df39051169d3880519b\apps\web\e2e\staff-workload\pg063.spec.ts:212:11)
+        at C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-b2c418ce9e214df39051169d3880519b\apps\web\e2e\staff-workload\pg063.spec.ts:288:13
+        at C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-b2c418ce9e214df39051169d3880519b\apps\web\e2e\staff-workload\pg063.spec.ts:283:5
+
+    Error Context: test-results-pg063-T020-T022\staff-workload-pg063-PG-06-0d4d1--and-draft-preserving-retry-chromium\error-context.md
+
+  3) [chromium] › e2e\staff-workload\pg063.spec.ts:306:1 › PG-063 T021 real cancellation, obsolete delivery and account teardown 
+
+    AggregateError: Independent PG-063 T021 lanes failed
+
+      416 |     finally { release(); await tab.close() }
+      417 |   }
+    > 418 |   if (failures.length) throw new AggregateError(failures, "Independent PG-063 T021 lanes failed")
+          |                              ^
+      419 | })
+      420 |
+      421 | test("PG-063 T006 shows department-wide workload metrics", async ({ page }) => {
+        at C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-b2c418ce9e214df39051169d3880519b\apps\web\e2e\staff-workload\pg063.spec.ts:418:30
+
+    Error: V157
+
+      413 |         await expect(tab.getByText("Obsolete error", { exact: true })).toHaveCount(0)
+      414 |       })
+    > 415 |     } catch (error) { failures.push(new Error(id, { cause: error })) }
+          |                                     ^
+      416 |     finally { release(); await tab.close() }
+      417 |   }
+      418 |   if (failures.length) throw new AggregateError(failures, "Independent PG-063 T021 lanes failed")
+        at C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-b2c418ce9e214df39051169d3880519b\apps\web\e2e\staff-workload\pg063.spec.ts:415:37
+    [cause]: Error: expect(received).toBe(expected) // Object.is equality
+
+    Expected: true
+    Received: false
+
+    Call Log:
+    - Timeout 5000ms exceeded while waiting on the predicate
+        at C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-b2c418ce9e214df39051169d3880519b\apps\web\e2e\staff-workload\pg063.spec.ts:381:61
+        at C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-b2c418ce9e214df39051169d3880519b\apps\web\e2e\staff-workload\pg063.spec.ts:320:7
+
+    Error: V158
+
+      413 |         await expect(tab.getByText("Obsolete error", { exact: true })).toHaveCount(0)
+      414 |       })
+    > 415 |     } catch (error) { failures.push(new Error(id, { cause: error })) }
+          |                                     ^
+      416 |     finally { release(); await tab.close() }
+      417 |   }
+      418 |   if (failures.length) throw new AggregateError(failures, "Independent PG-063 T021 lanes failed")
+        at C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-b2c418ce9e214df39051169d3880519b\apps\web\e2e\staff-workload\pg063.spec.ts:415:37
+    [cause]: Error: expect(locator).toBeVisible() failed
+
+    Locator: getByRole('dialog', { name: 'Alice', exact: true })
+    Expected: visible
+    Timeout: 5000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" getByRole('dialog', { name: 'Alice', exact: true }) with timeout 5000ms
+      - waiting for getByRole('dialog', { name: 'Alice', exact: true })
+
+        at C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-b2c418ce9e214df39051169d3880519b\apps\web\e2e\staff-workload\pg063.spec.ts:373:31
+        at C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-b2c418ce9e214df39051169d3880519b\apps\web\e2e\staff-workload\pg063.spec.ts:320:7
+
+    Error: V159
+
+      413 |         await expect(tab.getByText("Obsolete error", { exact: true })).toHaveCount(0)
+      414 |       })
+    > 415 |     } catch (error) { failures.push(new Error(id, { cause: error })) }
+          |                                     ^
+      416 |     finally { release(); await tab.close() }
+      417 |   }
+      418 |   if (failures.length) throw new AggregateError(failures, "Independent PG-063 T021 lanes failed")
+        at C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-b2c418ce9e214df39051169d3880519b\apps\web\e2e\staff-workload\pg063.spec.ts:415:37
+    [cause]: Error: expect(locator).toBeVisible() failed
+
+    Locator: getByRole('dialog', { name: 'Alice', exact: true })
+    Expected: visible
+    Timeout: 5000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" getByRole('dialog', { name: 'Alice', exact: true }) with timeout 5000ms
+      - waiting for getByRole('dialog', { name: 'Alice', exact: true })
+
+        at C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-b2c418ce9e214df39051169d3880519b\apps\web\e2e\staff-workload\pg063.spec.ts:373:31
+        at C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-b2c418ce9e214df39051169d3880519b\apps\web\e2e\staff-workload\pg063.spec.ts:320:7
+
+    Error: V160
+
+      413 |         await expect(tab.getByText("Obsolete error", { exact: true })).toHaveCount(0)
+      414 |       })
+    > 415 |     } catch (error) { failures.push(new Error(id, { cause: error })) }
+          |                                     ^
+      416 |     finally { release(); await tab.close() }
+      417 |   }
+      418 |   if (failures.length) throw new AggregateError(failures, "Independent PG-063 T021 lanes failed")
+        at C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-b2c418ce9e214df39051169d3880519b\apps\web\e2e\staff-workload\pg063.spec.ts:415:37
+    [cause]: Error: expect(locator).toBeVisible() failed
+
+    Locator: getByRole('dialog', { name: 'Alice', exact: true })
+    Expected: visible
+    Timeout: 5000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" getByRole('dialog', { name: 'Alice', exact: true }) with timeout 5000ms
+      - waiting for getByRole('dialog', { name: 'Alice', exact: true })
+
+        at C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-b2c418ce9e214df39051169d3880519b\apps\web\e2e\staff-workload\pg063.spec.ts:373:31
+        at C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-b2c418ce9e214df39051169d3880519b\apps\web\e2e\staff-workload\pg063.spec.ts:320:7
+
+    Error Context: test-results-pg063-T020-T022\staff-workload-pg063-PG-06-25e38-livery-and-account-teardown-chromium\error-context.md
+
+  3 failed
+    [chromium] › e2e\staff-workload\pg063.spec.ts:113:1 › PG-063 T020 keyboard controls and measured responsive layout 
+    [chromium] › e2e\staff-workload\pg063.spec.ts:190:1 › PG-063 T022 keyboard validation and draft-preserving retry 
+    [chromium] › e2e\staff-workload\pg063.spec.ts:306:1 › PG-063 T021 real cancellation, obsolete delivery and account teardown 
+Playwright exit 1
+Owned PID 2368 exit  (may be forced)
+Owned PID 10760 exit  (may be forced)
+Owned PID 27900 exit  (may be forced)
+Owned log stub.remaining.stdout
+OWNED_STUB 53692
+Owned log stub.remaining.stderr
+Owned log next.remaining.stdout
+ GET /staff-workload 200 in 43ms (next.js: 3ms, proxy.ts: 6ms, application-code: 34ms)
+ GET /staff-workload 200 in 37ms (next.js: 3ms, proxy.ts: 6ms, application-code: 27ms)
+ GET /staff-workload 200 in 46ms (next.js: 4ms, proxy.ts: 6ms, application-code: 36ms)
+ GET /staff-workload 200 in 37ms (next.js: 3ms, proxy.ts: 5ms, application-code: 29ms)
+ GET /staff-workload 200 in 54ms (next.js: 4ms, proxy.ts: 5ms, application-code: 45ms)
+ GET /staff-workload 200 in 53ms (next.js: 5ms, proxy.ts: 6ms, application-code: 42ms)
+ GET /staff-workload 200 in 60ms (next.js: 5ms, proxy.ts: 7ms, application-code: 48ms)
+ GET /staff-workload 200 in 54ms (next.js: 5ms, proxy.ts: 8ms, application-code: 41ms)
+ GET /staff-workload 200 in 35ms (next.js: 3ms, proxy.ts: 4ms, application-code: 28ms)
+ GET /staff-workload 200 in 49ms (next.js: 4ms, proxy.ts: 7ms, application-code: 38ms)
+ GET /staff-workload 200 in 36ms (next.js: 3ms, proxy.ts: 5ms, application-code: 28ms)
+ GET /staff-workload 200 in 34ms (next.js: 4ms, proxy.ts: 4ms, application-code: 26ms)
+ GET /staff-workload 200 in 42ms (next.js: 3ms, proxy.ts: 5ms, application-code: 34ms)
+ GET /staff-workload 200 in 81ms (next.js: 7ms, proxy.ts: 21ms, application-code: 53ms)
+ GET /staff-workload 200 in 37ms (next.js: 4ms, proxy.ts: 4ms, application-code: 30ms)
+ GET /staff-workload 200 in 39ms (next.js: 3ms, proxy.ts: 4ms, application-code: 31ms)
+ GET /staff-workload 200 in 35ms (next.js: 4ms, proxy.ts: 5ms, application-code: 27ms)
+ GET /staff-workload 200 in 36ms (next.js: 3ms, proxy.ts: 4ms, application-code: 29ms)
+ GET /staff-workload 200 in 36ms (next.js: 3ms, proxy.ts: 5ms, application-code: 28ms)
+ GET /staff-workload 200 in 35ms (next.js: 3ms, proxy.ts: 4ms, application-code: 27ms)
+ GET /staff-workload 200 in 40ms (next.js: 4ms, proxy.ts: 7ms, application-code: 29ms)
+ GET /staff-workload 200 in 43ms (next.js: 3ms, proxy.ts: 5ms, application-code: 35ms)
+ GET /staff-workload 200 in 44ms (next.js: 4ms, proxy.ts: 6ms, application-code: 35ms)
+ GET /staff-workload 200 in 33ms (next.js: 3ms, proxy.ts: 4ms, application-code: 27ms)
+ GET /staff-workload 200 in 32ms (next.js: 3ms, proxy.ts: 4ms, application-code: 25ms)
+ GET /staff-workload 200 in 58ms (next.js: 4ms, proxy.ts: 7ms, application-code: 47ms)
+ GET /staff-workload 200 in 83ms (next.js: 9ms, proxy.ts: 7ms, application-code: 67ms)
+ GET /staff-workload 200 in 53ms (next.js: 3ms, proxy.ts: 8ms, application-code: 42ms)
+ GET /staff-workload 200 in 37ms (next.js: 3ms, proxy.ts: 5ms, application-code: 29ms)
+[?25h
+Owned log next.remaining.stderr
+Wrapper numeric exit 1

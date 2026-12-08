@@ -1,0 +1,55 @@
+API request failed {
+  correlationId: 'ddb807fc-2859-4f2f-8aeb-c24eb2dff983',
+  endpoint: 'GET /api/inquiry-conversations/events',
+  status: 503
+} HttpError: Live messaging is temporarily unavailable. You can refresh to check for messages.
+    at Object.subscribe (file:///C:/Users/ADMIN/Documents/Thesis/Nexus/.pg063-browser-c12927fec1834f558801d8cc1746a197/apps/api/.test-build/run-SvYQpd/apps/api/src/features/request-conversations/request-conversations.realtime.js:19:27)
+    at file:///C:/Users/ADMIN/Documents/Thesis/Nexus/.pg063-browser-c12927fec1834f558801d8cc1746a197/apps/api/.test-build/run-SvYQpd/apps/api/src/features/request-conversations/conversation-stream.js:89:38
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5) {
+  status: 503,
+  details: undefined
+}
+API request failed {
+  correlationId: '2cb97b09-219b-4373-bfc3-b25295f73a15',
+  endpoint: 'GET /api/inquiry-conversations/events',
+  status: 503
+} HttpError: Live messaging is temporarily unavailable. You can refresh to check for messages.
+    at Object.subscribe (file:///C:/Users/ADMIN/Documents/Thesis/Nexus/.pg063-browser-c12927fec1834f558801d8cc1746a197/apps/api/.test-build/run-SvYQpd/apps/api/src/features/request-conversations/request-conversations.realtime.js:19:27)
+    at file:///C:/Users/ADMIN/Documents/Thesis/Nexus/.pg063-browser-c12927fec1834f558801d8cc1746a197/apps/api/.test-build/run-SvYQpd/apps/api/src/features/request-conversations/conversation-stream.js:89:38
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5) {
+  status: 503,
+  details: undefined
+}
+API request failed {
+  correlationId: '5913799f-8067-4b4e-a96f-a9de54469805',
+  endpoint: 'GET /api/inquiry-conversations/events',
+  status: 503
+} HttpError: Live messaging is temporarily unavailable. You can refresh to check for messages.
+    at Object.subscribe (file:///C:/Users/ADMIN/Documents/Thesis/Nexus/.pg063-browser-c12927fec1834f558801d8cc1746a197/apps/api/.test-build/run-SvYQpd/apps/api/src/features/request-conversations/request-conversations.realtime.js:19:27)
+    at file:///C:/Users/ADMIN/Documents/Thesis/Nexus/.pg063-browser-c12927fec1834f558801d8cc1746a197/apps/api/.test-build/run-SvYQpd/apps/api/src/features/request-conversations/conversation-stream.js:89:38
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5) {
+  status: 503,
+  details: undefined
+}
+API request failed {
+  correlationId: '39d2a4be-012f-4db5-9fbb-e11c6b2567a7',
+  endpoint: 'GET /api/inquiry-conversations/events',
+  status: 503
+} HttpError: Live messaging is temporarily unavailable. You can refresh to check for messages.
+    at Object.subscribe (file:///C:/Users/ADMIN/Documents/Thesis/Nexus/.pg063-browser-c12927fec1834f558801d8cc1746a197/apps/api/.test-build/run-SvYQpd/apps/api/src/features/request-conversations/request-conversations.realtime.js:19:27)
+    at file:///C:/Users/ADMIN/Documents/Thesis/Nexus/.pg063-browser-c12927fec1834f558801d8cc1746a197/apps/api/.test-build/run-SvYQpd/apps/api/src/features/request-conversations/conversation-stream.js:89:38
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5) {
+  status: 503,
+  details: undefined
+}
+API request failed {
+  correlationId: 'd277a76c-c784-4405-a7ef-e70709a65396',
+  endpoint: 'GET /api/inquiry-conversations/events',
+  status: 503
+} HttpError: Live messaging is temporarily unavailable. You can refresh to check for messages.
+    at Object.subscribe (file:///C:/Users/ADMIN/Documents/Thesis/Nexus/.pg063-browser-c12927fec1834f558801d8cc1746a197/apps/api/.test-build/run-SvYQpd/apps/api/src/features/request-conversations/request-conversations.realtime.js:19:27)
+    at file:///C:/Users/ADMIN/Documents/Thesis/Nexus/.pg063-browser-c12927fec1834f558801d8cc1746a197/apps/api/.test-build/run-SvYQpd/apps/api/src/features/request-conversations/conversation-stream.js:89:38
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5) {
+  status: 503,
+  details: undefined
+}

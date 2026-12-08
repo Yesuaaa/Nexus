@@ -1,0 +1,65 @@
+﻿PG-063 T008/T009 attempt 2; V075 uses legal scheduled insert then cancellation update, revision 74cfad2937128ef1a3e3ebe474558b7efabb1146
+Command: node scripts/run-tests.mjs --test-isolation=none tests/features/workload/availability.test.ts
+Preflight: initial non-DSNs; child embedded-only sentinels. Owned in-memory PGlite migrated internally; harness constructs verified ephemeral loopback socket and Express before Prisma or HTTP connections. No dotenv loaded. Workload routes do not call providers; payment flags false in child and provider/proxy keys removed. Session tokens generated for synthetic fixtures and never archived.
+▶ workload uses HR policy context without inventing availability
+  ✔ effective policy dates preserve flexible daily targets and rest days (141.7522ms)
+  ✔ known busy times and overlaps belong only to the current head (80.5777ms)
+  ✔ shared calendar queries retain completed history without turning it into workload commitments (96.2762ms)
+  ✔ clock-in and overnight actual hours do not alter planning or allocations (128.4404ms)
+  ▶ PG-063 T008 exact weekly requirement labels and policy variants
+    ✔ V074 midweek switch A024 A025 A026 A027 (35.5269ms)
+    ✔ V077 explicit rest A024 A025 A026 A027 (33.3642ms)
+    ✔ V078 time zones A024 A025 A026 A027 (36.3126ms)
+    ✔ V076 missing coverage A024 A025 A026 A027 (38.004ms)
+    ✔ V075 canceled assignment A024 A025 A026 A027 (54.7749ms)
+  ✔ PG-063 T008 exact weekly requirement labels and policy variants (199.5044ms)
+  ▶ PG-063 T009 exact commitment identity and independent planning state
+    ✔ V079 UTC and exact overlap A028 A029 A030 A031 (62.5952ms)
+    ✔ V080 ordinary staff exclusions A028 A029 A030 A031 (63.6189ms)
+    ✔ V081 no mapped Employee A028 A029 A030 A031 (47.5989ms)
+  ✔ PG-063 T009 exact commitment identity and independent planning state (174.6176ms)
+  ✔ existing head-only permission is rechecked server-side (46.6828ms)
+  ▶ PG-063 T002 direct workload authorization and independent state
+    ✔ V008 A004 current head (29.4957ms)
+    ▶ expired and revoked session lanes
+      ✔ V010 A004 A005 A006 (75.1272ms)
+      ✔ V018 A004 A005 A006 (99.7985ms)
+      ✔ V025 A004 A005 A006 (67.2896ms)
+      ✔ V032 A004 A005 A006 (53.7224ms)
+      ✔ V011 A004 A005 A006 revoked session (68.6115ms)
+    ✔ expired and revoked session lanes (435.1555ms)
+    ✔ V009 GET no bearer A004 A005 A006 (44.7711ms)
+    ✔ V012 GET USER A004 A005 A006 (71.5436ms)
+    ✔ V013 GET ordinary STAFF A004 A005 A006 (74.6571ms)
+    ✔ V014 GET ADMIN A004 A005 A006 (69.4246ms)
+    ✔ V015 GET SUPERADMIN A004 A005 A006 (73.6986ms)
+    ✔ V016 GET former head A004 A005 A006 (60.0446ms)
+    ✔ V017 PUT no bearer A004 A005 A006 (43.2496ms)
+    ✔ V019 PUT USER A004 A005 A006 (60.0193ms)
+    ✔ V020 PUT ordinary STAFF A004 A005 A006 (50.4619ms)
+    ✔ V021 PUT ADMIN A004 A005 A006 (54.8275ms)
+    ✔ V022 PUT SUPERADMIN A004 A005 A006 (64.3931ms)
+    ✔ V023 PUT former head A004 A005 A006 (51.8172ms)
+    ✔ V024 PUT no bearer A004 A005 A006 (43.0504ms)
+    ✔ V026 PUT USER A004 A005 A006 (58.911ms)
+    ✔ V027 PUT ordinary STAFF A004 A005 A006 (49.7284ms)
+    ✔ V028 PUT ADMIN A004 A005 A006 (51.9937ms)
+    ✔ V029 PUT SUPERADMIN A004 A005 A006 (58.0931ms)
+    ✔ V030 PUT former head A004 A005 A006 (49.451ms)
+    ✔ V031 DELETE no bearer A004 A005 A006 (44.6798ms)
+    ✔ V033 DELETE USER A004 A005 A006 (61.0356ms)
+    ✔ V034 DELETE ordinary STAFF A004 A005 A006 (48.3123ms)
+    ✔ V035 DELETE ADMIN A004 A005 A006 (51.2908ms)
+    ✔ V036 DELETE SUPERADMIN A004 A005 A006 (63.1611ms)
+    ✔ V037 DELETE former head A004 A005 A006 (49.2641ms)
+  ✔ PG-063 T002 direct workload authorization and independent state (1900.7504ms)
+✔ workload uses HR policy context without inventing availability (5290.489ms)
+ℹ tests 48
+ℹ suites 0
+ℹ pass 48
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 6194.1015
+Numeric exit: 0

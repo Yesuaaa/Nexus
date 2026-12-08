@@ -1,0 +1,22 @@
+﻿PG-063 T004 attempt 2
+Revision 74cfad2937128ef1a3e3ebe474558b7efabb1146
+Command: node scripts/run-tests.mjs --test-isolation=none tests/features/workload/pg063-week.test.ts
+Preflight: pure unit imports, initial non-DSN database targets, child runner embedded-only sentinel, no provider imports.
+▶ PG-063 T004 validates a canonical UTC Monday
+  ✔ V043 A012 (1.3989ms)
+  ✔ V044 A012 (0.1644ms)
+  ✔ V045 A013 (0.614ms)
+  ✔ V046 A013 (0.1275ms)
+  ✔ V047 A013 (0.1345ms)
+  ✔ V048 A013 (0.1094ms)
+  ✔ V049 A013 (0.0972ms)
+✔ PG-063 T004 validates a canonical UTC Monday (4.1544ms)
+ℹ tests 8
+ℹ suites 0
+ℹ pass 8
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 21.9748
+Numeric exit: 0

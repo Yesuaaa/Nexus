@@ -1,0 +1,52 @@
+﻿PG-063 T023 V169/V170 rewrite attempt 1
+Revision 74cfad2937128ef1a3e3ebe474558b7efabb1146
+Preflight: owned hashed API and web fixture source, no dotenv in app or nested workspace ancestors, all effective database/direct/shadow targets non-DSN before owned socket provisioning, fixture asserts sentinel and provider disables; Express bound to owned 51964 before Next launch, loopback 51965 verified before browser operation. Synthetic data and no provider endpoints. Build footprint limited to mirror and attempt evidence.
+Commands: node scripts/run-tests.mjs --fixture tests/support/pg063-rewrite.ts; node node_modules/next/dist/bin/next dev --webpack --hostname 127.0.0.1 --port 51965; node node_modules/@playwright/test/cli.js test --config playwright.pg063-rewrite.config.ts --output test-results-pg063-rewrite
+Owned listener 51964 PID 9348
+Owned listener 51965 PID 25636
+Browser preflight: verified live local Express and Next owned listeners. No route interception.
+
+Running 1 test using 1 worker
+
+(node:28396) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  x  1 [chromium] › e2e-integrated\staff-workload.pg063.spec.ts:19:1 › PG-063 T023 operational workload through genuine rewrite (184ms)
+
+
+  1) [chromium] › e2e-integrated\staff-workload.pg063.spec.ts:19:1 › PG-063 T023 operational workload through genuine rewrite 
+
+    Error: page.goto: Protocol error (Page.navigate): Cannot navigate to invalid URL
+    Call log:
+      - navigating to "/staff-workload", waiting until "load"
+
+
+      62 |     const pending = wait("GET", "/api/workload")
+      63 |     if (remount) await page.reload()
+    > 64 |     else await page.goto("/staff-workload")
+         |                     ^
+      65 |     const response = await pending
+      66 |     expect(new URL(response.url()).searchParams.get("week")).toBe(week)
+      67 |     expect(response.status()).toBe(200)
+        at read (C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-c12927fec1834f558801d8cc1746a197\apps\web\e2e-integrated\staff-workload.pg063.spec.ts:64:21)
+        at C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-c12927fec1834f558801d8cc1746a197\apps\web\e2e-integrated\staff-workload.pg063.spec.ts:74:9
+
+    Error: page.waitForResponse: Test ended.
+
+      43 |   const observed: Receipt[] = []
+      44 |   function wait(method: string, path: string) {
+    > 45 |     return page.waitForResponse((response) => {
+         |                 ^
+      46 |       const url = new URL(response.url())
+      47 |       return url.origin === origin && url.pathname === path && response.request().method() === method
+      48 |     })
+        at wait (C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-c12927fec1834f558801d8cc1746a197\apps\web\e2e-integrated\staff-workload.pg063.spec.ts:45:17)
+        at read (C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-c12927fec1834f558801d8cc1746a197\apps\web\e2e-integrated\staff-workload.pg063.spec.ts:62:21)
+        at C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-c12927fec1834f558801d8cc1746a197\apps\web\e2e-integrated\staff-workload.pg063.spec.ts:74:9
+
+    Error Context: test-results-pg063-rewrite\staff-workload.pg063-PG-06-ef572-oad-through-genuine-rewrite-chromium\error-context.md
+
+  1 failed
+    [chromium] › e2e-integrated\staff-workload.pg063.spec.ts:19:1 › PG-063 T023 operational workload through genuine rewrite 
+Playwright numeric exit 1
+Owned listener 51964 PID 9348
+Express shutdown receipt 204

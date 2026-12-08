@@ -1,0 +1,98 @@
+﻿PG-063 T020–T022 mocked Chromium attempt 1
+Revision 74cfad2937128ef1a3e3ebe474558b7efabb1146
+Preflight: Owned mirror and updated spec hash verified, dotenv-free app and parent dirs, owned output and TEMP, installed dependency junctions accessed for runtime reads, three database targets non-DSNs and not used, external credentials and proxies removed, telemetry and geolocation disabled. Next rewrite may target only the owned non-forwarding stub selected at startup. No Express or external provider is used.
+Commands: node pg063-owned-stub.cjs; node node_modules/next/dist/bin/next dev --webpack --hostname 127.0.0.1 --port 51975; node node_modules/@playwright/test/cli.js test --config playwright.pg063.config.ts --grep PG-063.targeted.capacity --output test-results-pg063-support-2
+Stub loopback verified as PID 1988 on port 64212
+Browser preflight: verified task-owned Next loopback PID 10072; live mode disabled; test-scoped API mocks; no real credentials; output in owned mirror.
+
+Running 1 test using 1 worker
+
+(node:18600) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+PG-063 supporting V162 verified
+  x  1 [chromium] › e2e\staff-workload\pg063.spec.ts:65:1 › PG-063 targeted capacity dialog supporting checks (18.1s)
+
+
+  1) [chromium] › e2e\staff-workload\pg063.spec.ts:65:1 › PG-063 targeted capacity dialog supporting checks 
+
+    AggregateError: Independent capacity dialog checks
+
+      128 |     }
+      129 |   }
+    > 130 |   if (failures.length) throw new AggregateError(failures, "Independent capacity dialog checks")
+          |                              ^
+      131 | })
+      132 |
+      133 | async function keyboardFocus(page: Page, target: Locator, key = "Tab") {
+        at C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-a9df5653b22c436a9ed9173088af11e5\apps\web\e2e\staff-workload\pg063.spec.ts:130:30
+
+    Error: V163: locator.evaluate: Timeout 3500ms exceeded.
+    Call log:
+      - waiting for getByRole('dialog', { name: 'Edit weekly capacity' }).locator('input[name="scheduledHours"]')
+
+
+      141 |
+      142 | function laneFailure(id: string, error: unknown) {
+    > 143 |   return new Error(
+          |          ^
+      144 |     `${id}: ${error instanceof Error ? error.message : String(error)}`,
+      145 |     { cause: error },
+      146 |   )
+        at laneFailure (C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-a9df5653b22c436a9ed9173088af11e5\apps\web\e2e\staff-workload\pg063.spec.ts:143:10)
+        at C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-a9df5653b22c436a9ed9173088af11e5\apps\web\e2e\staff-workload\pg063.spec.ts:124:21
+    [cause]: TimeoutError: locator.evaluate: Timeout 3500ms exceeded.
+    Call log:
+      - waiting for getByRole('dialog', { name: 'Edit weekly capacity' }).locator('input[name="scheduledHours"]')
+
+        at keyboardFocus (C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-a9df5653b22c436a9ed9173088af11e5\apps\web\e2e\staff-workload\pg063.spec.ts:135:22)
+        at type (C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-a9df5653b22c436a9ed9173088af11e5\apps\web\e2e\staff-workload\pg063.spec.ts:93:17)
+        at C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-a9df5653b22c436a9ed9173088af11e5\apps\web\e2e\staff-workload\pg063.spec.ts:101:15
+        at C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-a9df5653b22c436a9ed9173088af11e5\apps\web\e2e\staff-workload\pg063.spec.ts:75:7
+
+    Error: V168: locator.evaluate: Timeout 3500ms exceeded.
+    Call log:
+      - waiting for getByRole('dialog', { name: 'Edit weekly capacity' }).locator('input[name="scheduledHours"]')
+
+
+      141 |
+      142 | function laneFailure(id: string, error: unknown) {
+    > 143 |   return new Error(
+          |          ^
+      144 |     `${id}: ${error instanceof Error ? error.message : String(error)}`,
+      145 |     { cause: error },
+      146 |   )
+        at laneFailure (C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-a9df5653b22c436a9ed9173088af11e5\apps\web\e2e\staff-workload\pg063.spec.ts:143:10)
+        at C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-a9df5653b22c436a9ed9173088af11e5\apps\web\e2e\staff-workload\pg063.spec.ts:124:21
+    [cause]: TimeoutError: locator.evaluate: Timeout 3500ms exceeded.
+    Call log:
+      - waiting for getByRole('dialog', { name: 'Edit weekly capacity' }).locator('input[name="scheduledHours"]')
+
+        at keyboardFocus (C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-a9df5653b22c436a9ed9173088af11e5\apps\web\e2e\staff-workload\pg063.spec.ts:135:22)
+        at type (C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-a9df5653b22c436a9ed9173088af11e5\apps\web\e2e\staff-workload\pg063.spec.ts:93:17)
+        at C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-a9df5653b22c436a9ed9173088af11e5\apps\web\e2e\staff-workload\pg063.spec.ts:101:15
+        at C:\Users\ADMIN\Documents\Thesis\Nexus\.pg063-browser-a9df5653b22c436a9ed9173088af11e5\apps\web\e2e\staff-workload\pg063.spec.ts:75:7
+
+    Error Context: test-results-pg063-support-2\staff-workload-pg063-PG-06-4f66b-ty-dialog-supporting-checks-chromium\error-context.md
+
+  1 failed
+    [chromium] › e2e\staff-workload\pg063.spec.ts:65:1 › PG-063 targeted capacity dialog supporting checks 
+Playwright exit 1
+Owned PID 1988 exit  (may be forced)
+Owned PID 8040 exit  (may be forced)
+Owned PID 10072 exit  (may be forced)
+Owned log stub.target2.stdout
+OWNED_STUB 64212
+Owned log stub.target2.stderr
+Owned log next.target2.stdout
+â–² Next.js 16.4.6 (webpack)
+- Local:         http://127.0.0.1:51975
+- Network:       http://127.0.0.1:51975
+âœ“ Ready in 649ms
+âœ“ Running next.config.ts took 61ms
+
+â—‹ Compiling /(portal)/staff-workload/page ...
+ GET /staff-workload 200 in 4.7s (next.js: 4.2s, proxy.ts: 108ms, application-code: 374ms)
+ GET /staff-workload 200 in 51ms (next.js: 4ms, proxy.ts: 6ms, application-code: 40ms)
+ GET /staff-workload 200 in 43ms (next.js: 3ms, proxy.ts: 6ms, application-code: 33ms)
+Owned log next.target2.stderr
+Wrapper numeric exit 1

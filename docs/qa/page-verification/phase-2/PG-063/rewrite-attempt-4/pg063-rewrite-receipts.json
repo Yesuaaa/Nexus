@@ -1,0 +1,161 @@
+{
+  "attempt": "pg063-rewrite-attempt-4",
+  "revision": "74cfad2937128ef1a3e3ebe474558b7efabb1146",
+  "case": "T023",
+  "variants": [
+    "V169",
+    "V170"
+  ],
+  "employeeId": "pg063-local-employee",
+  "week": "2026-11-09",
+  "browser": [
+    {
+      "receipt": "30ab42d9-af10-4c49-80b1-196ab1b18f09",
+      "correlation": "358ca6d8-dcc2-4af5-b4b6-c30b2cb4bfcb",
+      "method": "GET",
+      "path": "/api/workload",
+      "status": 200,
+      "actor": "pg063-head"
+    },
+    {
+      "receipt": "9017fe5d-57ed-40b7-8217-19e5ebca8443",
+      "correlation": "ca8dec66-0c1b-4e25-9c4f-b081f1c7802b",
+      "method": "PUT",
+      "path": "/api/workload/capacity",
+      "status": 200,
+      "actor": "pg063-head"
+    },
+    {
+      "receipt": "45761dba-8e13-4372-88b3-81538030bc47",
+      "correlation": "f45ad3a3-7b42-4f75-850c-ec5777d5e07e",
+      "method": "GET",
+      "path": "/api/workload",
+      "status": 200,
+      "actor": "pg063-head"
+    }
+  ],
+  "directDenials": [
+    {
+      "receipt": "f659a8ee-0dea-4907-8868-861e85f2079d",
+      "correlation": "a4ebbc93-8704-4528-8226-793d2581359f",
+      "method": "PUT",
+      "path": "/api/workload/capacity",
+      "status": 403,
+      "actor": "pg063-staff"
+    },
+    {
+      "receipt": "c6a5baae-dc55-41c7-a576-ecd8cdff6a05",
+      "correlation": "01d84b43-8a68-425b-82a6-a13d732343b4",
+      "method": "PUT",
+      "path": "/api/workload/capacity",
+      "status": 404,
+      "actor": "pg063-foreign"
+    }
+  ],
+  "independent": {
+    "receipts": [
+      {
+        "receipt": "fcf2c112-9cb0-4f2b-b8be-d9c089b09720",
+        "path": "/api/workload",
+        "method": "GET",
+        "status": 200,
+        "actor": "pg063-head",
+        "correlation": "d0e728a0-3ba6-4deb-a520-c16974696766"
+      },
+      {
+        "receipt": "30ab42d9-af10-4c49-80b1-196ab1b18f09",
+        "path": "/api/workload",
+        "method": "GET",
+        "status": 200,
+        "actor": "pg063-head",
+        "correlation": "358ca6d8-dcc2-4af5-b4b6-c30b2cb4bfcb"
+      },
+      {
+        "receipt": "9017fe5d-57ed-40b7-8217-19e5ebca8443",
+        "path": "/api/workload/capacity",
+        "method": "PUT",
+        "status": 200,
+        "actor": "pg063-head",
+        "correlation": "ca8dec66-0c1b-4e25-9c4f-b081f1c7802b"
+      },
+      {
+        "receipt": "2834cbf6-a26d-4b1f-ac9d-b48b661db5ab",
+        "path": "/api/workload",
+        "method": "GET",
+        "status": 200,
+        "actor": "pg063-head",
+        "correlation": "7ffba7d1-c025-4e89-a58b-dc3ba13cc263"
+      },
+      {
+        "receipt": "10d8affe-5060-4742-ac4e-1ada95e0aac8",
+        "path": "/api/workload",
+        "method": "GET",
+        "status": 200,
+        "actor": "pg063-head",
+        "correlation": "3a0b394e-3d56-4d20-bb60-a1617e21f2a3"
+      },
+      {
+        "receipt": "45761dba-8e13-4372-88b3-81538030bc47",
+        "path": "/api/workload",
+        "method": "GET",
+        "status": 200,
+        "actor": "pg063-head",
+        "correlation": "f45ad3a3-7b42-4f75-850c-ec5777d5e07e"
+      },
+      {
+        "receipt": "f659a8ee-0dea-4907-8868-861e85f2079d",
+        "path": "/api/workload/capacity",
+        "method": "PUT",
+        "status": 403,
+        "actor": "pg063-staff",
+        "correlation": "a4ebbc93-8704-4528-8226-793d2581359f"
+      },
+      {
+        "receipt": "c6a5baae-dc55-41c7-a576-ecd8cdff6a05",
+        "path": "/api/workload/capacity",
+        "method": "PUT",
+        "status": 404,
+        "actor": "pg063-foreign",
+        "correlation": "01d84b43-8a68-425b-82a6-a13d732343b4"
+      }
+    ],
+    "capacities": [
+      {
+        "employeeId": "pg063-local-employee",
+        "week": "2026-11-09",
+        "scheduledHours": 40,
+        "timeOffHours": 8,
+        "updatedById": "pg063-head"
+      }
+    ],
+    "audit": [
+      {
+        "event": "CAPACITY_UPDATED",
+        "actorId": "pg063-head",
+        "subjectId": "pg063-local-employee",
+        "changes": [
+          {
+            "after": "2026-11-09",
+            "field": "Week",
+            "before": null
+          },
+          {
+            "after": 40,
+            "field": "Scheduled hours",
+            "before": null
+          },
+          {
+            "after": 8,
+            "field": "Time off hours",
+            "before": null
+          }
+        ]
+      }
+    ],
+    "tableCount": 102,
+    "changedTables": [
+      "ServiceOperationLog",
+      "WorkloadCapacity"
+    ]
+  }
+}

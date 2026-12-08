@@ -1,0 +1,36 @@
+﻿PG-063 T020–T022 mocked Chromium attempt 1
+Revision 74cfad2937128ef1a3e3ebe474558b7efabb1146
+Preflight: Owned mirror and updated spec hash verified, dotenv-free app and parent dirs, owned output and TEMP, installed dependency junctions accessed for runtime reads, three database targets non-DSNs and not used, external credentials and proxies removed, telemetry and geolocation disabled. Next rewrite may target only the owned non-forwarding stub selected at startup. No Express or external provider is used.
+Commands: node pg063-owned-stub.cjs; node node_modules/next/dist/bin/next dev --webpack --hostname 127.0.0.1 --port 51979; node node_modules/@playwright/test/cli.js test --config playwright.pg063.config.ts --grep PG-063.targeted.details --output test-results-pg063-details-2
+Stub loopback verified as PID 15396 on port 64562
+Browser preflight: verified task-owned Next loopback PID 11792; live mode disabled; test-scoped API mocks; no real credentials; output in owned mirror.
+
+Running 1 test using 1 worker
+
+(node:17540) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ok 1 [chromium] › e2e\staff-workload\pg063.spec.ts:65:1 › PG-063 targeted details and replacement supporting checks (9.8s)
+
+  1 passed (11.2s)
+Playwright exit 0
+Owned PID 11792 exit  (may be forced)
+Owned PID 15396 exit  (may be forced)
+Owned PID 27180 exit  (may be forced)
+Owned log stub.target7.stdout
+OWNED_STUB 64562
+Owned log stub.target7.stderr
+Owned log next.target7.stdout
+â–² Next.js 16.4.6 (webpack)
+- Local:         http://127.0.0.1:51979
+- Network:       http://127.0.0.1:51979
+âœ“ Ready in 798ms
+âœ“ Running next.config.ts took 68ms
+
+â—‹ Compiling /(portal)/staff-workload/page ...
+ GET /staff-workload 200 in 5.4s (next.js: 4.9s, proxy.ts: 130ms, application-code: 369ms)
+ GET /staff-workload 200 in 50ms (next.js: 5ms, proxy.ts: 9ms, application-code: 36ms)
+[?25h
+Owned log next.target7.stderr
+[browser] You have Reduced Motion enabled on your device. Animations may not appear as expected.. For more information and steps for solving, visit https://motion.dev/troubleshooting/reduced-motion-disabled (src\components\ui\menu-motion.tsx:15:43)
+[browser] You have Reduced Motion enabled on your device. Animations may not appear as expected.. For more information and steps for solving, visit https://motion.dev/troubleshooting/reduced-motion-disabled (src\components\ui\menu-motion.tsx:15:43)
+Wrapper numeric exit 0
