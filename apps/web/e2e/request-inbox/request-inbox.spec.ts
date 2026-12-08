@@ -1,4 +1,9 @@
 import { expect, test, type Page } from "@playwright/test"
+import {
+  verifyPg058Metrics,
+  verifyPg058Refresh,
+  verifyPg058Responsive,
+} from "./pg058-overview-assertions"
 import type { Account } from "../../src/features/auth/model/types"
 import type { BookingDetails } from "../../src/features/bookings/api/bookings-api"
 import type { InboxRequest } from "../../src/features/request-inbox/api/request-inbox-api"
@@ -567,6 +572,7 @@ test("department head sees a department-scoped request overview", async ({
       state.queries.some((query) => query.includes("search=booking-11")),
     )
     .toBe(true)
+  if (process.env.PG058_MODE === "mock") await verifyPg058Metrics(page)
 })
 for (const width of [1440, 390]) {
   test(`request overview fits at ${width}px`, async ({ page }, testInfo) => {
@@ -585,6 +591,8 @@ for (const width of [1440, 390]) {
       path: testInfo.outputPath(`request-overview-${width}.png`),
       fullPage: true,
     })
+    if (process.env.PG058_MODE === "mock")
+      await verifyPg058Responsive(page, width, fixture(11))
   })
 }
 
@@ -623,6 +631,8 @@ test("request overview reports errors and retries", async ({ page }) => {
   await expect(
     page.getByRole("table", { name: "Recent requests" }),
   ).toBeVisible()
+  if (process.env.PG058_MODE === "mock")
+    await verifyPg058Refresh(page, fixture(11))
 })
 
 test.use({ reducedMotion: "reduce" })

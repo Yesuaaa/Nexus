@@ -43,5 +43,18 @@ e9b972f737538e6d69d0dda3ea27c9c55070effa:apps/api/tests/features/billing/billing
 # Disposable PostgreSQL container example in the PG-055 test plan. The password is passed via the environment.
 937c942b94b4795797de1faea1172f935e648575:docs/qa/page-verification/phase-2/PG-055/PG-055_UNIT_API_E2E_PLAN.md:generic-api-key:44
 
-# PG-056 historical QA command matched a disposable database name, with its password passed separately by environment.
+# Disposable PostgreSQL examples in the PG-056 and PG-057 test plans. Passwords are passed via the environment.
 6b8de305cfa593b2321ab9bc1ba9fd7fe1716655:docs/qa/page-verification/phase-2/PG-056/PG-056_UNIT_API_E2E_PLAN.md:generic-api-key:19
+105f0df2d28343e6dcc7ff4cce66821e7af01d70:docs/qa/page-verification/phase-2/PG-057/PG-057_UNIT_API_E2E_PLAN.md:generic-api-key:20
+
+# Synthetic Xendit key used with mocked payment-provider requests in the PG-057 inbox test.
+105f0df2d28343e6dcc7ff4cce66821e7af01d70:apps/api/tests/request-inbox.test.ts:generic-api-key:283
+
+# Synthetic submission key in the PG-059 request parser test.
+b269c9287e4b31262dd9a8df07923b5b44cb3cbd:apps/api/tests/features/client-services/pg059-parser.test.ts:generic-api-key:79
+
+# PG-059 documentation describes session validation without including a token value.
+b269c9287e4b31262dd9a8df07923b5b44cb3cbd:docs/qa/page-verification/phase-2/PG-059/PG-059_FUNCTIONAL_DISCOVERY.md:generic-api-key:18
+
+# Example UUID used as a submission key in the PG-060 inquiry validation test.
+32df148e9586feedf24b66049718fc699f848f2a:apps/api/tests/features/public-services/pg060-validation.test.ts:generic-api-key:15

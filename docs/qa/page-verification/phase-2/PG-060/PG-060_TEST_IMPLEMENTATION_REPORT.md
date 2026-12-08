@@ -1,0 +1,18 @@
+# PG-060 Test Implementation
+
+Entry HEAD: `b269c9287e4b31262dd9a8df07923b5b44cb3cbd`. Branch: `293-test-full-system-audit-for-verifying-recent-changes`. Index staged-entry digest: `1685216fa33db3f17e90143fbeeef1f62a2deece`.
+
+The [approved manifest](PG-060_PHASE_2_2_EVIDENCE/approved-manifest.json) was generated before edits from the eight approved documents. It retains assertion descriptions, classifications, case/run mappings, 163 variant entries and the 24 linked child entries. The original design documents remain byte-identical to the Phase 2.2 entry.
+
+| Layer                | Cases     | Primary selections    | Implementation                                                                                                                                                                                                                                             |
+| -------------------- | --------- | --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Unit                 | T001–T003 | 3 new                 | Web pricing/context and API guest consent parser                                                                                                                                                                                                           |
+| Express/PGlite       | T004–T015 | 12 new                | Public directory and availability, client admission, isolated submission, replay, guest Terms and timing, management permission and persistence                                                                                                            |
+| Mocked Chromium      | T016–T026 | 5 new and 15 retained | New handoff, asynchronous detail, feedback, asynchronous public list and portal admission. Four additive groups on the retained catalog, package journey, inquiry and directory. Existing sizing and disabled-booking declarations retain their semantics. |
+| Genuine rewrite      | T027      | 1 new                 | Actual Next origin, owned Express and PGlite, durable correlated receipts and independent state                                                                                                                                                            |
+| Native PostgreSQL 16 | T028–T030 | 3 new                 | Transaction/driver observers, independent writer and observer, sender/service waits, Repeatable Read pricing and default batch snapshot                                                                                                                    |
+| Contract deferred    | T031–T033 | 0                     | PG-060-C001 through C003 carried forward                                                                                                                                                                                                                   |
+
+The 24 new primary selections and 15 retained primary selections are separate from nested test entries and browser subiterations. Passing selections are not a substitute for the [assertion reconciliation](PG-060_FINAL_VERIFICATION.md).
+
+The original 148 expressions, conditions, viewport/package loops, conditional specialist path, and original fixture registrations were preserved. T021 and T026 add title-scoped after-hooks so an original failure does not prevent supported independent priority lanes. Supplemental hook budgets account for four and sixteen independent fresh-page lanes respectively. Existing tests keep their original assertions and retry policy.
