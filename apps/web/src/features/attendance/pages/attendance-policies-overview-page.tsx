@@ -1,5 +1,6 @@
 "use client"
 
+import { DataTableEmptyState } from "@/components/ui/responsive-data-table"
 import Link from "next/link"
 import { Archive, CalendarDays, CheckCircle2, FileText } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -107,9 +108,7 @@ export function AttendancePoliciesOverviewPage() {
               Policy summaries unavailable.
             </p>
           ) : totalPolicies === 0 ? (
-            <p className="m-0 text-xs text-[color:var(--portal-muted-foreground,#8a94a6)]">
-              No policies yet.
-            </p>
+            <DataTableEmptyState>No policies yet.</DataTableEmptyState>
           ) : (
             <table className={tableClass}>
               <thead>

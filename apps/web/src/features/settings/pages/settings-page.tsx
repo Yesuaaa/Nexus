@@ -198,7 +198,7 @@ export function SettingsPage() {
           <div className="min-w-0">
             <TabsContent value="security" className="m-0">
               <div className="grid gap-4">
-                <section className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-[color:var(--portal-border,#dfe6f0)] bg-[var(--portal-elevated,#f8faff)] p-5">
+                <section className="portal-content-card flex flex-wrap items-center justify-between gap-4 rounded-xl border border-[color:var(--portal-border,#dfe6f0)] bg-[var(--portal-elevated,#f8faff)] p-5">
                   <div className="flex items-start gap-3">
                     <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-[var(--portal-hover,#edf2fa)] text-[color:var(--portal-muted-foreground,#667b9e)]">
                       <KeyRound size={17} aria-hidden="true" />
@@ -222,7 +222,7 @@ export function SettingsPage() {
                 <section
                   id="active-sessions"
                   tabIndex={-1}
-                  className="rounded-xl border border-[color:var(--portal-border,#dfe6f0)] p-5 focus-visible:outline-2 focus-visible:outline-[color:var(--portal-ring,#294a9b)]"
+                  className="portal-content-card rounded-xl border border-[color:var(--portal-border,#dfe6f0)] p-5 focus-visible:outline-2 focus-visible:outline-[color:var(--portal-ring,#294a9b)]"
                 >
                   <h2 className="m-0 text-sm font-semibold">Active sessions</h2>
                   <p className="mt-2 mb-6 text-xs leading-5 text-[color:var(--portal-muted-foreground,#738096)]">

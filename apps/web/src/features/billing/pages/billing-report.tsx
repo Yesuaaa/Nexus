@@ -33,13 +33,14 @@ import {
 import { SearchField } from "@/components/ui/search-field"
 import { Alert } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
-import { EmptyState } from "@/components/ui/empty-state"
 import { KpiCards } from "@/components/ui/kpi-cards"
 import { OverviewPanel, InlineBar } from "@/components/ui/overview-panel"
 import { MonthlyComparison } from "@/components/ui/overview-charts"
 import { Skeleton } from "@/components/ui/skeleton"
+import { EmptyState } from "@/components/ui/empty-state"
 import { expenseCategoryTone, invoiceStatus } from "../model/format"
 import {
+  DataTableEmptyState,
   ResponsiveDataTable,
   ResponsiveDataTableHeader,
   ResponsiveDataTableColumnHeader,
@@ -1419,7 +1420,7 @@ export function BillingReport({
           <span className="text-sm text-muted-foreground">All Due Dates</span>
         ) : (
           <FilterSelect
-            adaptiveWidth
+            fitOptions
             label="Reporting period"
             value={period}
             onChange={(value) => {
@@ -1801,7 +1802,7 @@ export function BillingReport({
                 />
                 {detailFilters[title].map(({ key, label, choices }) => (
                   <FilterSelect
-                    adaptiveWidth
+                    fitOptions
                     key={key}
                     label={label}
                     value={filters[key] ?? ""}
@@ -1824,8 +1825,8 @@ export function BillingReport({
                 ))}
                 {toolbarSortOptions && (
                   <FilterSelect
+                    fitOptions
                     className={isRevenue ? "@min-[761px]:hidden" : undefined}
-                    adaptiveWidth
                     label={
                       isProjectFinancial
                         ? "Sort project records"
@@ -1950,7 +1951,7 @@ export function BillingReport({
                 )}
               </>
             ) : (
-              <EmptyState
+              <DataTableEmptyState
                 title="No report records"
                 description={
                   detailFiltered

@@ -22,8 +22,9 @@ import { Alert } from "@/components/ui/alert"
 import { formatPayrollMoney } from "@/features/payroll/model/money"
 import { humanizeEnum } from "@/lib/format"
 import { Pill } from "@/components/ui/pill"
-import { EmptyState } from "@/components/ui/empty-state"
 import {
+  DataTableEmptyRow,
+  DataTableEmptyState,
   DataTableErrorRow,
   ResponsiveDataTable,
   ResponsiveDataTableBody,
@@ -173,7 +174,7 @@ export function PaymentsPage() {
             }}
           />
           <FilterSelect
-            adaptiveWidth
+            fitOptions
             label="Payment source"
             value={source}
             options={[
@@ -187,7 +188,7 @@ export function PaymentsPage() {
             }}
           />
           <FilterSelect
-            adaptiveWidth
+            fitOptions
             label="Allocation"
             value={allocation}
             options={[
@@ -201,7 +202,7 @@ export function PaymentsPage() {
             }}
           />
           <FilterSelect
-            adaptiveWidth
+            fitOptions
             label="Payment status"
             value={status}
             options={[
@@ -270,7 +271,8 @@ export function PaymentsPage() {
                 colSpan={8}
               />
             ) : !data?.rows.length ? (
-              <EmptyState
+              <DataTableEmptyRow
+                colSpan={columns.length}
                 title="No payments found"
                 description={
                   query || source || allocation || status
@@ -401,7 +403,7 @@ function SandboxReconciliation() {
       <h2 className="font-semibold">Sandbox reconciliation</h2>
       <div className="flex flex-wrap items-center gap-2.5">
         <FilterSelect
-          adaptiveWidth
+          fitOptions
           label="Reconciliation status"
           value={filter}
           onChange={(value) => {
@@ -496,7 +498,7 @@ function SandboxReconciliation() {
             )}
           </Table>
         ) : (
-          <EmptyState
+          <DataTableEmptyState
             title="No sandbox attempts"
             description="Matching checkout attempts will appear here."
           />

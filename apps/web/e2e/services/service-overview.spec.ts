@@ -116,8 +116,19 @@ for (const role of ["ADMIN", "SUPERADMIN"] as const) {
     await expect(page.getByText("Showing 1–1 of 1 services")).toBeVisible()
     await expect(figures).toContainText("10 / 12")
     await page.getByRole("button", { name: "Reset filters" }).click()
-    await page.getByLabel("Filter by pricing").click()
+    const pricingFilter = page.getByLabel("Filter by pricing")
+    await expect(pricingFilter).toHaveText("All pricing")
+    const pricingWidth = await pricingFilter.evaluate(
+      (trigger) => trigger.getBoundingClientRect().width,
+    )
+    await pricingFilter.click()
     await page.getByRole("option", { name: "Pricing configured" }).click()
+    await expect(pricingFilter).toHaveText("Pricing configured")
+    expect(
+      await pricingFilter.evaluate(
+        (trigger) => trigger.getBoundingClientRect().width,
+      ),
+    ).toBeCloseTo(pricingWidth, 1)
     await expect(page.getByText("Showing 1–10 of 10 services")).toBeVisible()
     await page.getByLabel("Filter by department").click()
     await page.getByRole("option", { name: "Marketing" }).click()

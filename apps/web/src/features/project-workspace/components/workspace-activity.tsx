@@ -3,9 +3,12 @@
 import { useState } from "react"
 import { Activity, CheckCircle2, FilePenLine, UsersRound } from "lucide-react"
 import { SearchField } from "@/components/ui/search-field"
-import { Button } from "@/components/ui/button"
 import { EmptyState } from "@/components/ui/empty-state"
-import { FilterSelect, filterBarClass } from "@/components/ui/filter-select"
+import {
+  ClearFiltersButton,
+  FilterSelect,
+  filterBarClass,
+} from "@/components/ui/filter-select"
 import type { ProjectWorkspaceDetail } from "../api/project-workspace-api"
 
 function category(type: string) {
@@ -175,17 +178,13 @@ export function WorkspaceActivity({
           }
           action={
             workspace.activity.length > 0 && (
-              <Button
-                variant="outline"
-                className="text-xs"
-                onClick={() => {
+              <ClearFiltersButton
+                onClear={() => {
                   setSearch("")
                   setKind("all")
                   setActor("all")
                 }}
-              >
-                Clear filters
-              </Button>
+              />
             )
           }
         />

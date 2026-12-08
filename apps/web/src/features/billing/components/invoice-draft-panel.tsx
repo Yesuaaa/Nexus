@@ -379,7 +379,7 @@ export function InvoiceDraftPanel({
                     />
                     {requests.error && <Alert>{requests.error}</Alert>}
                     <FilterSelect
-                      adaptiveWidth
+                      fitOptions
                       label="Service request"
                       value={selected?.id ?? ""}
                       placeholder={
@@ -445,7 +445,7 @@ export function InvoiceDraftPanel({
                     )}
                     {!recurring && selected?.project && (
                       <FilterSelect
-                        adaptiveWidth
+                        fitOptions
                         label="Project"
                         value={projectId}
                         options={[

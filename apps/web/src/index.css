@@ -10,7 +10,9 @@
 @source "./features/landing";
 @source "./features/projects/components/project-showcase-card.tsx";
 @source "./features/projects/components/project-scroll-image.tsx";
+@source "./features/projects/components/showcase-image-grid.tsx";
 @source "./features/public-services";
+@source "./features/services/components/service-card-styles.ts";
 @source "./features/services/components/service-card.tsx";
 @source "./features/services/components/service-pagination.tsx";
 @source "./features/not-found";

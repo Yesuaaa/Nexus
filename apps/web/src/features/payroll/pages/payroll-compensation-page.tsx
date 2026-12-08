@@ -11,7 +11,11 @@ import { Button } from "@/components/ui/button"
 import { ConfirmationDialog } from "@/components/ui/confirmation-dialog"
 import { DateInput } from "@/components/ui/date-input"
 import { EmptyState } from "@/components/ui/empty-state"
-import { FilterSelect, filterBarClass } from "@/components/ui/filter-select"
+import {
+  ClearFiltersButton,
+  FilterSelect,
+  filterBarClass,
+} from "@/components/ui/filter-select"
 import { Form, validateFields } from "@/components/ui/form"
 import { FormInput, FormTextarea } from "@/components/ui/form-input"
 import { HoverTooltip } from "@/components/ui/hover-tooltip"
@@ -257,16 +261,7 @@ export function PayrollCompensationPage() {
               onChange={(value) => updateFilter(() => setStatus(value))}
               triggerClassName="min-w-[180px]"
             />
-            {hasFilters && (
-              <Button
-                type="button"
-                variant="ghost"
-                size="panel"
-                onClick={clearFilters}
-              >
-                <X size={13} aria-hidden="true" /> Clear filters
-              </Button>
-            )}
+            {hasFilters && <ClearFiltersButton onClear={clearFilters} />}
           </div>
         </div>
         {departments.error && (

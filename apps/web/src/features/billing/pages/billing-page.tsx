@@ -31,6 +31,7 @@ import { DataTableSkeletonRows } from "@/components/ui/data-table-skeleton"
 import { SearchField } from "@/components/ui/search-field"
 import { useTableSearchQuery } from "@/components/ui/use-table-search-query"
 import {
+  DataTableEmptyRow,
   DataTableErrorRow,
   ResponsiveDataTable,
   ResponsiveDataTableBody,
@@ -211,7 +212,7 @@ function Invoices() {
               }}
             />
             <FilterSelect
-              adaptiveWidth
+              fitOptions
               label="Invoice status"
               value={status}
               options={[
@@ -230,7 +231,7 @@ function Invoices() {
             />
             {clients.data && (
               <FilterSelect
-                adaptiveWidth
+                fitOptions
                 label="Client"
                 value={clientId}
                 options={[
@@ -248,7 +249,7 @@ function Invoices() {
             )}
             {clients.error && <Alert>{clients.error}</Alert>}
             <FilterSelect
-              adaptiveWidth
+              fitOptions
               label="Due date"
               value={due}
               options={[
@@ -312,7 +313,8 @@ function Invoices() {
                   colSpan={8}
                 />
               ) : !data?.rows.length ? (
-                <EmptyState
+                <DataTableEmptyRow
+                  colSpan={columns.length}
                   title="No invoices found"
                   description={
                     query || status || clientId || due

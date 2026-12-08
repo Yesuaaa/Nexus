@@ -3,6 +3,42 @@
 @import "tailwindcss/utilities.css" layer(utilities) source("../../");
 @import "../../theme.css";
 
+body[data-portal-appearance="dark"]
+  [data-variant="management"][data-role]:not([data-role="USER"]) {
+  --border: #242d3d;
+  --portal-border: var(--border);
+  --portal-control-border: var(--portal-border);
+}
+
+@layer utilities {
+  body[data-portal-appearance="dark"]
+    [data-variant="management"][data-role]:not([data-role="USER"]) {
+    & .portal-content-card,
+    & table,
+    & [role="table"],
+    & [role="table"] [role="row"].bg-background,
+    & table > tbody > tr.bg-background {
+      background-color: #1c2330;
+    }
+  }
+}
+
+[data-variant="management"][data-role]:not([data-role="USER"]) {
+  & table > thead > tr,
+  & [role="table"] [role="row"]:has(> [role="columnheader"]) {
+    background-color: var(--portal-skeleton, #e8eef2);
+  }
+
+  @media (hover: hover) {
+    & table > tbody > tr:hover,
+    &
+      [role="table"]
+      [role="row"]:has(> :is([role="cell"], [role="rowheader"])):hover {
+      background-color: var(--portal-skeleton, #e8eef2);
+    }
+  }
+}
+
 @media (min-width: 768px) and (prefers-reduced-motion: no-preference) {
   @starting-style {
     [data-conversation-rail] {
@@ -54,6 +90,7 @@ body[data-portal-appearance="dark"] {
   --portal-module-icon-tint: 60%;
   --portal-secondary-text: #c0cce0;
   --portal-hover: #283449;
+  --portal-sidebar-hover: #222c3d;
   --portal-selected: #283e71;
   --portal-selected-text: #a9c0ff;
   --portal-danger: #ff9aa5;

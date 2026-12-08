@@ -9,8 +9,56 @@ import { ChevronDown, ChevronUp } from "lucide-react"
 import { CheckIcon } from "@/components/ui/check-icon"
 import { cn } from "@/lib/utils"
 import { MenuMotion } from "./menu-motion"
+import { OptionLabelSize, optionLabelGrid } from "./option-label-size"
 
-const Select = SelectPrimitive.Root
+const SelectSizing = React.createContext("")
+
+function optionText(children: React.ReactNode): string {
+  return React.Children.toArray(children)
+    .map((child) => {
+      if (typeof child === "string" || typeof child === "number") return child
+      if (React.isValidElement<{ children?: React.ReactNode }>(child)) {
+        return optionText(child.props.children)
+      }
+      return ""
+    })
+    .join(" ")
+    .replace(/\s+/g, " ")
+    .trim()
+}
+
+function selectLabels(children: React.ReactNode): string {
+  return React.Children.toArray(children)
+    .map((child) => {
+      if (
+        !React.isValidElement<{
+          children?: React.ReactNode
+          placeholder?: React.ReactNode
+          textValue?: string
+        }>(child)
+      )
+        return ""
+
+      if (child.type === SelectItem) {
+        return child.props.textValue || optionText(child.props.children)
+      }
+      if (child.type === SelectValue) return optionText(child.props.placeholder)
+      return selectLabels(child.props.children)
+    })
+    .filter(Boolean)
+    .join("\n")
+}
+
+function Select({
+  children,
+  ...props
+}: React.ComponentProps<typeof SelectPrimitive.Root>) {
+  return (
+    <SelectSizing.Provider value={selectLabels(children)}>
+      <SelectPrimitive.Root {...props}>{children}</SelectPrimitive.Root>
+    </SelectSizing.Provider>
+  )
+}
 
 const SelectGroup = SelectPrimitive.Group
 
@@ -21,24 +69,29 @@ const SelectTrigger = React.forwardRef<
   React.ComponentPropsWithoutRef<typeof SelectPrimitive.Trigger> & {
     size?: "default" | "compact"
   }
->(({ className, children, size = "default", ...props }, ref) => (
-  <SelectPrimitive.Trigger
-    ref={ref}
-    className={cn(
-      "flex min-w-0 items-center justify-between gap-2 whitespace-nowrap rounded-md border border-input bg-transparent shadow-sm [body[data-internal-controls=true]_&]:shadow-none ring-offset-background data-[placeholder]:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50 [&>span]:min-w-0 [&>span]:line-clamp-1",
-      size === "compact"
-        ? "min-h-8 w-auto gap-2 px-2 py-1 text-xs"
-        : "h-9 w-full px-3 py-2 text-sm",
-      className,
-    )}
-    {...props}
-  >
-    {children}
-    <SelectPrimitive.Icon asChild>
-      <ChevronDown className="h-4 w-4 shrink-0 opacity-50" />
-    </SelectPrimitive.Icon>
-  </SelectPrimitive.Trigger>
-))
+>(({ className, children, size = "default", ...props }, ref) => {
+  const labels = React.useContext(SelectSizing)
+  return (
+    <SelectPrimitive.Trigger
+      ref={ref}
+      className={cn(
+        "flex min-w-0 items-center justify-between gap-2 whitespace-nowrap rounded-md border border-input bg-transparent shadow-sm [body[data-internal-controls=true]_&]:shadow-none ring-offset-background data-[placeholder]:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50 [&>span]:min-w-0 [&>span]:line-clamp-1",
+        size === "compact"
+          ? "min-h-8 w-auto gap-2 px-2 py-1 text-xs"
+          : "h-9 w-full px-3 py-2 text-sm",
+        labels && optionLabelGrid,
+        className,
+      )}
+      {...props}
+    >
+      {children}
+      {labels && <OptionLabelSize labels={labels} />}
+      <SelectPrimitive.Icon asChild>
+        <ChevronDown className="h-4 w-4 shrink-0 opacity-50" />
+      </SelectPrimitive.Icon>
+    </SelectPrimitive.Trigger>
+  )
+})
 SelectTrigger.displayName = SelectPrimitive.Trigger.displayName
 
 const SelectScrollUpButton = React.forwardRef<

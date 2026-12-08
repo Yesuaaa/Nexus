@@ -362,7 +362,7 @@ export function InvoicePanel({
             onChange={(event) => setReference(event.target.value)}
           />
           <FilterSelect
-            adaptiveWidth
+            fitOptions
             label="Payment method"
             value={methodId}
             options={[

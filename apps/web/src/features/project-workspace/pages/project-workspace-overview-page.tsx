@@ -1,5 +1,6 @@
 "use client"
 
+import { DataTableEmptyState } from "@/components/ui/responsive-data-table"
 import { useEffect } from "react"
 import Link from "next/link"
 import { Activity, CheckCircle2, FolderKanban, PauseCircle } from "lucide-react"
@@ -426,9 +427,9 @@ export function ProjectWorkspaceOverviewPage() {
                 Project status data is unavailable.
               </p>
             ) : totalProjects === 0 && !loading ? (
-              <p className="m-0 text-xs leading-5 text-[color:var(--portal-muted-foreground,#65718a)]">
+              <DataTableEmptyState>
                 No department projects yet.
-              </p>
+              </DataTableEmptyState>
             ) : (
               <div className="grid min-w-0 items-center gap-5 sm:grid-cols-[10rem_minmax(0,1fr)]">
                 <KpiDonutChart
@@ -547,9 +548,7 @@ export function ProjectWorkspaceOverviewPage() {
                 empty="No projects yet."
               />
             ) : (
-              <p className="m-0 text-xs leading-5 text-[color:var(--portal-muted-foreground,#65718a)]">
-                No projects yet.
-              </p>
+              <DataTableEmptyState>No projects yet.</DataTableEmptyState>
             )}
           </OverviewPanel>
 

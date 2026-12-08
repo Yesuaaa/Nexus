@@ -37,7 +37,7 @@ export function OverviewPanel({
     <section
       aria-labelledby={headingId}
       className={cn(
-        "min-w-0 border",
+        "portal-content-card min-w-0 border",
         variant === "table" ? "rounded-lg" : "rounded-xl",
         variant === "table"
           ? "overflow-hidden border-[color:var(--portal-border,#e8ebef)] bg-background"
@@ -321,7 +321,7 @@ export function MiniStats({
               boxed &&
                 (attention
                   ? "bg-[var(--portal-warning-surface,#fffaf0)]"
-                  : "bg-background"),
+                  : "portal-content-card bg-background"),
             )}
           >
             <dt
@@ -406,7 +406,7 @@ export function FiguresRow({
         "m-0 grid",
         tiles
           ? "gap-3"
-          : "mt-5 divide-x divide-[color:var(--portal-border,#eceef1)] overflow-hidden rounded-xl border border-[color:var(--portal-border,#eceef1)] max-[560px]:mt-4",
+          : "portal-content-card mt-5 divide-x divide-[color:var(--portal-border,#eceef1)] overflow-hidden rounded-xl border border-[color:var(--portal-border,#eceef1)] max-[560px]:mt-4",
         tiles
           ? columns === 2
             ? "grid-cols-2"
@@ -421,7 +421,8 @@ export function FiguresRow({
           key={item.label}
           className={cn(
             "min-w-0 px-4 py-3.5 max-[560px]:px-2.5 max-[560px]:py-3",
-            tiles && "flex flex-col gap-1.5 rounded-xl border border-border",
+            tiles &&
+              "portal-content-card flex flex-col gap-1.5 rounded-xl border border-border",
             tiles && (tileSurface === "card" ? "bg-card" : "bg-background"),
             tiles &&
               item.icon &&

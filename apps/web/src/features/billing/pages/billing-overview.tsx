@@ -1,5 +1,6 @@
 "use client"
 
+import { DataTableEmptyState } from "@/components/ui/responsive-data-table"
 import { useState } from "react"
 import Link from "next/link"
 import { Banknote, CircleDollarSign, Receipt, TrendingUp } from "lucide-react"
@@ -403,7 +404,7 @@ export function BillingOverview({ description }: { description: string }) {
                 variant="finance"
               />
             ) : (
-              <EmptyState
+              <DataTableEmptyState
                 title="No financial activity yet"
                 description="Collections and expenses will appear here."
               />
@@ -546,7 +547,7 @@ export function BillingOverview({ description }: { description: string }) {
                   ))}
                 </dl>
               ) : (
-                <EmptyState size="sm" title="No client balances to show" />
+                <DataTableEmptyState title="No client balances to show" />
               )}
             </OverviewPanel>
           </div>
@@ -619,7 +620,7 @@ export function BillingOverview({ description }: { description: string }) {
                   </TableBody>
                 </Table>
               ) : (
-                <EmptyState
+                <DataTableEmptyState
                   title="No outstanding invoices"
                   description="Unpaid invoices will appear here."
                 />
@@ -654,7 +655,7 @@ export function BillingOverview({ description }: { description: string }) {
                   onChange={(event) => setSearch(event.target.value)}
                 />
                 <FilterSelect
-                  adaptiveWidth
+                  fitOptions
                   label="Filter activity"
                   value={type}
                   onChange={setType}
@@ -725,7 +726,7 @@ export function BillingOverview({ description }: { description: string }) {
                   </TableBody>
                 </Table>
               ) : (
-                <EmptyState
+                <DataTableEmptyState
                   title="No activity found"
                   description={
                     search.trim() || type
