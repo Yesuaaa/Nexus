@@ -23,7 +23,19 @@ import kotlinx.serialization.Serializable
     val approvedAt: String = "", val approvedById: String = "",
 )
 @Serializable data class Agreement(val status: String, val documentFileId: String? = null, val signedFileId: String? = null)
-@Serializable data class Payment(val status: String, val amount: String, val currency: String, val reference: String? = null, val proofFileId: String? = null)
+@Serializable data class Payment(
+    val status: String,
+    val amount: String,
+    val currency: String,
+    val reference: String? = null,
+    val proofFileId: String? = null,
+    val refundedAmount: String = "0.00",
+    val isTest: Boolean = false,
+    val mandatory: Boolean = true,
+)
+@Serializable data class CheckoutLimits(val min: Int = 20, val max: Int = 700_000, val currency: String = "PHP")
+@Serializable data class WorkflowXenditCheckoutResponse(val status: String = "", val checkoutUrl: String? = null)
+@Serializable data class WorkflowXenditCheckResponse(val verified: Boolean = false)
 @Serializable data class WorkflowFile(val id: String, val name: String, val mimeType: String, val size: Int, val uploaderId: String = "", val createdAt: String = "")
 @Serializable data class WorkflowProject(val id: String, val name: String, val status: String)
 @Serializable data class WorkflowEvent(val id: String, val summary: String, val createdAt: String)
@@ -32,10 +44,11 @@ import kotlinx.serialization.Serializable
     val permissions: ClientPermissions, val requirements: List<Requirement> = emptyList(), val consultations: List<Consultation> = emptyList(),
     val quotations: List<Quotation> = emptyList(), val agreement: Agreement? = null, val payment: Payment? = null,
     val files: List<WorkflowFile> = emptyList(), val project: WorkflowProject? = null, val events: List<WorkflowEvent> = emptyList(),
-    val approval: WorkflowApproval? = null)
+    val approval: WorkflowApproval? = null, val checkoutMode: String? = null, val checkoutLimits: CheckoutLimits? = null)
 @Serializable data class Milestone(val id: String, val title: String, val completedAt: String? = null)
+@Serializable data class WorkspaceProgress(val completed: Int = 0, val total: Int = 0)
 @Serializable data class ProjectWorkspace(val id: String, val name: String, val status: String, val description: String? = null,
-    val canManage: Boolean = false, val milestones: List<Milestone> = emptyList())
+    val canManage: Boolean = false, val milestones: List<Milestone> = emptyList(), val progress: WorkspaceProgress? = null)
 
 @Serializable
 data class ClientOutstandingAction(

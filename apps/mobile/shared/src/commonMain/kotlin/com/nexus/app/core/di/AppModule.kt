@@ -20,10 +20,11 @@ val appModule = module {
     viewModel { com.nexus.app.features.projects.viewmodel.ProjectChatViewModel(get()) }
     single { com.nexus.app.features.profile.api.ProfileRepository(get()) }
     viewModel { com.nexus.app.features.profile.viewmodel.ProfileViewModel(get(), get()) }
+    single { com.nexus.app.features.billing.model.CheckoutRecoveryStore(createSecureSettings()) }
     single { com.nexus.app.features.workflow.api.WorkflowRepository(get()) }
-    viewModel { com.nexus.app.features.workflow.viewmodel.WorkflowViewModel(get()) }
+    viewModel { com.nexus.app.features.workflow.viewmodel.WorkflowViewModel(get(), get(), get()) }
     single { com.nexus.app.features.billing.api.BillingRepository(get()) }
-    viewModel { com.nexus.app.features.billing.viewmodel.BillingViewModel(get()) }
+    viewModel { com.nexus.app.features.billing.viewmodel.BillingViewModel(get(), get(), get()) }
 
     single { com.nexus.app.features.conversations.api.ClientCommunicationRepository(get()) }
     viewModel { com.nexus.app.features.conversations.viewmodel.ConversationsViewModel(get(), get(), get()) }

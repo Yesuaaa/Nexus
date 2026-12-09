@@ -3,6 +3,10 @@ package com.nexus.app.features.workflow.viewmodel
 import com.nexus.app.core.files.*
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.nexus.app.core.session.SessionManager
+import com.nexus.app.features.billing.model.CheckoutRecoveryStore
+import com.nexus.app.features.billing.model.PendingCheckoutKind
+import com.nexus.app.features.billing.model.PendingCheckoutRecord
 import com.nexus.app.features.booking.model.newSubmissionKey
 import com.nexus.app.features.conversations.api.CommunicationException
 import com.nexus.app.features.workflow.api.WorkflowRepository
@@ -10,10 +14,23 @@ import com.nexus.app.features.workflow.model.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 
-data class WorkflowState(val workflow: ClientWorkflow? = null, val project: ProjectWorkspace? = null,
+data class WorkflowState(
+    val workflow: ClientWorkflow? = null,
+    val project: ProjectWorkspace? = null,
     val attachmentOptions: List<ClientWorkflow> = emptyList(),
-    val busy: Boolean = false, val pendingAction: Boolean = false, val uploadProgress: Float? = null, val selectedFileId: String? = null, val error: String? = null)
-class WorkflowViewModel(private val repository: WorkflowRepository) : ViewModel() {
+    val busy: Boolean = false,
+    val pendingAction: Boolean = false,
+    val checkoutNotice: String? = null,
+    val uploadProgress: Float? = null,
+    val selectedFileId: String? = null,
+    val error: String? = null
+)
+
+class WorkflowViewModel(
+    private val repository: WorkflowRepository,
+    private val recoveryStore: CheckoutRecoveryStore? = null,
+    private val sessionManager: SessionManager? = null
+) : ViewModel() {
     private val mutable = MutableStateFlow(WorkflowState())
     val state = mutable.asStateFlow()
     private var id: String? = null
@@ -21,7 +38,10 @@ class WorkflowViewModel(private val repository: WorkflowRepository) : ViewModel(
     private var requestedOpen: String? = null
     private var upload: Pair<SelectedFile, String>? = null
     private var uncertain: Triple<String, Map<String, String>, Pair<Int, String>>? = null
-    fun open(requestId: String) {
+
+    private fun currentAccountId(): String? = sessionManager?.state?.value?.user?.id
+
+    fun open(requestId: String, reconcileCheckout: Boolean = false) {
         if (state.value.busy) { requestedOpen = requestId; return }
         if (id != requestId) { uncertain = null; upload = null; mutable.value = WorkflowState() }
         id = requestId
@@ -29,9 +49,87 @@ class WorkflowViewModel(private val repository: WorkflowRepository) : ViewModel(
         job = viewModelScope.launch { execute {
             val workflow = repository.get(requestId)
             mutable.update { it.copy(workflow = workflow, project = null) }
-            workflow.project?.let { project -> val workspace = repository.project(project.id); mutable.update { it.copy(project = workspace) } }
+            workflow.project?.let { project ->
+                val workspace = repository.project(project.id)
+                mutable.update { it.copy(project = workspace) }
+            }
+            val pending = currentAccountId()?.let { recoveryStore?.read(it) }
+            val shouldReconcile = reconcileCheckout ||
+                (pending?.kind == PendingCheckoutKind.WORKFLOW && pending.targetId == requestId)
+            if (shouldReconcile && workflow.checkoutMode in setOf("xendit-test", "xendit-live")) {
+                reconcileHostedCheckout(requestId)
+            }
         } }
     }
+
+    fun startHostedCheckout(onOpenHostedUrl: (String) -> Unit) {
+        val requestId = id ?: return
+        val workflow = state.value.workflow ?: return
+        if (state.value.busy || !workflow.permissions.isClient) return
+        if (workflow.checkoutMode !in setOf("xendit-test", "xendit-live")) {
+            mutable.update { it.copy(error = "Hosted checkout is not enabled for this booking.") }
+            return
+        }
+        job?.cancel()
+        job = viewModelScope.launch {
+            execute {
+                val response = repository.startXenditCheckout(requestId, returnTarget = "mobile")
+                when (response.status) {
+                    "checkout" -> {
+                        val url = response.checkoutUrl
+                        currentAccountId()?.let { accountId ->
+                            if (url != null) {
+                                recoveryStore?.save(
+                                    accountId,
+                                    PendingCheckoutRecord(PendingCheckoutKind.WORKFLOW, requestId, checkoutUrl = url)
+                                )
+                            }
+                        }
+                        mutable.update {
+                            it.copy(checkoutNotice = "Complete payment in your browser, then return to Converyn to verify.")
+                        }
+                        if (url != null) onOpenHostedUrl(url)
+                    }
+                    "confirming" -> {
+                        mutable.update {
+                            it.copy(checkoutNotice = "Payment capture is confirming with Xendit. Check again shortly.")
+                        }
+                    }
+                    "verified" -> {
+                        currentAccountId()?.let {
+                            recoveryStore?.clearMatching(it, PendingCheckoutKind.WORKFLOW, requestId)
+                        }
+                        val refreshed = repository.get(requestId)
+                        mutable.update { it.copy(workflow = refreshed, checkoutNotice = "Commencement payment verified.") }
+                    }
+                }
+            }
+        }
+    }
+
+    fun checkHostedCheckout(targetRequestId: String? = id) {
+        val requestId = targetRequestId ?: return
+        if (state.value.busy) return
+        job?.cancel()
+        job = viewModelScope.launch { execute { reconcileHostedCheckout(requestId) } }
+    }
+
+    private suspend fun reconcileHostedCheckout(requestId: String) {
+        val result = repository.checkXenditCheckout(requestId)
+        val refreshed = repository.get(requestId)
+        if (result.verified || refreshed.payment?.status == "VERIFIED") {
+            currentAccountId()?.let { recoveryStore?.clearMatching(it, PendingCheckoutKind.WORKFLOW, requestId) }
+            mutable.update { it.copy(workflow = refreshed, checkoutNotice = "Commencement payment verified.") }
+        } else {
+            mutable.update {
+                it.copy(
+                    workflow = refreshed,
+                    checkoutNotice = "Payment has not been confirmed yet. If you completed checkout, wait a moment and check again."
+                )
+            }
+        }
+    }
+
     fun loadAttachmentOptions(requestIds: List<String>) {
         if (state.value.busy) return
         mutable.update { it.copy(attachmentOptions = emptyList(), busy = true) }

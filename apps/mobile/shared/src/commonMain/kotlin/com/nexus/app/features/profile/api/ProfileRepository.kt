@@ -21,12 +21,41 @@ class ProfileRepository(private val client: HttpClient) {
         return this
     }
     suspend fun profile(): Profile = client.get("/api/auth/profile").check().body()
-    suspend fun save(details: PersonalDetails): Profile = client.patch("/api/auth/profile") { contentType(ContentType.Application.Json); setBody(details) }.check().body()
+    suspend fun save(details: PersonalDetails): Profile = client.patch("/api/auth/profile") {
+        contentType(ContentType.Application.Json)
+        setBody(details)
+    }.check().body()
+    suspend fun saveAbout(about: String): Profile {
+        val trimmed = about.trim()
+        require(trimmed.length <= 2000) { "About must be 2000 characters or fewer." }
+        return client.patch("/api/auth/profile") {
+            contentType(ContentType.Application.Json)
+            setBody(AboutUpdate(trimmed))
+        }.check().body()
+    }
     suspend fun settings(): AccountSettings = client.get("/api/auth/settings").check().body()
-    suspend fun preferences(value: Preferences): Preferences = client.patch("/api/auth/settings") { contentType(ContentType.Application.Json); setBody(value) }.check().body()
+    suspend fun preferences(value: Preferences): Preferences = client.patch("/api/auth/settings") {
+        contentType(ContentType.Application.Json)
+        setBody(
+            PreferencesUpdate(
+                timeZone = value.timeZone,
+                dateFormat = value.dateFormat,
+                timeFormat = value.timeFormat,
+                workflowNotifications = value.workflowNotifications
+            )
+        )
+    }.check().body()
+    suspend fun saveAppearance(appearance: String): Preferences {
+        val normalized = if (appearance == "dark") "dark" else "light"
+        return client.patch("/api/auth/settings") {
+            contentType(ContentType.Application.Json)
+            setBody(AppearanceUpdate(normalized))
+        }.check().body()
+    }
     suspend fun password(value: PasswordChange) { client.post("/api/auth/change-password") { contentType(ContentType.Application.Json); setBody(value) }.check() }
     suspend fun revoke(id: String) { client.delete("/api/auth/sessions/${id.encodeURLPathPart()}").check() }
     suspend fun revokeOthers() { client.post("/api/auth/sessions/revoke-others").check() }
+    suspend fun revokeAll() { client.post("/api/auth/sessions/revoke-all").check() }
     suspend fun upload(kind: String, file: SelectedFile): Profile {
         validateProfileImage(file)
         return client.post("/api/auth/profile/images") {

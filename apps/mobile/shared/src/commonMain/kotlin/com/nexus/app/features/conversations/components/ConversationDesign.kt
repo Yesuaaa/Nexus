@@ -104,7 +104,16 @@ fun WorkflowDocumentCards(workflow: ClientWorkflow, onFile: (WorkflowFile) -> Un
         DocumentFrame("Payment requirement", Icons.Outlined.CreditCard, if (verified) "Verified" else humanStatus(payment.status), verified) {
             Text((if (payment.currency == "PHP") "\u20B1" else payment.currency + " ") + displayAmount(payment.amount),
                 color = ConversationStyle.Navy, fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.SemiBold)
-            Text("Sandbox card checkout confirms payment automatically. Uploaded payment proof is reviewed by the department head or assigned verifier before project activation.", fontSize = 14.sp, lineHeight = 21.sp, color = ConversationStyle.Ink)
+            Text(
+                when (workflow.checkoutMode) {
+                    "xendit-live", "xendit-test" -> "Complete commencement payment through Xendit hosted checkout, or upload payment proof for verification before project activation."
+                    "local-simulator" -> "Local simulator checkout is enabled for development testing. Uploaded payment proof is reviewed before project activation."
+                    else -> "Uploaded payment proof is reviewed by the department head or assigned verifier before project activation."
+                },
+                fontSize = 14.sp,
+                lineHeight = 21.sp,
+                color = ConversationStyle.Ink
+            )
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp)).background(ConversationStyle.Notice).padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Icon(Icons.Outlined.Info, null, Modifier.size(16.dp), tint = ConversationStyle.Navy)
                 Text(if (verified) "Payment has been verified. Project activation will wait until the required agreement is approved too." else "Payment can be completed now. Project activation will wait until the required agreement is approved too.",
@@ -121,12 +130,11 @@ fun WorkflowDocumentCards(workflow: ClientWorkflow, onFile: (WorkflowFile) -> Un
                 Surface(color = Color(0xFFECFDF3), shape = NexusCardShape) {
                     Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Icon(Icons.Outlined.CheckCircle, null, Modifier.size(18.dp), tint = Color(0xFF067647))
-                        Text("Payment successful. Your sandbox card payment was automatically verified.",
+                        Text("Payment successful. Your simulator payment was automatically verified.",
                             fontSize = 12.sp, lineHeight = 18.sp, color = Color(0xFF067647))
                     }
                 }
             }
-            workflow.files.firstOrNull { it.id == payment.proofFileId }?.let { file -> FileAttachmentCard(file, { onFile(file) }) }
         }
     }
 }

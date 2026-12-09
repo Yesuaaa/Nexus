@@ -295,3 +295,139 @@ test(
     )
   },
 )
+
+test(
+  "Xendit checkout validates returnTarget and redirects mobile returns to the mobile bridge",
+  { timeout: 120_000 },
+  async (t) => {
+    const { prisma, base } = await startPgliteApp(t)
+    const environment = {
+      NODE_ENV: "development",
+      WORKFLOW_XENDIT_TEST_ENABLED: "true",
+      XENDIT_TEST_SECRET_KEY: "xnd_development_mock",
+      XENDIT_TEST_WEBHOOK_TOKEN: "mock-test-token",
+      XENDIT_TEST_PUBLIC_API_ORIGIN: "https://api.example.test",
+      WEB_ORIGIN: "https://app.example.test",
+    }
+    for (const [key, value] of Object.entries(environment)) {
+      const original = process.env[key]
+      process.env[key] = value
+      t.after(() => {
+        if (original === undefined) delete process.env[key]
+        else process.env[key] = original
+      })
+    }
+    const client = await prisma.user.create({
+      data: {
+        email: "mobile-return-invoice@example.test",
+        role: "USER",
+        passwordHash: "test",
+      },
+    })
+    const service = await prisma.service.create({
+      data: { name: "Mobile Service", description: "Test" },
+    })
+    const request = await prisma.serviceRequest.create({
+      data: { clientId: client.id, serviceId: service.id, title: "Mobile Inv" },
+    })
+    const invoice = await prisma.invoice.create({
+      data: {
+        invoiceNumber: "MOB-001",
+        requestId: request.id,
+        clientId: client.id,
+        createdById: client.id,
+        description: "Test",
+        status: "ISSUED",
+        total: "250.00",
+        issueDate: new Date("2026-01-01"),
+        dueDate: new Date("2099-01-01"),
+      },
+    })
+    const auth = {
+      Authorization: "Bearer " + (await issueSession(client)).token,
+      "Content-Type": "application/json",
+    }
+    const path = base + "/request-workflows/billing/invoices/" + invoice.id
+    let capturedReturnUrl = ""
+    let reference = ""
+    const fetchOriginal = globalThis.fetch
+    t.mock.method(
+      globalThis,
+      "fetch",
+      async (
+        input: Parameters<typeof fetchOriginal>[0],
+        init?: RequestInit,
+      ) => {
+        const url = new URL(String(input))
+        if (url.hostname !== "api.xendit.co") return fetchOriginal(input, init)
+        if (url.pathname === "/sessions") {
+          const payload = JSON.parse(String(init?.body)) as {
+            reference_id: string
+            success_return_url: string
+          }
+          reference = payload.reference_id
+          capturedReturnUrl = payload.success_return_url
+        }
+        return Response.json({
+          payment_session_id: "ps-mobile-inv",
+          session_type: "PAY",
+          mode: "PAYMENT_LINK",
+          country: "PH",
+          currency: "PHP",
+          amount: 250,
+          reference_id: reference,
+          status: "ACTIVE",
+          payment_link_url: "https://checkout-staging.xendit.co/mobile-inv",
+        })
+      },
+    )
+
+    const invalid = await fetch(path + "/checkout", {
+      method: "POST",
+      headers: auth,
+      body: JSON.stringify({ action: "start", returnTarget: "desktop" }),
+    })
+    assert.equal(invalid.status, 400)
+
+    const started = await fetch(path + "/checkout", {
+      method: "POST",
+      headers: auth,
+      body: JSON.stringify({ action: "start", returnTarget: "mobile" }),
+    })
+    assert.equal(started.status, 200)
+    assert.equal(
+      capturedReturnUrl,
+      `https://api.example.test/api/webhooks/xendit/invoice-return/${invoice.id}?target=mobile`,
+    )
+
+    const mobileRedirect = await fetch(
+      `${base}/webhooks/xendit/invoice-return/${invoice.id}?target=mobile`,
+      { redirect: "manual" },
+    )
+    assert.equal(mobileRedirect.status, 303)
+    assert.equal(
+      mobileRedirect.headers.get("location"),
+      `https://app.example.test/payments/mobile-return?kind=invoice&invoice=${invoice.id}`,
+    )
+
+    const webRedirect = await fetch(
+      `${base}/webhooks/xendit/invoice-return/${invoice.id}`,
+      { redirect: "manual" },
+    )
+    assert.equal(webRedirect.status, 303)
+    assert.equal(
+      webRedirect.headers.get("location"),
+      `https://app.example.test/billing-logs?invoice=${invoice.id}`,
+    )
+
+    const wfMobileRedirect = await fetch(
+      `${base}/webhooks/xendit/return/${request.id}/cancelled?target=mobile`,
+      { redirect: "manual" },
+    )
+    assert.equal(wfMobileRedirect.status, 303)
+    assert.equal(
+      wfMobileRedirect.headers.get("location"),
+      `https://app.example.test/payments/mobile-return?kind=workflow&request=${request.id}&result=cancelled`,
+    )
+  },
+)

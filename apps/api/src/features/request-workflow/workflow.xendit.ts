@@ -75,10 +75,21 @@ function requireMatchingSession(
     fail("Xendit checkout does not match this booking payment.", 409)
 }
 
-export function xenditMessagesReturn(requestId: string, result: string) {
+export function xenditMessagesReturn(
+  requestId: string,
+  result: string,
+  target: "web" | "mobile" = "web",
+) {
   const { webOrigin } = requireCheckoutConfig()
   if (result !== "success" && result !== "cancelled")
     fail("Invalid checkout return status.")
+  if (target === "mobile") {
+    const url = new URL("/payments/mobile-return", webOrigin)
+    url.searchParams.set("kind", "workflow")
+    url.searchParams.set("request", requestId)
+    url.searchParams.set("result", result)
+    return url.href
+  }
   const url = new URL("/messages", webOrigin)
   url.searchParams.set("scope", "service")
   url.searchParams.set("request", requestId)
@@ -86,7 +97,11 @@ export function xenditMessagesReturn(requestId: string, result: string) {
   return url.href
 }
 
-export async function startXenditCheckout(userId: string, requestId: string) {
+export async function startXenditCheckout(
+  userId: string,
+  requestId: string,
+  returnTarget: "web" | "mobile" = "web",
+) {
   const { apiKey, publicApiOrigin, isTest } = requireCheckoutConfig()
   // Session creation is serialized per booking. Only a saved session URL can be returned.
   return getPrisma()!.$transaction(
@@ -151,6 +166,7 @@ export async function startXenditCheckout(userId: string, requestId: string) {
 
       await requireCheckoutCapacity()
       const checkoutReturn = `${publicApiOrigin}/api/webhooks/xendit/return/${requestId}`
+      const targetSuffix = returnTarget === "mobile" ? "?target=mobile" : ""
       const reference = `${payment.id}-${randomUUID()}`
       const session = await xenditSession(apiKey, undefined, {
         reference_id: reference,
@@ -163,8 +179,8 @@ export async function startXenditCheckout(userId: string, requestId: string) {
         amount: payment.amount.toNumber(),
         allowed_payment_channels: ["CARDS"],
         description: "Commencement payment",
-        success_return_url: `${checkoutReturn}/success`,
-        cancel_return_url: `${checkoutReturn}/cancelled`,
+        success_return_url: `${checkoutReturn}/success${targetSuffix}`,
+        cancel_return_url: `${checkoutReturn}/cancelled${targetSuffix}`,
       })
       requireMatchingSession(payment, session)
       if (session.status !== "ACTIVE" || session.reference_id !== reference)

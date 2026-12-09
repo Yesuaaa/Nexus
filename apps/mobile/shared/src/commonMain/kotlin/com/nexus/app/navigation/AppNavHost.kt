@@ -85,7 +85,8 @@ import com.nexus.app.features.notifications.model.routingKey
 import com.nexus.app.features.projects.screens.*
 
 object Routes {
-    const val BILLING_LOGS = "billing_logs"
+    const val BILLING_LOGS = "billing_logs?invoice={invoice}&reconcile={reconcile}"
+    const val BILLING_LOGS_BASE = "billing_logs"
     const val CHECKING = "checking"
     const val LANDING = "landing"
     const val LOGIN = "login"
@@ -106,7 +107,7 @@ object Routes {
     const val NOTIFICATIONS = "notifications"
     const val MESSAGES = "messages"
     const val CHAT = "chat/{conversationId}"
-    const val WORKFLOW = "workflow/{requestId}?conversationId={conversationId}&documents={documents}"
+    const val WORKFLOW = "workflow/{requestId}?conversationId={conversationId}&documents={documents}&reconcile={reconcile}"
     const val PROFILE = "profile"
     const val SETTINGS = "settings"
     const val HELP = "help"
@@ -240,16 +241,56 @@ fun AppNavHost(modifier: Modifier = Modifier) {
         }
     }
 
-    // Deep links: wait until restoration reaches a main or public screen.
+    // Deep links: defer across authentication until the user is signed in, then route cleanly.
     LaunchedEffect(pendingLink, user, route) {
         val link = pendingLink ?: return@LaunchedEffect
-        when {
-            // Signed out: drop the link (it is not remembered across sign-in).
-            route in Routes.publicRoutes -> DeepLinks.consume()
-            user != null && route in Routes.main -> {
-                val target = DeepLinks.routeFor(link)
-                if (target != null && target != route) navController.switchTab(target)
-                DeepLinks.consume()
+        if (user == null || route !in Routes.main) return@LaunchedEffect
+        val target = DeepLinks.parse(link)
+        DeepLinks.consume()
+        when (target) {
+            is DeepLinkTarget.Tab -> if (target.route != route) navController.switchTab(target.route)
+            is DeepLinkTarget.HeaderRoute -> {
+                val dest = if (target.route == Routes.BILLING_LOGS) Routes.BILLING_LOGS_BASE else target.route
+                navController.navigate(dest) { launchSingleTop = true }
+            }
+            is DeepLinkTarget.InvoiceReturn -> {
+                navController.navigate("${Routes.BILLING_LOGS_BASE}?invoice=${target.invoiceId}&reconcile=true") {
+                    launchSingleTop = true
+                }
+            }
+            is DeepLinkTarget.InvoiceDetail -> {
+                navController.navigate("${Routes.BILLING_LOGS_BASE}?invoice=${target.invoiceId}&reconcile=false") {
+                    launchSingleTop = true
+                }
+            }
+            is DeepLinkTarget.WorkflowReturn -> {
+                navController.navigate("workflow/${target.requestId}?documents=true&reconcile=true") {
+                    launchSingleTop = true
+                }
+            }
+            is DeepLinkTarget.WorkflowDetail -> {
+                navController.navigate("workflow/${target.requestId}?documents=false&reconcile=false") {
+                    launchSingleTop = true
+                }
+            }
+            is DeepLinkTarget.ProjectDetail -> {
+                val tab = if (target.milestoneId != null) "DELIVERABLES" else "OVERVIEW"
+                navController.navigate("projects/${target.projectId}/overview?tab=$tab") {
+                    launchSingleTop = true
+                }
+            }
+            is DeepLinkTarget.RequestChat -> {
+                navController.navigate("chat/${target.conversationId}") { launchSingleTop = true }
+            }
+            is DeepLinkTarget.ProjectChat -> {
+                navController.navigate("projects/${target.projectId}/chat") { launchSingleTop = true }
+            }
+            null -> {
+                toast.show(
+                    "Link unavailable",
+                    "This Converyn link could not be opened.",
+                    ToastKind.INFO
+                )
             }
         }
     }
@@ -343,7 +384,7 @@ fun AppNavHost(modifier: Modifier = Modifier) {
                         }
                     },
                     onSettingsClick = { if (route != Routes.SETTINGS) navController.navigate(Routes.SETTINGS) { launchSingleTop = true } },
-                    onBillingLogsClick = { if (route != Routes.BILLING_LOGS) navController.navigate(Routes.BILLING_LOGS) { launchSingleTop = true } },
+                    onBillingLogsClick = { if (route != Routes.BILLING_LOGS) navController.navigate(Routes.BILLING_LOGS_BASE) { launchSingleTop = true } },
                     onHelpClick = { if (route != Routes.HELP) navController.navigate(Routes.HELP) { launchSingleTop = true } },
                     onLogoutClick = { logout() },
                     accountName = user.fullName ?: "Your account",
@@ -493,13 +534,19 @@ fun AppNavHost(modifier: Modifier = Modifier) {
                                 navController.currentBackStackEntry?.savedStateHandle?.set("selectedBookingId", bookingId)
                             }
                         }
-                        com.nexus.app.features.workflow.screens.WorkflowScreen(id, onBack = { returnToChat() }, conversationId = conversationId, initialDocuments = entry.arguments?.getBoolean("documents") ?: false,
+                        com.nexus.app.features.workflow.screens.WorkflowScreen(
+                            id,
+                            onBack = { returnToChat() },
+                            conversationId = conversationId,
+                            initialDocuments = entry.arguments?.getBoolean("documents") ?: false,
+                            reconcileCheckout = entry.arguments?.getBoolean("reconcile") ?: false,
                             onOpenThread = { returnToChat(it) },
                             onBookingSelected = { bookingId ->
                                 selectedBookingId = bookingId
                                 navController.previousBackStackEntry?.takeIf { it.destination.route == Routes.CHAT }
                                     ?.savedStateHandle?.set("selectedBookingId", bookingId)
-                            })
+                            }
+                        )
                     }
                     composable(Routes.CALENDAR) {
                         CalendarScreen(
@@ -610,10 +657,18 @@ fun AppNavHost(modifier: Modifier = Modifier) {
                             viewModel = koinViewModel(key = "request-detail-${sessionState.generation}"),
                         )
                     }
-                    composable(Routes.BILLING_LOGS) {
+                    composable(
+                        route = Routes.BILLING_LOGS,
+                        arguments = listOf(
+                            navArgument("invoice") { type = NavType.StringType; nullable = true; defaultValue = null },
+                            navArgument("reconcile") { type = NavType.BoolType; defaultValue = false }
+                        )
+                    ) { entry ->
                         com.nexus.app.features.billing.screens.BillingLogsScreen(
                             onGoToChats = { navController.navigate("chat/$it") },
                             onPay = { navController.navigate("workflow/$it?documents=true") },
+                            initialInvoiceId = entry.arguments?.getString("invoice"),
+                            reconcileInvoice = entry.arguments?.getBoolean("reconcile") ?: false,
                         )
                     }
                     composable(Routes.SETTINGS) {

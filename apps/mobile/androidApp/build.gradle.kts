@@ -22,6 +22,26 @@ dependencies {
 
 val configuredApiOrigin = providers.gradleProperty("NEXUS_API_BASE_URL")
     .orElse(providers.environmentVariable("NEXUS_API_BASE_URL"))
+val configuredSupportEmail = providers.gradleProperty("NEXUS_SUPPORT_EMAIL")
+    .orElse(providers.environmentVariable("NEXUS_SUPPORT_EMAIL"))
+
+abstract class ValidateSupportEmail : DefaultTask() {
+    @get:Input
+    abstract val email: Property<String>
+
+    @TaskAction
+    fun validate() {
+        val value = email.get().trim()
+        val valid = Regex("^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$").matches(value)
+        val domain = value.substringAfter('@', "").lowercase()
+        val forbidden = domain.endsWith(".test") || domain.endsWith(".localhost") ||
+            domain.endsWith(".local") || domain.endsWith(".invalid") ||
+            domain == "example.com" || domain == "example.org"
+        require(valid && !forbidden) {
+            "NEXUS_SUPPORT_EMAIL must be a real support email address for Release"
+        }
+    }
+}
 
 abstract class ValidateApiOrigin : DefaultTask() {
     @get:Input
@@ -51,11 +71,18 @@ abstract class ValidateApiOrigin : DefaultTask() {
 }
 
 val releaseApiOrigin = configuredApiOrigin.orElse("")
+val releaseSupportEmail = configuredSupportEmail.orElse("")
 val validateReleaseApiOrigin = tasks.register<ValidateApiOrigin>("validateReleaseApiOrigin") {
     origin.set(releaseApiOrigin)
 }
+val validateReleaseSupportEmail = tasks.register<ValidateSupportEmail>("validateReleaseSupportEmail") {
+    email.set(releaseSupportEmail)
+}
 tasks.configureEach {
-    if (name == "preReleaseBuild") dependsOn(validateReleaseApiOrigin)
+    if (name == "preReleaseBuild") {
+        dependsOn(validateReleaseApiOrigin)
+        dependsOn(validateReleaseSupportEmail)
+    }
 }
 
 android {
@@ -77,9 +104,11 @@ android {
     buildTypes {
         debug {
             manifestPlaceholders["nexusApiOrigin"] = configuredApiOrigin.orElse("http://localhost:3001").get()
+            manifestPlaceholders["nexusSupportEmail"] = configuredSupportEmail.orElse("support@converyn.test").get()
         }
         release {
             manifestPlaceholders["nexusApiOrigin"] = releaseApiOrigin.get()
+            manifestPlaceholders["nexusSupportEmail"] = releaseSupportEmail.get()
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),

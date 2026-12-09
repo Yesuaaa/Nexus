@@ -52,6 +52,13 @@ import androidx.compose.ui.window.DialogProperties
 import coil3.compose.AsyncImage
 import com.nexus.app.core.files.LocalPlatformFiles
 import com.nexus.app.core.files.SelectedFile
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.platform.LocalUriHandler
+import com.nexus.app.features.billing.model.ClientInvoiceDetail
+import com.nexus.app.features.billing.model.ClientInvoiceSummary
+import com.nexus.app.features.billing.model.InvoiceFilter
 import com.nexus.app.core.theme.NexusButtonShape
 import com.nexus.app.core.theme.NexusColors
 import com.nexus.app.features.billing.model.BillingPayment
@@ -79,14 +86,22 @@ private val EmeraldText = Color(0xFF065F46)
 fun BillingLogsScreen(
     onGoToChats: (requestId: String) -> Unit,
     onPay: (requestId: String) -> Unit,
+    initialInvoiceId: String? = null,
+    reconcileInvoice: Boolean = false,
     viewModel: BillingViewModel = koinViewModel(),
     modifier: Modifier = Modifier
 ) {
     val state by viewModel.state.collectAsState()
     val platformFiles = LocalPlatformFiles.current
+    val uriHandler = LocalUriHandler.current
 
     LaunchedEffect(Unit) {
         viewModel.load()
+    }
+    LaunchedEffect(initialInvoiceId, reconcileInvoice) {
+        if (!initialInvoiceId.isNullOrBlank()) {
+            viewModel.openInvoice(initialInvoiceId, reconcileAfterOpen = reconcileInvoice)
+        }
     }
 
     Column(
@@ -136,6 +151,13 @@ fun BillingLogsScreen(
             }
 
             else -> {
+                IssuedInvoicesSection(
+                    invoices = state.filteredInvoices,
+                    totalCount = state.invoices.size,
+                    selectedFilter = state.invoiceFilter,
+                    onFilterSelected = { viewModel.setInvoiceFilter(it) },
+                    onSelectInvoice = { viewModel.openInvoice(it.id) }
+                )
                 DueNextSection(
                     payments = state.due,
                     onReview = { viewModel.selectPayment(it) }
@@ -146,6 +168,21 @@ fun BillingLogsScreen(
                 )
             }
         }
+    }
+
+    val selectedInvoice = state.selectedInvoice
+    if (selectedInvoice != null || state.invoiceDetailLoading || state.invoiceDetailError != null) {
+        InvoiceDetailsDialog(
+            invoice = selectedInvoice,
+            state = state,
+            onDismiss = { viewModel.dismissInvoiceDialog() },
+            onDownloadPdf = { platformFiles?.let { viewModel.downloadInvoicePdf(it) } },
+            onStartCheckout = {
+                viewModel.startInvoiceCheckout { url -> runCatching { uriHandler.openUri(url) } }
+            },
+            onCheckStatus = { viewModel.checkInvoiceCheckout() },
+            onSimulatorAction = { action -> viewModel.completeSimulatorCheckout(action) }
+        )
     }
 
     val selected = state.selectedPayment
@@ -668,27 +705,41 @@ private data class BillingStatusStyle(
     val textColor: Color
 )
 
-private fun billingStatusStyle(payment: BillingPayment): BillingStatusStyle = when {
-    payment.status == "PENDING" -> BillingStatusStyle(
-        label = "Payment due",
-        background = NexusColors.StatusPendingBg,
-        textColor = NexusColors.StatusPendingText
-    )
-    payment.sandbox -> BillingStatusStyle(
-        label = "Test payment",
-        background = SlateBg,
-        textColor = SlateText
-    )
-    payment.status == "VERIFIED" -> BillingStatusStyle(
-        label = "Verified payment",
-        background = EmeraldBg,
-        textColor = EmeraldText
-    )
-    else -> BillingStatusStyle(
-        label = "Awaiting verification",
-        background = NexusColors.StatusPendingBg,
-        textColor = NexusColors.StatusPendingText
-    )
+private fun billingStatusStyle(payment: BillingPayment): BillingStatusStyle {
+    val refunded = payment.refundedAmount.toDoubleOrNull() ?: 0.0
+    val amount = payment.amount.toDoubleOrNull() ?: 0.0
+    return when {
+        refunded > 0.0 && amount > 0.0 && refunded >= amount -> BillingStatusStyle(
+            label = "Refunded",
+            background = SlateBg,
+            textColor = SlateText
+        )
+        refunded > 0.0 -> BillingStatusStyle(
+            label = "Partially refunded",
+            background = NexusColors.StatusPendingBg,
+            textColor = NexusColors.StatusPendingText
+        )
+        payment.status == "PENDING" -> BillingStatusStyle(
+            label = "Payment due",
+            background = NexusColors.StatusPendingBg,
+            textColor = NexusColors.StatusPendingText
+        )
+        payment.sandbox -> BillingStatusStyle(
+            label = "Test payment",
+            background = SlateBg,
+            textColor = SlateText
+        )
+        payment.status == "VERIFIED" -> BillingStatusStyle(
+            label = "Verified payment",
+            background = EmeraldBg,
+            textColor = EmeraldText
+        )
+        else -> BillingStatusStyle(
+            label = "Awaiting verification",
+            background = NexusColors.StatusPendingBg,
+            textColor = NexusColors.StatusPendingText
+        )
+    }
 }
 
 private fun buildMetadataRows(payment: BillingPayment): List<Pair<String, String>> = buildList {
@@ -740,4 +791,230 @@ private fun formatBillingDate(iso: String): String = try {
     "${months[dt.monthNumber - 1]} ${dt.dayOfMonth}, ${dt.year}"
 } catch (_: Exception) {
     iso
+}
+
+internal fun formatInvoiceDateOnly(raw: String?): String =
+    com.nexus.app.core.formatting.UserDateTimeFormatter.formatDateOnly(raw)
+
+@Composable
+private fun IssuedInvoicesSection(
+    invoices: List<ClientInvoiceSummary>,
+    totalCount: Int,
+    selectedFilter: InvoiceFilter,
+    onFilterSelected: (InvoiceFilter) -> Unit,
+    onSelectInvoice: (ClientInvoiceSummary) -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        BillingSectionHeading(title = "Issued invoices", count = totalCount)
+        if (totalCount > 0) {
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                InvoiceFilter.entries.forEach { filter ->
+                    FilterChip(
+                        selected = selectedFilter == filter,
+                        onClick = { onFilterSelected(filter) },
+                        label = { Text(filter.label, fontSize = 12.sp) }
+                    )
+                }
+            }
+        }
+        if (invoices.isEmpty()) {
+            Surface(
+                shape = NexusCardShape,
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = if (totalCount == 0) "No issued invoices yet." else "No invoices match this filter.",
+                    modifier = Modifier.padding(16.dp),
+                    fontSize = 13.sp,
+                    color = NexusColors.TextSecondary
+                )
+            }
+        } else {
+            invoices.forEach { invoice ->
+                Surface(
+                    shape = NexusCardShape,
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier.fillMaxWidth().clickable { onSelectInvoice(invoice) }
+                ) {
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(invoice.invoiceNumber, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                            InvoiceStatusPill(invoice.displayStatus)
+                        }
+                        if (invoice.description.isNotBlank()) {
+                            Text(invoice.description, fontSize = 13.sp, color = NexusColors.TextSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Column {
+                                Text("Outstanding: ${formatBillingAmount(invoice.outstanding, invoice.currency)}", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = BillingActionBlue)
+                                Text("Total ${formatBillingAmount(invoice.total, invoice.currency)} · Due ${formatInvoiceDateOnly(invoice.dueDate)}", fontSize = 12.sp, color = NexusColors.TextSecondary)
+                            }
+                            Icon(Icons.Outlined.ChevronRight, "Open invoice ${invoice.invoiceNumber}", tint = NexusColors.TextSecondary)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun InvoiceStatusPill(status: String) {
+    val (label, bg, fg) = when (status) {
+        "PAID" -> Triple("Paid", EmeraldBg, EmeraldText)
+        "OVERDUE" -> Triple("Overdue", NexusColors.ErrorLightBg, NexusColors.ErrorRed)
+        "PARTIALLY_PAID" -> Triple("Partially paid", NexusColors.StatusPendingBg, NexusColors.StatusPendingText)
+        else -> Triple("Issued", SlateBg, SlateText)
+    }
+    Surface(color = bg, shape = RoundedCornerShape(50)) {
+        Text(label, Modifier.padding(horizontal = 10.dp, vertical = 4.dp), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = fg)
+    }
+}
+
+@Composable
+private fun InvoiceDetailsDialog(
+    invoice: ClientInvoiceDetail?,
+    state: BillingUiState,
+    onDismiss: () -> Unit,
+    onDownloadPdf: () -> Unit,
+    onStartCheckout: () -> Unit,
+    onCheckStatus: () -> Unit,
+    onSimulatorAction: (String) -> Unit
+) {
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(shape = NexusCardShape, color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth().padding(16.dp)) {
+            Column(
+                modifier = Modifier.fillMaxWidth().heightIn(max = 680.dp).verticalScroll(rememberScrollState()).padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                when {
+                    state.invoiceDetailLoading && invoice == null -> NexusSkeletonPlaceholder(Modifier.fillMaxWidth().height(120.dp))
+                    state.invoiceDetailError != null && invoice == null -> Text(state.invoiceDetailError, color = NexusColors.ErrorRed, fontSize = 13.sp)
+                    invoice != null -> {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Text(invoice.invoiceNumber, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                            InvoiceStatusPill(invoice.displayStatus)
+                        }
+                        if (invoice.description.isNotBlank()) Text(invoice.description, fontSize = 13.sp, color = NexusColors.TextSecondary)
+                        Text("Issued ${formatInvoiceDateOnly(invoice.issueDate)} · Due ${formatInvoiceDateOnly(invoice.dueDate)}", fontSize = 12.sp, color = NexusColors.TextSecondary)
+                        invoice.paymentTerms?.takeIf { it.isNotBlank() }?.let { Text("Terms: $it", fontSize = 12.sp, color = NexusColors.TextSecondary) }
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        invoice.itemization?.let { itemization ->
+                            Text("Itemization", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                            itemization.items.forEach { item ->
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text("${item.description} (x${item.quantity})", Modifier.weight(1f), fontSize = 12.sp)
+                                    Text(formatBillingAmount(item.lineTotal, invoice.currency), fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                                }
+                            }
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text("Subtotal", fontSize = 12.sp, color = NexusColors.TextSecondary)
+                                Text(formatBillingAmount(itemization.subtotal, invoice.currency), fontSize = 12.sp)
+                            }
+                            if ((itemization.discount.toDoubleOrNull() ?: 0.0) > 0.0) {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text("Discount", fontSize = 12.sp, color = NexusColors.TextSecondary)
+                                    Text("-${formatBillingAmount(itemization.discount, invoice.currency)}", fontSize = 12.sp)
+                                }
+                            }
+                            if ((itemization.tax.toDoubleOrNull() ?: 0.0) > 0.0) {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text("Tax (${itemization.taxRate}%)", fontSize = 12.sp, color = NexusColors.TextSecondary)
+                                    Text(formatBillingAmount(itemization.tax, invoice.currency), fontSize = 12.sp)
+                                }
+                            }
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("Total", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                            Text(formatBillingAmount(invoice.total, invoice.currency), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("Collected", fontSize = 12.sp, color = NexusColors.TextSecondary)
+                            Text(formatBillingAmount(invoice.collected, invoice.currency), fontSize = 12.sp)
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("Outstanding", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = BillingActionBlue)
+                            Text(formatBillingAmount(invoice.outstanding, invoice.currency), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = BillingActionBlue)
+                        }
+                        state.checkoutNotice?.let { notice ->
+                            Surface(color = DueCardBackground, shape = NexusCardShape) {
+                                Text(notice, Modifier.fillMaxWidth().padding(12.dp), fontSize = 12.sp, color = BillingActionBlue)
+                            }
+                        }
+                        state.checkoutError?.let { err ->
+                            Surface(color = NexusColors.ErrorLightBg, shape = NexusCardShape) {
+                                Text(err, Modifier.fillMaxWidth().padding(12.dp), fontSize = 12.sp, color = NexusColors.ErrorRed)
+                            }
+                        }
+                        val outstandingVal = invoice.outstanding.toDoubleOrNull() ?: 0.0
+                        if (invoice.checkoutEnabled && outstandingVal > 0.0 && invoice.checkoutMode != null) {
+                            when (invoice.checkoutMode) {
+                                "xendit-test", "xendit-live" -> {
+                                    Button(onClick = onStartCheckout, enabled = !state.checkoutBusy, modifier = Modifier.fillMaxWidth(), shape = NexusButtonShape, colors = ButtonDefaults.buttonColors(containerColor = BillingActionBlue)) {
+                                        Text(if (state.checkoutBusy) "Opening checkout…" else if (invoice.checkoutMode == "xendit-test") "Pay with Xendit (Test)" else "Pay with Xendit", fontSize = 13.sp)
+                                    }
+                                    OutlinedButton(onClick = onCheckStatus, enabled = !state.checkoutBusy, modifier = Modifier.fillMaxWidth(), shape = NexusButtonShape) {
+                                        Text("Check payment status", fontSize = 13.sp)
+                                    }
+                                }
+                                "local-simulator" -> {
+                                    if (state.simulatorReference == null) {
+                                        Button(onClick = onStartCheckout, enabled = !state.checkoutBusy, modifier = Modifier.fillMaxWidth(), shape = NexusButtonShape, colors = ButtonDefaults.buttonColors(containerColor = BillingActionBlue)) {
+                                            Text("Start simulator checkout", fontSize = 13.sp)
+                                        }
+                                    } else {
+                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            Button(onClick = { onSimulatorAction("succeed") }, enabled = !state.checkoutBusy, modifier = Modifier.weight(1f), shape = NexusButtonShape) { Text("Simulate success", fontSize = 12.sp) }
+                                            OutlinedButton(onClick = { onSimulatorAction("fail") }, enabled = !state.checkoutBusy, modifier = Modifier.weight(1f), shape = NexusButtonShape) { Text("Simulate failure", fontSize = 12.sp) }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        OutlinedButton(onClick = onDownloadPdf, enabled = !state.pdfDownloading, modifier = Modifier.fillMaxWidth(), shape = NexusButtonShape) {
+                            Icon(Icons.Outlined.Download, null, Modifier.size(16.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(if (state.pdfDownloading) "Downloading PDF…" else "Download invoice PDF", fontSize = 13.sp)
+                        }
+                        if (invoice.payments.isNotEmpty()) {
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            Text("Payment & refund ledger", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                            invoice.payments.forEach { entry ->
+                                val isRefund = entry.amount.trim().startsWith("-")
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text(entry.source.ifBlank { if (isRefund) "Refund" else "Payment" }, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                                        Text(listOfNotNull(entry.paidAt?.let { formatInvoiceDateOnly(it) }, entry.method, entry.reference).joinToString(" · "), fontSize = 11.sp, color = NexusColors.TextSecondary)
+                                    }
+                                    Text(formatBillingAmount(entry.amount, invoice.currency), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = if (isRefund) NexusColors.ErrorRed else EmeraldText)
+                                }
+                            }
+                        }
+                        if (invoice.checkouts.isNotEmpty()) {
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            Text("Checkout attempts", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                            invoice.checkouts.forEach { attempt ->
+                                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                        Text(attempt.reference, fontSize = 11.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                                        Text(buildString { append(attempt.status); if (attempt.isTest) append(" · Test") }, fontSize = 11.sp, color = NexusColors.TextSecondary)
+                                    }
+                                    attempt.exception?.takeIf { it.isNotBlank() }?.let { Text(it, fontSize = 11.sp, color = NexusColors.ErrorRed) }
+                                }
+                            }
+                        }
+                    }
+                }
+                OutlinedButton(onClick = onDismiss, enabled = !state.pdfDownloading && !state.checkoutBusy, modifier = Modifier.fillMaxWidth(), shape = NexusButtonShape) {
+                    Text("Close", fontSize = 13.sp)
+                }
+            }
+        }
+    }
 }

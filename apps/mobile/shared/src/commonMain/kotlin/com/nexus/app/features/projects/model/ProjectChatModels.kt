@@ -2,6 +2,7 @@ package com.nexus.app.features.projects.model
 
 import com.nexus.app.features.conversations.model.PendingMessage
 import com.nexus.app.features.conversations.model.Person
+import com.nexus.app.features.conversations.model.ReplyPreview
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -19,7 +20,11 @@ data class ProjectChatMessage(
     val body: String? = null,
     val clientMessageId: String? = null,
     val createdAt: String,
+    val editedAt: String? = null,
     val deletedAt: String? = null,
+    val purgeAt: String? = null,
+    val replyTo: ReplyPreview? = null,
+    val canReply: Boolean = true,
     val sender: Person = Person(),
     val deliverable: ProjectChatAttachment? = null,
 )
@@ -49,6 +54,7 @@ data class ProjectChatHistory(
     val nextCursor: String? = null,
     val canSend: Boolean = false,
     val archived: Boolean = false,
+    val messageHistoryVersion: Int = 0,
     val conversation: ProjectConversationHeader? = null,
     val participants: List<Person> = emptyList(),
     val project: ProjectConversationDetails? = null,
@@ -56,6 +62,9 @@ data class ProjectChatHistory(
 
 @Serializable
 data class ProjectMessageResponse(val message: ProjectChatMessage)
+
+@Serializable
+data class ProjectMessagesBatchResponse(val messages: List<ProjectChatMessage> = emptyList())
 
 @Serializable
 data class ProjectConversationRow(

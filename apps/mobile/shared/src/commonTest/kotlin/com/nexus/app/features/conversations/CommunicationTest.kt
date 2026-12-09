@@ -316,13 +316,20 @@ class CommunicationTest {
             vm.state.first { !it.loading && it.archived && it.projectPage.conversations.firstOrNull()?.id == "proj-archived" }
             assertEquals(listOf("active", "archived"), seenViews)
 
-            vm.openProject("proj-active")
-            vm.state.first { !it.projectLoading && it.projectHistory?.canSend == true }
-            assertTrue(readCalled)
+            val projectVm = com.nexus.app.features.projects.viewmodel.ProjectChatViewModel(
+                com.nexus.app.features.projects.api.ProjectsRepository(client)
+            )
+            try {
+                projectVm.refresh("proj-active")
+                projectVm.state.first { !it.loading && it.history?.canSend == true }
+                assertTrue(readCalled)
 
-            vm.sendProject("Milestone update check")
-            vm.state.first { it.projectMessages.size == 1 && it.projectPending.isEmpty() }
-            assertEquals("Milestone update check", vm.state.value.projectMessages.single().body)
+                projectVm.send("proj-active", "Milestone update check")
+                projectVm.state.first { it.history?.messages?.size == 1 && it.pending.isEmpty() }
+                assertEquals("Milestone update check", projectVm.state.value.history?.messages?.single()?.body)
+            } finally {
+                projectVm.viewModelScope.cancel()
+            }
         } finally {
             vm.viewModelScope.cancel()
             client.close()

@@ -23,9 +23,20 @@ import {
 type Config = NonNullable<ReturnType<typeof xenditConfig>>
 type Session = Awaited<ReturnType<typeof xenditSession>>
 
-export function invoiceXenditReturn(invoiceId: string) {
+export type CheckoutReturnTarget = "web" | "mobile"
+
+export function invoiceXenditReturn(
+  invoiceId: string,
+  target: CheckoutReturnTarget = "web",
+) {
   const config = xenditConfig()
   if (!config) fail(403, "Xendit checkout is disabled")
+  if (target === "mobile") {
+    const destination = new URL("/payments/mobile-return", config.webOrigin)
+    destination.searchParams.set("kind", "invoice")
+    destination.searchParams.set("invoice", invoiceId)
+    return destination.href
+  }
   const destination = new URL("/billing-logs", config.webOrigin)
   destination.searchParams.set("invoice", invoiceId)
   return destination.href
@@ -125,6 +136,7 @@ export async function actOnXenditInvoice(
   clientId: string,
   action: "start" | "check",
   config: Config,
+  returnTarget: CheckoutReturnTarget = "web",
 ) {
   return withInvoice(
     invoiceId,
@@ -182,7 +194,13 @@ export async function actOnXenditInvoice(
       if (!config.isTest)
         await requireInvoiceCollectionCapacity(tx, invoice, outstanding)
       const reference = `INVOICE-${randomUUID()}`
-      const returnUrl = `${config.publicApiOrigin}/api/webhooks/xendit/invoice-return/${invoiceId}`
+      const returnUrl = new URL(
+        `/api/webhooks/xendit/invoice-return/${invoiceId}`,
+        config.publicApiOrigin,
+      )
+      if (returnTarget === "mobile") {
+        returnUrl.searchParams.set("target", "mobile")
+      }
       const attempt = {
         reference,
         amount: outstanding,
@@ -201,8 +219,8 @@ export async function actOnXenditInvoice(
         amount: attempt.amount.toNumber(),
         expires_at: expiry.toISOString(),
         description: "Invoice payment",
-        success_return_url: returnUrl,
-        cancel_return_url: returnUrl,
+        success_return_url: returnUrl.href,
+        cancel_return_url: returnUrl.href,
       })
       requireMatchingSession(session, attempt)
       if (session.status !== "ACTIVE")

@@ -3,8 +3,8 @@
 This inventory is traced from development `e320f2d37f68df58f6194bc7871487e533dabb3b`.
 Web references below are relative to `apps/web/src/features/`, except explicit route paths.
 Mobile status describes source only. It does not certify either native platform.
-Later work follows **#376 → #377 → #378 → #379**; only #376 is implemented here.
-See [Phase 1 verification](../testing/verification/mobile-phase1-376.md) for revision, commands, results and artifacts.
+Later work follows **#376 → #377 → #378 → #379**; source changes for #376–#379 are implemented in this workspace.
+See [Phase 1 verification](../testing/verification/mobile-phase1-376.md), [Phase 2 verification](../testing/verification/mobile-phase2-377.md), [Phase 3 verification](../testing/verification/mobile-phase3-378.md), and [Phase 4 verification](../testing/verification/mobile-phase4-379.md) for revision, commands, results and artifacts.
 Each pending scenario must record the tested candidate digest/revision, command or scenario,
 platform, result and artifact before it can become passed. Shared host tests do not count as iOS execution.
 

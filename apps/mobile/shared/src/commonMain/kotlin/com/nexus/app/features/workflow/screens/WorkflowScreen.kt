@@ -36,6 +36,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalUriHandler
 import com.nexus.app.core.files.LocalPlatformFiles
 import com.nexus.app.features.conversations.api.ClientCommunicationRepository
 import com.nexus.app.features.conversations.components.*
@@ -51,10 +52,12 @@ import org.koin.compose.viewmodel.koinViewModel
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun WorkflowScreen(id: String, onBack: () -> Unit, conversationId: String? = null, initialDocuments: Boolean = false,
+    reconcileCheckout: Boolean = false,
     viewModel: WorkflowViewModel = koinViewModel(), onBookingSelected: (String) -> Unit = {}, onOpenThread: ((String) -> Unit)? = null,
     repository: ClientCommunicationRepository = koinInject()) {
     val state by viewModel.state.collectAsState()
     val platformFiles = LocalPlatformFiles.current
+    val uriHandler = LocalUriHandler.current
     var history by remember(conversationId) { mutableStateOf<History?>(null) }
     var selectedBooking by remember(id) { mutableStateOf(id) }
     var cancellationNote by remember(selectedBooking) { mutableStateOf("") }
@@ -71,7 +74,10 @@ fun WorkflowScreen(id: String, onBack: () -> Unit, conversationId: String? = nul
     var mediaTab by rememberSaveable(selectedBooking) { mutableStateOf(false) }
     val detailList = rememberLazyListState()
     LaunchedEffect(selectedTab) { detailList.scrollToItem(0) }
-    LaunchedEffect(selectedBooking) { onBookingSelected(selectedBooking); viewModel.open(selectedBooking) }
+    LaunchedEffect(selectedBooking, reconcileCheckout) {
+        onBookingSelected(selectedBooking)
+        viewModel.open(selectedBooking, reconcileCheckout = reconcileCheckout)
+    }
     LaunchedEffect(conversationId, id) {
         try { history = repository.history(conversationId ?: id) }
         catch (error: CancellationException) { throw error }
@@ -214,8 +220,15 @@ fun WorkflowScreen(id: String, onBack: () -> Unit, conversationId: String? = nul
                     } }
                     state.project?.let { project -> Box { DetailSection(project.name) {
                         Text(humanStatus(project.status), fontSize = 14.sp, color = ConversationStyle.Muted)
-                        Text("${project.milestones.count { it.completedAt != null }}/${project.milestones.size} milestones complete", fontSize = 12.sp)
-                        project.milestones.forEach { ChecklistRow(it.title, if (it.completedAt != null) "Completed" else "Pending", it.completedAt != null) }
+                        val progress = project.progress
+                        if (progress != null && progress.total > 0) {
+                            Text("${progress.completed}/${progress.total} tasks complete", fontSize = 12.sp, color = ConversationStyle.Ink)
+                        } else if (project.milestones.isNotEmpty()) {
+                            Text("${project.milestones.count { it.completedAt != null }}/${project.milestones.size} milestones complete", fontSize = 12.sp)
+                            project.milestones.forEach { ChecklistRow(it.title, if (it.completedAt != null) "Completed" else "Pending", it.completedAt != null) }
+                        } else {
+                            Text("Open the project workspace to view progress and deliverables.", fontSize = 12.sp, color = ConversationStyle.Muted)
+                        }
                     } } }
                     if (workflow.state !in setOf("CANCELLED", "DECLINED", "ACTIVE_PROJECT", "PENDING_REVIEW")) Box { DetailSection("Booking controls") {
                         Text("Cancellation reason", fontSize = 14.sp, color = ConversationStyle.Ink)
@@ -274,15 +287,17 @@ fun WorkflowScreen(id: String, onBack: () -> Unit, conversationId: String? = nul
                 else { viewModel.action("REQUEST_CONSULTATION_RESCHEDULE", mapOf("consultationId" to consultation.id, "startsAt" to startsAt, "note" to rescheduleNote)); consultationDetails = null }
             }, enabled = !state.busy && proposedTime.isNotBlank() && rescheduleNote.isNotBlank()) { Text("Request reschedule") }
         }, dismissButton = { NexusDialogButton(onClick = { consultationDetails = null }) { Text("Close") } }) }
-    if (documents && workflow != null) ModalBottomSheet(onDismissRequest = { documents = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Color.White, dragHandle = null) {
+    if (documents && workflow != null) ModalBottomSheet(onDismissRequest = { documents = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = MaterialTheme.colorScheme.surface, dragHandle = null) {
         val payment = workflow.payment
         val paymentStage = workflow.state in setOf("AGREEMENT_PAYMENT_PENDING", "READY_FOR_ACTIVATION")
-        val sandboxEligible = workflow.permissions.isClient && payment?.status == "PENDING" && paymentStage
+        val paymentPending = workflow.permissions.isClient && payment?.status == "PENDING" && paymentStage
+        val isHostedCheckout = paymentPending && workflow.checkoutMode in setOf("xendit-test", "xendit-live")
+        val isSimulatorCheckout = paymentPending && workflow.checkoutMode == "local-simulator"
         var manualProof by remember(workflow.request.id, payment?.status) { mutableStateOf(false) }
         val signingAgreement = workflow.agreement?.let {
             it.documentFileId != null && it.status == "PENDING" && paymentStage
         } == true
-        val showAttachmentControls = !sandboxEligible || manualProof || signingAgreement
+        val showAttachmentControls = (!isHostedCheckout && !isSimulatorCheckout) || manualProof || signingAgreement
         Column(Modifier.fillMaxWidth().imePadding().heightIn(max = 640.dp).padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Agreement and payment", Modifier.weight(1f), fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = ConversationStyle.Ink)
@@ -291,17 +306,37 @@ fun WorkflowScreen(id: String, onBack: () -> Unit, conversationId: String? = nul
             Column(Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 Text(workflow.request.serviceName, fontSize = 14.sp, color = ConversationStyle.Muted)
                 WorkflowDocumentCards(workflow) { file -> platformFiles?.let { viewModel.file(it, file, false) } }
+                state.checkoutNotice?.let { notice ->
+                    Surface(color = ConversationStyle.Notice, shape = NexusCardShape) {
+                        Text(notice, Modifier.fillMaxWidth().padding(12.dp), fontSize = 12.sp, lineHeight = 18.sp, color = ConversationStyle.Navy)
+                    }
+                }
                 state.error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 12.sp) }
                 if (state.pendingAction && !state.busy) {
                     TextButton(shape = NexusButtonShape, onClick = viewModel::retryAction) { Text("Confirm previous action") }
                 }
-                if (sandboxEligible && payment != null) {
+                if (isHostedCheckout && payment != null) {
+                    if (!manualProof) {
+                        HostedXenditCheckoutCard(
+                            payment = payment,
+                            isTestMode = workflow.checkoutMode == "xendit-test",
+                            busy = state.busy,
+                            onPay = { viewModel.startHostedCheckout { url -> runCatching { uriHandler.openUri(url) } } },
+                            onCheckStatus = { viewModel.checkHostedCheckout() },
+                            onManualProof = { manualProof = true }
+                        )
+                    } else {
+                        TextButton(shape = NexusButtonShape, enabled = !state.busy, onClick = { manualProof = false }) {
+                            Text("Use Xendit checkout instead")
+                        }
+                    }
+                } else if (isSimulatorCheckout && payment != null) {
                     if (!manualProof) key(workflow.request.id) {
                         SandboxCardPaymentForm(payment, state.busy, state.pendingAction,
                             onPay = { viewModel.action("COMPLETE_SANDBOX_PAYMENT") },
                             onManualProof = { manualProof = true })
                     } else TextButton(shape = NexusButtonShape, enabled = !state.busy && !state.pendingAction,
-                        onClick = { manualProof = false }) { Text("Use sandbox card checkout instead") }
+                        onClick = { manualProof = false }) { Text("Use local simulator checkout instead") }
                 }
                 state.uploadProgress?.let { LinearProgressIndicator(progress = { it }, modifier = Modifier.fillMaxWidth()) }
                 if (showAttachmentControls) {
@@ -317,7 +352,7 @@ fun WorkflowScreen(id: String, onBack: () -> Unit, conversationId: String? = nul
                 workflow.agreement?.let { agreement -> if (agreement.documentFileId != null && agreement.status == "PENDING" && workflow.state in setOf("AGREEMENT_PAYMENT_PENDING", "READY_FOR_ACTIVATION"))
                     Button(onClick = { state.selectedFileId?.let { viewModel.action("SIGN_AGREEMENT", mapOf("fileId" to it)) } }, enabled = !state.busy && state.selectedFileId != null, modifier = Modifier.fillMaxWidth().heightIn(min = NexusButtonHeight), shape = NexusButtonShape) { Text("Submit signed agreement") }
                 }
-                workflow.payment?.let { payment -> if ((!sandboxEligible || manualProof) && payment.status !in setOf("VERIFIED", "SUBMITTED") && workflow.state in setOf("AGREEMENT_PAYMENT_PENDING", "READY_FOR_ACTIVATION")) {
+                workflow.payment?.let { payment -> if (((!isHostedCheckout && !isSimulatorCheckout) || manualProof) && payment.status !in setOf("VERIFIED", "SUBMITTED") && workflow.state in setOf("AGREEMENT_PAYMENT_PENDING", "READY_FOR_ACTIVATION")) {
                     OutlinedTextField(paymentReference, { paymentReference = it.take(200) }, label = { Text("Payment reference") }, modifier = Modifier.fillMaxWidth())
                     Button(onClick = { state.selectedFileId?.let { viewModel.action("SUBMIT_PAYMENT", mapOf("fileId" to it, "reference" to paymentReference)) } }, enabled = !state.busy && state.selectedFileId != null && paymentReference.isNotBlank(), modifier = Modifier.fillMaxWidth().heightIn(min = NexusButtonHeight), shape = NexusButtonShape) { Text("Submit payment evidence") }
                 } }
@@ -398,6 +433,56 @@ private fun ConsultationCard(consultation: Consultation, onDetails: () -> Unit) 
 private fun appointmentDate(value: String): String = try { Instant.parse(value).toLocalDateTime(TimeZone.currentSystemDefault()).date.toString() } catch (_: IllegalArgumentException) { value.take(10) }
 private fun appointmentTime(value: String): String = try { Instant.parse(value).toLocalDateTime(TimeZone.currentSystemDefault()).let { "${it.hour.toString().padStart(2, '0')}:${it.minute.toString().padStart(2, '0')}" } } catch (_: IllegalArgumentException) { value }
 
+
+@Composable
+private fun HostedXenditCheckoutCard(
+    payment: Payment,
+    isTestMode: Boolean,
+    busy: Boolean,
+    onPay: () -> Unit,
+    onCheckStatus: () -> Unit,
+    onManualProof: () -> Unit,
+) {
+    Surface(color = MaterialTheme.colorScheme.surface, border = BorderStroke(1.dp, ConversationStyle.Border), shape = NexusCardShape) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Icon(Icons.Outlined.CreditCard, null, Modifier.size(20.dp), tint = ConversationStyle.Navy)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Pay with Xendit", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = ConversationStyle.Ink)
+                    Text(
+                        if (isTestMode) "Xendit test checkout · no real charge will be made"
+                        else "Hosted card checkout powered by Xendit",
+                        fontSize = 11.sp,
+                        lineHeight = 16.sp,
+                        color = ConversationStyle.Muted
+                    )
+                }
+                if (isTestMode) {
+                    Surface(color = ConversationStyle.Notice, shape = NexusCardShape) {
+                        Text("Test mode", Modifier.padding(horizontal = 8.dp, vertical = 4.dp), fontSize = 10.sp, color = ConversationStyle.Navy)
+                    }
+                }
+            }
+            Text("${payment.currency} ${displayAmount(payment.amount)}", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = ConversationStyle.Ink)
+            NexusButton(
+                text = if (busy) "Opening checkout…" else "Pay ${payment.currency} ${displayAmount(payment.amount)}",
+                onClick = onPay,
+                enabled = !busy
+            )
+            OutlinedButton(
+                onClick = onCheckStatus,
+                enabled = !busy,
+                modifier = Modifier.fillMaxWidth().heightIn(min = NexusButtonHeight),
+                shape = NexusButtonShape
+            ) {
+                Text("Check payment status", fontSize = 13.sp)
+            }
+            TextButton(shape = NexusButtonShape, onClick = onManualProof, enabled = !busy) {
+                Text("Submit payment proof instead", fontSize = 12.sp)
+            }
+        }
+    }
+}
 
 @Composable
 private fun SandboxCardPaymentForm(
