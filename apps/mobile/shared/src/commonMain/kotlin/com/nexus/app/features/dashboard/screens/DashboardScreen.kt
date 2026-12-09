@@ -126,13 +126,8 @@ fun DashboardScreen(
                     Icon(Icons.Outlined.Assignment, null, Modifier.padding(9.dp).size(18.dp), tint = Blue)
                 }
                 Column {
-<<<<<<< HEAD
                     Heading("Needs Your Input")
                     Copy(if ("actions" in state.errors) "Some updates unavailable"
-=======
-                    Heading("Needs Your Attention")
-                    Copy(if (state.errors.any { it in setOf("projects", "needs input", "deliverables") }) "Some updates unavailable"
->>>>>>> origin/mobdev-dev-branch
                         else "${state.actionCount} ${if (state.actionCount == 1) "action" else "actions"}")
                 }
             }
