@@ -14,8 +14,8 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.unit.dp
 import com.nexus.app.core.components.*
+import com.nexus.app.core.di.appModule
 import com.nexus.app.core.storage.AndroidContextHolder
-import com.nexus.app.core.storage.createSecureSettings
 import com.nexus.app.features.auth.model.AuthUser
 import com.nexus.app.features.profile.screens.ProfileScreen
 import com.nexus.app.features.auth.screens.LoginScreen
@@ -51,6 +51,9 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.koin.dsl.koinApplication
+import org.koin.core.parameter.parametersOf
+import org.koin.dsl.module
 
 class MobileUiRegressionTest {
     @get:Rule val compose = createComposeRule()
@@ -386,9 +389,14 @@ class MobileUiRegressionTest {
     @Test fun savedRequirementsSurviveReturningToServices() {
         AndroidContextHolder.context = androidx.test.core.app.ApplicationProvider.getApplicationContext()
         val owner = newSubmissionKey()
-        fun store() = BookingDraftStore(createSecureSettings(), owner)
         val gateway = FakeBookingGateway()
-        val screen = androidx.compose.runtime.mutableStateOf(BookingViewModel(gateway, store()))
+        val app = koinApplication { modules(appModule, module { single<BookingGateway> { gateway } }) }
+        fun store(account: String = owner) = app.koin.get<BookingDraftStore> { parametersOf(account) }
+        val drafts = store()
+        fun booking(store: BookingDraftStore) = app.koin.get<BookingViewModel> { parametersOf(store) }
+        val catalog = booking(drafts)
+        catalog.refreshDrafts()
+        val screen = androidx.compose.runtime.mutableStateOf(booking(drafts))
         compose.setContent {
             MaterialTheme {
                 CompositionLocalProvider(LocalNexusToast provides remember { NexusToastState() }) {
@@ -413,8 +421,9 @@ class MobileUiRegressionTest {
         compose.onNodeWithText("Save requirements").performClick()
         compose.runOnIdle {
             assertEquals(expected, store().list().single().draft)
-            assertTrue(BookingDraftStore(createSecureSettings(), owner + "-other").list().isEmpty())
-            screen.value = BookingViewModel(gateway, store())
+            assertTrue(store(owner + "-other").list().isEmpty())
+            assertEquals(expected, catalog.savedDrafts.value.single().draft)
+            screen.value = catalog
         }
         compose.onNodeWithText("Drafts (1)", substring = true).performScrollTo().performClick()
         compose.onNodeWithText("Continue draft").performScrollTo().performClick()
@@ -425,6 +434,8 @@ class MobileUiRegressionTest {
         }
         compose.waitUntil { screen.value.state.value.receipt != null }
         assertTrue(store().list().isEmpty())
+        assertTrue(drafts.drafts.value.isEmpty())
+        app.close()
     }
 
     @Test fun bookingSubmissionOpensTheCreatedRequestWithItsRequirements() {

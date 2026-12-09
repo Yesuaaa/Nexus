@@ -35,9 +35,8 @@ val appModule = module {
     single<com.nexus.app.features.booking.api.BookingGateway> {
         get<com.nexus.app.features.booking.api.BookingRepository>()
     }
-    viewModel {
-        val owner = get<SessionManager>().state.value.user?.id
-        val drafts = owner?.let { BookingDraftStore(createSecureSettings(), it) }
+    factory { (accountId: String) -> BookingDraftStore(createSecureSettings(), accountId) }
+    viewModel { (drafts: BookingDraftStore) ->
         com.nexus.app.features.booking.viewmodel.BookingViewModel(get(), drafts)
     }
     viewModel { com.nexus.app.features.booked_requests.viewmodel.RequestsViewModel(get()) }

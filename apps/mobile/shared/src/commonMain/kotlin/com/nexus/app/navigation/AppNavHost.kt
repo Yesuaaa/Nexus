@@ -31,6 +31,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -61,6 +62,7 @@ import com.nexus.app.features.auth.model.LegalDocumentKind
 import com.nexus.app.features.auth.screens.LoginScreen
 import com.nexus.app.features.auth.screens.RegisterScreen
 import com.nexus.app.features.booked_requests.screens.BookedRequestsScreen
+import com.nexus.app.features.booking.model.BookingDraftStore
 import com.nexus.app.features.dashboard.screens.DashboardScreen
 import com.nexus.app.features.help.screens.HelpScreen
 import com.nexus.app.features.profile.screens.ProfileScreen
@@ -68,6 +70,7 @@ import com.nexus.app.features.services.screens.ServicesScreen
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.awaitCancellation
 import org.koin.compose.koinInject
+import org.koin.core.parameter.parametersOf
 
 import com.nexus.app.features.conversations.screens.*
 import androidx.lifecycle.Lifecycle
@@ -176,6 +179,11 @@ fun AppNavHost(modifier: Modifier = Modifier) {
     val conversationsViewModel: ConversationsViewModel = koinViewModel(key = "header-conversations-${sessionState.generation}")
     val conversationsState by conversationsViewModel.state.collectAsState()
     val user = sessionState.user
+    val draftStore = user?.let { account ->
+        key(account.id, sessionState.generation) {
+            koinInject<BookingDraftStore>(parameters = remember { parametersOf(account.id) })
+        }
+    }
     LaunchedEffect(user?.id, sessionState.generation, lifecycle) {
         notificationViewModel.reset()
         if (user != null) lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
@@ -570,18 +578,20 @@ fun AppNavHost(modifier: Modifier = Modifier) {
                         )
                     }
                     composable(Routes.SERVICES) {
+                        val drafts = draftStore ?: return@composable
                         ServicesScreen(
                             onBookedRequests = { navController.switchTab(Routes.BOOKED_REQUESTS) },
                             onRequestCreated = { id -> navController.navigate("request/$id") },
-                            viewModel = koinViewModel(key = "services-${sessionState.generation}"),
+                            viewModel = koinViewModel(key = "services-${user?.id}-${sessionState.generation}") { parametersOf(drafts) },
                         )
                     }
                     composable(Routes.BOOK_SERVICE) { entry ->
+                        val drafts = draftStore ?: return@composable
                         ServicesScreen(
                             initialServiceId = entry.arguments?.getString("serviceId"),
                             onBookedRequests = { navController.switchTab(Routes.BOOKED_REQUESTS) },
                             onRequestCreated = { id -> navController.navigate("request/$id") },
-                            viewModel = koinViewModel(key = "book-service-${sessionState.generation}"),
+                            viewModel = koinViewModel(key = "book-service-${user?.id}-${sessionState.generation}") { parametersOf(drafts) },
                         )
                     }
                     composable(Routes.BOOKED_REQUESTS) {

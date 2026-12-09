@@ -57,7 +57,6 @@ import com.nexus.app.features.services.components.ServiceIcons
 import com.nexus.app.features.services.components.ServicesHero
 import com.nexus.app.features.services.components.ServiceCardArtwork
 import com.nexus.app.features.conversations.components.SpecialistProfileSheet
-import org.koin.compose.viewmodel.koinViewModel
 
 private const val SERVICES_PAGE_SIZE = 8
 
@@ -68,7 +67,7 @@ fun ServicesScreen(
     onRequestCreated: (String) -> Unit = {},
     modifier: Modifier = Modifier,
     initialServiceId: String? = null,
-    viewModel: BookingViewModel = koinViewModel()
+    viewModel: BookingViewModel
 ) {
     val state by viewModel.state.collectAsState()
     val toast = LocalNexusToast.current

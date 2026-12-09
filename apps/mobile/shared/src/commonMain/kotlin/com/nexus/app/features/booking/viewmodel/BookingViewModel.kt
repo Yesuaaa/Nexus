@@ -27,8 +27,7 @@ class BookingViewModel(
     private val repository: BookingGateway,
     private val draftStore: BookingDraftStore? = null,
 ) : ViewModel() {
-    private val saved = MutableStateFlow<List<SavedBookingDraft>>(emptyList())
-    val savedDrafts = saved.asStateFlow()
+    val savedDrafts: StateFlow<List<SavedBookingDraft>> = draftStore?.drafts ?: MutableStateFlow(emptyList())
     private val mutableState = MutableStateFlow(BookingState())
     val state = mutableState.asStateFlow()
     private val events = MutableSharedFlow<AuthToast>(extraBufferCapacity = 4)
@@ -37,7 +36,7 @@ class BookingViewModel(
 
     fun refreshDrafts() {
         try {
-            saved.value = draftStore?.list().orEmpty()
+            draftStore?.refresh()
         } catch (_: Exception) {
             events.tryEmit(AuthToast("Drafts unavailable", "Couldn't read saved drafts on this device.", ToastKind.ERROR))
         }
@@ -55,7 +54,6 @@ class BookingViewModel(
             events.tryEmit(AuthToast("Draft wasn't saved", "Keep this form open and try again.", ToastKind.ERROR))
             return
         }
-        refreshDrafts()
         events.tryEmit(AuthToast("Draft saved", "Find it in Services under Drafts.", ToastKind.SUCCESS))
     }
 
@@ -185,7 +183,6 @@ class BookingViewModel(
                 mutableState.update { it.copy(submitting = false, pendingSubmission = null, receipt = receipt) }
                 try {
                     draftStore?.remove(draft)
-                    refreshDrafts()
                 } catch (_: Exception) {
                     events.emit(AuthToast("Draft cleanup failed", "Your request was submitted, but its saved draft could not be removed.", ToastKind.ERROR))
                 }
