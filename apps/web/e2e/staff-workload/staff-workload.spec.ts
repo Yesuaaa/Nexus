@@ -124,6 +124,12 @@ test("department head manages capacity and reviews real allocation state", async
   })
   await page.goto("/staff-workload")
   await expect(
+    page.getByLabel("Filter by department", { exact: true }),
+  ).toHaveCount(0)
+  await expect(
+    page.getByLabel("Filter by employee", { exact: true }),
+  ).toHaveCount(0)
+  await expect(
     page.getByRole("heading", { name: "Staff Workload", exact: true }),
   ).toBeVisible()
   await expect(
@@ -369,6 +375,12 @@ test("department head manages capacity and reviews real allocation state", async
   })
   const viewport = page.viewportSize()!
   await page.setViewportSize({ width: 390, height: 844 })
+  await expect(
+    page.getByLabel("Filter by department", { exact: true }),
+  ).toHaveCount(0)
+  await expect(
+    page.getByLabel("Filter by employee", { exact: true }),
+  ).toHaveCount(0)
   await expect
     .poll(async () => (await assignmentDialog.boundingBox())?.width)
     .toBeLessThanOrEqual(362)
@@ -576,6 +588,12 @@ test("department head can reassign or remove allocations for former staff", asyn
   })
 
   await page.goto("/staff-workload")
+  await expect(
+    page.getByLabel("Filter by department", { exact: true }),
+  ).toHaveCount(0)
+  await expect(
+    page.getByLabel("Filter by employee", { exact: true }),
+  ).toHaveCount(0)
   await page
     .getByRole("button", { name: "Assign staff 1", exact: true })
     .click()
@@ -585,6 +603,10 @@ test("department head can reassign or remove allocations for former staff", asyn
   })
   await expect(attention).toContainText("Former Staff")
   await expect(attention).toContainText("8 hrs/week")
+  await expect(
+    attention.getByText("Website Redesign", { exact: true }),
+  ).toBeVisible()
+  await expect(attention.getByText("request-1", { exact: true })).toBeVisible()
   await attention.getByRole("button", { name: "Reassign", exact: true }).click()
   const reassign = page.getByRole("dialog", {
     name: "Reassign / edit allocation",

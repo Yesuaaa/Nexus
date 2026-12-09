@@ -1,4 +1,5 @@
 import { apiUrl } from "../../../lib/api-url.ts"
+import { clearCachedAppearance } from "../../settings/model/appearance-storage.ts"
 import { canSignInToPortal } from "../model/auth-portal.ts"
 import type { Account, AuthPortal, RegistrationData } from "../model/types"
 
@@ -44,6 +45,7 @@ export function clearToken() {
   } catch {
     // A blocked storage API cannot hold a session to clear.
   }
+  clearCachedAppearance()
 }
 
 function storeTokens(result: TokenResult) {
@@ -237,6 +239,7 @@ export async function signIn(
   if (sessionVersion !== version)
     throw new ApiError("Session changed. Please try again.", 409)
   assertAuthResult(result)
+  clearCachedAppearance()
   storeTokens(result)
   return result.user
 }
@@ -269,6 +272,7 @@ export async function register(data: RegistrationData): Promise<Account> {
   if (sessionVersion !== version)
     throw new ApiError("Session changed. Please try again.", 409)
   assertAuthResult(result)
+  clearCachedAppearance()
   storeTokens(result)
   return result.user
 }

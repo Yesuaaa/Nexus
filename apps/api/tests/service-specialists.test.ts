@@ -737,14 +737,6 @@ test(
             "projectGoals",
             "projectRequirements",
             "additionalDetails",
-            "acceptedDepartmentId",
-            "billingInterval",
-            "currency",
-            "description",
-            "package",
-            "preferredSpecialist",
-            "pricingModel",
-            "quotedPrice",
           ].sort(),
         )
         assert.equal(

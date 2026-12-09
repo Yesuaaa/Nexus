@@ -7,7 +7,7 @@ import {
 
 const validDraft = {
   employeeId: "EXP-1042",
-  fullName: "María O’Neil-Santos Jr.",
+  fullName: "María Santos",
   email: "maria@example.com.ph",
   contactNumber: "09123456789",
   position: "Product Designer",

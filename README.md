@@ -37,14 +37,6 @@ pnpm dev
 
 The optional seed creates `superadmin@nexus.test`, `admin@nexus.test`, `staff@nexus.test`, and `client@nexus.test` with the shared local password. It can fill missing starter accounts and preserves existing credentials. It accepts only the local `nexus_dev` database in development mode and refuses a database with other accounts.
 
-For mobile development (Android / Kotlin Multiplatform):
-
-```sh
-pnpm dev:mobile          # Starts backend API with mobile port forwarding
-pnpm dev:mobile:docker   # Starts backend API inside Docker with mobile port forwarding
-pnpm run:mobile          # Builds, installs, and starts mobile app on connected emulator/device
-```
-
 Open http://localhost:5173. Next.js forwards `/api` to the API on port 3001. `/api/health` checks process liveness, `/api/db-check` checks PostgreSQL connectivity, and `/api/ready` also verifies the required schema and migration history. Optional frontend settings are documented in `apps/web/.env.example`.
 
 Service and profile images use Supabase Storage. For local image uploads, set `SUPABASE_URL`, `SUPABASE_SECRET_KEY`, and `SUPABASE_SERVICE_IMAGES_BUCKET` in the API environment. Use a development bucket and keep the key server-side. Request chat refreshes periodically with local PostgreSQL because the database does not publish Supabase Realtime broadcasts.

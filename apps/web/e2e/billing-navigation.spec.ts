@@ -36,11 +36,12 @@ const routes = [
   ["management/invoices", "Invoices"],
   ["management/payments", "Payments"],
   ["management/recurring-billing", "Recurring Billing"],
-  ["expenses", "Expenses"],
-  ["reports/revenue", "Revenue"],
+  ["reports/expenses/records", "Expense Records"],
+  ["reports/revenue", "Revenue Overview"],
   ["reports/collections", "Collections"],
   ["reports/receivables", "Receivables"],
-  ["reports/expense-summary", "Expense Summary"],
+  ["reports/expenses/overview", "Expense Overview"],
+  ["reports/payroll", "Payroll Report"],
   ["settings", "Billing Settings"],
 ] as const
 
@@ -62,6 +63,7 @@ for (const role of ["ADMIN", "SUPERADMIN"] as const) {
     const sidebar = page.getByRole("complementary", {
       name: "Primary navigation",
     })
+    await page.waitForLoadState("networkidle")
     for (const [path, title] of routes) {
       await page.goto(`/billing-finance/${path}`)
       await expect(
@@ -69,20 +71,30 @@ for (const role of ["ADMIN", "SUPERADMIN"] as const) {
       ).toBeVisible()
       await expect(
         page.getByRole("navigation", { name: "Breadcrumb" }),
-      ).toContainText(path === "settings" ? "Settings" : title)
+      ).toContainText(
+        path === "settings"
+          ? "Settings"
+          : path === "reports/payroll"
+            ? "Payroll"
+            : title.replace(/^(Expense|Revenue) /, ""),
+      )
       await expect(
         sidebar.getByRole("link", {
           name:
-            path === "expenses" || path === "reports/expense-summary"
-              ? "Expenses"
-              : path === "settings"
-                ? "Settings"
-                : title,
+            path === "reports/payroll"
+              ? "Payroll Overview"
+              : path === "reports/collections" || path === "reports/receivables"
+                ? title + " Overview"
+                : path === "settings"
+                  ? "Settings"
+                  : title,
           exact: true,
         }),
       ).toHaveAttribute("aria-current", "page")
+      await page.waitForLoadState("networkidle")
       await page.reload()
-      await expect(page).toHaveURL(new RegExp(`${path}$`))
+      await expect(page).toHaveURL(`/billing-finance/${path}`)
+      await page.waitForLoadState("networkidle")
     }
     for (const [parent, child] of [
       ["management", "invoices"],
@@ -90,6 +102,7 @@ for (const role of ["ADMIN", "SUPERADMIN"] as const) {
     ]) {
       await page.goto(`/billing-finance/${parent}`)
       await expect(page).toHaveURL(new RegExp(`${parent}/${child}$`))
+      await page.waitForLoadState("networkidle")
     }
   })
 }
@@ -108,13 +121,26 @@ test("Billing dropdown labels fit on desktop, tablet, and phone", async ({
   await page.route("**/api/billing/invoices**", (route) =>
     route.fulfill({ json: { rows: [], page: 1, pageSize: 10, total: 0 } }),
   )
-  for (const [path, title] of routes) {
+  for (const [path, title] of [
+    ...routes,
+    ["reports/revenue/records", "Revenue Records"],
+  ] as const) {
+    await page.waitForLoadState("networkidle")
     await page.goto("/billing-finance/" + path)
     await expect(
       page.getByRole("heading", { name: title, exact: true }).first(),
     ).toBeVisible()
     const main = page.getByRole("main")
-    if (path.startsWith("reports/"))
+    if (
+      path.startsWith("reports/") &&
+      path !== "reports/revenue" &&
+      path !== "reports/expenses/records" &&
+      ![
+        "reports/collections",
+        "reports/receivables",
+        "reports/payroll",
+      ].includes(path)
+    )
       await expect(
         main.getByRole("button", { name: "Download CSV" }),
       ).toBeVisible()
@@ -243,11 +269,12 @@ test("Billing disclosures use route-aware expansion and active states", async ({
     ["management/invoices", "Management", "Invoices"],
     ["management/payments", "Management", "Payments"],
     ["management/recurring-billing", "Management", "Recurring Billing"],
-    ["expenses", "Reports", "Expenses"],
-    ["reports/revenue", "Reports", "Revenue"],
-    ["reports/collections", "Reports", "Collections"],
-    ["reports/receivables", "Reports", "Receivables"],
-    ["reports/expense-summary", "Reports", "Expenses"],
+    ["expenses", "Reports", "Expense Records"],
+    ["reports/revenue", "Revenue", "Revenue Overview"],
+    ["reports/collections", "Collections", "Collections Overview"],
+    ["reports/receivables", "Receivables", "Receivables Overview"],
+    ["reports/expense-summary", "Reports", "Expense Overview"],
+    ["reports/payroll", "Payroll", "Payroll Overview"],
   ]) {
     await page.goto(`/billing-finance/${path}`)
     if (group === "Management") {
@@ -271,10 +298,12 @@ test("Billing disclosures use route-aware expansion and active states", async ({
     await expect(
       sidebar.getByRole("link", { name: child, exact: true }),
     ).toHaveAttribute("aria-current", "page")
+    await page.waitForLoadState("networkidle")
     await page.reload()
     await expect(
       sidebar.getByRole("button", { name: group, exact: true }),
     ).toHaveAttribute("aria-expanded", "true")
+    await page.waitForLoadState("networkidle")
   }
   for (const [legacy, section] of [
     ["billing-configuration", "billing-defaults"],
@@ -292,6 +321,7 @@ test("Billing disclosures use route-aware expansion and active states", async ({
     await expect(
       page.getByRole("tabpanel", { name: label, exact: false }),
     ).toBeVisible()
+    await page.waitForLoadState("networkidle")
   }
   await expect(
     sidebar.getByRole("link", { name: "Settings", exact: true }),
@@ -315,10 +345,16 @@ test("Admin records an invoice payment from the detail panel", async ({
         amount: string
         paidAt: string
         idempotencyKey: string
+        reference: string
       }
       expect(body.amount).toBe("25.00")
       expect(body.paidAt).toBe("2026-11-24")
       expect(body.idempotencyKey).toMatch(/^[0-9a-f-]{36}$/)
+      if (body.reference === "duplicate-fixture-receipt")
+        return route.fulfill({
+          status: 409,
+          json: { error: "This receipt is already recorded." },
+        })
       saved = true
       return route.fulfill({ status: 201, json: { created: true } })
     }
@@ -406,84 +442,173 @@ test("Admin records an invoice payment from the detail panel", async ({
   await page.getByRole("button", { name: "Record payment" }).click()
   await page.getByLabel("Amount (PHP)").fill("25.00")
   await page.getByLabel("Payment date").fill("2026-11-24")
+  await page
+    .getByLabel("Reference (optional)")
+    .fill("duplicate-fixture-receipt")
+  await page.getByRole("button", { name: "Save payment" }).click()
+  await expect(
+    page.getByRole("dialog", { name: "INV-001" }).getByRole("alert"),
+  ).toContainText("This receipt is already recorded.")
+  expect(saved).toBe(false)
+  await page.getByLabel("Reference (optional)").fill("unused-fixture-receipt")
   await page.getByRole("button", { name: "Save payment" }).click()
   await expect.poll(() => saved).toBe(true)
   await expect(page.getByRole("dialog", { name: "INV-001" })).toHaveCount(0)
 })
 
-test("Admin creates an invoice draft for a service request", async ({
-  page,
-}) => {
-  await restoreSession(page, "ADMIN")
-  let saved = false
-  await page.route("**/api/billing/requests**", (route) =>
-    route.fulfill({
-      json: {
-        rows: [
-          {
-            id: "request-1",
-            title: "Design",
-            referenceNumber: "REQ-1",
-            client: {
-              fullName:
-                "Metropolitan Creative Strategy and International Development Corporation",
-              email: "client@example.test",
-            },
-            project: null,
-            workflow: null,
-          },
-        ],
-        page: 1,
-        pageSize: 10,
-        total: 1,
+for (const appearance of ["light", "dark"] as const) {
+  test(`Admin recovers an invoice draft submission in ${appearance}`, async ({
+    page,
+  }) => {
+    await restoreSession(page, "ADMIN")
+    await page.route("**/api/auth/settings", (route) =>
+      route.fulfill({ json: { preferences: { appearance }, sessions: [] } }),
+    )
+    let attempts = 0
+    let pendingBody: unknown
+    let saved = false
+    const invoice = {
+      id: "invoice-1",
+      invoiceNumber: "INV-CLAIM-01",
+      status: "DRAFT",
+      displayStatus: "DRAFT",
+      version: 0,
+      description: "Design work",
+      requestId: "request-1",
+      request: {
+        title: "Design",
+        referenceNumber: "REQ-1",
+        status: "PENDING",
+        project: null,
       },
-    }),
-  )
-  await page.route("**/api/billing/invoices**", async (route) => {
-    if (route.request().method() === "POST") {
-      const body = route.request().postDataJSON() as {
-        requestId: string
-        items: { description: string; quantity: number; unitPrice: string }[]
-        description: string
-      }
-      expect(body.requestId).toBe("request-1")
-      expect(body.items).toEqual([
-        { description: "Design", quantity: 1, unitPrice: "120.50" },
-      ])
-      expect(body.description).toBe("Design work")
-      saved = true
-      return route.fulfill({
-        status: 201,
-        json: { invoice: { id: "invoice-1" } },
-      })
+      client: { fullName: "Fixture Client", email: "client@example.test" },
+      projectId: "project-1",
+      quotationId: null,
+      issueDate: "2026-11-24T00:00:00Z",
+      dueDate: "2026-12-24T00:00:00Z",
+      total: "120.50",
+      collected: "0.00",
+      outstanding: "120.50",
+      payments: [],
+      workflowPayment: null,
     }
-    return route.fulfill({
-      json: { rows: [], page: 1, pageSize: 10, total: 0 },
+    await page.route("**/api/billing/requests**", (route) =>
+      route.fulfill({
+        json: {
+          rows: [
+            {
+              id: "request-1",
+              title: "Design",
+              referenceNumber: "REQ-1",
+              client: {
+                fullName:
+                  "Metropolitan Creative Strategy and International Development Corporation",
+                email: "client@example.test",
+              },
+              project: { id: "project-1", name: "Brand launch" },
+              workflow: null,
+            },
+          ],
+          page: 1,
+          pageSize: 10,
+          total: 1,
+        },
+      }),
+    )
+    await page.route("**/api/billing/invoices**", async (route) => {
+      if (route.request().method() === "POST") {
+        const body = route.request().postDataJSON() as {
+          requestId: string
+          projectId: string
+          items: { description: string; quantity: number; unitPrice: string }[]
+          description: string
+          idempotencyKey: string
+        }
+        expect(body.requestId).toBe("request-1")
+        expect(body.projectId).toBe("project-1")
+        expect(body.items).toEqual([
+          { description: "Design", quantity: 1, unitPrice: "120.50" },
+        ])
+        expect(body.description).toBe("Design work")
+        expect(body.idempotencyKey).toMatch(/^[a-f0-9-]{36}$/i)
+        attempts++
+        if (attempts === 1) {
+          pendingBody = body
+          return route.abort("failed")
+        }
+        expect(body).toEqual(pendingBody)
+        if (attempts === 2) {
+          return route.fulfill({
+            status: 409,
+            json: {
+              error:
+                "Invoice submission key was already used for different input",
+            },
+          })
+        }
+        saved = true
+        return route.fulfill({ status: 200, json: { invoice } })
+      }
+      return route.fulfill({
+        json: {
+          rows: saved ? [invoice] : [],
+          page: 1,
+          pageSize: 10,
+          total: saved ? 1 : 0,
+        },
+      })
     })
+    await page.goto("/billing-finance/management/invoices")
+    await page.getByRole("button", { name: "Create invoice" }).click()
+    if (appearance === "dark")
+      await page.setViewportSize({ width: 390, height: 844 })
+    const requestSelect = page.getByRole("combobox", {
+      name: "Service request",
+    })
+    await expect(requestSelect).toContainText("Choose a service request")
+    await requestSelect.press("Enter")
+    const option = page.getByRole("option", {
+      name: "Metropolitan Creative Strategy and International Development Corporation · REQ-1",
+    })
+    await expect(option).toBeVisible()
+    await option.click()
+    await expect(requestSelect).toContainText(
+      "Metropolitan Creative Strategy and International Development Corporation · REQ-1",
+    )
+    await expectSelectLabelFits(requestSelect)
+    await page.getByRole("combobox", { name: "Project", exact: true }).click()
+    await page
+      .getByRole("option", { name: "Brand launch", exact: true })
+      .click()
+    await page.getByLabel("Description", { exact: true }).fill("Design work")
+    await page.getByLabel("Item 1 description").fill("Design")
+    await page.getByLabel("Unit price (PHP)").fill("120.50")
+    await page.getByLabel("Issue date").fill("2026-11-24")
+    await page.locator("#draft-due").fill("2026-12-24")
+    await page.getByRole("button", { name: "Save draft" }).click()
+    await expect(
+      page.getByRole("button", { name: "Retry draft" }),
+    ).toBeEnabled()
+    await page.reload()
+    await page.getByRole("button", { name: "Create invoice" }).click()
+    await expect(page.getByText("Design work", { exact: true })).toBeVisible()
+    await page.getByRole("button", { name: "Retry draft" }).click()
+    await expect(page.getByRole("alert")).toContainText(
+      "Invoice submission key was already used",
+    )
+    await page.getByRole("button", { name: "Retry draft" }).click()
+    await expect(
+      page.getByRole("cell", { name: "INV-CLAIM-01", exact: true }),
+    ).toBeVisible()
+    await page
+      .getByRole("button", { name: "View invoice INV-CLAIM-01" })
+      .click()
+    await expect(
+      page.getByRole("dialog", { name: "INV-CLAIM-01" }),
+    ).toBeVisible()
+    expect(attempts).toBe(3)
   })
-  await page.goto("/billing-finance/management/invoices")
-  await page.getByRole("button", { name: "Create invoice" }).click()
-  await page.setViewportSize({ width: 390, height: 844 })
-  const requestSelect = page.getByRole("combobox", { name: "Service request" })
-  await expect(requestSelect).toContainText("Choose a service request")
-  await requestSelect.press("Enter")
-  const option = page.getByRole("option", {
-    name: "Metropolitan Creative Strategy and International Development Corporation · REQ-1",
-  })
-  await expect(option).toBeVisible()
-  await option.click()
-  await expect(requestSelect).toContainText(
-    "Metropolitan Creative Strategy and International Development Corporation · REQ-1",
-  )
-  await expectSelectLabelFits(requestSelect)
-  await page.getByLabel("Description", { exact: true }).fill("Design work")
-  await page.getByLabel("Item 1 description").fill("Design")
-  await page.getByLabel("Unit price (PHP)").fill("120.50")
-  await page.getByLabel("Issue date").fill("2026-11-24")
-  await page.locator("#draft-due").fill("2026-12-24")
-  await page.getByRole("button", { name: "Save draft" }).click()
-  await expect.poll(() => saved).toBe(true)
-})
+}
 
 test("payments page shows distinct sources and payment details", async ({
   page,
@@ -549,17 +674,25 @@ test("payments page shows distinct sources and payment details", async ({
 test("Admin records an expense", async ({ page }) => {
   await restoreSession(page, "ADMIN")
   let saved = false
+  let firstSubmission: string | null = null
   await page.route("**/api/billing/expenses**", (route) => {
     if (route.request().method() === "POST") {
       const body = route.request().postDataJSON() as {
+        idempotencyKey: string
         amount: string
         category: string
       }
       expect(body.amount).toBe("25.50")
       expect(body.category).toBe("Software")
-      saved = true
+      expect(body.idempotencyKey).toMatch(/^[a-f0-9-]{36}$/)
+      if (!firstSubmission) {
+        firstSubmission = route.request().postData()
+        saved = true
+        return route.abort("timedout")
+      }
+      expect(route.request().postData()).toBe(firstSubmission)
       return route.fulfill({
-        status: 201,
+        status: 200,
         json: { expense: { id: "expense-1" } },
       })
     }
@@ -603,7 +736,16 @@ test("Admin records an expense", async ({ page }) => {
   await panel.getByLabel("Amount (PHP)").fill("25.50")
   await panel.getByLabel("Expense date").fill("2026-11-24")
   await panel.getByRole("button", { name: "Save expense" }).click()
-  await expect.poll(() => saved).toBe(true)
+  await expect(
+    panel.getByText(/This expense may already be recorded/),
+  ).toBeVisible()
+  await page.reload()
+  await page.getByRole("button", { name: "Add Expense" }).click()
+  await expect(
+    panel.getByText(/This expense may already be recorded/),
+  ).toBeVisible()
+  await panel.getByRole("button", { name: /Retry/ }).click()
+  await expect(panel).toBeHidden()
   const table = page.getByRole("table", { name: "Expenses" })
   await expect(table.getByText("Software", { exact: true })).toHaveCSS(
     "background-color",
@@ -755,11 +897,16 @@ test("finance overview and reports display server totals", async ({ page }) => {
     .toBe(true)
   await page.goto("/billing-finance/reports/revenue")
   await expect(
-    page.getByRole("table", { name: "Revenue report" }),
-  ).toContainText("2026-11-01")
+    page.getByRole("region", { name: "Records preview" }),
+  ).toBeVisible()
   await expect(
     page.getByRole("region", { name: "Revenue summary" }),
   ).toContainText("₱100.00")
+  await page.getByRole("button", { name: "Open navigation menu" }).click()
+  await page.getByRole("link", { name: "Revenue Records", exact: true }).click()
+  await expect(
+    page.getByRole("table", { name: "Revenue report" }),
+  ).toContainText("2026-11-01")
 })
 
 test("Superadmin settings are read-only", async ({ page }) => {
@@ -1100,8 +1247,10 @@ test("collapsed Reports group opens Expenses", async ({ page }) => {
   await expect(expenses).toBeVisible()
   await expect(expenses.locator("svg")).toBeVisible()
   await expenses.click()
-  await page.getByRole("menuitem", { name: "Expenses", exact: true }).click()
-  await expect(page).toHaveURL(/billing-finance\/expenses$/)
+  await page
+    .getByRole("menuitem", { name: "Expense Records", exact: true })
+    .click()
+  await expect(page).toHaveURL(/billing-finance\/reports\/expenses\/records$/)
   await expect(
     sidebar
       .getByRole("link", { name: "Settings", exact: true })
@@ -1188,27 +1337,33 @@ test("financial dashboards share date controls and searchable details", async ({
     })
   })
   for (const [path, title] of [
-    ["revenue", "Revenue"],
-    ["collections", "Collections"],
-    ["receivables", "Receivables"],
-    ["expense-summary", "Expense Summary"],
+    ["revenue/records", "Revenue"],
+    ["collections/records", "Collections"],
+    ["receivables/records", "Receivables"],
+    ["expenses/overview", "Expense Overview"],
   ]) {
     await page.goto(`/billing-finance/reports/${path}`)
     const basis = page.getByRole("button", { name: "Reporting basis" })
     await basis.focus()
     await expect(page.getByRole("tooltip")).toBeVisible()
-    await expect(
-      page.getByRole("region", { name: `${title} summary` }),
-    ).toContainText("₱45.00")
+    if (!path.endsWith("/records"))
+      await expect(
+        page.getByRole("region", { name: `${title} summary` }),
+      ).toContainText("₱45.00")
     await expect(
       page.getByRole("table", { name: `${title} report` }),
     ).toContainText("REPORT-123")
     await expect(
       page
         .getByRole("table", { name: `${title} report` })
-        .getByRole("cell", { name: "REPORT-123" }),
+        .getByRole("cell", { name: "REPORT-123", exact: true }),
     ).toHaveCSS("font-size", "12px")
-    const [column, , badge, color] = badges[path as keyof typeof badges]
+    const [column, , badge, color] =
+      badges[
+        path === "expenses/overview"
+          ? "expense-summary"
+          : (path.replace("/records", "") as keyof typeof badges)
+      ]
     const report = page.getByRole("table", { name: `${title} report` })
     await expect(report.getByRole("columnheader", { name: column })).toHaveCSS(
       "text-align",
@@ -1221,7 +1376,8 @@ test("financial dashboards share date controls and searchable details", async ({
       "background-color",
       color,
     )
-    await expect(page.getByText("Category A")).toBeVisible()
+    if (!path.endsWith("/records"))
+      await expect(page.getByText("Category A")).toBeVisible()
     await expect(
       page.getByRole("button", { name: "Clear filters" }),
     ).toHaveCount(0)
@@ -1248,7 +1404,7 @@ test("financial dashboards share date controls and searchable details", async ({
         expect(downloadBox!.y).toBeGreaterThan(statusBox!.y)
       else expect(statusBox!.x + statusBox!.width).toBeLessThan(downloadBox!.x)
     }
-    if (path === "revenue") {
+    if (path === "revenue/records") {
       await page.getByRole("combobox", { name: "Status" }).click()
       await page.getByRole("option", { name: "PAID", exact: true }).click()
       await basis.focus()
@@ -1326,7 +1482,7 @@ test("financial dashboards share date controls and searchable details", async ({
         ),
       )
       .toBe(true)
-    if (path === "receivables") {
+    if (path === "receivables/records") {
       const client = page.getByRole("combobox", { name: "Client" })
       await client.click()
       const option = page.getByRole("option", {
@@ -1405,6 +1561,7 @@ test("report dashboard distinguishes errors from empty results", async ({
   await page.getByRole("button", { name: "Try again" }).click()
   await expect(page.getByText("₱0.00")).toBeVisible()
   await expect(page.getByText("No activity in this period")).toBeVisible()
+  await page.getByRole("link", { name: "Revenue Records", exact: true }).click()
   await expect(page.getByText("No report records")).toBeVisible()
 })
 
@@ -1478,10 +1635,10 @@ test("Admin saves a monthly recurring invoice template", async ({ page }) => {
   await page.getByRole("button", { name: "Save schedule" }).click()
   await expect(
     page.getByRole("table", { name: "Recurring schedules" }),
-  ).toContainText("2027-01-31")
+  ).toContainText("Jan 31, 2027")
   await expect(
     page
       .getByRole("table", { name: "Recurring schedules" })
-      .getByRole("cell", { name: "2027-01-31" }),
+      .getByRole("cell", { name: "Jan 31, 2027" }),
   ).toHaveCSS("font-size", "12px")
 })

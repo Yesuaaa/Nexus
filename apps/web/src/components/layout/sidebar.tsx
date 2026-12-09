@@ -164,11 +164,13 @@ type NavGroup = {
   label: string
   icon?: NavIcon
   visible: (account: Account) => boolean
-  subgroup?: NavGroup
+  subgroups?: NavGroup[]
+  subgroupFirst?: boolean
   links: {
     href: string
     label: string
     ariaLabel?: string
+    navigationHref?: string
     match?: (pathname: string) => boolean
     disabled?: boolean
   }[]
@@ -178,8 +180,11 @@ function isGroupLinkActive(link: NavGroup["links"][number], pathname: string) {
   return link.match?.(pathname) ?? link.href === pathname
 }
 
-function groupLinks(group: NavGroup) {
-  return [...group.links, ...(group.subgroup?.links ?? [])]
+function groupLinks(group: NavGroup): NavGroup["links"] {
+  const nested = group.subgroups?.flatMap(groupLinks) ?? []
+  return group.subgroupFirst
+    ? [...nested, ...group.links]
+    : [...group.links, ...nested]
 }
 
 /**
@@ -256,6 +261,7 @@ function payrollModuleGroup(visible: (account: Account) => boolean): NavGroup {
 const administrativeRequestsPath = "/module/service-operations"
 
 function requestGroup(account: Account): NavGroup {
+  const departmentHead = canAccessRequestInbox(account)
   const links: NavGroup["links"] = []
   if (canAccessRoute(account, administrativeRequestsPath)) {
     links.push({
@@ -274,14 +280,14 @@ function requestGroup(account: Account): NavGroup {
   if (canAccessRoute(account, "/request-inbox")) {
     links.push({
       href: "/request-inbox",
-      label: "Inbox",
+      label: "Request",
       ariaLabel: "Request Inbox",
     })
   }
   return {
     kind: "group",
-    label: "Request",
-    icon: Inbox,
+    label: departmentHead ? "Service" : "Request",
+    icon: departmentHead ? ServiceIcon : Inbox,
     visible: () => links.length > 0,
     links,
   }
@@ -327,18 +333,34 @@ function GroupDisclosure({
   onToggle: () => void
 }) {
   const panelId = useId()
-  const [nested, setNested] = useState<{ pathname: string; open: boolean }>()
-  const nestedOpen =
-    nested?.pathname === pathname
-      ? nested.open
-      : Boolean(
-          group.subgroup?.links.some((link) =>
-            isGroupLinkActive(link, pathname),
-          ),
-        )
+  const [nested, setNested] = useState<
+    Record<string, { pathname: string; open: boolean }>
+  >({})
   const groupActive = groupLinks(group).some((link) =>
     isGroupLinkActive(link, pathname),
   )
+  const subgroups = group.subgroups?.map((subgroup) => {
+    const state = nested[subgroup.label]
+    const open =
+      state?.pathname === pathname
+        ? state.open
+        : groupLinks(subgroup).some((link) => isGroupLinkActive(link, pathname))
+    return (
+      <GroupDisclosure
+        key={subgroup.label}
+        group={subgroup}
+        pathname={pathname}
+        open={open}
+        onToggle={() =>
+          setNested((current) => ({
+            ...current,
+            [subgroup.label]: { pathname, open: !open },
+          }))
+        }
+        onNavigate={onNavigate}
+      />
+    )
+  })
   return (
     <div className="min-w-0">
       {group.overviewHref ? (
@@ -415,6 +437,7 @@ function GroupDisclosure({
       >
         <div className="min-h-0 overflow-hidden">
           <div className="mt-0.5 mb-1 ml-[19px] grid gap-0.5 border-l border-[color:var(--portal-border,#e6e9ee)] pl-2">
+            {group.subgroupFirst && subgroups}
             {group.links.map((link) => {
               const active = isGroupLinkActive(link, pathname)
               const className = cn(
@@ -440,7 +463,7 @@ function GroupDisclosure({
               return (
                 <Link
                   key={link.href}
-                  href={link.href}
+                  href={link.navigationHref ?? link.href}
                   transitionTypes={groupTransition(group, link.href, pathname)}
                   aria-label={link.ariaLabel}
                   aria-current={active ? "page" : undefined}
@@ -451,15 +474,7 @@ function GroupDisclosure({
                 </Link>
               )
             })}
-            {group.subgroup && (
-              <GroupDisclosure
-                group={group.subgroup}
-                pathname={pathname}
-                open={nestedOpen}
-                onToggle={() => setNested({ pathname, open: !nestedOpen })}
-                onNavigate={onNavigate}
-              />
-            )}
+            {!group.subgroupFirst && subgroups}
           </div>
         </div>
       </div>
@@ -533,7 +548,9 @@ function GroupFlyout({
                 className="rounded-md px-2 py-1.5 text-[13px] text-[color:var(--portal-muted-foreground,#6f7b8e)]"
               >
                 <span className="flex min-w-0 flex-1 items-center justify-between gap-2">
-                  <span className="truncate">{link.label}</span>
+                  <span className="truncate">
+                    {link.ariaLabel ?? link.label}
+                  </span>
                   <Pill tone="neutral">Coming soon</Pill>
                 </span>
               </DropdownMenuItem>
@@ -548,13 +565,13 @@ function GroupFlyout({
               )}
             >
               <Link
-                href={link.href}
+                href={link.navigationHref ?? link.href}
                 transitionTypes={groupTransition(group, link.href, pathname)}
                 aria-label={link.ariaLabel}
                 aria-current={active ? "page" : undefined}
                 onClick={onNavigate}
               >
-                {link.label}
+                {link.ariaLabel ?? link.label}
               </Link>
             </DropdownMenuItem>
           )
@@ -580,6 +597,7 @@ export function Sidebar({
   onCloseDrawer: () => void
 }) {
   const pathname = usePathname()
+  const searchParams = useSearchParams()
   const { appearance } = usePreferences()
   const showRequestsUnderService =
     account.role === "SUPERADMIN" &&
@@ -634,6 +652,20 @@ export function Sidebar({
   }
 
   function renderPolicy(policy: RoutePolicy) {
+    if (
+      policy.id === "staff-workload" ||
+      policy.id === "administrative-workload"
+    ) {
+      return renderGroup(
+        moduleGroup(
+          "Staff Workload",
+          "Staff Workload",
+          Gauge,
+          policy.match.path,
+          policy.canAccess,
+        ),
+      )
+    }
     if (policy.id === "accounts")
       return renderGroup({
         kind: "group",
@@ -651,6 +683,15 @@ export function Sidebar({
         href: `${root}/${href}`,
         label,
       })
+      const reportRecords = (overviewPath: string) => {
+        const records = link(overviewPath + "/records", "Records")
+        if (pathname !== root + "/" + overviewPath || !searchParams.size)
+          return records
+        return {
+          ...records,
+          navigationHref: records.href + "?" + searchParams.toString(),
+        }
+      }
       const groups: NavGroup[] = [
         {
           kind: "group",
@@ -658,33 +699,83 @@ export function Sidebar({
           icon: ClipboardList,
           visible: policy.canAccess,
           links: [link("overview", "Overview")],
-          subgroup: {
-            kind: "group",
-            label: "Management",
-            visible: policy.canAccess,
-            links: [
-              link("management/invoices", "Invoices"),
-              link("management/payments", "Payments"),
-              link("management/recurring-billing", "Recurring Billing"),
-            ],
-          },
+          subgroups: [
+            {
+              kind: "group",
+              label: "Management",
+              visible: policy.canAccess,
+              links: [
+                link("management/invoices", "Invoices"),
+                link("management/payments", "Payments"),
+                link("management/vendor-bills", "Vendor Bills"),
+                link("management/recurring-billing", "Recurring Billing"),
+              ],
+            },
+          ],
         },
         {
           kind: "group",
           label: "Reports",
           icon: Gauge,
           visible: policy.canAccess,
-          links: [
+          subgroupFirst: true,
+          subgroups: [
             {
-              ...link("expenses", "Expenses"),
-              match: (path: string) =>
-                path === `${root}/expenses` ||
-                path === `${root}/reports/expense-summary`,
+              kind: "group",
+              label: "Expenses",
+              visible: policy.canAccess,
+              links: [
+                {
+                  ...link("reports/expenses/overview", "Overview"),
+                  ariaLabel: "Expense Overview",
+                },
+                {
+                  ...link("reports/expenses/records", "Records"),
+                  ariaLabel: "Expense Records",
+                },
+              ],
             },
-            link("reports/revenue", "Revenue"),
-            link("reports/collections", "Collections"),
-            link("reports/receivables", "Receivables"),
+            {
+              kind: "group",
+              label: "Revenue",
+              visible: policy.canAccess,
+              links: [
+                {
+                  ...link("reports/revenue", "Overview"),
+                  ariaLabel: "Revenue Overview",
+                },
+                {
+                  ...reportRecords("reports/revenue"),
+                  ariaLabel: "Revenue Records",
+                },
+                link(
+                  "reports/revenue/project-financial-performance",
+                  "Projects",
+                ),
+              ],
+            },
+            ...(["Collections", "Receivables", "Payroll"] as const).map(
+              (label): NavGroup => {
+                const path = "reports/" + label.toLowerCase()
+                return {
+                  kind: "group",
+                  label,
+                  visible: policy.canAccess,
+                  links: [
+                    {
+                      ...link(path, "Overview"),
+                      ariaLabel: label + " Overview",
+                    },
+                    {
+                      ...reportRecords(path),
+                      ariaLabel: label + " Records",
+                    },
+                  ],
+                }
+              },
+            ),
           ],
+          links: [link("reports/cash-planning", "Cash Planning")],
         },
       ]
       return (
@@ -695,12 +786,14 @@ export function Sidebar({
               links: group.links.filter((item) =>
                 canAccessRoute(account, item.href),
               ),
-              subgroup: group.subgroup && {
-                ...group.subgroup,
-                links: group.subgroup.links.filter((item) =>
-                  canAccessRoute(account, item.href),
-                ),
-              },
+              subgroups: group.subgroups
+                ?.map((subgroup) => ({
+                  ...subgroup,
+                  links: subgroup.links.filter((item) =>
+                    canAccessRoute(account, item.href),
+                  ),
+                }))
+                .filter((subgroup) => subgroup.links.length),
             }))
             .filter((group) => groupLinks(group).length)
             .map(renderGroup)}
@@ -722,10 +815,6 @@ export function Sidebar({
       group.links = group.links.filter((link) =>
         canAccessRoute(account, link.href),
       )
-      if (group.subgroup)
-        group.subgroup.links = group.subgroup.links.filter((link) =>
-          canAccessRoute(account, link.href),
-        )
       return groupLinks(group).length ? renderGroup(group) : null
     }
 
@@ -848,7 +937,6 @@ export function Sidebar({
     }
     return <SidebarNavigationLink key={policy.id} {...props} />
   }
-  const searchParams = useSearchParams()
   const mainNavigation = getNavigationPolicies(account, "main")
   const isClient = account.role === "USER"
   const workspaceMessages = readWorkspaceMessageContext(

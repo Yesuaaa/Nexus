@@ -16,7 +16,7 @@ export function AppearanceToggle() {
   return (
     <button
       type="button"
-      className={`${iconButtonClass} relative text-[color:var(--portal-foreground,#1b1b1b)] disabled:cursor-wait disabled:opacity-60`}
+      className={`${iconButtonClass} relative text-[color:var(--portal-foreground,#1b1b1b)] disabled:cursor-not-allowed disabled:opacity-60`}
       aria-label={label}
       aria-busy={savingAppearance}
       disabled={!initialized || savingAppearance}

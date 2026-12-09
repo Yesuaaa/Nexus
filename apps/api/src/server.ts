@@ -13,7 +13,6 @@ import {
 import { getPrisma } from "./lib/db.js"
 import { createGracefulShutdown } from "./graceful-shutdown.js"
 import { checkSchemaReadiness } from "./features/health/schema-readiness.js"
-import { safeLog } from "./shared/safe-logger.js"
 
 type DatabaseEnvironment = {
   NODE_ENV?: string
@@ -67,9 +66,8 @@ export function startApi(): {
       requireReadyDatabase: production,
     }),
   )
-  const host = "0.0.0.0"
-  server.listen(port, host, () =>
-    safeLog("info", "api.started", { host, port }),
+  server.listen(port, () =>
+    console.log(`API listening on http://localhost:${port}`),
   )
 
   async function canRunMaintenance() {
@@ -82,8 +80,8 @@ export function startApi(): {
 
   async function purgeExpiredMessages() {
     if (!(await canRunMaintenance())) return
-    await purgeExpiredConversationMessages().catch((error: unknown) => {
-      safeLog("error", "conversation.expired_message_purge_failed", {}, error)
+    await purgeExpiredConversationMessages().catch(() => {
+      console.error("Unable to purge expired conversation messages")
     })
   }
 

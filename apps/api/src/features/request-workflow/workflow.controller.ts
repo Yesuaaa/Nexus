@@ -2,7 +2,6 @@ import { parsePage } from "../../shared/query/pagination.js"
 import { listClientOutstandingActions } from "./workflow.client-actions.js"
 import { json, Router } from "express"
 import { recordIdParam } from "../../shared/validation.js"
-import { authRateLimit } from "../auth/auth.limiter.js"
 import { requireAuth } from "../auth/auth.middleware.js"
 import { uploadWorkflowFile, downloadWorkflowFile } from "./workflow.files.js"
 import {
@@ -230,7 +229,6 @@ requestWorkflowRouter.post("/:id/xendit/check", async (request, response) => {
 })
 requestWorkflowRouter.post(
   "/:id/actions",
-  authRateLimit({ production: 120, development: 300 }),
   json({ limit: "64kb" }),
   async (request, response) => {
     response.json(
@@ -244,7 +242,6 @@ requestWorkflowRouter.post(
 )
 requestWorkflowRouter.post(
   "/:id/files",
-  authRateLimit({ production: 40, development: 200 }),
   json({ limit: "7mb" }),
   async (request, response) => {
     response.status(201).json({

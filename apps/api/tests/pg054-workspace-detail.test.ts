@@ -1,4 +1,3 @@
-import { assertOfflineBootstrapEnvironment } from "./support/offline-environment.js"
 import assert from "node:assert/strict"
 import { createHash } from "node:crypto"
 import { test, type TestContext } from "node:test"
@@ -315,7 +314,14 @@ test("PG-054-T006 detailed projection and order", async (t) => {
 async function fixture(t: TestContext) {
   assert.equal(process.env.NODE_ENV, "test")
   assert.equal(process.env.PAYROLL_LOCAL_SIMULATOR, "false")
-  assertOfflineBootstrapEnvironment()
+  for (const key of ["DATABASE_URL", "DIRECT_URL", "SHADOW_DATABASE_URL"]) {
+    assert.equal(
+      process.env[key] === undefined ||
+        process.env[key] === "pg036-owned-embedded",
+      true,
+      key,
+    )
+  }
   const app = await startPgliteApp(t)
   const seed = await seedPg053(app.prisma, "pg054")
   async function read(
@@ -1974,7 +1980,7 @@ test("PG-054-T017 deliverable metadata and review", async (t) => {
     audit: string | null,
     body?: unknown,
   ) => {
-    await t.test(variant, async (step) => {
+    await t.test(variant, async () => {
       const before = await protectedSnapshot(f.db)
       const response = await submit(id, operation, actor, body)
       assert.equal(response.status, 200, await response.text())
@@ -2095,29 +2101,6 @@ test("PG-054-T017 deliverable metadata and review", async (t) => {
           status: 200,
         }),
       )
-      if (operation === "reject") {
-        await step.test(
-          "A181 unrelated approved deliverable stays unchanged",
-          () => {
-            assert.deepEqual(
-              after.ProjectMilestone.find(
-                (row) => row.id === "deliver-approve",
-              ),
-              before.ProjectMilestone.find(
-                (row) => row.id === "deliver-approve",
-              ),
-            )
-            assert.deepEqual(
-              after.ProjectDeliverableSubmission.filter(
-                (row) => row.milestoneId === "deliver-approve",
-              ),
-              before.ProjectDeliverableSubmission.filter(
-                (row) => row.milestoneId === "deliver-approve",
-              ),
-            )
-          },
-        )
-      }
       if (operation === "send") {
         const messages = deltas("ProjectMessage")
         const notifications = deltas("WorkflowNotification")

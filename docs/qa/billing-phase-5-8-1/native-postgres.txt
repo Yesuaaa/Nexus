@@ -1,0 +1,188 @@
+TAP version 13
+# (node:21132) DeprecationWarning: Calling client.query() when the client is already executing a query is deprecated and will be removed in pg@9.0. Use async/await or an external async flow control mechanism instead.
+# (Use `node --trace-deprecation ...` to show where the warning was created)
+# API request failed {
+#   correlationId: 'c358f8e6-59e6-45d8-a1c5-7cb4d52e0bbc',
+#   endpoint: 'POST /api/billing/invoices/:id/cancel',
+#   status: 500
+# } ServiceOperationLogWriteError: Service Operations activity log could not be saved
+#     at writeServiceLog (file:///C:/Nexus/Nexus/apps/api/.test-build/run-NADOW7/apps/api/src/features/service-operation-logs/log-writer.js:116:15)
+#     at process.processTicksAndRejections (node:internal/process/task_queues:105:5)
+#     at async file:///C:/Nexus/Nexus/apps/api/.test-build/run-NADOW7/apps/api/src/features/billing/billing-writes.js:289:9
+#     at async Proxy._transactionWithCallback (C:\\Nexus\\Nexus\\node_modules\\.pnpm\\@prisma+client@7.10.1_prism_9e72caf218d3f522373b8e6c9536cf3f\\node_modules\\@prisma\\client\\runtime\\client.js:99:4854)
+#     at async file:///C:/Nexus/Nexus/apps/api/.test-build/run-NADOW7/apps/api/src/features/billing/billing.controller.js:1005:18 {
+#   [cause]: PrismaClientKnownRequestError:
+#   Invalid `prisma.serviceOperationLog.create()` invocation:
+#
+#
+#   Database error. Code: `P0001`. Message: `synthetic QA audit failure`
+#       at vn.handleRequestError (C:\\Nexus\\Nexus\\node_modules\\.pnpm\\@prisma+client@7.10.1_prism_9e72caf218d3f522373b8e6c9536cf3f\\node_modules\\@prisma\\client\\runtime\\client.js:65:8640)
+#       at vn.handleAndLogRequestError (C:\\Nexus\\Nexus\\node_modules\\.pnpm\\@prisma+client@7.10.1_prism_9e72caf218d3f522373b8e6c9536cf3f\\node_modules\\@prisma\\client\\runtime\\client.js:65:7929)
+#       at vn.request (C:\\Nexus\\Nexus\\node_modules\\.pnpm\\@prisma+client@7.10.1_prism_9e72caf218d3f522373b8e6c9536cf3f\\node_modules\\@prisma\\client\\runtime\\client.js:65:7636)
+#       at process.processTicksAndRejections (node:internal/process/task_queues:105:5)
+#       at async a (C:\\Nexus\\Nexus\\node_modules\\.pnpm\\@prisma+client@7.10.1_prism_9e72caf218d3f522373b8e6c9536cf3f\\node_modules\\@prisma\\client\\runtime\\client.js:99:6921)
+#       at async writeServiceLog (file:///C:/Nexus/Nexus/apps/api/.test-build/run-NADOW7/apps/api/src/features/service-operation-logs/log-writer.js:98:9)
+#       at async file:///C:/Nexus/Nexus/apps/api/.test-build/run-NADOW7/apps/api/src/features/billing/billing-writes.js:289:9
+#       at async Proxy._transactionWithCallback (C:\\Nexus\\Nexus\\node_modules\\.pnpm\\@prisma+client@7.10.1_prism_9e72caf218d3f522373b8e6c9536cf3f\\node_modules\\@prisma\\client\\runtime\\client.js:99:4854)
+#       at async file:///C:/Nexus/Nexus/apps/api/.test-build/run-NADOW7/apps/api/src/features/billing/billing.controller.js:1005:18 {
+#     code: 'P2039',
+#     meta: {
+#       modelName: 'ServiceOperationLog',
+#       driverAdapterError: [DriverAdapterError]
+#     },
+#     clientVersion: '7.10.1'
+#   }
+# }
+# API request failed {
+#   correlationId: 'f0966344-d137-4290-967a-314f3d3f45d9',
+#   endpoint: 'DELETE /api/billing/expenses/:id',
+#   status: 500
+# } ServiceOperationLogWriteError: Service Operations activity log could not be saved
+#     at writeServiceLog (file:///C:/Nexus/Nexus/apps/api/.test-build/run-NADOW7/apps/api/src/features/service-operation-logs/log-writer.js:116:15)
+#     at process.processTicksAndRejections (node:internal/process/task_queues:105:5)
+#     at async file:///C:/Nexus/Nexus/apps/api/.test-build/run-NADOW7/apps/api/src/features/billing/billing-expenses.js:286:9
+#     ... 2 lines matching cause stack trace ...
+#     at async file:///C:/Nexus/Nexus/apps/api/.test-build/run-NADOW7/apps/api/src/features/billing/billing.controller.js:753:5 {
+#   [cause]: PrismaClientKnownRequestError:
+#   Invalid `prisma.serviceOperationLog.create()` invocation:
+#
+#
+#   Database error. Code: `P0001`. Message: `synthetic QA audit failure`
+#       at vn.handleRequestError (C:\\Nexus\\Nexus\\node_modules\\.pnpm\\@prisma+client@7.10.1_prism_9e72caf218d3f522373b8e6c9536cf3f\\node_modules\\@prisma\\client\\runtime\\client.js:65:8640)
+#       at vn.handleAndLogRequestError (C:\\Nexus\\Nexus\\node_modules\\.pnpm\\@prisma+client@7.10.1_prism_9e72caf218d3f522373b8e6c9536cf3f\\node_modules\\@prisma\\client\\runtime\\client.js:65:7929)
+#       at vn.request (C:\\Nexus\\Nexus\\node_modules\\.pnpm\\@prisma+client@7.10.1_prism_9e72caf218d3f522373b8e6c9536cf3f\\node_modules\\@prisma\\client\\runtime\\client.js:65:7636)
+#       at process.processTicksAndRejections (node:internal/process/task_queues:105:5)
+#       at async a (C:\\Nexus\\Nexus\\node_modules\\.pnpm\\@prisma+client@7.10.1_prism_9e72caf218d3f522373b8e6c9536cf3f\\node_modules\\@prisma\\client\\runtime\\client.js:99:6921)
+#       at async writeServiceLog (file:///C:/Nexus/Nexus/apps/api/.test-build/run-NADOW7/apps/api/src/features/service-operation-logs/log-writer.js:98:9)
+#       at async file:///C:/Nexus/Nexus/apps/api/.test-build/run-NADOW7/apps/api/src/features/billing/billing-expenses.js:286:9
+#       at async Proxy._transactionWithCallback (C:\\Nexus\\Nexus\\node_modules\\.pnpm\\@prisma+client@7.10.1_prism_9e72caf218d3f522373b8e6c9536cf3f\\node_modules\\@prisma\\client\\runtime\\client.js:99:4854)
+#       at async deleteExpense (file:///C:/Nexus/Nexus/apps/api/.test-build/run-NADOW7/apps/api/src/features/billing/billing-expenses.js:273:5)
+#       at async file:///C:/Nexus/Nexus/apps/api/.test-build/run-NADOW7/apps/api/src/features/billing/billing.controller.js:753:5 {
+#     code: 'P2039',
+#     meta: {
+#       modelName: 'ServiceOperationLog',
+#       driverAdapterError: [DriverAdapterError]
+#     },
+#     clientVersion: '7.10.1'
+#   }
+# }
+# Subtest: Phase 5.7 stale invoice cancellation and expense deletion preserve newer financial state
+ok 1 - Phase 5.7 stale invoice cancellation and expense deletion preserve newer financial state
+  ---
+  duration_ms: 4691.1644
+  type: 'test'
+  ...
+# {"cancel":409,"deletion":409,"invoice":"ISSUED","expense":"30.01","receipt":true,"auditEvents":0}
+# Stale and invalid requests preserved all report totals, receipt bytes and audit history. Concurrent current writes each had one winner.
+1..1
+# tests 1
+# suites 0
+# pass 1
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 7195.4517
+TAP version 13
+# (node:5156) DeprecationWarning: Calling client.query() when the client is already executing a query is deprecated and will be removed in pg@9.0. Use async/await or an external async flow control mechanism instead.
+# (Use `node --trace-deprecation ...` to show where the warning was created)
+# API request failed {
+#   correlationId: '7fb082c9-644e-4fd1-a784-54b1dc25dcf7',
+#   endpoint: 'POST /api/billing/invoices/:id/cancel',
+#   status: 500
+# } ServiceOperationLogWriteError: Service Operations activity log could not be saved
+#     at writeServiceLog (file:///C:/Nexus/Nexus/apps/api/.test-build/run-7kpetZ/apps/api/src/features/service-operation-logs/log-writer.js:116:15)
+#     at process.processTicksAndRejections (node:internal/process/task_queues:105:5)
+#     at async file:///C:/Nexus/Nexus/apps/api/.test-build/run-7kpetZ/apps/api/src/features/billing/billing-writes.js:289:9
+#     at async Proxy._transactionWithCallback (C:\\Nexus\\Nexus\\node_modules\\.pnpm\\@prisma+client@7.10.1_prism_9e72caf218d3f522373b8e6c9536cf3f\\node_modules\\@prisma\\client\\runtime\\client.js:99:4854)
+#     at async file:///C:/Nexus/Nexus/apps/api/.test-build/run-7kpetZ/apps/api/src/features/billing/billing.controller.js:1005:18 {
+#   [cause]: PrismaClientKnownRequestError:
+#   Invalid `prisma.serviceOperationLog.create()` invocation:
+#
+#
+#   Database error. Code: `P0001`. Message: `synthetic QA audit failure`
+#       at vn.handleRequestError (C:\\Nexus\\Nexus\\node_modules\\.pnpm\\@prisma+client@7.10.1_prism_9e72caf218d3f522373b8e6c9536cf3f\\node_modules\\@prisma\\client\\runtime\\client.js:65:8640)
+#       at vn.handleAndLogRequestError (C:\\Nexus\\Nexus\\node_modules\\.pnpm\\@prisma+client@7.10.1_prism_9e72caf218d3f522373b8e6c9536cf3f\\node_modules\\@prisma\\client\\runtime\\client.js:65:7929)
+#       at vn.request (C:\\Nexus\\Nexus\\node_modules\\.pnpm\\@prisma+client@7.10.1_prism_9e72caf218d3f522373b8e6c9536cf3f\\node_modules\\@prisma\\client\\runtime\\client.js:65:7636)
+#       at process.processTicksAndRejections (node:internal/process/task_queues:105:5)
+#       at async a (C:\\Nexus\\Nexus\\node_modules\\.pnpm\\@prisma+client@7.10.1_prism_9e72caf218d3f522373b8e6c9536cf3f\\node_modules\\@prisma\\client\\runtime\\client.js:99:6921)
+#       at async writeServiceLog (file:///C:/Nexus/Nexus/apps/api/.test-build/run-7kpetZ/apps/api/src/features/service-operation-logs/log-writer.js:98:9)
+#       at async file:///C:/Nexus/Nexus/apps/api/.test-build/run-7kpetZ/apps/api/src/features/billing/billing-writes.js:289:9
+#       at async Proxy._transactionWithCallback (C:\\Nexus\\Nexus\\node_modules\\.pnpm\\@prisma+client@7.10.1_prism_9e72caf218d3f522373b8e6c9536cf3f\\node_modules\\@prisma\\client\\runtime\\client.js:99:4854)
+#       at async file:///C:/Nexus/Nexus/apps/api/.test-build/run-7kpetZ/apps/api/src/features/billing/billing.controller.js:1005:18 {
+#     code: 'P2039',
+#     meta: {
+#       modelName: 'ServiceOperationLog',
+#       driverAdapterError: [DriverAdapterError]
+#     },
+#     clientVersion: '7.10.1'
+#   }
+# }
+# API request failed {
+#   correlationId: '8839dd40-bd53-464a-a866-c7803f3f0a81',
+#   endpoint: 'DELETE /api/billing/expenses/:id',
+#   status: 500
+# } ServiceOperationLogWriteError: Service Operations activity log could not be saved
+#     at writeServiceLog (file:///C:/Nexus/Nexus/apps/api/.test-build/run-7kpetZ/apps/api/src/features/service-operation-logs/log-writer.js:116:15)
+#     at process.processTicksAndRejections (node:internal/process/task_queues:105:5)
+#     at async file:///C:/Nexus/Nexus/apps/api/.test-build/run-7kpetZ/apps/api/src/features/billing/billing-expenses.js:286:9
+#     ... 2 lines matching cause stack trace ...
+#     at async file:///C:/Nexus/Nexus/apps/api/.test-build/run-7kpetZ/apps/api/src/features/billing/billing.controller.js:753:5 {
+#   [cause]: PrismaClientKnownRequestError:
+#   Invalid `prisma.serviceOperationLog.create()` invocation:
+#
+#
+#   Database error. Code: `P0001`. Message: `synthetic QA audit failure`
+#       at vn.handleRequestError (C:\\Nexus\\Nexus\\node_modules\\.pnpm\\@prisma+client@7.10.1_prism_9e72caf218d3f522373b8e6c9536cf3f\\node_modules\\@prisma\\client\\runtime\\client.js:65:8640)
+#       at vn.handleAndLogRequestError (C:\\Nexus\\Nexus\\node_modules\\.pnpm\\@prisma+client@7.10.1_prism_9e72caf218d3f522373b8e6c9536cf3f\\node_modules\\@prisma\\client\\runtime\\client.js:65:7929)
+#       at vn.request (C:\\Nexus\\Nexus\\node_modules\\.pnpm\\@prisma+client@7.10.1_prism_9e72caf218d3f522373b8e6c9536cf3f\\node_modules\\@prisma\\client\\runtime\\client.js:65:7636)
+#       at process.processTicksAndRejections (node:internal/process/task_queues:105:5)
+#       at async a (C:\\Nexus\\Nexus\\node_modules\\.pnpm\\@prisma+client@7.10.1_prism_9e72caf218d3f522373b8e6c9536cf3f\\node_modules\\@prisma\\client\\runtime\\client.js:99:6921)
+#       at async writeServiceLog (file:///C:/Nexus/Nexus/apps/api/.test-build/run-7kpetZ/apps/api/src/features/service-operation-logs/log-writer.js:98:9)
+#       at async file:///C:/Nexus/Nexus/apps/api/.test-build/run-7kpetZ/apps/api/src/features/billing/billing-expenses.js:286:9
+#       at async Proxy._transactionWithCallback (C:\\Nexus\\Nexus\\node_modules\\.pnpm\\@prisma+client@7.10.1_prism_9e72caf218d3f522373b8e6c9536cf3f\\node_modules\\@prisma\\client\\runtime\\client.js:99:4854)
+#       at async deleteExpense (file:///C:/Nexus/Nexus/apps/api/.test-build/run-7kpetZ/apps/api/src/features/billing/billing-expenses.js:273:5)
+#       at async file:///C:/Nexus/Nexus/apps/api/.test-build/run-7kpetZ/apps/api/src/features/billing/billing.controller.js:753:5 {
+#     code: 'P2039',
+#     meta: {
+#       modelName: 'ServiceOperationLog',
+#       driverAdapterError: [DriverAdapterError]
+#     },
+#     clientVersion: '7.10.1'
+#   }
+# }
+# Subtest: Phase 5.7 stale invoice cancellation and expense deletion preserve newer financial state
+ok 1 - Phase 5.7 stale invoice cancellation and expense deletion preserve newer financial state
+  ---
+  duration_ms: 4597.6063
+  type: 'test'
+  ...
+# {"cancel":409,"deletion":409,"invoice":"ISSUED","expense":"30.01","receipt":true,"auditEvents":0}
+# Stale and invalid requests preserved all report totals, receipt bytes and audit history. Concurrent current writes each had one winner.
+1..1
+# tests 1
+# suites 0
+# pass 1
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 6602.1561
+TAP version 13
+# Subtest: PostgreSQL serializes billing financial races
+ok 1 - PostgreSQL serializes billing financial races
+  ---
+  duration_ms: 8721.8521
+  type: 'test'
+  ...
+# Concurrent expense requests returned 200 and 201 for the same ID, with one expense, claim, receipt and creation audit event
+1..1
+# tests 1
+# suites 0
+# pass 1
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 12880.1301
+nexus-billing-phase581-69fa70f303

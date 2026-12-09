@@ -101,7 +101,12 @@ type Payloads = Record<
     batchId?: string
     decisionId?: string
   }
-  PAYROLL_RUN_CREATED: { periodId: string }
+  PAYROLL_PAYMENT_SCHEDULE_CHANGED: {
+    calculationId: string
+    expectedPaymentDate: Transition<string | null>
+    reason?: string
+  }
+  PAYROLL_RUN_CREATED: { periodId: string; runReference?: string }
   PAYROLL_PREFERENCES_UPDATED: {
     showCompanyLogo?: Transition<boolean>
     showEmployeeId?: Transition<boolean>
@@ -150,6 +155,7 @@ type WorkforceField =
   | "reason"
   | "configurationId"
   | "periodId"
+  | "runReference"
   | "startDate"
   | "endDate"
   | "frequency"
@@ -157,6 +163,7 @@ type WorkforceField =
   | "previousCalculationId"
   | "revision"
   | "attemptId"
+  | "expectedPaymentDate"
   | "failureCode"
   | "type"
   | "requestStatus"
@@ -196,6 +203,7 @@ type ActionSubjects = Record<PayrollApprovalAuditAction, "PAYROLL_RUN"> & {
   VERSION_CREATED: "COMPENSATION" | "PAYROLL_CONFIGURATION"
   PAYROLL_PERIOD_CREATED: "PAYROLL_PERIOD"
   PAYROLL_DOCUMENT_ACTIVITY: "PAYROLL_RUN" | "PAYROLL_REQUEST"
+  PAYROLL_PAYMENT_SCHEDULE_CHANGED: "PAYROLL_RUN"
   PAYROLL_RUN_CREATED: "PAYROLL_RUN"
   PAYROLL_PREFERENCES_UPDATED: "PAYROLL_CONFIGURATION"
   PAYROLL_CALCULATED: "PAYROLL_RUN"
@@ -420,9 +428,13 @@ export async function writeWorkforceManagementChange(
     case Action.PAYROLL_RUN_CREATED:
       if (input.subjectType !== Subject.PAYROLL_RUN)
         throw new Error("Payroll run history requires a PayrollRun")
-      fields = ["periodId"]
-      checks = { periodId: isRecordId }
-      required = [...fields]
+      fields = ["periodId", "runReference"]
+      checks = {
+        periodId: isRecordId,
+        runReference: (value) =>
+          typeof value === "string" && /^PR-\d{4}-\d{5,}$/.test(value),
+      }
+      required = ["periodId"]
       break
     case Action.PAYROLL_CALCULATED:
     case Action.PAYROLL_RECALCULATED:
@@ -546,6 +558,24 @@ export async function writeWorkforceManagementChange(
           typeof value === "string" &&
           value.trim().length >= 5 &&
           value.length <= 500
+      }
+      break
+    case Action.PAYROLL_PAYMENT_SCHEDULE_CHANGED:
+      if (input.subjectType !== Subject.PAYROLL_RUN)
+        throw new Error("Payroll scheduling history requires a PayrollRun")
+      fields = ["calculationId", "expectedPaymentDate", "reason"]
+      required = ["calculationId", "expectedPaymentDate"]
+      checks = {
+        calculationId: isRecordId,
+        expectedPaymentDate: historyTransition(
+          (value) =>
+            value === null ||
+            (typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value)),
+        ),
+        reason: (value) =>
+          typeof value === "string" &&
+          value.trim().length >= 5 &&
+          value.length <= 500,
       }
       break
     case Action.PAYROLL_CALCULATION_FAILED:

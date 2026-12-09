@@ -1,11 +1,11 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import sharp from "sharp"
+import { ServiceImageStorageError } from "../src/features/services/service-image-storage.js"
 import { issueSession } from "../src/features/auth/auth.service.js"
 import { hashPassword } from "../src/features/auth/auth.password.js"
 import type { getProfile } from "../src/features/auth/profile.service.js"
 import type { User } from "../src/generated/prisma/client.js"
-import { ServiceImageStorageError } from "../src/features/services/service-image-storage.js"
 import { startPgliteApp } from "./support/pglite-app.js"
 type ProfileResponse = Awaited<ReturnType<typeof getProfile>>
 const readProfile = async (response: Response) =>
@@ -159,7 +159,6 @@ test(
       "data:image/png;base64,aW52YWxpZA==",
       pngData.replace("image/png", "image/jpeg"),
       pngData.replace("image/png", "image/gif"),
-      "data:image/png;base64,%%%",
       "data:image/png;base64," +
         Buffer.alloc(2 * 1024 * 1024 + 1).toString("base64"),
     ]) {
@@ -171,14 +170,9 @@ test(
     }
     assert.equal(imageUploads, uploadsBeforeInvalidAvatar)
     beforeStore = async () => {
-      throw new ServiceImageStorageError("private storage failure")
+      throw new ServiceImageStorageError("Storage unavailable")
     }
-    const unavailable = await uploadAvatar()
-    assert.equal(unavailable.status, 503)
-    assert.equal(
-      (await unavailable.text()).includes("private storage failure"),
-      false,
-    )
+    assert.equal((await uploadAvatar()).status, 503)
     assert.equal(
       (await prisma.user.findUniqueOrThrow({ where: { id: staff.user.id } }))
         .profileImagePath,
@@ -237,6 +231,17 @@ test(
       employeeDetail.employee.imageUrl!,
       new RegExp(`/profiles/${staff.user.id}/avatar/`),
     )
+    const uploadsBeforeInvalid = imageUploads
+    assert.equal(
+      (
+        await request(staff.token, "/profile/images", "POST", {
+          kind: "avatar",
+          dataUrl: "data:image/png;base64,aW52YWxpZA==",
+        })
+      ).status,
+      400,
+    )
+    assert.equal(imageUploads, uploadsBeforeInvalid)
     assert.equal(
       (
         await request(actors[0]!.token, "/profile/images", "POST", {

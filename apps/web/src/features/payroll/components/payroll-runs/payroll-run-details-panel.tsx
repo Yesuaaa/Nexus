@@ -87,7 +87,9 @@ export function PayrollRunDetailsPanel({
                     ? "Review the submitted payroll revision."
                     : "Review period results and employee calculation details."
               }
-              eyebrow={approvals ? undefined : "Payroll run"}
+              eyebrow={
+                run.data?.reference ?? (approvals ? undefined : "Payroll run")
+              }
               meta={
                 run.data ? (
                   <Pill

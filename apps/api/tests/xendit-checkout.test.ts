@@ -297,7 +297,17 @@ test("live checkout gates acceptance, records a real capture and rejects sandbox
   assert.equal((await billingOverview()).totals.collected, "0.00")
   assert.equal((await checkout()).status, 409)
   assert.equal((await act(client, cancel)).state, "CANCELLED")
-  assert.equal((await billing(`${invoiceRoute}/cancel`, {})).status, 200)
+  const currentInvoice = await prisma.invoice.findUniqueOrThrow({
+    where: { id: invoice.id },
+  })
+  assert.equal(
+    (
+      await billing(`${invoiceRoute}/cancel`, {
+        version: currentInvoice.version,
+      })
+    ).status,
+    200,
+  )
   const overview = await billingOverview()
   assert.equal(overview.totals.collected, "0.00")
   assert.equal(

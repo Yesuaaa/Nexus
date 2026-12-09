@@ -1459,7 +1459,8 @@ test(
       sees(
         batches,
         `"id":"${batchId}"`,
-        `"runId":"${runId}","revision":2,"period":"${targetLabel}"`,
+        `"runId":"${runId}"`,
+        `"revision":2,"period":"${targetLabel}"`,
         '"employeeCount":19',
         '"total":1',
       )

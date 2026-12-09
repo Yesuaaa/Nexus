@@ -111,7 +111,10 @@ export type RoutePolicyId =
   | "clients"
   | "booked-services"
   | "staff-workload"
+  | "staff-workload-overview"
   | "administrative-workload"
+  | "administrative-workload-overview"
+  | "administrative-workload-legacy"
   | "service-operation-logs"
   | "project-management-logs"
   | "people-hr-logs"
@@ -144,6 +147,10 @@ export type RoutePolicy = {
 }
 
 const alwaysAccessible = () => true
+
+const canInspectWorkload = (account: Account) =>
+  canAccessAdministrativeModules(account) &&
+  hasPermission(account, Permissions.ORGANIZATION_READ_ALL)
 
 export function administrativeModulePolicies(
   registry: Readonly<Record<string, ModuleRegistration>> = moduleRegistry,
@@ -353,17 +360,30 @@ export const routePolicies: readonly RoutePolicy[] = [
   },
   {
     id: "administrative-workload",
-    match: { kind: "exact", path: "/module/service-operations/workload" },
-    moduleId: "service-operations",
-    canAccess: (account) =>
-      canAccessAdministrativeModules(account) &&
-      hasPermission(account, Permissions.ORGANIZATION_READ_ALL),
+    match: { kind: "exact", path: "/module/project-management/workload" },
+    moduleId: "project-management",
+    canAccess: canInspectWorkload,
     navigation: {
-      href: "/module/service-operations/workload",
+      href: "/module/project-management/workload",
       label: "Staff Workload",
       location: "main",
       order: 80,
     },
+  },
+  {
+    id: "administrative-workload-overview",
+    match: {
+      kind: "exact",
+      path: "/module/project-management/workload/overview",
+    },
+    moduleId: "project-management",
+    canAccess: canInspectWorkload,
+  },
+  {
+    id: "administrative-workload-legacy",
+    match: { kind: "exact", path: "/module/service-operations/workload" },
+    moduleId: "project-management",
+    canAccess: canInspectWorkload,
   },
   {
     id: "admin-project-management-overview",
@@ -737,6 +757,12 @@ export const routePolicies: readonly RoutePolicy[] = [
     },
   },
   {
+    id: "staff-workload-overview",
+    match: { kind: "exact", path: "/staff-workload/overview" },
+    moduleId: "project-management",
+    canAccess: canAccessRequestInbox,
+  },
+  {
     id: "request-inbox-overview",
     match: { kind: "exact", path: "/request-inbox/overview" },
     moduleId: "service-operations",
@@ -836,12 +862,22 @@ export const billingWorkspacePages = {
   "/billing-finance/overview": "billing-overview",
   "/billing-finance/management/invoices": "billing-invoices",
   "/billing-finance/management/payments": "billing-payments",
+  "/billing-finance/management/vendor-bills": "billing-vendor-bills",
   "/billing-finance/management/recurring-billing": "billing-recurring",
-  "/billing-finance/expenses": "billing-expenses",
+  "/billing-finance/reports/expenses/records": "billing-expenses",
+  "/billing-finance/reports/expenses/overview": "billing-reports",
   "/billing-finance/reports/revenue": "billing-reports",
+  "/billing-finance/reports/revenue/records": "billing-reports",
+  "/billing-finance/reports/revenue/project-financial-performance":
+    "billing-reports",
   "/billing-finance/reports/collections": "billing-reports",
+  "/billing-finance/reports/collections/records": "billing-reports",
   "/billing-finance/reports/receivables": "billing-reports",
+  "/billing-finance/reports/receivables/records": "billing-reports",
   "/billing-finance/reports/expense-summary": "billing-reports",
+  "/billing-finance/reports/payroll": "billing-reports",
+  "/billing-finance/reports/payroll/records": "billing-reports",
+  "/billing-finance/reports/cash-planning": "billing-reports",
   "/billing-finance/settings": "billing-settings",
 } as const
 
@@ -883,8 +919,19 @@ function pageGrant(pathname: string) {
 
 export function canAccessRoute(account: Account, pathname: string): boolean {
   if (!findRoutePolicy(pathname)?.canAccess(account)) return false
+  if (
+    pathname === "/billing-finance/expenses" ||
+    pathname === "/billing-finance/reports/expense-summary"
+  )
+    return (
+      canUseAdminPage(account, "billing-expenses", "read") ||
+      canUseAdminPage(account, "billing-reports", "read")
+    )
   const grant = pageGrant(pathname)
-  return !grant || canUseAdminPage(account, grant, "read")
+  return (
+    !grant ||
+    canUseAdminPage(account, grant, "read", grant !== "billing-vendor-bills")
+  )
 }
 
 export function isRouteDenied(account: Account, pathname: string): boolean {

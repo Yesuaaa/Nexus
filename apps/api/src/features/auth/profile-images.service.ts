@@ -10,7 +10,6 @@ import {
   getServiceImageStorage,
   ServiceImageStorageError,
 } from "../services/service-image-storage.js"
-import { safeLog } from "../../shared/safe-logger.js"
 
 function validateLegacyImage(dataUrl: string) {
   const match = dataUrl.match(
@@ -135,13 +134,8 @@ export async function uploadProfileImage(userId: string, input: unknown) {
   } catch (error) {
     try {
       await storage.remove(path)
-    } catch (cleanupError) {
-      safeLog(
-        "error",
-        "profile.uncommitted_image_cleanup_failed",
-        { userId, kind },
-        cleanupError,
-      )
+    } catch {
+      console.error("Unable to remove an uncommitted profile image")
     }
     throw error
   }

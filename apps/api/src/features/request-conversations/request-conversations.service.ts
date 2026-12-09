@@ -20,8 +20,6 @@ import { afterReadMarker } from "../../shared/query/conversation-read.js"
 const archivedStatuses = ["CLOSED", "CANCELLED", "CONCLUDED"] as const
 const MESSAGE_RETENTION_MS = 30 * 24 * 60 * 60 * 1000
 
-type ConversationView = "active" | "archived"
-
 function participantScope(
   userId: string,
 ): Prisma.RequestConversationWhereInput {
@@ -35,39 +33,17 @@ function participantScope(
   }
 }
 
-function lifecycleScope(
-  userId: string,
-  view?: ConversationView,
-): Prisma.RequestConversationWhereInput {
-  const deletionFilter: Prisma.RequestConversationWhereInput = {
-    deletions: { none: { userId } },
-  }
-  const activeBookings = {
-    bookings: { some: { status: { notIn: [...archivedStatuses] } } },
-  }
-  if (view === "active") return activeBookings
-  if (view === "archived") {
-    return {
-      AND: [
-        deletionFilter,
-        {
-          bookings: {
-            some: {},
-            every: { status: { in: [...archivedStatuses] } },
-          },
-        },
-      ],
-    }
-  }
-  return { OR: [deletionFilter, activeBookings] }
-}
-
-function visibleScope(
-  userId: string,
-  view?: ConversationView,
-): Prisma.RequestConversationWhereInput {
+function visibleScope(userId: string): Prisma.RequestConversationWhereInput {
   return {
-    AND: [participantScope(userId), lifecycleScope(userId, view)],
+    AND: [
+      participantScope(userId),
+      {
+        OR: [
+          { deletions: { none: { userId } } },
+          { bookings: { some: { status: { notIn: [...archivedStatuses] } } } },
+        ],
+      },
+    ],
   }
 }
 
@@ -209,14 +185,11 @@ async function resolveConversation(
 }
 
 function isArchived(bookings: readonly { status: string }[]) {
-  return (
-    bookings.length > 0 &&
-    !bookings.some(
-      (booking) =>
-        !archivedStatuses.includes(
-          booking.status as (typeof archivedStatuses)[number],
-        ),
-    )
+  return !bookings.some(
+    (booking) =>
+      !archivedStatuses.includes(
+        booking.status as (typeof archivedStatuses)[number],
+      ),
   )
 }
 
@@ -238,7 +211,7 @@ async function unreadCount(
 
 async function totalActiveUnread(userId: string) {
   const rows = await getPrisma()!.requestConversation.findMany({
-    where: visibleScope(userId, "active"),
+    where: { ...visibleScope(userId) },
     select: {
       id: true,
       clientId: true,
@@ -263,13 +236,9 @@ async function totalActiveUnread(userId: string) {
   return counts.reduce((total, count) => total + count, 0)
 }
 
-export async function listConversations(
-  userId: string,
-  before?: string,
-  view?: ConversationView,
-) {
+export async function listConversations(userId: string, before?: string) {
   const db = getPrisma()!
-  const scope = visibleScope(userId, view)
+  const scope = visibleScope(userId)
   const boundary = before
     ? await db.requestConversation.findFirst({
         where: { ...scope, id: before },
@@ -328,7 +297,7 @@ export async function listConversations(
   const conversations = await Promise.all(
     rows.slice(0, 30).map(async ({ messages, ...row }) => ({
       id: row.id,
-      status: isArchived(row.bookings) ? "ARCHIVED" : "ACTIVE",
+      status: "ACTIVE",
       title:
         row.bookings.length === 1
           ? row.bookings[0]!.title
@@ -521,7 +490,7 @@ export async function getConversationAccess(
   const head = record.department.head
   const activeHead =
     head?.role === "STAFF" && head.isActive && !head.accountDeletedAt
-  const archived = isArchived(record.bookings)
+  const archived = false
   const aliasBooking = record.bookings.find((booking) => booking.id === id)?.id
   const selectedBookingId =
     record.bookings.find((booking) => booking.id === requestedBookingId)?.id ??
@@ -563,7 +532,7 @@ export async function getConversationAccess(
             },
           }),
     },
-    canSend: Boolean(activeHead) && !archived,
+    canSend: Boolean(activeHead),
   }
 }
 
@@ -646,20 +615,12 @@ async function lockWritableConversation(
       ...participantScope(userId),
       department: { head: activeStaff },
     },
-    select: {
-      id: true,
-      bookings: { select: { status: true } },
-    },
+    select: { id: true },
   })
   if (!writable)
     throw new ServiceRequestsError(
       409,
       "Messaging is unavailable without an active department manager.",
-    )
-  if (isArchived(writable.bookings))
-    throw new ServiceRequestsError(
-      409,
-      "This conversation is archived and read-only.",
     )
   return conversation.id
 }

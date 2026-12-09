@@ -40,9 +40,7 @@ export function PasswordRecoveryPage({ portal }: { portal: AuthPortal }) {
 
   return (
     <AuthLayout
-      centered
       language={language}
-      visual={null}
       header={
         <AuthHeader
           copy={copy}

@@ -103,6 +103,7 @@ const routeLabels: Record<string, string> = {
 }
 
 const contextualRouteLabels: Record<string, Record<string, string>> = {
+  reports: { payroll: "Payroll Report", "cash-planning": "Cash Planning" },
   "my-payroll": { payslips: staffPayrollNavigation.payslips.label },
   module: {
     "project-management": moduleRegistry["project-management"].title,
@@ -128,14 +129,6 @@ const contextualRouteLabels: Record<string, Record<string, string>> = {
   },
 }
 
-const managementOverviewRoutes: Record<
-  string,
-  { href: string; title: string }
-> = {
-  services: { href: "/services/overview", title: "Service Management" },
-  employees: { href: "/employees/overview", title: "Employee Management" },
-}
-
 function labelFor(segment: string, parentSegment?: string) {
   const decoded = decodeURIComponent(segment)
   return (
@@ -149,23 +142,13 @@ function labelFor(segment: string, parentSegment?: string) {
   )
 }
 
-export function Breadcrumbs() {
+export function Breadcrumbs({ className = "" }: { className?: string }) {
   const pathname = usePathname()
   const account = usePortalAccount()
   const searchParams = useSearchParams()
   const { labels } = useContext(BreadcrumbLabelContext)
   const segments = pathname.split("/").filter(Boolean)
   const decodedSegments = segments.map(decodeURIComponent)
-  const managementRoute =
-    account.role !== "USER"
-      ? managementOverviewRoutes[decodedSegments[0]]
-      : undefined
-  const isManagementPage =
-    decodedSegments.length === 1 && Boolean(managementRoute)
-  const isManagementOverviewPage =
-    decodedSegments.length === 2 &&
-    decodedSegments[1] === "overview" &&
-    Boolean(managementRoute)
   const isServiceRequestOverviewPage =
     decodedSegments.length === 2 &&
     decodedSegments[0] === "module" &&
@@ -195,9 +178,8 @@ export function Breadcrumbs() {
     : ""
 
   const breadcrumbItems =
-    getNavigationBreadcrumbs(pathname, account.role) ??
+    getNavigationBreadcrumbs(pathname, account.role, searchParams) ??
     segments.flatMap((segment, index): NavigationBreadcrumb[] => {
-      if (isManagementOverviewPage && index === 0) return []
       const decodedSegment = decodedSegments[index]
       const projectManagementLabel =
         isProjectManagementDepartmentProjects && index === 1
@@ -206,7 +188,6 @@ export function Breadcrumbs() {
             ? "Project Workspaces"
             : undefined
       const label =
-        (isManagementPage ? "Overview" : undefined) ??
         (index === 0 ? payrollWorkspace?.title : undefined) ??
         (isServiceRequestOverviewPage
           ? index === 0
@@ -223,25 +204,23 @@ export function Breadcrumbs() {
         isProjectManagementDepartmentProjects && index === 2
       const baseHref = `/${segments.slice(0, index + 1).join("/")}`
       const href =
-        isManagementPage && managementRoute
-          ? managementRoute.href
-          : isServiceRequestOverviewPage && index === 0
-            ? "/services"
-            : index === 0 && payrollWorkspace?.href
-              ? payrollWorkspace.href
-              : isProjectManagementDepartmentProjects
-                ? index === 0
-                  ? "/project-management/overview"
-                  : "/project-management"
-                : index === 0 && directoryQuery
-                  ? `${baseHref}?${directoryQuery}`
-                  : baseHref
+        isServiceRequestOverviewPage && index === 0
+          ? "/services"
+          : index === 0 && payrollWorkspace?.href
+            ? payrollWorkspace.href
+            : isProjectManagementDepartmentProjects
+              ? index === 0
+                ? "/project-management/overview"
+                : "/project-management"
+              : index === 0 && directoryQuery
+                ? `${baseHref}?${directoryQuery}`
+                : baseHref
       return [{ label, href: isDepartmentContext ? undefined : href }]
     })
 
   return (
     <nav
-      className="min-w-0 overflow-hidden text-[13px]"
+      className={`min-w-0 overflow-hidden text-[13px] ${className}`}
       aria-label="Breadcrumb"
     >
       <ol className="flex min-w-0 list-none gap-[7px] p-0 whitespace-nowrap">
@@ -255,8 +234,7 @@ export function Breadcrumbs() {
           </Link>
         </li>
         {breadcrumbItems.map(({ label, href }, index) => {
-          const isCurrent =
-            index === breadcrumbItems.length - 1 && !isManagementPage
+          const isCurrent = index === breadcrumbItems.length - 1
           return (
             <li
               key={`${index}-${href ?? label}`}
@@ -271,7 +249,7 @@ export function Breadcrumbs() {
               {isCurrent ? (
                 <span
                   aria-current="page"
-                  className="min-w-0 truncate font-semibold text-[color:var(--portal-selected-text,#253f8c)]"
+                  className="min-w-0 truncate font-semibold text-[color:var(--portal-selected-text,#253f8c)] max-[560px]:whitespace-normal max-[560px]:[overflow-wrap:anywhere]"
                 >
                   {label}
                 </span>
@@ -290,20 +268,6 @@ export function Breadcrumbs() {
             </li>
           )
         })}
-        {isManagementPage && (
-          <li className="flex min-w-0 items-center gap-[7px] text-[color:var(--portal-muted-foreground,#8a9ab3)]">
-            <ChevronRightIcon
-              className="size-[18px] flex-none"
-              strokeWidth={1.75}
-            />
-            <span
-              aria-current="page"
-              className="min-w-0 truncate font-semibold text-[color:var(--portal-selected-text,#253f8c)]"
-            >
-              {managementRoute?.title}
-            </span>
-          </li>
-        )}
       </ol>
     </nav>
   )

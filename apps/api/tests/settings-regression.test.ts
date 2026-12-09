@@ -185,6 +185,17 @@ test(
         const other = await createActor("ADMIN")
         const exactMinimumPassword = "Aa1!bcdefghi"
         assert.equal(exactMinimumPassword.length, 12)
+        const sessionIds = () =>
+          prisma.session.findMany({
+            where: { userId: { in: [actor.user.id, other.user.id] } },
+            select: {
+              id: true,
+              userId: true,
+              refreshTokens: { select: { id: true }, orderBy: { id: "asc" } },
+            },
+            orderBy: { id: "asc" },
+          })
+        const beforeSessions = await sessionIds()
 
         assert.equal(
           (
@@ -200,6 +211,22 @@ test(
           ).status,
           204,
         )
+        const [changed, protectedUser] = await Promise.all([
+          prisma.user.findUniqueOrThrow({ where: { id: actor.user.id } }),
+          prisma.user.findUniqueOrThrow({ where: { id: other.user.id } }),
+        ])
+        assert.ok(
+          await verifyPassword(exactMinimumPassword, changed.passwordHash),
+        )
+        assert.ok(
+          !(await verifyPassword(currentPassword, changed.passwordHash)),
+        )
+        assert.ok(protectedUser.passwordHash === other.user.passwordHash)
+        assert.equal(
+          protectedUser.updatedAt.toISOString(),
+          other.user.updatedAt.toISOString(),
+        )
+        assert.deepEqual(await sessionIds(), beforeSessions)
         assert.equal(
           (
             await request("/login", {
@@ -223,5 +250,86 @@ test(
         )
       },
     )
+    for (const [index, role] of [
+      "USER",
+      "STAFF",
+      "ADMIN",
+      "SUPERADMIN",
+    ].entries()) {
+      await t.test(
+        `PG-062 T008 V${83 + index} ${role} self-service`,
+        async () => {
+          const original = await hashPassword(currentPassword)
+          const account = await prisma.user.create({
+            data: {
+              email: `pg062-credential-${role.toLowerCase()}@example.test`,
+              fullName: "Synthetic credential owner",
+              role: role as "USER" | "STAFF" | "ADMIN" | "SUPERADMIN",
+              passwordHash: original,
+            },
+          })
+          const foreign = await createActor("ADMIN")
+          const current = await issueSession(account)
+          await issueSession(account)
+          const inventory = () =>
+            prisma.session.findMany({
+              where: { userId: { in: [account.id, foreign.user.id] } },
+              select: {
+                id: true,
+                userId: true,
+                refreshTokens: { select: { id: true }, orderBy: { id: "asc" } },
+              },
+              orderBy: { id: "asc" },
+            })
+          const before = await inventory()
+          const next = "Aa1!bcdefghi"
+          const change = await request("/change-password", {
+            method: "POST",
+            token: current.token,
+            body: {
+              currentPassword,
+              newPassword: next,
+              targetUserId: foreign.user.id,
+            },
+          })
+          assert.equal(change.status, 204)
+          const persisted = await prisma.user.findUniqueOrThrow({
+            where: { id: account.id },
+          })
+          const unrelated = await prisma.user.findUniqueOrThrow({
+            where: { id: foreign.user.id },
+          })
+          assert.ok(await verifyPassword(next, persisted.passwordHash))
+          assert.ok(
+            !(await verifyPassword(currentPassword, persisted.passwordHash)),
+          )
+          assert.ok(unrelated.passwordHash === foreign.user.passwordHash)
+          assert.equal(
+            unrelated.updatedAt.toISOString(),
+            foreign.user.updatedAt.toISOString(),
+          )
+          assert.deepEqual(persisted.settings, account.settings)
+          assert.deepEqual(await inventory(), before)
+          assert.equal(
+            (await request("/me", { token: current.token })).status,
+            200,
+          )
+          const authenticate = (candidate: string) =>
+            request("/login", {
+              method: "POST",
+              body: {
+                email: account.email,
+                password: candidate,
+                portal: role === "USER" ? "client" : "internal",
+              },
+            })
+          assert.equal((await authenticate(currentPassword)).status, 401)
+          const login = await authenticate(next)
+          assert.equal(login.status, 200)
+          const data = (await login.json()) as { user: Record<string, unknown> }
+          assert.ok(!Object.hasOwn(data.user, "passwordHash"))
+        },
+      )
+    }
   },
 )

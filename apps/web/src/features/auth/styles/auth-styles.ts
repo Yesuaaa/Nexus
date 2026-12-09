@@ -8,5 +8,3 @@ export const navLinkClass =
 export const selectedNavClass = "text-white"
 export const idleNavClass =
   "text-[#526893] hover:bg-background/70 hover:text-[#213f8c]"
-export const heroTitleClass =
-  "text-[clamp(42px,3.55vw,68px)] leading-[0.98] font-[750] tracking-[-0.045em]"

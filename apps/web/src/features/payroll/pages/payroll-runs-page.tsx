@@ -347,6 +347,11 @@ export function PayrollRunsPage({
                       <span className="block truncate font-semibold">
                         {run.period.cutoffLabel}
                       </span>
+                      {run.reference && (
+                        <span className="block text-muted-foreground">
+                          {run.reference}
+                        </span>
+                      )}
                       <span className="mt-1 block text-[10px] text-[color:var(--portal-muted-foreground,#738096)]">
                         {formatPayrollDate(run.period.startDate)} –{" "}
                         {formatPayrollDate(run.period.endDate)}
