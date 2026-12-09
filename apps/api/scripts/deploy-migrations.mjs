@@ -5,6 +5,7 @@ import pg from "pg"
 import { checkSchemaReadiness } from "../dist/features/health/schema-readiness.js"
 import { databasePoolConfig, getPrisma } from "../dist/lib/db.js"
 import {
+  authEmailReleaseApplicationName,
   hostedDatabaseTarget,
   isLocalMigrationTarget,
 } from "./migration-targets.mjs"
@@ -23,9 +24,10 @@ function validateUrl(value) {
   return url
 }
 
-async function databaseIdentity(connectionString) {
+async function databaseIdentity(connectionString, applicationName) {
   const client = new pg.Client({
     ...databasePoolConfig(connectionString),
+    application_name: applicationName,
     connectionTimeoutMillis: 5_000,
     query_timeout: 3_000,
   })
@@ -35,7 +37,10 @@ async function databaseIdentity(connectionString) {
       rows: [identity],
     } = await client.query(`
       SELECT datname AS name, oid::text AS oid,
-             extract(epoch FROM pg_postmaster_start_time())::text AS instance
+             extract(epoch FROM pg_postmaster_start_time())::text AS instance,
+             current_user AS role,
+             (SELECT r.oid::text FROM pg_catalog.pg_roles r WHERE r.rolname = current_user) AS "roleOid",
+             current_setting('application_name') AS "applicationName"
       FROM pg_catalog.pg_database
       WHERE datname = current_database()
         AND current_schema() = 'public'
@@ -52,17 +57,22 @@ async function deploy() {
   const runtimeUrl = process.env.DATABASE_URL
   const directUrl = process.env.DIRECT_URL || runtimeUrl
   const hosted = Object.hasOwn(process.env, "NEXUS_MIGRATION_ENVIRONMENT")
+  const env = { ...process.env, DIRECT_URL: directUrl, NO_COLOR: "1" }
+  delete env.PRISMA_SCHEMA_DISABLE_ADVISORY_LOCK
+  delete env.NEXUS_RELEASE_RUNTIME_ROLE_OID
 
   try {
     validateUrl(runtimeUrl)
     const direct = validateUrl(directUrl)
+    let runtimeRole
+    let migrationRole
     if (hosted) {
-      const runtime = hostedDatabaseTarget(runtimeUrl, "runtime")
-      const migration = hostedDatabaseTarget(
+      runtimeRole = hostedDatabaseTarget(runtimeUrl, "runtime").role
+      migrationRole = hostedDatabaseTarget(
         process.env.DIRECT_URL,
         "migration",
-      )
-      if (runtime.role === migration.role) {
+      ).role
+      if (runtimeRole === migrationRole) {
         throw new Error("Hosted migrations require a dedicated database role")
       }
     } else if (
@@ -74,18 +84,35 @@ async function deploy() {
     if (direct.searchParams.getAll("pgbouncer").includes("true")) {
       throw new Error("Expected a direct or session-pooled migration URL")
     }
-    const [runtime, directTarget] = await Promise.all([
-      databaseIdentity(runtimeUrl),
-      databaseIdentity(directUrl),
-    ])
+    const runtime = await databaseIdentity(runtimeUrl)
+    if (!runtime || (hosted && runtime.role !== runtimeRole)) {
+      throw new Error("Unexpected database runtime role")
+    }
+    const applicationName = hosted
+      ? authEmailReleaseApplicationName(runtime.roleOid)
+      : undefined
+    const directTarget = await databaseIdentity(directUrl, applicationName)
     if (
-      !runtime ||
       !directTarget ||
       runtime.name !== directTarget.name ||
       runtime.oid !== directTarget.oid ||
       runtime.instance !== directTarget.instance
     ) {
       throw new Error("Database targets differ")
+    }
+    if (hosted) {
+      if (
+        directTarget.role !== migrationRole ||
+        ![applicationName, `Supavisor - ${applicationName}`].includes(
+          directTarget.applicationName,
+        )
+      ) {
+        console.error(
+          "Migration preflight failed. Verify that the migration connection preserves its application name and uses the dedicated migration role.",
+        )
+        return 1
+      }
+      env.NEXUS_RELEASE_RUNTIME_ROLE_OID = runtime.roleOid
     }
   } catch {
     console.error(
@@ -95,8 +122,6 @@ async function deploy() {
   }
 
   try {
-    const env = { ...process.env, DIRECT_URL: directUrl, NO_COLOR: "1" }
-    delete env.PRISMA_SCHEMA_DISABLE_ADVISORY_LOCK
     const args = [
       resolve("node_modules/prisma/build/index.js"),
       "migrate",

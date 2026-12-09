@@ -30,6 +30,11 @@ test("registration waits for the verification code before signing in", async ({
     })
   })
   await page.goto("/register")
+  await expect(
+    page.getByText(
+      "We'll email you a verification code. Enter it to create your Converyn account.",
+    ),
+  ).toBeVisible()
   await page.getByLabel("First name", { exact: true }).fill("Taylor")
   await page.getByLabel("Last name", { exact: true }).fill("Client")
   await page.getByLabel("Contact number", { exact: true }).fill("09123456789")

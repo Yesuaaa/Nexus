@@ -44,7 +44,7 @@ const copy = {
       "Enter your Converyn workforce credentials to manage inquiries, build quotations, and oversee active client threads.",
     workforceAccessHelp: "Need workforce access? Contact your Department Head.",
     registerSubtitle:
-      "Create your Converyn account to continue your inquiry, review quotes, and collaborate inside chat.",
+      "We'll email you a verification code. Enter it to create your Converyn account.",
     firstName: "First name",
     lastName: "Last name",
     contactNumber: "Contact number",
@@ -165,7 +165,7 @@ const copy = {
     workforceAccessHelp:
       "Kailangan ng workforce access? Makipag-ugnayan sa inyong Department Head.",
     registerSubtitle:
-      "Gumawa ng Converyn account para magpatuloy sa iyong inquiry, suriin ang mga quotation, at makipagtulungan sa chat.",
+      "Magpapadala kami ng verification code sa iyong email. Ilagay ito para magawa ang iyong Converyn account.",
     firstName: "Pangalan",
     lastName: "Apelyido",
     contactNumber: "Numero ng telepono",
