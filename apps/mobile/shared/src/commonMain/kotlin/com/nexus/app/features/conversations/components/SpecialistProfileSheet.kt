@@ -1,5 +1,9 @@
 package com.nexus.app.features.conversations.components
 
+import com.nexus.app.core.theme.NexusButtonHeight
+
+import com.nexus.app.core.theme.NexusCardShape
+
 import com.nexus.app.core.theme.NexusButtonShape
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -136,7 +140,7 @@ fun SpecialistProfileSheet(
                                     model = it,
                                     contentDescription = selectedProject.title,
                                     contentScale = ContentScale.Crop,
-                                    modifier = Modifier.fillMaxWidth().height(200.dp).clip(RoundedCornerShape(8.dp)),
+                                    modifier = Modifier.fillMaxWidth().height(200.dp).clip(NexusCardShape),
                                 )
                             }
                             Text(selectedProject.title, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = ConversationStyle.Ink)
@@ -147,7 +151,7 @@ fun SpecialistProfileSheet(
                                 color = ConversationStyle.Muted,
                             )
                             if (selectedProject.contribution.isNotBlank()) {
-                                Surface(color = ConversationStyle.Background, shape = RoundedCornerShape(8.dp)) {
+                                Surface(color = ConversationStyle.Background, shape = NexusCardShape) {
                                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                         Text("CONTRIBUTION", fontSize = 11.sp, letterSpacing = 1.sp, fontWeight = FontWeight.Bold, color = ConversationStyle.Muted)
                                         Text(selectedProject.contribution, fontSize = 14.sp, lineHeight = 21.sp, color = ConversationStyle.Ink)
@@ -179,7 +183,7 @@ fun SpecialistProfileSheet(
                             }
                             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                 Text("Featured projects", fontSize = 16.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold, color = ConversationStyle.Ink)
-                                if (profile.projects.isEmpty()) Surface(color = ConversationStyle.Background, border = BorderStroke(1.dp, ConversationStyle.Divider), shape = RoundedCornerShape(8.dp)) {
+                                if (profile.projects.isEmpty()) Surface(color = ConversationStyle.Background, border = BorderStroke(1.dp, ConversationStyle.Divider), shape = NexusCardShape) {
                                     Box(Modifier.fillMaxWidth().heightIn(min = 132.dp).padding(16.dp), contentAlignment = Alignment.CenterStart) {
                                         Text("No featured projects have been added yet.", fontSize = 14.sp, lineHeight = 21.sp, color = ConversationStyle.Muted)
                                     }
@@ -188,10 +192,10 @@ fun SpecialistProfileSheet(
                                     Surface(
                                         modifier = Modifier.fillMaxWidth().clickable { activeProject = project },
                                         border = BorderStroke(1.dp, ConversationStyle.Divider),
-                                        shape = RoundedCornerShape(8.dp),
+                                        shape = NexusCardShape,
                                     ) {
                                         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            project.thumbnailUrl?.let { AsyncImage(model = it, contentDescription = project.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxWidth().height(140.dp).clip(RoundedCornerShape(6.dp))) }
+                                            project.thumbnailUrl?.let { AsyncImage(model = it, contentDescription = project.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxWidth().height(140.dp).clip(NexusCardShape)) }
                                             Text(project.title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = ConversationStyle.Ink)
                                             Text(project.summary.ifBlank { "Project details available in the full view." }, fontSize = 12.sp, lineHeight = 18.sp, color = ConversationStyle.Muted)
                                             Text("View project →", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = ConversationStyle.Navy)
@@ -228,7 +232,7 @@ fun SpecialistProfileSheet(
                         )
                     }
                 }
-                OutlinedButton(onClick = onClose, modifier = Modifier.fillMaxWidth().height(40.dp), shape = NexusButtonShape, border = BorderStroke(1.dp, ConversationStyle.Border)) {
+                OutlinedButton(onClick = onClose, modifier = Modifier.fillMaxWidth().height(NexusButtonHeight), shape = NexusButtonShape, border = BorderStroke(1.dp, ConversationStyle.Border)) {
                     Text("Close profile", fontSize = 14.sp, color = ConversationStyle.Navy)
                 }
             }

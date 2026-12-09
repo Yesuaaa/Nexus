@@ -1,5 +1,7 @@
 package com.nexus.app.features.auth.screens
 
+import com.nexus.app.core.theme.NexusButtonShape
+
 import com.nexus.app.core.components.NexusDialogButton
 import com.nexus.app.core.components.NexusAlertDialog
 import androidx.compose.foundation.layout.*
@@ -24,6 +26,7 @@ import org.koin.compose.viewmodel.koinViewModel
 
 @Composable
 fun LoginScreen(onLoggedIn: (AuthUser) -> Unit, onNavigateToRegister: () -> Unit = {}, sessionNotice: String? = null,
+    onPrivacyPolicy: () -> Unit = {}, onTermsOfUse: () -> Unit = {},
     modifier: Modifier = Modifier, viewModel: AuthViewModel = koinViewModel()) {
     val state by viewModel.state.collectAsState()
     val toast = LocalNexusToast.current
@@ -31,6 +34,7 @@ fun LoginScreen(onLoggedIn: (AuthUser) -> Unit, onNavigateToRegister: () -> Unit
     var recovery by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(viewModel) { viewModel.toasts.collect { toast.show(it.title, it.message, it.kind) } }
     AuthScreenLayout(modifier = modifier, registering = false,
+        onPrivacyPolicy = onPrivacyPolicy, onTermsOfUse = onTermsOfUse,
         header = { AuthHeader() },
         action = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -39,6 +43,7 @@ fun LoginScreen(onLoggedIn: (AuthUser) -> Unit, onNavigateToRegister: () -> Unit
                         onClick = { recovery = true },
                         enabled = !state.submitting,
                         contentPadding = PaddingValues(horizontal = 0.dp, vertical = 12.dp),
+                        shape = NexusButtonShape,
                     ) {
                         Text("Forgot password?", fontSize = 13.sp, lineHeight = 18.sp,
                             fontWeight = FontWeight.SemiBold, color = AuthPalette.Blue)

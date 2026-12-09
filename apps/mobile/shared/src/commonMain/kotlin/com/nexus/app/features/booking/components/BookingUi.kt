@@ -1,5 +1,9 @@
 package com.nexus.app.features.booking.components
 
+import com.nexus.app.core.theme.NexusButtonHeight
+
+import com.nexus.app.core.theme.NexusCardShape
+
 import com.nexus.app.core.theme.NexusButtonShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -39,9 +43,9 @@ fun PageHeading(title: String, description: String = "") {
 
 @Composable
 fun BookingPanel(title: String, content: @Composable ColumnScope.() -> Unit) {
-    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp),
+    Card(Modifier.fillMaxWidth(), shape = NexusCardShape,
         colors = CardDefaults.cardColors(containerColor = Color.White),
-        elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)) {
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (title.isNotBlank()) Text(title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = NexusColors.HeaderDarkNavy)
             content()
@@ -59,15 +63,15 @@ fun InfoLine(label: String, value: String) {
 
 @Composable
 fun BookingProgress(step: Int, inverse: Boolean = false) {
-    val currentStep = step.coerceIn(1, 4)
+    val currentStep = step.coerceIn(1, 3)
     val active = if (inverse) Color.White else NexusColors.PrimaryBlue
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("STEP $currentStep OF 4", fontSize = 11.sp, fontWeight = FontWeight.Bold,
+        Text("STEP $currentStep OF 3", fontSize = 11.sp, fontWeight = FontWeight.Bold,
             color = active.copy(alpha = if (inverse) .78f else 1f))
         Row(Modifier.fillMaxWidth().semantics {
-            progressBarRangeInfo = ProgressBarRangeInfo(currentStep / 4f, 0f..1f, 3)
+            progressBarRangeInfo = ProgressBarRangeInfo(currentStep / 3f, 0f..1f, 2)
         }, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-            repeat(4) { index ->
+            repeat(3) { index ->
                 Box(Modifier.weight(1f).height(4.dp).background(
                     if (index < currentStep) active else if (inverse) Color.White.copy(alpha = .28f) else NexusColors.Border,
                     RoundedCornerShape(2.dp)))
@@ -126,7 +130,7 @@ fun BookingContinueButton(
     Button(
         onClick = onClick,
         enabled = enabled,
-        modifier = modifier.heightIn(min = 44.dp),
+        modifier = modifier.heightIn(min = NexusButtonHeight),
         shape = NexusButtonShape,
         colors = ButtonDefaults.buttonColors(
             containerColor = NexusColors.PrimaryBlue,

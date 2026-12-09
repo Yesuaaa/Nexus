@@ -56,6 +56,8 @@ import com.nexus.app.features.auth.api.AuthRepository
 import com.nexus.app.features.auth.api.SessionRestoration
 import com.nexus.app.features.auth.components.ConverynSplashScreen
 import com.nexus.app.features.auth.screens.LandingScreen
+import com.nexus.app.features.auth.screens.LegalScreen
+import com.nexus.app.features.auth.model.LegalDocumentKind
 import com.nexus.app.features.auth.screens.LoginScreen
 import com.nexus.app.features.auth.screens.RegisterScreen
 import com.nexus.app.features.booked_requests.screens.BookedRequestsScreen
@@ -85,6 +87,8 @@ object Routes {
     const val LANDING = "landing"
     const val LOGIN = "login"
     const val REGISTER = "register"
+    const val PRIVACY_POLICY = "privacy_policy"
+    const val TERMS_OF_USE = "terms_of_use"
     const val DASHBOARD = "dashboard"
     const val SERVICES = "services"
     const val BOOK_SERVICE = "services/book/{serviceId}"
@@ -104,6 +108,8 @@ object Routes {
     const val SETTINGS = "settings"
     const val HELP = "help"
     const val REQUEST_DETAIL = "request/{requestId}"
+
+    val publicRoutes = setOf(LANDING, LOGIN, REGISTER, PRIVACY_POLICY, TERMS_OF_USE)
 
     val main = setOf(BILLING_LOGS, NOTIFICATIONS, MESSAGES, CHAT, WORKFLOW, DASHBOARD, SERVICES, BOOK_SERVICE, BOOKED_REQUESTS, PROFILE, SETTINGS, HELP, REQUEST_DETAIL, CALENDAR, PROJECTS, PROJECT_DETAILS, PROJECT_OVERVIEW, PROJECT_BRIEF, PROJECT_REQUEST, PROJECT_CHAT)
 }
@@ -212,7 +218,7 @@ fun AppNavHost(modifier: Modifier = Modifier) {
         if (!splashCompleted) return@LaunchedEffect
         when (result) {
             SessionRestoration.SignedOut -> {
-                if (session.state.value.signedOut && route !in setOf(Routes.LANDING, Routes.LOGIN, Routes.REGISTER)) {
+                if (session.state.value.signedOut && route !in Routes.publicRoutes) {
                     navController.resetTo(if (route == Routes.CHECKING) Routes.LANDING else Routes.LOGIN)
                 }
             }
@@ -226,12 +232,12 @@ fun AppNavHost(modifier: Modifier = Modifier) {
         }
     }
 
-    // Deep links: wait until restore has finished (route is a main screen or Landing/Login/Register).
+    // Deep links: wait until restoration reaches a main or public screen.
     LaunchedEffect(pendingLink, user, route) {
         val link = pendingLink ?: return@LaunchedEffect
         when {
             // Signed out: drop the link (it is not remembered across sign-in).
-            route == Routes.LANDING || route == Routes.LOGIN || route == Routes.REGISTER -> DeepLinks.consume()
+            route in Routes.publicRoutes -> DeepLinks.consume()
             user != null && route in Routes.main -> {
                 val target = DeepLinks.routeFor(link)
                 if (target != null && target != route) navController.switchTab(target)
@@ -242,7 +248,7 @@ fun AppNavHost(modifier: Modifier = Modifier) {
 
     // Durable state also handles expiry while no event collector is present.
     LaunchedEffect(sessionState.signedOut, sessionState.generation, route, splashCompleted) {
-        if (splashCompleted && sessionState.signedOut && route !in setOf(Routes.LANDING, Routes.LOGIN, Routes.REGISTER)) {
+        if (splashCompleted && sessionState.signedOut && route !in Routes.publicRoutes) {
             navController.resetTo(if (route == Routes.CHECKING) Routes.LANDING else Routes.LOGIN)
         }
     }
@@ -298,7 +304,7 @@ fun AppNavHost(modifier: Modifier = Modifier) {
         Routes.NOTIFICATIONS -> "Notifications"
         Routes.MESSAGES -> "Messages"
         Routes.CHAT -> "Chat"
-        Routes.WORKFLOW -> "Request details"
+        Routes.WORKFLOW -> "Message details"
         Routes.HELP -> "Help & Support"
         Routes.PROFILE, Routes.SETTINGS -> accountTitle
         else -> ""
@@ -353,7 +359,7 @@ fun AppNavHost(modifier: Modifier = Modifier) {
             }
         },
         // Public auth screens paint edge to edge and handle safe drawing / keyboard insets themselves.
-        contentWindowInsets = if (route in setOf(Routes.LANDING, Routes.LOGIN, Routes.REGISTER)) WindowInsets(0, 0, 0, 0) else ScaffoldDefaults.contentWindowInsets,
+        contentWindowInsets = if (route in Routes.publicRoutes) WindowInsets(0, 0, 0, 0) else ScaffoldDefaults.contentWindowInsets,
         containerColor = NexusColors.SurfaceLight,
         modifier = Modifier.fillMaxSize().nestedScroll(appBarScroll.nestedScrollConnection)
     ) { paddingValues ->
@@ -401,6 +407,8 @@ fun AppNavHost(modifier: Modifier = Modifier) {
                                 toast.show("Signed in", "Welcome back to Converyn.", ToastKind.SUCCESS)
                             },
                             onNavigateToRegister = { navController.navigate(Routes.REGISTER) },
+                            onPrivacyPolicy = { navController.navigate(Routes.PRIVACY_POLICY) },
+                            onTermsOfUse = { navController.navigate(Routes.TERMS_OF_USE) },
                             sessionNotice = notice
                         )
                     }
@@ -410,8 +418,25 @@ fun AppNavHost(modifier: Modifier = Modifier) {
                                 signedIn()
                                 toast.show("Account created", "Welcome to your client portal.", ToastKind.SUCCESS)
                             },
-                            onNavigateToLogin = { navController.popBackStack() }
+                            onNavigateToLogin = {
+                                if (!navController.popBackStack(Routes.LOGIN, false)) navController.resetTo(Routes.LOGIN)
+                            },
+                            onPrivacyPolicy = { navController.navigate(Routes.PRIVACY_POLICY) },
+                            onTermsOfUse = { navController.navigate(Routes.TERMS_OF_USE) }
                         )
+                    }
+                    listOf(
+                        Routes.PRIVACY_POLICY to LegalDocumentKind.PRIVACY_POLICY,
+                        Routes.TERMS_OF_USE to LegalDocumentKind.TERMS_OF_USE,
+                    ).forEach { (legalRoute, kind) ->
+                        composable(legalRoute) {
+                            LegalScreen(
+                                kind = kind,
+                                onBack = { navController.popBackStack() },
+                                onSignIn = { navController.resetTo(Routes.LOGIN) },
+                                onRegister = { navController.resetTo(Routes.REGISTER) },
+                            )
+                        }
                     }
                     composable(Routes.NOTIFICATIONS) {
                         NotificationsScreen(
@@ -444,15 +469,26 @@ fun AppNavHost(modifier: Modifier = Modifier) {
                     }
                     composable(Routes.WORKFLOW, arguments = listOf(navArgument("conversationId") { nullable = true; defaultValue = null }, navArgument("documents") { type = NavType.BoolType; defaultValue = false })) { entry ->
                         val id = entry.arguments?.getString("requestId") ?: return@composable
-                        com.nexus.app.features.workflow.screens.WorkflowScreen(id, onBack = { navController.popBackStack() }, conversationId = entry.arguments?.getString("conversationId"), initialDocuments = entry.arguments?.getBoolean("documents") ?: false,
-                            onOpenThread = { bookingId ->
-                                val chatEntry = navController.previousBackStackEntry?.takeIf { it.destination.route == Routes.CHAT }
-                                if (chatEntry != null) {
-                                    chatEntry.savedStateHandle["selectedBookingId"] = bookingId
-                                    navController.popBackStack()
+                        val conversationId = entry.arguments?.getString("conversationId")
+                        val chatRoute = "chat/${conversationId ?: id}"
+                        var selectedBookingId by remember(id) { mutableStateOf(id) }
+                        fun returnToChat(bookingId: String = selectedBookingId) {
+                            val chatEntry = runCatching { navController.getBackStackEntry(chatRoute) }.getOrNull()
+                            if (chatEntry != null) {
+                                chatEntry.savedStateHandle["selectedBookingId"] = bookingId
+                                navController.popBackStack(chatRoute, inclusive = false)
+                            } else {
+                                navController.navigate(chatRoute) {
+                                    popUpTo(Routes.WORKFLOW) { inclusive = true }
+                                    launchSingleTop = true
                                 }
-                            },
+                                navController.currentBackStackEntry?.savedStateHandle?.set("selectedBookingId", bookingId)
+                            }
+                        }
+                        com.nexus.app.features.workflow.screens.WorkflowScreen(id, onBack = { returnToChat() }, conversationId = conversationId, initialDocuments = entry.arguments?.getBoolean("documents") ?: false,
+                            onOpenThread = { returnToChat(it) },
                             onBookingSelected = { bookingId ->
+                                selectedBookingId = bookingId
                                 navController.previousBackStackEntry?.takeIf { it.destination.route == Routes.CHAT }
                                     ?.savedStateHandle?.set("selectedBookingId", bookingId)
                             })
@@ -519,6 +555,7 @@ fun AppNavHost(modifier: Modifier = Modifier) {
                         DashboardScreen(
                             accountName = user?.fullName,
                             onRequests = { navController.switchTab(Routes.BOOKED_REQUESTS) },
+                            onNewRequest = { navController.switchTab(Routes.SERVICES) },
                             onProjects = { navController.switchTab(Routes.PROJECTS) },
                             onCalendar = { navController.switchTab(Routes.CALENDAR) },
                             onInbox = { navController.navigate(Routes.MESSAGES) },

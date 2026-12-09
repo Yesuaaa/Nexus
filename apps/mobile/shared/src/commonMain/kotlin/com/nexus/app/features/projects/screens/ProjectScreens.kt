@@ -1,5 +1,9 @@
 package com.nexus.app.features.projects.screens
 
+import com.nexus.app.core.theme.NexusButtonHeight
+
+import com.nexus.app.core.theme.NexusCardShape
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
@@ -46,7 +50,7 @@ fun MyProjectsScreen(onNewRequest: () -> Unit, onProject: (String) -> Unit, view
                 Triple(state.projects.count { it.status == "COMPLETED" }, "Completed", "Finished projects"),
                 Triple(state.projects.sumOf { it.deliverableCount }, "Shared deliverables", "Ready for your review"),
             ).forEach { (count, label, hint) ->
-                Surface(Modifier.weight(1f).fillMaxHeight(), color = NexusColors.PrimaryBlue, shape = androidx.compose.foundation.shape.RoundedCornerShape(8.dp)) {
+                Surface(Modifier.weight(1f).fillMaxHeight(), color = NexusColors.PrimaryBlue, shape = NexusCardShape) {
                     Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                         NexusCountUp(count, color = Color.White, fontSize = 26.sp, lineHeight = 30.sp, fontWeight = FontWeight.SemiBold)
                         Text(label, color = Color.White, fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.Medium)
@@ -78,9 +82,9 @@ fun MyProjectsScreen(onNewRequest: () -> Unit, onProject: (String) -> Unit, view
         if (filtered.isNotEmpty()) {
             ProjectCopy("Showing ${currentPage * 5 + 1}–${minOf((currentPage + 1) * 5, filtered.size)} of ${filtered.size}")
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                TextButton({ page = currentPage - 1 }, enabled = currentPage > 0) { Text("Prev") }
+                TextButton({ page = currentPage - 1 }, enabled = currentPage > 0, shape = NexusButtonShape) { Text("Prev") }
                 Text("${currentPage + 1}", color = NexusColors.PrimaryBlue)
-                TextButton({ page = currentPage + 1 }, enabled = currentPage < lastPage) { Text("Next") }
+                TextButton({ page = currentPage + 1 }, enabled = currentPage < lastPage, shape = NexusButtonShape) { Text("Next") }
             }
         }
     }
@@ -115,7 +119,7 @@ fun ProjectScreen(id: String, overview: Boolean, onBack: () -> Unit, onOpen: () 
             if (overview) {
                 ProjectCopy(listOfNotNull(project.request?.service?.name, project.request?.referenceNumber).joinToString(" · "))
                 OutlinedButton(
-                    onClick = onEdit, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp), shape = NexusButtonShape,
+                    onClick = onEdit, modifier = Modifier.fillMaxWidth().heightIn(min = NexusButtonHeight), shape = NexusButtonShape,
                     border = BorderStroke(1.dp, NexusColors.PrimaryBlue),
                     colors = ButtonDefaults.outlinedButtonColors(containerColor = Color.Transparent, contentColor = NexusColors.PrimaryBlue),
                 ) { Text("Edit brief", fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
@@ -124,85 +128,90 @@ fun ProjectScreen(id: String, overview: Boolean, onBack: () -> Unit, onOpen: () 
                 val selectedIndex = tabs.indexOfFirst { it.first == tab }.coerceAtLeast(0)
                 PrimaryTabRow(selectedTabIndex = selectedIndex, containerColor = Color.Transparent, contentColor = NexusColors.PrimaryBlue) {
                     tabs.forEach { (value, label) ->
-                        Tab(selected = tab == value, onClick = { tab = value }, modifier = Modifier.heightIn(min = 56.dp), text = { Text(label, fontSize = 13.sp, maxLines = 1) })
+                        Tab(selected = tab == value, onClick = { tab = value }, modifier = Modifier.heightIn(min = 56.dp)) {
+                            Text(label, Modifier.padding(vertical = 16.dp), fontSize = 13.sp,
+                                lineHeight = 19.sp, maxLines = 1, softWrap = false)
+                        }
                     }
                 }
             } else ProjectProgressBar(project.progress.completed, project.progress.total)
-            when {
-                !overview || tab == "OVERVIEW" -> {
-                    ProjectCard {
-                        if (overview) ProjectTitle("Project details")
-                        ProjectField("Service", project.request?.service?.name ?: "—")
-                        ProjectField("Request reference", project.request?.referenceNumber ?: project.request?.id ?: "—")
-                        ProjectField("Status", statusLabel(project.status))
-                        if (!overview) ProjectField("Deliverables", "${project.deliverables.size} shared deliverables")
-                        ProjectField("Started", displayDate(project.startDate))
-                        if (overview) ProjectProgressBar(project.progress.completed, project.progress.total)
-                    }
-                    ProjectCard { ProjectTitle("Project brief"); ProjectCopy(project.description?.takeIf { it.isNotBlank() } ?: "No project brief added yet.") }
-                    if (overview) {
+            NexusSlidingContent(tab, { value -> tabs.indexOfFirst { it.first == value } }) { visibleTab ->
+                when {
+                    !overview || visibleTab == "OVERVIEW" -> {
                         ProjectCard {
-                            ProjectTitle("Project requests")
-                            ProjectCopy("Track scope changes and cancellation requests.")
-                            if (project.changeRequests.isEmpty()) ProjectCopy("No project requests yet. Use ‘New project request’ above to ask the Department Head for a scope change or cancellation.")
-                            project.changeRequests.forEach { request ->
-                                HorizontalDivider(color = NexusColors.Border)
-                                ProjectTitle(if (request.kind == "CANCELLATION") "Cancellation request" else "Change request")
-                                ProjectStatus(request.status)
-                                ProjectCopy(request.details)
-                                ProjectCopy(displayDate(request.createdAt))
-                                request.responseNote?.let { ProjectField("Department Head response", it) }
-                            }
+                            if (overview) ProjectTitle("Project details")
+                            ProjectField("Service", project.request?.service?.name ?: "—")
+                            ProjectField("Request reference", project.request?.referenceNumber ?: project.request?.id ?: "—")
+                            ProjectField("Status", statusLabel(project.status))
+                            if (!overview) ProjectField("Deliverables", "${project.deliverables.size} shared deliverables")
+                            ProjectField("Started", displayDate(project.startDate))
+                            if (overview) ProjectProgressBar(project.progress.completed, project.progress.total)
                         }
-                        ProjectCard {
-                            ProjectTitle("Latest notes")
-                            ProjectCopy("No notes added yet.")
-                        }
-                        ProjectCard {
-                            ProjectTitle("Project team")
-                            ProjectField("Team lead", "No team lead assigned.")
-                        }
-                    }
-                }
-                tab == "NOTES" -> {
-                    ProjectCard {
-                        ProjectTitle("Project notes")
-                        ProjectCopy("Notes and project context shared with you.")
-                        val briefText = project.description?.takeIf { it.isNotBlank() }
-                        if (briefText != null) {
-                            Surface(
-                                color = NexusColors.PrimaryBlue,
-                                shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Text("Project brief", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                                    Text(briefText, color = Color.White.copy(alpha = 0.85f), fontSize = 13.sp, lineHeight = 20.sp)
+                        ProjectCard { ProjectTitle("Project brief"); ProjectCopy(project.description?.takeIf { it.isNotBlank() } ?: "No project brief added yet.") }
+                        if (overview) {
+                            ProjectCard {
+                                ProjectTitle("Project requests")
+                                ProjectCopy("Track scope changes and cancellation requests.")
+                                if (project.changeRequests.isEmpty()) ProjectCopy("No project requests yet. Use ‘New project request’ above to ask the Department Head for a scope change or cancellation.")
+                                project.changeRequests.forEach { request ->
+                                    HorizontalDivider(color = NexusColors.Border)
+                                    ProjectTitle(if (request.kind == "CANCELLATION") "Cancellation request" else "Change request")
+                                    ProjectStatus(request.status)
+                                    ProjectCopy(request.details)
+                                    ProjectCopy(displayDate(request.createdAt))
+                                    request.responseNote?.let { ProjectField("Department Head response", it) }
                                 }
                             }
-                        } else {
-                            ProjectCopy("No notes added yet")
+                            ProjectCard {
+                                ProjectTitle("Latest notes")
+                                ProjectCopy("No notes added yet.")
+                            }
+                            ProjectCard {
+                                ProjectTitle("Project team")
+                                ProjectField("Team lead", "No team lead assigned.")
+                            }
                         }
                     }
-                }
-                tab == "TEAM" -> {
-                    ProjectCard {
-                        ProjectTitle("Project team")
-                        ProjectCopy("People assigned to this project.")
-                        ProjectField("Team lead", "No team lead assigned.")
-                        HorizontalDivider(color = NexusColors.Border)
-                        ProjectField("Team member", "No team member assigned yet.")
+                    visibleTab == "NOTES" -> {
+                        ProjectCard {
+                            ProjectTitle("Project notes")
+                            ProjectCopy("Notes and project context shared with you.")
+                            val briefText = project.description?.takeIf { it.isNotBlank() }
+                            if (briefText != null) {
+                                Surface(
+                                    color = NexusColors.PrimaryBlue,
+                                    shape = NexusCardShape,
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Text("Project brief", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                                        Text(briefText, color = Color.White.copy(alpha = 0.85f), fontSize = 13.sp, lineHeight = 20.sp)
+                                    }
+                                }
+                            } else {
+                                ProjectCopy("No notes added yet")
+                            }
+                        }
                     }
-                }
-                else -> {
-                    if (!state.loading && state.error == null && project.deliverables.isEmpty()) ProjectCard {
-                        NexusEmptyState(
-                            illustration = Res.drawable.empty_projects_deliverables,
-                            title = "No shared deliverables yet",
-                            description = "Work shared by your project team will appear here.",
-                        )
+                    visibleTab == "TEAM" -> {
+                        ProjectCard {
+                            ProjectTitle("Project team")
+                            ProjectCopy("People assigned to this project.")
+                            ProjectField("Team lead", "No team lead assigned.")
+                            HorizontalDivider(color = NexusColors.Border)
+                            ProjectField("Team member", "No team member assigned yet.")
+                        }
                     }
-                    project.deliverables.forEach { deliverable -> DeliverableCard(project, deliverable, viewModel, state.saving) }
+                    else -> {
+                        if (!state.loading && state.error == null && project.deliverables.isEmpty()) ProjectCard {
+                            NexusEmptyState(
+                                illustration = Res.drawable.empty_projects_deliverables,
+                                title = "No shared deliverables yet",
+                                description = "Work shared by your project team will appear here.",
+                            )
+                        }
+                        project.deliverables.forEach { deliverable -> DeliverableCard(project, deliverable, viewModel, state.saving) }
+                    }
                 }
             }
             NexusButton("Project chat", onChat, variant = NexusButtonVariant.OUTLINE)
@@ -261,8 +270,10 @@ private fun DeliverableCard(project: ClientProject, deliverable: ClientDeliverab
             HorizontalDivider(color = NexusColors.Border)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            NexusButton("Preview", { platform?.let { viewModel.file(project.id, deliverable, it, true) } }, Modifier.weight(1f), variant = NexusButtonVariant.OUTLINE, enabled = platform != null && !busy)
-            NexusButton("Download", { platform?.let { viewModel.file(project.id, deliverable, it, false) } }, Modifier.weight(1f), variant = NexusButtonVariant.OUTLINE, enabled = platform != null && !busy)
+            NexusButton("Preview", { platform?.let { viewModel.file(project.id, deliverable, it, true) } }, Modifier.widthIn(min = 110.dp),
+                variant = NexusButtonVariant.OUTLINE, enabled = platform != null && !busy, compact = true, fillWidth = false)
+            NexusButton("Download", { platform?.let { viewModel.file(project.id, deliverable, it, false) } }, Modifier.widthIn(min = 110.dp),
+                variant = NexusButtonVariant.OUTLINE, enabled = platform != null && !busy, compact = true, fillWidth = false)
         }
         if (review != null) {
             ProjectStatus(review.status)

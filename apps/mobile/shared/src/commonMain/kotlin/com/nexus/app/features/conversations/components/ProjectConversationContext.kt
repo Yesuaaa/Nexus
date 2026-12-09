@@ -1,5 +1,7 @@
 package com.nexus.app.features.conversations.components
 
+import com.nexus.app.core.theme.NexusButtonHeight
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -54,7 +56,7 @@ fun ProjectConversationContext(
                     Text((person.fullName ?: "Participant") + if (person.id == userId) " (you)" else "", fontSize = 13.sp)
                 }
             }
-            Button(onClick = { onDismiss(); onOpenProject(project.id) }, modifier = Modifier.fillMaxWidth(), shape = NexusButtonShape,
+            Button(onClick = { onDismiss(); onOpenProject(project.id) }, modifier = Modifier.fillMaxWidth().heightIn(min = NexusButtonHeight), shape = NexusButtonShape,
                 colors = ButtonDefaults.buttonColors(containerColor = ConversationStyle.Navy)) { Text("Open project") }
         }
     }

@@ -18,7 +18,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 data class RegisterUiState(
-    val fullName: String = "",
+    val firstName: String = "",
+    val lastName: String = "",
     val contactNumber: String = "",
     val email: String = "",
     val password: String = "",
@@ -29,7 +30,9 @@ data class RegisterUiState(
     val error: String? = null,
     /** True when the failure was not a server answer: no connection or server unreachable. */
     val offline: Boolean = false
-)
+) {
+    val fullName: String get() = listOf(firstName.trim(), lastName.trim()).filter { it.isNotEmpty() }.joinToString(" ")
+}
 
 class RegisterViewModel(
     private val register: suspend (
@@ -46,13 +49,22 @@ class RegisterViewModel(
     private val _toasts = MutableSharedFlow<AuthToast>(extraBufferCapacity = 1)
     val toasts: SharedFlow<AuthToast> = _toasts.asSharedFlow()
 
-    fun onFullNameChange(value: String) =
-        _state.update { it.copy(fullName = value, error = null, offline = false) }
+    fun onFirstNameChange(value: String) =
+        _state.update { it.copy(firstName = value.filter { char -> char.isLetter() || char == ' ' }, error = null, offline = false) }
 
-    fun onContactNumberChange(value: String) =
-        _state.update {
-            it.copy(contactNumber = value.filter(Char::isDigit).take(11), error = null, offline = false)
+    fun onLastNameChange(value: String) =
+        _state.update { it.copy(lastName = value.filter { char -> char.isLetter() || char == ' ' }, error = null, offline = false) }
+
+    fun onContactNumberChange(value: String) {
+        val digits = value.filter { it in '0'..'9' }
+        val national = when {
+            value.trimStart().startsWith("+63") && digits.startsWith("63") -> digits.drop(2)
+            digits.length == 12 && digits.startsWith("63") -> digits.drop(2)
+            digits.length == 11 && digits.startsWith("0") -> digits.drop(1)
+            else -> digits
         }
+        _state.update { it.copy(contactNumber = national.take(10), error = null, offline = false) }
+    }
 
     fun onEmailChange(value: String) =
         _state.update { it.copy(email = value, error = null, offline = false) }
@@ -68,7 +80,8 @@ class RegisterViewModel(
         if (current.submitting || current.success) return
 
         val validation = validateRegistration(
-            current.fullName,
+            current.firstName,
+            current.lastName,
             current.contactNumber,
             current.email,
             current.password,
@@ -82,7 +95,8 @@ class RegisterViewModel(
         _state.update { it.copy(submitting = true, error = null, offline = false) }
         viewModelScope.launch {
             val result = try {
-                register(current.fullName, current.contactNumber, current.email, current.password)
+                // The form uses +63 and ten digits; keep the API's existing local-number format.
+                register(current.fullName, "0${current.contactNumber}", current.email, current.password)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {

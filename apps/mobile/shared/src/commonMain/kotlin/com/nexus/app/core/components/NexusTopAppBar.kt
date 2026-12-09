@@ -1,5 +1,7 @@
 package com.nexus.app.core.components
 
+import com.nexus.app.core.theme.NexusCardShape
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
@@ -27,13 +29,14 @@ import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
 import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.automirrored.outlined.Logout
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nexus.app.core.theme.NexusColors
@@ -63,6 +66,14 @@ fun NexusTopAppBar(
     LaunchedEffect(accountMenu) { onAccountMenuChange(accountMenu) }
     DisposableEffect(Unit) { onDispose { onAccountMenuChange(false) } }
     val foreground = if (scrolled) Color.White else NexusColors.PrimaryBlue
+    val initials = remember(accountName) {
+        val words = accountName.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+        when {
+            words.size > 1 -> "${words.first().first()}${words.last().first()}"
+            words.size == 1 -> words.first().take(2)
+            else -> "CV"
+        }.uppercase()
+    }
     Column(modifier.fillMaxWidth().background(if (scrolled) NexusColors.PrimaryBlue else Color.White).statusBarsPadding()) {
         Row(
             modifier = Modifier.fillMaxWidth().height(63.dp).padding(start = 20.dp, end = 12.dp),
@@ -115,25 +126,24 @@ fun NexusTopAppBar(
                         enabled = accountActionsEnabled,
                         modifier = Modifier.size(44.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Outlined.PersonOutline,
-                            contentDescription = "Open account menu",
-                            modifier = Modifier.size(24.dp),
-                            tint = foreground
-                        )
+                        Box(Modifier.size(32.dp).background(if (scrolled) Color.White else NexusColors.PrimaryBlue, CircleShape)
+                            .semantics { contentDescription = "Open account menu" }, contentAlignment = Alignment.Center) {
+                            Text(initials, color = if (scrolled) NexusColors.PrimaryBlue else Color.White,
+                                fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        }
                     }
-                    DropdownMenu(expanded = accountMenu && accountActionsEnabled, onDismissRequest = { accountMenu = false }, modifier = Modifier.width(236.dp), shape = RoundedCornerShape(8.dp), containerColor = Color.White, tonalElevation = 0.dp, shadowElevation = 6.dp, border = androidx.compose.foundation.BorderStroke(1.dp, NexusColors.Border)) {
+                    DropdownMenu(expanded = accountMenu && accountActionsEnabled, onDismissRequest = { accountMenu = false }, modifier = Modifier.width(236.dp), shape = NexusCardShape, containerColor = Color.White, tonalElevation = 0.dp, shadowElevation = 6.dp, border = androidx.compose.foundation.BorderStroke(1.dp, NexusColors.Border)) {
                         Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                             Text(accountName, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = NexusColors.TextPrimary)
                             Text(accountEmail, fontSize = 12.sp, color = NexusColors.TextSecondary)
                         }
                         HorizontalDivider(color = NexusColors.Border)
-                        DropdownMenuItem(text = { Text("Profile", fontSize = 14.sp) }, leadingIcon = { Icon(Icons.Outlined.PersonOutline, null, Modifier.size(18.dp), tint = NexusColors.PrimaryBlue) }, onClick = { accountMenu = false; onProfileClick() })
-                        DropdownMenuItem(text = { Text("Billing Logs", fontSize = 14.sp) }, leadingIcon = { Icon(Icons.AutoMirrored.Outlined.ReceiptLong, null, Modifier.size(18.dp), tint = NexusColors.PrimaryBlue) }, onClick = { accountMenu = false; onBillingLogsClick() })
-                        DropdownMenuItem(text = { Text("Settings", fontSize = 14.sp) }, leadingIcon = { Icon(Icons.Outlined.Settings, null, Modifier.size(18.dp), tint = NexusColors.PrimaryBlue) }, onClick = { accountMenu = false; onSettingsClick() })
-                        DropdownMenuItem(text = { Text("Help & Support", fontSize = 14.sp) }, leadingIcon = { Icon(Icons.AutoMirrored.Outlined.HelpOutline, null, Modifier.size(18.dp), tint = NexusColors.PrimaryBlue) }, onClick = { accountMenu = false; onHelpClick() })
+                        DropdownMenuItem(text = { Text("Profile", fontSize = 14.sp, fontWeight = FontWeight.Normal) }, leadingIcon = { Icon(Icons.Outlined.PersonOutline, null, Modifier.size(18.dp), tint = NexusColors.PrimaryBlue) }, onClick = { accountMenu = false; onProfileClick() })
+                        DropdownMenuItem(text = { Text("Billing Logs", fontSize = 14.sp, fontWeight = FontWeight.Normal) }, leadingIcon = { Icon(Icons.AutoMirrored.Outlined.ReceiptLong, null, Modifier.size(18.dp), tint = NexusColors.PrimaryBlue) }, onClick = { accountMenu = false; onBillingLogsClick() })
+                        DropdownMenuItem(text = { Text("Settings", fontSize = 14.sp, fontWeight = FontWeight.Normal) }, leadingIcon = { Icon(Icons.Outlined.Settings, null, Modifier.size(18.dp), tint = NexusColors.PrimaryBlue) }, onClick = { accountMenu = false; onSettingsClick() })
+                        DropdownMenuItem(text = { Text("Help & Support", fontSize = 14.sp, fontWeight = FontWeight.Normal) }, leadingIcon = { Icon(Icons.AutoMirrored.Outlined.HelpOutline, null, Modifier.size(18.dp), tint = NexusColors.PrimaryBlue) }, onClick = { accountMenu = false; onHelpClick() })
                         HorizontalDivider(color = NexusColors.Border)
-                        DropdownMenuItem(text = { Text("Log out", fontSize = 14.sp, color = NexusColors.ErrorRed) }, leadingIcon = { Icon(Icons.AutoMirrored.Outlined.Logout, null, Modifier.size(18.dp), tint = NexusColors.ErrorRed) }, onClick = { accountMenu = false; onLogoutClick() })
+                        DropdownMenuItem(text = { Text("Log out", fontSize = 14.sp, color = NexusColors.ErrorRed, fontWeight = FontWeight.Normal) }, leadingIcon = { Icon(Icons.AutoMirrored.Outlined.Logout, null, Modifier.size(18.dp), tint = NexusColors.ErrorRed) }, onClick = { accountMenu = false; onLogoutClick() })
                     }
                 }
             }

@@ -1,5 +1,7 @@
 package com.nexus.app.features.help.screens
 
+import com.nexus.app.core.theme.NexusCardShape
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
@@ -12,7 +14,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.ExpandMore
@@ -136,7 +137,7 @@ private fun FaqGroupSection(
         )
         Surface(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(8.dp),
+            shape = NexusCardShape,
             color = Color.White,
             border = BorderStroke(1.dp, NexusColors.Border),
         ) {
@@ -273,7 +274,7 @@ private fun FaqAccordionItem(
 private fun HelpSearchEmptyState(query: String) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(8.dp),
+        shape = NexusCardShape,
         color = Color.White,
         border = BorderStroke(1.dp, NexusColors.Border),
     ) {
@@ -320,7 +321,7 @@ private fun SupportBookingCard(
 ) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(8.dp),
+        shape = NexusCardShape,
         color = Color.White,
         border = BorderStroke(1.dp, NexusColors.Border),
     ) {

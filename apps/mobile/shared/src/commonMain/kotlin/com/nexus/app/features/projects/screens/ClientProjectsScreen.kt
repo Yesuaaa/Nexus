@@ -1,5 +1,9 @@
 package com.nexus.app.features.projects.screens
 
+import com.nexus.app.core.theme.NexusButtonShape
+
+import com.nexus.app.core.theme.NexusCardShape
+
 import com.nexus.app.core.components.LocalNexusBottomPadding
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -69,7 +73,7 @@ fun ClientProjectsScreen(
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 color = Color(0xFFFEE2E2),
-                shape = RoundedCornerShape(8.dp),
+                shape = NexusCardShape,
                 border = BorderStroke(1.dp, Color(0xFFFECACA))
             ) {
                 Row(
@@ -83,184 +87,188 @@ fun ClientProjectsScreen(
                         fontSize = 13.sp,
                         modifier = Modifier.weight(1f)
                     )
-                    TextButton(onClick = viewModel::load) {
+                    TextButton(onClick = viewModel::load, shape = NexusButtonShape) {
                         Text("Retry", color = NexusColors.PrimaryBlue)
                     }
                 }
             }
         }
 
-        // Empty State: No projects at all
-        if (!state.loading && state.error == null && state.rawProjects.isEmpty()) {
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp),
-                color = Color.White,
-                border = BorderStroke(1.dp, Color(0xFFE2E8F0))
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+        NexusSlidingContent(state, { value -> statusOptions.indexOfFirst { it.first == value.filter } }) { visible ->
+            val state = visible
+            // Empty State: No projects at all
+            if (!state.loading && state.error == null && state.rawProjects.isEmpty()) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = NexusCardShape,
+                    color = Color.White,
+                    border = BorderStroke(1.dp, Color(0xFFE2E8F0))
                 ) {
-                    NexusEmptyState(
-                        illustration = Res.drawable.empty_projects_list,
-                        title = "No projects yet",
-                        description = "Once a booked service is activated, it will appear here with its progress and shared deliverables.",
-                    )
-                    NexusButton(
-                        text = "Book a service",
-                        onClick = onNewRequest,
-                        modifier = Modifier.padding(top = 6.dp)
-                    )
-                }
-            }
-        }
-
-        // Empty State: Search / Filter matches nothing
-        if (!state.loading && state.error == null && state.rawProjects.isNotEmpty() && state.visibleProjects.isEmpty()) {
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp),
-                color = Color.White,
-                border = BorderStroke(1.dp, Color(0xFFE2E8F0))
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    val statusOnly = state.query.isBlank()
-                    NexusEmptyState(
-                        illustration = when {
-                            statusOnly && state.filter == "ACTIVE" -> Res.drawable.empty_projects_active
-                            statusOnly && state.filter == "COMPLETED" -> Res.drawable.empty_projects_completed
-                            else -> Res.drawable.empty_projects_search
-                        },
-                        title = when {
-                            statusOnly && state.filter == "ACTIVE" -> "No active projects"
-                            statusOnly && state.filter == "COMPLETED" -> "No completed projects yet"
-                            else -> "No projects match"
-                        },
-                        description = "Try another search or status filter.",
-                    )
-                    TextButton(onClick = { viewModel.onQueryChange(""); viewModel.onFilterChange("ALL") }) {
-                        Text("Clear filters")
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        NexusEmptyState(
+                            illustration = Res.drawable.empty_projects_list,
+                            title = "No projects yet",
+                            description = "Once a booked service is activated, it will appear here with its progress and shared deliverables.",
+                        )
+                        NexusButton(
+                            text = "Book a service",
+                            onClick = onNewRequest,
+                            modifier = Modifier.padding(top = 6.dp)
+                        )
                     }
                 }
             }
-        }
 
-        // Project List Cards
-        state.paginatedProjects.forEach { project ->
-            val fraction = if (project.taskCount > 0) {
-                (project.completedTasks.toFloat() / project.taskCount).coerceIn(0f, 1f)
-            } else 0f
-            val percent = (fraction * 100).toInt()
-
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { viewModel.selectProject(project) },
-                shape = RoundedCornerShape(18.dp),
-                color = Color.White,
-                shadowElevation = 3.dp
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+            // Empty State: Search / Filter matches nothing
+            if (!state.loading && state.error == null && state.rawProjects.isNotEmpty() && state.visibleProjects.isEmpty()) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = NexusCardShape,
+                    color = Color.White,
+                    border = BorderStroke(1.dp, Color(0xFFE2E8F0))
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Text(
-                            text = project.name,
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = NexusColors.TextPrimary,
-                            modifier = Modifier.weight(1f).padding(end = 8.dp)
+                        val statusOnly = state.query.isBlank()
+                        NexusEmptyState(
+                            illustration = when {
+                                statusOnly && state.filter == "ACTIVE" -> Res.drawable.empty_projects_active
+                                statusOnly && state.filter == "COMPLETED" -> Res.drawable.empty_projects_completed
+                                else -> Res.drawable.empty_projects_search
+                            },
+                            title = when {
+                                statusOnly && state.filter == "ACTIVE" -> "No active projects"
+                                statusOnly && state.filter == "COMPLETED" -> "No completed projects yet"
+                                else -> "No projects match"
+                            },
+                            description = "Try another search or status filter.",
                         )
-                        ProjectStatusPill(project.status)
+                        TextButton(onClick = { viewModel.onQueryChange(""); viewModel.onFilterChange("ALL") }, shape = NexusButtonShape) {
+                            Text("Clear filters")
+                        }
                     }
+                }
+            }
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+            // Project List Cards
+            state.paginatedProjects.forEach { project ->
+                val fraction = if (project.taskCount > 0) {
+                    (project.completedTasks.toFloat() / project.taskCount).coerceIn(0f, 1f)
+                } else 0f
+                val percent = (fraction * 100).toInt()
+
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { viewModel.selectProject(project) },
+                    shape = NexusCardShape,
+                    color = Color.White,
+                    shadowElevation = 3.dp
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Text(
-                            text = project.request?.service?.name ?: "Service Project",
-                            modifier = Modifier.weight(1f).padding(end = 8.dp),
-                            maxLines = 2,
-                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = NexusColors.PrimaryBlue
-                        )
-                        Text(
-                            text = project.request?.referenceNumber ?: project.id,
-                            modifier = Modifier.weight(1f),
-                            maxLines = 2,
-                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                            fontSize = 12.sp,
-                            color = NexusColors.TextSecondary
-                        )
-                    }
-
-                    Surface(
-                        color = Color(0xFFF1F5F9),
-                        shape = RoundedCornerShape(4.dp)
-                    ) {
-                        Text(
-                            text = "${project.deliverableCount} shared deliverable${if (project.deliverableCount == 1) "" else "s"}",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = Color(0xFF475569),
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                        )
-                    }
-
-                    // Progress bar
-                    Column(Modifier.fillMaxWidth().background(Color(0xFFE2ECFF), RoundedCornerShape(8.dp)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "Progress",
-                                fontSize = 11.sp,
-                                color = NexusColors.TextSecondary
-                            )
-                            Text(
-                                text = "$percent%",
-                                fontSize = 11.sp,
+                                text = project.name,
+                                fontSize = 16.sp,
                                 fontWeight = FontWeight.SemiBold,
+                                color = NexusColors.TextPrimary,
+                                modifier = Modifier.weight(1f).padding(end = 8.dp)
+                            )
+                            ProjectStatusPill(project.status)
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = project.request?.service?.name ?: "Service Project",
+                                modifier = Modifier.weight(1f).padding(end = 8.dp),
+                                maxLines = 2,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Medium,
                                 color = NexusColors.PrimaryBlue
                             )
+                            Text(
+                                text = project.request?.referenceNumber ?: project.id,
+                                modifier = Modifier.weight(1f),
+                                maxLines = 2,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                fontSize = 12.sp,
+                                color = NexusColors.TextSecondary
+                            )
                         }
-                        NexusProgressBar(fraction)
+
+                        Surface(
+                            color = Color(0xFFF1F5F9),
+                            shape = RoundedCornerShape(4.dp)
+                        ) {
+                            Text(
+                                text = "${project.deliverableCount} shared deliverable${if (project.deliverableCount == 1) "" else "s"}",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = Color(0xFF475569),
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                            )
+                        }
+
+                        // Progress bar
+                        Column(Modifier.fillMaxWidth().background(Color(0xFFE2ECFF), NexusCardShape).padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = "Progress",
+                                    fontSize = 11.sp,
+                                    color = NexusColors.TextSecondary
+                                )
+                                Text(
+                                    text = "$percent%",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = NexusColors.PrimaryBlue
+                                )
+                            }
+                            NexusProgressBar(fraction)
+                            Text(
+                                text = "${project.completedTasks} of ${project.taskCount} tasks complete",
+                                fontSize = 10.sp,
+                                color = NexusColors.TextSecondary
+                            )
+                        }
+
                         Text(
-                            text = "${project.completedTasks} of ${project.taskCount} tasks complete",
-                            fontSize = 10.sp,
+                            text = "Updated ${displayDate(project.updatedAt)}",
+                            fontSize = 11.sp,
                             color = NexusColors.TextSecondary
                         )
+
+                        NexusButton(
+                            text = "View details  ›",
+                            onClick = { viewModel.selectProject(project) },
+                            variant = NexusButtonVariant.PRIMARY,
+                            compact = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
                     }
-
-                    Text(
-                        text = "Updated ${displayDate(project.updatedAt)}",
-                        fontSize = 11.sp,
-                        color = NexusColors.TextSecondary
-                    )
-
-                    NexusButton(
-                        text = "View details  ›",
-                        onClick = { viewModel.selectProject(project) },
-                        variant = NexusButtonVariant.OUTLINE,
-                        compact = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
                 }
             }
+
         }
 
         if (state.visibleProjects.isNotEmpty()) {

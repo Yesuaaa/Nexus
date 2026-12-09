@@ -9,13 +9,13 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -24,11 +24,14 @@ import nexusmobile.shared.generated.resources.converyn_logo_wordmark
 import nexusmobile.shared.generated.resources.inter
 import org.jetbrains.compose.resources.Font
 import org.jetbrains.compose.resources.painterResource
+import kotlinx.datetime.toLocalDateTime
 
 @Composable
 fun AuthScreenLayout(
     modifier: Modifier = Modifier,
     registering: Boolean = false,
+    onPrivacyPolicy: () -> Unit = {},
+    onTermsOfUse: () -> Unit = {},
     header: @Composable () -> Unit = {},
     action: @Composable () -> Unit,
     switchLink: @Composable () -> Unit = {},
@@ -37,7 +40,7 @@ fun AuthScreenLayout(
     val keyboardVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
     ProvideTextStyle(LocalTextStyle.current.copy(fontFamily = FontFamily(Font(Res.font.inter)))) {
         BoxWithConstraints(
-            modifier.fillMaxSize().background(AuthPalette.Paper)
+            modifier.fillMaxSize().background(AuthPalette.Background)
                 .windowInsetsPadding(WindowInsets.safeDrawing).imePadding(),
             contentAlignment = Alignment.TopCenter,
         ) {
@@ -69,7 +72,7 @@ fun AuthScreenLayout(
                     )
                 }
                 Spacer(Modifier.height(24.dp))
-                AuthFooter()
+                AuthFooter(onPrivacyPolicy, onTermsOfUse)
                 Spacer(Modifier.height(20.dp))
             }
         }
@@ -77,23 +80,33 @@ fun AuthScreenLayout(
 }
 
 @Composable
-private fun AuthFooter() {
+private fun AuthFooter(onPrivacyPolicy: () -> Unit, onTermsOfUse: () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         HorizontalDivider(color = AuthPalette.Border)
-        Text(
-            "Discuss  \u2022  Quote  \u2022  Approve",
-            color = AuthPalette.Blue,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.SemiBold,
-        )
         FlowRow(
             Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(20.dp),
+            horizontalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterHorizontally),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            listOf("About Converyn", "Terms of Use", "Privacy Policy").forEach {
-                Text(it, fontSize = 11.sp, color = AuthPalette.Muted, textAlign = TextAlign.Start)
+            listOf("Terms of Use" to onTermsOfUse, "Privacy Policy" to onPrivacyPolicy).forEach { (label, open) ->
+                TextButton(onClick = open, contentPadding = PaddingValues(0.dp)) {
+                    Text(label, fontSize = 12.sp, color = AuthPalette.Blue)
+                }
             }
         }
+        AuthCopyright()
     }
+}
+
+@Composable
+fun AuthCopyright(modifier: Modifier = Modifier) {
+    val year = kotlinx.datetime.Clock.System.now().toLocalDateTime(kotlinx.datetime.TimeZone.currentSystemDefault()).year
+    Text(
+        "\u00a9 $year Converyn. All rights reserved.",
+        modifier = modifier.fillMaxWidth(),
+        color = AuthPalette.Muted,
+        fontSize = 12.sp,
+        lineHeight = 18.sp,
+        textAlign = TextAlign.Center,
+    )
 }

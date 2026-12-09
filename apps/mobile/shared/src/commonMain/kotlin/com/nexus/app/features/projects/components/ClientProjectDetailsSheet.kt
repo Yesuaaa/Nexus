@@ -1,5 +1,7 @@
 package com.nexus.app.features.projects.components
 
+import com.nexus.app.core.theme.NexusCardShape
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -20,7 +22,6 @@ import androidx.compose.ui.unit.sp
 import com.nexus.app.core.components.NexusProgressBar
 import com.nexus.app.core.components.NexusButton
 import com.nexus.app.core.components.NexusButtonVariant
-import com.nexus.app.core.theme.NexusButtonShape
 import com.nexus.app.core.theme.NexusColors
 import com.nexus.app.features.projects.model.ClientProjectSummary
 import com.nexus.app.features.projects.model.displayDate
@@ -124,7 +125,7 @@ fun ClientProjectDetailsSheet(
 
                 // Progress Card
                 Surface(
-                    shape = RoundedCornerShape(12.dp),
+                    shape = NexusCardShape,
                     color = Color(0xFFE2ECFF),
                     border = BorderStroke(1.dp, Color(0xFFACC8F5)),
                     modifier = Modifier.fillMaxWidth()
@@ -270,7 +271,7 @@ fun ProjectStatusPill(status: String, modifier: Modifier = Modifier) {
     }
     Surface(
         color = bgColor,
-        shape = RoundedCornerShape(6.dp),
+        shape = NexusCardShape,
         modifier = modifier
     ) {
         Text(

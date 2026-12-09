@@ -1,5 +1,7 @@
 package com.nexus.app.features.booked_requests.screens
 
+import com.nexus.app.core.theme.NexusButtonHeight
+
 import com.nexus.app.core.components.NexusEmptyState
 import nexusmobile.shared.generated.resources.Res
 import nexusmobile.shared.generated.resources.empty_requests_list
@@ -10,7 +12,6 @@ import com.nexus.app.core.components.NexusDialogButton
 import com.nexus.app.core.components.NexusAlertDialog
 import com.nexus.app.core.theme.NexusButtonShape
 import androidx.compose.foundation.background
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -39,6 +40,7 @@ import com.nexus.app.core.theme.NexusColors
 import com.nexus.app.features.booking.components.*
 import com.nexus.app.features.booking.model.*
 import com.nexus.app.features.booked_requests.viewmodel.RequestsViewModel
+import com.nexus.app.features.booked_requests.components.BookedRequestCard
 import org.koin.compose.viewmodel.koinViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -114,7 +116,7 @@ fun BookedRequestsScreen(
                     Button(onClick = { confirmCancellation = true },
                         shape = NexusButtonShape,
                         enabled = !state.cancelling && !state.detailLoading,
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = NexusButtonHeight),
                         colors = ButtonDefaults.buttonColors(containerColor = NexusColors.ErrorRed, contentColor = Color.White, disabledContainerColor = NexusColors.ErrorRed.copy(alpha = 0.5f), disabledContentColor = Color.White.copy(alpha = 0.7f))) {
                         Text(if (state.cancelling) "Cancelling..." else "Cancel request")
                     }
@@ -131,6 +133,7 @@ fun BookedRequestsScreen(
                 dismissButton = { NexusDialogButton(onClick = { confirmCancellation = false }) { Text("Keep request") } })
         }
     } else {
+        val statusTabs = listOf("" to "All", "SUBMITTED" to "Pending", "UNDER_REVIEW" to "In review", "CLOSED" to "Closed")
         val refreshState = rememberPullToRefreshState()
         PullToRefreshBox(isRefreshing = state.loading, onRefresh = { viewModel.refresh() },
             state = refreshState,
@@ -150,7 +153,7 @@ fun BookedRequestsScreen(
                         summary.inProgress to "In review", summary.completed to "Closed"))
                 }
                 item { NexusSearchField(state.filters.search, viewModel::search, "Search reference, service, or package", soft = true) }
-                item { NexusFilterTabs(listOf("" to "All", "SUBMITTED" to "Pending", "UNDER_REVIEW" to "In review", "CLOSED" to "Closed"),
+                item { NexusFilterTabs(statusTabs,
                     state.filters.status, viewModel::status) }
                 item { Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically) {
@@ -161,9 +164,11 @@ fun BookedRequestsScreen(
                         state.filters.sortOrder, viewModel::sort)
                 } }
                 state.error?.let { item { RetryNotice(it) { viewModel.refresh() } } }
-                if (!state.loading && state.error == null && state.result.requests.isEmpty()) item {
+                item { NexusSlidingContent(state.resultStatus to state.result,
+                    { content -> statusTabs.indexOfFirst { it.first == content.first } }) { (status, page) ->
+                if (!state.loading && state.error == null && page.requests.isEmpty()) {
                     BookingPanel("No requests found") {
-                        val unfiltered = state.filters.search.isBlank() && state.filters.status.isBlank()
+                        val unfiltered = state.filters.search.isBlank() && status.isBlank()
                         NexusEmptyState(
                             illustration = if (unfiltered) Res.drawable.empty_requests_list else Res.drawable.empty_requests_search,
                             description = if (unfiltered) "Your service requests will appear here after you submit a booking."
@@ -171,27 +176,8 @@ fun BookedRequestsScreen(
                         )
                     }
                 }
-                items(state.result.requests, key = { it.id }) { request ->
-                    Card(onClick = { viewModel.open(request.id) }, enabled = !state.loading,
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = CardDefaults.cardColors(containerColor = Color.White),
-                        shape = RoundedCornerShape(18.dp), elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)) {
-                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text(request.title.ifBlank { request.service.name }, modifier = Modifier.weight(1f),
-                                    fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = NexusColors.HeaderDarkNavy)
-                                Text("View", fontSize = 12.sp, color = NexusColors.PrimaryBlue)
-                            }
-                            Text(request.service.name + " · " + (request.packageName ?: "Standard service"),
-                                fontSize = 12.sp, color = NexusColors.TextSecondary)
-                            request.referenceNumber?.let { Text(it, fontSize = 11.sp, color = NexusColors.TextSecondary) }
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                StatusBadge(request.status)
-                                Text(request.createdAt.take(10), fontSize = 11.sp, color = NexusColors.TextSecondary)
-                            }
-                        }
-                    }
-                }
+                page.requests.forEach { request -> BookedRequestCard(request, { viewModel.open(request.id) }, !state.loading) }
+                } }
                 item {
                     NexusCollectionPagination("${state.result.total} results", state.filters.page, state.result.pages,
                         !state.loading, viewModel::page)

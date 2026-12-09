@@ -1,5 +1,9 @@
 package com.nexus.app.features.projects.screens
 
+import com.nexus.app.core.theme.NexusButtonShape
+
+import com.nexus.app.core.theme.NexusCardShape
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -75,11 +79,11 @@ fun ProjectChatScreen(id: String, userId: String, onBack: () -> Unit, onDelivera
         }
         state.error?.let {
             Text(it, fontSize = 13.sp, color = NexusColors.ErrorRed)
-            TextButton({ viewModel.refresh(id) }, enabled = !state.loading && !state.sending) { Text("Refresh messages") }
+            TextButton({ viewModel.refresh(id) }, enabled = !state.loading && !state.sending, shape = NexusButtonShape) { Text("Refresh messages") }
         }
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = list, verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.Bottom), contentPadding = PaddingValues(vertical = 16.dp)) {
             item {
-                if (state.history?.nextCursor != null) TextButton({ viewModel.refresh(id, true) }, enabled = !state.loading && !state.sending) { Text("Load older messages") }
+                if (state.history?.nextCursor != null) TextButton({ viewModel.refresh(id, true) }, enabled = !state.loading && !state.sending, shape = NexusButtonShape) { Text("Load older messages") }
                 if (state.history?.messages?.isEmpty() == true) ProjectCopy("No messages yet. Start a conversation with your project team.")
             }
             items(state.history?.messages.orEmpty(), key = { it.id }) { message ->
@@ -91,7 +95,7 @@ fun ProjectChatScreen(id: String, userId: String, onBack: () -> Unit, onDelivera
                         message.body?.let { Text(it) }
                         message.deliverable?.let { attachment ->
                             Surface(color = ConversationStyle.Notice, contentColor = ConversationStyle.Ink,
-                                shape = androidx.compose.foundation.shape.RoundedCornerShape(8.dp)) {
+                                shape = NexusCardShape) {
                                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     ProjectTitle(attachment.title)
                                     ProjectCopy(attachment.fileName)

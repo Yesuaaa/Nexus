@@ -1,5 +1,9 @@
 package com.nexus.app.features.auth.screens
 
+import com.nexus.app.core.theme.NexusButtonHeight
+
+import com.nexus.app.core.theme.NexusButtonShape
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -21,7 +25,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
@@ -48,7 +51,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nexus.app.core.theme.NexusColors
 import com.nexus.app.features.auth.components.LandingHalftone
-import com.nexus.app.features.auth.components.AuthPalette.Paper as LandingPaper
+import com.nexus.app.features.auth.components.AuthPalette.Background as LandingBackground
 import com.nexus.app.features.auth.components.AuthPalette.Ink as LandingInk
 import com.nexus.app.features.auth.components.AuthPalette.Muted as LandingMuted
 import com.nexus.app.features.auth.components.AuthPalette.Accent as LandingAccent
@@ -67,7 +70,7 @@ fun LandingScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(LandingPaper)
+            .background(LandingBackground)
             .windowInsetsPadding(WindowInsets.safeDrawing),
         contentAlignment = Alignment.TopCenter,
     ) {
@@ -189,9 +192,9 @@ private fun LandingActions(onSignIn: () -> Unit, onCreateAccount: () -> Unit) {
     ) {
         Button(
             onClick = onSignIn,
-            shape = RoundedCornerShape(8.dp),
+            shape = NexusButtonShape,
             colors = ButtonDefaults.buttonColors(containerColor = NexusColors.ConverynBlue, contentColor = Color.White),
-            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+            modifier = Modifier.fillMaxWidth().heightIn(min = NexusButtonHeight),
         ) {
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                 Text("Sign In", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
@@ -204,10 +207,10 @@ private fun LandingActions(onSignIn: () -> Unit, onCreateAccount: () -> Unit) {
         }
         OutlinedButton(
             onClick = onCreateAccount,
-            shape = RoundedCornerShape(8.dp),
+            shape = NexusButtonShape,
             border = BorderStroke(1.dp, NexusColors.ConverynBlue),
             colors = ButtonDefaults.outlinedButtonColors(contentColor = NexusColors.ConverynBlue),
-            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+            modifier = Modifier.fillMaxWidth().heightIn(min = NexusButtonHeight),
         ) {
             Text("Create Account", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
         }
