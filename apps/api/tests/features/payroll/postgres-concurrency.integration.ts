@@ -15,6 +15,7 @@ import {
   auditPayrollDatabasePermissions,
   createPayrollAuditClient,
   expectedPayrollGuardMigrationChecksum,
+  payrollAppendOnlyTables,
   type PayrollAuditQueryClient,
 } from "../../../src/lib/payroll-db-permissions-audit.js"
 import { isWriteConflict } from "../../../src/lib/errors.js"
@@ -145,6 +146,14 @@ test(
             )
             await administrator.query(
               `GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO "${auditReader}"`,
+            )
+            await administrator.query(
+              `REVOKE UPDATE, DELETE ON ${payrollAppendOnlyTables()
+                .map((table) => '"' + table + '"')
+                .join(", ")} FROM "${auditReader}"`,
+            )
+            await administrator.query(
+              `REVOKE DELETE ON "PayrollEmploymentPeriod", "PayrollDeductionCarryForward", "PayrollReconciliationException" FROM "${auditReader}"`,
             )
             await administrator.query(
               `GRANT SELECT ON public."_prisma_migrations" TO "${auditReader}"`,
@@ -1484,7 +1493,7 @@ test(
               process.env.PAYROLL_LOCAL_SIMULATOR = "false"
               assert.equal(livePayrollDisbursements.enabled, false)
               const preparedResponses = await compete(
-                848227,
+                848225,
                 ownershipRunLock![0]!.key,
                 () => [prepareBatch(), prepareBatch()],
               )
@@ -1749,8 +1758,16 @@ test(
                 firstAdmin.user.id,
                 secondAdmin.user.id,
                 "pg037-conflicting-keys",
+                undefined,
+                "approved",
+                false,
+                2198,
               )
               const subject = source.items[0]!
+              await prisma.employee.update({
+                where: { id: subject.employeeId },
+                data: { status: "INACTIVE", startDate: source.period.startDate },
+              })
               await prisma.payrollDisbursementBatch.create({
                 data: {
                   calculationId: source.calculation.id,

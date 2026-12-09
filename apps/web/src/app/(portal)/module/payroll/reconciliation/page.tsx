@@ -46,7 +46,10 @@ import {
   canUseAdminPage,
 } from "@/features/auth/model/permissions"
 import { PayrollTransitionReview } from "@/features/payroll/components/payroll-runs/payroll-transition-review"
-import { PayrollDeductionReview } from "@/features/payroll/components/payroll-runs/payroll-deduction-review"
+import {
+  PayrollDeductionReview,
+  PayrollRemittanceReview,
+} from "@/features/payroll/components/payroll-runs/payroll-deduction-review"
 import { usePortalAccount } from "@/features/auth/providers/account-context"
 import { listPayrollRuns } from "@/features/payroll/api/payroll-runs-api"
 import { formatPayrollMoney } from "@/features/payroll/model/money"
@@ -77,6 +80,8 @@ type Exception = {
   expected: string | null
   observed: string | null
   difference: string | null
+  approvedPayDate?: string
+  actualPayDate?: string
   observation: string
   lifecycle: string | null
   version?: number | null
@@ -120,12 +125,15 @@ const amountLabels: Record<keyof Amounts, string> = {
   unresolved: "Unresolved",
 }
 const categories = [
+  "TAX_PAYMENT_PERIOD_MISMATCH",
   "AMOUNT_MISMATCH",
   "MISSING_PAYOUT_RECORD",
   "FAILED_PAYOUT",
   "UNMATCHED_PAYOUT",
 ]
 const categoryDescription: Record<string, string> = {
+  TAX_PAYMENT_PERIOD_MISMATCH:
+    "The verified salary payment falls in a different withholding period. Document the tax reconciliation before resolving it.",
   AMOUNT_MISMATCH:
     "The confirmed simulator amount differs from approved net pay.",
   MISSING_PAYOUT_RECORD:
@@ -269,17 +277,30 @@ function ExceptionEvidence({ entry }: { entry: Exception }) {
         <DetailItem label="Employee or record">
           {entry.employeeName ?? entry.payrollItemId}
         </DetailItem>
-        <DetailItem label="Expected">
-          {formatPayrollMoney(entry.expected)}
-        </DetailItem>
-        <DetailItem label="Observed">
-          {formatPayrollMoney(entry.observed)}
-        </DetailItem>
-        <DetailItem label="Difference">
-          {entry.difference?.startsWith("-")
-            ? "−" + formatPayrollMoney(entry.difference.slice(1))
-            : formatPayrollMoney(entry.difference)}
-        </DetailItem>
+        {entry.approvedPayDate && entry.actualPayDate ? (
+          <>
+            <DetailItem label="Approved tax pay date">
+              {entry.approvedPayDate}
+            </DetailItem>
+            <DetailItem label="Verified actual pay date">
+              {entry.actualPayDate}
+            </DetailItem>
+          </>
+        ) : (
+          <>
+            <DetailItem label="Expected">
+              {formatPayrollMoney(entry.expected)}
+            </DetailItem>
+            <DetailItem label="Observed">
+              {formatPayrollMoney(entry.observed)}
+            </DetailItem>
+            <DetailItem label="Difference">
+              {entry.difference?.startsWith("-")
+                ? "−" + formatPayrollMoney(entry.difference.slice(1))
+                : formatPayrollMoney(entry.difference)}
+            </DetailItem>
+          </>
+        )}
         <DetailItem label="First detected">
           {date(entry.firstDetectedAt)}
         </DetailItem>
@@ -384,9 +405,16 @@ function ExceptionInvestigation({
     [path, entry.category, entry.subjectId],
     { enabled: Boolean(entry.firstDetectedAt) },
   )
+  const taxPaymentMismatch = entry.category === "TAX_PAYMENT_PERIOD_MISMATCH"
   const requiredChoices =
-    action === "ASSESS" ? correctiveActions : decisionClassifications[action]
-  const allowed = reviewActions[entry.lifecycle ?? ""] ?? []
+    taxPaymentMismatch && action === "RESOLVE"
+      ? ["INVESTIGATION_CONCLUDED"]
+      : action === "ASSESS"
+        ? correctiveActions
+        : decisionClassifications[action]
+  const allowed = (reviewActions[entry.lifecycle ?? ""] ?? []).filter(
+    (choice) => !taxPaymentMismatch || choice !== "DISMISS",
+  )
 
   async function submit() {
     if (saving || entry.version == null) return
@@ -593,6 +621,7 @@ function ReconciliationDashboard() {
   const runId = params.get("run") ?? ""
   const [showTransition, setShowTransition] = useState(false)
   const [deductionRun, setDeductionRun] = useState("")
+  const [remittanceRun, setRemittanceRun] = useState("")
   const [runPage, setRunPage] = useState(1)
   const [runSearch, setRunSearch] = useState("")
   const { query: runQuery, pending: runPending } =
@@ -788,6 +817,23 @@ function ReconciliationDashboard() {
           ))}
         {runId && !resource.error && (
           <>
+            {remittanceRun === runId ? (
+              <PayrollRemittanceReview
+                key={runId}
+                runId={runId}
+                canEdit={manage}
+              />
+            ) : (
+              <div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setRemittanceRun(runId)}
+                >
+                  Open payroll remittances
+                </Button>
+              </div>
+            )}
             <SidePanelSection
               title="Reconciliation Summary"
               action={

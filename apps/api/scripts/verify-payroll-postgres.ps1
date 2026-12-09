@@ -157,11 +157,11 @@ try {
         $upgradeMode = [int][bool]$UpgradeFixture
         Invoke-Docker run --rm --name $containerRunner --network "container:$container" `
             --label $ownerLabel `
-            --memory 2g --cpus 2 --pids-limit 128 `
+            --memory 4g --cpus 2 --pids-limit 128 --ulimit core=0 `
             --env "DATABASE_URL=$testUrl" --env DATABASE_POOL_MAX=4 `
             --env "PAYROLL_POSTGRES_TEST_PASSWORD=$password" --env NODE_ENV=test `
             --env "PAYROLL_POSTGRES_TEST_UPGRADE=$upgradeMode" `
-            --env NODE_OPTIONS=--trace-deprecation $image `
+            --env 'NODE_OPTIONS=--max-old-space-size=3072 --trace-deprecation' $image `
             sh -ec 'pnpm exec prisma generate && node scripts/run-tests.mjs --payroll-postgres tests/features/payroll/postgres-concurrency.integration.ts'
     }
 }

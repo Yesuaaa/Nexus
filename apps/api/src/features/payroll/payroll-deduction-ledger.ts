@@ -10,6 +10,7 @@ import { writeWorkforceManagementChange } from "../employees/workforce-managemen
 import { approvedSnapshotWhere } from "./payroll-approved-snapshot.js"
 import { nominalMonthlyPeriod } from "./payroll-periods.js"
 import { manilaToday } from "./payroll.service.js"
+import { requireUnusedPayrollEvidenceReference } from "./payroll-settlement-references.js"
 import { parseDeductionRule } from "./payroll-deduction-rules.js"
 import type { PayrollEmployeeCalculationResult } from "./payroll-calculator.js"
 
@@ -864,7 +865,7 @@ export async function recordDeductionEvidence(
 
   return getPrisma()!.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(848225, hashtext(${runId}))`
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(848235, hashtext(${reference}))`
+    await requireUnusedPayrollEvidenceReference(tx, reference)
     await tx.$executeRaw`SELECT pg_advisory_xact_lock_shared(848234, 1)`
     const installment = await tx.payrollDeductionInstallment.findFirst({
       where: { id: installmentId, ...installmentScope(runId) },
@@ -891,13 +892,6 @@ export async function recordDeductionEvidence(
       installment.loanInstallment?.loan.kind === "COMPANY_ISSUED"
     )
       fail(409, "A company loan repayment has no external remittance.")
-    if (
-      await tx.payrollDeductionEvidence.findUnique({
-        where: { reference },
-        select: { id: true },
-      })
-    )
-      fail(409, "This deduction evidence reference is already registered")
     if (installment.evidence.some(({ paymentDate }) => paymentDate > date))
       fail(409, "Evidence must follow the existing deduction event dates")
     const item = installment.component.item

@@ -79,6 +79,7 @@ const categories = {
   compensation: "Compensation & Deductions",
   disbursements: "Disbursements",
   reconciliation: "Reconciliation",
+  remittances: "Payroll Remittances",
 }
 type Category = keyof typeof categories
 type Row = { id: string; targetId: string; cells: string[] }
@@ -105,6 +106,11 @@ const money = new Set([
   "Base compensation",
   "Allowances",
   "Expected net pay",
+  "Employee deductions",
+  "Employer expense",
+  "Approved payable",
+  "Verified remitted",
+  "Outstanding",
 ])
 const badges = new Set([
   "Payout status",
@@ -123,6 +129,7 @@ const payoutSegments = [
 const statuses = {
   summary: [],
   compensation: [],
+  remittances: [],
   disbursements: ["SUCCEEDED", "PENDING", "FAILED", "BLOCKED", "NO_PAYMENT"],
   reconciliation: [
     "CURRENT",
@@ -168,7 +175,8 @@ export default function PayrollReportsPage() {
   )
   const loading = resource.loading || pending
   const data = loading || resource.error ? undefined : resource.data
-  const columnCount = category === "reconciliation" ? 7 : 6
+  const columnCount =
+    category === "reconciliation" || category === "remittances" ? 7 : 6
   const grid =
     columnCount === 7
       ? "grid min-w-[940px] grid-cols-[1fr_1.25fr_1fr_.75fr_.85fr_1fr_.7fr_64px] items-center gap-2 px-4"
@@ -589,7 +597,8 @@ export default function PayrollReportsPage() {
                 <Button asChild variant="outline">
                   <Link
                     href={
-                      category === "reconciliation"
+                      category === "reconciliation" ||
+                      category === "remittances"
                         ? "/module/payroll/reconciliation?run=" +
                           encodeURIComponent(selected.targetId)
                         : category === "disbursements"
@@ -598,7 +607,7 @@ export default function PayrollReportsPage() {
                     }
                   >
                     Open{" "}
-                    {category === "reconciliation"
+                    {category === "reconciliation" || category === "remittances"
                       ? "Reconciliation"
                       : category === "disbursements"
                         ? "Disbursements"

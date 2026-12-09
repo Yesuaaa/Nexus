@@ -443,8 +443,12 @@ test(
         "demoSelfApprovalEnabled",
         "id",
         "latestCalculation",
+        "paymentScheduleHistory",
+        "paymentScheduleOutstanding",
         "period",
+        "reference",
         "status",
+        "transitionReview",
         "updatedAt",
       ])
       assert.equal(observation.detail.id, run.id)
@@ -480,6 +484,7 @@ test(
         "grossTotal",
         "id",
         "netTotal",
+        "paymentSchedule",
         "payslipEmployeeCount",
         "payslipGeneratedCount",
         "payslipLastGeneratedAt",
@@ -524,6 +529,7 @@ test(
           "grossTotal",
           "id",
           "netTotal",
+          "paymentSchedule",
           "reviewItemCount",
           "revision",
           "status",

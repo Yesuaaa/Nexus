@@ -8,6 +8,7 @@ import { writeWorkforceManagementChange } from "../employees/workforce-managemen
 import type { PayrollEmployeeCalculationResult } from "./payroll-calculator.js"
 import { nominalMonthlyPeriod, semiMonthlyCutoff } from "./payroll-periods.js"
 import { statutoryTable } from "./payroll-statutory-contributions.js"
+import { hasUnresolvedTaxPaymentDiscrepancy } from "./payroll-tax-payment-period.js"
 
 const zero = new Prisma.Decimal(0)
 const day = (date: Date) => date.toISOString().slice(0, 10)
@@ -549,21 +550,50 @@ async function withholdingPlan(
   let annualTaxable: string | null = null
   let annualTaxDue: string | null = null
   if (details.yearEnd) {
+    const yearStart = new Date("2026-01-01")
+    const employment = await tx.payrollEmploymentPeriod.findMany({
+      where: {
+        employeeId,
+        startDate: { lt: run.period.startDate },
+        OR: [
+          { lastEmployedDate: null },
+          { lastEmployedDate: { gte: yearStart } },
+        ],
+      },
+      select: { startDate: true, lastEmployedDate: true },
+    })
     if (
-      await tx.payrollTaxInput.findFirst({
+      await tx.payrollRun.findFirst({
         where: {
-          employeeId,
-          payDate: { gte: new Date("2026-01-01"), lt: input.payDate },
-          run: {
-            status: { in: ["DRAFT", "CALCULATED", "PENDING_APPROVAL"] },
-            period: { endDate: { lt: run.period.startDate } },
-          },
+          status: { not: "APPROVED" },
+          period: { endDate: { gte: yearStart, lt: run.period.startDate } },
+          OR: [
+            { calculations: { some: { items: { some: { employeeId } } } } },
+            { taxInputs: { some: { employeeId } } },
+            ...employment.map(({ startDate, lastEmployedDate }) => ({
+              period: {
+                endDate: { gte: startDate },
+                ...(lastEmployedDate
+                  ? { startDate: { lte: lastEmployedDate } }
+                  : {}),
+              },
+            })),
+          ],
         },
         select: { id: true },
       })
     )
       return blocked(
         "Resolve earlier open withholding runs before year-end reconciliation.",
+      )
+    if (
+      await hasUnresolvedTaxPaymentDiscrepancy(tx, {
+        employeeId,
+        year: input.payDate.getUTCFullYear(),
+      })
+    )
+      return blocked(
+        "Resolve verified tax payment-period discrepancies before year-end reconciliation.",
       )
     const confirmedTaxable = new Prisma.Decimal(details.yearEnd.taxable)
     const confirmedWithheld = new Prisma.Decimal(details.yearEnd.withheld)

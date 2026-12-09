@@ -568,6 +568,28 @@ test(
           where: { loanInstallmentId: agencyLoan.installments[0]!.id },
         })
       const agencyLedger = `/runs/${second.id}/reconciliation`
+      const projectedAgencyRepayment = async () => {
+        const response = await payrollRequest(
+          base,
+          reader.headers,
+          agencyLedger + "/remittances",
+        )
+        assert.equal(response.status, 200)
+        return (
+          response.json as {
+            rows: {
+              category: string
+              recipient: string
+              outstanding: string
+              paid: string
+            }[]
+          }
+        ).rows.find(
+          ({ category, recipient }) =>
+            category === "EXTERNAL_LOAN" && recipient === external.lender,
+        )!
+      }
+      assert.equal((await projectedAgencyRepayment()).outstanding, "300")
       const externalEvidence = {
         ...evidence,
         installmentId: agencyInstallment.id,
@@ -613,6 +635,8 @@ test(
         },
         201,
       )
+      assert.equal((await projectedAgencyRepayment()).outstanding, "0")
+      assert.equal((await projectedAgencyRepayment()).paid, "300")
       assert.equal(
         (await listed()).rows.find(
           ({ reference }) => reference === external.reference,

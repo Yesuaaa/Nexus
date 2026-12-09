@@ -278,16 +278,29 @@ test(
         createdBy: object
         latestCalculation: { netTotal: string }
         calculationHistory: { revision: number; approvalEvents: object[] }[]
+        paymentScheduleHistory: unknown[]
+        paymentScheduleOutstanding: unknown
+        transitionReview: unknown
       }
+      const {
+        paymentScheduleHistory,
+        paymentScheduleOutstanding,
+        transitionReview,
+        ...queueBody
+      } = body
+      assert.deepEqual(
+        [paymentScheduleHistory, paymentScheduleOutstanding, transitionReview],
+        [[], null, null],
+      )
       assert.deepEqual(queue.json, {
-        rows: [body],
+        rows: [queueBody],
         total: 1,
         page: 1,
         pageSize: 10,
       })
       keys(
         body,
-        "id status calculationCount demoSelfApprovalEnabled createdAt updatedAt createdBy period latestCalculation calculationHistory",
+        "id status reference calculationCount demoSelfApprovalEnabled createdAt updatedAt createdBy period latestCalculation calculationHistory paymentScheduleHistory paymentScheduleOutstanding transitionReview",
       )
       assert.deepEqual(body.createdBy, {
         id: preparer.user.id,
@@ -296,7 +309,7 @@ test(
       })
       assert.equal(body.latestCalculation.netTotal, "41500.00")
       const revisionKeys =
-        "id revision status calculatedAt currency grossTotal deductionsTotal netTotal calculatedItemCount reviewItemCount blockedItemCount approvalEvents createdBy"
+        "id revision status calculatedAt currency grossTotal deductionsTotal netTotal calculatedItemCount reviewItemCount blockedItemCount approvalEvents createdBy paymentSchedule"
       keys(
         body.latestCalculation,
         revisionKeys +

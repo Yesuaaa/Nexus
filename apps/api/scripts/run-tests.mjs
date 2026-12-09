@@ -1,7 +1,7 @@
 // Compile the existing test tree once, then use native Node. This avoids tsx's
 // OS-user/IPC startup dependency in restricted Windows environments.
 import { spawn } from "node:child_process"
-import { mkdir, mkdtemp, cp, realpath } from "node:fs/promises"
+import { mkdir, mkdtemp, cp, realpath, writeFile } from "node:fs/promises"
 import { rmSync } from "node:fs"
 import { createRequire } from "node:module"
 import { dirname, isAbsolute, join, relative, resolve } from "node:path"
@@ -68,11 +68,26 @@ process.once("exit", () => {
   rmSync(target, { recursive: true, force: true })
 })
 
+const fixture = args[0] === "--fixture"
+if (
+  fixture &&
+  (args.length !== 2 || !/^tests\/support\/[\w-]+\.ts$/.test(args[1] ?? ""))
+)
+  throw new Error("Choose a fixture in tests/support")
+let project = join(apiRoot, "tests/tsconfig.json")
+if (nativePayroll || fixture) {
+  const targeted = join(runRoot, "tsconfig.json")
+  await writeFile(
+    targeted,
+    JSON.stringify({ extends: project, include: [join(apiRoot, args[1])] }),
+  )
+  project = targeted
+}
 const compileCode = await run(
   [
     requireApi.resolve("typescript/bin/tsc"),
     "-p",
-    "tests/tsconfig.json",
+    project,
     "--noEmit",
     "false",
     "--outDir",
@@ -94,10 +109,8 @@ await cp(
   join(runRoot, "certs/supabase-root-2021.crt"),
 )
 
-if (args[0] === "--fixture") {
+if (fixture) {
   const entry = args[1]
-  if (args.length !== 2 || !/^tests\/support\/[\w-]+\.ts$/.test(entry ?? ""))
-    throw new Error("Choose a fixture in tests/support")
   await import(
     pathToFileURL(join(compiledApi, entry.replace(/\.ts$/, ".js"))).href
   )

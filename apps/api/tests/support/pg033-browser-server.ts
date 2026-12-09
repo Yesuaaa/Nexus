@@ -65,6 +65,18 @@ test(
         refreshToken: session.refreshToken,
       })
     })
+    app.post("/__pg033/remittance-fixture", async (_req, res) => {
+      const source = await seed(3, { status: "APPROVED" })
+      const obligation = await prisma.payrollAgencyObligation.create({
+        data: {
+          calculationId: source.revision.id,
+          agency: "SSS",
+          employeeAmount: "1375.00",
+          employerExpense: "2780.00",
+        },
+      })
+      res.json({ runId: source.id, obligationId: obligation.id })
+    })
     app.use((req, res, next) => {
       const path = req.path
       if (path.startsWith("/api/payroll/"))

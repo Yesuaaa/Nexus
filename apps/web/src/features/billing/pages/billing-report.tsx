@@ -252,7 +252,12 @@ const detailFilters: Record<
     {
       key: "type",
       label: "Activity type",
-      choices: options(["Client invoice", "Approved payroll", "Vendor bill"]),
+      choices: options([
+        "Client invoice",
+        "Approved payroll",
+        "Payroll remittance",
+        "Vendor bill",
+      ]),
     },
     {
       key: "direction",

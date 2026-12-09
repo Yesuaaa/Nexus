@@ -198,25 +198,34 @@ function CarryForwardForm({
 function EvidenceForm({
   path,
   row,
+  agency = false,
   reversal,
   settlements,
   onSaved,
   onCancel,
 }: {
   path: string
-  row: Installment
-  reversal: Evidence | null
+  row: Installment | { id: string }
+  agency?: boolean
+  reversal:
+    | (Pick<Evidence, "id" | "amount" | "reference"> & {
+        kind?: Evidence["kind"]
+      })
+    | null
   settlements: { value: string; label: string }[]
   onSaved: () => void
   onCancel: () => void
 }) {
   const [amount, setAmount] = useState(reversal?.amount ?? "")
-  const [kind, setKind] = useState(reversal?.kind ?? "COLLECTION")
+  const [kind, setKind] = useState(
+    reversal?.kind ?? (agency ? "REMITTANCE" : "COLLECTION"),
+  )
   const [settlementId, setSettlementId] = useState("")
   const [pending, setPending] = useState(false)
   const [error, setError] = useState("")
   const requiresSettlement =
     !reversal &&
+    "component" in row &&
     kind === "COLLECTION" &&
     Number(row.component.item.netAmount) > 0
 
@@ -234,8 +243,9 @@ function EvidenceForm({
       await apiRequest(path, {
         method: "POST",
         body: JSON.stringify({
-          installmentId: row.id,
-          kind,
+          ...(agency
+            ? { obligationId: row.id }
+            : { installmentId: row.id, kind }),
           amount: decimalMoneyValue(amount),
           paymentDate: values.get("paymentDate"),
           reference: values.get("reference"),
@@ -247,13 +257,24 @@ function EvidenceForm({
         }),
       })
       sileo.success({
-        title: reversal
-          ? "Deduction evidence reversed"
-          : "Deduction evidence recorded",
+        title: agency
+          ? reversal
+            ? "Remittance reversed"
+            : "Remittance recorded"
+          : reversal
+            ? "Deduction evidence reversed"
+            : "Deduction evidence recorded",
       })
       onSaved()
     } catch (problem) {
-      setError(errorMessage(problem, "Could not record deduction evidence"))
+      setError(
+        errorMessage(
+          problem,
+          agency
+            ? "Could not record remittance evidence"
+            : "Could not record deduction evidence",
+        ),
+      )
     } finally {
       setPending(false)
     }
@@ -268,23 +289,29 @@ function EvidenceForm({
         </p>
       ) : (
         <>
-          <FilterSelect
-            label="Evidence type"
-            value={kind}
-            options={[
-              { value: "COLLECTION", label: "Employee withholding" },
-              ...(row.pendingRemittance === null
-                ? []
-                : [{ value: "REMITTANCE", label: "Recipient remittance" }]),
-            ]}
-            onChange={(value) =>
-              setKind(value === "REMITTANCE" ? "REMITTANCE" : "COLLECTION")
-            }
-          />
+          {!agency && "pendingRemittance" in row && (
+            <FilterSelect
+              label="Evidence type"
+              value={kind}
+              options={[
+                { value: "COLLECTION", label: "Employee withholding" },
+                ...(row.pendingRemittance === null
+                  ? []
+                  : [{ value: "REMITTANCE", label: "Recipient remittance" }]),
+              ]}
+              onChange={(value) =>
+                setKind(value === "REMITTANCE" ? "REMITTANCE" : "COLLECTION")
+              }
+            />
+          )}
           <label className="grid gap-1 text-sm">
             Evidence amount
             <MoneyInput
-              id="deduction-evidence-amount"
+              id={
+                agency
+                  ? "agency-remittance-amount"
+                  : "deduction-evidence-amount"
+              }
               value={amount}
               onValueChange={setAmount}
               requirePositive
@@ -615,6 +642,167 @@ export function PayrollDeductionReview({
               >
                 Add verified evidence
               </Button>
+            ))}
+        </>
+      )}
+    </SidePanelSection>
+  )
+}
+
+type RemittanceEvent = Pick<
+  Evidence,
+  "id" | "reference" | "amount" | "paymentDate" | "reversesId"
+>
+type RemittanceObligation = {
+  id: string
+  category: string
+  recipient: string
+  employeeAmount: string
+  employerExpense: string
+  payable: string
+  paid: string
+  outstanding: string
+  state: string
+  events: RemittanceEvent[]
+  editable: boolean
+}
+
+export function PayrollRemittanceReview({
+  runId,
+  canEdit,
+}: {
+  runId: string
+  canEdit: boolean
+}) {
+  const path =
+    "/api/payroll/runs/" +
+    encodeURIComponent(runId) +
+    "/reconciliation/remittances"
+  const [selected, setSelected] = useState("")
+  const [action, setAction] = useState<{
+    reversal: RemittanceEvent | null
+  } | null>(null)
+  const resource = useAsyncResource(
+    (signal) => apiRequest<{ rows: RemittanceObligation[] }>(path, { signal }),
+    [path],
+  )
+  const row = resource.data?.rows.find(({ id }) => id === selected)
+  return (
+    <SidePanelSection title="Payroll remittances">
+      {resource.loading && <p role="status">Loading payroll remittances…</p>}
+      {resource.error && (
+        <Alert role="alert">
+          {resource.error}{" "}
+          <Button type="button" variant="outline" onClick={resource.retry}>
+            Retry
+          </Button>
+        </Alert>
+      )}
+      {resource.data && !resource.data.rows.length && (
+        <p className="m-0 text-sm">
+          No approved remittance obligations for this run.
+        </p>
+      )}
+      {!!resource.data?.rows.length && (
+        <FilterSelect
+          label="Remittance obligation"
+          value={selected}
+          options={[
+            { value: "", label: "Select an obligation" },
+            ...resource.data.rows.map((entry) => ({
+              value: entry.id,
+              label:
+                entry.recipient +
+                (entry.category === "EXTERNAL_LOAN" ? " · External loan" : ""),
+            })),
+          ]}
+          onChange={(value) => {
+            setSelected(value)
+            setAction(null)
+          }}
+        />
+      )}
+      {row && (
+        <>
+          <DetailList>
+            <DetailItem label="Employee deductions">
+              {formatMoney(row.employeeAmount)}
+            </DetailItem>
+            <DetailItem label="Employer expense">
+              {formatMoney(row.employerExpense)}
+            </DetailItem>
+            <DetailItem label="Approved payable">
+              {formatMoney(row.payable)}
+            </DetailItem>
+            <DetailItem label="Verified remitted">
+              {formatMoney(row.paid)}
+            </DetailItem>
+            <DetailItem label="Outstanding remittance">
+              {formatMoney(row.outstanding)}
+            </DetailItem>
+          </DetailList>
+          {row.state === "REVIEW_REQUIRED" && (
+            <Alert>Review the supporting evidence for this obligation.</Alert>
+          )}
+          {row.category === "EXTERNAL_LOAN" && (
+            <p className="m-0 text-sm">
+              Use deduction collections to record external loan remittance
+              evidence.
+            </p>
+          )}
+          {row.events.map((event) => (
+            <div
+              key={event.id}
+              className="flex flex-wrap items-center gap-2 text-sm"
+            >
+              <span className="break-words">
+                {event.paymentDate.slice(0, 10)} ·{" "}
+                {event.reversesId ? "Reversal" : "Remittance"} ·{" "}
+                {formatMoney(event.amount)} · {event.reference}
+              </span>
+              {canEdit &&
+                row.editable &&
+                !action &&
+                !event.reversesId &&
+                !row.events.some(
+                  ({ reversesId }) => reversesId === event.id,
+                ) && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => setAction({ reversal: event })}
+                  >
+                    Reverse remittance
+                  </Button>
+                )}
+            </div>
+          ))}
+          {canEdit &&
+            row.editable &&
+            (action ? (
+              <EvidenceForm
+                key={action.reversal?.id ?? row.id}
+                agency
+                row={row}
+                path={path}
+                reversal={action.reversal}
+                settlements={[]}
+                onCancel={() => setAction(null)}
+                onSaved={() => {
+                  setAction(null)
+                  resource.retry()
+                }}
+              />
+            ) : (
+              Number(row.outstanding) > 0 && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setAction({ reversal: null })}
+                >
+                  Record agency remittance
+                </Button>
+              )
             ))}
         </>
       )}

@@ -10,6 +10,8 @@ import { isRecordId } from "../../shared/validation.js"
 import { Prisma } from "../../generated/prisma/client.js"
 import { approvedSnapshotWhere } from "./payroll-approved-snapshot.js"
 import { manilaToday } from "./payroll.service.js"
+import { requireUnusedPayrollEvidenceReference } from "./payroll-settlement-references.js"
+import { taxPaymentPeriod } from "./payroll-tax-payment-period.js"
 
 function bodyObject(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value))
@@ -152,15 +154,9 @@ export async function verifyPayrollSettlement(
     fail(400, "Confirm that the supporting evidence is for a real payment")
   return getPrisma()!.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(848225, hashtext(${runId}))`
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(848235, hashtext(${reference}))`
+    await requireUnusedPayrollEvidenceReference(tx, reference)
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(848232, hashtext(${itemId}))`
-    if (
-      await tx.payrollVerifiedSettlement.findUnique({
-        where: { reference },
-        select: { id: true },
-      })
-    )
-      fail(409, "This settlement reference has already been verified")
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock_shared(848234, 1)`
     const item = await tx.payrollRunItem.findFirst({
       where: {
         id: itemId,
@@ -170,7 +166,10 @@ export async function verifyPayrollSettlement(
           is: { ...approvedSnapshotWhere, runId, run: { status: "APPROVED" } },
         },
       },
-      select: { netAmount: true, verifiedSettlements: true },
+      select: { netAmount: true, verifiedSettlements: true,
+        calculation: { select: { run: { select: { period: { select: { configuration: { select: { firstCutoffDay: true } } } } } } } },
+        components: { where: { taxSnapshot: { isNot: null } }, select: { taxSnapshot: { select: { payDate: true } } }, take: 1 },
+      },
     })
     if (!item?.netAmount) fail(404, "Approved payroll obligation not found")
     const original = item.verifiedSettlements.find(
@@ -232,6 +231,13 @@ export async function verifyPayrollSettlement(
       changedFields: ["previousVersionId", "versionId", "reason"],
       changes: { previousVersionId: reversesId, versionId: record.id, reason },
     })
-    return record
+    const approvedPayDate = item.components[0]?.taxSnapshot?.payDate
+    const cutoff = item.calculation.run.period.configuration.firstCutoffDay
+    return {
+      ...record,
+      ...(!reversesId && approvedPayDate && taxPaymentPeriod(approvedPayDate, cutoff) !== taxPaymentPeriod(paymentDay, cutoff)
+        ? { taxPaymentPeriodMismatch: { approvedPayDate, actualPayDate: paymentDay } }
+        : {}),
+    }
   })
 }

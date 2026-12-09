@@ -11,6 +11,10 @@ import {
   verifiedSettlementSelect,
 } from "../billing/billing-payroll-settlements.js"
 import { manilaToday } from "./payroll.service.js"
+import {
+  taxPaymentDiscrepancies,
+  taxPaymentPeriodCategory,
+} from "./payroll-tax-payment-period.js"
 
 const zero = new Prisma.Decimal(0)
 type Amount = Prisma.Decimal
@@ -236,6 +240,14 @@ async function evaluateRun(tx: Prisma.TransactionClient, runId: string) {
       attempt: { select: { id: true, outcome: true, createdAt: true } },
     },
   })
+  const taxExceptions = await taxPaymentDiscrepancies(tx, {
+    calculationId: revision.id,
+  })
+  const evaluated = evaluateReconciliation(
+    obligations,
+    batch?.status === "CANCELLED" ? [] : payouts,
+    batch?.status === "CANCELLED" ? undefined : batch?.id,
+  )
   return {
     runId,
     runReference: run.reference,
@@ -247,11 +259,9 @@ async function evaluateRun(tx: Prisma.TransactionClient, runId: string) {
     outstanding: obligations
       .reduce((total, item) => total.plus(item.amount), zero)
       .toFixed(2),
-    ...evaluateReconciliation(
-      obligations,
-      batch?.status === "CANCELLED" ? [] : payouts,
-      batch?.status === "CANCELLED" ? undefined : batch?.id,
-    ),
+    ...evaluated,
+    status: taxExceptions.length ? "EXCEPTION" : evaluated.status,
+    exceptions: [...evaluated.exceptions, ...taxExceptions],
   }
 }
 
@@ -304,6 +314,10 @@ export async function readReconciliation(
           expected: entry.expected,
           observed: entry.observed,
           difference,
+          approvedPayDate:
+            "approvedPayDate" in entry ? entry.approvedPayDate : undefined,
+          actualPayDate:
+            "actualPayDate" in entry ? entry.actualPayDate : undefined,
           employeeName: employee?.employeeName,
           employeeNumber: employee?.employeeNumber,
         }
@@ -477,7 +491,7 @@ function exceptionKey(entry: { category: string; subjectId: string }) {
   return JSON.stringify([entry.category, entry.subjectId])
 }
 
-type Evidence = ReturnType<typeof evaluateReconciliation>["exceptions"][number]
+type Evidence = Awaited<ReturnType<typeof evaluateRun>>["exceptions"][number]
 
 function sameEvidence(stored: Prisma.JsonValue, current: Evidence) {
   if (!stored || typeof stored !== "object" || Array.isArray(stored))
@@ -529,6 +543,7 @@ const exceptionCategories = [
   "MISSING_PAYOUT_RECORD",
   "FAILED_PAYOUT",
   "UNMATCHED_PAYOUT",
+  taxPaymentPeriodCategory,
 ]
 
 function decisionInput(body: unknown) {
@@ -672,6 +687,7 @@ export async function decideReconciliationException(
   const input = decisionInput(body)
   return getPrisma()!.$transaction(async (tx) => {
     await lockReconciliation(tx, runId)
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock_shared(848234, 1)`
     const result = await evaluateRun(tx, runId)
     const { calculationId } = result
     const {
@@ -725,6 +741,12 @@ export async function decideReconciliationException(
     const next = allowed[action]
     if (!next)
       fail(409, "This decision is not available in the current review state")
+    if (
+      category === taxPaymentPeriodCategory &&
+      (action === "DISMISS" ||
+        (action === "RESOLVE" && classification !== "INVESTIGATION_CONCLUDED"))
+    )
+      fail(409, "Tax payment discrepancies require a documented reconciliation")
 
     const evidence = stored.lastEvidence as Evidence
     if (action === "RESOLVE" || action === "DISMISS") {
@@ -753,6 +775,7 @@ export async function decideReconciliationException(
         batch?.createdBy,
         payout?.destination?.createdBy,
         payout?.attempt?.createdBy,
+        "verifiedById" in evidence ? evidence.verifiedById : undefined,
       ]
       if (
         category === "UNMATCHED_PAYOUT" ||

@@ -1182,6 +1182,7 @@ model PayrollRunReferenceCounter {
 }
 
 model PayrollRunCalculation {
+  agencyObligations PayrollAgencyObligation[]
   allowanceClaims PayrollAllowanceClaim[]
   paymentSchedule           PayrollPaymentSchedule?
   reconciliationExceptions PayrollReconciliationException[]
@@ -1208,6 +1209,36 @@ model PayrollRunCalculation {
   @@unique([runId, revision], map: "payroll_run_calculation_revision_uq")
   @@index([runId, revision], map: "payroll_run_calculation_history_idx")
   @@index([status, calculatedAt], map: "payroll_run_calculation_status_idx")
+}
+
+model PayrollAgencyObligation {
+  id String @id @default(cuid())
+  calculationId String
+  calculation PayrollRunCalculation @relation(fields: [calculationId], references: [id], onDelete: Restrict)
+  agency String @db.VarChar(16)
+  employeeAmount Decimal @db.Decimal(14, 2)
+  employerExpense Decimal @db.Decimal(14, 2)
+  remittances PayrollAgencyRemittance[]
+
+  @@unique([calculationId, agency])
+}
+
+model PayrollAgencyRemittance {
+  id String @id @default(cuid())
+  obligationId String
+  obligation PayrollAgencyObligation @relation(fields: [obligationId], references: [id], onDelete: Restrict)
+  amount Decimal @db.Decimal(14, 2)
+  paymentDate DateTime @db.Date
+  reference String @unique @db.VarChar(160)
+  evidence String @db.VarChar(2000)
+  reason String @db.VarChar(500)
+  verifiedById String
+  verifiedAt DateTime @default(now()) @db.Timestamptz(3)
+  reversesId String? @unique
+  reverses PayrollAgencyRemittance? @relation("AgencyRemittanceReversal", fields: [reversesId], references: [id], onDelete: Restrict)
+  reversal PayrollAgencyRemittance? @relation("AgencyRemittanceReversal")
+
+  @@index([obligationId, paymentDate])
 }
 
 model PayrollPaymentSchedule {

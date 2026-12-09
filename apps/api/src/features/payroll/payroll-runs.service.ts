@@ -1,4 +1,5 @@
 import { optionalText, paymentDate } from "../billing/billing-writes.js"
+import { reserveAgencyObligations } from "./payroll-agency-obligations.js"
 import {
   approvedPayrollObligations,
   isPayablePayrollItem,
@@ -1189,6 +1190,8 @@ export const payrollRunsService = {
           data: { releasedAt: new Date() },
         })
       await recordApprovalEvent(tx, auth, runId, calculationId, event, reason)
+      if (action === "approve")
+        await reserveAgencyObligations(tx, calculationId)
       return runView(
         await tx.payrollRun.findUniqueOrThrow({
           where: { id: runId },

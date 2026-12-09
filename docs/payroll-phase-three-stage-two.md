@@ -8,6 +8,8 @@ The SSS, PhilHealth, and Pag-IBIG implementation and the consolidated native Pos
 
 The BIR tables, withholding implementation, approved benefit utilization, and reduced release scope are recorded in [the Workstream 4 report](payroll-withholding-tax-workstream.md).
 
+Agency payables, existing net-pay and loan settlement reuse, and the final Phase 3 QA register are recorded in [the Workstream 5 report](payroll-financial-integration-workstream.md).
+
 ## Recurring deduction configuration and calculation
 
 The existing Compensation version endpoint validates the amount basis, cutoff allocation, proration, legal basis, authorization reference and date range, recipient, status, and partial and carry-forward policies. The deduction name identifies its purpose. The server assigns a lineage ID and validates it against the previous version for that employee. The editor can classify a deduction explicitly and preserves saved rules and version history.

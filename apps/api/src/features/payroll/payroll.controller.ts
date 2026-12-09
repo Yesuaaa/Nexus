@@ -75,6 +75,10 @@ import {
 } from "./payroll-runs.schema.js"
 
 import { payrollDocumentsRouter } from "./payroll-documents.controller.js"
+import {
+  listPayrollRemittances,
+  recordAgencyRemittance,
+} from "./payroll-agency-obligations.js"
 
 export const payrollRouter = Router()
 payrollRouter.use(requireAuth, guardAdminPages(payrollPageGrants))
@@ -302,6 +306,7 @@ payrollRouter.get(
         "MISSING_PAYOUT_RECORD",
         "FAILED_PAYOUT",
         "UNMATCHED_PAYOUT",
+        "TAX_PAYMENT_PERIOD_MISMATCH",
       ].includes(category) ||
       observation === null ||
       !["", "CURRENT", "HISTORICAL"].includes(observation)
@@ -632,6 +637,32 @@ payrollRouter.post(
   },
 )
 
+payrollRouter.get(
+  "/runs/:runId/reconciliation/remittances",
+  requirePermission(Permission.PAYROLL_READ),
+  async (request, response) => {
+    response.set("Cache-Control", "private, no-store")
+    response.json({
+      rows: await listPayrollRemittances(String(request.params.runId)),
+    })
+  },
+)
+payrollRouter.post(
+  "/runs/:runId/reconciliation/remittances",
+  requirePermission(Permission.PAYROLL_MANAGE),
+  async (request, response) => {
+    response.set("Cache-Control", "private, no-store")
+    response
+      .status(201)
+      .json(
+        await recordAgencyRemittance(
+          request.auth!,
+          String(request.params.runId),
+          request.body,
+        ),
+      )
+  },
+)
 payrollRouter.get(
   "/runs/:runId/reconciliation/verified-settlements",
   requirePermission(Permission.PAYROLL_READ),

@@ -198,3 +198,74 @@ test("PG-033-F007-A002-T020 real rewrite and scoped approval", async ({
     panel.getByText("Revision 1 Approved", { exact: true }),
   ).toBeVisible()
 })
+
+test("records and reverses a verified agency remittance through the real backend", async ({
+  page,
+  request,
+}) => {
+  const upstream = "http://127.0.0.1:5334/__pg033"
+  const options = {
+    headers: { "x-pg033-key": process.env.PG033_BROWSER_KEY ?? "" },
+  }
+  const seeded = await request.post(upstream + "/remittance-fixture", options)
+  expect(seeded.ok()).toBeTruthy()
+  const { runId, obligationId } = await seeded.json()
+  const reviewer = (await (
+    await request.get(upstream + "/session/reviewer", options)
+  ).json()) as Session
+  await page.addInitScript((pair: Session) => {
+    sessionStorage.setItem("nexus.auth.token", pair.token)
+    sessionStorage.setItem("nexus.auth.refreshToken", pair.refreshToken)
+  }, reviewer)
+  await page.goto("/module/payroll/reconciliation?run=" + runId)
+  await page.getByRole("button", { name: "Open payroll remittances" }).click()
+  await page.getByRole("combobox", { name: "Remittance obligation" }).click()
+  await page.getByRole("option", { name: "SSS", exact: true }).click()
+  await expect(
+    page.getByText("₱4,155.00", { exact: true }).first(),
+  ).toBeVisible()
+
+  const submit = async (button: string, reference: string) => {
+    await page.getByLabel("Evidence date").fill("2026-12-01")
+    await page.getByLabel("Evidence reference").fill(reference)
+    await page.getByLabel("Supporting evidence").fill("Synthetic SSS receipt")
+    await page
+      .getByLabel("Verification reason")
+      .fill("Verified synthetic transaction")
+    await page
+      .getByRole("checkbox", {
+        name: "I verified this evidence against the actual transaction.",
+      })
+      .check()
+    const [response] = await Promise.all([
+      page.waitForResponse(
+        (response) =>
+          response.url().endsWith("/reconciliation/remittances") &&
+          response.request().method() === "POST",
+      ),
+      page.getByRole("button", { name: button, exact: true }).click(),
+    ])
+    expect(response.ok()).toBeTruthy()
+    expect(response.request().postDataJSON()).toMatchObject({
+      obligationId,
+      reference,
+    })
+    return response.json()
+  }
+
+  await page.getByRole("button", { name: "Record agency remittance" }).click()
+  await page.getByLabel("Evidence amount").fill("1000")
+  const recorded = await submit("Record evidence", "integrated-sss-remittance")
+  await expect(page.getByText("₱3,155.00", { exact: true })).toBeVisible()
+  await page
+    .getByRole("button", { name: "Reverse remittance", exact: true })
+    .click()
+  await submit("Confirm reversal", "integrated-sss-reversal")
+  await expect(
+    page.getByText(/Reversal.*integrated-sss-reversal/),
+  ).toBeVisible()
+  await expect(
+    page.getByText("₱4,155.00", { exact: true }).first(),
+  ).toBeVisible()
+  expect(recorded.id).toBeTruthy()
+})

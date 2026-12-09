@@ -47,6 +47,41 @@ test("Admin records zero-net withholding evidence and reverses it in mobile reco
     (route) => route.fulfill({ json: { rows: [] } }),
   )
   const writes: Record<string, unknown>[] = []
+  const remittances: Record<string, unknown>[] = []
+  await page.route(
+    "**/api/payroll/runs/deduction-run/reconciliation/remittances",
+    (route) => {
+      if (route.request().method() === "POST") {
+        remittances.push(route.request().postDataJSON())
+        return route.fulfill({
+          status: 201,
+          json: { id: "remittance-" + remittances.length },
+        })
+      }
+      return route.fulfill({
+        json: {
+          rows: [
+            {
+              id: "agency-obligation",
+              category: "SSS",
+              recipient: "SSS",
+              employeeAmount: "1375.00",
+              employerExpense: "2780.00",
+              payable: "4155.00",
+              paid: remittances.length === 1 ? "1000.00" : "0.00",
+              outstanding: remittances.length === 1 ? "3155.00" : "4155.00",
+              state: "OUTSTANDING",
+              editable: true,
+              events: remittances.map((event, index) => ({
+                ...event,
+                id: "remittance-" + (index + 1),
+              })),
+            },
+          ],
+        },
+      })
+    },
+  )
   const allocations: Record<string, unknown>[] = []
   await page.route(
     "**/api/payroll/runs/deduction-run/reconciliation/deductions/carry-forward**",
@@ -190,6 +225,37 @@ test("Admin records zero-net withholding evidence and reverses it in mobile reco
   await expect(
     page.getByRole("button", { name: "Reverse collection-1" }),
   ).toHaveCount(0)
+  await page.getByRole("button", { name: "Open payroll remittances" }).click()
+  await page.getByRole("combobox", { name: "Remittance obligation" }).click()
+  await page.getByRole("option", { name: "SSS", exact: true }).click()
+  await expect(page.getByText("₱2,780.00", { exact: true })).toBeVisible()
+  await page.getByRole("button", { name: "Record agency remittance" }).click()
+  await page.getByLabel("Evidence amount").fill("1000")
+  await fillEvidence("sss-remittance")
+  await page
+    .getByRole("button", { name: "Record evidence", exact: true })
+    .click()
+  await expect(page.getByText("₱3,155.00", { exact: true })).toBeVisible()
+  expect(remittances[0]).toMatchObject({
+    obligationId: "agency-obligation",
+    amount: "1000.00",
+    confirmedLive: true,
+  })
+  await page
+    .getByRole("button", { name: "Reverse remittance", exact: true })
+    .click()
+  await fillEvidence("sss-remittance-reversal")
+  await page
+    .getByRole("button", { name: "Confirm reversal", exact: true })
+    .click()
+  await expect(
+    page.getByText(/Reversal.*₱1,000\.00.*sss-remittance-reversal/),
+  ).toBeVisible()
+  expect(remittances[1]).toMatchObject({
+    obligationId: "agency-obligation",
+    reversesId: "remittance-1",
+    amount: "1000.00",
+  })
   await expect
     .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
     .toBeLessThanOrEqual(390)
