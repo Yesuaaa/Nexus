@@ -184,8 +184,14 @@ private fun DashboardOverview(
         }
     }
     DashboardSection(title = "Next appointment", onViewAll = onCalendar, viewLabel = "View Calendar") {
-        Heading(next?.title ?: if ("calendar" in state.errors) "Schedule unavailable" else "No upcoming appointments")
-        next?.let { Copy(displayDate(it.startsAt) + " · " + calendarTime(it.startsAt) + " PHT") }
+        when {
+            next != null -> {
+                Heading(next.title)
+                Copy(displayDate(next.startsAt) + " · " + calendarTime(next.startsAt) + " PHT")
+            }
+            "calendar" in state.errors -> Heading("Schedule unavailable")
+            else -> EmptySection(failed = false, empty = "No upcoming appointments")
+        }
     }
     DashboardSection(
         title = "From Your Team",
