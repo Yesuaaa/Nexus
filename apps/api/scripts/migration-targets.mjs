@@ -9,7 +9,6 @@ export function authEmailReleaseApplicationName(roleOid) {
   ) {
     throw new Error("Expected the database OID of the API runtime role")
   }
-  // Session poolers forward application_name, even when custom startup settings are dropped.
   return `nexus-release-auth:${roleOid}`
 }
 

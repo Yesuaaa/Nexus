@@ -1,6 +1,9 @@
 import assert from "node:assert/strict"
 import { EventEmitter, once } from "node:events"
+import { existsSync } from "node:fs"
+import { dirname, resolve } from "node:path"
 import { test } from "node:test"
+import { pathToFileURL } from "node:url"
 import { hashPassword } from "../../../src/features/auth/auth.password.js"
 import {
   issueSession,
@@ -14,6 +17,21 @@ import {
 
 type Mail = { from: string; to: string[]; subject: string; text: string }
 const runtimePoliciesMigration = "20261209010000_auth_email_runtime_policies"
+type ReleaseClient = {
+  query: (sql: string, params?: unknown[]) => Promise<{ rows: unknown[] }>
+}
+
+function authEmailReleaseScript() {
+  let directory = process.cwd()
+  while (true) {
+    const script = resolve(directory, "scripts/auth-email-release.mjs")
+    if (existsSync(script)) return pathToFileURL(script).href
+    const parent = dirname(directory)
+    if (parent === directory)
+      throw new Error("Could not find the API release script")
+    directory = parent
+  }
+}
 
 test("the auth email migration preserves an existing verification timestamp", async (t) => {
   const migration = "20261209000000_auth_email_challenges"
@@ -95,11 +113,41 @@ test(
           /violates row-level security policy/,
         )
 
-        await db.exec(`
-          SELECT set_config('application_name', 'Supavisor - nexus-release-auth:' || oid, false)
-          FROM pg_roles WHERE rolname = 'nexus_auth_runtime';
+        // The session pooler leaves its own name in place at connection startup.
+        await db.exec("SET application_name = 'Supavisor'")
+        const releaseClient = {
+          async query(sql: string, params?: unknown[]) {
+            if (!sql.includes("DO $$")) return db.query(sql, params)
+            await db.exec(sql)
+            return { rows: [] }
+          },
+        }
+        const {
+          applyAuthEmailMigration,
+          authEmailMigrationRecorded,
+        }: {
+          applyAuthEmailMigration: (
+            client: ReleaseClient,
+            roleOid: string,
+          ) => Promise<void>
+          authEmailMigrationRecorded: (
+            client: ReleaseClient,
+          ) => Promise<boolean>
+        } = await import(authEmailReleaseScript())
+        const {
+          rows: [runtime],
+        } = await db.query<{ oid: string }>(`
+          SELECT oid::text AS oid FROM pg_roles WHERE rolname = 'nexus_auth_runtime'
         `)
-        await applyMigrations(db, (name) => name >= runtimePoliciesMigration)
+        assert.equal(await authEmailMigrationRecorded(releaseClient), false)
+        await applyAuthEmailMigration(releaseClient, runtime.oid)
+        // A retry after the policy commit can record it without applying it a second time.
+        assert.equal(await authEmailMigrationRecorded(releaseClient), false)
+        await applyAuthEmailMigration(releaseClient, runtime.oid)
+        const application = await db.query<{ name: string }>(
+          "SELECT current_setting('application_name') AS name",
+        )
+        assert.equal(application.rows[0].name, "Supavisor")
 
         await assert.rejects(
           attemptInsert("unrelated_login"),
