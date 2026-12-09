@@ -152,6 +152,36 @@ for (const role of ["ADMIN", "SUPERADMIN"] as const) {
   })
 }
 
+test("collapsed Service sidebar opens its navigation dropdown", async ({
+  page,
+}) => {
+  await restoreSession(page, "SUPERADMIN")
+  await page.goto("/services/overview")
+
+  const sidebar = page.getByRole("complementary", {
+    name: "Primary navigation",
+  })
+  await sidebar.getByRole("button", { name: "Collapse sidebar" }).click()
+  const service = sidebar.getByRole("button", { name: "Service", exact: true })
+  await service.click()
+
+  const menu = page.getByRole("menu", { name: "Service" })
+  await expect(
+    menu.getByRole("menuitem", { name: "Service overview" }),
+  ).toHaveAttribute("aria-current", "page")
+  await expect(
+    menu.getByRole("menuitem", { name: "Request overview" }),
+  ).toHaveAttribute("href", "/module/service-operations")
+  await page.keyboard.press("Escape")
+  await expect(menu).toBeHidden()
+  await expect(service).toBeFocused()
+
+  await service.press("Enter")
+  await menu.getByRole("menuitem", { name: "Service Management" }).click()
+  await expect(page).toHaveURL(/\/services$/)
+  await expect(menu).toBeHidden()
+})
+
 test("empty catalogs have safe counts and empty states", async ({ page }) => {
   await restoreSession(page, "ADMIN", {
     initialServices: [],

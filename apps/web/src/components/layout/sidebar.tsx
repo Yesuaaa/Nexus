@@ -27,6 +27,7 @@ import {
 } from "lucide-react"
 import {
   DropdownMenu,
+  DropdownMenuArrow,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
@@ -488,35 +489,16 @@ function GroupFlyout({
   pathname,
   onNavigate,
 }: Omit<RowProps, "collapsed"> & { group: NavGroup }) {
+  const [open, setOpen] = useState(false)
   const groupActive = groupLinks(group).some((link) =>
     isGroupLinkActive(link, pathname),
   )
-  if (group.overviewHref) {
-    return (
-      <Link
-        href={group.overviewHref}
-        aria-label={group.label}
-        onClick={onNavigate}
-        className={cn(
-          rowClass,
-          "group relative",
-          focusRing,
-          collapsedRowClass,
-          groupActive && activeRowClass,
-        )}
-      >
-        {group.icon && <RowIcon icon={group.icon} active={groupActive} />}
-        <CollapsedTooltip>{group.label}</CollapsedTooltip>
-      </Link>
-    )
-  }
   return (
-    <DropdownMenu>
+    <DropdownMenu open={open} onOpenChange={setOpen}>
       <DropdownMenuTrigger asChild>
         <button
           type="button"
           aria-label={group.label}
-
           className={cn(
             rowClass,
             "group relative",
@@ -526,56 +508,71 @@ function GroupFlyout({
           )}
         >
           {group.icon && <RowIcon icon={group.icon} active={groupActive} />}
-          <CollapsedTooltip>{group.label}</CollapsedTooltip>
+          {!open && <CollapsedTooltip>{group.label}</CollapsedTooltip>}
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent
         side="right"
         align="start"
         sideOffset={12}
-        className="min-w-[184px] rounded-lg border-[color:var(--portal-border,#e3e7ed)] p-1"
+        className="min-w-[184px] overflow-visible rounded-lg border-[color:var(--portal-border,#e3e7ed)] p-1"
       >
-        <DropdownMenuLabel className="px-2 pt-1.5 pb-1 text-[11px] font-semibold text-[color:var(--portal-muted-foreground,#8a94a6)]">
-          {group.label}
-        </DropdownMenuLabel>
-        {groupLinks(group).map((link) => {
-          const active = isGroupLinkActive(link, pathname)
-          if (link.disabled)
+        <DropdownMenuArrow
+          width={12}
+          height={6}
+          className="-translate-y-px fill-[var(--portal-elevated,var(--background))]"
+        />
+        <div className="max-h-[calc(var(--radix-dropdown-menu-content-available-height)-0.5rem)] overflow-y-auto [&>[role=menuitem]~[role=menuitem]]:mt-1">
+          <DropdownMenuLabel className="px-2 pt-1.5 pb-1 text-[11px] font-semibold text-[color:var(--portal-muted-foreground,#8a94a6)]">
+            {group.label}
+          </DropdownMenuLabel>
+          {groupLinks(group).map((link) => {
+            const active = isGroupLinkActive(link, pathname)
+            if (link.disabled)
+              return (
+                <DropdownMenuItem
+                  key={link.href}
+                  disabled
+                  className="rounded-md px-2 py-1.5 text-[13px] text-[color:var(--portal-muted-foreground,#6f7b8e)]"
+                >
+                  <span className="flex min-w-0 flex-1 items-center justify-between gap-2">
+                    <span className="truncate">
+                      {group.subgroups
+                        ? (link.ariaLabel ?? link.label)
+                        : link.label}
+                    </span>
+                    <Pill tone="neutral">Coming soon</Pill>
+                  </span>
+                </DropdownMenuItem>
+              )
             return (
               <DropdownMenuItem
                 key={link.href}
-                disabled
-                className="rounded-md px-2 py-1.5 text-[13px] text-[color:var(--portal-muted-foreground,#6f7b8e)]"
+                asChild
+                className={cn(
+                  "cursor-pointer rounded-md px-2 py-1.5 text-[13px] text-[color:var(--portal-secondary-text,#3b4658)] focus:bg-[var(--portal-sidebar-hover,#eef3f7)] focus:text-[color:var(--portal-foreground,#182235)]",
+                  active &&
+                    cn(
+                      activeRowClass,
+                      "focus:bg-[var(--portal-skeleton,#e8eef2)] focus:text-[color:var(--portal-selected-text,#203f8c)]",
+                    ),
+                )}
               >
-                <span className="flex min-w-0 flex-1 items-center justify-between gap-2">
-                  <span className="truncate">
-                    {link.ariaLabel ?? link.label}
-                  </span>
-                  <Pill tone="neutral">Coming soon</Pill>
-                </span>
+                <Link
+                  href={link.navigationHref ?? link.href}
+                  transitionTypes={groupTransition(group, link.href, pathname)}
+                  aria-label={link.ariaLabel}
+                  aria-current={active ? "page" : undefined}
+                  onClick={onNavigate}
+                >
+                  {group.subgroups
+                    ? (link.ariaLabel ?? link.label)
+                    : link.label}
+                </Link>
               </DropdownMenuItem>
             )
-          return (
-            <DropdownMenuItem
-              key={link.href}
-              asChild
-              className={cn(
-                "cursor-pointer rounded-md px-2 py-1.5 text-[13px] text-[color:var(--portal-secondary-text,#3b4658)]",
-                active && activeRowClass,
-              )}
-            >
-              <Link
-                href={link.navigationHref ?? link.href}
-                transitionTypes={groupTransition(group, link.href, pathname)}
-                aria-label={link.ariaLabel}
-                aria-current={active ? "page" : undefined}
-                onClick={onNavigate}
-              >
-                {link.ariaLabel ?? link.label}
-              </Link>
-            </DropdownMenuItem>
-          )
-        })}
+          })}
+        </div>
       </DropdownMenuContent>
     </DropdownMenu>
   )

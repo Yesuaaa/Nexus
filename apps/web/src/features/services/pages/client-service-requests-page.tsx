@@ -153,13 +153,15 @@ export function ClientServiceRequestsPage({
           </PageHeaderButton>
         }
       />
-      <div className="mt-[clamp(30px,4vw,52px)]">
+      <div className="mt-4">
         <KpiCards
           metrics={metrics}
           label="Your request overview"
           pending={!list.hasLoaded}
           unavailable={Boolean(list.error)}
           showCharts={false}
+          showStripIcons
+          animateValues
           variant="strip"
           className="grid-cols-4 max-[900px]:grid-cols-2"
         />

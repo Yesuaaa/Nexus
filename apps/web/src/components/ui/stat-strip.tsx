@@ -2,6 +2,7 @@ import type { LucideIcon } from "lucide-react"
 import type { ReactNode } from "react"
 import Link from "next/link"
 import { Skeleton } from "@/components/ui/skeleton"
+import { CountUp } from "@/components/ui/count-up"
 import { cn } from "@/lib/utils"
 
 export type StatStripItem = {
@@ -39,6 +40,7 @@ export function StatStrip({
   wrapLabels = false,
   layout = "strip",
   appearance = "default",
+  animateValues = false,
   className,
 }: {
   items: StatStripItem[]
@@ -52,6 +54,7 @@ export function StatStrip({
   wrapLabels?: boolean
   layout?: "strip" | "cards"
   appearance?: "default" | "dashboard" | "feature"
+  animateValues?: boolean
   className?: string
 }) {
   return (
@@ -92,7 +95,13 @@ export function StatStrip({
                         : "text-3xl",
                     )}
                   >
-                    {itemUnavailable ? "—" : item.value}
+                    {itemUnavailable ? (
+                      "—"
+                    ) : animateValues && /^\d+$/.test(item.value) ? (
+                      <CountUp value={Number(item.value)} />
+                    ) : (
+                      item.value
+                    )}
                   </span>
                 )}
               </div>

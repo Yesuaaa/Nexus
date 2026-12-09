@@ -23,11 +23,11 @@ import {
   orderConversations,
 } from "@/features/request-conversations/model/conversation-groups"
 import type { RequestMessage } from "@/features/request-conversations/api/request-conversations-api"
-import { useEffect, useState, type ReactNode } from "react"
+import { useEffect, useRef, useState, type ReactNode } from "react"
 import Link from "next/link"
+import Image from "next/image"
 import {
   ArrowRight,
-  Check,
   ChevronRight,
   ClipboardList,
   FolderKanban,
@@ -38,7 +38,6 @@ import {
 import { PageHeader } from "@/components/layout/page-header"
 import { ManagementViewToggle } from "@/components/layout/management-view-toggle"
 import {
-  contentClass,
   dashboardCardSurface,
   dashboardHeroSurface,
   focusRing,
@@ -49,8 +48,10 @@ import { EmptyState } from "@/components/ui/empty-state"
 import { Pill } from "@/components/ui/pill"
 import { NumberedPagination } from "@/components/ui/numbered-pagination"
 import { Skeleton } from "@/components/ui/skeleton"
-import { ProgressMeter, StatStrip } from "@/components/ui/stat-strip"
+import { ProjectProgressRing } from "../components/project-progress-ring"
+import { StatStrip } from "@/components/ui/stat-strip"
 import { usePortalAccount } from "@/features/auth/providers/account-context"
+import { usePreferences } from "@/features/settings/providers/preferences-provider"
 import {
   projectProgress,
   statusLabel,
@@ -115,10 +116,8 @@ const textLink = cn(
   "inline-flex min-h-9 items-center gap-1.5 rounded-sm text-xs font-semibold text-[color:var(--portal-selected-text,#203f8c)] hover:underline focus-visible:underline",
   focusRing,
 )
-const dashboardCard = cn(
-  "min-w-0 rounded-xl border border-[color:var(--portal-border,#e7e5e4)] p-5",
-  dashboardCardSurface,
-)
+const dashboardCard =
+  "min-w-0 rounded-xl border border-[color:var(--portal-border,#e7e5e4)] bg-background p-5"
 const dashboardCardHeader =
   "-mx-5 -mt-5 mb-3 flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-border px-5 py-2.5 [&_a]:order-last [&_a]:ml-auto"
 const itemTitle =
@@ -127,52 +126,20 @@ const metadata =
   "mt-1 [overflow-wrap:anywhere] text-xs leading-relaxed text-muted-foreground"
 
 function WelcomeIllustration() {
+  const { appearance } = usePreferences()
+
   return (
-    <svg
-      viewBox="0 0 240 160"
-      fill="none"
-      aria-hidden="true"
-      className="h-auto w-48 max-w-full text-foreground sm:w-60"
-    >
-      <rect
-        x="47"
-        y="24"
-        width="142"
-        height="98"
-        rx="8"
-        fill="var(--portal-elevated, white)"
-        stroke="currentColor"
-        strokeWidth="2"
-      />
-      <path
-        d="M47 44h142M61 58h45m-45 10h80m-80 10h38m-38 10h64m-64 10h38m-38 10h24"
-        stroke="currentColor"
-        strokeWidth="2"
-        strokeLinecap="round"
-      />
-      <circle cx="58" cy="34" r="2.5" stroke="currentColor" />
-      <circle cx="68" cy="34" r="2.5" stroke="currentColor" />
-      <circle cx="78" cy="34" r="2.5" stroke="currentColor" />
-      <path
-        d="M95 34h70M109 78h31"
-        stroke="#3158bd"
-        strokeWidth="4"
-        strokeLinecap="round"
-      />
-      <path
-        d="m28 58-8 8 8 8m12-16 8 8-8 8m-6 4 4-24m164-20-8 8 8 8m12-16 8 8-8 8m-6 4 4-24M199 84l14 10-7 1-2 7-5-18ZM37 119v12m-6-6h12m-11-5 9 10m0-10-9 10"
-        stroke="currentColor"
-        strokeWidth="1.5"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      <path
-        d="M40 139c43 11 93 11 140 0"
-        stroke="#3158bd"
-        strokeWidth="2"
-        strokeLinecap="round"
-      />
-    </svg>
+    <Image
+      src={
+        appearance === "dark"
+          ? "/dashboard/welcome-dark.webp"
+          : "/dashboard/welcome-light.webp"
+      }
+      alt=""
+      width={669}
+      height={692}
+      className="pointer-events-none absolute right-4 bottom-4 h-auto w-36 max-w-[45%] sm:right-6 sm:bottom-6 sm:w-64 md:w-72"
+    />
   )
 }
 // Reject malformed service responses inside the resource hook, before React renders them.
@@ -273,6 +240,15 @@ export function DashboardPage({
   const [requestFilter, setRequestFilter] = useState<
     "all" | "pending" | "review"
   >("all")
+  const requestContentRef = useRef<HTMLDivElement>(null)
+  const [requestContentMinHeight, setRequestContentMinHeight] = useState(0)
+  useEffect(() => {
+    function resetRequestHeight() {
+      setRequestContentMinHeight(0)
+    }
+    window.addEventListener("resize", resetRequestHeight)
+    return () => window.removeEventListener("resize", resetRequestHeight)
+  }, [])
   const projectData = useAsyncResource(
     async (signal) =>
       dashboardRows(
@@ -533,7 +509,7 @@ export function DashboardPage({
                   "READY_FOR_QUOTATION",
                 ].includes(item.status)),
         )
-        .slice(0, 3)
+        .slice(0, 5)
         .map((item) => ({
           ...item,
           id: item.reference,
@@ -543,7 +519,7 @@ export function DashboardPage({
         ? (requestData.data?.rows ?? [])
         : (filteredRequests.data ?? [])
       )
-        .slice(0, 3)
+        .slice(0, 5)
         .map((item) => ({
           id: item.id,
           reference:
@@ -701,6 +677,7 @@ export function DashboardPage({
         }
       : null
   const startsAt = preview?.startsAt ?? event?.startsAt
+  const callHref = event?.location?.match(/^https?:\/\/\S+$/i)?.[0]
   const date = startsAt ? new Date(startsAt) : null
   const today = new Date(now)
   const weekday = new Intl.DateTimeFormat("en-PH", {
@@ -783,17 +760,17 @@ export function DashboardPage({
   if (initialLoading) welcomeSummary = ""
   return (
     <main
-      className={cn(contentClass, "p-[clamp(20px,2.1vw,32px)]")}
+      className="mt-2 min-w-0 max-[767px]:mt-1.5"
       aria-label="Client dashboard"
     >
-      <div className="grid min-w-0 gap-2 lg:grid-cols-[minmax(0,7fr)_minmax(0,3fr)]">
+      <div className="grid min-w-0 gap-2 max-[767px]:gap-1.5 lg:grid-cols-[minmax(0,7fr)_minmax(0,3fr)]">
         <PageHeader
           tone="client"
           eyebrow="Dashboard"
           mobileActions="stack"
           titleSize="small"
           className={cn(
-            "mx-0 items-center rounded-xl border border-[color:var(--portal-border,#e7e5e4)] p-[clamp(24px,4vw,40px)] [&_h1]:text-[clamp(30px,4vw,48px)] [&_h1]:leading-[1.02] [&_h1]:font-bold [&_h1]:uppercase",
+            "relative mx-0 items-start overflow-hidden rounded-xl border border-[color:var(--portal-border,#e7e5e4)] p-[clamp(24px,4vw,40px)] max-[560px]:pb-32 sm:pr-48 [&>div:first-child]:relative [&>div:first-child]:z-10 [&_h1]:text-[clamp(30px,4vw,48px)] [&_h1]:leading-[1.02] [&_h1]:font-bold [&_h1]:uppercase",
             dashboardHeroSurface,
           )}
           title={
@@ -828,13 +805,15 @@ export function DashboardPage({
         />
 
         <StatStrip
-          className="grid-cols-2 self-start border-0 bg-white/20 shadow-none max-[560px]:grid-cols-2 [body[data-portal-appearance=dark]_&]:bg-background [&_article]:aspect-square"
+          className="grid-cols-2 gap-2 self-start max-[767px]:gap-1.5 max-[560px]:grid-cols-2 [&_article]:aspect-square"
           label="Dashboard summary"
           pending={initialLoading}
           unavailable={false}
           compact
           columns={2}
+          layout="cards"
           appearance="dashboard"
+          animateValues
           items={[
             {
               label: "Needs attention",
@@ -843,7 +822,7 @@ export function DashboardPage({
                 actionTotal === 0 ? "All caught up" : "Outstanding actions",
               icon: Bell,
               tone: "bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-300",
-              href: "#client-input",
+              href: actionState === "empty" ? undefined : "#client-input",
               ariaLabel: "View outstanding actions",
               unavailable: actionState === "error" || actionState === "loading",
             },
@@ -888,23 +867,33 @@ export function DashboardPage({
         />
       </div>
       {initialLoading ? (
-        <div role="status" className="mt-5 grid gap-4">
+        <div
+          role="status"
+          className="mt-2 grid gap-2 max-[767px]:mt-1.5 max-[767px]:gap-1.5"
+        >
           <span className="sr-only">Loading dashboard…</span>
           <Skeleton aria-hidden="true" className="h-32 w-full rounded-xl" />
         </div>
       ) : (
         <>
-          <div className="@container mt-2 grid min-w-0 gap-2">
-            <div className="grid min-w-0 gap-2 @2xl:grid-cols-[minmax(0,2fr)_minmax(16rem,1fr)]">
-              <div className="grid min-w-0 gap-2">
+          <div className="@container mt-2 grid min-w-0 gap-2 max-[767px]:mt-1.5 max-[767px]:gap-1.5">
+            <div className="grid min-w-0 gap-2 max-[767px]:gap-1.5 @2xl:grid-cols-[minmax(0,2fr)_minmax(16rem,1fr)]">
+              <div className="contents">
                 <section
                   aria-labelledby="active-projects"
                   className={cn(
                     dashboardCard,
-                    "@container/projects p-5 sm:p-6",
+                    "@container/projects relative order-1 flex flex-col overflow-hidden p-5 pt-3 sm:p-6 sm:pt-3 @2xl:col-start-1 @2xl:row-start-1",
                   )}
                 >
-                  <div className="mb-4 flex flex-wrap items-center gap-2 [&_a]:order-last [&_a]:ml-auto">
+                  <div
+                    className={cn(
+                      "relative mb-4 flex flex-wrap items-center gap-2 pb-3 after:absolute after:-right-5 after:bottom-0 after:-left-5 after:border-b after:border-border sm:after:-right-6 sm:after:-left-6 [&_a]:order-last [&_a]:ml-auto",
+                      projects.length === 1 &&
+                        projects[0].taskCount > 0 &&
+                        "@lg/projects:pr-[32%]",
+                    )}
+                  >
                     <div className="contents">
                       <h2
                         id="active-projects"
@@ -915,29 +904,6 @@ export function DashboardPage({
                       </h2>
                       <ViewAll href="/projects" label="View all projects" />
                     </div>
-                    {(projectState === "loaded" ||
-                      projectState === "empty") && (
-                      <p className="flex items-center gap-2 text-xs text-muted-foreground">
-                        <span
-                          aria-hidden="true"
-                          className="size-1.5 rounded-full bg-border"
-                        />
-                        <span>
-                          {
-                            projectTotals.filter(
-                              (project) => project.status === "IN_PROGRESS",
-                            ).length
-                          }{" "}
-                          in progress ·{" "}
-                          {
-                            projectTotals.filter(
-                              (project) => project.status === "ON_HOLD",
-                            ).length
-                          }{" "}
-                          on hold
-                        </span>
-                      </p>
-                    )}
                   </div>
                   <SectionContent
                     headingId="active-projects"
@@ -945,96 +911,150 @@ export function DashboardPage({
                     retry={preview ? undefined : projectData.retry}
                     empty="No active projects"
                   >
-                    <ul className="grid gap-4 divide-y divide-border">
+                    <ul
+                      className={cn(
+                        "grid gap-4 divide-y divide-border",
+                        projects.length === 1 && "flex-1",
+                      )}
+                    >
                       {projects.map((project) => {
                         const percent = projectProgress(project)
+                        const remainingTasks = Math.max(
+                          0,
+                          project.taskCount - project.completedTasks,
+                        )
                         return (
                           <li
                             key={project.id}
-                            className="min-w-0 space-y-3 pt-1"
+                            className={cn(
+                              "grid min-w-0 gap-4 pt-1 @lg/projects:grid-cols-[minmax(0,1fr)_minmax(9rem,30%)]",
+                              projects.length === 1 &&
+                                project.taskCount > 0 &&
+                                "@lg/projects:block @lg/projects:pr-[32%]",
+                            )}
                           >
-                            <div className="flex flex-wrap items-end justify-between gap-4">
-                              <div className="min-w-0">
-                                <div className="flex flex-wrap items-center gap-2">
-                                  <h3 className="break-words text-xl font-bold tracking-tight">
+                            <div className="flex h-full min-w-0 flex-col justify-between gap-4">
+                              <div className="flex flex-wrap items-start justify-between gap-4">
+                                <div className="min-w-0">
+                                  <h3 className="break-words text-2xl leading-tight font-bold tracking-tight">
                                     {project.name}
                                   </h3>
-                                  <Pill tone={statusTone(project.status)}>
-                                    {statusLabel(project.status)}
-                                  </Pill>
+                                  {project.service && (
+                                    <p className="mt-2 text-sm text-muted-foreground">
+                                      {project.service}
+                                    </p>
+                                  )}
                                 </div>
-                                {project.service && (
-                                  <p className="mt-1 text-sm text-muted-foreground">
-                                    {project.service}
-                                  </p>
-                                )}
+                                <Pill tone={statusTone(project.status)}>
+                                  {statusLabel(project.status)}
+                                </Pill>
                               </div>
-                              {project.taskCount > 0 && (
-                                <p className="text-sm text-muted-foreground">
-                                  <strong className="mr-2 text-5xl font-bold tracking-tight text-[color:var(--portal-selected-text,#203f8c)]">
-                                    {percent}%
-                                  </strong>{" "}
-                                  complete
-                                </p>
-                              )}
-                            </div>
-                            {project.taskCount > 0 && (
-                              <ProgressMeter
-                                value={percent}
-                                max={100}
-                                label={project.name + " progress"}
-                                colorClass="bg-[var(--portal-brand,#203f8c)]"
-                              />
-                            )}
-                            <div className="flex flex-wrap items-center gap-4 text-sm text-muted-foreground">
-                              {project.taskCount > 0 && (
-                                <span>
-                                  {project.completedTasks} of{" "}
-                                  {project.taskCount} tasks done
-                                </span>
-                              )}
-                              {project.memberCount !== null && (
-                                <div className="flex items-center gap-2">
-                                  <ul
-                                    aria-label="Project team initials"
-                                    className="flex -space-x-2"
-                                  >
-                                    {project.team.map((member, index) => (
-                                      <li
-                                        key={index}
-                                        className="rounded-full ring-2 ring-card"
-                                      >
-                                        <Avatar
-                                          name={null}
-                                          initials={member}
-                                          size="sm"
-                                        />
-                                      </li>
-                                    ))}
-                                  </ul>
+                              <div
+                                aria-label={`${project.name} task breakdown`}
+                              >
+                                <div className="mb-2 flex items-center justify-between gap-2 text-xs text-muted-foreground">
+                                  <span>Task breakdown</span>
                                   <span>
-                                    {project.memberCount === 0
-                                      ? "No team yet"
-                                      : project.memberCount === 1
-                                        ? "1 member"
-                                        : project.memberCount + " members"}
+                                    {project.taskCount}{" "}
+                                    {project.taskCount === 1
+                                      ? "total task"
+                                      : "total tasks"}
                                   </span>
                                 </div>
-                              )}
-                              {project.href && (
-                                <Button
-                                  asChild
-                                  variant="brand"
-                                  size="header"
-                                  className="ml-auto"
-                                >
-                                  <Link href={project.href}>
-                                    View project{" "}
-                                    <ArrowRight size={14} aria-hidden="true" />
-                                  </Link>
-                                </Button>
-                              )}
+                                <div className="flex gap-2">
+                                  <div
+                                    className="min-w-0 flex-1 rounded-lg bg-[#345bb2] p-4 text-white"
+                                    style={{
+                                      flexGrow: Math.max(
+                                        project.completedTasks,
+                                        1,
+                                      ),
+                                    }}
+                                  >
+                                    <p className="text-2xl leading-none font-bold tabular-nums">
+                                      {String(project.completedTasks).padStart(
+                                        2,
+                                        "0",
+                                      )}
+                                    </p>
+                                    <p className="mt-1 text-xs">Completed</p>
+                                  </div>
+                                  <div
+                                    className="min-w-0 flex-1 rounded-lg bg-[var(--portal-skeleton,#e8eef2)] p-4 text-foreground"
+                                    style={{
+                                      flexGrow: Math.max(remainingTasks, 1),
+                                    }}
+                                  >
+                                    <p className="text-2xl leading-none font-bold tabular-nums">
+                                      {String(remainingTasks).padStart(2, "0")}
+                                    </p>
+                                    <p className="mt-1 text-xs text-muted-foreground">
+                                      Remaining
+                                    </p>
+                                  </div>
+                                </div>
+                              </div>
+                              <div className="flex flex-wrap items-center gap-4 text-sm text-muted-foreground">
+                                {project.memberCount !== null && (
+                                  <div className="flex items-center gap-2">
+                                    <ul
+                                      aria-label="Project team initials"
+                                      className="flex -space-x-2"
+                                    >
+                                      {project.team.map((member, index) => (
+                                        <li
+                                          key={index}
+                                          className="rounded-full ring-2 ring-card"
+                                        >
+                                          <Avatar
+                                            name={null}
+                                            initials={member}
+                                            size="sm"
+                                          />
+                                        </li>
+                                      ))}
+                                    </ul>
+                                    <span>
+                                      {project.memberCount === 0
+                                        ? "No team yet"
+                                        : project.memberCount === 1
+                                          ? "1 member"
+                                          : project.memberCount + " members"}
+                                    </span>
+                                  </div>
+                                )}
+                                {project.href && (
+                                  <Button
+                                    asChild
+                                    variant="brand"
+                                    size="header"
+                                    className="ml-auto"
+                                  >
+                                    <Link href={project.href}>
+                                      View project{" "}
+                                      <ArrowRight
+                                        size={14}
+                                        aria-hidden="true"
+                                      />
+                                    </Link>
+                                  </Button>
+                                )}
+                              </div>
                             </div>
+                            {project.taskCount > 0 && (
+                              <div
+                                className={cn(
+                                  "grid min-h-32 place-content-center rounded-lg bg-[#203b75] p-5 text-center text-white",
+                                  projects.length === 1 &&
+                                    "@lg/projects:absolute @lg/projects:inset-y-0 @lg/projects:right-0 @lg/projects:w-[30%] @lg/projects:rounded-none",
+                                )}
+                              >
+                                <ProjectProgressRing
+                                  percent={percent}
+                                  projectName={project.name}
+                                />
+                              </div>
+                            )}
                           </li>
                         )
                       })}
@@ -1043,13 +1063,16 @@ export function DashboardPage({
                 </section>
                 <section
                   aria-labelledby="booked-requests"
-                  className={cn(dashboardCard, "self-start p-5 sm:p-6")}
+                  className={cn(
+                    dashboardCard,
+                    "order-3 self-start p-5 pb-2 sm:p-6 sm:pb-2 @2xl:col-span-2 @2xl:row-start-2",
+                  )}
                 >
                   <div className="-mx-5 mb-2 flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-border px-5 pb-4 sm:-mx-6 sm:px-6">
                     <h2
                       id="booked-requests"
                       tabIndex={-1}
-                      className="text-xs font-bold tracking-widest text-[color:var(--portal-selected-text,#203f8c)] uppercase"
+                      className="text-xl font-bold tracking-tight uppercase"
                     >
                       Booked Requests
                     </h2>
@@ -1070,15 +1093,174 @@ export function DashboardPage({
                       active={requestFilter}
                       ariaLabel="Filter booked requests"
                       className="ml-auto"
-                      onChange={setRequestFilter}
+                      onChange={(value) => {
+                        setRequestContentMinHeight(
+                          value === "all"
+                            ? 0
+                            : Math.max(
+                                requestContentMinHeight,
+                                requestContentRef.current?.offsetHeight ?? 0,
+                              ),
+                        )
+                        setRequestFilter(value)
+                      }}
                       views={[
                         { value: "all", label: "All" },
                         { value: "pending", label: "Pending" },
                         { value: "review", label: "Under Consultation" },
                       ]}
                     />
+                  </div>
+                  <div
+                    ref={requestContentRef}
+                    style={{ minHeight: requestContentMinHeight || undefined }}
+                  >
+                    <SectionContent
+                      headingId="booked-requests"
+                      state={requestListState}
+                      retry={
+                        preview
+                          ? undefined
+                          : requestFilter === "all"
+                            ? requestData.retry
+                            : filteredRequests.retry
+                      }
+                      empty={
+                        requestFilter === "all"
+                          ? "No booked requests"
+                          : "No requests with this status"
+                      }
+                    >
+                      <div
+                        aria-hidden="true"
+                        className="mb-2 hidden grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)] gap-3 pr-6 pl-20 text-left text-[10px] font-semibold tracking-widest text-muted-foreground uppercase sm:grid"
+                      >
+                        <span className="-ml-14">Request</span>
+                        <span>Details</span>
+                        <span>Requested</span>
+                        <span>Status</span>
+                      </div>
+                      <ul className="grid gap-2">
+                        {requests.map((request) => {
+                          const sameDay = requests.filter(
+                            (other) =>
+                              other.id !== request.id &&
+                              other.service === request.service &&
+                              other.context === request.context &&
+                              (other.date ? requestDate(other.date) : null) ===
+                                (request.date
+                                  ? requestDate(request.date)
+                                  : null),
+                          )
+                          const timeLabel = request.date
+                            ? calendarTimeLabel.format(new Date(request.date))
+                            : null
+                          const needsReference = sameDay.some(
+                            (other) =>
+                              (other.date
+                                ? calendarTimeLabel.format(new Date(other.date))
+                                : null) === timeLabel,
+                          )
+                          const reference =
+                            needsReference &&
+                            request.reference &&
+                            /^[A-Z]{2,12}-[0-9]{1,9}$/i.test(
+                              request.reference,
+                            ) &&
+                            sameDay.every(
+                              (other) => other.reference !== request.reference,
+                            )
+                              ? request.reference
+                              : null
+                          const idSuffix =
+                            needsReference &&
+                            !reference &&
+                            /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(
+                              request.id,
+                            ) &&
+                            sameDay.every(
+                              (other) =>
+                                other.id.slice(-8).toLowerCase() !==
+                                request.id.slice(-8).toLowerCase(),
+                            )
+                              ? request.id.slice(-8).toUpperCase()
+                              : null
+                          const status = Object.hasOwn(
+                            serviceRequestStatuses,
+                            request.status,
+                          )
+                            ? serviceRequestStatuses[request.status]
+                            : {
+                                tone: "neutral" as const,
+                                label: "Status unavailable",
+                              }
+                          return (
+                            <li
+                              key={request.id}
+                              className="relative min-w-0 rounded-lg bg-[var(--portal-skeleton,#e8eef2)] py-3 pr-5 pl-[4.75rem] sm:pr-6 sm:pl-20"
+                            >
+                              <span
+                                aria-hidden="true"
+                                className="absolute left-5 top-3 grid size-9 place-items-center text-[color:var(--portal-selected-text,#203f8c)] sm:left-6"
+                              >
+                                <ClipboardList size={18} />
+                              </span>
+                              <div className="grid min-w-0 gap-2 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)] sm:items-center sm:gap-3">
+                                <h3
+                                  className={itemTitle}
+                                  id={"dashboard-request-" + request.id}
+                                >
+                                  {request.service}
+                                </h3>
+                                <span className="min-w-0 break-words text-xs text-muted-foreground">
+                                  {request.context || "—"}
+                                </span>
+                                <span className="text-xs text-muted-foreground">
+                                  {request.date ? (
+                                    <time dateTime={request.date}>
+                                      {requestDate(request.date)}
+                                      {timeLabel && <> · {timeLabel} PHT</>}
+                                    </time>
+                                  ) : (
+                                    "—"
+                                  )}
+                                  {reference && <> · {reference}</>}
+                                  {idSuffix && <> · Ref. {idSuffix}</>}
+                                </span>
+                                <div className="flex items-center justify-between gap-3">
+                                  <Pill tone={status.tone}>{status.label}</Pill>
+                                  <Link
+                                    href="/service-requests"
+                                    className={textLink}
+                                    aria-describedby={
+                                      "dashboard-request-" + request.id
+                                    }
+                                  >
+                                    <span className="sr-only">
+                                      View request
+                                    </span>
+                                    <ChevronRight
+                                      size={16}
+                                      aria-hidden="true"
+                                    />
+                                  </Link>
+                                </div>
+                              </div>
+                            </li>
+                          )
+                        })}
+                      </ul>
+                    </SectionContent>
+                  </div>
+                  <div className="-mx-5 mt-3 flex items-center justify-between gap-3 border-t border-border px-5 pt-3 sm:-mx-6 sm:px-6">
+                    {requestListState === "loaded" && (
+                      <p className="text-xs text-muted-foreground">
+                        Showing {requests.length}{" "}
+                        {requests.length === 1 ? "request" : "requests"}
+                      </p>
+                    )}
                     <Link
-                      className={textLink}
+                      className={cn(textLink, "ml-auto")}
                       href="/service-requests"
                       aria-label="View all booked requests"
                     >
@@ -1087,129 +1269,13 @@ export function DashboardPage({
                       <ArrowRight size={14} aria-hidden="true" />
                     </Link>
                   </div>
-                  <SectionContent
-                    headingId="booked-requests"
-                    state={requestListState}
-                    retry={
-                      preview
-                        ? undefined
-                        : requestFilter === "all"
-                          ? requestData.retry
-                          : filteredRequests.retry
-                    }
-                    empty={
-                      requestFilter === "all"
-                        ? "No booked requests"
-                        : "No requests with this status"
-                    }
-                  >
-                    <ul className="-mx-5 divide-y divide-border border-b border-border sm:-mx-6">
-                      {requests.map((request) => {
-                        const sameDay = requests.filter(
-                          (other) =>
-                            other.id !== request.id &&
-                            other.service === request.service &&
-                            other.context === request.context &&
-                            (other.date ? requestDate(other.date) : null) ===
-                              (request.date ? requestDate(request.date) : null),
-                        )
-                        const timeLabel = request.date
-                          ? calendarTimeLabel.format(new Date(request.date))
-                          : null
-                        const needsReference = sameDay.some(
-                          (other) =>
-                            (other.date
-                              ? calendarTimeLabel.format(new Date(other.date))
-                              : null) === timeLabel,
-                        )
-                        const reference =
-                          needsReference &&
-                          request.reference &&
-                          /^[A-Z]{2,12}-[0-9]{1,9}$/i.test(request.reference) &&
-                          sameDay.every(
-                            (other) => other.reference !== request.reference,
-                          )
-                            ? request.reference
-                            : null
-                        const idSuffix =
-                          needsReference &&
-                          !reference &&
-                          /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(
-                            request.id,
-                          ) &&
-                          sameDay.every(
-                            (other) =>
-                              other.id.slice(-8).toLowerCase() !==
-                              request.id.slice(-8).toLowerCase(),
-                          )
-                            ? request.id.slice(-8).toUpperCase()
-                            : null
-                        const status = Object.hasOwn(
-                          serviceRequestStatuses,
-                          request.status,
-                        )
-                          ? serviceRequestStatuses[request.status]
-                          : {
-                              tone: "neutral" as const,
-                              label: "Status unavailable",
-                            }
-                        return (
-                          <li
-                            key={request.id}
-                            className="relative min-w-0 py-3 pr-5 pl-[4.75rem] sm:pr-6 sm:pl-20"
-                          >
-                            <span
-                              aria-hidden="true"
-                              className="absolute left-5 top-4 grid size-10 place-items-center rounded-xl border border-[color:var(--portal-selected-text,#203f8c)] text-[color:var(--portal-selected-text,#203f8c)] sm:left-6"
-                            >
-                              <ClipboardList size={18} />
-                            </span>
-                            <div className="flex items-center justify-between gap-2">
-                              <h3
-                                className={itemTitle}
-                                id={"dashboard-request-" + request.id}
-                              >
-                                {request.service}
-                              </h3>
-                              <div className="flex flex-wrap items-center gap-x-3">
-                                <Pill tone={status.tone}>{status.label}</Pill>
-                                <Link
-                                  href="/service-requests"
-                                  className={textLink}
-                                  aria-describedby={
-                                    "dashboard-request-" + request.id
-                                  }
-                                >
-                                  <span className="sr-only">View request</span>
-                                  <ChevronRight size={16} aria-hidden="true" />
-                                </Link>
-                              </div>
-                            </div>
-                            <p className="mt-1 flex min-w-0 flex-wrap items-baseline gap-x-2 text-xs leading-relaxed text-muted-foreground">
-                              {request.context && (
-                                <span>{request.context} ·</span>
-                              )}
-                              {request.date && (
-                                <time dateTime={request.date}>
-                                  Requested {requestDate(request.date)}
-                                  {timeLabel && <> · {timeLabel} PHT</>}
-                                </time>
-                              )}
-                              {reference && <span>{reference}</span>}
-                              {idSuffix && <span>Ref. {idSuffix}</span>}
-                            </p>
-                          </li>
-                        )
-                      })}
-                    </ul>
-                  </SectionContent>
                 </section>
               </div>
-              <div className="grid min-w-0 content-start gap-2">
+              {actionState !== "empty" && (
                 <section
                   aria-labelledby="client-input"
                   className={cn(
-                    "min-w-0 rounded-xl border border-[color:var(--portal-border,#d7e0ee)]",
+                    "order-4 min-w-0 rounded-xl @2xl:col-span-2 border border-[color:var(--portal-border,#d7e0ee)]",
                     dashboardCardSurface,
                   )}
                 >
@@ -1218,11 +1284,7 @@ export function DashboardPage({
                       aria-hidden="true"
                       className="grid size-7 shrink-0 place-items-center text-[color:var(--portal-selected-text,#203f8c)]"
                     >
-                      {actionState === "empty" ? (
-                        <Check size={18} strokeWidth={2} />
-                      ) : (
-                        <ClipboardList size={18} strokeWidth={1.7} />
-                      )}
+                      <ClipboardList size={18} strokeWidth={1.7} />
                     </span>
                     <div className="min-w-0 flex-1">
                       <h2
@@ -1230,9 +1292,7 @@ export function DashboardPage({
                         tabIndex={-1}
                         className="text-sm leading-snug font-semibold"
                       >
-                        {actionState === "empty"
-                          ? "You’re all caught up"
-                          : "Needs Your Attention"}
+                        Needs Your Attention
                       </h2>
                       {actionState === "loading" && (
                         <div role="status" className="mt-2">
@@ -1250,11 +1310,6 @@ export function DashboardPage({
                           </span>
                         </p>
                       )}
-                      {actionState === "empty" && (
-                        <p className="mt-1 text-xs text-muted-foreground">
-                          No pending actions
-                        </p>
-                      )}
                     </div>
                     {actionState === "loading" && (
                       <Skeleton
@@ -1263,106 +1318,97 @@ export function DashboardPage({
                       />
                     )}
                   </div>
-                  {actionState !== "empty" && (
-                    <div
-                      id="dashboard-client-action-list"
+                  <div
+                    id="dashboard-client-action-list"
 
-                      tabIndex={-1}
-                      className="px-4"
+                    tabIndex={-1}
+                    className="px-4"
+                  >
+                    <SectionContent
+                      headingId="client-input"
+                      state={actionState}
+                      retry={preview ? undefined : retryActions}
+                      empty={
+                        preview ? "You’re all caught up" : "No pending actions"
+                      }
                     >
-                      <SectionContent
-                        headingId="client-input"
-                        state={actionState}
-                        retry={preview ? undefined : retryActions}
-                        empty={
-                          preview
-                            ? "You’re all caught up"
-                            : "No pending actions"
-                        }
-                      >
-                        <ul className="grid gap-2 py-2">
-                          {actions.map((action) => {
-                            const payment = action.id.startsWith("payment:")
-                            return (
-                              <li
-                                key={action.id}
-                                className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-lg bg-[var(--portal-elevated,#f5f4f1)] px-3 py-2 transition-colors hover:bg-[var(--portal-hover,#efeeea)] focus-within:bg-[var(--portal-hover,#efeeea)]"
-                              >
-                                <div className="min-w-0">
-                                  <h3
-                                    className={itemTitle}
-                                    id={"dashboard-action-" + action.id}
-                                  >
-                                    {action.title}
-                                  </h3>
-                                  {action.deadline && (
-                                    <Pill
-                                      tone={
-                                        calendarDaysUntil(
-                                          action.deadline,
-                                          now,
-                                        ) < 0
-                                          ? "danger"
-                                          : calendarDaysUntil(
-                                                action.deadline,
-                                                now,
-                                              ) <= 3
-                                            ? "warning"
-                                            : "info"
-                                      }
-                                    >
-                                      <time
-                                        dateTime={action.deadline}
-                                        title={requestDate(action.deadline)}
-                                      >
-                                        {deadlineLabel(
-                                          calendarDaysUntil(
-                                            action.deadline,
-                                            now,
-                                          ),
-                                        )}
-                                      </time>
-                                    </Pill>
-                                  )}
-                                  <p className={metadata}>{action.service}</p>
-                                  <p className={metadata}>{action.reason}</p>
-                                </div>
-                                <Button
-                                  asChild
-                                  variant={
-                                    payment ? "actionWarning" : "actionInfo"
-                                  }
-                                  size="actionPill"
+                      <ul className="grid gap-2 py-2">
+                        {actions.map((action) => {
+                          const payment = action.id.startsWith("payment:")
+                          return (
+                            <li
+                              key={action.id}
+                              className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-lg bg-[var(--portal-elevated,#f5f4f1)] px-3 py-2 transition-colors hover:bg-[var(--portal-hover,#efeeea)] focus-within:bg-[var(--portal-hover,#efeeea)]"
+                            >
+                              <div className="min-w-0">
+                                <h3
+                                  className={itemTitle}
+                                  id={"dashboard-action-" + action.id}
                                 >
-                                  <Link
-                                    href={
-                                      action.destination ?? "/service-requests"
-                                    }
-                                    aria-describedby={
-                                      "dashboard-action-" + action.id
+                                  {action.title}
+                                </h3>
+                                {action.deadline && (
+                                  <Pill
+                                    tone={
+                                      calendarDaysUntil(action.deadline, now) <
+                                      0
+                                        ? "danger"
+                                        : calendarDaysUntil(
+                                              action.deadline,
+                                              now,
+                                            ) <= 3
+                                          ? "warning"
+                                          : "info"
                                     }
                                   >
-                                    {action.destination
-                                      ? "Open deliverable"
-                                      : action.id.startsWith("payment:")
-                                        ? "View payment request"
-                                        : action.id.startsWith("quotation:")
-                                          ? "View quote request"
-                                          : "View request"}{" "}
-                                    <ChevronRight
-                                      size={14}
-                                      className="inline"
-                                      aria-hidden="true"
-                                    />
-                                  </Link>
-                                </Button>
-                              </li>
-                            )
-                          })}
-                        </ul>
-                      </SectionContent>
-                    </div>
-                  )}
+                                    <time
+                                      dateTime={action.deadline}
+                                      title={requestDate(action.deadline)}
+                                    >
+                                      {deadlineLabel(
+                                        calendarDaysUntil(action.deadline, now),
+                                      )}
+                                    </time>
+                                  </Pill>
+                                )}
+                                <p className={metadata}>{action.service}</p>
+                                <p className={metadata}>{action.reason}</p>
+                              </div>
+                              <Button
+                                asChild
+                                variant={
+                                  payment ? "actionWarning" : "actionInfo"
+                                }
+                                size="actionPill"
+                              >
+                                <Link
+                                  href={
+                                    action.destination ?? "/service-requests"
+                                  }
+                                  aria-describedby={
+                                    "dashboard-action-" + action.id
+                                  }
+                                >
+                                  {action.destination
+                                    ? "Open deliverable"
+                                    : action.id.startsWith("payment:")
+                                      ? "View payment request"
+                                      : action.id.startsWith("quotation:")
+                                        ? "View quote request"
+                                        : "View request"}{" "}
+                                  <ChevronRight
+                                    size={14}
+                                    className="inline"
+                                    aria-hidden="true"
+                                  />
+                                </Link>
+                              </Button>
+                            </li>
+                          )
+                        })}
+                      </ul>
+                    </SectionContent>
+                  </div>
                   {!preview &&
                     (actionsExpanded ||
                       (actionState === "loaded" && actionTotal > 2)) && (
@@ -1396,6 +1442,8 @@ export function DashboardPage({
                       </div>
                     )}
                 </section>
+              )}
+              <div className="order-2 grid min-w-0 content-start gap-2 max-[767px]:gap-1.5 @2xl:col-start-2 @2xl:row-start-1">
                 <section
                   aria-labelledby="from-your-team"
                   className={cn(dashboardCard, "p-6 pb-4")}
@@ -1404,7 +1452,7 @@ export function DashboardPage({
                     <h2
                       id="from-your-team"
                       tabIndex={-1}
-                      className="text-xl font-bold tracking-tight"
+                      className="text-xl font-bold tracking-tight uppercase"
                     >
                       From Your Team
                     </h2>
@@ -1488,27 +1536,19 @@ export function DashboardPage({
                   aria-labelledby="next-up"
                   className="flex min-w-0 flex-col gap-4 rounded-xl bg-[#294b93] p-5 text-white"
                 >
-                  {date && calendarState === "loaded" && (
-                    <div className="flex items-start justify-between gap-3">
-                      <time
-                        dateTime={startsAt}
-                        className="grid size-14 place-content-center rounded-xl border border-white/70 text-center leading-none"
-                      >
-                        <span className="text-[10px] font-bold uppercase">
-                          {new Intl.DateTimeFormat("en", {
-                            month: "short",
-                            timeZone: calendarTimeZone,
-                          }).format(date)}
-                        </span>
-                        <span className="mt-1 text-2xl font-bold">
-                          {new Intl.DateTimeFormat("en", {
-                            day: "numeric",
-                            timeZone: calendarTimeZone,
-                          }).format(date)}
-                        </span>
-                      </time>
-                      {consultationDays !== null && consultationDays >= 0 && (
-                        <span className="rounded-full border border-white/60 px-3 py-1 text-xs font-semibold">
+                  <div className="flex items-center justify-between gap-3">
+                    <h2
+                      id="next-up"
+                      tabIndex={-1}
+                      className="text-xs font-semibold tracking-widest text-blue-100 uppercase"
+                    >
+                      Next Up
+                    </h2>
+                    {date &&
+                      calendarState === "loaded" &&
+                      consultationDays !== null &&
+                      consultationDays >= 0 && (
+                        <span className="rounded-full bg-white/20 px-3 py-1 text-xs font-semibold">
                           {consultationDays === 0
                             ? "Today"
                             : consultationDays === 1
@@ -1516,44 +1556,57 @@ export function DashboardPage({
                               : `In ${consultationDays} days`}
                         </span>
                       )}
-                    </div>
-                  )}
+                  </div>
                   <div className="min-w-0">
-                    <h2
-                      id="next-up"
-                      tabIndex={-1}
-                      className="text-xs font-semibold text-blue-100"
-                    >
-                      Next Up
-                    </h2>
                     {calendarState === "loaded" && appointment && startsAt ? (
-                      <>
-                        <p className="mt-2 [overflow-wrap:anywhere] text-2xl leading-tight font-bold tracking-tight">
-                          {appointment.title}
-                        </p>
-                        <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-blue-100">
-                          <span>{requestDate(startsAt)}</span>
-                          <span aria-hidden="true">·</span>
-                          <time dateTime={startsAt}>{time} PHT</time>
-                        </div>
-                        <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-blue-100">
-                          <span>
-                            {"bookingType" in appointment
-                              ? appointment.bookingType
-                              : "Consultation"}
-                          </span>
-                          {appointment.project && (
-                            <span className="[overflow-wrap:anywhere]">
-                              {appointment.project}
+                      <div className="flex items-start gap-3">
+                        {date && (
+                          <time
+                            dateTime={startsAt}
+                            className="grid size-14 shrink-0 place-content-center rounded-xl bg-white text-center leading-none text-[#294b93]"
+                          >
+                            <span className="text-[10px] font-bold uppercase">
+                              {new Intl.DateTimeFormat("en", {
+                                month: "short",
+                                timeZone: calendarTimeZone,
+                              }).format(date)}
                             </span>
-                          )}
-                          {appointment.location && (
-                            <span className="[overflow-wrap:anywhere]">
-                              {appointment.location}
+                            <span className="mt-1 text-2xl font-bold">
+                              {new Intl.DateTimeFormat("en", {
+                                day: "numeric",
+                                timeZone: calendarTimeZone,
+                              }).format(date)}
                             </span>
-                          )}
+                          </time>
+                        )}
+                        <div className="min-w-0">
+                          <p className="[overflow-wrap:anywhere] text-xl leading-tight font-bold tracking-tight uppercase">
+                            {appointment.title}
+                          </p>
+                          <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-blue-100">
+                            <span>{requestDate(startsAt)}</span>
+                            <span aria-hidden="true">·</span>
+                            <time dateTime={startsAt}>{time} PHT</time>
+                          </div>
+                          <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-blue-100">
+                            <span>
+                              {"bookingType" in appointment
+                                ? appointment.bookingType
+                                : "Consultation"}
+                            </span>
+                            {appointment.project && (
+                              <span className="[overflow-wrap:anywhere]">
+                                {appointment.project}
+                              </span>
+                            )}
+                            {appointment.location && (
+                              <span className="[overflow-wrap:anywhere]">
+                                {appointment.location}
+                              </span>
+                            )}
+                          </div>
                         </div>
-                      </>
+                      </div>
                     ) : calendarState === "loading" ? (
                       <div role="status" className="mt-3 grid gap-2">
                         <span className="sr-only">Loading appointment…</span>
@@ -1562,7 +1615,7 @@ export function DashboardPage({
                       </div>
                     ) : (
                       <p
-                        className="mt-2 text-sm font-semibold"
+                        className="mt-2 text-lg font-bold uppercase"
                         role={calendarState === "error" ? "alert" : undefined}
                       >
                         {calendarState === "empty"
@@ -1578,6 +1631,17 @@ export function DashboardPage({
                     >
                       Today · {weekday}, {month} {day}
                     </time>
+                    {callHref && calendarState === "loaded" && (
+                      <Button
+                        asChild
+                        size="header"
+                        className="bg-white text-[#294b93] hover:bg-blue-50"
+                      >
+                        <a href={callHref} target="_blank" rel="noreferrer">
+                          Join call <ArrowRight size={15} aria-hidden="true" />
+                        </a>
+                      </Button>
+                    )}
                     <Button
                       asChild
                       variant="brandOutline"
