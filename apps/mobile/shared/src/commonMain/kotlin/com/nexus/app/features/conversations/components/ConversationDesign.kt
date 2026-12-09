@@ -1,6 +1,7 @@
 package com.nexus.app.features.conversations.components
 
 import com.nexus.app.core.network.resolveMediaUrl
+import com.nexus.app.core.theme.NexusCardShape
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -27,13 +28,13 @@ import com.nexus.app.features.conversations.model.ConversationBooking
 import com.nexus.app.features.workflow.model.*
 
 object ConversationStyle {
-    val Navy = Color(0xFF203F8C)
-    val Background = Color(0xFFF7F8FA)
+    val Navy = Color(0xFF253E92)
+    val Background = Color(0xFFF1F4FC)
     val Ink = Color(0xFF1A2233)
     val Muted = Color(0xFF52627A)
     val Border = Color(0xFFE1E4EA)
     val Divider = Color(0xFFEFEFEE)
-    val Notice = Color(0xFFEDF1F9)
+    val Notice = Color(0xFFF0F3FB)
 }
 
 @Composable
@@ -50,7 +51,7 @@ fun ChatMessageBubble(own: Boolean, deleted: Boolean = false, content: @Composab
         modifier = Modifier.widthIn(max = 300.dp),
         shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp,
             bottomEnd = if (own) 6.dp else 16.dp, bottomStart = if (own) 16.dp else 6.dp),
-        color = if (deleted) Color(0xFFF6F8FC) else if (own) ConversationStyle.Navy else Color(0xFFDFE4EB),
+        color = if (deleted) Color(0xFFF6F8FC) else if (own) ConversationStyle.Navy else Color.White,
         contentColor = if (deleted) ConversationStyle.Muted else if (own) Color.White else ConversationStyle.Ink,
         border = if (deleted) BorderStroke(1.dp, Color(0xFFD8E1EF)) else null,
     ) {
@@ -70,7 +71,7 @@ fun WorkflowPill(label: String, complete: Boolean = false) {
 
 @Composable
 fun SquareChatAction(icon: ImageVector, description: String, onClick: () -> Unit, enabled: Boolean = true) {
-    Box(Modifier.size(44.dp).clip(RoundedCornerShape(8.dp)).background(if (enabled) ConversationStyle.Navy else ConversationStyle.Navy.copy(alpha = .5f))
+    Box(Modifier.size(44.dp).clip(NexusCardShape).background(if (enabled) ConversationStyle.Navy else ConversationStyle.Navy.copy(alpha = .5f))
         .clickable(enabled = enabled, onClick = onClick), contentAlignment = Alignment.Center) {
         Icon(icon, description, Modifier.size(20.dp), tint = Color.White)
     }
@@ -78,13 +79,13 @@ fun SquareChatAction(icon: ImageVector, description: String, onClick: () -> Unit
 
 @Composable
 fun DocumentFrame(title: String, icon: ImageVector, badge: String? = null, complete: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(ConversationStyle.Navy).padding(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(Modifier.fillMaxWidth().clip(NexusCardShape).background(ConversationStyle.Navy).padding(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Icon(icon, null, Modifier.size(20.dp), tint = Color.White)
             Text(title, Modifier.weight(1f), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
             badge?.let { WorkflowPill(it, complete) }
         }
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp)).background(Color.White).padding(12.dp), verticalArrangement = Arrangement.spacedBy(16.dp), content = content)
+        Column(Modifier.fillMaxWidth().clip(NexusCardShape).background(Color.White).padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
     }
 }
 
@@ -117,7 +118,7 @@ fun WorkflowDocumentCards(workflow: ClientWorkflow, onFile: (WorkflowFile) -> Un
                 }
             }
             if (payment.isVerifiedSandboxPayment()) {
-                Surface(color = Color(0xFFECFDF3), shape = RoundedCornerShape(8.dp)) {
+                Surface(color = Color(0xFFECFDF3), shape = NexusCardShape) {
                     Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Icon(Icons.Outlined.CheckCircle, null, Modifier.size(18.dp), tint = Color(0xFF067647))
                         Text("Payment successful. Your sandbox card payment was automatically verified.",
@@ -132,14 +133,14 @@ fun WorkflowDocumentCards(workflow: ClientWorkflow, onFile: (WorkflowFile) -> Un
 
 @Composable
 fun FileAttachmentCard(file: WorkflowFile, onDownload: () -> Unit) {
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(ConversationStyle.Background).border(1.dp, ConversationStyle.Divider, RoundedCornerShape(8.dp)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.fillMaxWidth().clip(NexusCardShape).background(ConversationStyle.Background).border(1.dp, ConversationStyle.Divider, NexusCardShape).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Icon(Icons.Outlined.Description, null, Modifier.size(20.dp), tint = ConversationStyle.Navy)
             Text(file.name, modifier = Modifier.weight(1f), color = ConversationStyle.Navy, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("File \u00B7 ${maxOf(1, file.size / 1024)} KB", Modifier.weight(1f), fontSize = 12.sp, color = ConversationStyle.Muted)
-            Box(Modifier.size(36.dp).clip(RoundedCornerShape(6.dp)).background(Color.White).border(1.dp, ConversationStyle.Border, RoundedCornerShape(6.dp)).clickable(onClick = onDownload), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(36.dp).clip(NexusCardShape).background(Color.White).border(1.dp, ConversationStyle.Border, NexusCardShape).clickable(onClick = onDownload), contentAlignment = Alignment.Center) {
                 Icon(Icons.Outlined.FileDownload, "Download ${file.name}", Modifier.size(20.dp), tint = ConversationStyle.Navy)
             }
         }
@@ -148,7 +149,7 @@ fun FileAttachmentCard(file: WorkflowFile, onDownload: () -> Unit) {
 
 @Composable
 fun SystemEventRow(summary: String, complete: Boolean = false) {
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp)).background(ConversationStyle.Notice).padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(Modifier.fillMaxWidth().clip(NexusCardShape).background(ConversationStyle.Notice).padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Icon(if (complete) Icons.Outlined.DoneAll else Icons.Outlined.Info, null, Modifier.size(16.dp), tint = ConversationStyle.Navy)
         Text(summary, color = ConversationStyle.Muted, fontSize = 12.sp, lineHeight = 18.sp)
     }
@@ -156,9 +157,9 @@ fun SystemEventRow(summary: String, complete: Boolean = false) {
 
 @Composable
 fun BookingOption(booking: ConversationBooking, selected: Boolean, onClick: () -> Unit, showProgress: Boolean = false) {
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
+    Column(Modifier.fillMaxWidth().clip(NexusCardShape)
         .background(if (selected) ConversationStyle.Notice else Color.White)
-        .border(1.dp, if (selected) ConversationStyle.Navy else ConversationStyle.Border, RoundedCornerShape(8.dp))
+        .border(1.dp, if (selected) ConversationStyle.Navy else ConversationStyle.Border, NexusCardShape)
         .clickable(onClick = onClick).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             if (!showProgress) RadioMark(selected)

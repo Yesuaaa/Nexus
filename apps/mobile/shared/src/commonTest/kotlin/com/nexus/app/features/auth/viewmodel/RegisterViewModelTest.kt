@@ -37,8 +37,9 @@ class RegisterViewModelTest {
     fun tearDown() = Dispatchers.resetMain()
 
     private fun RegisterViewModel.fillValid() {
-        onFullNameChange("Juan Dela Cruz")
-        onContactNumberChange("09171234567")
+        onFirstNameChange("Juan")
+        onLastNameChange("Dela Cruz")
+        onContactNumberChange("9171234567")
         onEmailChange("juan@example.com")
         onPasswordChange(strongPassword)
         onConfirmationChange(strongPassword)
@@ -51,7 +52,7 @@ class RegisterViewModelTest {
 
         vm.submit {}
 
-        assertEquals("Enter a valid full name.", vm.state.value.error)
+        assertEquals("Enter your first name using letters and spaces only.", vm.state.value.error)
         assertFalse(vm.state.value.submitting)
         assertEquals(0, calls)
     }
@@ -68,12 +69,74 @@ class RegisterViewModelTest {
     }
 
     @Test
-    fun contactNumber_keepsOnlyDigits_maxEleven() {
+    fun contactNumber_keepsTenNationalDigits() {
         val vm = RegisterViewModel { _, _, _, _ -> Result.success(user) }
 
-        vm.onContactNumberChange("09-17 123 4567 89")
+        vm.onContactNumberChange("917 123 4567 89")
 
-        assertEquals("09171234567", vm.state.value.contactNumber)
+        assertEquals("9171234567", vm.state.value.contactNumber)
+    }
+
+    @Test
+    fun localAndInternationalPhonePastes_useTheSameTenDigitInput() {
+        val vm = RegisterViewModel { _, _, _, _ -> Result.success(user) }
+        listOf("09171234567", "+63 917 123 4567").forEach { input ->
+            vm.onContactNumberChange(input)
+            assertEquals("9171234567", vm.state.value.contactNumber)
+        }
+    }
+
+    @Test
+    fun names_keepLettersAndSpaces_andRequireBothFieldsBeforeSubmission() {
+        var calls = 0
+        val vm = RegisterViewModel { _, _, _, _ -> calls++; Result.success(user) }
+        vm.fillValid()
+        vm.onFirstNameChange("Ju4an!")
+        vm.onLastNameChange("Dela-Cruz2")
+        assertEquals("Juan", vm.state.value.firstName)
+        assertEquals("DelaCruz", vm.state.value.lastName)
+        vm.onLastNameChange("   ")
+        vm.submit {}
+        assertEquals(0, calls)
+        assertEquals("Enter your last name using letters and spaces only.", vm.state.value.error)
+    }
+
+    @Test
+    fun shortNationalNumber_isRejectedBeforeSubmission() {
+        var calls = 0
+        val vm = RegisterViewModel { _, _, _, _ -> calls++; Result.success(user) }
+        vm.fillValid()
+        vm.onContactNumberChange("917123456")
+        vm.submit {}
+        assertEquals(0, calls)
+        assertEquals("Enter 10 digits starting with 9 or 8.", vm.state.value.error)
+    }
+
+    @Test
+    fun invalidMobilePrefix_isRejected_andEightIsAccepted() {
+        var received: String? = null
+        val vm = RegisterViewModel { _, contact, _, _ -> received = contact; Result.success(user) }
+        vm.fillValid()
+        vm.onContactNumberChange("7123456789")
+        vm.submit {}
+        assertNull(received)
+        assertEquals("Enter 10 digits starting with 9 or 8.", vm.state.value.error)
+
+        vm.onContactNumberChange("8123456789")
+        vm.submit {}
+        assertEquals("08123456789", received)
+    }
+
+    @Test
+    fun passwordMissingASpecialCharacter_isRejectedBeforeSubmission() {
+        var calls = 0
+        val vm = RegisterViewModel { _, _, _, _ -> calls++; Result.success(user) }
+        vm.fillValid()
+        vm.onPasswordChange("Str0ngPassw0rd")
+        vm.onConfirmationChange("Str0ngPassw0rd")
+        vm.submit {}
+        assertEquals(0, calls)
+        assertEquals("Include an uppercase letter, a lowercase letter, a number, and a special character.", vm.state.value.error)
     }
 
     @Test
@@ -146,7 +209,7 @@ class RegisterViewModelTest {
         vm.submit {}
         assertNotNull(vm.state.value.error)
 
-        vm.onFullNameChange("J")
+        vm.onFirstNameChange("J")
         assertNull(vm.state.value.error)
     }
 }

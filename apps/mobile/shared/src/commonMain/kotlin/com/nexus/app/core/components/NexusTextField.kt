@@ -1,9 +1,10 @@
 package com.nexus.app.core.components
 
+import com.nexus.app.core.theme.NexusButtonShape
+
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Visibility
@@ -83,7 +84,7 @@ fun NexusTextField(
                     }
                 }
             } else null,
-            shape = RoundedCornerShape(10.dp),
+            shape = NexusButtonShape,
             colors = OutlinedTextFieldDefaults.colors(
                 focusedBorderColor = NexusColors.PrimaryBlue,
                 unfocusedBorderColor = NexusColors.Border,

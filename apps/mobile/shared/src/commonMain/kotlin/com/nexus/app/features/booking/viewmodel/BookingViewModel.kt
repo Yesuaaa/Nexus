@@ -76,7 +76,10 @@ class BookingViewModel(private val repository: BookingGateway) : ViewModel() {
     fun goTo(step: Int) {
         val current = mutableState.value
         if (current.submitting || current.pendingSubmission != null) return
-        if (step == 3 && !current.packageSelected) return
+        if (step == 3) {
+            if (!current.packageSelected) return
+            loadSpecialists()
+        }
         if (step == 4) {
             val errors = current.draft.errors()
             if (errors.isNotEmpty()) { mutableState.update { it.copy(fieldErrors = errors) }; return }

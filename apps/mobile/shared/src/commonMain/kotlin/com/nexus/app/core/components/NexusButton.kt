@@ -1,8 +1,11 @@
 package com.nexus.app.core.components
 
 import com.nexus.app.core.theme.NexusButtonShape
+import com.nexus.app.core.theme.NexusButtonHeight
+import com.nexus.app.core.theme.NexusCompactButtonHeight
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
@@ -33,11 +36,12 @@ fun NexusButton(
     variant: NexusButtonVariant = NexusButtonVariant.PRIMARY,
     enabled: Boolean = true,
     loading: Boolean = false,
-    compact: Boolean = false
+    compact: Boolean = false,
+    fillWidth: Boolean = true,
 ) {
     val buttonModifier = modifier
-        .fillMaxWidth()
-        .heightIn(min = if (compact) 40.dp else 48.dp)
+        .then(if (fillWidth) Modifier.fillMaxWidth() else Modifier)
+        .heightIn(min = if (compact && !fillWidth) NexusCompactButtonHeight else NexusButtonHeight)
 
     if (variant == NexusButtonVariant.PRIMARY) {
         Button(
@@ -45,6 +49,7 @@ fun NexusButton(
             modifier = buttonModifier,
             enabled = enabled && !loading,
             shape = NexusButtonShape,
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
             colors = ButtonDefaults.buttonColors(
                 containerColor = NexusColors.PrimaryBlue,
                 contentColor = Color.White,
@@ -60,6 +65,7 @@ fun NexusButton(
             modifier = buttonModifier,
             enabled = enabled && !loading,
             shape = NexusButtonShape,
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
             border = BorderStroke(1.dp, NexusColors.PrimaryBlue.copy(alpha = if (enabled && !loading) 1f else 0.5f)),
             colors = ButtonDefaults.outlinedButtonColors(
                 contentColor = NexusColors.PrimaryBlue
@@ -87,7 +93,7 @@ private fun ButtonContent(
         } else {
             Text(
                 text = text,
-                fontSize = if (compact) 13.sp else 15.sp,
+                fontSize = if (compact) 14.sp else 15.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = textColor
             )

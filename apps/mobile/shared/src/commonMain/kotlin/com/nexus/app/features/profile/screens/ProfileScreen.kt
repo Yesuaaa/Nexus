@@ -1,5 +1,9 @@
 package com.nexus.app.features.profile.screens
 
+import com.nexus.app.core.theme.NexusButtonHeight
+
+import com.nexus.app.core.theme.NexusCardShape
+
 import com.nexus.app.core.components.LocalNexusBottomPadding
 import com.nexus.app.core.components.NexusSkeletonContent
 import com.nexus.app.core.components.SkeletonLayout
@@ -42,6 +46,7 @@ import androidx.compose.ui.unit.sp
 import androidx.navigation.compose.*
 import coil3.compose.AsyncImage
 import com.nexus.app.core.components.NexusDropdown
+import com.nexus.app.core.components.NexusSlidingContent
 import com.nexus.app.core.components.LocalNexusToast
 import com.nexus.app.core.components.ToastKind
 import com.nexus.app.core.files.LocalPlatformFiles
@@ -57,7 +62,7 @@ import kotlinx.coroutines.launch
 import kotlinx.datetime.*
 import org.koin.compose.viewmodel.koinViewModel
 
-private val pageBackground = Color(0xFFF7F8FA)
+private val pageBackground = Color(0xFFF1F4FC)
 private val ink = Color(0xFF1A2233)
 private val muted = Color(0xFF52627A)
 private val blue = NexusColors.PrimaryBlue
@@ -109,7 +114,7 @@ fun ProfileScreen(
                     ProfileIdentity(profile, account, preferences, { nav.navigate("images") }, { nav.navigate("details") })
                     AccountCard {
                         CardHeading("About", { nav.navigate("details") })
-                        Hint("Manage your contact details and account information from your profile.")
+                        Hint("View and update your personal details and account information.")
                     }
                     AccountCard {
                         CardHeading("Contact information", { nav.navigate("details") })
@@ -122,9 +127,13 @@ fun ProfileScreen(
                         Detail(Icons.Outlined.VerifiedUser, "", "Keep your account protected with a strong password.")
                         Action("Change password", { nav.navigate("password") }, outlined = true)
                         HorizontalDivider(color = NexusColors.Border)
-                        account.createdAt?.let { Detail(Icons.Outlined.CalendarMonth, "Joined", dateLabel(it, preferences)) }
+                        account.createdAt?.let {
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Outlined.CalendarMonth, null, tint = muted, modifier = Modifier.size(18.dp))
+                                Text("Joined ${dateLabel(it, preferences)}", fontSize = 13.sp, lineHeight = 20.sp, color = muted)
+                            }
+                        }
                     }
-                    Action("Settings", { nav.navigate("settings") }, outlined = true)
                 }
             }
             composable("details") {
@@ -164,58 +173,67 @@ fun ProfileScreen(
     }
 }
 @Composable private fun AccountCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    Surface(modifier.fillMaxWidth(), shape = RoundedCornerShape(6.dp), color = Color.White, border = BorderStroke(1.dp, NexusColors.Border)) {
+    Surface(modifier.fillMaxWidth(), shape = NexusCardShape, color = Color.White, border = BorderStroke(1.dp, NexusColors.Border)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp), content = content)
     }
 }
 @Composable private fun CardHeading(title: String, edit: (() -> Unit)? = null) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(title, Modifier.weight(1f), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = ink)
+        Text(title, Modifier.weight(1f), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = ink)
         if (edit != null) IconButton(onClick = edit, modifier = Modifier.size(32.dp)) { Icon(Icons.Outlined.Edit, "Edit $title", tint = blue, modifier = Modifier.size(18.dp)) }
     }
 }
-@Composable private fun Hint(text: String) { Text(text, fontSize = 12.sp, lineHeight = 18.sp, color = muted) }
+@Composable private fun Hint(text: String) { Text(text, fontSize = 13.sp, lineHeight = 20.sp, color = muted) }
 @Composable private fun Detail(icon: ImageVector, label: String, value: String) {
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Icon(icon, null, tint = muted, modifier = Modifier.size(18.dp))
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            if (label.isNotBlank()) Text(label, fontSize = 11.sp, color = muted)
-            Text(value, fontSize = 13.sp, color = ink)
+            if (label.isNotBlank()) Text(label, fontSize = 12.sp, color = muted)
+            Text(value, fontSize = 14.sp, lineHeight = 20.sp, color = ink)
         }
     }
 }
-@Composable private fun Action(text: String, click: () -> Unit, enabled: Boolean = true, outlined: Boolean = false) {
-    if (outlined) OutlinedButton(onClick = click, enabled = enabled, modifier = Modifier.fillMaxWidth(), shape = NexusButtonShape, border = BorderStroke(1.dp, NexusColors.Border)) { Text(text, color = if (enabled) blue else muted, fontSize = 13.sp) }
-    else Button(onClick = click, enabled = enabled, modifier = Modifier.fillMaxWidth(), shape = NexusButtonShape, colors = ButtonDefaults.buttonColors(containerColor = blue)) { Text(text, color = Color.White, fontSize = 13.sp) }
+@Composable private fun Action(text: String, click: () -> Unit, enabled: Boolean = true, outlined: Boolean = false, icon: ImageVector? = null) {
+    if (outlined) OutlinedButton(onClick = click, enabled = enabled, modifier = Modifier.fillMaxWidth().heightIn(min = NexusButtonHeight), shape = NexusButtonShape, border = BorderStroke(1.dp, NexusColors.Border)) { Text(text, color = if (enabled) blue else muted, fontSize = 13.sp) }
+    else Button(onClick = click, enabled = enabled, elevation = null, modifier = Modifier.fillMaxWidth().heightIn(min = NexusButtonHeight), shape = NexusButtonShape, colors = ButtonDefaults.buttonColors(containerColor = blue)) {
+        if (icon != null) { Icon(icon, null, Modifier.size(16.dp)); Spacer(Modifier.width(8.dp)) }
+        Text(text, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+    }
 }
 @Composable private fun ProfileIdentity(profile: Profile?, user: AuthUser, preferences: Preferences, images: () -> Unit, edit: () -> Unit) {
-    Surface(shape = RoundedCornerShape(6.dp), color = Color.White, border = BorderStroke(1.dp, NexusColors.Border)) {
+    Surface(shape = NexusCardShape, color = Color.White, border = BorderStroke(1.dp, NexusColors.Border)) {
         Column {
-            Box(Modifier.fillMaxWidth().height(148.dp).background(blue)) {
+            Box(Modifier.fillMaxWidth().height(112.dp).background(blue)) {
                 if (profile?.bannerUrl != null) AsyncImage(resolveMediaUrl(profile.bannerUrl), "Cover banner", Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                 else {
                     Box(Modifier.size(180.dp).offset(160.dp, 60.dp).background(Color.White.copy(alpha = .05f), CircleShape))
                     Box(Modifier.size(150.dp).offset(240.dp, (-40).dp).background(Color.White.copy(alpha = .05f), CircleShape))
                 }
-                TextButton(shape = NexusButtonShape, onClick = images, modifier = Modifier.align(Alignment.TopEnd).padding(8.dp), colors = ButtonDefaults.textButtonColors(contentColor = Color.White)) {
+                TextButton(shape = NexusButtonShape, onClick = images, modifier = Modifier.align(Alignment.TopEnd).padding(12.dp), colors = ButtonDefaults.textButtonColors(containerColor = Color.Black.copy(alpha = .16f), contentColor = Color.White)) {
                     Icon(Icons.Outlined.PhotoCamera, null, Modifier.size(14.dp)); Spacer(Modifier.width(6.dp)); Text("Edit banner", color = Color.White, fontSize = 11.sp)
                 }
             }
-            Column(Modifier.padding(horizontal = 16.dp).offset(y = (-36).dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Box {
-                    Box(Modifier.size(84.dp).clip(CircleShape).background(Color(0xFFE9EFF9)).clickable(onClick = images), contentAlignment = Alignment.Center) {
-                        if (profile?.imageUrl != null) AsyncImage(resolveMediaUrl(profile.imageUrl), "Profile picture", Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                        else Text((user.fullName ?: user.email).take(1).uppercase(), fontSize = 28.sp, color = blue)
+            Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Box(Modifier.fillMaxWidth().height(40.dp)) {
+                    Box(Modifier.wrapContentSize(Alignment.TopStart, unbounded = true).offset(y = (-40).dp).size(80.dp).background(Color.White, CircleShape).padding(3.dp)) {
+                        Box(Modifier.fillMaxSize().clip(CircleShape).background(Color(0xFFE9EFF9)).clickable(onClick = images), contentAlignment = Alignment.Center) {
+                            if (profile?.imageUrl != null) AsyncImage(resolveMediaUrl(profile.imageUrl), "Profile picture", Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                            else {
+                                val names = user.fullName.orEmpty().trim().split(Regex("\\s+")).filter { it.isNotBlank() }
+                                val initials = if (names.size > 1) "${names.first().first()}${names.last().first()}" else (names.firstOrNull() ?: user.email).take(2)
+                                Text(initials.uppercase(), fontSize = 26.sp, fontWeight = FontWeight.SemiBold, color = blue)
+                            }
+                        }
+                        IconButton(onClick = images, modifier = Modifier.align(Alignment.BottomEnd).offset(x = 2.dp, y = 2.dp).size(26.dp).background(Color.White, CircleShape)) { Icon(Icons.Outlined.PhotoCamera, "Edit profile photo", Modifier.size(14.dp), tint = blue) }
                     }
-                    IconButton(onClick = images, modifier = Modifier.align(Alignment.BottomEnd).size(32.dp).background(Color.White, CircleShape)) { Icon(Icons.Outlined.PhotoCamera, "Edit profile photo", Modifier.size(16.dp), tint = blue) }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(user.fullName ?: "Your profile", fontWeight = FontWeight.SemiBold, color = ink)
+                    Text(user.fullName ?: "Your profile", Modifier.weight(1f, fill = false), fontSize = 23.sp, lineHeight = 29.sp, fontWeight = FontWeight.SemiBold, color = ink)
                     Surface(color = Color(0xFFE9EFF9), shape = RoundedCornerShape(4.dp)) { Text(roleLabel(user.role), Modifier.padding(horizontal = 6.dp, vertical = 2.dp), fontSize = 10.sp, color = blue) }
                 }
                 Hint(if (user.role == "USER") "Client at Converyn" else "Converyn")
                 user.createdAt?.let { Detail(Icons.Outlined.CalendarMonth, "", "Member since ${dateLabel(it, preferences)}") }
-                Action("Edit profile", edit, enabled = profile != null)
+                Action("Edit profile", edit, enabled = profile != null, icon = Icons.Outlined.Edit)
             }
         }
     }
@@ -244,7 +262,7 @@ private fun roleLabel(role: String) = when (role) { "USER" -> "Client"; "SUPERAD
             wasFocused = it.isFocused
         }, isError = error != null,
             supportingText = if (error != null) { { Text(error, color = NexusColors.ErrorRed, fontSize = 11.sp) } } else null,
-            enabled = enabled, readOnly = readOnly, singleLine = true, shape = RoundedCornerShape(6.dp),
+            enabled = enabled, readOnly = readOnly, singleLine = true, shape = NexusButtonShape,
             visualTransformation = if (password && !visible) PasswordVisualTransformation() else VisualTransformation.None,
             trailingIcon = if (password) { { IconButton(onClick = { visible = !visible }) { Icon(if (visible) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility, if (visible) "Hide $label" else "Show $label", Modifier.size(18.dp)) } } }
                 else if (readOnly) { { Icon(Icons.Outlined.Lock, "Read-only", Modifier.size(16.dp)) } } else null)
@@ -279,7 +297,7 @@ private fun roleLabel(role: String) = when (role) { "USER" -> "Client"; "SUPERAD
         val draft = if (isAvatar) avatar else banner
         AccountCard {
             CardHeading(if (isAvatar) "Profile picture" else "Cover banner")
-            val modifier = if (isAvatar) Modifier.size(96.dp).clip(CircleShape) else Modifier.fillMaxWidth().height(132.dp).clip(RoundedCornerShape(6.dp))
+            val modifier = if (isAvatar) Modifier.size(96.dp).clip(CircleShape) else Modifier.fillMaxWidth().height(132.dp).clip(NexusCardShape)
             Box(modifier.background(Color(0xFFE9EFF9)), contentAlignment = Alignment.Center) {
                 val image: Any? = draft?.bytes ?: if (isAvatar) profile.imageUrl else profile.bannerUrl
                 if (image != null) AsyncImage(if (image is String) resolveMediaUrl(image) else image, if (isAvatar) "Profile picture preview" else "Banner preview", Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
@@ -355,6 +373,7 @@ private fun roleLabel(role: String) = when (role) { "USER" -> "Client"; "SUPERAD
     val scrollState = rememberScrollState()
     var sectionTarget by remember { mutableStateOf("sessions") }
     var sectionRequest by remember { mutableStateOf(0) }
+    var tabContentOffset by remember { mutableStateOf(0) }
     var sessionsOffset by remember(tab) { mutableStateOf<Int?>(null) }
     LaunchedEffect(sectionRequest) {
         if (sectionRequest > 0) {
@@ -376,88 +395,90 @@ private fun roleLabel(role: String) = when (role) { "USER" -> "Client"; "SUPERAD
             }
         }
         if (settings == null) { Hint("Loading account settings..."); return@AccountPage }
-        when (tab) {
-            0 -> {
-                AccountCard {
-                    Detail(Icons.Outlined.Key, "Password", "Keep your account password secure and up to date.")
-                    Action("Change password", password, !busy, outlined = true)
-                }
-                AccountCard(Modifier.onGloballyPositioned { sessionsOffset = it.positionInParent().y.roundToInt() }) {
-                    CardHeading("Active sessions")
-                    Hint("Review where you're signed in and manage your active sessions.")
-                    if (settings.sessions.isEmpty()) Hint("No active sessions to display.")
-                    settings.sessions.forEach { session ->
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Icon(Icons.Outlined.Devices, null, Modifier.size(18.dp), tint = muted)
-                                Text(session.device, Modifier.weight(1f), fontSize = 12.sp, color = ink)
-                                if (session.current) Surface(color = Color(0xFFE9EFF9), shape = RoundedCornerShape(4.dp)) { Text("Current session", Modifier.padding(4.dp), color = blue, fontSize = 12.sp) }
+        NexusSlidingContent(tab, { it }, Modifier.onGloballyPositioned { tabContentOffset = it.positionInParent().y.roundToInt() }) { visibleTab ->
+            when (visibleTab) {
+                0 -> {
+                    AccountCard {
+                        Detail(Icons.Outlined.Key, "Password", "Keep your account password secure and up to date.")
+                        Action("Change password", password, !busy, outlined = true)
+                    }
+                    AccountCard(Modifier.onGloballyPositioned { sessionsOffset = tabContentOffset + it.positionInParent().y.roundToInt() }) {
+                        CardHeading("Active sessions")
+                        Hint("Review where you're signed in and manage your active sessions.")
+                        if (settings.sessions.isEmpty()) Hint("No active sessions to display.")
+                        settings.sessions.forEach { session ->
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Icon(Icons.Outlined.Devices, null, Modifier.size(18.dp), tint = muted)
+                                    Text(session.device, Modifier.weight(1f), fontSize = 12.sp, color = ink)
+                                    if (session.current) Surface(color = Color(0xFFE9EFF9), shape = RoundedCornerShape(4.dp)) { Text("Current session", Modifier.padding(4.dp), color = blue, fontSize = 12.sp) }
+                                }
+                                Hint(session.location ?: "Location unavailable")
+                                Hint("Signed in ${dateLabel(session.createdAt, saved)}")
+                                session.lastActiveAt?.let { Hint("Last active ${dateLabel(it, saved)}") }
+                                if (!session.current) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                    Button(onClick = { revokeTarget = session }, enabled = !busy, shape = NexusButtonShape, colors = ButtonDefaults.buttonColors(containerColor = NexusColors.ErrorRed, contentColor = Color.White, disabledContainerColor = NexusColors.ErrorRed.copy(alpha = 0.5f), disabledContentColor = Color.White.copy(alpha = 0.7f))) { Text("Sign out", fontSize = 12.sp) }
+                                }
+                                HorizontalDivider(color = NexusColors.Border)
                             }
-                            Hint(session.location ?: "Location unavailable")
-                            Hint("Signed in ${dateLabel(session.createdAt, saved)}")
-                            session.lastActiveAt?.let { Hint("Last active ${dateLabel(it, saved)}") }
-                            if (!session.current) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                                Button(onClick = { revokeTarget = session }, enabled = !busy, shape = NexusButtonShape, colors = ButtonDefaults.buttonColors(containerColor = NexusColors.ErrorRed, contentColor = Color.White, disabledContainerColor = NexusColors.ErrorRed.copy(alpha = 0.5f), disabledContentColor = Color.White.copy(alpha = 0.7f))) { Text("Sign out", fontSize = 12.sp) }
-                            }
-                            HorizontalDivider(color = NexusColors.Border)
                         }
+                        Button(onClick = { revokeAll = true }, enabled = !busy && settings.sessions.any { !it.current },
+                            modifier = Modifier.fillMaxWidth().heightIn(min = NexusButtonHeight), shape = NexusButtonShape,
+                            colors = ButtonDefaults.buttonColors(containerColor = NexusColors.ErrorRed, contentColor = Color.White,
+                                disabledContainerColor = NexusColors.ErrorRed.copy(alpha = .5f), disabledContentColor = Color.White.copy(alpha = .7f))) {
+                            Text("Sign out all other sessions", fontSize = 13.sp)
+                        }
+                        Hint("Your current session will stay signed in.")
                     }
-                    Button(onClick = { revokeAll = true }, enabled = !busy && settings.sessions.any { !it.current },
-                        modifier = Modifier.fillMaxWidth(), shape = NexusButtonShape,
-                        colors = ButtonDefaults.buttonColors(containerColor = NexusColors.ErrorRed, contentColor = Color.White,
-                            disabledContainerColor = NexusColors.ErrorRed.copy(alpha = .5f), disabledContentColor = Color.White.copy(alpha = .7f))) {
-                        Text("Sign out all other sessions", fontSize = 13.sp)
+                }
+                1 -> AccountCard {
+                    CardHeading("Notifications")
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) { Text("Workflow updates", color = ink, fontSize = 14.sp); Hint("Get notified about activity on your requests.") }
+                        Switch(checked = draft.workflowNotifications, onCheckedChange = { draft = draft.copy(workflowNotifications = it) }, enabled = !busy)
                     }
-                    Hint("Your current session will stay signed in.")
+                    Action(if (busy) "Saving..." else "Save notifications", { save(draft) }, !busy && draft != saved)
+                }
+                2 -> AccountCard {
+                    CardHeading("Date and time")
+                    Hint("Choose how dates and times appear in your account and notifications.")
+                    Selector("Time zone", draft.timeZone, (listOf(saved.timeZone, "Asia/Manila", "Asia/Shanghai", "Asia/Singapore", "Asia/Tokyo", "UTC", "America/New_York", "America/Los_Angeles", "Europe/London", "Australia/Sydney")).distinct(), !busy) { draft = draft.copy(timeZone = it) }
+                    Selector("Date format", draft.dateFormat, listOf("MM/DD/YYYY", "DD/MM/YYYY", "YYYY-MM-DD"), !busy) { draft = draft.copy(dateFormat = it) }
+                    Selector("Time format", draft.timeFormat, listOf("12h", "24h"), !busy) { draft = draft.copy(timeFormat = it) }
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        OutlinedButton(onClick = { draft = saved }, enabled = !busy && draft != saved, modifier = Modifier.weight(1f).heightIn(min = NexusButtonHeight), shape = NexusButtonShape) { Text("Cancel") }
+                        Button(onClick = { save(draft) }, enabled = !busy && draft != saved, modifier = Modifier.weight(1f).heightIn(min = NexusButtonHeight), shape = NexusButtonShape, colors = ButtonDefaults.buttonColors(containerColor = blue)) { Text(if (busy) "Saving..." else "Save preferences", color = Color.White, fontSize = 12.sp) }
+                    }
                 }
             }
-            1 -> AccountCard {
-                CardHeading("Notifications")
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) { Text("Workflow updates", color = ink, fontSize = 14.sp); Hint("Get notified about activity on your requests.") }
-                    Switch(checked = draft.workflowNotifications, onCheckedChange = { draft = draft.copy(workflowNotifications = it) }, enabled = !busy)
+            AccountCard {
+                CardHeading("Account shortcuts")
+                Shortcut(Icons.Outlined.Key, "Change password", "Update your account password.", password)
+                Shortcut(Icons.Outlined.Devices, "Active sessions", "Manage your signed-in devices.") { tab = 0; sectionTarget = "sessions"; sectionRequest++ }
+                Shortcut(Icons.Outlined.NotificationsNone, "Notification settings", "Change which updates you receive.") { tab = 1; sectionTarget = "notifications"; sectionRequest++ }
+            }
+            AccountCard {
+                CardHeading(if (visibleTab == 0) "Account protection" else "Your preferences")
+                if (visibleTab == 0) {
+                    Hint("Active sessions"); Text(settings.sessions.size.toString(), color = ink, fontSize = 13.sp)
+                    Hint("This session"); Text(settings.sessions.firstOrNull { it.current }?.device ?: "Unknown device", color = ink, fontSize = 13.sp)
+                    Hint("After changing your password, you can review and sign out other devices above.")
+                } else {
+                    Hint("Time zone"); Text(draft.timeZone, color = ink, fontSize = 13.sp)
+                    Hint("Date format"); Text(draft.dateFormat, color = ink, fontSize = 13.sp)
+                    Hint("Time format"); Text(if (draft.timeFormat == "12h") "12-hour (AM/PM)" else "24-hour", color = ink, fontSize = 13.sp)
                 }
-                Action(if (busy) "Saving..." else "Save notifications", { save(draft) }, !busy && draft != saved)
             }
-            2 -> AccountCard {
-                CardHeading("Date and time")
-                Hint("Choose how dates and times appear in your account and notifications.")
-                Selector("Time zone", draft.timeZone, (listOf(saved.timeZone, "Asia/Manila", "Asia/Shanghai", "Asia/Singapore", "Asia/Tokyo", "UTC", "America/New_York", "America/Los_Angeles", "Europe/London", "Australia/Sydney")).distinct(), !busy) { draft = draft.copy(timeZone = it) }
-                Selector("Date format", draft.dateFormat, listOf("MM/DD/YYYY", "DD/MM/YYYY", "YYYY-MM-DD"), !busy) { draft = draft.copy(dateFormat = it) }
-                Selector("Time format", draft.timeFormat, listOf("12h", "24h"), !busy) { draft = draft.copy(timeFormat = it) }
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    OutlinedButton(onClick = { draft = saved }, enabled = !busy && draft != saved, modifier = Modifier.weight(1f), shape = NexusButtonShape) { Text("Cancel") }
-                    Button(onClick = { save(draft) }, enabled = !busy && draft != saved, modifier = Modifier.weight(1f), shape = NexusButtonShape, colors = ButtonDefaults.buttonColors(containerColor = blue)) { Text(if (busy) "Saving..." else "Save preferences", color = Color.White, fontSize = 12.sp) }
-                }
+            if (visibleTab == 2) AccountCard {
+                CardHeading("Time preview")
+                var now by remember { mutableStateOf(Clock.System.now()) }
+                LaunchedEffect(Unit) { while (true) { now = Clock.System.now(); delay(1000) } }
+                val local = now.toLocalDateTime(TimeZone.of(draft.timeZone))
+                val hour = if (draft.timeFormat == "24h") local.hour else ((local.hour + 11) % 12 + 1)
+                val suffix = if (draft.timeFormat == "12h") if (local.hour >= 12) " PM" else " AM" else ""
+                Text("${hour.toString().padStart(2, '0')}:${local.minute.toString().padStart(2, '0')}$suffix", color = ink, fontSize = 26.sp, fontWeight = FontWeight.SemiBold)
+                Hint(dateLabel(now.toString(), draft)); Hint(draft.timeZone)
             }
-        }
-        AccountCard {
-            CardHeading("Account shortcuts")
-            Shortcut(Icons.Outlined.Key, "Change password", "Update your account password.", password)
-            Shortcut(Icons.Outlined.Devices, "Active sessions", "Manage your signed-in devices.") { tab = 0; sectionTarget = "sessions"; sectionRequest++ }
-            Shortcut(Icons.Outlined.NotificationsNone, "Notification settings", "Change which updates you receive.") { tab = 1; sectionTarget = "notifications"; sectionRequest++ }
-        }
-        AccountCard {
-            CardHeading(if (tab == 0) "Account protection" else "Your preferences")
-            if (tab == 0) {
-                Hint("Active sessions"); Text(settings.sessions.size.toString(), color = ink, fontSize = 13.sp)
-                Hint("This session"); Text(settings.sessions.firstOrNull { it.current }?.device ?: "Unknown device", color = ink, fontSize = 13.sp)
-                Hint("After changing your password, you can review and sign out other devices above.")
-            } else {
-                Hint("Time zone"); Text(draft.timeZone, color = ink, fontSize = 13.sp)
-                Hint("Date format"); Text(draft.dateFormat, color = ink, fontSize = 13.sp)
-                Hint("Time format"); Text(if (draft.timeFormat == "12h") "12-hour (AM/PM)" else "24-hour", color = ink, fontSize = 13.sp)
-            }
-        }
-        if (tab == 2) AccountCard {
-            CardHeading("Time preview")
-            var now by remember { mutableStateOf(Clock.System.now()) }
-            LaunchedEffect(Unit) { while (true) { now = Clock.System.now(); delay(1000) } }
-            val local = now.toLocalDateTime(TimeZone.of(draft.timeZone))
-            val hour = if (draft.timeFormat == "24h") local.hour else ((local.hour + 11) % 12 + 1)
-            val suffix = if (draft.timeFormat == "12h") if (local.hour >= 12) " PM" else " AM" else ""
-            Text("${hour.toString().padStart(2, '0')}:${local.minute.toString().padStart(2, '0')}$suffix", color = ink, fontSize = 26.sp, fontWeight = FontWeight.SemiBold)
-            Hint(dateLabel(now.toString(), draft)); Hint(draft.timeZone)
         }
     }
     if (revokeTarget != null || revokeAll) NexusAlertDialog(

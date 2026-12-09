@@ -5,12 +5,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
-import com.nexus.app.core.theme.NexusColors
+import com.nexus.app.core.theme.NexusButtonShape
 
-/** Subtle elevation shadow aligned to the 8dp dropdown surface bounds without detached bars. */
+/** A soft outline shadow, shared by select triggers instead of a painted strip. */
 internal fun Modifier.dropdownShadow(): Modifier = shadow(
-    elevation = 3.dp,
-    shape = RoundedCornerShape(8.dp),
-    ambientColor = NexusColors.PrimaryBlue.copy(alpha = .08f),
+    elevation = 4.dp,
+    shape = NexusButtonShape,
+    clip = false,
+    ambientColor = Color.Black.copy(alpha = .08f),
     spotColor = Color.Black.copy(alpha = .12f),
 )

@@ -1,5 +1,7 @@
 package com.nexus.app.features.billing.screens
 
+import com.nexus.app.core.theme.NexusCardShape
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -23,6 +25,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.ReceiptLong
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -55,6 +58,7 @@ import com.nexus.app.features.billing.model.BillingPayment
 import com.nexus.app.features.billing.viewmodel.BillingUiState
 import com.nexus.app.features.billing.viewmodel.BillingViewModel
 import com.nexus.app.core.components.NexusSkeletonContent
+import com.nexus.app.core.components.LocalNexusBottomPadding
 import com.nexus.app.core.components.NexusSkeletonPlaceholder
 import com.nexus.app.core.components.SkeletonLayout
 import kotlinx.datetime.Instant
@@ -62,10 +66,10 @@ import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import org.koin.compose.viewmodel.koinViewModel
 
-private val DueCardBackground = Color(0xFFEAF1FD)
-private val DueCardBorder = Color(0xFFB9CBEE)
-private val DueCardDivider = Color(0xFFC7D7EF)
-private val BillingActionBlue = Color(0xFF203F8C)
+private val DueCardBackground = Color(0xFFEDF2FF)
+private val DueCardBorder = Color(0xFFD4DFF6)
+private val BillingActionBlue = NexusColors.PrimaryBlue
+private val BillingBackground = Color(0xFFF1F4FC)
 private val SlateBg = Color(0xFFF1F5F9)
 private val SlateText = Color(0xFF334155)
 private val EmeraldBg = Color(0xFFD1FAE5)
@@ -88,14 +92,15 @@ fun BillingLogsScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(NexusColors.Background)
+            .background(BillingBackground)
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 16.dp),
+            .padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 20.dp + LocalNexusBottomPadding.current),
         verticalArrangement = Arrangement.spacedBy(20.dp)
     ) {
         Text(
             text = "See what\u2019s due and review payments for your booked services.",
-            fontSize = 13.sp,
+            fontSize = 14.sp,
+            lineHeight = 21.sp,
             color = NexusColors.TextSecondary
         )
 
@@ -106,7 +111,7 @@ fun BillingLogsScreen(
 
             state.error != null -> {
                 Surface(
-                    shape = RoundedCornerShape(10.dp),
+                    shape = NexusCardShape,
                     color = NexusColors.ErrorLightBg,
                     border = BorderStroke(1.dp, NexusColors.ErrorRed.copy(alpha = 0.25f)),
                     modifier = Modifier.fillMaxWidth()
@@ -166,93 +171,46 @@ fun BillingLogsScreen(
 }
 
 @Composable
-private fun DueNextSection(
-    payments: List<BillingPayment>,
-    onReview: (BillingPayment) -> Unit
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(
-            text = "Due next",
-            fontSize = 16.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = NexusColors.TextPrimary
-        )
+private fun BillingSectionHeading(title: String, count: Int) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = NexusColors.TextPrimary)
+        if (count > 0) Surface(color = Color(0xFFE4EAF8), shape = RoundedCornerShape(50)) {
+            Text(count.toString(), Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                fontSize = 12.sp, fontWeight = FontWeight.Medium, color = BillingActionBlue)
+        }
+    }
+}
 
-        if (payments.isEmpty()) {
-            EmptyBillingCard("No payments due.")
-        } else {
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = DueCardBackground,
-                border = BorderStroke(1.dp, DueCardBorder),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column {
-                    payments.forEachIndexed { index, payment ->
-                        val isDemo = payment.bookingReference == "DEMO-BILLING-001"
-                        if (index > 0) {
-                            HorizontalDivider(color = DueCardDivider, thickness = 1.dp)
+@Composable
+private fun DueNextSection(payments: List<BillingPayment>, onReview: (BillingPayment) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        BillingSectionHeading("Due next", payments.size)
+        if (payments.isEmpty()) EmptyBillingCard("No payments due.")
+        payments.forEach { payment ->
+            Surface(shape = NexusCardShape, color = DueCardBackground,
+                border = BorderStroke(1.dp, DueCardBorder), modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.Top) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Text(payment.serviceName, fontSize = 15.sp, lineHeight = 21.sp,
+                                fontWeight = FontWeight.SemiBold, color = NexusColors.TextPrimary)
+                            Text(payment.bookingReference ?: "Booked service", fontSize = 12.sp,
+                                color = NexusColors.TextSecondary)
                         }
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { onReview(payment) }
-                                .padding(horizontal = 16.dp, vertical = 14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Text(
-                                    text = if (isDemo) "Website Development" else payment.serviceName,
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = NexusColors.TextPrimary
-                                )
-                                Text(
-                                    text = if (isDemo) {
-                                        "INV-003 \u00b7 BK-2026-0142"
-                                    } else {
-                                        payment.bookingReference ?: "Booked service"
-                                    },
-                                    fontSize = 12.sp,
-                                    color = NexusColors.TextSecondary
-                                )
-                                Row(
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = formatBillingAmount(payment.amount, payment.currency),
-                                        fontSize = 14.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = NexusColors.TextPrimary
-                                    )
-                                    Text(
-                                        text = "\u00b7",
-                                        fontSize = 12.sp,
-                                        color = NexusColors.TextSecondary
-                                    )
-                                    Text(
-                                        text = if (isDemo) "Due Nov 20, 2026" else "Payment due",
-                                        fontSize = 12.sp,
-                                        color = NexusColors.TextSecondary
-                                    )
-                                }
-                            }
-                            Button(
-                                onClick = { onReview(payment) },
-                                shape = NexusButtonShape,
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = BillingActionBlue,
-                                    contentColor = Color.White
-                                ),
-                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
-                            ) {
-                                Text("Review", fontSize = 12.sp, fontWeight = FontWeight.Medium)
-                            }
+                        BillingStatusPill("Payment due", NexusColors.StatusPendingBg, NexusColors.StatusPendingText)
+                    }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text(formatBillingAmount(payment.amount, payment.currency), Modifier.weight(1f),
+                            fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.SemiBold,
+                            color = NexusColors.TextPrimary)
+                        Button(onClick = { onReview(payment) }, shape = NexusButtonShape, elevation = null,
+                            modifier = Modifier.heightIn(min = 40.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = BillingActionBlue),
+                            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp)) {
+                            Text("Review", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }
@@ -262,87 +220,30 @@ private fun DueNextSection(
 }
 
 @Composable
-private fun PaymentHistorySection(
-    payments: List<BillingPayment>,
-    onSelect: (BillingPayment) -> Unit
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(
-            text = "Payment history",
-            fontSize = 16.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = NexusColors.TextPrimary
-        )
-
-        if (payments.isEmpty()) {
-            EmptyBillingCard("No payment history yet.")
-        } else {
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = NexusColors.Background,
-                border = BorderStroke(1.dp, NexusColors.Border),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column {
-                    payments.forEachIndexed { index, payment ->
-                        if (index > 0) {
-                            HorizontalDivider(color = NexusColors.Border, thickness = 1.dp)
+private fun PaymentHistorySection(payments: List<BillingPayment>, onSelect: (BillingPayment) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        BillingSectionHeading("Payment history", payments.size)
+        if (payments.isEmpty()) EmptyBillingCard("No payment history yet.")
+        else Surface(shape = NexusCardShape, color = Color.White,
+            border = BorderStroke(1.dp, NexusColors.Border), modifier = Modifier.fillMaxWidth()) {
+            Column {
+                payments.forEachIndexed { index, payment ->
+                    if (index > 0) HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = NexusColors.Border)
+                    val statusStyle = billingStatusStyle(payment)
+                    Column(Modifier.fillMaxWidth().clickable { onSelect(payment) }.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(payment.serviceName, Modifier.weight(1f), fontSize = 14.sp, lineHeight = 20.sp,
+                                fontWeight = FontWeight.Medium, color = NexusColors.TextPrimary)
+                            Text(formatBillingAmount(payment.amount, payment.currency), fontSize = 15.sp,
+                                fontWeight = FontWeight.SemiBold, color = NexusColors.TextPrimary)
+                            Icon(Icons.Outlined.ChevronRight, "View payment", tint = BillingActionBlue, modifier = Modifier.size(18.dp))
                         }
-                        val statusStyle = billingStatusStyle(payment)
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { onSelect(payment) }
-                                .padding(horizontal = 16.dp, vertical = 14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Text(
-                                    text = payment.serviceName,
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = NexusColors.TextPrimary
-                                )
-                                Text(
-                                    text = if (payment.status == "VERIFIED" && payment.verifiedAt != null) {
-                                        formatBillingDate(payment.verifiedAt)
-                                    } else {
-                                        payment.bookingReference ?: "Booked service"
-                                    },
-                                    fontSize = 12.sp,
-                                    color = NexusColors.TextSecondary
-                                )
-                                Row(
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = formatBillingAmount(payment.amount, payment.currency),
-                                        fontSize = 14.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = NexusColors.TextPrimary
-                                    )
-                                    BillingStatusPill(
-                                        label = statusStyle.label,
-                                        background = statusStyle.background,
-                                        textColor = statusStyle.textColor
-                                    )
-                                }
-                            }
-                            Icon(
-                                imageVector = Icons.Outlined.ChevronRight,
-                                contentDescription = when {
-                                    payment.proofFile != null && payment.status == "VERIFIED" -> "View receipt"
-                                    payment.proofFile != null -> "View proof"
-                                    else -> "View payment"
-                                },
-                                tint = NexusColors.TextSecondary,
-                                modifier = Modifier.size(20.dp)
-                            )
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(if (payment.status == "VERIFIED" && payment.verifiedAt != null) formatBillingDate(payment.verifiedAt)
+                                else payment.bookingReference ?: "Booked service", Modifier.weight(1f),
+                                fontSize = 12.sp, color = NexusColors.TextSecondary)
+                            BillingStatusPill(statusStyle.label, statusStyle.background, statusStyle.textColor)
                         }
                     }
                 }
@@ -354,17 +255,18 @@ private fun PaymentHistorySection(
 @Composable
 private fun EmptyBillingCard(message: String) {
     Surface(
-        shape = RoundedCornerShape(10.dp),
+        shape = NexusCardShape,
         color = NexusColors.Background,
         border = BorderStroke(1.dp, NexusColors.Border),
         modifier = Modifier.fillMaxWidth()
     ) {
-        Text(
-            text = message,
-            fontSize = 13.sp,
-            color = NexusColors.TextSecondary,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)
-        )
+        Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Surface(color = DueCardBackground, shape = NexusButtonShape) {
+                Icon(Icons.Outlined.ReceiptLong, null, Modifier.padding(10.dp).size(20.dp), tint = BillingActionBlue)
+            }
+            Text(message, fontSize = 14.sp, color = NexusColors.TextSecondary)
+        }
     }
 }
 
@@ -398,7 +300,7 @@ fun PaymentDetailsDialog(
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
         Surface(
-            shape = RoundedCornerShape(14.dp),
+            shape = NexusCardShape,
             color = NexusColors.Background,
             border = BorderStroke(1.dp, NexusColors.Border),
             modifier = Modifier
@@ -469,7 +371,7 @@ fun PaymentDetailsDialog(
                 val metadataRows = buildMetadataRows(payment)
                 if (metadataRows.isNotEmpty() || payment.proofFile != null) {
                     Surface(
-                        shape = RoundedCornerShape(10.dp),
+                        shape = NexusCardShape,
                         color = NexusColors.Background,
                         border = BorderStroke(1.dp, NexusColors.Border),
                         modifier = Modifier.fillMaxWidth()
@@ -635,8 +537,8 @@ private fun ProofAttachmentSection(
                             contentScale = ContentScale.Crop,
                             modifier = Modifier
                                 .size(72.dp)
-                                .clip(RoundedCornerShape(8.dp))
-                                .border(1.dp, NexusColors.Border, RoundedCornerShape(8.dp))
+                                .clip(NexusCardShape)
+                                .border(1.dp, NexusColors.Border, NexusCardShape)
                                 .clickable { onToggleExpand() }
                         )
                     }
@@ -662,8 +564,8 @@ private fun ProofAttachmentSection(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(max = 280.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .border(1.dp, NexusColors.Border, RoundedCornerShape(8.dp))
+                    .clip(NexusCardShape)
+                    .border(1.dp, NexusColors.Border, NexusCardShape)
             )
         }
     }
@@ -747,7 +649,7 @@ private fun BillingStatusPill(
 ) {
     Box(
         modifier = Modifier
-            .clip(RoundedCornerShape(999.dp))
+            .clip(RoundedCornerShape(6.dp))
             .background(background)
             .padding(horizontal = 10.dp, vertical = 3.dp)
     ) {
