@@ -17,13 +17,17 @@ import {
   migrationNames,
   readMigration,
 } from "../../support/pglite-app.js"
+import { postgresOnly } from "../../support/postgres-only.js"
 
 const target = process.env.BILLING_FILE_MATRIX_TEST_URL
 
 test(
   "Protected financial downloads enforce the resource and role matrix",
   {
-    skip: !target,
+    skip: postgresOnly(
+      "BILLING_FILE_MATRIX_TEST_URL",
+      "an empty PostgreSQL 16 database at postgresql://postgres:<password>@127.0.0.1:<port>/billing_file_qa_<hex> (the test applies the migrations)",
+    ),
     timeout: 120_000,
   },
   async (t) => {

@@ -20,6 +20,19 @@ import {
   readCachedAppearance,
   writeCachedAppearance,
 } from "../model/appearance-storage"
+import {
+  readCachedPreferences,
+  writeCachedPreferences,
+} from "../model/preferences-cache"
+import { combineAbortSignals } from "@/lib/abort-signals"
+
+function sessionPreferencesStorage(): Storage | null {
+  try {
+    return typeof window === "undefined" ? null : window.sessionStorage
+  } catch {
+    return null
+  }
+}
 
 function createDateFormatters(preferences: Preferences) {
   return {
@@ -55,11 +68,27 @@ const PreferencesContext = createContext<{
   savingAppearance: false,
   updateAppearance: async () => {},
 })
-export function PreferencesProvider({ children }: { children: ReactNode }) {
-  const [preferences, setPreferences] = useState(defaultPreferences)
+/**
+ * Renders immediately with the last-known (or default) preferences for this
+ * account and applies the server copy once `/api/auth/settings` answers;
+ * `initialized` reports whether that request has settled.
+ */
+export function PreferencesProvider({
+  accountId,
+  children,
+}: {
+  accountId: string
+  children: ReactNode
+}) {
+  const [lastKnown] = useState(() =>
+    readCachedPreferences(sessionPreferencesStorage(), accountId),
+  )
+  const [preferences, setPreferences] = useState<Preferences>(
+    () => lastKnown?.preferences ?? defaultPreferences,
+  )
   const [initialized, setInitialized] = useState(false)
   const [appearance, setAppearance] = useState<Appearance>(
-    () => readCachedAppearance() ?? "light",
+    () => lastKnown?.appearance ?? readCachedAppearance() ?? "light",
   )
   const [savingAppearance, setSavingAppearance] = useState(false)
   const appearanceInFlight = useRef(false)
@@ -95,9 +124,11 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const controller = new AbortController()
     const initialVersion = version.current
-    getSettings(
-      AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]),
-    )
+    const request = combineAbortSignals([
+      controller.signal,
+      AbortSignal.timeout(10_000),
+    ])
+    getSettings(request.signal)
       .then((data) => {
         if (
           !controller.signal.aborted &&
@@ -114,10 +145,18 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
       })
       .catch(() => {})
       .finally(() => {
+        request.dispose()
         if (!controller.signal.aborted) setInitialized(true)
       })
     return () => controller.abort()
   }, [])
+  useEffect(() => {
+    if (initialized)
+      writeCachedPreferences(sessionPreferencesStorage(), accountId, {
+        preferences,
+        appearance,
+      })
+  }, [accountId, initialized, preferences, appearance])
   return (
     <PreferencesContext
       value={{

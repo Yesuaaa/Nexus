@@ -18,14 +18,21 @@ import {
   migrationNames,
   readMigration,
 } from "../../support/pglite-app.js"
+import { postgresOnly } from "../../support/postgres-only.js"
 
 const migration = "20261204130000_expense_creation_receipts"
 const dependentMigration = "20261208000000_invoice_creation_claim_compatibility"
-const target = process.env.BILLING_TEST_DATABASE_URL
+const target = process.env.BILLING_REVALIDATION_TEST_URL
 
 test(
   "native PostgreSQL preserves legacy records and reconciles the independent expense replay",
-  { skip: !target, timeout: 120_000 },
+  {
+    skip: postgresOnly(
+      "BILLING_REVALIDATION_TEST_URL",
+      "its own empty PostgreSQL 16 database at postgresql://postgres:<password>@127.0.0.1:<port above 10000>/billing_test_<hex> with no Prisma migration ledger; the test runs prisma migrate deploy itself, so never reuse the BILLING_TEST_DATABASE_URL database of billing-concurrency.postgres.test.ts",
+    ),
+    timeout: 120_000,
+  },
   async (t) => {
     const url = new URL(target!)
     assert.equal(url.hostname, "127.0.0.1")

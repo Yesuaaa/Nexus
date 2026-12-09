@@ -5,7 +5,11 @@ import {
   assertStrongPassword,
   withinPasswordByteLimit,
 } from "../../shared/password-policy.js"
-import { normalizedEmail } from "../../shared/validation.js"
+import {
+  isPersonName,
+  normalizePersonName,
+  normalizedEmail,
+} from "../../shared/validation.js"
 import { publicUser } from "../users/users.dto.js"
 import { clearFailures, loginAllowed, recordFailure } from "./auth.limiter.js"
 import { hashPassword, verifyPassword } from "./auth.password.js"
@@ -81,14 +85,21 @@ export const authService = {
     }
     const cleanEmail = normalizedEmail(input.email)
     const password = input.password
-    const fullName = input.fullName
+    const fullName =
+      typeof input.fullName === "string"
+        ? normalizePersonName(input.fullName)
+        : input.fullName
     const contactNumber = input.contactNumber
 
     if (!cleanEmail) {
       throw new AuthError(400, "Provide a valid email address")
     }
     assertStrongPassword(password, (message) => new AuthError(400, message))
-    if (!validRegistrationProfile(fullName, contactNumber)) {
+    if (
+      !validRegistrationProfile(fullName, contactNumber) ||
+      // The registration form's name rule, as in Employee Management.
+      !isPersonName(fullName)
+    ) {
       throw new AuthError(400, "Provide a valid name and contact number")
     }
 
@@ -100,7 +111,7 @@ export const authService = {
     try {
       const user = await authRepository.createUser({
         email: cleanEmail,
-        fullName: (fullName as string).trim(),
+        fullName,
         contactNumber: (contactNumber as string).trim(),
         passwordHash: await hashPassword(password),
         role: Role.USER,

@@ -83,7 +83,8 @@ const copy = {
     lastNameRequired: "Enter your last name.",
     nameCombinedLength:
       "First and last name together must be 100 characters or fewer.",
-    nameInvalid: "Letters and spaces only.",
+    nameInvalid:
+      "Use letters, spaces, periods, apostrophes or hyphens, starting with a letter.",
     contactRequired: "Enter your contact number.",
     contactInvalid: "Enter 11 digits starting with 09 or 08.",
     emailRequired: "Enter your email address.",
@@ -178,7 +179,8 @@ const copy = {
     lastNameRequired: "Ilagay ang iyong apelyido.",
     nameCombinedLength:
       "Ang pinagsamang pangalan at apelyido ay dapat 100 character o mas kaunti.",
-    nameInvalid: "Mga letra at espasyo lamang.",
+    nameInvalid:
+      "Mga letra, espasyo, tuldok, kudlit o gitling lamang, at nagsisimula sa letra.",
     contactRequired: "Ilagay ang numero ng iyong telepono.",
     contactInvalid: "Maglagay ng 11 digit na nagsisimula sa 09 o 08.",
     emailRequired: "Ilagay ang iyong email address.",

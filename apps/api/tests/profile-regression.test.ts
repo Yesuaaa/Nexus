@@ -163,6 +163,12 @@ test(
           { fullName: "A", contactNumber: "09123456789" },
           { fullName: "N".repeat(101), contactNumber: "09123456789" },
           { fullName: "A\u0000B", contactNumber: "09123456789" },
+          // Names follow the registration and Employee Management rule.
+          {
+            fullName: '  <script>alert("profile")</script>  ',
+            contactNumber: "09123456789",
+          },
+          { fullName: "Jane123", contactNumber: "09123456789" },
           { fullName: "Valid Name" },
           { fullName: "Valid Name", contactNumber: null },
           { fullName: "Valid Name", contactNumber: 9123456789 },
@@ -197,10 +203,7 @@ test(
         const validBoundaries = [
           { fullName: "Jo", contactNumber: "1234567" },
           { fullName: "N".repeat(100), contactNumber: `+${"1".repeat(20)}` },
-          {
-            fullName: '  <script>alert("profile")</script>  ',
-            contactNumber: "09123456789",
-          },
+          { fullName: "Anne-Marie D'Souza", contactNumber: "09123456789" },
           { fullName: "  Ana García  ", contactNumber: "   " },
         ]
         for (const body of validBoundaries) {
