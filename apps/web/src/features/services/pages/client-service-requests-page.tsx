@@ -173,7 +173,7 @@ export function ClientServiceRequestsPage({
         <div className={`${filterBarClass} p-4`}>
           <SearchField
             label="Search service requests"
-            containerClassName="flex-1 rounded-full bg-[var(--portal-canvas,#f4f7f9)]"
+            containerClassName="flex-1 rounded-md bg-[var(--portal-canvas,#f4f7f9)]"
             placeholder="Search reference, service or package…"
             value={search}
             maxLength={100}

@@ -150,8 +150,7 @@ export function getNavigationBreadcrumbs(
   if (pathname === "/messages") {
     if (searchParams?.get("mode") === "internal")
       return [{ label: "Internal Messages" }]
-    if (searchParams?.get("mode") === "inquiry")
-      return [{ label: "Inquiry Chat" }]
+    if (searchParams?.get("mode") === "inquiry") return [{ label: "Inquiry" }]
   }
 
   if (pathname === "/module/administration/logs")

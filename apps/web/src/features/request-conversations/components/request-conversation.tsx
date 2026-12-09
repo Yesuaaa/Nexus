@@ -791,11 +791,13 @@ function ConversationPanel({
                 : history?.conversation?.client?.imageUrl
             }
             subtitle={
-              <>
-                {history?.conversation
-                  ? `${history.conversation.department.name} · ${conversationBookings.length} ${conversationBookings.length === 1 ? "booking" : "bookings"}`
-                  : requestTitle || "Service conversation"}
-              </>
+              !isClient && (
+                <>
+                  {history?.conversation
+                    ? `${history.conversation.department.name} · ${conversationBookings.length} ${conversationBookings.length === 1 ? "booking" : "bookings"}`
+                    : requestTitle || "Service conversation"}
+                </>
+              )
             }
             actions={
               isParticipant && (
