@@ -42,7 +42,9 @@ test("booking row status refreshes manually and after reconnection without polli
   await page.waitForTimeout(6_000)
   await expect(page.getByText("Pending", { exact: true })).toBeVisible()
   await page.getByRole("button", { name: "Refresh", exact: true }).click()
-  await expect(page.getByText("Under Review", { exact: true })).toBeVisible({
+  await expect(
+    page.getByText("Under Consultation", { exact: true }),
+  ).toBeVisible({
     timeout: 10_000,
   })
   state.listError = true
@@ -58,7 +60,9 @@ test("booking row status refreshes manually and after reconnection without polli
       .getByRole("table", { name: "Booked services", exact: true })
       .getByRole("alert"),
   ).toHaveCount(0)
-  await expect(page.getByText("Under Review", { exact: true })).toBeVisible()
+  await expect(
+    page.getByText("Under Consultation", { exact: true }),
+  ).toBeVisible()
   state.listError = false
   state.bookings[0]!.status = "CANCELLED"
   await page.evaluate(() => window.dispatchEvent(new Event("online")))
@@ -237,7 +241,7 @@ for (const width of [1440, 390]) {
             exact: true,
           }),
         })
-        .getByText("Under Review", { exact: true }),
+        .getByText("Under Consultation", { exact: true }),
     ).toBeVisible()
     await expect(
       table
@@ -248,7 +252,7 @@ for (const width of [1440, 390]) {
             exact: true,
           }),
         })
-        .getByText("Under Review", { exact: true }),
+        .getByText("Under Consultation", { exact: true }),
     ).toBeVisible()
     await expect(
       main.getByText("Showing 1–10 of 11", { exact: true }),
@@ -311,7 +315,7 @@ for (const width of [1440, 390]) {
       .getByRole("combobox", { name: "Filter bookings by status", exact: true })
       .click()
     await page
-      .getByRole("option", { name: "Under Review", exact: true })
+      .getByRole("option", { name: "Under Consultation", exact: true })
       .click()
     await expect(
       table.getByRole("button", { name: /^View booking / }),

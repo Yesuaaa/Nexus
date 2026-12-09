@@ -143,13 +143,15 @@ export function ClientProjectsPage() {
         }
       />
 
-      <div className="mt-[clamp(30px,4vw,52px)] space-y-5">
+      <div className="mt-4 space-y-5">
         <KpiCards
           metrics={projectStats}
           label="Project summary"
           pending={loading}
           unavailable={Boolean(error)}
           showCharts={false}
+          showStripIcons
+          animateValues
           variant="strip"
           className="grid-cols-3 max-[900px]:grid-cols-2"
         />
@@ -161,7 +163,7 @@ export function ClientProjectsPage() {
           <div className={`${filterBarClass} p-4`}>
             <SearchField
               label="Search projects"
-              containerClassName="flex-1 rounded-full bg-[var(--portal-canvas,#f4f7f9)]"
+              containerClassName="flex-1 rounded-md bg-[var(--portal-canvas,#f4f7f9)]"
               placeholder="Search project, service or reference…"
               value={query}
               maxLength={100}

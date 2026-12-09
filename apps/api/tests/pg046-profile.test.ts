@@ -1,4 +1,4 @@
-﻿import assert from "node:assert/strict"
+import assert from "node:assert/strict"
 import { test, type TestContext } from "node:test"
 import sharp from "sharp"
 import { crc32 } from "node:zlib"
@@ -302,6 +302,7 @@ test("PG-046-T015 scopes profile DTO and ignores forged relations", async (t) =>
     assert.equal(response.status, 200)
     const body = await profileBody(response)
     assert.deepEqual(Object.keys(body).sort(), [
+      "about",
       "bannerUrl",
       "employee",
       "imageUrl",

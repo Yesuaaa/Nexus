@@ -7,8 +7,7 @@ export function readWorkspaceMessageContext(
   query: Pick<URLSearchParams, "get">,
   role: string,
 ) {
-  if (pathname !== "/messages" || (role !== "USER" && role !== "STAFF"))
-    return null
+  if (pathname !== "/messages" || role !== "STAFF") return null
   const mode = query.get("mode")
   if (mode && mode !== "projects") return null
   const projectId = query.get("project")
@@ -17,15 +16,12 @@ export function readWorkspaceMessageContext(
     !projectId ||
     !/^[A-Za-z0-9_-]{1,80}$/.test(projectId) ||
     !workspaceId ||
-    !/^(?:(?:group|ungrouped-project):)?[A-Za-z0-9_-]{1,80}$/.test(
-      workspaceId,
-    ) ||
-    (role === "USER" && workspaceId !== projectId)
+    !/^(?:(?:group|ungrouped-project):)?[A-Za-z0-9_-]{1,80}$/.test(workspaceId)
   )
     return null
   return {
     projectId,
     workspaceId,
-    workspaceHref: `${role === "USER" ? "/projects" : "/project-workspace"}/${encodeURIComponent(workspaceId)}`,
+    workspaceHref: `/project-workspace/${encodeURIComponent(workspaceId)}`,
   }
 }

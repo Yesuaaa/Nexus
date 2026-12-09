@@ -57,18 +57,13 @@ function AccountMessagesLink({
       loading = true
       // Keep the last known count when one source is temporarily unavailable.
       await Promise.allSettled([
-        ...(!dashboardOwnsLists &&
-        inboxKind !== "service" &&
-        inboxKind !== "unified"
+        ...(!dashboardOwnsLists && inboxKind !== "service"
           ? [listConversations(undefined, controller.signal)]
           : []),
         ...(internal && inboxKind !== "internal"
           ? [listInternalConversations(undefined, controller.signal)]
           : []),
-        ...(projects &&
-        !dashboardOwnsLists &&
-        inboxKind !== "project" &&
-        inboxKind !== "unified"
+        ...(projects && !dashboardOwnsLists && inboxKind !== "project"
           ? [listProjectConversations("active", undefined, controller.signal)]
           : []),
       ])
@@ -94,7 +89,9 @@ function AccountMessagesLink({
     (projects ? counts.projects : 0)
   return (
     <Link
-      href={messagesViewHref(view)}
+      href={
+        !internal && view === "service" ? "/messages" : messagesViewHref(view)
+      }
       aria-label={`Messages${unreadCount ? `, ${unreadCount} unread` : ""}`}
       aria-current={pathname === "/messages" ? "page" : undefined}
       className={`${iconButtonClass} group relative ${pathname === "/messages" ? "bg-[var(--portal-elevated,#e9eef5)] text-[color:var(--portal-selected-text,#203a78)]" : ""}`}

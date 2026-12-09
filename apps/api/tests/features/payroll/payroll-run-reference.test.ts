@@ -17,7 +17,7 @@ test(
   "Payroll references backfill deterministically, survive updates and advance per cutoff year",
   { timeout: 90_000 },
   async (t) => {
-    const { prisma, base } = await startPgliteApp(t, {
+    const { db, prisma, base } = await startPgliteApp(t, {
       async migrate(db) {
         await applyMigrations(db, (name) => name < migration)
         await db.exec(`
@@ -36,6 +36,7 @@ test(
           ('historical-first', 'oct-old', 'historical-user', '2026-12-01', '2026-12-01', 'APPROVED');
       `)
         await db.exec(await readMigration(migration))
+        await applyMigrations(db, (name) => name > migration)
       },
     })
     const admin = await account(prisma, "reference-manager")
@@ -56,14 +57,14 @@ test(
       },
     ])
     await assert.rejects(
-      prisma.payrollRun.update({
-        where: { id: "historical-first" },
-        data: { status: "DRAFT" },
-      }),
+      db.query('UPDATE "PayrollRun" SET status = $1 WHERE id = $2', [
+        "DRAFT",
+        "historical-first",
+      ]),
       /Approved payroll runs are immutable/,
     )
     await assert.rejects(
-      prisma.payrollRun.delete({ where: { id: "historical-first" } }),
+      db.query('DELETE FROM "PayrollRun" WHERE id = $1', ["historical-first"]),
       /Approved payroll runs are immutable/,
     )
     const results = await Promise.all(
@@ -80,10 +81,10 @@ test(
       "PR-2027-00001",
     ])
     await assert.rejects(
-      prisma.payrollRun.update({
-        where: { id: results[0]!.id },
-        data: { reference: "PR-2026-99999" },
-      }),
+      db.query('UPDATE "PayrollRun" SET reference = $1 WHERE id = $2', [
+        "PR-2026-99999",
+        results[0]!.id,
+      ]),
       /immutable/,
     )
     const found = await json<{ rows: { id: string; reference: string }[] }>(

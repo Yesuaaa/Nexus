@@ -247,6 +247,16 @@ function policyInput(body: unknown) {
     ),
   }
 }
+function requireWholeFlexibleHours(
+  scheduleMode: AttendanceScheduleMode,
+  days: readonly { requiredMinutes: number }[],
+) {
+  if (
+    scheduleMode === "FLEXIBLE" &&
+    days.some((day) => day.requiredMinutes % 60 !== 0)
+  )
+    fail(400, "Required work hours must be whole numbers")
+}
 async function lockedPolicy(tx: Prisma.TransactionClient, policyId: string) {
   await tx.$queryRaw`SELECT id FROM "AttendancePolicy" WHERE id = ${policyId} FOR UPDATE`
   const policy = await tx.attendancePolicy.findUnique({
@@ -946,6 +956,7 @@ export function createAttendanceManagement(clock: () => Date) {
     },
     async createPolicy(userId: string, body: unknown) {
       const { days, rules: input } = policyInput(body)
+      requireWholeFlexibleHours(input.scheduleMode, days)
       return getPrisma()!.$transaction(async (tx) => {
         await managementScope(tx, userId, true)
         const zones = await tx.$queryRaw<
@@ -975,6 +986,7 @@ export function createAttendanceManagement(clock: () => Date) {
             409,
             "Choose a schedule type when editing a fixed attendance policy",
           )
+        requireWholeFlexibleHours(input.scheduleMode, days)
         if (policy.archivedAt)
           fail(409, "Restore the archived policy before editing it")
         const futureLeave = await tx.leaveRequestDay.findFirst({

@@ -11,6 +11,7 @@ import {
   PreferencesProvider,
   usePreferences,
 } from "@/features/settings/providers/preferences-provider"
+import { readCachedAppearance } from "@/features/settings/model/appearance-storage"
 import {
   findRoutePolicy,
   isRouteDenied,
@@ -22,7 +23,7 @@ import { WorkspaceProvider } from "@/features/workspaces/providers/workspace-pro
 import { AssistantLauncher } from "@/features/assistant/components/assistant-launcher"
 
 const stateClassName =
-  "grid min-h-dvh place-items-center bg-[var(--portal-canvas)] px-6 text-center text-[#5a6f95]"
+  "grid min-h-dvh place-items-center bg-[var(--portal-canvas)] px-6 text-center text-[color:var(--portal-secondary-text,#5a6f95)]"
 
 function PortalAppearance({
   children,
@@ -39,12 +40,9 @@ function PortalAppearance({
     }
   }, [internal])
   useLayoutEffect(() => {
-    if (!initialized) return
+    if (!initialized && !readCachedAppearance()) return
     // Body scope reaches overlays mounted by Radix and custom portals.
     document.body.dataset.portalAppearance = appearance
-    return () => {
-      delete document.body.dataset.portalAppearance
-    }
   }, [appearance, initialized])
 
   return initialized ? (
@@ -63,6 +61,14 @@ export function PortalLayout({ children }: { children: ReactNode }) {
   const denied = !!account && isRouteDenied(account, pathname)
   const legacyInternalDashboard =
     account?.role !== "USER" && !!account && pathname === "/dashboard"
+
+  useLayoutEffect(() => {
+    const cached = readCachedAppearance()
+    if (cached) document.body.dataset.portalAppearance = cached
+    return () => {
+      delete document.body.dataset.portalAppearance
+    }
+  }, [])
 
   useEffect(() => {
     if (denied && account?.role === "ADMIN" && findRoutePolicy(pathname))

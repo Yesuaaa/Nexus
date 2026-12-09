@@ -2,7 +2,7 @@
 import { restoreSession } from "./regression-support"
 import type { WorkloadStaff } from "../src/features/workload/model/workload"
 
-const path = "/module/service-operations/workload"
+const path = "/module/project-management/workload"
 const service = "**/api/administrative-workload?**"
 const fixed = new Date("2026-11-09T12:00:00Z")
 const week = "2026-11-09"

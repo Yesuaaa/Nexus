@@ -15,6 +15,7 @@ export function ManagementViewToggle<T extends string | boolean>({
   disabled = false,
   surface = "default",
   className,
+  compact = false,
   onChange,
 }: {
   active: T | null
@@ -23,6 +24,7 @@ export function ManagementViewToggle<T extends string | boolean>({
   disabled?: boolean
   surface?: "default" | "card"
   className?: string
+  compact?: boolean
   onChange: (value: T) => void
 }) {
   return (
@@ -48,6 +50,7 @@ export function ManagementViewToggle<T extends string | boolean>({
             onClick={() => onChange(value)}
             className={cn(
               "inline-flex min-h-[30px] flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-md border-0 px-3 text-xs font-semibold whitespace-nowrap transition-[background-color,color,box-shadow] duration-150 disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none",
+              compact && "px-1 max-[767px]:px-3",
               selected
                 ? "bg-[var(--portal-selected,var(--background))] text-[color:var(--portal-selected-text,var(--foreground))] shadow-[0_1px_2px_rgb(20_45_97_/_12%)]"
                 : "bg-transparent text-[color:var(--portal-muted-foreground,#647087)] hover:text-foreground",
@@ -55,7 +58,9 @@ export function ManagementViewToggle<T extends string | boolean>({
             )}
           >
             {Icon && <Icon size={14} aria-hidden="true" />}
-            {label}
+            <span className={cn(compact && "sr-only max-[767px]:not-sr-only")}>
+              {label}
+            </span>
           </button>
         )
       })}

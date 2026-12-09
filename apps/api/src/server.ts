@@ -5,6 +5,10 @@ import { generateDueRecurringDrafts } from "./features/billing/recurring-invoice
 import { captureDueInvoiceReminders } from "./features/billing/invoice-delivery.js"
 import { createApp } from "./app.js"
 import { jwtKey } from "./features/auth/auth.jwt.js"
+import {
+  authEmailConfiguration,
+  authEmailEnabled,
+} from "./features/auth/auth.email.js"
 import { conversationRealtime } from "./features/request-conversations/request-conversations.realtime.js"
 import {
   completeElapsedConversationMeetings,
@@ -56,6 +60,7 @@ export function startApi(): {
 } {
   validateProductionDatabaseConfig()
   jwtKey()
+  if (authEmailEnabled()) authEmailConfiguration()
 
   const port = Number(process.env.PORT || 3001)
   const production = process.env.NODE_ENV === "production"

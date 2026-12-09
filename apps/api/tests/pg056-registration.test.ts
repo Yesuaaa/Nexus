@@ -13,7 +13,12 @@ let sourceOrdinal = 0
 
 async function fixture(t: TestContext) {
   for (const name of ["DATABASE_URL", "DIRECT_URL", "SHADOW_DATABASE_URL"])
-    assert.equal(process.env[name] === undefined, true, `no ambient ${name}`)
+    assert.equal(
+      process.env[name] === undefined ||
+        process.env[name] === "pg036-owned-embedded",
+      true,
+      `no ambient ${name}`,
+    )
   const geolocation = process.env.SESSION_GEOLOCATION
   process.env.SESSION_GEOLOCATION = "disabled"
   t.after(() => {

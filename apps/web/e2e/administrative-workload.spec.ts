@@ -53,7 +53,7 @@ const staff: WorkloadStaff[] = [
 ]
 
 for (const width of [1440, 390])
-  test(`Superadmin oversees workload through Service Operations at ${width}px`, async ({
+  test(`Superadmin oversees workload through Project Management at ${width}px`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: 1000 })
@@ -89,15 +89,37 @@ for (const width of [1440, 390])
         },
       }),
     )
-    await page.goto("/services")
+    await page.route(
+      "**/api/departments/project-management-directory",
+      (route) => route.fulfill({ json: { departments: [] } }),
+    )
+    await page.goto("/project-management")
     if (width === 390)
       await page
         .getByRole("button", { name: "Open navigation menu", exact: true })
         .click()
     await page
-      .getByRole("link", { name: "Staff Workload", exact: true })
+      .getByRole("button", { name: "Staff Workload", exact: true })
       .click()
-    await expect(page).toHaveURL(/\/module\/service-operations\/workload$/)
+    await page
+      .getByRole("link", { name: "Staff Workload overview", exact: true })
+      .click()
+    await expect(page).toHaveURL(
+      /\/module\/project-management\/workload\/overview$/,
+    )
+    await expect(
+      page.getByRole("heading", { name: "Staff Workload Overview" }),
+    ).toBeVisible()
+    await expect(
+      page.getByText("Staff across all departments", { exact: true }),
+    ).toBeVisible()
+    await expect(
+      page.getByRole("region", { name: "Staff workload directory" }),
+    ).toHaveCount(0)
+    await page
+      .getByRole("link", { name: "Open Staff Workload Management" })
+      .click()
+    await expect(page).toHaveURL(/\/module\/project-management\/workload$/)
     await expect(
       page.getByText("across all departments (read only)", { exact: false }),
     ).toBeVisible()

@@ -1,6 +1,7 @@
 import type { LucideIcon } from "lucide-react"
 import type { ReactNode } from "react"
 import { cn } from "@/lib/utils"
+import { CountUp } from "@/components/ui/count-up"
 
 export type KpiMetric = {
   label: string
@@ -119,6 +120,8 @@ export function KpiCards({
   pending,
   unavailable,
   showCharts = true,
+  showStripIcons = false,
+  animateValues = false,
   wrapLabels = false,
   variant = "default",
   valueWeight = "semibold",
@@ -129,6 +132,8 @@ export function KpiCards({
   pending: boolean
   unavailable: boolean
   showCharts?: boolean
+  showStripIcons?: boolean
+  animateValues?: boolean
   wrapLabels?: boolean
   variant?: KpiCardVariant
   valueWeight?: "medium" | "semibold"
@@ -243,6 +248,7 @@ export function KpiCards({
                 <p
                   className={cn(
                     "mt-3 mb-0 text-2xl leading-none tracking-[-0.025em] tabular-nums",
+                    isStrip && showStripIcons && "flex items-center gap-2",
                     valueWeight === "medium" ? "font-medium" : "font-semibold",
                     isCompact &&
                       "mt-2 break-words leading-tight [overflow-wrap:anywhere]",
@@ -258,10 +264,24 @@ export function KpiCards({
                       "text-[clamp(0.875rem,10cqw,1.25rem)]",
                   )}
                 >
+                  {isStrip && showStripIcons && (
+                    <Icon
+                      className={
+                        index === 0 ? "text-white" : metric.iconClassName
+                      }
+                      size={19}
+                      strokeWidth={1.8}
+                      aria-hidden="true"
+                    />
+                  )}
                   {unavailable
                     ? "—"
                     : (metric.formattedValue ??
-                      metric.value.toLocaleString("en-US"))}
+                      (animateValues ? (
+                        <CountUp value={metric.value} />
+                      ) : (
+                        metric.value.toLocaleString("en-US")
+                      )))}
                 </p>
                 <p
                   className={cn(

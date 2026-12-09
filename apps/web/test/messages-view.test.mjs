@@ -22,22 +22,13 @@ test("meetings can only be scheduled for bookings the API still accepts", () => 
   )
 })
 
-test("only clients have a unified inbox, irrespective of module or deep link", () => {
-  for (const role of ["STAFF", "ADMIN", "SUPERADMIN", "USER"])
-    for (const moduleId of [
-      null,
-      "service-operations",
-      "project-management",
-      "people-hr",
-      "administration",
-    ])
-      assert.equal(
-        getMessagesView({ role }, moduleId) === "unified",
-        role === "USER",
-      )
+test("clients default to service chats and project links select project chats", () => {
+  const client = { role: "USER" }
+  assert.equal(getMessagesView(client, null), "service")
+  assert.equal(getMessagesView(client, null, { project: true }), "project")
   assert.equal(
-    getMessagesView({ role: "USER" }, "service-operations", { internal: true }),
-    "unified",
+    getMessagesView(client, "service-operations", { internal: true }),
+    "service",
   )
 })
 

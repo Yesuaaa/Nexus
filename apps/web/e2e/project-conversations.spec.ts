@@ -230,7 +230,7 @@ for (const role of ["USER", "STAFF"] as const) {
     page,
   }) => {
     await projectChat(page, role)
-    await page.goto(role === "USER" ? "/messages" : "/messages?scope=project")
+    await page.goto("/messages?scope=project")
     if (role === "STAFF")
       await expect(page.locator("#app-sidebar")).toHaveCount(0)
     const rail = page.getByRole("navigation", {
@@ -257,17 +257,14 @@ for (const role of ["USER", "STAFF"] as const) {
     await search.fill("Website booking")
     await expect(
       rail.locator('[data-conversation-id="booking-chat"]'),
-    ).toHaveCount(role === "USER" ? 1 : 0)
-    if (role === "STAFF")
-      await expect(
-        rail.getByText("No conversations found.", { exact: true }),
-      ).toBeVisible()
+    ).toHaveCount(0)
+    await expect(
+      rail.getByText("No conversations found.", { exact: true }),
+    ).toBeVisible()
     await rail
       .getByRole("button", { name: "Clear conversation search", exact: true })
       .click()
-    await expect(rail.locator("[data-conversation-id]")).toHaveCount(
-      role === "USER" ? 2 : 1,
-    )
+    await expect(rail.locator("[data-conversation-id]")).toHaveCount(1)
   })
 }
 
@@ -420,7 +417,7 @@ for (const width of [1440, 390]) {
   })
 }
 
-test("clients keep unified Messages when opening a scoped project link", async ({
+test("clients switch between service and project chats in Messages", async ({
   page,
 }) => {
   await projectChat(page, "USER")
@@ -432,7 +429,23 @@ test("clients keep unified Messages when opening a scoped project link", async (
     name: "Conversations",
     exact: true,
   })
-  await expect(nav.locator("[data-conversation-id]")).toHaveCount(2)
+  await expect(
+    nav.getByRole("button", { name: "Project chats" }),
+  ).toHaveAttribute("aria-pressed", "true")
+  await expect(nav.locator('[data-conversation-id="project-1"]')).toBeVisible()
+  await expect(
+    nav.locator('[data-conversation-id="booking-chat"]'),
+  ).toHaveCount(0)
+  await nav.getByRole("button", { name: "Service chats" }).click()
+  await expect(
+    nav.getByRole("button", { name: "Service chats" }),
+  ).toHaveAttribute("aria-pressed", "true")
+  await expect(
+    nav.locator('[data-conversation-id="booking-chat"]'),
+  ).toBeVisible()
+  await expect(nav.locator('[data-conversation-id="project-1"]')).toHaveCount(0)
+  await nav.getByRole("button", { name: "Project chats" }).click()
+  await expect(nav.locator('[data-conversation-id="project-1"]')).toBeVisible()
   await expect(
     page.getByRole("link", { name: "Project Messages", exact: true }),
   ).toHaveCount(0)
@@ -464,13 +477,10 @@ for (const role of ["USER", "STAFF"] as const) {
       exact: true,
     })
     const rows = nav.locator("[data-conversation-id]")
-    await expect(rows).toHaveCount(role === "USER" ? 2 : 1)
     if (role === "USER")
-      await expect(rows.nth(0)).toHaveAttribute(
-        "data-conversation-id",
-        "booking-chat",
-      )
-    await expect(rows.nth(role === "USER" ? 1 : 0)).toHaveAttribute(
+      await nav.getByRole("button", { name: "Project chats" }).click()
+    await expect(rows).toHaveCount(1)
+    await expect(rows.first()).toHaveAttribute(
       "data-conversation-id",
       "project-1",
     )
@@ -478,11 +488,7 @@ for (const role of ["USER", "STAFF"] as const) {
       page.getByRole("link", { name: "Open project chats" }),
     ).toHaveCount(0)
     await page.getByRole("link", { name: /Website launch/ }).click()
-    await expect(page).toHaveURL(
-      role === "USER"
-        ? /\/messages\?project=project-1$/
-        : /\/messages\?scope=project&project=project-1$/,
-    )
+    await expect(page).toHaveURL(/\/messages\?scope=project&project=project-1$/)
     const panel = page.getByRole("region", {
       name: "Project conversation",
       exact: true,
@@ -642,22 +648,23 @@ test("project group chat stays usable on mobile", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await projectChat(page, "USER")
   await page.goto("/messages")
+  await page.getByRole("button", { name: "Project chats" }).click()
   await page.getByRole("link", { name: /Website launch/ }).click()
   await expect(
     page.getByRole("textbox", { name: "Message Website launch" }),
   ).toBeVisible()
-  const details = page.locator('aside[aria-label="Project context"]')
-  await expect(details).toBeVisible()
-  await details.locator("summary").click()
+  await page.getByRole("button", { name: "Show project information" }).click()
+  const details = page.getByRole("dialog", { name: "Message details" })
   await expect(details.getByText("SR-WEB-001", { exact: true })).toBeVisible()
-  await page.locator('button[aria-controls^="project-context-"]').click()
-  await expect(details).toHaveAttribute("aria-hidden", "true")
+  await details.getByRole("button", { name: "Close message details" }).click()
+  await expect(details).toBeHidden()
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= window.innerWidth,
     ),
   ).toBe(true)
   await page.getByRole("link", { name: "All project conversations" }).click()
+  await expect(page).toHaveURL(/\/messages\?scope=project$/)
   await expect(page.getByRole("link", { name: /Website launch/ })).toBeVisible()
 })
 
@@ -665,12 +672,15 @@ test("legacy project-chat links open the shared conversation list", async ({
   page,
 }) => {
   await projectChat(page, "USER")
-  await page.goto("/messages?mode=projects&project=project-1")
+  await page.goto("/messages?project=project-1&workspace=project-1")
   const nav = page.getByRole("navigation", {
     name: "Conversations",
     exact: true,
   })
-  await expect(nav.locator("[data-conversation-id]")).toHaveCount(2)
+  await expect(
+    nav.getByRole("button", { name: "Project chats" }),
+  ).toHaveAttribute("aria-pressed", "true")
+  await expect(nav.locator("[data-conversation-id]")).toHaveCount(1)
   await expect(
     page.getByRole("region", { name: "Project conversation", exact: true }),
   ).toBeVisible()

@@ -25,6 +25,7 @@ import {
   type WorkflowControls,
 } from "@/features/request-workflow/hooks/use-request-workflow"
 import {
+  FileSubmissionCard,
   hasConversationWorkflowCard,
   WorkflowEventCard,
 } from "@/features/request-workflow/components/workflow-cards"
@@ -672,6 +673,37 @@ function ConversationPanel({
       left.createdAt.localeCompare(right.createdAt) ||
       left.id.localeCompare(right.id),
   )
+
+  function resolveTimelineAttachedFile(
+    entry: (typeof timeline)[number] | undefined,
+  ) {
+    if (!entry || entry.kind !== "event") return null
+    const { event, workflow: eventWorkflow } = entry
+    if (
+      event.type === "WORKFLOW_CANCELLED" ||
+      event.type === "APPROVAL_CONFIRMED" ||
+      !event.entityId
+    )
+      return null
+    const latest =
+      eventWorkflow.events
+        .filter((item) => item.entityId === event.entityId)
+        .at(-1)?.id === event.id
+    if (!latest) return null
+    if (eventWorkflow.requirements.some((item) => item.id === event.entityId))
+      return null
+    return (
+      eventWorkflow.files.find((item) => item.id === event.entityId) ?? null
+    )
+  }
+
+  function timelineEntrySenderId(
+    entry: (typeof timeline)[number] | undefined,
+  ): string | null {
+    if (!entry) return null
+    if (entry.kind === "message") return entry.message.sender.id
+    return resolveTimelineAttachedFile(entry)?.uploaderId ?? null
+  }
   const canAttach = Boolean(
     workflow &&
     !["PENDING_REVIEW", "ON_HOLD", "DECLINED", "CANCELLED"].includes(
@@ -759,11 +791,13 @@ function ConversationPanel({
                 : history?.conversation?.client?.imageUrl
             }
             subtitle={
-              <>
-                {history?.conversation
-                  ? `${history.conversation.department.name} · ${conversationBookings.length} ${conversationBookings.length === 1 ? "booking" : "bookings"}`
-                  : requestTitle || "Service conversation"}
-              </>
+              !isClient && (
+                <>
+                  {history?.conversation
+                    ? `${history.conversation.department.name} · ${conversationBookings.length} ${conversationBookings.length === 1 ? "booking" : "bookings"}`
+                    : requestTitle || "Service conversation"}
+                </>
+              )
             }
             actions={
               isParticipant && (
@@ -874,6 +908,7 @@ function ConversationPanel({
                   {timeline.map((entry, index) => {
                     const date = new Date(entry.createdAt)
                     const previousEntry = timeline[index - 1]
+                    const nextEntry = timeline[index + 1]
                     const newDay =
                       !previousEntry ||
                       formatDate(date) !== formatDate(previousEntry.createdAt)
@@ -915,19 +950,88 @@ function ConversationPanel({
                       )
                     if (entry.kind === "event") {
                       const eventWorkflow = entry.workflow
+                      const eventId =
+                        entry.event.entityId &&
+                        eventWorkflow.events
+                          .filter(
+                            (item) => item.entityId === entry.event.entityId,
+                          )
+                          .at(-1)?.id === entry.event.id
+                          ? `workflow-${entry.event.entityId}`
+                          : undefined
+                      const attachedFile = resolveTimelineAttachedFile(entry)
+                      if (attachedFile) {
+                        const own = attachedFile.uploaderId === account.id
+                        const previousSenderId =
+                          timelineEntrySenderId(previousEntry)
+                        const nextSenderId = timelineEntrySenderId(nextEntry)
+                        const grouped =
+                          !newDay &&
+                          previousSenderId === attachedFile.uploaderId
+                        const groupedWithNext = Boolean(
+                          nextEntry &&
+                          nextSenderId === attachedFile.uploaderId &&
+                          formatDate(date) === formatDate(nextEntry.createdAt),
+                        )
+                        const senderIsClient =
+                          attachedFile.uploaderId ===
+                          history.conversation?.client?.id
+                        const senderIsHead =
+                          attachedFile.uploaderId ===
+                          history.conversation?.head?.id
+                        const senderName = senderIsClient
+                          ? history.conversation?.client?.fullName ||
+                            clientName ||
+                            "Client"
+                          : senderIsHead
+                            ? history.conversation?.head?.fullName ||
+                              history.conversation?.department.name ||
+                              "Department head"
+                            : entry.event.actor?.fullName || participantName
+                        const senderImageUrl = senderIsClient
+                          ? history.conversation?.client?.imageUrl
+                          : senderIsHead
+                            ? history.conversation?.head?.imageUrl
+                            : !own
+                              ? conversationParticipantImageUrl
+                              : account.imageUrl
+                        const isMedia =
+                          attachedFile.mimeType.startsWith("image/") ||
+                          attachedFile.mimeType.startsWith("video/")
+                        return (
+                          <div
+                            id={eventId}
+                            key={`event-${entry.id}`}
+                            data-booking-event={eventWorkflow.request.id}
+                            className="scroll-mt-4"
+                          >
+                            {daySeparator}
+                            <ConversationMessage
+                              messageId={`file-${attachedFile.id}`}
+                              own={own}
+                              name={senderName}
+                              imageUrl={senderImageUrl}
+                              createdAt={entry.createdAt}
+                              grouped={grouped}
+                              groupedWithNext={groupedWithNext}
+                            >
+                              <FileSubmissionCard
+                                file={attachedFile}
+                                requestId={eventWorkflow.request.id}
+                                booking={eventWorkflow.request}
+                                className={
+                                  isMedia
+                                    ? "max-w-[min(72vw,22rem)]"
+                                    : "w-[min(72vw,22rem)] max-w-full"
+                                }
+                              />
+                            </ConversationMessage>
+                          </div>
+                        )
+                      }
                       return (
                         <div
-                          id={
-                            entry.event.entityId &&
-                            eventWorkflow.events
-                              .filter(
-                                (item) =>
-                                  item.entityId === entry.event.entityId,
-                              )
-                              .at(-1)?.id === entry.event.id
-                              ? `workflow-${entry.event.entityId}`
-                              : undefined
-                          }
+                          id={eventId}
                           key={`event-${entry.id}`}
                           data-booking-event={eventWorkflow.request.id}
                           className="scroll-mt-4"
@@ -959,18 +1063,15 @@ function ConversationPanel({
                     }
                     const message = entry.message
                     const own = message.sender.id === account.id
-                    const previous =
-                      previousEntry?.kind === "message"
-                        ? previousEntry.message
-                        : undefined
-                    const nextEntry = timeline[index + 1]
+                    const previousSenderId =
+                      timelineEntrySenderId(previousEntry)
+                    const nextSenderId = timelineEntrySenderId(nextEntry)
                     const grouped =
-                      !newDay && previous?.sender.id === message.sender.id
+                      !newDay && previousSenderId === message.sender.id
                     const groupedWithNext = Boolean(
-                      nextEntry?.kind === "message" &&
-                      date.toDateString() ===
-                        new Date(nextEntry.createdAt).toDateString() &&
-                      nextEntry.message.sender.id === message.sender.id,
+                      nextEntry &&
+                      formatDate(date) === formatDate(nextEntry.createdAt) &&
+                      nextSenderId === message.sender.id,
                     )
                     return (
                       <div key={message.id}>

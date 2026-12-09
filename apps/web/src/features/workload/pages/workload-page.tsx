@@ -1,5 +1,6 @@
 "use client"
 
+import Link from "next/link"
 import { FormInput } from "@/components/ui/form-input"
 
 import { Form } from "@/components/ui/form"
@@ -114,8 +115,10 @@ function monday() {
 }
 export function WorkloadPage({
   administrative = false,
+  overview = false,
 }: {
   administrative?: boolean
+  overview?: boolean
 }) {
   const account = usePortalAccount()
   const [week, setWeek] = useState(monday)
@@ -283,11 +286,11 @@ export function WorkloadPage({
     { value: "all", label: "All Teams" },
     ...teams.map((item) => ({ value: item.id, label: item.name })),
   ]
-  return (
-    <main className={cn(contentClass, "p-[clamp(16px,2.1vw,32px)]")}>
+  const summary = (
+    <>
       <PageHeader
         mobileActions="stack"
-        title="Staff Workload"
+        title={overview ? "Staff Workload Overview" : "Staff Workload"}
         description={
           <>
             Monitor capacity, assignments, and availability
@@ -318,8 +321,34 @@ export function WorkloadPage({
           staff={staff}
           pending={loading}
           unavailable={!!error && !data}
+          organizationWide={administrative}
         />
       </div>
+    </>
+  )
+  const pageClass = cn(contentClass, "p-[clamp(16px,2.1vw,32px)]")
+  if (overview) {
+    const managementHref = administrative
+      ? "/module/project-management/workload"
+      : "/staff-workload"
+    return (
+      <main className={pageClass}>
+        {summary}
+        {error && (
+          <p className="mt-4" role="alert">
+            {error}
+          </p>
+        )}
+        <Button asChild variant="outline" className="mt-4">
+          <Link href={managementHref}>Open Staff Workload Management</Link>
+        </Button>
+      </main>
+    )
+  }
+
+  return (
+    <main className={pageClass}>
+      {summary}
       <p className="mt-3 mb-0 text-xs leading-5 text-[color:var(--portal-muted-foreground,#738096)]">
         Availability reflects weekly capacity estimates, not confirmed free time
         slots. View workload details for daily HR policy requirements and known
