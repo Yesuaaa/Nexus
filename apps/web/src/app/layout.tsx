@@ -1,6 +1,7 @@
 import type { Metadata } from "next"
 import type { ReactNode } from "react"
 import localFont from "next/font/local"
+import { headers } from "next/headers"
 import { AuthProvider } from "@/features/auth/providers/auth-provider"
 import { IconButtonTooltips } from "@/components/ui/icon-button-tooltips"
 import "../fonts.css"
@@ -28,9 +29,15 @@ export const metadata: Metadata = {
 
 export const dynamic = "force-dynamic"
 
-export default function RootLayout({ children }: { children: ReactNode }) {
+const portalLoadingAppearance = `try{if(sessionStorage.getItem("nexus.auth.token")?.trim()&&sessionStorage.getItem("nexus.portal.appearance")==="dark")document.documentElement.dataset.portalLoadingAppearance="dark"}catch{}`
+
+export default async function RootLayout({ children }: { children: ReactNode }) {
+  const nonce = (await headers()).get("x-nonce") ?? undefined
   return (
-    <html lang="en" className={inter.variable}>
+    <html lang="en" className={inter.variable} suppressHydrationWarning>
+      <head>
+        <script nonce={nonce} dangerouslySetInnerHTML={{ __html: portalLoadingAppearance }} />
+      </head>
       <body suppressHydrationWarning>
         <AuthProvider>{children}</AuthProvider>
         <IconButtonTooltips />

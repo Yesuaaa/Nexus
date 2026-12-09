@@ -23,7 +23,7 @@ import { WorkspaceProvider } from "@/features/workspaces/providers/workspace-pro
 import { AssistantLauncher } from "@/features/assistant/components/assistant-launcher"
 
 const stateClassName =
-  "grid min-h-dvh place-items-center bg-[var(--portal-canvas)] px-6 text-center text-[color:var(--portal-secondary-text,#5a6f95)]"
+  "portal-account-state grid min-h-dvh place-items-center bg-[var(--portal-canvas)] px-6 text-center text-[color:var(--portal-secondary-text,#5a6f95)]"
 
 function PortalAppearance({
   children,
@@ -65,6 +65,7 @@ export function PortalLayout({ children }: { children: ReactNode }) {
   useLayoutEffect(() => {
     const cached = readCachedAppearance()
     if (cached) document.body.dataset.portalAppearance = cached
+    delete document.documentElement.dataset.portalLoadingAppearance
     return () => {
       delete document.body.dataset.portalAppearance
     }

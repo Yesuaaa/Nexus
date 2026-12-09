@@ -85,6 +85,11 @@ body[data-portal-appearance="light"] {
   --portal-ring: #294a9b;
 }
 
+html[data-portal-loading-appearance="dark"] .portal-account-state {
+  --portal-canvas: #101521;
+  --portal-secondary-text: #c0cce0;
+}
+
 body[data-portal-appearance="dark"] {
   color-scheme: dark;
   --portal-canvas: #101521;
