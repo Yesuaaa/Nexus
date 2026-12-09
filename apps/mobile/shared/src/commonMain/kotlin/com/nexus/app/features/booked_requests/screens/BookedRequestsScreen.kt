@@ -178,7 +178,7 @@ fun BookedRequestsScreen(
                 }
                 page.requests.forEach { request -> BookedRequestCard(request, { viewModel.open(request.id) }, !state.loading) }
                 } }
-                item {
+                if (state.result.total > 0 || state.filters.page > 1) item {
                     NexusCollectionPagination("${state.result.total} results", state.filters.page, state.result.pages,
                         !state.loading, viewModel::page)
                 }

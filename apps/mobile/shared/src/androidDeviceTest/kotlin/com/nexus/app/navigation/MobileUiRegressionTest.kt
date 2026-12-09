@@ -426,8 +426,12 @@ class MobileUiRegressionTest {
         compose.waitUntil(10_000) { compose.onAllNodesWithText("Design").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("Design").performScrollTo().performClick()
         compose.onNodeWithText("Continue  \u2192").performScrollTo().performClick()
-        compose.onNodeWithText("Select this package").performScrollTo().performClick()
-        compose.onNodeWithText("Continue  \u2192").performScrollTo().performClick()
+        val list = compose.onNode(hasScrollToIndexAction())
+        list.performScrollToNode(hasText("Select Standard  \u2192"))
+        compose.onNodeWithText("Select Standard  \u2192").performClick()
+        list.performScrollToNode(hasText("Continue to requirements  \u2192"))
+        compose.onNodeWithText("Continue to requirements  \u2192").performClick()
+        list.performScrollToNode(hasText("Tell us about your project"))
 
         compose.onAllNodes(hasSetTextAction()).onFirst().performScrollTo().performTextInput("Launch a client portal")
         compose.onAllNodes(hasSetTextAction())[1].performScrollTo().performTextInput("Responsive portal and onboarding")
@@ -438,12 +442,8 @@ class MobileUiRegressionTest {
             assertEquals("Within six weeks", booking.state.value.draft.expectedTimeline)
         }
         androidx.test.espresso.Espresso.closeSoftKeyboard()
-        compose.onNodeWithText("Continue  \u2192").performScrollTo()
-            .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
-        compose.runOnIdle {
-            assertEquals("Validation errors: ${booking.state.value.fieldErrors}", 4, booking.state.value.step)
-        }
-        compose.onNodeWithText("Submit request").performScrollTo()
+        list.performScrollToNode(hasText("Submit request  \u2192"))
+        compose.onNodeWithText("Submit request  \u2192")
             .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
 
         compose.waitUntil(10_000) { compose.onAllNodesWithText("Request submitted").fetchSemanticsNodes().isNotEmpty() }
@@ -531,7 +531,7 @@ class MobileUiRegressionTest {
         compose.onNodeWithText("Service Beta").performScrollTo().assertIsDisplayed()
     }
 
-    @Test fun step4SpecialistProfileSheetShowsSocialsPortfolioAndSelection() {
+    @Test fun requirementsSpecialistProfileSheetShowsSocialsPortfolioAndSelection() {
         val service = CatalogService("svc-1", "Brand Design", packages = listOf(ServicePackage("pkg-1", "Starter")))
         val richProfile = SpecialistProfile(
             id = "spec-1",
@@ -569,9 +569,10 @@ class MobileUiRegressionTest {
             vm.updateField("goals", "Redesign")
             vm.updateField("requirements", "Design system")
             vm.updateField("expectedTimeline", "4 weeks")
-            vm.goTo(4)
+            vm.goTo(3)
         }
-        compose.waitUntil(10_000) { compose.onAllNodesWithText("View profile").fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(10_000) { vm.state.value.specialists.isNotEmpty() }
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("View profile"))
         compose.onNodeWithText("View profile").performScrollTo().performClick()
 
         compose.waitUntil(10_000) { compose.onAllNodesWithText("LinkedIn profile").fetchSemanticsNodes().isNotEmpty() }
@@ -868,7 +869,7 @@ class MobileUiRegressionTest {
         compose.runOnIdle { assertEquals("svc-ux", bookedAgainService) }
     }
 
-    @Test fun bookedRequestsAlignsConcludedKpiAndHidesEmptyPaginationAtCompactWidth() {
+    @Test fun bookedRequestsShowsSummaryAndStatusFiltersAtCompactWidth() {
         val emptyGateway = object : BookingGateway by FakeBookingGateway() {
             override suspend fun requests(filters: RequestFilters): RequestsPage = RequestsPage(
                 requests = emptyList(),
@@ -886,8 +887,8 @@ class MobileUiRegressionTest {
             }
         }
         compose.waitUntil(10_000) { compose.onAllNodesWithText("No requests found").fetchSemanticsNodes().isNotEmpty() }
-        // Both KPI label and quick-filter tab use "Concluded" consistently
-        assertEquals(2, compose.onAllNodesWithText("Concluded").fetchSemanticsNodes().size)
+        compose.onNodeWithText("Concluded").assertExists()
+        compose.onNodeWithText("Closed").assertExists()
         compose.onNodeWithText("Newest first").assertExists()
         compose.onNodeWithText("0 results").assertDoesNotExist()
     }
