@@ -1,5 +1,6 @@
 package com.nexus.app.features.conversations.screens
 
+import com.nexus.app.core.components.SplitHero
 import com.nexus.app.core.theme.NexusButtonHeight
 
 import com.nexus.app.core.theme.NexusCardShape
@@ -216,6 +217,7 @@ fun MessagesScreen(
         contentPadding = PaddingValues(top = 20.dp, bottom = 20.dp + LocalNexusBottomPadding.current),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        item { SplitHero(if (state.archived) "Archived messages" else "Messages") }
         if (state.archived) item {
             TextButton(onClick = { viewModel.setArchived(false) }, contentPadding = PaddingValues(0.dp), shape = NexusButtonShape) {
                 Icon(Icons.AutoMirrored.Outlined.ArrowBack, null, Modifier.size(18.dp))

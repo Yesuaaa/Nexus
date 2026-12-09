@@ -27,36 +27,20 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.*
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nexus.app.core.theme.NexusColors
-import nexusmobile.shared.generated.resources.Res
-import nexusmobile.shared.generated.resources.sora_extra_bold
-import org.jetbrains.compose.resources.Font
 
 @Composable
 fun AuthHeading(title: String, subtitle: String) {
-    val words = title.uppercase().split(' ')
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(
-            text = buildAnnotatedString {
-                append(words.dropLast(1).joinToString(" "))
-                if (words.size > 1) append(" ")
-                withStyle(SpanStyle(color = AuthPalette.Blue)) {
-                    append(words.last())
-                    append(".")
-                }
-            },
+            text = title,
             color = AuthPalette.Ink,
-            fontFamily = FontFamily(Font(Res.font.sora_extra_bold, FontWeight.ExtraBold)),
-            fontWeight = FontWeight.ExtraBold,
+            style = MaterialTheme.typography.headlineLarge,
             fontSize = 28.sp,
             lineHeight = 34.sp,
             letterSpacing = (-0.9).sp,

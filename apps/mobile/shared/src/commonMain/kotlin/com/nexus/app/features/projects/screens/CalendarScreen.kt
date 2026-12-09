@@ -1,5 +1,6 @@
 package com.nexus.app.features.projects.screens
 
+import com.nexus.app.core.components.SplitHero
 import com.nexus.app.core.theme.NexusButtonShape
 
 import com.nexus.app.core.theme.NexusCardShape
@@ -68,8 +69,7 @@ fun CalendarScreen(onBooking: () -> Unit, onEvent: (CalendarEvent) -> Unit, view
     ProjectLoadEffect("calendar", viewModel::calendar)
     if (state.loading && state.events.isEmpty()) { NexusSkeletonPage(SkeletonLayout.CALENDAR); return }
     ProjectPage {
-        ProjectHeading("Schedule")
-        NexusButton("+  Book a consultation", onBooking)
+        SplitHero("Schedule") { NexusButton("+  Book a consultation", onBooking, fillWidth = false) }
         ProjectFeedback(state, viewModel::calendar)
         ProjectCard {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

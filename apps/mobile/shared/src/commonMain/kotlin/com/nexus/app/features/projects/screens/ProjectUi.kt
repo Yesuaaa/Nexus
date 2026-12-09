@@ -38,7 +38,7 @@ internal fun ProjectCard(content: @Composable ColumnScope.() -> Unit) {
     }
 }
 @Composable
-internal fun ProjectHeading(text: String) { Text(text, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = NexusColors.TextPrimary) }
+internal fun ProjectHeading(text: String) { Text(text, style = MaterialTheme.typography.headlineMedium, color = NexusColors.TextPrimary) }
 @Composable
 internal fun ProjectTitle(text: String) { Text(text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = NexusColors.TextPrimary) }
 @Composable

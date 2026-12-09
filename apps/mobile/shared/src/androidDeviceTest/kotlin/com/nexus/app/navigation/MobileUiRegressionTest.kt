@@ -814,6 +814,7 @@ class MobileUiRegressionTest {
     @Test fun dashboardRoutesOutstandingQuotationDeliverableAndBookAgainActions() {
         var routedWorkflow: Pair<String, Boolean>? = null
         var routedDeliverable: String? = null
+        var routedProject: String? = null
         var bookedAgainService: String? = null
         val jsonHeaders = headersOf(HttpHeaders.ContentType, "application/json")
         val client = HttpClient(MockEngine { request ->
@@ -843,6 +844,7 @@ class MobileUiRegressionTest {
                 }
                 com.nexus.app.features.dashboard.screens.DashboardScreen(
                     accountName = "Jane Doe",
+                    onProject = { routedProject = it },
                     onWorkflow = { id, docs -> routedWorkflow = id to docs },
                     onDeliverable = { routedDeliverable = it },
                     onBookService = { bookedAgainService = it },
@@ -851,14 +853,19 @@ class MobileUiRegressionTest {
             }
         }
         compose.waitUntil(10_000) { compose.onAllNodesWithText("Welcome back, Jane!").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Open project").performScrollTo().performClick()
+        compose.runOnIdle { assertEquals("proj-7", routedProject) }
         compose.onNodeWithText("2 items need your response.").assertIsDisplayed()
         compose.onNodeWithText("Review quotation  ›").performScrollTo().performClick()
         compose.runOnIdle { assertEquals("req-5" to true, routedWorkflow) }
         compose.onNodeWithText("Open deliverable  ›").performScrollTo().performClick()
         compose.runOnIdle { assertEquals("proj-7", routedDeliverable) }
+        compose.onNodeWithText("99+").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Projects").performScrollTo().performClick()
+        compose.onNodeWithText("Mobile Portal").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Requests").performScrollTo().performClick()
         compose.onNodeWithText("Book Again  ›").performScrollTo().performClick()
         compose.runOnIdle { assertEquals("svc-ux", bookedAgainService) }
-        compose.onNodeWithText("99+").performScrollTo().assertIsDisplayed()
     }
 
     @Test fun bookedRequestsAlignsConcludedKpiAndHidesEmptyPaginationAtCompactWidth() {

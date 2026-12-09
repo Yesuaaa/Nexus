@@ -1,5 +1,6 @@
 package com.nexus.app.features.profile.screens
 
+import com.nexus.app.core.components.LandingIllustration
 import com.nexus.app.core.theme.NexusButtonHeight
 
 import com.nexus.app.core.theme.NexusCardShape
@@ -207,10 +208,9 @@ fun ProfileScreen(
             Box(Modifier.fillMaxWidth().height(112.dp).background(blue)) {
                 if (profile?.bannerUrl != null) AsyncImage(resolveMediaUrl(profile.bannerUrl), "Cover banner", Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                 else {
-                    Box(Modifier.size(180.dp).offset(160.dp, 60.dp).background(Color.White.copy(alpha = .05f), CircleShape))
-                    Box(Modifier.size(150.dp).offset(240.dp, (-40).dp).background(Color.White.copy(alpha = .05f), CircleShape))
+                    LandingIllustration(Modifier.fillMaxSize().background(Color.White).padding(6.dp))
                 }
-                TextButton(shape = NexusButtonShape, onClick = images, modifier = Modifier.align(Alignment.TopEnd).padding(12.dp), colors = ButtonDefaults.textButtonColors(containerColor = Color.Black.copy(alpha = .16f), contentColor = Color.White)) {
+                TextButton(shape = NexusButtonShape, onClick = images, modifier = Modifier.align(Alignment.TopEnd).padding(12.dp), colors = ButtonDefaults.textButtonColors(containerColor = NexusColors.HeaderDarkNavy, contentColor = Color.White)) {
                     Icon(Icons.Outlined.PhotoCamera, null, Modifier.size(14.dp)); Spacer(Modifier.width(6.dp)); Text("Edit banner", color = Color.White, fontSize = 11.sp)
                 }
             }

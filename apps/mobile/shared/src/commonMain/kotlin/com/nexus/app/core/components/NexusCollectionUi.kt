@@ -42,16 +42,14 @@ object NexusCollectionStyle {
 
 @Composable
 fun NexusCollectionStats(items: List<Pair<Int, String>>) {
-    Surface(Modifier.fillMaxWidth().shadow(8.dp, NexusCardShape,
-        ambientColor = NexusColors.PrimaryBlue.copy(alpha = .07f), spotColor = NexusColors.PrimaryBlue.copy(alpha = .07f)),
-        shape = NexusCardShape, color = Color.White) {
+    Surface(Modifier.fillMaxWidth(), shape = NexusCardShape, color = NexusColors.ConverynBlue) {
         Row(Modifier.height(IntrinsicSize.Min).padding(vertical = 12.dp)) {
             items.forEachIndexed { index, (count, label) ->
-                if (index > 0) VerticalDivider(Modifier.fillMaxHeight(), color = NexusCollectionStyle.Divider)
+                if (index > 0) VerticalDivider(Modifier.fillMaxHeight(), color = Color.White.copy(alpha = .35f))
                 Column(Modifier.weight(1f).padding(horizontal = 4.dp, vertical = 3.dp),
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    NexusCountUp(count, color = NexusCollectionStyle.Ink, fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.SemiBold)
-                    Text(label, color = NexusCollectionStyle.Muted, fontSize = 10.sp, lineHeight = 14.sp,
+                    NexusCountUp(count, color = Color.White, fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.SemiBold)
+                    Text(label, color = Color.White, fontSize = 10.sp, lineHeight = 14.sp,
                         textAlign = TextAlign.Center)
                 }
             }

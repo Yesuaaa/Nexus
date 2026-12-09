@@ -1,5 +1,6 @@
 package com.nexus.app.features.help.screens
 
+import com.nexus.app.core.components.SplitHero
 import com.nexus.app.core.theme.NexusCardShape
 
 import androidx.compose.animation.AnimatedVisibility
@@ -71,12 +72,7 @@ fun HelpScreen(
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         item {
-            Text(
-                text = "Find answers about booking services and tracking your requests.",
-                fontSize = 13.sp,
-                lineHeight = 20.sp,
-                color = NexusColors.TextSecondary,
-            )
+            SplitHero("Help center", "Find answers about booking services and tracking your requests.")
         }
 
         item {

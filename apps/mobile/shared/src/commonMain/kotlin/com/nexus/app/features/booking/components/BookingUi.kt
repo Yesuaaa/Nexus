@@ -34,7 +34,7 @@ import com.nexus.app.core.theme.NexusColors
 @Composable
 fun PageHeading(title: String, description: String = "") {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(title, fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.SemiBold,
+        Text(title, style = MaterialTheme.typography.headlineMedium,
             color = NexusColors.HeaderDarkNavy)
         if (description.isNotEmpty()) Text(description, fontSize = 13.sp, lineHeight = 20.sp,
             color = NexusColors.TextSecondary)

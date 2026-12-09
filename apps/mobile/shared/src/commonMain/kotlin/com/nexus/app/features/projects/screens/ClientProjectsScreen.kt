@@ -83,8 +83,7 @@ fun ClientProjectsScreen(
             .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 16.dp + LocalNexusBottomPadding.current),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        Text("Follow project progress and review work shared with you.", fontSize = 13.sp,
-            lineHeight = 20.sp, color = NexusCollectionStyle.Muted)
+        SplitHero("My projects", "Follow project progress and review work shared with you.")
         NexusCollectionStats(listOf(state.activeCount to "Active projects", state.completedCount to "Completed",
             state.deliverableCount to "Shared deliverables"))
         NexusSearchField(state.query, viewModel::onQueryChange, "Search project, service or reference", soft = true)

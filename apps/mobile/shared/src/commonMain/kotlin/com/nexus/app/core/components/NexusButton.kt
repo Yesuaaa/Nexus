@@ -51,9 +51,9 @@ fun NexusButton(
             shape = NexusButtonShape,
             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
             colors = ButtonDefaults.buttonColors(
-                containerColor = NexusColors.PrimaryBlue,
+                containerColor = NexusColors.ConverynBlue,
                 contentColor = Color.White,
-                disabledContainerColor = NexusColors.PrimaryBlue.copy(alpha = 0.5f),
+                disabledContainerColor = NexusColors.ConverynBlue.copy(alpha = 0.5f),
                 disabledContentColor = Color.White.copy(alpha = 0.7f)
             )
         ) {
@@ -66,12 +66,12 @@ fun NexusButton(
             enabled = enabled && !loading,
             shape = NexusButtonShape,
             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-            border = BorderStroke(1.dp, NexusColors.PrimaryBlue.copy(alpha = if (enabled && !loading) 1f else 0.5f)),
+            border = BorderStroke(1.dp, NexusColors.ConverynBlue.copy(alpha = if (enabled && !loading) 1f else 0.5f)),
             colors = ButtonDefaults.outlinedButtonColors(
-                contentColor = NexusColors.PrimaryBlue
+                contentColor = NexusColors.ConverynBlue
             )
         ) {
-            ButtonContent(text = text, loading = loading, textColor = NexusColors.PrimaryBlue, compact = compact)
+            ButtonContent(text = text, loading = loading, textColor = NexusColors.ConverynBlue, compact = compact)
         }
     }
 }
