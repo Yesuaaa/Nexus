@@ -1,5 +1,6 @@
 package com.nexus.app.features.billing
 
+import androidx.lifecycle.viewModelScope
 import com.nexus.app.InMemorySettings
 import com.nexus.app.core.files.PlatformFiles
 import com.nexus.app.core.files.SelectedFile
@@ -24,6 +25,7 @@ import io.ktor.http.headersOf
 import io.ktor.serialization.kotlinx.json.json
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
@@ -96,23 +98,27 @@ class Phase2BillingAndDeepLinksTest {
         store.save("user_1", PendingCheckoutRecord(PendingCheckoutKind.INVOICE, "inv_001"))
 
         val vm = BillingViewModel(BillingRepository(client), store, session)
-        vm.load()
-        vm.state.first { !it.loading && it.selectedInvoice != null && it.checkoutNotice != null }
+        try {
+            vm.load()
+            vm.state.first { !it.loading && it.selectedInvoice != null && it.checkoutNotice != null }
 
-        assertEquals(1, checkCalls)
-        assertNull(store.read("user_1"))
-        val detail = vm.state.value.selectedInvoice
-        assertNotNull(detail)
-        assertEquals("1000.00", detail.itemization?.subtotal)
-        assertEquals("120.00", detail.itemization?.tax)
-        assertEquals(1, detail.payments.size)
-        assertTrue(vm.state.value.checkoutNotice?.contains("Test mode") == true)
+            assertEquals(1, checkCalls)
+            assertNull(store.read("user_1"))
+            val detail = vm.state.value.selectedInvoice
+            assertNotNull(detail)
+            assertEquals("1000.00", detail.itemization?.subtotal)
+            assertEquals("120.00", detail.itemization?.tax)
+            assertEquals(1, detail.payments.size)
+            assertTrue(vm.state.value.checkoutNotice?.contains("Test mode") == true)
 
-        vm.setInvoiceFilter(InvoiceFilter.PAID)
-        assertEquals(0, vm.state.value.filteredInvoices.size)
-        vm.setInvoiceFilter(InvoiceFilter.ISSUED)
-        assertEquals(1, vm.state.value.filteredInvoices.size)
-        client.close()
+            vm.setInvoiceFilter(InvoiceFilter.PAID)
+            assertEquals(0, vm.state.value.filteredInvoices.size)
+            vm.setInvoiceFilter(InvoiceFilter.ISSUED)
+            assertEquals(1, vm.state.value.filteredInvoices.size)
+        } finally {
+            vm.viewModelScope.cancel()
+            client.close()
+        }
     }
 
     @Test
@@ -143,15 +149,19 @@ class Phase2BillingAndDeepLinksTest {
             install(ContentNegotiation) { json(Json { ignoreUnknownKeys = true }) }
         }
         val vm = BillingViewModel(BillingRepository(client))
-        vm.openInvoice("inv_pdf")
-        vm.state.first { it.selectedInvoice?.id == "inv_pdf" }
-        vm.downloadInvoicePdf(fakeFiles)
-        vm.state.first { !it.pdfDownloading && it.checkoutNotice == "Invoice PDF saved." }
+        try {
+            vm.openInvoice("inv_pdf")
+            vm.state.first { it.selectedInvoice?.id == "inv_pdf" }
+            vm.downloadInvoicePdf(fakeFiles)
+            vm.state.first { !it.pdfDownloading && it.checkoutNotice == "Invoice PDF saved." }
 
-        assertEquals(1, savedFiles.size)
-        assertEquals("INV-99.pdf", savedFiles.first().name)
-        assertEquals("application/pdf", savedFiles.first().mimeType)
-        client.close()
+            assertEquals(1, savedFiles.size)
+            assertEquals("INV-99.pdf", savedFiles.first().name)
+            assertEquals("application/pdf", savedFiles.first().mimeType)
+        } finally {
+            vm.viewModelScope.cancel()
+            client.close()
+        }
     }
 
     @Test
