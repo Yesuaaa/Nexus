@@ -75,7 +75,6 @@ test("PG-059-T015 linked submission parser boundaries", async (t) => {
   const body = {
     serviceId: "s1",
     packageId: null,
-    packageTier: null,
     preferredSpecialistId: null,
     submissionKey: "8b2839b5-197e-4f28-8a3b-94944c03861b",
     goals: "Synthetic goal",
@@ -90,11 +89,11 @@ test("PG-059-T015 linked submission parser boundaries", async (t) => {
     })
     assert.deepEqual(parsed.value, body)
   })
-  for (const length of [80, 81]) {
+  for (const length of [200, 201]) {
     await t.test(`V044 service ID length ${length}`, () => {
       const serviceId = "x".repeat(length)
       const parsed = validateServiceRequestInput({ ...body, serviceId })
-      if (length === 80) assert.equal(parsed.value?.serviceId, serviceId)
+      if (length === 200) assert.equal(parsed.value?.serviceId, serviceId)
       else assert.equal(parsed.error, "Select a service")
     })
   }
@@ -108,15 +107,14 @@ test("PG-059-T015 linked submission parser boundaries", async (t) => {
         const input: Record<string, unknown> = { ...body, [field]: value }
         if (value === undefined) delete input[field]
         const parsed = validateServiceRequestInput(input)
-        if (value === null || value === undefined)
-          assert.equal(parsed.value?.[field], null)
+        if (value === null) assert.equal(parsed.value?.[field], null)
         else assert.equal(parsed.value, undefined)
       })
     }
   }
   for (const [key, valid] of [
     [body.submissionKey, true],
-    ["8b2839b5-197e-1f28-8a3b-94944c03861b", true],
+    ["8b2839b5-197e-1f28-8a3b-94944c03861b", false],
     ["invalid", false],
   ] as const) {
     await t.test(`V046 UUID lane ${key.slice(0, 17)}`, () =>

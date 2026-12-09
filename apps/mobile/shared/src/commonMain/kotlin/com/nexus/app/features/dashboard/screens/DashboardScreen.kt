@@ -43,8 +43,8 @@ import com.nexus.app.core.theme.NexusColors
 import com.nexus.app.features.dashboard.viewmodel.DashboardViewModel
 import com.nexus.app.features.booked_requests.components.BookedRequestCard
 import com.nexus.app.features.projects.model.*
-import kotlinx.datetime.Clock
-import kotlinx.datetime.Instant
+import kotlin.time.Clock
+import kotlin.time.Instant
 import org.koin.compose.viewmodel.koinViewModel
 import org.jetbrains.compose.resources.painterResource
 import nexusmobile.shared.generated.resources.Res
