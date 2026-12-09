@@ -4,7 +4,7 @@
 
 HR planning integration developed: 2026-11-13.
 
-Department Heads open **Staff Workload** from the portal sidebar. Access is limited to the current active STAFF department head; admin roles do not bypass department scope.
+In **Project Management → Staff Workload**, **Overview** shows weekly workload metrics and **Management** opens the staff directory. Department Heads can manage capacity and assignments for their own department. Superadmins can inspect organization-wide workload in both views with read-only access.
 
 Employee Management is the design reference: shared EXP shell, Inter typography, management heading, search field, filter triggers, navy actions and restrained borders/shadows. Keep staffing decisions prominent and use color only for capacity status.
 

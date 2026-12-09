@@ -32,7 +32,7 @@ export function ServicePackageCard({
       aria-labelledby={titleId}
       className={cn(
         compact
-          ? "rounded-lg border border-[#e8ebef] p-3.5"
+          ? "rounded-lg border border-[color:var(--portal-border,#e8ebef)] p-3.5"
           : comparison
             ? "flex min-w-0 flex-col p-5"
             : "flex min-w-0 flex-col border-2 bg-[linear-gradient(145deg,transparent_40%,rgb(20_54_129_/_42%))] p-5",
@@ -95,7 +95,7 @@ export function ServicePackageCard({
               className={cn(
                 "mb-0",
                 compact
-                  ? "mt-1.5 text-xs leading-relaxed break-words text-[#526686]"
+                  ? "mt-1.5 text-xs leading-relaxed break-words text-[color:var(--portal-muted-foreground,#526686)]"
                   : "mt-1 text-sm leading-6 text-white/90",
               )}
             >

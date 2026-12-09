@@ -522,6 +522,15 @@ test("department head keeps request and workload navigation in their approved mo
   await restoreSession(page, "STAFF", {
     account: { headOf: { id: "design", name: "Design" } },
   })
+  await page.route("**/api/workload?**", (route) =>
+    route.fulfill({
+      json: {
+        department: { id: "design", name: "Design" },
+        staff: [],
+        projects: [],
+      },
+    }),
+  )
   await page.route("**/api/request-inbox/overview", (route) =>
     route.fulfill({
       json: {
@@ -554,17 +563,25 @@ test("department head keeps request and workload navigation in their approved mo
     .click()
   await expect(page).toHaveURL(/\/request-inbox\/overview$/)
   await expect(
-    menu.getByRole("button", { name: "Request", exact: true }),
+    menu.getByRole("button", { name: "Service", exact: true }),
   ).toHaveAttribute("aria-expanded", "true")
   await expect(
     menu.getByRole("link", { name: "Request overview", exact: true }),
   ).toHaveAttribute("aria-current", "page")
-  await expect(menu.getByRole("link", { name: "Staff Workload" })).toHaveCount(
-    0,
-  )
+  await expect(
+    menu.getByRole("button", { name: "Staff Workload" }),
+  ).toHaveCount(0)
   await expect(
     menu.getByRole("link", { name: "Project Workspace" }),
   ).toHaveCount(0)
+  const request = menu.getByRole("link", { name: "Request Inbox", exact: true })
+  await expect(request).toHaveText("Request")
+  await request.click()
+  await expect(page).toHaveURL(/\/request-inbox$/)
+  await expect(request).toHaveAttribute("aria-current", "page")
+  await expect(
+    page.getByRole("navigation", { name: "Breadcrumb" }),
+  ).toContainText("Service")
 
   await menu
     .getByRole("link", { name: "Switch Workspace", exact: true })
@@ -586,9 +603,23 @@ test("department head keeps request and workload navigation in their approved mo
     }),
   ).toHaveAttribute("aria-current", "page")
   await expect(
-    menu.getByRole("link", { name: "Staff Workload", exact: true }),
+    menu.getByRole("button", { name: "Staff Workload", exact: true }),
   ).toBeVisible()
   await expect(menu.getByRole("link", { name: "Request Inbox" })).toHaveCount(0)
+  await menu
+    .getByRole("button", { name: "Staff Workload", exact: true })
+    .click()
+  await menu
+    .getByRole("link", { name: "Staff Workload overview", exact: true })
+    .click()
+  await expect(page).toHaveURL(/\/staff-workload\/overview$/)
+  await expect(
+    page.getByRole("heading", { name: "Staff Workload Overview" }),
+  ).toBeVisible()
+  await menu
+    .getByRole("link", { name: "Staff Workload Management", exact: true })
+    .click()
+  await expect(page).toHaveURL(/\/staff-workload$/)
 })
 
 test("Superadmin retains the Administration module scope", async ({ page }) => {

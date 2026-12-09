@@ -110,7 +110,7 @@ test(
       email: "PRIVATE-EMAIL@hr-logs.test",
       password: "Private!Password1",
       contactNumber: "09123456789",
-      position: "PRIVATE-POSITION",
+      position: "PRIVATE POSITION",
       startDate: upcomingEmployeeStartDate(),
       employmentType: "FULL_TIME",
       status: "ACTIVE",

@@ -117,7 +117,10 @@ test("registration renders required fields, password controls, and Login navigat
   await page.goto("/register")
 
   await expect(
-    page.getByRole("heading", { name: "Create Account", exact: true }),
+    page.getByRole("heading", {
+      name: "Start a project. Create account.",
+      exact: true,
+    }),
   ).toBeVisible()
   const fullName = page.getByLabel("Full name", { exact: true })
   const contactNumber = page.getByLabel("Contact number", { exact: true })

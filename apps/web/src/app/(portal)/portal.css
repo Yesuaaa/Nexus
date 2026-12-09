@@ -8,17 +8,36 @@ body[data-portal-appearance="dark"]
   --border: #242d3d;
   --portal-border: var(--border);
   --portal-control-border: var(--portal-border);
+  --portal-surface-border: #2b3546;
+  --portal-table-divider: #273142;
 }
 
 @layer utilities {
   body[data-portal-appearance="dark"]
     [data-variant="management"][data-role]:not([data-role="USER"]) {
     & .portal-content-card,
+    & .portal-table-frame,
     & table,
-    & [role="table"],
+    & [role="table"] {
+      border-color: var(--portal-surface-border);
+      background-color: #1c2330;
+    }
+
     & [role="table"] [role="row"].bg-background,
     & table > tbody > tr.bg-background {
       background-color: #1c2330;
+    }
+
+    & table :is(thead, tbody, tr, th, td),
+    &
+      [role="table"]
+      :is(
+        [role="row"],
+        [role="columnheader"],
+        [role="cell"],
+        [role="rowheader"]
+      ) {
+      border-color: var(--portal-table-divider);
     }
   }
 }

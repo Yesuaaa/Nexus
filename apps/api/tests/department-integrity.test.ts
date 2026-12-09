@@ -344,7 +344,7 @@ test(
         for (const payload of [
           { name: "Squad 1" },
           { name: "Core & Infra" },
-          { name: "Core Platform", description: "Handles 24/7 ops" },
+          { name: "Core Platform", description: "x".repeat(501) },
         ]) {
           const response = await request(
             "/departments/dept-a/teams",
@@ -361,7 +361,7 @@ test(
         for (const payload of [
           { name: "Design 2" },
           { name: "Design@HQ" },
-          { description: "UI/UX & motion" },
+          { description: "x".repeat(501) },
         ]) {
           const response = await request(
             "/departments/dept-a/teams/team-a",

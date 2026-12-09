@@ -239,6 +239,37 @@ test("keeps duplicate event text separate from outstanding actions", async ({
   ).toHaveCount(2)
 })
 
+for (const width of [390, 1440]) {
+  test(`booked request filters keep the card and scroll position stable at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 800 })
+    await restoreSession(page, "USER")
+    await page.goto("/dashboard?preview=loaded")
+
+    const panel = page.getByRole("region", { name: "Booked Requests" })
+    const filters = panel.getByRole("group", { name: "Filter booked requests" })
+    await expect(panel.getByText("Showing 2 requests")).toBeVisible()
+    await filters.scrollIntoViewIfNeeded()
+    const initial = await panel.boundingBox()
+    expect(initial).not.toBeNull()
+
+    await filters.getByRole("button", { name: "Pending", exact: true }).click()
+    await expect(
+      panel.getByText("Showing 1 request", { exact: true }),
+    ).toBeVisible()
+    const pending = await panel.boundingBox()
+    expect(pending!.height).toBeCloseTo(initial!.height, 0)
+    expect(pending!.y).toBeCloseTo(initial!.y, 0)
+
+    await filters.getByRole("button", { name: "Under Consultation" }).click()
+    await expect(panel.getByText("No requests with this status")).toBeVisible()
+    const empty = await panel.boundingBox()
+    expect(empty!.height).toBeCloseTo(initial!.height, 0)
+    expect(empty!.y).toBeCloseTo(initial!.y, 0)
+  })
+}
+
 test("expands the compact action list and reaches later pages", async ({
   page,
 }) => {

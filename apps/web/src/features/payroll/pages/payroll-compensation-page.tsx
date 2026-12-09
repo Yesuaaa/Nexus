@@ -945,7 +945,7 @@ function CompensationPanel({
                 {components.map((component, index) => (
                   <div
                     key={component.key}
-                    className="grid gap-2 rounded-lg border border-[color:var(--portal-border,#e8ebef)] p-3 sm:col-span-2 sm:grid-cols-[minmax(0,1fr)_minmax(100px,.8fr)_36px]"
+                    className="grid items-start gap-2 rounded-lg border border-[color:var(--portal-border,#e8ebef)] p-3 sm:col-span-2 sm:grid-cols-[minmax(0,1fr)_minmax(100px,.8fr)_36px]"
                   >
                     <label
                       className="grid gap-1 text-[11px] font-medium"
@@ -988,7 +988,7 @@ function CompensationPanel({
                       type="button"
                       variant="ghost"
                       size="sm"
-                      className="size-9 self-end p-0"
+                      className="size-9 justify-self-end p-0 sm:mt-5"
                       aria-label={`Remove ${component.name || "component"}`}
                       onClick={() =>
                         setComponents((rows) =>

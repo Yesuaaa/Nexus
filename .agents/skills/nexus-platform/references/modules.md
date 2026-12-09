@@ -43,7 +43,9 @@ Project Management logs (2026-11-18) provide the Superadmin-only viewer at `/mod
 
 The sidebar's **System Tool** section shows the log link for the active workspace. **Service Logs** and **Project Logs** each open the history of their own module.
 
-Superadmin opens the organization-wide request overview through **Service → Request**. Department heads use the **Request** group's **Overview** and **Inbox** for their own department.
+Superadmin opens the organization-wide request overview through **Service → Request**. Department heads use **Service → Overview** for department totals and **Service → Request** for their department inbox.
+
+**Project Management → Staff Workload** provides **Overview** and **Management** for Department Heads and Superadmins. Department Heads can manage department workload, and Superadmins have organization-wide read-only access.
 
 Implemented: catalog/pricing/packages, public active-service discovery at `/api/services/available`, client requests/booked services, Head inbox, conversation-centered requirements/consultation/quotation/agreement/payment workflow, project workspaces/milestones/deliverables/review/change requests, workload, and administrative oversight.
 

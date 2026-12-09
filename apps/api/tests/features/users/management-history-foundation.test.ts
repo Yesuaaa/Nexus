@@ -405,6 +405,16 @@ test(
             },
           },
           {
+            ...payroll,
+            action: "PAYROLL_PAYMENT_SCHEDULE_CHANGED",
+            changedFields: ["calculationId", "expectedPaymentDate", "reason"],
+            changes: {
+              calculationId: "calculation",
+              expectedPaymentDate: { before: null, after: "2026-12-15" },
+              reason: "Scheduled payout date",
+            },
+          },
+          {
             ...workforce,
             action: "CREATED",
             subjectType: "DEPARTMENT",

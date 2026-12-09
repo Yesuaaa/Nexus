@@ -121,7 +121,7 @@ export function ClientServiceRequestsPage({
     {
       label: "In Progress",
       value: summary.inProgress,
-      description: "Under review or activated",
+      description: "Under consultation or activated",
       icon: LoaderCircle,
       iconClassName: "text-[color:var(--portal-selected-text,#2058d4)]",
     },
@@ -153,13 +153,15 @@ export function ClientServiceRequestsPage({
           </PageHeaderButton>
         }
       />
-      <div className="mt-[clamp(30px,4vw,52px)]">
+      <div className="mt-4">
         <KpiCards
           metrics={metrics}
           label="Your request overview"
           pending={!list.hasLoaded}
           unavailable={Boolean(list.error)}
           showCharts={false}
+          showStripIcons
+          animateValues
           variant="strip"
           className="grid-cols-4 max-[900px]:grid-cols-2"
         />

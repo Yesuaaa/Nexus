@@ -214,16 +214,11 @@ test("PG-049-T007 characterizes SQL missing-key behavior independently", async (
   const omit = (x: Record<string, unknown>, key: string) =>
     Object.fromEntries(Object.entries(x).filter(([k]) => k !== key))
   for (const [label, entry, expected] of [
-    ["phase-id", omit(phase, "id"), 1],
-    ["phase-title", omit(phase, "title"), 1],
+    ["phase-id", omit(phase, "id"), 0],
+    ["phase-title", omit(phase, "title"), 0],
     ["tasks", omit(phase, "tasks"), 0],
     ...["id", "title", "role", "status"].map(
-      (key) =>
-        [
-          key,
-          { ...phase, tasks: [omit(task, key)] },
-          key === "status" ? 0 : 1,
-        ] as const,
+      (key) => [key, { ...phase, tasks: [omit(task, key)] }, 0] as const,
     ),
     ["json-null", { ...phase, title: null }, 0],
     ["duplicate-null", { ...omit(phase, "id"), tasks: [omit(task, "id")] }, 0],

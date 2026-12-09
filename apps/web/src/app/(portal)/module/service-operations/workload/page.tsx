@@ -1,9 +1,5 @@
-import { WorkloadPage } from "@/features/workload/pages/workload-page"
+import { redirect } from "next/navigation"
 
 export default function Page() {
-  return (
-    <>
-      <WorkloadPage administrative />
-    </>
-  )
+  redirect("/module/project-management/workload")
 }

@@ -71,9 +71,7 @@ test("route utilities stay styled across auth and portal navigation", async ({
   ).toBeVisible()
   await expect(page.locator("#app-sidebar")).toHaveCount(0)
 
-  await page
-    .getByRole("button", { name: "Open account menu", exact: true })
-    .click()
+  await page.getByRole("button", { name: "Account menu", exact: true }).click()
   await page.getByRole("menuitem", { name: "Log out", exact: true }).click()
   await expect(page).toHaveURL(/\/internal\/login$/)
   await expect(page.locator("main[lang]")).toHaveCSS("display", "flex")

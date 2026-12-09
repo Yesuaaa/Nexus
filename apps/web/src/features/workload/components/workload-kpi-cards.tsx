@@ -27,10 +27,12 @@ export function WorkloadKpiCards({
   staff,
   pending,
   unavailable,
+  organizationWide = false,
 }: {
   staff: WorkloadStaff[]
   pending: boolean
   unavailable: boolean
+  organizationWide?: boolean
 }) {
   const rows = staff.map((person) => ({
     ...person,
@@ -68,7 +70,11 @@ export function WorkloadKpiCards({
     {
       label: "Total Staff",
       value: staff.length.toLocaleString("en-US"),
-      caption: staff.length ? "Staff in your department" : "No staff yet",
+      caption: staff.length
+        ? organizationWide
+          ? "Staff across all departments"
+          : "Staff in your department"
+        : "No staff yet",
       icon: Users,
       tone: "bg-[var(--portal-elevated,#e8eef8)] text-[color:var(--portal-selected-text,#284f9e)]",
     },

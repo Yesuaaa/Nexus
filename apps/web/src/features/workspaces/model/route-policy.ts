@@ -111,7 +111,10 @@ export type RoutePolicyId =
   | "clients"
   | "booked-services"
   | "staff-workload"
+  | "staff-workload-overview"
   | "administrative-workload"
+  | "administrative-workload-overview"
+  | "administrative-workload-legacy"
   | "service-operation-logs"
   | "project-management-logs"
   | "people-hr-logs"
@@ -144,6 +147,10 @@ export type RoutePolicy = {
 }
 
 const alwaysAccessible = () => true
+
+const canInspectWorkload = (account: Account) =>
+  canAccessAdministrativeModules(account) &&
+  hasPermission(account, Permissions.ORGANIZATION_READ_ALL)
 
 export function administrativeModulePolicies(
   registry: Readonly<Record<string, ModuleRegistration>> = moduleRegistry,
@@ -353,17 +360,30 @@ export const routePolicies: readonly RoutePolicy[] = [
   },
   {
     id: "administrative-workload",
-    match: { kind: "exact", path: "/module/service-operations/workload" },
-    moduleId: "service-operations",
-    canAccess: (account) =>
-      canAccessAdministrativeModules(account) &&
-      hasPermission(account, Permissions.ORGANIZATION_READ_ALL),
+    match: { kind: "exact", path: "/module/project-management/workload" },
+    moduleId: "project-management",
+    canAccess: canInspectWorkload,
     navigation: {
-      href: "/module/service-operations/workload",
+      href: "/module/project-management/workload",
       label: "Staff Workload",
       location: "main",
       order: 80,
     },
+  },
+  {
+    id: "administrative-workload-overview",
+    match: {
+      kind: "exact",
+      path: "/module/project-management/workload/overview",
+    },
+    moduleId: "project-management",
+    canAccess: canInspectWorkload,
+  },
+  {
+    id: "administrative-workload-legacy",
+    match: { kind: "exact", path: "/module/service-operations/workload" },
+    moduleId: "project-management",
+    canAccess: canInspectWorkload,
   },
   {
     id: "admin-project-management-overview",
@@ -735,6 +755,12 @@ export const routePolicies: readonly RoutePolicy[] = [
       location: "main",
       order: 80,
     },
+  },
+  {
+    id: "staff-workload-overview",
+    match: { kind: "exact", path: "/staff-workload/overview" },
+    moduleId: "project-management",
+    canAccess: canAccessRequestInbox,
   },
   {
     id: "request-inbox-overview",

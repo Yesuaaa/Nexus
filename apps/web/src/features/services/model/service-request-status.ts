@@ -11,7 +11,7 @@ export const serviceRequestStatuses: Record<
     description: "Waiting for Department Head to Accept Request",
   },
   UNDER_REVIEW: {
-    label: "Under Review",
+    label: "Under Consultation",
     tone: "info",
     description: "Department Head has accepted request",
   },
@@ -27,13 +27,13 @@ export const serviceRequestStatuses: Record<
     description: "Service Request has been accomplished",
   },
   AWAITING_CLIENT_INFO: {
-    label: "Under Review",
+    label: "Under Consultation",
     tone: "warning",
     description:
       "The department needs more information from you to continue reviewing your request.",
   },
   READY_FOR_QUOTATION: {
-    label: "Under Review",
+    label: "Under Consultation",
     tone: "info",
     description: "Your request has been reviewed and is ready for a quotation.",
   },
