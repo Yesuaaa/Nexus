@@ -58,6 +58,32 @@ const copy = {
     recoveryWorkforceBody:
       "Team accounts are managed by your organization. Ask a Superadmin to reset your password in Account Management, then sign in with the new password they give you.",
     recoveryEmailSupport: "Email support",
+    recoveryInstructions:
+      "Enter the email address on your account to request a reset link.",
+    sendResetLink: "Send reset link",
+    resetLinkSent:
+      "If the account is eligible for email recovery, a reset link will arrive by email. Check your spam folder if you don't see it.",
+    recoveryClientHelp:
+      "Contact support if you still can't access your account.",
+    recoveryWorkforceHelp:
+      "Ask a Superadmin for help if you still can't access your account.",
+    resetPasswordButton: "Save new password",
+    newPassword: "New password",
+    resetComplete:
+      "Your password has been changed. You can now sign in with your new password.",
+    resetLinkInvalid: "This reset link is invalid or expired.",
+    requestNewLink: "Request a new link",
+    emailActionPending: "Please wait…",
+    emailActionRateLimited: "Too many requests. Wait a minute and try again.",
+    verifyEmail: "Verify your email",
+    verificationInstructions: "Enter the eight-digit code we sent to",
+    verificationExpiry: "The code expires in 15 minutes.",
+    verificationCode: "Verification code",
+    verificationCodeRequired: "Enter the eight-digit verification code.",
+    verificationCodeInvalid:
+      "This code is invalid or expired. Check the code or send a new one.",
+    resendCode: "Send a new code",
+    changeEmail: "Change email address",
     backToSignIn: "Back to sign in",
     showPassword: "Show",
     hidePassword: "Hide",
@@ -153,6 +179,34 @@ const copy = {
     recoveryWorkforceBody:
       "Ang inyong organisasyon ang namamahala sa mga team account. Hilingin sa isang Superadmin na i-reset ang iyong password sa Account Management, saka mag-sign in gamit ang bagong password na ibibigay nila.",
     recoveryEmailSupport: "Mag-email sa support",
+    recoveryInstructions:
+      "Ilagay ang email address ng iyong account para humiling ng reset link.",
+    sendResetLink: "Magpadala ng reset link",
+    resetLinkSent:
+      "Kung puwedeng i-recover ang account sa email, magpapadala kami ng reset link. Tingnan ang spam folder kung hindi mo ito makita.",
+    recoveryClientHelp:
+      "Makipag-ugnayan sa support kung hindi mo pa rin ma-access ang iyong account.",
+    recoveryWorkforceHelp:
+      "Humingi ng tulong sa isang Superadmin kung hindi mo pa rin ma-access ang iyong account.",
+    resetPasswordButton: "I-save ang bagong password",
+    newPassword: "Bagong password",
+    resetComplete:
+      "Napalitan na ang iyong password. Maaari ka nang mag-sign in gamit ang bago mong password.",
+    resetLinkInvalid: "Hindi wasto o nag-expire na ang reset link na ito.",
+    requestNewLink: "Humiling ng bagong link",
+    emailActionPending: "Sandali lang…",
+    emailActionRateLimited:
+      "Napakaraming kahilingan. Maghintay ng isang minuto at subukan muli.",
+    verifyEmail: "I-verify ang iyong email",
+    verificationInstructions:
+      "Ilagay ang walong digit na code na ipinadala namin sa",
+    verificationExpiry: "Mag-e-expire ang code sa loob ng 15 minuto.",
+    verificationCode: "Verification code",
+    verificationCodeRequired: "Ilagay ang walong digit na verification code.",
+    verificationCodeInvalid:
+      "Hindi wasto o nag-expire na ang code. Suriin ang code o humiling ng bago.",
+    resendCode: "Magpadala ng bagong code",
+    changeEmail: "Palitan ang email address",
     backToSignIn: "Bumalik sa pag-sign in",
     showPassword: "Ipakita ang",
     hidePassword: "Itago ang",

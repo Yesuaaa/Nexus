@@ -5,6 +5,8 @@ import Link from "next/link"
 import { sileo } from "@/lib/toast"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
+import { FormInput } from "@/components/ui/form-input"
+import { Label } from "@/components/ui/label"
 import {
   ApiError,
   PortalAccessError,
@@ -13,15 +15,15 @@ import {
 } from "../api/auth-api"
 import type { AuthCopy } from "../content/auth-copy"
 import { requestErrorMessage } from "../api/auth-errors"
-import { PasswordField, TextField } from "./auth-fields"
-import { focusOutline } from "../styles/auth-styles"
+import { FieldError, PasswordField, TextField } from "./auth-fields"
+import { fieldClass, focusOutline, labelClass } from "../styles/auth-styles"
 import {
   fieldIds,
   validateAuth,
   visibleFieldAfterInteraction,
   type Field,
 } from "../model/schema"
-import type { AuthMode, AuthPortal } from "../model/types"
+import type { AuthMode, AuthPortal, RegistrationData } from "../model/types"
 import type { Role } from "../model/roles"
 import { withInquiryService } from "@/features/public-services/model/service-inquiry-link"
 
@@ -48,6 +50,12 @@ export function AuthContent({
   const [confirmPassword, setConfirmPassword] = useState("")
   const [visibleErrorField, setVisibleErrorField] = useState<Field | null>(null)
   const [pending, setPending] = useState(false)
+  const [challenge, setChallenge] = useState<{
+    id: string
+    registration: RegistrationData
+  } | null>(null)
+  const [verificationCode, setVerificationCode] = useState("")
+  const [codeError, setCodeError] = useState("")
   const workforce = portal === "workforce"
   const registering = mode === "register"
 
@@ -79,9 +87,16 @@ export function AuthContent({
     setValue(value)
   }
 
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (submissionInFlight.current) return
+    if (challenge) {
+      if (!/^\d{8}$/.test(verificationCode)) {
+        setCodeError(copy.verificationCodeRequired)
+        return
+      }
+      void submit()
+      return
+    }
     const firstInvalid = (Object.keys(fieldIds) as Field[]).find(
       (field) => errors[field],
     )
@@ -92,22 +107,49 @@ export function AuthContent({
       setVisibleErrorField(firstInvalid)
       return
     }
+    void submit()
+  }
+
+  async function submit(resend = false) {
+    if (submissionInFlight.current) return
     submissionInFlight.current = true
     setPending(true)
+    setCodeError("")
     try {
       if (mode === "login") {
         const account = await signInToPortal(email.trim(), password, portal)
         onLoggedIn("login", account.role)
       } else {
-        const account = await register({
+        const registration = challenge?.registration ?? {
           fullName: `${firstName.trim()} ${lastName.trim()}`,
           contactNumber: contactNumber.trim(),
           email: email.trim(),
           password,
+        }
+        const result = await register({
+          ...registration,
+          ...(challenge && !resend
+            ? { challengeId: challenge.id, verificationCode }
+            : {}),
         })
-        onLoggedIn("register", account.role)
+        if ("challengeId" in result) {
+          setChallenge({ id: result.challengeId, registration })
+          setVerificationCode("")
+        } else {
+          onLoggedIn("register", result.role)
+        }
       }
     } catch (caught) {
+      if (challenge && caught instanceof ApiError) {
+        if (!resend && caught.status === 400) {
+          setCodeError(copy.verificationCodeInvalid)
+          return
+        }
+        if (caught.status === 429) {
+          setCodeError(copy.emailActionRateLimited)
+          return
+        }
+      }
       if (caught instanceof PortalAccessError) {
         sileo.error({
           title: copy.signInFailed,
@@ -134,6 +176,92 @@ export function AuthContent({
       submissionInFlight.current = false
       setPending(false)
     }
+  }
+
+  if (challenge) {
+    return (
+      <div className="flex flex-1 justify-center px-6 sm:px-9">
+        <div className="auth-form-enter my-auto w-full max-w-[400px] py-8">
+          <h1 className="text-[clamp(32px,3vw,44px)] leading-tight font-extrabold tracking-tight text-[#203f8c]">
+            {copy.verifyEmail}
+          </h1>
+          <p
+            className="mt-3 text-sm leading-6 text-[#56637a]"
+            role="status"
+            key={challenge.id}
+          >
+            {copy.verificationInstructions}{" "}
+            <strong className="break-all">
+              {challenge.registration.email}
+            </strong>
+            . {copy.verificationExpiry}
+          </p>
+          <Form
+            className="mt-5 grid gap-3"
+            noValidate
+            onSubmit={handleSubmit}
+            aria-busy={pending}
+          >
+            <div className={fieldClass}>
+              <Label htmlFor="verification-code" className={labelClass}>
+                {copy.verificationCode}
+              </Label>
+              <FormInput
+                id="verification-code"
+                className="h-12"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                maxLength={8}
+                autoFocus
+                required
+                value={verificationCode}
+                onChange={(event) => {
+                  setVerificationCode(
+                    event.target.value.replace(/\D/g, "").slice(0, 8),
+                  )
+                  setCodeError("")
+                }}
+                aria-invalid={Boolean(codeError)}
+                aria-describedby="verification-code-error"
+              />
+              <FieldError id="verification-code" message={codeError} />
+            </div>
+            <Button
+              variant="brand"
+              type="submit"
+              className="h-11"
+              disabled={pending}
+            >
+              {pending ? copy.emailActionPending : copy.createAccountButton}
+            </Button>
+            <div className="flex flex-wrap justify-between gap-x-3">
+              <Button
+                variant="link"
+                type="button"
+                disabled={pending}
+                className="px-0"
+                onClick={() => void submit(true)}
+              >
+                {copy.resendCode}
+              </Button>
+              <Button
+                variant="link"
+                type="button"
+                disabled={pending}
+                className="px-0"
+                onClick={() => {
+                  setChallenge(null)
+                  setVerificationCode("")
+                  setCodeError("")
+                }}
+              >
+                {copy.changeEmail}
+              </Button>
+            </div>
+          </Form>
+        </div>
+      </div>
+    )
   }
 
   return (

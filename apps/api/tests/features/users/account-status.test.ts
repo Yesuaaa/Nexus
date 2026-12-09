@@ -26,6 +26,8 @@ test("account status, deletion, and authentication enforce access", async (t) =>
   const user: User = {
     id: "target",
     email: "target@example.com",
+    emailVerifiedAt: null,
+    emailRecoveryBlocked: false,
     fullName: "Test User",
     contactNumber: null,
     profileImagePath: null,
@@ -86,6 +88,7 @@ test("account status, deletion, and authentication enforce access", async (t) =>
   const originalEmployee = prisma.employee
   const originalTeam = prisma.team
   const originalQuery = prisma.$queryRaw
+  const originalExecute = prisma.$executeRaw
   const originalHistory = prisma.accountManagementChange
   // Keep this legacy delegate unit test isolated; real history atomicity and
   // authorization are exercised through offline PGlite in account-attribution.
@@ -93,6 +96,7 @@ test("account status, deletion, and authentication enforce access", async (t) =>
   Reflect.set(prisma, "employee", { findUnique: async () => null })
   Reflect.set(prisma, "team", { findMany: async () => [] })
   Reflect.set(prisma, "$queryRaw", async () => [])
+  Reflect.set(prisma, "$executeRaw", async () => 0)
   Reflect.set(prisma, "accountManagementChange", {
     create: async (args: Prisma.AccountManagementChangeCreateArgs) => args.data,
   })
@@ -128,6 +132,7 @@ test("account status, deletion, and authentication enforce access", async (t) =>
     Reflect.set(prisma, "employee", originalEmployee)
     Reflect.set(prisma, "team", originalTeam)
     Reflect.set(prisma, "$queryRaw", originalQuery)
+    Reflect.set(prisma, "$executeRaw", originalExecute)
     Reflect.set(prisma, "accountManagementChange", originalHistory)
   })
 

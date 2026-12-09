@@ -40,6 +40,17 @@ export function visibleFieldAfterInteraction(
   return current === interaction.field ? null : current
 }
 
+export function newPasswordIssue(password: string, copy: AuthCopy) {
+  return passwordIssue(password, {
+    short: copy.passwordShort,
+    long: copy.passwordLong,
+    uppercase: copy.passwordCapital,
+    lowercase: copy.passwordLowercase,
+    number: copy.passwordNumber,
+    special: copy.passwordSpecial,
+  })
+}
+
 export function validateAuth(
   mode: AuthMode,
   values: AuthFormValues,
@@ -82,14 +93,7 @@ export function validateAuth(
 
   if (!values.password) errors.password = copy.passwordRequired
   else if (mode === "register") {
-    const issue = passwordIssue(values.password, {
-      short: copy.passwordShort,
-      long: copy.passwordLong,
-      uppercase: copy.passwordCapital,
-      lowercase: copy.passwordLowercase,
-      number: copy.passwordNumber,
-      special: copy.passwordSpecial,
-    })
+    const issue = newPasswordIssue(values.password, copy)
     if (issue) errors.password = issue
   } else if (
     new TextEncoder().encode(values.password).length > PASSWORD_MAX_BYTES

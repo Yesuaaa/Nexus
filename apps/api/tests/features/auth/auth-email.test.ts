@@ -1,0 +1,311 @@
+import assert from "node:assert/strict"
+import { EventEmitter, once } from "node:events"
+import { test } from "node:test"
+import { hashPassword } from "../../../src/features/auth/auth.password.js"
+import {
+  issueSession,
+  tokenHash,
+} from "../../../src/features/auth/auth.service.js"
+import {
+  applyMigrations,
+  startPgliteApp,
+  startPgliteDatabase,
+} from "../../support/pglite-app.js"
+
+type Mail = { from: string; to: string[]; subject: string; text: string }
+
+test("the auth email migration preserves an existing verification timestamp", async (t) => {
+  const migration = "20261209000000_auth_email_challenges"
+  const { prisma } = await startPgliteDatabase(t, {
+    async migrate(db) {
+      await applyMigrations(db, (name) => name < migration)
+      await db.exec(`
+        ALTER TABLE "User" ADD COLUMN "emailVerifiedAt" TIMESTAMP(3);
+        INSERT INTO "User" (id, email, "passwordHash", "updatedAt", "emailVerifiedAt")
+        VALUES ('verified-client', 'verified@example.test', 'test-only', CURRENT_TIMESTAMP, '2026-12-08 01:02:03.456');
+      `)
+      await applyMigrations(db, (name) => name >= migration)
+    },
+  })
+  const account = await prisma.user.findUniqueOrThrow({
+    where: { id: "verified-client" },
+  })
+  assert.equal(
+    account.emailVerifiedAt?.toISOString(),
+    "2026-12-08T01:02:03.456Z",
+  )
+  assert.equal(account.emailRecoveryBlocked, false)
+  assert.equal(await prisma.registrationEmailChallenge.count(), 0)
+  assert.equal(await prisma.passwordResetChallenge.count(), 0)
+})
+
+test(
+  "Resend email verification and account recovery",
+  { timeout: 120_000 },
+  async (t) => {
+    const environment = {
+      AUTH_EMAIL_ENABLED: "true",
+      AUTH_EMAIL_FROM: "Converyn <accounts@example.com>",
+      RESEND_API_KEY: "offline-resend-key",
+      WEB_ORIGIN: "https://converyn.example",
+    }
+    for (const [key, value] of Object.entries(environment)) {
+      const before = process.env[key]
+      process.env[key] = value
+      t.after(() => {
+        if (before === undefined) delete process.env[key]
+        else process.env[key] = before
+      })
+    }
+
+    const { base, prisma } = await startPgliteApp(t)
+    const fetchLocal = globalThis.fetch
+    const mails: Mail[] = []
+    const mailEvents = new EventEmitter()
+    let providerStatus = 200
+    t.mock.method(
+      globalThis,
+      "fetch",
+      async (url: string, options: RequestInit) => {
+        assert.equal(url, "https://api.resend.com/emails")
+        assert.equal(options.method, "POST")
+        assert.equal(
+          new Headers(options.headers).get("authorization"),
+          "Bearer offline-resend-key",
+        )
+        assert.ok(typeof options.body === "string")
+        const mail = JSON.parse(options.body) as Mail
+        assert.equal(mail.from, environment.AUTH_EMAIL_FROM)
+        mails.push(mail)
+        mailEvents.emit("mail", mail)
+        return Response.json(
+          { id: "offline-message" },
+          { status: providerStatus },
+        )
+      },
+    )
+    const post = (path: string, body: unknown) =>
+      fetchLocal(`${base}/auth/${path}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      })
+    const registration = {
+      email: "new@example.com",
+      password: "Original-password1!",
+      fullName: "New Client",
+      contactNumber: "09123456789",
+    }
+
+    const requested = await post("register", registration)
+    assert.equal(requested.status, 202)
+    const { challengeId } = (await requested.json()) as { challengeId: string }
+    const verificationMail = mails[0]
+    assert.deepEqual(verificationMail.to, [registration.email])
+    const code = verificationMail.text.match(/\b\d{8}\b/)?.[0]
+    assert.ok(code)
+    assert.equal(await prisma.user.count(), 0)
+    assert.equal(await prisma.session.count(), 0)
+    const stored = await prisma.registrationEmailChallenge.findUniqueOrThrow({
+      where: { email: registration.email },
+    })
+    assert.notEqual(stored.codeHash, code)
+    assert.equal((await post("register", registration)).status, 429)
+    assert.equal(mails.length, 1)
+
+    const confirmation = {
+      ...registration,
+      challengeId,
+      verificationCode: code,
+    }
+    assert.equal(
+      (
+        await post("register", {
+          ...confirmation,
+          email: "different@example.com",
+        })
+      ).status,
+      400,
+    )
+    assert.equal(
+      (
+        await post("register", {
+          ...confirmation,
+          verificationCode: code === "00000000" ? "11111111" : "00000000",
+        })
+      ).status,
+      400,
+    )
+    assert.equal(
+      (
+        await prisma.registrationEmailChallenge.findUniqueOrThrow({
+          where: { email: registration.email },
+        })
+      ).attemptsRemaining,
+      4,
+    )
+    assert.equal(await prisma.user.count(), 0)
+
+    await prisma.registrationEmailChallenge.update({
+      where: { email: registration.email },
+      data: { attemptsRemaining: 0 },
+    })
+    assert.equal((await post("register", confirmation)).status, 400)
+    await prisma.registrationEmailChallenge.update({
+      where: { email: registration.email },
+      data: { attemptsRemaining: 5, expiresAt: new Date(0) },
+    })
+    assert.equal((await post("register", confirmation)).status, 400)
+    const resent = await post("register", registration)
+    assert.equal(resent.status, 202)
+    const replacement = (await resent.json()) as { challengeId: string }
+    const replacementCode = mails[1].text.match(/\b\d{8}\b/)?.[0]
+    assert.ok(replacementCode)
+    assert.equal((await post("register", confirmation)).status, 400)
+
+    const registered = await post("register", {
+      ...confirmation,
+      ...replacement,
+      verificationCode: replacementCode,
+    })
+    assert.equal(registered.status, 201)
+    const session = (await registered.json()) as {
+      token: string
+      refreshToken: string
+    }
+    const user = await prisma.user.findUniqueOrThrow({
+      where: { email: registration.email },
+    })
+    assert.ok(user.emailVerifiedAt)
+    assert.equal(user.role, "USER")
+    assert.equal(await prisma.registrationEmailChallenge.count(), 0)
+    assert.equal(await prisma.session.count({ where: { userId: user.id } }), 1)
+
+    providerStatus = 503
+    assert.equal(
+      (
+        await post("register", {
+          ...registration,
+          email: "provider-failure@example.com",
+        })
+      ).status,
+      503,
+    )
+    assert.equal(await prisma.user.count(), 1)
+    providerStatus = 200
+
+    const staff = await prisma.user.create({
+      data: {
+        email: "legacy-staff@example.com",
+        passwordHash: await hashPassword(registration.password),
+        role: "STAFF",
+      },
+    })
+    const inactive = await prisma.user.create({
+      data: {
+        email: "inactive@example.com",
+        passwordHash: staff.passwordHash,
+        isActive: false,
+      },
+    })
+    const staffSession = await issueSession(staff)
+    const inactiveResponse = await post("forgot-password", {
+      email: inactive.email,
+    })
+    const unknownResponse = await post("forgot-password", {
+      email: "unknown@example.com",
+    })
+    assert.equal(inactiveResponse.status, 204)
+    assert.equal(unknownResponse.status, 204)
+    assert.equal(await inactiveResponse.text(), await unknownResponse.text())
+
+    async function resetLink(email: string) {
+      const delivered = once(mailEvents, "mail", {
+        signal: AbortSignal.timeout(5_000),
+      })
+      assert.equal((await post("forgot-password", { email })).status, 204)
+      const [mail] = (await delivered) as [Mail]
+      assert.deepEqual(mail.to, [email])
+      const href = mail.text.match(/https:\/\/\S+/)?.[0]
+      assert.ok(href)
+      const url = new URL(href)
+      assert.equal(url.origin, environment.WEB_ORIGIN)
+      assert.equal(url.pathname, "/reset-password")
+      const token = new URLSearchParams(url.hash.slice(1)).get("token")
+      assert.ok(token)
+      return { url, token }
+    }
+
+    const clientReset = await resetLink(user.email)
+    const staffReset = await resetLink(staff.email)
+    assert.equal(staffReset.url.searchParams.get("portal"), "workforce")
+    assert.equal(mails.length, 5)
+    assert.equal(
+      (await post("forgot-password", { email: user.email })).status,
+      204,
+    )
+    const reset = (token: string, newPassword = "Updated-password2!") =>
+      post("reset-password", { token, newPassword })
+    const challenge = await prisma.passwordResetChallenge.findUniqueOrThrow({
+      where: { userId: user.id },
+    })
+    assert.equal(challenge.tokenHash, tokenHash(clientReset.token))
+    assert.equal((await reset(clientReset.token, "weak")).status, 400)
+    const results = await Promise.all([
+      reset(clientReset.token),
+      reset(clientReset.token),
+    ])
+    assert.deepEqual(
+      results.map((response) => response.status).sort(),
+      [204, 400],
+    )
+    assert.equal(mails.length, 5)
+
+    const currentAccount = (token: string) =>
+      fetchLocal(`${base}/auth/me`, {
+        headers: { Authorization: `Bearer ${token}` },
+      })
+    assert.equal((await currentAccount(session.token)).status, 401)
+    await assert.rejects(issueSession(user), /Invalid email or password/)
+    assert.equal(
+      (await post("refresh", { refreshToken: session.refreshToken })).status,
+      401,
+    )
+    assert.equal((await currentAccount(staffSession.token)).status, 200)
+    assert.equal(
+      (
+        await post("login", {
+          email: user.email,
+          password: registration.password,
+        })
+      ).status,
+      401,
+    )
+    assert.equal(
+      (
+        await post("login", {
+          email: user.email,
+          password: "Updated-password2!",
+        })
+      ).status,
+      200,
+    )
+
+    await prisma.passwordResetChallenge.update({
+      where: { userId: staff.id },
+      data: { expiresAt: new Date(0) },
+    })
+    assert.equal((await reset(staffReset.token)).status, 400)
+    await prisma.user.update({
+      where: { id: staff.id },
+      data: { email: "changed-staff@example.com" },
+    })
+    assert.equal(await prisma.passwordResetChallenge.count(), 0)
+    const edited = await prisma.user.update({
+      where: { id: user.id },
+      data: { email: "changed-client@example.com" },
+    })
+    assert.equal(edited.emailVerifiedAt, null)
+    assert.equal(edited.emailRecoveryBlocked, true)
+  },
+)

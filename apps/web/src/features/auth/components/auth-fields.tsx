@@ -63,8 +63,8 @@ export function TextField({
   type: "text" | "tel" | "email"
   value: string
   onChange: (value: string) => void
-  onBlur: () => void
-  onFocus: () => void
+  onBlur?: () => void
+  onFocus?: () => void
   autoComplete: string
   placeholder: string
   error?: string
@@ -115,8 +115,8 @@ export function PasswordField({
   label: string
   value: string
   onChange: (value: string) => void
-  onBlur: () => void
-  onFocus: () => void
+  onBlur?: () => void
+  onFocus?: () => void
   autoComplete: string
   minLength?: number
   error?: string
@@ -127,7 +127,7 @@ export function PasswordField({
   const fieldRef = useRef<HTMLDivElement>(null)
   function handleFieldBlur(event: FocusEvent<HTMLDivElement>) {
     if (!fieldRef.current?.contains(event.relatedTarget as Node | null)) {
-      onBlur()
+      onBlur?.()
     }
   }
   return (

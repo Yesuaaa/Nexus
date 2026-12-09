@@ -431,6 +431,8 @@ model User {
   leaveVerifications                LeaveRequest[]                    @relation("LeaveVerifier")
   id                                String                            @id @default(cuid())
   email                             String                            @unique
+  emailVerifiedAt                   DateTime?
+  emailRecoveryBlocked              Boolean                           @default(false)
   fullName                          String?
   contactNumber                     String?
   profileImagePath                  String?
@@ -456,6 +458,7 @@ model User {
   temporaryOriginalDepartmentHeadOf Department?                       @relation("DepartmentTemporaryOriginalHead")
   temporaryAssignedDepartmentHeadOf Department?                       @relation("DepartmentTemporaryAssignedHead")
   sessions                          Session[]
+  passwordResetChallenge            PasswordResetChallenge?
   serviceRequests                   ServiceRequest[]
   acceptedServiceRequests           ServiceRequest[]                  @relation("RequestAcceptedBy")
   requestMessages                   ServiceRequestMessage[]
@@ -2003,6 +2006,25 @@ model SpecialistSocialLink {
   updatedAt    DateTime @updatedAt
 
   @@index([employeeId, displayOrder], map: "specialist_social_link_order_idx")
+}
+
+model RegistrationEmailChallenge {
+  email             String   @id
+  id                String
+  codeHash          String
+  attemptsRemaining Int
+  requestedAt       DateTime
+  expiresAt         DateTime
+
+  @@index([expiresAt])
+}
+
+model PasswordResetChallenge {
+  userId      String   @id
+  tokenHash   String   @unique
+  requestedAt DateTime
+  expiresAt   DateTime
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
 model Session {
