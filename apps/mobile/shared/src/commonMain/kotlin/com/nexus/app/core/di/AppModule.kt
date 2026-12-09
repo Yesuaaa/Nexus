@@ -1,5 +1,7 @@
 package com.nexus.app.core.di
 
+import com.nexus.app.features.booking.model.BookingDraftStore
+import com.nexus.app.core.storage.createSecureSettings
 import com.nexus.app.core.network.HttpClientFactory
 import com.nexus.app.core.session.SessionCoordinator
 import com.nexus.app.core.session.SessionManager
@@ -33,7 +35,11 @@ val appModule = module {
     single<com.nexus.app.features.booking.api.BookingGateway> {
         get<com.nexus.app.features.booking.api.BookingRepository>()
     }
-    viewModel { com.nexus.app.features.booking.viewmodel.BookingViewModel(get()) }
+    viewModel {
+        val owner = get<SessionManager>().state.value.user?.id
+        val drafts = owner?.let { BookingDraftStore(createSecureSettings(), it) }
+        com.nexus.app.features.booking.viewmodel.BookingViewModel(get(), drafts)
+    }
     viewModel { com.nexus.app.features.booked_requests.viewmodel.RequestsViewModel(get()) }
 
     single { SessionManager() }

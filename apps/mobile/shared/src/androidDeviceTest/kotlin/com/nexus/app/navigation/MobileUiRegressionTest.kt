@@ -14,6 +14,8 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.unit.dp
 import com.nexus.app.core.components.*
+import com.nexus.app.core.storage.AndroidContextHolder
+import com.nexus.app.core.storage.createSecureSettings
 import com.nexus.app.features.auth.model.AuthUser
 import com.nexus.app.features.profile.screens.ProfileScreen
 import com.nexus.app.features.auth.screens.LoginScreen
@@ -379,6 +381,50 @@ class MobileUiRegressionTest {
         compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Open in Messages"))
         compose.onNodeWithText("Open in Messages").performClick()
         compose.runOnIdle { assertEquals("request", openedRequestId) }
+    }
+
+    @Test fun savedRequirementsSurviveReturningToServices() {
+        AndroidContextHolder.context = androidx.test.core.app.ApplicationProvider.getApplicationContext()
+        val owner = newSubmissionKey()
+        fun store() = BookingDraftStore(createSecureSettings(), owner)
+        val gateway = FakeBookingGateway()
+        val screen = androidx.compose.runtime.mutableStateOf(BookingViewModel(gateway, store()))
+        compose.setContent {
+            MaterialTheme {
+                CompositionLocalProvider(LocalNexusToast provides remember { NexusToastState() }) {
+                    androidx.compose.runtime.key(screen.value) { ServicesScreen(viewModel = screen.value) }
+                }
+            }
+        }
+        compose.runOnIdle {
+            screen.value.chooseService(gateway.service)
+            screen.value.choosePackage("pkg")
+            screen.value.goTo(3)
+            screen.value.updateField("goals", "Launch a client portal")
+            screen.value.updateField("requirements", "Include booking history")
+            screen.value.updateField("expectedTimeline", "Six weeks")
+            screen.value.updateField("additionalDetails", "Use the existing brand colors")
+        }
+        compose.waitUntil { screen.value.state.value.specialists.any { it.id == "eligible" } }
+        compose.runOnIdle { screen.value.chooseSpecialist("eligible") }
+        val expected = screen.value.state.value.draft
+        val list = compose.onNode(hasScrollToIndexAction())
+        list.performScrollToNode(hasText("Save requirements"))
+        compose.onNodeWithText("Save requirements").performClick()
+        compose.runOnIdle {
+            assertEquals(expected, store().list().single().draft)
+            assertTrue(BookingDraftStore(createSecureSettings(), owner + "-other").list().isEmpty())
+            screen.value = BookingViewModel(gateway, store())
+        }
+        compose.onNodeWithText("Drafts (1)", substring = true).performScrollTo().performClick()
+        compose.onNodeWithText("Continue draft").performScrollTo().performClick()
+        compose.runOnIdle {
+            assertEquals(expected, screen.value.state.value.draft)
+            assertEquals(3, screen.value.state.value.step)
+            screen.value.submit()
+        }
+        compose.waitUntil { screen.value.state.value.receipt != null }
+        assertTrue(store().list().isEmpty())
     }
 
     @Test fun bookingSubmissionOpensTheCreatedRequestWithItsRequirements() {

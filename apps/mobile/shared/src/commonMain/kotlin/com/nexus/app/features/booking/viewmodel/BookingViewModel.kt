@@ -23,12 +23,59 @@ data class BookingState(
     val pendingSubmission: BookingDraft? = null, val receipt: RequestReceipt? = null
 )
 
-class BookingViewModel(private val repository: BookingGateway) : ViewModel() {
+class BookingViewModel(
+    private val repository: BookingGateway,
+    private val draftStore: BookingDraftStore? = null,
+) : ViewModel() {
+    private val saved = MutableStateFlow<List<SavedBookingDraft>>(emptyList())
+    val savedDrafts = saved.asStateFlow()
     private val mutableState = MutableStateFlow(BookingState())
     val state = mutableState.asStateFlow()
     private val events = MutableSharedFlow<AuthToast>(extraBufferCapacity = 4)
     val toasts = events.asSharedFlow()
     init { loadCatalog() }
+
+    fun refreshDrafts() {
+        try {
+            saved.value = draftStore?.list().orEmpty()
+        } catch (_: Exception) {
+            events.tryEmit(AuthToast("Drafts unavailable", "Couldn't read saved drafts on this device.", ToastKind.ERROR))
+        }
+    }
+
+    fun saveRequirements() {
+        val current = mutableState.value
+        val service = current.service ?: return
+        if (current.submitting || current.pendingSubmission != null || current.receipt != null || !current.packageSelected) return
+        val packageName = service.packages.find { it.id == current.draft.packageId }?.name ?: "Standard service"
+        val entry = SavedBookingDraft(service.name, packageName, current.draft)
+        try {
+            checkNotNull(draftStore).save(entry)
+        } catch (_: Exception) {
+            events.tryEmit(AuthToast("Draft wasn't saved", "Keep this form open and try again.", ToastKind.ERROR))
+            return
+        }
+        refreshDrafts()
+        events.tryEmit(AuthToast("Draft saved", "Find it in Services under Drafts.", ToastKind.SUCCESS))
+    }
+
+    fun resumeDraft(entry: SavedBookingDraft): Boolean {
+        val current = mutableState.value
+        if (current.submitting || current.pendingSubmission != null) return false
+        val service = current.services.find { it.id == entry.draft.serviceId }
+        if (service == null) {
+            events.tryEmit(AuthToast("Service unavailable", "Refresh the catalog and try again.", ToastKind.ERROR))
+            return false
+        }
+        val packageId = entry.draft.packageId
+        val available = packageId == null || service.packages.any { it.id == packageId && it.isActive }
+        mutableState.update { it.copy(service = service, details = null, receipt = null, error = null,
+            draft = if (available) entry.draft else entry.draft.copy(packageId = null),
+            packageSelected = available, fieldErrors = emptyMap(), specialists = emptyList(),
+            specialistsLoading = false, specialistError = null, profile = null, step = if (available) 3 else 2) }
+        if (available) loadSpecialists()
+        return true
+    }
 
     fun loadCatalog() {
         if (mutableState.value.loading) return
@@ -136,6 +183,12 @@ class BookingViewModel(private val repository: BookingGateway) : ViewModel() {
             try {
                 val receipt = repository.submit(draft)
                 mutableState.update { it.copy(submitting = false, pendingSubmission = null, receipt = receipt) }
+                try {
+                    draftStore?.remove(draft)
+                    refreshDrafts()
+                } catch (_: Exception) {
+                    events.emit(AuthToast("Draft cleanup failed", "Your request was submitted, but its saved draft could not be removed.", ToastKind.ERROR))
+                }
                 events.emit(AuthToast("Request submitted", "Your reference is ${receipt.referenceNumber ?: receipt.id}.", ToastKind.SUCCESS))
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) {
