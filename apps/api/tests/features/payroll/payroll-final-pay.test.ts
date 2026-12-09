@@ -1,7 +1,10 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import { Prisma } from "../../../src/generated/prisma/client.js"
-import { finalPayDueDate, minimumSeparationPay } from "../../../src/features/payroll/payroll-final-pay.js"
+import {
+  finalPayDueDate,
+  minimumSeparationPay,
+} from "../../../src/features/payroll/payroll-final-pay.js"
 import { payrollActor, payrollRequest } from "../../support/pg033-payroll.js"
 import { startPayrollDisposableApp } from "../../support/payroll-disposable-app.js"
 
@@ -143,7 +146,8 @@ test(
         "Verified resignation, service, and prior 13th month settlement",
       contributionEvidence:
         "Synthetic verified SSS, PhilHealth and Pag-IBIG bases by earning type",
-      thirteenthMonthIneligibilityEvidence: "Reviewer verified this fixture is not eligible for 13th month pay.",
+      thirteenthMonthIneligibilityEvidence:
+        "Reviewer verified this fixture is not eligible for 13th month pay.",
       leave: [
         {
           reference: "VERIFIED-LEAVE",
@@ -287,13 +291,33 @@ test(
       where: { itemId: item.id },
     })
     const formPath = path + "/form-2316/" + employee.id
-    const formEvidence = { documentReference: "TEST-2316-001", evidence: "Synthetic protected document record" }
+    const formEvidence = {
+      documentReference: "TEST-2316-001",
+      evidence: "Synthetic protected document record",
+    }
     const staff = await payrollActor(prisma, "final-form-staff", "STAFF")
-    await post(formPath, { ...formEvidence, stage: "PREPARED" }, 403, staff.headers)
+    await post(
+      formPath,
+      { ...formEvidence, stage: "PREPARED" },
+      403,
+      staff.headers,
+    )
     await post(formPath, { ...formEvidence, stage: "PREPARED" }, 201)
     await post(formPath, { ...formEvidence, stage: "REVIEWED" }, 403)
-    await post(formPath, { ...formEvidence, stage: "REVIEWED" }, 201, reviewer.headers)
-    const issuance = await Promise.all([1, 2].map(() => payrollRequest(base, reviewer.headers, formPath, { ...formEvidence, stage: "ISSUED" })))
+    await post(
+      formPath,
+      { ...formEvidence, stage: "REVIEWED" },
+      201,
+      reviewer.headers,
+    )
+    const issuance = await Promise.all(
+      [1, 2].map(() =>
+        payrollRequest(base, reviewer.headers, formPath, {
+          ...formEvidence,
+          stage: "ISSUED",
+        }),
+      ),
+    )
     assert.deepEqual(issuance.map(({ status }) => status).sort(), [201, 409])
     await assert.rejects(prisma.$executeRaw`
       UPDATE "PayrollForm2316Event" SET evidence = 'Replacement' WHERE "documentReference" = ${formEvidence.documentReference}
@@ -309,27 +333,52 @@ test(
       reason: "Verification fixture",
       confirmedLive: true,
     }
-    const payments = await Promise.all([1, 2].map(() =>
-      payrollRequest(base, reviewer.headers, settlementPath, paymentEvidence),
-    ))
+    const payments = await Promise.all(
+      [1, 2].map(() =>
+        payrollRequest(base, reviewer.headers, settlementPath, paymentEvidence),
+      ),
+    )
     assert.deepEqual(payments.map(({ status }) => status).sort(), [201, 409])
-    const paid = payments.find(({ status }) => status === 201)!.json as { id: string }
-    await post(settlementPath, {
-      ...paymentEvidence,
-      reference: "FINAL-PAY-PARTIAL-REVERSE",
-      reversesId: paid.id,
-    }, 201, reviewer.headers)
-    const delivery = { ...formEvidence, stage: "DELIVERED", lastPaymentDate: "2026-11-20", deliveredDate: "2026-11-20" }
+    const paid = payments.find(({ status }) => status === 201)!.json as {
+      id: string
+    }
+    await post(
+      settlementPath,
+      {
+        ...paymentEvidence,
+        reference: "FINAL-PAY-PARTIAL-REVERSE",
+        reversesId: paid.id,
+      },
+      201,
+      reviewer.headers,
+    )
+    const delivery = {
+      ...formEvidence,
+      stage: "DELIVERED",
+      lastPaymentDate: "2026-11-20",
+      deliveredDate: "2026-11-20",
+    }
     await post(formPath, delivery, 409)
-    await post(settlementPath, {
-      ...paymentEvidence, amount: item.netAmount!.toFixed(2), reference: "FINAL-PAY-FULL",
-    }, 201, reviewer.headers)
+    await post(
+      settlementPath,
+      {
+        ...paymentEvidence,
+        amount: item.netAmount!.toFixed(2),
+        reference: "FINAL-PAY-FULL",
+      },
+      201,
+      reviewer.headers,
+    )
     await post(formPath, { ...delivery, lastPaymentDate: "2026-11-19" }, 409)
-    const delivered = await post(formPath, delivery, 201) as { events: { evidence: string }[] }
+    const delivered = (await post(formPath, delivery, 201)) as {
+      events: { evidence: string }[]
+    }
     assert.match(delivered.events.at(-1)!.evidence, /Timing: same day/)
     await post(formPath, delivery, 409)
     assert.deepEqual(
-      await prisma.payrollPayslip.findUniqueOrThrow({ where: { itemId: item.id } }),
+      await prisma.payrollPayslip.findUniqueOrThrow({
+        where: { itemId: item.id },
+      }),
       published,
     )
   },
@@ -437,7 +486,8 @@ test(
         employmentPeriodId: employment.id,
         cause: "NONE",
         serviceMonths: 32,
-        thirteenthMonthIneligibilityEvidence: "Reviewer verified this fixture is not eligible for 13th month pay.",
+        thirteenthMonthIneligibilityEvidence:
+          "Reviewer verified this fixture is not eligible for 13th month pay.",
         evidence: "Verified resignation and prior 13th month evidence",
         contributionEvidence:
           "Verified test-only treatment for the contractual payment",

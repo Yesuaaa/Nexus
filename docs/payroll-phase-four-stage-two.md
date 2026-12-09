@@ -11,11 +11,11 @@ Baseline: Phase 3 commit `24105436`. This work uses existing Payroll Runs, contr
 
 ## Examples
 
-| Example | Result |
-| --- | --- |
-| PHP 344,400 eligible annual earnings | PHP 28,700.00 entitlement |
-| PHP 80,000 exemption already used | PHP 10,000.00 exempt and PHP 18,700.00 taxable on the PHP 28,700.00 payment |
-| PHP 109,600 eligible earnings through separation | PHP 9,133.33 entitlement |
+| Example                                          | Result                                                                      |
+| ------------------------------------------------ | --------------------------------------------------------------------------- |
+| PHP 344,400 eligible annual earnings             | PHP 28,700.00 entitlement                                                   |
+| PHP 80,000 exemption already used                | PHP 10,000.00 exempt and PHP 18,700.00 taxable on the PHP 28,700.00 payment |
+| PHP 109,600 eligible earnings through separation | PHP 9,133.33 entitlement                                                    |
 
 ## Changed files
 

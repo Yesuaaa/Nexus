@@ -56,24 +56,62 @@ export function RunEmployeesTab({
     runBodyRef,
   } = details
   const release = details.run.data?.period.isBenefitRelease
-  const editableRelease = !!release && !approvals && details.canManage &&
+  const editableRelease =
+    !!release &&
+    !approvals &&
+    details.canManage &&
     ["DRAFT", "CALCULATED", "REJECTED"].includes(details.run.data?.status ?? "")
   const [recipientSearch, setRecipientSearch] = useState("")
   const [recipientId, setRecipientId] = useState("")
-  const recipients = useAsyncResource((signal) => listPayrollCompensation({ page: 1, search: recipientSearch.trim(), signal }), [recipientSearch], { enabled: editableRelease && recipientSearch.trim().length >= 2 })
+  const recipients = useAsyncResource(
+    (signal) =>
+      listPayrollCompensation({
+        page: 1,
+        search: recipientSearch.trim(),
+        signal,
+      }),
+    [recipientSearch],
+    { enabled: editableRelease && recipientSearch.trim().length >= 2 },
+  )
 
   return (
     <>
-      {!selectedItem && editableRelease && details.runId && details.run.data && (
-        <SidePanelSection title="December benefit recipients">
-          <SearchField label="Find an employee" value={recipientSearch} onChange={(event) => { setRecipientSearch(event.currentTarget.value); setRecipientId("") }} />
-          {recipients.error && <p role="alert">{recipients.error}</p>}
-          {!!recipients.data?.rows.length && <FilterSelect label="Employee" value={recipientId} onChange={setRecipientId}
-            options={recipients.data.rows.map(({ employee }) => ({ value: employee.id, label: `${employee.fullName} · ${employee.employeeId}` }))} />}
-          {recipientId && <PayrollBenefitForm key={recipientId} runId={details.runId} employeeId={recipientId}
-            year={details.run.data.period.startDate.slice(0, 4)} independent />}
-        </SidePanelSection>
-      )}
+      {!selectedItem &&
+        editableRelease &&
+        details.runId &&
+        details.run.data && (
+          <SidePanelSection title="December benefit recipients">
+            <SearchField
+              label="Find an employee"
+              value={recipientSearch}
+              onChange={(event) => {
+                setRecipientSearch(event.currentTarget.value)
+                setRecipientId("")
+              }}
+            />
+            {recipients.error && <p role="alert">{recipients.error}</p>}
+            {!!recipients.data?.rows.length && (
+              <FilterSelect
+                label="Employee"
+                value={recipientId}
+                onChange={setRecipientId}
+                options={recipients.data.rows.map(({ employee }) => ({
+                  value: employee.id,
+                  label: `${employee.fullName} · ${employee.employeeId}`,
+                }))}
+              />
+            )}
+            {recipientId && (
+              <PayrollBenefitForm
+                key={recipientId}
+                runId={details.runId}
+                employeeId={recipientId}
+                year={details.run.data.period.startDate.slice(0, 4)}
+                independent
+              />
+            )}
+          </SidePanelSection>
+        )}
       {selectedItem && (
         <>
           <div>
@@ -91,10 +129,17 @@ export function RunEmployeesTab({
             aria-label={`${selectedItem.employeeName} calculation breakdown`}
           >
             <PayrollItemBreakdown item={selectedItem} />
-            {details.runId && details.run.data?.status === "APPROVED" &&
-              selectedItem.components.some(({ metadata }) => metadata.taxMethod === "TERMINATION") && (
-                <PayrollForm2316Review key={selectedItem.id} runId={details.runId}
-                  employeeId={selectedItem.employeeId} canManage={details.canManage} />
+            {details.runId &&
+              details.run.data?.status === "APPROVED" &&
+              selectedItem.components.some(
+                ({ metadata }) => metadata.taxMethod === "TERMINATION",
+              ) && (
+                <PayrollForm2316Review
+                  key={selectedItem.id}
+                  runId={details.runId}
+                  employeeId={selectedItem.employeeId}
+                  canManage={details.canManage}
+                />
               )}
             {!approvals &&
               details.canManage &&
@@ -105,12 +150,14 @@ export function RunEmployeesTab({
                 details.run.data.status,
               ) && (
                 <>
-                  {!details.run.data.period.isBenefitRelease && <PayrollFinalPayForm
-                    key={selectedItem.employeeId}
-                    runId={details.runId}
-                    employeeId={selectedItem.employeeId}
-                    endDate={details.run.data.period.endDate}
-                  />}
+                  {!details.run.data.period.isBenefitRelease && (
+                    <PayrollFinalPayForm
+                      key={selectedItem.employeeId}
+                      runId={details.runId}
+                      employeeId={selectedItem.employeeId}
+                      endDate={details.run.data.period.endDate}
+                    />
+                  )}
                   <PayrollBenefitForm
                     key={selectedItem.employeeId}
                     runId={details.runId}

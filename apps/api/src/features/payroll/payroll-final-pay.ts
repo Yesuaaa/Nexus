@@ -65,28 +65,34 @@ export function finalPayDueDate(lastEmployedDate: Date, days = 30) {
   return dateKey(due)
 }
 
-export function payrollReleaseDeadline(components: readonly { metadata: Prisma.JsonValue }[]) {
-  return components.flatMap(({ metadata }) => {
-    if (!metadata || typeof metadata !== "object" || Array.isArray(metadata))
+export function payrollReleaseDeadline(
+  components: readonly { metadata: Prisma.JsonValue }[],
+) {
+  return components
+    .flatMap(({ metadata }) => {
+      if (!metadata || typeof metadata !== "object" || Array.isArray(metadata))
+        return []
+      if (
+        typeof metadata.finalPayInputId === "string" &&
+        typeof metadata.lastEmployedDate === "string"
+      ) {
+        const separation = new Date(metadata.lastEmployedDate)
+        if (!Number.isFinite(separation.getTime())) return []
+        return [
+          typeof metadata.paymentDueDate === "string"
+            ? metadata.paymentDueDate
+            : finalPayDueDate(separation),
+        ]
+      }
+      if (
+        metadata.benefitKind === "THIRTEENTH_MONTH" &&
+        metadata.installmentReconciliationOnly !== true &&
+        typeof metadata.earningYear === "number"
+      )
+        return [`${metadata.earningYear}-12-24`]
       return []
-    if (
-      typeof metadata.finalPayInputId === "string" &&
-      typeof metadata.lastEmployedDate === "string"
-    ) {
-      const separation = new Date(metadata.lastEmployedDate)
-      if (!Number.isFinite(separation.getTime())) return []
-      return [typeof metadata.paymentDueDate === "string"
-        ? metadata.paymentDueDate
-        : finalPayDueDate(separation)]
-    }
-    if (
-      metadata.benefitKind === "THIRTEENTH_MONTH" &&
-      metadata.installmentReconciliationOnly !== true &&
-      typeof metadata.earningYear === "number"
-    )
-      return [`${metadata.earningYear}-12-24`]
-    return []
-  }).sort()[0]
+    })
+    .sort()[0]
 }
 
 export function minimumSeparationPay(
@@ -259,7 +265,8 @@ export async function recordFinalPay(
     })
     if (!run) fail(404, "Payroll run not found.")
     if (
-      run.transitionTargetRunId || run.period.isBenefitRelease ||
+      run.transitionTargetRunId ||
+      run.period.isBenefitRelease ||
       !["DRAFT", "CALCULATED", "REJECTED"].includes(run.status)
     )
       fail(409, "Record separation evidence in an open regular payroll run.")
@@ -456,7 +463,8 @@ async function plan(tx: Tx, run: Run, input: Input) {
           details.paymentPolicyDays,
         ),
         paymentPolicyEvidence: details.paymentPolicyEvidence ?? null,
-        thirteenthMonthIneligibilityEvidence: details.thirteenthMonthIneligibilityEvidence ?? null,
+        thirteenthMonthIneligibilityEvidence:
+          details.thirteenthMonthIneligibilityEvidence ?? null,
         existingUnpaidPayrollNet: outstanding.toFixed(2),
         legalGround: details.cause,
         serviceMonths: details.serviceMonths,
@@ -526,10 +534,17 @@ async function verifyFinalPayBenefit(
 ) {
   if (
     components.some(({ metadata }) => {
-      const benefit = metadata as { benefitKind?: string; earningYear?: number } | null
-      return benefit?.benefitKind === "THIRTEENTH_MONTH" && benefit.earningYear === earningYear
+      const benefit = metadata as {
+        benefitKind?: string
+        earningYear?: number
+      } | null
+      return (
+        benefit?.benefitKind === "THIRTEENTH_MONTH" &&
+        benefit.earningYear === earningYear
+      )
     })
-  ) return
+  )
+    return
   if (input.details.thirteenthMonthIneligibilityEvidence) {
     const [prior] = await tx.$queryRaw<{ claimed: boolean }[]>`
       SELECT EXISTS (SELECT 1 FROM "PayrollBenefitClaim"
@@ -567,7 +582,12 @@ export async function applyFinalPay(
       continue
     try {
       const proposed = await plan(tx, run, input)
-      await verifyFinalPayBenefit(tx, input, proposed.earningYear, item.components)
+      await verifyFinalPayBenefit(
+        tx,
+        input,
+        proposed.earningYear,
+        item.components,
+      )
       const extra = proposed.lines.reduce(
         (total, line) =>
           line.componentType === "ALLOWANCE" ? total.plus(line.amount!) : total,
@@ -620,7 +640,12 @@ export async function revalidateFinalPay(
       fail(403, "Final pay evidence requires independent approval.")
     const proposed = await plan(tx, run, input)
     const item = items.find((row) => row.employeeId === input.employeeId)
-    await verifyFinalPayBenefit(tx, input, proposed.earningYear, item?.components ?? [])
+    await verifyFinalPayBenefit(
+      tx,
+      input,
+      proposed.earningYear,
+      item?.components ?? [],
+    )
     const lines =
       item?.components.filter((line) => line.sourceId === input.id) ?? []
     if (

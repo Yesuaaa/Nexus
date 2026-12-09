@@ -270,18 +270,31 @@ test("records and reverses a verified agency remittance through the real backend
   expect(recorded.id).toBeTruthy()
   await page.goto("/module/payroll/reconciliation?run=" + runId)
   await page.getByRole("button", { name: "Open transition review" }).click()
-  await page.getByRole("checkbox", { name: "Approved payroll settlement" }).check()
+  await page
+    .getByRole("checkbox", { name: "Approved payroll settlement" })
+    .check()
   await page.getByRole("combobox", { name: "Employee breakdown" }).click()
-  await page.getByRole("option").filter({ hasNotText: "Select an employee" }).first().click()
+  await page
+    .getByRole("option")
+    .filter({ hasNotText: "Select an employee" })
+    .first()
+    .click()
   await page.getByLabel("Amount (PHP)").fill("100.00")
   await page.getByLabel("Payment or reversal date").fill("2026-12-01")
-  await page.getByLabel("External reference").fill("integrated-payroll-settlement")
-  await page.getByLabel("Supporting evidence").fill("Synthetic verified transfer")
-  await page.getByLabel("Verification reason").fill("Verified synthetic payment")
+  await page
+    .getByLabel("External reference")
+    .fill("integrated-payroll-settlement")
+  await page
+    .getByLabel("Supporting evidence")
+    .fill("Synthetic verified transfer")
+  await page
+    .getByLabel("Verification reason")
+    .fill("Verified synthetic payment")
   await page.getByRole("checkbox", { name: /I reviewed the evidence/ }).check()
-  const salaryPayment = page.waitForResponse((response) =>
-    response.url().endsWith("/reconciliation/verified-settlements") &&
-    response.request().method() === "POST",
+  const salaryPayment = page.waitForResponse(
+    (response) =>
+      response.url().endsWith("/reconciliation/verified-settlements") &&
+      response.request().method() === "POST",
   )
   await page.getByRole("button", { name: "Record verified payment" }).click()
   expect((await salaryPayment).status()).toBe(201)
@@ -339,19 +352,38 @@ test("records fixed bonus evidence from a production Payroll Run", async ({
   ).toBeVisible()
 })
 
-test("creates a separate December benefit release through the real API", async ({ page, request }) => {
-  const now = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Manila", dateStyle: "short" }).format(new Date())
-  test.skip(!now.startsWith("2026-12"), "The verified tax configuration and release fixture are for December 2026")
-  const options = { headers: { "x-pg033-key": process.env.PG033_BROWSER_KEY ?? "" } }
-  const reviewer = await (await request.get("http://127.0.0.1:5334/__pg033/session/reviewer", options)).json() as Session
+test("creates a separate December benefit release through the real API", async ({
+  page,
+  request,
+}) => {
+  const now = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Manila",
+    dateStyle: "short",
+  }).format(new Date())
+  test.skip(
+    !now.startsWith("2026-12"),
+    "The verified tax configuration and release fixture are for December 2026",
+  )
+  const options = {
+    headers: { "x-pg033-key": process.env.PG033_BROWSER_KEY ?? "" },
+  }
+  const reviewer = (await (
+    await request.get("http://127.0.0.1:5334/__pg033/session/reviewer", options)
+  ).json()) as Session
   await page.addInitScript((pair: Session) => {
     sessionStorage.setItem("nexus.auth.token", pair.token)
     sessionStorage.setItem("nexus.auth.refreshToken", pair.refreshToken)
   }, reviewer)
   await page.goto("/module/payroll/runs")
-  await page.getByRole("button", { name: "December benefit release", exact: true }).click()
+  await page
+    .getByRole("button", { name: "December benefit release", exact: true })
+    .click()
   await page.getByLabel("Verified December earnings through").fill("2026-12-01")
-  const created = page.waitForResponse((result) => result.url().endsWith("/runs/december-benefit-release") && result.request().method() === "POST")
+  const created = page.waitForResponse(
+    (result) =>
+      result.url().endsWith("/runs/december-benefit-release") &&
+      result.request().method() === "POST",
+  )
   await page.getByRole("button", { name: "Create benefit release" }).click()
   const result = await created
   expect(result.status()).toBe(201)
@@ -411,27 +443,62 @@ test("records verified separation evidence in regular Payroll Runs", async ({
     page.getByRole("status").filter({ hasText: /Final pay evidence saved/ }),
   ).toBeVisible()
 })
-test("Gate 3 remaining workflows through production Chromium", async ({ page, request }, info) => {
-  test.skip(process.env.PG033_FINAL_GATE !== "1", "Uses the owned Gate 3 clock and fixture")
+test("Gate 3 remaining workflows through production Chromium", async ({
+  page,
+  request,
+}, info) => {
+  test.skip(
+    process.env.PG033_FINAL_GATE !== "1",
+    "Uses the owned Gate 3 clock and fixture",
+  )
   test.setTimeout(150_000)
   const upstream = "http://127.0.0.1:5334/__pg033"
-  const options = { headers: { "x-pg033-key": process.env.PG033_BROWSER_KEY ?? "" } }
+  const options = {
+    headers: { "x-pg033-key": process.env.PG033_BROWSER_KEY ?? "" },
+  }
   const fixture = async (name: string) => {
     const result = await request.post(`${upstream}/${name}`, options)
     expect(result.ok()).toBeTruthy()
     return result.json()
   }
-  let { employeeId, novemberId, author, reviewer, delivery } = await fixture("final-gate-fixture")
+  const initial = await fixture("final-gate-fixture")
+  const { employeeId, novemberId } = initial
+  let { author, reviewer } = initial
   await page.goto("/login")
-  const call = async (path: string, body?: object, status = 200, token = author, method = body ? "POST" : "GET") => {
-    const result = await page.evaluate(async ({ path, body, token, method }) => {
-      const response = await fetch(`/api${path}`, { method, headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined })
-      return { status: response.status, body: await response.json() }
-    }, { path, body, token, method })
-    expect(result.status, `${method} ${path} ${JSON.stringify(result.body)}`).toBe(status)
+  const call = async (
+    path: string,
+    body?: object,
+    status = 200,
+    token = author,
+    method = body ? "POST" : "GET",
+  ) => {
+    const result = await page.evaluate(
+      async ({ path, body, token, method }) => {
+        const response = await fetch(`/api${path}`, {
+          method,
+          headers: {
+            Authorization: `Bearer ${token}`,
+            "Content-Type": "application/json",
+          },
+          body: body ? JSON.stringify(body) : undefined,
+        })
+        return { status: response.status, body: await response.json() }
+      },
+      { path, body, token, method },
+    )
+    expect(
+      result.status,
+      `${method} ${path} ${JSON.stringify(result.body)}`,
+    ).toBe(status)
     return result.body
   }
-  const payroll = (path: string, body?: object, status = 200, token = author, method?: string) => call(`/payroll${path}`, body, status, token, method)
+  const payroll = (
+    path: string,
+    body?: object,
+    status = 200,
+    token = author,
+    method?: string,
+  ) => call(`/payroll${path}`, body, status, token, method)
   const approve = async (run: string, net?: string) => {
     await payroll(`${run}/calculate`, {})
     const detail = await payroll(run)
@@ -447,68 +514,287 @@ test("Gate 3 remaining workflows through production Chromium", async ({ page, re
   }
   const comp = `/compensation/${employeeId}`
   try {
-    await payroll(`${comp}/employment-periods`, { startDate: "2026-11-01", lastEmployedDate: null, reason: "Synthetic verified employment" }, 201)
-    await payroll(`${comp}/versions`, { payType: "MONTHLY", baseRate: "27400.00", effectiveFrom: "2026-11-01", changeReason: "Synthetic salary", currency: "PHP", components: [] }, 201)
+    await payroll(
+      `${comp}/employment-periods`,
+      {
+        startDate: "2026-11-01",
+        lastEmployedDate: null,
+        reason: "Synthetic verified employment",
+      },
+      201,
+    )
+    await payroll(
+      `${comp}/versions`,
+      {
+        payType: "MONTHLY",
+        baseRate: "27400.00",
+        effectiveFrom: "2026-11-01",
+        changeReason: "Synthetic salary",
+        currency: "PHP",
+        components: [],
+      },
+      201,
+    )
     await approve(`/runs/${novemberId}`)
-    const releaseId = (await payroll("/runs/december-benefit-release", { verifiedThrough: "2026-12-20" }, 201)).id
+    const releaseId = (
+      await payroll(
+        "/runs/december-benefit-release",
+        { verifiedThrough: "2026-12-20" },
+        201,
+      )
+    ).id
     const release = `/runs/${releaseId}`
-    const evidence = { kind: "THIRTEENTH_MONTH", taxClass: "ANNUAL_BENEFIT", earningYear: 2026, reference: "G3-RELEASE", evidence: "Synthetic verified annual earnings", sssEvidence: "Verified unchanged", philHealthEvidence: "Verified unchanged", pagIbigEvidence: "Verified unchanged", unchangedStatutoryBases: true, rankAndFile: true, minimumServiceVerified: true, externalEarnings: "317000.00" }
-    const tax = { confirmed: true, wageStatus: "REGULAR", previousEmployer: null, openingBenefitExemption: "0.00", classifications: [], evidenceReference: "Synthetic verified withholding evidence" }
-    await payroll(`${release}/benefits/${employeeId}`, { ...evidence, decemberEarnedThrough: "2026-12-20", decemberEarnedAmount: "1200.00", decemberEarningsReference: "Synthetic dated earnings through December 20" }, 201)
-    await payroll(`${release}/withholding-inputs/${employeeId}`, { ...tax, payDate: "2026-12-24", mode: "PERIODIC" }, 201)
+    const evidence = {
+      kind: "THIRTEENTH_MONTH",
+      taxClass: "ANNUAL_BENEFIT",
+      earningYear: 2026,
+      reference: "G3-RELEASE",
+      evidence: "Synthetic verified annual earnings",
+      sssEvidence: "Verified unchanged",
+      philHealthEvidence: "Verified unchanged",
+      pagIbigEvidence: "Verified unchanged",
+      unchangedStatutoryBases: true,
+      rankAndFile: true,
+      minimumServiceVerified: true,
+      externalEarnings: "317000.00",
+    }
+    const tax = {
+      confirmed: true,
+      wageStatus: "REGULAR",
+      previousEmployer: null,
+      openingBenefitExemption: "0.00",
+      classifications: [],
+      evidenceReference: "Synthetic verified withholding evidence",
+    }
+    await payroll(
+      `${release}/benefits/${employeeId}`,
+      {
+        ...evidence,
+        decemberEarnedThrough: "2026-12-20",
+        decemberEarnedAmount: "1200.00",
+        decemberEarningsReference:
+          "Synthetic dated earnings through December 20",
+      },
+      201,
+    )
+    await payroll(
+      `${release}/withholding-inputs/${employeeId}`,
+      { ...tax, payDate: "2026-12-24", mode: "PERIODIC" },
+      201,
+    )
     const calculationId = await approve(release, "28800.00")
-    await payroll(`${release}/payment-schedule`, { calculationId, version: 0, expectedPaymentDate: "2026-12-24" }, 200, author, "PATCH")
+    await payroll(
+      `${release}/payment-schedule`,
+      { calculationId, version: 0, expectedPaymentDate: "2026-12-24" },
+      200,
+      author,
+      "PATCH",
+    )
     const itemId = (await payroll(`${release}/items`)).rows[0].id
-    const payment = { itemId, amount: "500.00", paymentDate: "2026-12-24", method: "BANK_TRANSFER", reference: "G3-PARTIAL", evidence: "Synthetic transfer receipt", reason: "Verified synthetic transfer", confirmedLive: true }
+    const payment = {
+      itemId,
+      amount: "500.00",
+      paymentDate: "2026-12-24",
+      method: "BANK_TRANSFER",
+      reference: "G3-PARTIAL",
+      evidence: "Synthetic transfer receipt",
+      reason: "Verified synthetic transfer",
+      confirmedLive: true,
+    }
     const checkBalances = async (outstanding: string) => {
-      expect((await payroll(release)).paymentScheduleOutstanding).toBe(outstanding)
-      const report = await call("/billing/reports/payroll/dashboard?from=2026-12-01&to=2026-12-31")
-      expect(report.rows.find((row: { id: string }) => row.id === releaseId)?.payroll.outstanding).toBe(outstanding)
-      const cash = await call("/billing/reports/cash-planning/dashboard?from=2026-12-24&to=2026-12-24&direction=Outflow")
-      expect(cash.chart.find((row: { label: string }) => row.label === "2026-12-24")?.second ?? "0.00").toBe(outstanding)
+      expect((await payroll(release)).paymentScheduleOutstanding).toBe(
+        outstanding,
+      )
+      const report = await call(
+        "/billing/reports/payroll/dashboard?from=2026-12-01&to=2026-12-31",
+      )
+      expect(
+        report.rows.find((row: { id: string }) => row.id === releaseId)?.payroll
+          .outstanding,
+      ).toBe(outstanding)
+      const cash = await call(
+        "/billing/reports/cash-planning/dashboard?from=2026-12-24&to=2026-12-24&direction=Outflow",
+      )
+      expect(
+        cash.chart.find((row: { label: string }) => row.label === "2026-12-24")
+          ?.second ?? "0.00",
+      ).toBe(outstanding)
     }
     await checkBalances("28800.00")
-    const partial = await payroll(`${release}/reconciliation/verified-settlements`, payment, 201, reviewer)
+    const partial = await payroll(
+      `${release}/reconciliation/verified-settlements`,
+      payment,
+      201,
+      reviewer,
+    )
     await checkBalances("28300.00")
-    await payroll(`${release}/reconciliation/verified-settlements`, { ...payment, reference: "G3-REVERSE", reversesId: partial.id }, 201, reviewer)
+    await payroll(
+      `${release}/reconciliation/verified-settlements`,
+      { ...payment, reference: "G3-REVERSE", reversesId: partial.id },
+      201,
+      reviewer,
+    )
     await checkBalances("28800.00")
-    await payroll(`${release}/reconciliation/verified-settlements`, { ...payment, reference: "G3-FULL", amount: "28800.00" }, 201, reviewer)
+    await payroll(
+      `${release}/reconciliation/verified-settlements`,
+      { ...payment, reference: "G3-FULL", amount: "28800.00" },
+      201,
+      reviewer,
+    )
     await checkBalances("0.00")
 
     const close = await fixture("final-gate-december-close")
-    ;({ author, reviewer, delivery } = close)
+    ;({ author, reviewer } = close)
+    const { delivery } = close
     const regular = `/runs/${close.runId}`
-    await payroll(`${comp}/statutory-bases`, { month: "2026-12-01", sss: "27400.00", philhealth: "27400.00", pagibig: "27400.00", confirmedStandardPrivateEmployee: true, evidenceReference: "Synthetic December bases" }, 201)
-    await payroll(`${regular}/benefits/${employeeId}`, { ...evidence, reference: "G3-LINKED-ADJUSTMENT" }, 201)
-    await payroll(`${regular}/withholding-inputs/${employeeId}`, { ...tax, payDate: "2026-12-31", mode: "YEAR_END", yearEnd: { taxable: "280000.00", withheld: "0.00", reference: "Synthetic annual payroll register" } }, 201)
+    await payroll(
+      `${comp}/statutory-bases`,
+      {
+        month: "2026-12-01",
+        sss: "27400.00",
+        philhealth: "27400.00",
+        pagibig: "27400.00",
+        confirmedStandardPrivateEmployee: true,
+        evidenceReference: "Synthetic December bases",
+      },
+      201,
+    )
+    await payroll(
+      `${regular}/benefits/${employeeId}`,
+      { ...evidence, reference: "G3-LINKED-ADJUSTMENT" },
+      201,
+    )
+    await payroll(
+      `${regular}/withholding-inputs/${employeeId}`,
+      {
+        ...tax,
+        payDate: "2026-12-31",
+        mode: "YEAR_END",
+        yearEnd: {
+          taxable: "280000.00",
+          withheld: "0.00",
+          reference: "Synthetic annual payroll register",
+        },
+      },
+      201,
+    )
     await approve(regular)
     const regularItem = (await payroll(`${regular}/items`)).rows[0].id
     const breakdown = await payroll(`${regular}/items/${regularItem}`)
-    const linked = breakdown.components.find((row: { name: string }) => row.name === "13th month pay")
-    expect(linked).toMatchObject({ amount: "2183.33", metadata: { previousInstallments: "28800.00" } })
+    const linked = breakdown.components.find(
+      (row: { name: string }) => row.name === "13th month pay",
+    )
+    expect(linked).toMatchObject({
+      amount: "2183.33",
+      metadata: { previousInstallments: "28800.00" },
+    })
 
     const separation = await fixture("final-gate-separation")
     const person = `/compensation/${separation.employeeId}`
-    const employment = await payroll(`${person}/employment-periods`, { startDate: "2024-01-01", lastEmployedDate: "2026-09-30", separationReason: "Synthetic resignation", reason: "Verified synthetic employment" }, 201)
-    await payroll(`${person}/versions`, { payType: "MONTHLY", baseRate: "30000.00", effectiveFrom: "2024-01-01", changeReason: "Synthetic salary", currency: "PHP", components: [] }, 201)
+    const employment = await payroll(
+      `${person}/employment-periods`,
+      {
+        startDate: "2024-01-01",
+        lastEmployedDate: "2026-09-30",
+        separationReason: "Synthetic resignation",
+        reason: "Verified synthetic employment",
+      },
+      201,
+    )
+    await payroll(
+      `${person}/versions`,
+      {
+        payType: "MONTHLY",
+        baseRate: "30000.00",
+        effectiveFrom: "2024-01-01",
+        changeReason: "Synthetic salary",
+        currency: "PHP",
+        components: [],
+      },
+      201,
+    )
     await approve(`/runs/${separation.prior}`)
     const final = `/runs/${separation.final}`
-    await payroll(`${final}/final-pay/${separation.employeeId}`, { employmentPeriodId: employment.id, cause: "NONE", serviceMonths: 32, thirteenthMonthIneligibilityEvidence: "Synthetic verified ineligibility", evidence: "Synthetic verified resignation", contributionEvidence: "Synthetic verified contribution treatment", salaryAccountedEvidence: "Verified prior final salary", contractual: { amount: "1000", taxTreatment: "VERIFIED_TAXABLE", evidence: "Synthetic contract" } }, 201)
-    await payroll(`${final}/withholding-inputs/${separation.employeeId}`, { ...tax, payDate: "2026-10-15", mode: "TERMINATION", yearEnd: { taxable: "250000.00", withheld: "0.00", reference: "Synthetic annual payroll register" } }, 201)
+    await payroll(
+      `${final}/final-pay/${separation.employeeId}`,
+      {
+        employmentPeriodId: employment.id,
+        cause: "NONE",
+        serviceMonths: 32,
+        thirteenthMonthIneligibilityEvidence:
+          "Synthetic verified ineligibility",
+        evidence: "Synthetic verified resignation",
+        contributionEvidence: "Synthetic verified contribution treatment",
+        salaryAccountedEvidence: "Verified prior final salary",
+        contractual: {
+          amount: "1000",
+          taxTreatment: "VERIFIED_TAXABLE",
+          evidence: "Synthetic contract",
+        },
+      },
+      201,
+    )
+    await payroll(
+      `${final}/withholding-inputs/${separation.employeeId}`,
+      {
+        ...tax,
+        payDate: "2026-10-15",
+        mode: "TERMINATION",
+        yearEnd: {
+          taxable: "250000.00",
+          withheld: "0.00",
+          reference: "Synthetic annual payroll register",
+        },
+      },
+      201,
+    )
     await approve(final, "850.00")
     const finalItem = (await payroll(`${final}/items`)).rows[0].id
-    await payroll(`${final}/reconciliation/verified-settlements`, { ...payment, itemId: finalItem, amount: "850.00", paymentDate: "2026-10-15", reference: "G3-FINAL-SETTLEMENT" }, 201, reviewer)
+    await payroll(
+      `${final}/reconciliation/verified-settlements`,
+      {
+        ...payment,
+        itemId: finalItem,
+        amount: "850.00",
+        paymentDate: "2026-10-15",
+        reference: "G3-FINAL-SETTLEMENT",
+      },
+      201,
+      reviewer,
+    )
     const form = `${final}/form-2316/${separation.employeeId}`
-    const certificate = { documentReference: "G3-2316", evidence: "Synthetic controlled certificate and employee receipt" }
+    const certificate = {
+      documentReference: "G3-2316",
+      evidence: "Synthetic controlled certificate and employee receipt",
+    }
     await payroll(form, { ...certificate, stage: "PREPARED" }, 201)
     await payroll(form, { ...certificate, stage: "REVIEWED" }, 403)
     await payroll(form, { ...certificate, stage: "REVIEWED" }, 201, reviewer)
     await payroll(form, { ...certificate, stage: "ISSUED" }, 201, reviewer)
-    const delivered = await payroll(form, { ...certificate, stage: "DELIVERED", lastPaymentDate: "2026-10-15", deliveredDate: "2026-10-15" }, 201, delivery)
-    expect(delivered.events.map((event: { stage: string }) => event.stage)).toEqual(["PREPARED", "REVIEWED", "ISSUED", "DELIVERED"])
+    const delivered = await payroll(
+      form,
+      {
+        ...certificate,
+        stage: "DELIVERED",
+        lastPaymentDate: "2026-10-15",
+        deliveredDate: "2026-10-15",
+      },
+      201,
+      delivery,
+    )
+    expect(
+      delivered.events.map((event: { stage: string }) => event.stage),
+    ).toEqual(["PREPARED", "REVIEWED", "ISSUED", "DELIVERED"])
     expect(delivered.events.at(-1).evidence).toContain("Timing: same day")
   } finally {
-    const response = await request.get(`${upstream}/final-gate-receipts`, options)
-    if (response.ok()) await info.attach("gate3-api-receipts", { body: await response.text(), contentType: "application/json" })
+    const response = await request.get(
+      `${upstream}/final-gate-receipts`,
+      options,
+    )
+    if (response.ok())
+      await info.attach("gate3-api-receipts", {
+        body: await response.text(),
+        contentType: "application/json",
+      })
   }
 })

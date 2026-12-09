@@ -57,14 +57,23 @@ export function PayrollBenefitForm({
           }),
         },
       )
-      if (independent) await apiRequest(
-        `/api/payroll/runs/${encodeURIComponent(runId)}/withholding-inputs/${encodeURIComponent(employeeId)}`,
-        { method: "POST", body: JSON.stringify({
-          payDate: data.get("releasePaymentDate"), confirmed: true, mode: "PERIODIC", wageStatus: "REGULAR",
-          previousEmployer: null, classifications: [], openingBenefitExemption: data.get("openingBenefitExemption"),
-          evidenceReference: data.get("exemptionEvidence"),
-        }) },
-      )
+      if (independent)
+        await apiRequest(
+          `/api/payroll/runs/${encodeURIComponent(runId)}/withholding-inputs/${encodeURIComponent(employeeId)}`,
+          {
+            method: "POST",
+            body: JSON.stringify({
+              payDate: data.get("releasePaymentDate"),
+              confirmed: true,
+              mode: "PERIODIC",
+              wageStatus: "REGULAR",
+              previousEmployer: null,
+              classifications: [],
+              openingBenefitExemption: data.get("openingBenefitExemption"),
+              evidenceReference: data.get("exemptionEvidence"),
+            }),
+          },
+        )
       setOpen(false)
       setNotice("Evidence recorded. Recalculate payroll to review the benefit.")
     } catch (reason) {
@@ -88,15 +97,17 @@ export function PayrollBenefitForm({
       ) : (
         <Form onSubmit={save} className="grid gap-3">
           {error && <Alert>{error}</Alert>}
-          {!independent && <FilterSelect
-            label="Earning classification"
-            value={kind}
-            onChange={setKind}
-            options={[
-              { value: "THIRTEENTH_MONTH", label: "13th month pay" },
-              { value: "FIXED_BONUS", label: "Fixed one-time bonus" },
-            ]}
-          />}
+          {!independent && (
+            <FilterSelect
+              label="Earning classification"
+              value={kind}
+              onChange={setKind}
+              options={[
+                { value: "THIRTEENTH_MONTH", label: "13th month pay" },
+                { value: "FIXED_BONUS", label: "Fixed one-time bonus" },
+              ]}
+            />
+          )}
           {!annual && (
             <FilterSelect
               label="Tax classification"
@@ -111,11 +122,26 @@ export function PayrollBenefitForm({
               ]}
             />
           )}
-          {independent && <>
-            <label>Expected payment date<FormInput name="releasePaymentDate" type="date" required /></label>
-            <label>Verified opening annual benefits exemption used (PHP)<FormInput name="openingBenefitExemption" inputMode="decimal" required /></label>
-            <label>Withholding evidence reference<FormInput name="exemptionEvidence" required /></label>
-          </>}
+          {independent && (
+            <>
+              <label>
+                Expected payment date
+                <FormInput name="releasePaymentDate" type="date" required />
+              </label>
+              <label>
+                Verified opening annual benefits exemption used (PHP)
+                <FormInput
+                  name="openingBenefitExemption"
+                  inputMode="decimal"
+                  required
+                />
+              </label>
+              <label>
+                Withholding evidence reference
+                <FormInput name="exemptionEvidence" required />
+              </label>
+            </>
+          )}
           <label>
             Earning year
             <FormInput
@@ -167,7 +193,8 @@ export function PayrollBenefitForm({
                 />
               </label>
               <label>
-                <Checkbox name="reconcilePriorInstallments" /> Reconcile prior approved installments
+                <Checkbox name="reconcilePriorInstallments" /> Reconcile prior
+                approved installments
               </label>
               <label>
                 December earnings verified through

@@ -19,16 +19,23 @@ export function taxPaymentPeriod(value: Date, firstCutoffDay: number | null) {
 }
 
 export function payrollPaymentDateIssues(
-  actual: Date, approved: Date, cutoff: number | null,
+  actual: Date,
+  approved: Date,
+  cutoff: number | null,
   components: readonly { metadata: Prisma.JsonValue }[],
 ) {
   const actualDay = day(actual)
   const deadline = payrollReleaseDeadline(components)
   return {
-    taxPeriodMismatch: taxPaymentPeriod(actual, cutoff) !== taxPaymentPeriod(approved, cutoff),
-    beforeVerifiedEarnings: components.some(({ metadata }) =>
-      !!metadata && typeof metadata === "object" && !Array.isArray(metadata) &&
-      typeof metadata.decemberEarnedThrough === "string" && actualDay < metadata.decemberEarnedThrough,
+    taxPeriodMismatch:
+      taxPaymentPeriod(actual, cutoff) !== taxPaymentPeriod(approved, cutoff),
+    beforeVerifiedEarnings: components.some(
+      ({ metadata }) =>
+        !!metadata &&
+        typeof metadata === "object" &&
+        !Array.isArray(metadata) &&
+        typeof metadata.decemberEarnedThrough === "string" &&
+        actualDay < metadata.decemberEarnedThrough,
     ),
     missedReleaseDeadline: deadline && actualDay > deadline ? deadline : null,
   }
@@ -81,7 +88,12 @@ export async function taxPaymentDiscrepancies(
     const item = snapshot.component.item
     const cutoff = snapshot.run.period.configuration.firstCutoffDay
     return item.verifiedSettlements.flatMap((settlement) => {
-      const issues = payrollPaymentDateIssues(settlement.paymentDate, snapshot.payDate, cutoff, item.components)
+      const issues = payrollPaymentDateIssues(
+        settlement.paymentDate,
+        snapshot.payDate,
+        cutoff,
+        item.components,
+      )
       return Object.values(issues).some(Boolean)
         ? [
             {
@@ -99,7 +111,8 @@ export async function taxPaymentDiscrepancies(
               ...issues,
               verifiedById: settlement.verifiedById,
             },
-          ] : []
+          ]
+        : []
     })
   })
 }
@@ -129,5 +142,9 @@ export async function unresolvedTaxPaymentIds(
     select: { subjectId: true },
   })
   const reconciled = new Set(completed.map(({ subjectId }) => subjectId))
-  return new Set(differences.map(({ subjectId }) => subjectId).filter((id) => !reconciled.has(id)))
+  return new Set(
+    differences
+      .map(({ subjectId }) => subjectId)
+      .filter((id) => !reconciled.has(id)),
+  )
 }

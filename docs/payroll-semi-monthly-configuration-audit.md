@@ -8,11 +8,11 @@ Source inspected at `48b7d06e` on `cj-recording`. Screenshots provide UI context
 
 ## 2. Supported frequencies
 
-| Surface | Supported values | Evidence |
-| --- | --- | --- |
-| Scheduled cadence | `MONTHLY`, `SEMI_MONTHLY` | `payroll-settings-page.tsx` → `ScheduleEditor`, API `payroll.schema.ts` → `validatePayrollConfiguration`, Prisma `PayrollFrequency` |
-| Run filter and stored period cadence | Monthly and Semi-monthly, with an unfiltered view | `payroll-runs-page.tsx` → `PayrollRunsPage`, `payroll-runs.service.ts` → `listRuns` |
-| Compensation rate basis | `MONTHLY`, `DAILY`, `HOURLY` | `payroll-compensation-page.tsx` → `payTypes` and `CompensationPanel`, `payroll.schema.ts`, Prisma `PayrollPayType` |
+| Surface                              | Supported values                                  | Evidence                                                                                                                            |
+| ------------------------------------ | ------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| Scheduled cadence                    | `MONTHLY`, `SEMI_MONTHLY`                         | `payroll-settings-page.tsx` → `ScheduleEditor`, API `payroll.schema.ts` → `validatePayrollConfiguration`, Prisma `PayrollFrequency` |
+| Run filter and stored period cadence | Monthly and Semi-monthly, with an unfiltered view | `payroll-runs-page.tsx` → `PayrollRunsPage`, `payroll-runs.service.ts` → `listRuns`                                                 |
+| Compensation rate basis              | `MONTHLY`, `DAILY`, `HOURLY`                      | `payroll-compensation-page.tsx` → `payTypes` and `CompensationPanel`, `payroll.schema.ts`, Prisma `PayrollPayType`                  |
 
 Web filenames refer to `apps/web/src/features/payroll/` and API filenames refer to `apps/api/src/features/payroll/`, unless a different path is given.
 
@@ -44,12 +44,12 @@ Generation checks adjacent candidates for overlapping dates, skips existing boun
 
 `EmployeeCompensation.payType` and `PayrollConfiguration.frequency` are separate fields and validators. `payroll.service.ts#createCompensationVersion` creates a new rate version with fixed `CompensationComponent` entries and closes the preceding version the day before the new start. `payroll-runs.service.ts#calculateRun` loads versions intersecting the stored period and passes them to `payroll-calculator.ts#calculatePayrollEmployee`.
 
-| Compensation | Semi-monthly result |
-| --- | --- |
-| Monthly base salary | Confirmed limitation. `MONTHLY_SEMIMONTHLY_UNSUPPORTED` prevents automatic allocation. The supported monthly calculation path requires one covering version and a full monthly period. |
-| Daily and hourly base rates | Can calculate from eligible workdays or hours with effective rates inside each period, subject to attendance and version checks. |
-| Fixed allowances and deductions | Confirmed limitation for every rate basis. `FIXED_COMPONENT_ALLOCATION_UNSUPPORTED` marks these unresolved outside a full monthly period with one covering version. |
-| Effective dates | Daily and hourly calculations use coverage by work date. Partial months, monthly rate changes within a period, or mixed rate-basis cases do not gain a monthly proration rule merely by changing cadence. |
+| Compensation                    | Semi-monthly result                                                                                                                                                                                       |
+| ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Monthly base salary             | Confirmed limitation. `MONTHLY_SEMIMONTHLY_UNSUPPORTED` prevents automatic allocation. The supported monthly calculation path requires one covering version and a full monthly period.                    |
+| Daily and hourly base rates     | Can calculate from eligible workdays or hours with effective rates inside each period, subject to attendance and version checks.                                                                          |
+| Fixed allowances and deductions | Confirmed limitation for every rate basis. `FIXED_COMPONENT_ALLOCATION_UNSUPPORTED` marks these unresolved outside a full monthly period with one covering version.                                       |
+| Effective dates                 | Daily and hourly calculations use coverage by work date. Partial months, monthly rate changes within a period, or mixed rate-basis cases do not gain a monthly proration rule merely by changing cadence. |
 
 `payroll-runs.service.ts#transitionApproval` prevents submission or approval when the current revision contains review or blocked items. No underpayment or duplicate payment was observed.
 
@@ -68,12 +68,12 @@ Expected pay dates are separate, optional revision data. `components/payroll-run
 
 ## 10. Authorization
 
-| Role | Source finding |
-| --- | --- |
-| Admin | `PAYROLL_READ` and `PAYROLL_MANAGE` with applicable page grants for scoped admins. Settings and compensation mutations require edit, and period generation and draft creation require Runs create. The payment scheduling route additionally checks the Admin role. Approval retains preparer and calculation author separation. |
-| Superadmin | Payroll management views are read-only. Mutation routes require `PAYROLL_MANAGE`, which is assigned to Admin. |
-| Staff | Self-service under `/api/staff/my-payroll` only, with own employee scope for requests and published payslips. The self-service router also admits Admin subject to employee resolution. |
-| Client (`USER`) | No payroll permission and excluded by the self-service role gate. |
+| Role            | Source finding                                                                                                                                                                                                                                                                                                                   |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Admin           | `PAYROLL_READ` and `PAYROLL_MANAGE` with applicable page grants for scoped admins. Settings and compensation mutations require edit, and period generation and draft creation require Runs create. The payment scheduling route additionally checks the Admin role. Approval retains preparer and calculation author separation. |
+| Superadmin      | Payroll management views are read-only. Mutation routes require `PAYROLL_MANAGE`, which is assigned to Admin.                                                                                                                                                                                                                    |
+| Staff           | Self-service under `/api/staff/my-payroll` only, with own employee scope for requests and published payslips. The self-service router also admits Admin subject to employee resolution.                                                                                                                                          |
+| Client (`USER`) | No payroll permission and excluded by the self-service role gate.                                                                                                                                                                                                                                                                |
 
 See `apps/api/src/app.ts`, `apps/api/src/features/auth/auth.permissions.ts`, `finance-page-access.ts#payrollPageGrants`, `admin-page.middleware.ts#guardAdminPages`, `payroll.controller.ts`, and `payroll-documents.controller.ts` → `staffPayrollRouter` and `ownSlips`.
 
@@ -102,4 +102,3 @@ The Compensation dropdown needs no new frequency option. Supporting QA's scenari
 - Exercise Admin with and without specific page grants, read-only Superadmin, employee-scoped Staff, and denied Client. Keep checks in disposable test infrastructure.
 
 Audit only. No tests, migrations, or database operations were run. Approval is required before proposing an implementation phase.
-

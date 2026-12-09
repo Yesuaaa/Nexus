@@ -630,7 +630,10 @@ export async function readPayrollReport(
         const key = (entry: { category: string; subjectId: string }) =>
           entry.category + ":" + entry.subjectId
         const stored = new Map(observed.map((entry) => [key(entry), entry]))
-        const currentExceptions = [...evaluation.exceptions, ...await taxPaymentDiscrepancies(tx, { calculationId: run.id })]
+        const currentExceptions = [
+          ...evaluation.exceptions,
+          ...(await taxPaymentDiscrepancies(tx, { calculationId: run.id })),
+        ]
         const current = new Set(currentExceptions.map(key))
         const add = (
           entry: { category: string; subjectId: string },

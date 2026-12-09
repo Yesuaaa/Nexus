@@ -318,11 +318,14 @@ export async function readReconciliation(
             "approvedPayDate" in entry ? entry.approvedPayDate : undefined,
           actualPayDate:
             "actualPayDate" in entry ? entry.actualPayDate : undefined,
-          paymentDateIssues: "beforeVerifiedEarnings" in entry ? {
-            beforeVerifiedEarnings: entry.beforeVerifiedEarnings,
-            taxPeriodMismatch: entry.taxPeriodMismatch,
-            missedReleaseDeadline: entry.missedReleaseDeadline,
-          } : undefined,
+          paymentDateIssues:
+            "beforeVerifiedEarnings" in entry
+              ? {
+                  beforeVerifiedEarnings: entry.beforeVerifiedEarnings,
+                  taxPeriodMismatch: entry.taxPeriodMismatch,
+                  missedReleaseDeadline: entry.missedReleaseDeadline,
+                }
+              : undefined,
           employeeName: employee?.employeeName,
           employeeNumber: employee?.employeeNumber,
         }

@@ -103,15 +103,21 @@ export function PayrollTransitionReview({
   const adjustment = useAsyncResource(
     (signal) => getPayrollAdjustment(targetId, signal),
     [targetId, revision],
-    { enabled: Boolean(targetId) && !currentRun?.transitionTargetRunId && !approvedSettlementMode },
+    {
+      enabled:
+        Boolean(targetId) &&
+        !currentRun?.transitionTargetRunId &&
+        !approvedSettlementMode,
+    },
   )
   const lookupComplete =
     !adjustment.loading && !adjustment.error && adjustment.data !== undefined
-  const reviewId = approvedSettlementMode || currentRun?.transitionTargetRunId
-    ? id
-    : currentRun && lookupComplete
-      ? adjustment.data?.id || id
-      : ""
+  const reviewId =
+    approvedSettlementMode || currentRun?.transitionTargetRunId
+      ? id
+      : currentRun && lookupComplete
+        ? adjustment.data?.id || id
+        : ""
   const review = useAsyncResource(
     (signal) => getPayrollRun(reviewId, signal),
     [reviewId, revision],
@@ -203,7 +209,9 @@ export function PayrollTransitionReview({
       sileo.success({
         title: settlement.missedReleaseDeadline
           ? `Payment recorded after the ${formatPayrollDate(settlement.missedReleaseDeadline)} deadline`
-          : reversal ? "Reversal recorded" : "Verified settlement recorded",
+          : reversal
+            ? "Reversal recorded"
+            : "Verified settlement recorded",
       })
     } catch (error) {
       sileo.error({
@@ -228,17 +236,25 @@ export function PayrollTransitionReview({
     <SidePanelSection title="Payroll Transition Adjustments">
       <div className="grid gap-3">
         <label>
-          <Checkbox checked={approvedSettlementMode} onChange={(event) => {
-            setApprovedSettlementMode(event.currentTarget.checked)
-            setSelected("")
-            setRunPage(1)
-            setItemPage(1)
-            setItemId("")
-            setReverseId("")
-          }} /> Approved payroll settlement
+          <Checkbox
+            checked={approvedSettlementMode}
+            onChange={(event) => {
+              setApprovedSettlementMode(event.currentTarget.checked)
+              setSelected("")
+              setRunPage(1)
+              setItemPage(1)
+              setItemId("")
+              setReverseId("")
+            }}
+          />{" "}
+          Approved payroll settlement
         </label>
         <FilterSelect
-          label={approvedSettlementMode ? "Approved payroll run" : "Transition target or linked run"}
+          label={
+            approvedSettlementMode
+              ? "Approved payroll run"
+              : "Transition target or linked run"
+          }
           value={id}
           options={[{ value: "", label: "Select a payroll run" }, ...options]}
           onChange={(value) => {
@@ -276,7 +292,8 @@ export function PayrollTransitionReview({
           history.loading) && <MemberRowSkeleton />}
         {!adjustment.loading &&
           !adjustment.error &&
-          !approvedSettlementMode && current.data?.id === id &&
+          !approvedSettlementMode &&
+          current.data?.id === id &&
           !current.data.transitionTargetRunId &&
           !adjustment.data &&
           current.data.period.frequency === "SEMI_MONTHLY" &&

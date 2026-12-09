@@ -31,12 +31,19 @@ export const dynamic = "force-dynamic"
 
 const portalLoadingAppearance = `try{if(sessionStorage.getItem("nexus.auth.token")?.trim()&&sessionStorage.getItem("nexus.portal.appearance")==="dark")document.documentElement.dataset.portalLoadingAppearance="dark"}catch{}`
 
-export default async function RootLayout({ children }: { children: ReactNode }) {
+export default async function RootLayout({
+  children,
+}: {
+  children: ReactNode
+}) {
   const nonce = (await headers()).get("x-nonce") ?? undefined
   return (
     <html lang="en" className={inter.variable} suppressHydrationWarning>
       <head>
-        <script nonce={nonce} dangerouslySetInnerHTML={{ __html: portalLoadingAppearance }} />
+        <script
+          nonce={nonce}
+          dangerouslySetInnerHTML={{ __html: portalLoadingAppearance }}
+        />
       </head>
       <body suppressHydrationWarning>
         <AuthProvider>{children}</AuthProvider>

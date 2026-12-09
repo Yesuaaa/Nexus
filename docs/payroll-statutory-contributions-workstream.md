@@ -2,11 +2,11 @@
 
 ## Supported 2026 tables
 
-| Agency | Basis and rate | Official evidence |
-| --- | --- | --- |
-| SSS | Verified actual monthly remuneration maps to the official PHP 500 salary-credit brackets. Credits range from PHP 5,000 to PHP 35,000. The employee pays 5% and employer pays 10%. The first PHP 20,000 of credit goes to regular SS, with any remaining credit going to MPF. Employer-only EC is PHP 10 through PHP 14,500 MSC and PHP 30 from PHP 15,000 MSC. | [SSS Circular 2024-006](https://www.sss.gov.ph/wp-content/uploads/2024/12/2025-SSS-Contribution-Table-rev.pdf) and [current SSS guidance](https://www.sss.gov.ph/pay-contribution/) |
-| PhilHealth | Fixed monthly basic salary, excluding allowances and other extras. Apply a PHP 10,000 floor, PHP 100,000 ceiling and 5% premium. Round the combined premium once. When the rounded premium cannot be divided equally, the employer carries the centavo. | [PhilHealth's 2026 confirmation through PIA](https://pia.gov.ph/news/philhealth-sets-5-premium-contribution-rate-for-2026/), [floor, ceiling and salary definition](https://www.philhealth.gov.ph/advisories/2025/PA2025-0002.pdf), [PhilHealth rounding guidance](https://www.philhealth.gov.ph/advisories/2018/adv2018-0030.pdf) |
-| Pag-IBIG | Verified fund salary is capped at PHP 10,000. Employee rate is 1% on fund salary of PHP 1,500 or less and 2% above it. The employer rate is 2%. | [Pag-IBIG Circular 460, government-hosted copy](https://www.pagcor.ph/pagcor-bidding/pdf/2025/may/itb-CB25-05-035COR-4542.pdf#page=51) and [current Pag-IBIG index](https://www.pagibigfund.gov.ph/about_publication_circulars_memberservices.html) |
+| Agency     | Basis and rate                                                                                                                                                                                                                                                                                                                                                 | Official evidence                                                                                                                                                                                                                                                                                                                  |
+| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| SSS        | Verified actual monthly remuneration maps to the official PHP 500 salary-credit brackets. Credits range from PHP 5,000 to PHP 35,000. The employee pays 5% and employer pays 10%. The first PHP 20,000 of credit goes to regular SS, with any remaining credit going to MPF. Employer-only EC is PHP 10 through PHP 14,500 MSC and PHP 30 from PHP 15,000 MSC. | [SSS Circular 2024-006](https://www.sss.gov.ph/wp-content/uploads/2024/12/2025-SSS-Contribution-Table-rev.pdf) and [current SSS guidance](https://www.sss.gov.ph/pay-contribution/)                                                                                                                                                |
+| PhilHealth | Fixed monthly basic salary, excluding allowances and other extras. Apply a PHP 10,000 floor, PHP 100,000 ceiling and 5% premium. Round the combined premium once. When the rounded premium cannot be divided equally, the employer carries the centavo.                                                                                                        | [PhilHealth's 2026 confirmation through PIA](https://pia.gov.ph/news/philhealth-sets-5-premium-contribution-rate-for-2026/), [floor, ceiling and salary definition](https://www.philhealth.gov.ph/advisories/2025/PA2025-0002.pdf), [PhilHealth rounding guidance](https://www.philhealth.gov.ph/advisories/2018/adv2018-0030.pdf) |
+| Pag-IBIG   | Verified fund salary is capped at PHP 10,000. Employee rate is 1% on fund salary of PHP 1,500 or less and 2% above it. The employer rate is 2%.                                                                                                                                                                                                                | [Pag-IBIG Circular 460, government-hosted copy](https://www.pagcor.ph/pagcor-bidding/pdf/2025/may/itb-CB25-05-035COR-4542.pdf#page=51) and [current Pag-IBIG index](https://www.pagibigfund.gov.ph/about_publication_circulars_memberservices.html)                                                                                |
 
 The application version covers January through December 2026. This is the verified software coverage window. The source issuances have their own effective dates. A payroll month beyond the software coverage window requires a verified succeeding version.
 
@@ -20,18 +20,18 @@ The application version covers January through December 2026. This is the verifi
 
 ## Numerical checks
 
-| Scenario | Employee | Employer |
-| --- | ---: | ---: |
-| SSS remuneration PHP 5,249.99 | PHP 250.00 | PHP 510.00 |
-| SSS remuneration PHP 5,250.00 | PHP 275.00 | PHP 560.00 |
-| SSS remuneration PHP 26,500.00 | PHP 1,325.00 | PHP 2,680.00 |
-| SSS remuneration PHP 50,000.00 | PHP 1,750.00 | PHP 3,530.00 |
-| PhilHealth basic salary PHP 9,000.00 | PHP 250.00 | PHP 250.00 |
-| PhilHealth basic salary PHP 10,000.20 | PHP 250.00 | PHP 250.01 |
+| Scenario                               |     Employee |     Employer |
+| -------------------------------------- | -----------: | -----------: |
+| SSS remuneration PHP 5,249.99          |   PHP 250.00 |   PHP 510.00 |
+| SSS remuneration PHP 5,250.00          |   PHP 275.00 |   PHP 560.00 |
+| SSS remuneration PHP 26,500.00         | PHP 1,325.00 | PHP 2,680.00 |
+| SSS remuneration PHP 50,000.00         | PHP 1,750.00 | PHP 3,530.00 |
+| PhilHealth basic salary PHP 9,000.00   |   PHP 250.00 |   PHP 250.00 |
+| PhilHealth basic salary PHP 10,000.20  |   PHP 250.00 |   PHP 250.01 |
 | PhilHealth basic salary PHP 100,000.01 | PHP 2,500.00 | PHP 2,500.00 |
-| Pag-IBIG fund salary PHP 1,500.00 | PHP 15.00 | PHP 30.00 |
-| Pag-IBIG fund salary PHP 1,500.01 | PHP 30.00 | PHP 30.00 |
-| Pag-IBIG fund salary PHP 27,400.00 | PHP 200.00 | PHP 200.00 |
+| Pag-IBIG fund salary PHP 1,500.00      |    PHP 15.00 |    PHP 30.00 |
+| Pag-IBIG fund salary PHP 1,500.01      |    PHP 30.00 |    PHP 30.00 |
+| Pag-IBIG fund salary PHP 27,400.00     |   PHP 200.00 |   PHP 200.00 |
 
 For a synthetic employee with PHP 27,400 for each verified basis, the monthly employee withholding is PHP 2,260 and net pay is PHP 25,140 before other deductions. Full semi-monthly runs each withhold PHP 1,130 and each pay PHP 12,570. A PHP 600.01 employee obligation allocates PHP 300.00 and PHP 300.01 across the two cutoffs.
 

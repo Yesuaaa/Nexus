@@ -694,7 +694,10 @@ function ScheduleEditor({
       setConfirmOpen(false)
       onSaved()
     } catch (reason) {
-      const message = errorMessage(reason, "Couldn't create the payroll schedule.")
+      const message = errorMessage(
+        reason,
+        "Couldn't create the payroll schedule.",
+      )
       setError(message)
       sileo.error({ title: message })
       setConfirmOpen(false)

@@ -404,13 +404,21 @@ async function withholdingPlan(
     frequency === "SEMI_MONTHLY" && firstCutoffDay !== null
       ? semiMonthlyCutoff(start, firstCutoffDay)
       : month
-  if (!run.period.isBenefitRelease && (start !== period.startDate || end !== period.endDate))
+  if (
+    !run.period.isBenefitRelease &&
+    (start !== period.startDate || end !== period.endDate)
+  )
     return blocked("Withholding on a shortened payroll period requires review.")
   const payDate = day(input.payDate)
-  if (components.some(({ metadata }) => {
-    const earnedThrough = object(metadata).decemberEarnedThrough
-    return typeof earnedThrough === "string" && payDate < earnedThrough
-  })) return blocked("Use a payment date on or after the verified December earnings date.")
+  if (
+    components.some(({ metadata }) => {
+      const earnedThrough = object(metadata).decemberEarnedThrough
+      return typeof earnedThrough === "string" && payDate < earnedThrough
+    })
+  )
+    return blocked(
+      "Use a payment date on or after the verified December earnings date.",
+    )
   if (
     payDate.slice(0, 4) !== "2026" ||
     start.slice(0, 4) !== "2026" ||
@@ -423,8 +431,13 @@ async function withholdingPlan(
       "The payment date is outside the verified withholding table coverage.",
     )
   const details = input.details as unknown as TaxDetails
-  if (run.period.isBenefitRelease && (details.mode !== "PERIODIC" || payDate > `${start.slice(0, 4)}-12-24`))
-    return blocked("Use the supported December benefit payment date and verified periodic tax evidence.")
+  if (
+    run.period.isBenefitRelease &&
+    (details.mode !== "PERIODIC" || payDate > `${start.slice(0, 4)}-12-24`)
+  )
+    return blocked(
+      "Use the supported December benefit payment date and verified periodic tax evidence.",
+    )
   if (hasFinalPay !== (details.mode === "TERMINATION"))
     return blocked(
       "Verified termination tax inputs require a final-pay calculation.",
@@ -457,7 +470,8 @@ async function withholdingPlan(
   const benefitOnly =
     finalPayLine && object(finalPayLine.metadata).benefitOnlyFinalPay === true
   if (
-    !benefitOnly && !run.period.isBenefitRelease &&
+    !benefitOnly &&
+    !run.period.isBenefitRelease &&
     (mandatory.length !== 3 ||
       !["SSS", "PHILHEALTH", "PAGIBIG"].every((agency) =>
         agencies.has(agency),

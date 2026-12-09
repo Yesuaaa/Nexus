@@ -254,9 +254,20 @@ payrollRouter.post(
   },
 )
 
-payrollRouter.post("/runs/december-benefit-release", requirePermission(Permission.PAYROLL_MANAGE), async (request, response) => {
-  response.status(201).json(await payrollRunsService.createDecemberRelease(request.auth!, request.body?.verifiedThrough))
-})
+payrollRouter.post(
+  "/runs/december-benefit-release",
+  requirePermission(Permission.PAYROLL_MANAGE),
+  async (request, response) => {
+    response
+      .status(201)
+      .json(
+        await payrollRunsService.createDecemberRelease(
+          request.auth!,
+          request.body?.verifiedThrough,
+        ),
+      )
+  },
+)
 
 payrollRouter.param("runId", recordIdParam("Invalid payroll run reference"))
 
@@ -782,7 +793,12 @@ payrollRouter.get(
   requirePermission(Permission.PAYROLL_READ),
   async (request, response) => {
     response.set("Cache-Control", "private, no-store")
-    response.json(await terminationForm2316(String(request.params.runId), String(request.params.employeeId)))
+    response.json(
+      await terminationForm2316(
+        String(request.params.runId),
+        String(request.params.employeeId),
+      ),
+    )
   },
 )
 payrollRouter.post(
@@ -790,10 +806,16 @@ payrollRouter.post(
   requirePermission(Permission.PAYROLL_MANAGE),
   async (request, response) => {
     response.set("Cache-Control", "private, no-store")
-    response.status(201).json(await terminationForm2316(String(request.params.runId), String(request.params.employeeId), {
-      actorId: request.auth!.user.id,
-      body: request.body,
-    }))
+    response.status(201).json(
+      await terminationForm2316(
+        String(request.params.runId),
+        String(request.params.employeeId),
+        {
+          actorId: request.auth!.user.id,
+          body: request.body,
+        },
+      ),
+    )
   },
 )
 

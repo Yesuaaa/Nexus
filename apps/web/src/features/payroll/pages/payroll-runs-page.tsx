@@ -38,7 +38,11 @@ import {
 import { usePortalAccount } from "@/features/auth/providers/account-context"
 import { sileo } from "@/lib/toast"
 import { formatPayrollDate } from "../model/period-format"
-import { createDecemberBenefitRelease, listPayrollRuns, type PayrollRun } from "../api/payroll-runs-api"
+import {
+  createDecemberBenefitRelease,
+  listPayrollRuns,
+  type PayrollRun,
+} from "../api/payroll-runs-api"
 import {
   type RunFilter,
   type FrequencyFilter,
@@ -172,8 +176,11 @@ export function PayrollRunsPage({
           canCreate && !approvals ? (
             <>
               <PageHeaderButton
-                type="button" onClick={() => setReleaseOpen((open) => !open)}
-              >December benefit release</PageHeaderButton>
+                type="button"
+                onClick={() => setReleaseOpen((open) => !open)}
+              >
+                December benefit release
+              </PageHeaderButton>
               <PageHeaderButton
                 type="button"
                 onClick={() => {
@@ -203,21 +210,39 @@ export function PayrollRunsPage({
         }
       />
 
-      {releaseOpen && canCreate && !approvals && <Form onSubmit={async (event) => {
-        event.preventDefault()
-        if (releaseSaving) return
-        const verifiedThrough = String(new FormData(event.currentTarget).get("verifiedThrough") ?? "")
-        setReleaseSaving(true)
-        try {
-          onRunCreated(await createDecemberBenefitRelease(verifiedThrough))
-          setReleaseOpen(false)
-        } catch (error) {
-          sileo.error({ title: error instanceof Error ? error.message : "Could not create the December release." })
-        } finally { setReleaseSaving(false) }
-      }}>
-        <label>Verified December earnings through<FormInput name="verifiedThrough" type="date" required /></label>
-        <Button type="submit" disabled={releaseSaving}>Create benefit release</Button>
-      </Form>}
+      {releaseOpen && canCreate && !approvals && (
+        <Form
+          onSubmit={async (event) => {
+            event.preventDefault()
+            if (releaseSaving) return
+            const verifiedThrough = String(
+              new FormData(event.currentTarget).get("verifiedThrough") ?? "",
+            )
+            setReleaseSaving(true)
+            try {
+              onRunCreated(await createDecemberBenefitRelease(verifiedThrough))
+              setReleaseOpen(false)
+            } catch (error) {
+              sileo.error({
+                title:
+                  error instanceof Error
+                    ? error.message
+                    : "Could not create the December release.",
+              })
+            } finally {
+              setReleaseSaving(false)
+            }
+          }}
+        >
+          <label>
+            Verified December earnings through
+            <FormInput name="verifiedThrough" type="date" required />
+          </label>
+          <Button type="submit" disabled={releaseSaving}>
+            Create benefit release
+          </Button>
+        </Form>
+      )}
 
       <section
         aria-label={approvals ? "Payroll approval queue" : "Payroll run list"}

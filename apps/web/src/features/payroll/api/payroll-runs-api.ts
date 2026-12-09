@@ -315,7 +315,8 @@ export function createPayrollRun(periodId: string) {
 
 export function createDecemberBenefitRelease(verifiedThrough: string) {
   return apiRequest<PayrollRun>("/api/payroll/runs/december-benefit-release", {
-    method: "POST", body: JSON.stringify({ verifiedThrough }),
+    method: "POST",
+    body: JSON.stringify({ verifiedThrough }),
   })
 }
 

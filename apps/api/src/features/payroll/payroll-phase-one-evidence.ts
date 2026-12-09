@@ -167,9 +167,28 @@ export async function verifyPayrollSettlement(
           is: { ...approvedSnapshotWhere, runId, run: { status: "APPROVED" } },
         },
       },
-      select: { netAmount: true, verifiedSettlements: true,
-        calculation: { select: { run: { select: { period: { select: { configuration: { select: { firstCutoffDay: true } } } } } } } },
-        components: { select: { metadata: true, taxSnapshot: { select: { payDate: true } } } },
+      select: {
+        netAmount: true,
+        verifiedSettlements: true,
+        calculation: {
+          select: {
+            run: {
+              select: {
+                period: {
+                  select: {
+                    configuration: { select: { firstCutoffDay: true } },
+                  },
+                },
+              },
+            },
+          },
+        },
+        components: {
+          select: {
+            metadata: true,
+            taxSnapshot: { select: { payDate: true } },
+          },
+        },
       },
     })
     if (!item?.netAmount) fail(404, "Approved payroll obligation not found")
@@ -232,19 +251,37 @@ export async function verifyPayrollSettlement(
       changedFields: ["previousVersionId", "versionId", "reason"],
       changes: { previousVersionId: reversesId, versionId: record.id, reason },
     })
-    const approvedPayDate = item.components.find((line) => line.taxSnapshot)?.taxSnapshot?.payDate
-    const deadline = !reversesId ? payrollReleaseDeadline(item.components) : undefined
+    const approvedPayDate = item.components.find((line) => line.taxSnapshot)
+      ?.taxSnapshot?.payDate
+    const deadline = !reversesId
+      ? payrollReleaseDeadline(item.components)
+      : undefined
     const actualDate = paymentDay.toISOString().slice(0, 10)
     const cutoff = item.calculation.run.period.configuration.firstCutoffDay
-    const issues = !reversesId && approvedPayDate
-      ? payrollPaymentDateIssues(paymentDay, approvedPayDate, cutoff, item.components)
-      : null
+    const issues =
+      !reversesId && approvedPayDate
+        ? payrollPaymentDateIssues(
+            paymentDay,
+            approvedPayDate,
+            cutoff,
+            item.components,
+          )
+        : null
     return {
       ...record,
-      ...(deadline && actualDate > deadline ? { missedReleaseDeadline: deadline } : {}),
-      ...(issues?.beforeVerifiedEarnings ? { paymentBeforeVerifiedEarnings: true } : {}),
+      ...(deadline && actualDate > deadline
+        ? { missedReleaseDeadline: deadline }
+        : {}),
+      ...(issues?.beforeVerifiedEarnings
+        ? { paymentBeforeVerifiedEarnings: true }
+        : {}),
       ...(issues?.taxPeriodMismatch && approvedPayDate
-        ? { taxPaymentPeriodMismatch: { approvedPayDate, actualPayDate: paymentDay } }
+        ? {
+            taxPaymentPeriodMismatch: {
+              approvedPayDate,
+              actualPayDate: paymentDay,
+            },
+          }
         : {}),
     }
   })

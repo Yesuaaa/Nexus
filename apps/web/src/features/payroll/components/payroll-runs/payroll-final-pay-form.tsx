@@ -88,7 +88,8 @@ export function PayrollFinalPayForm({
           evidence: field("evidence"),
           contributionEvidence: field("contributions"),
           salaryAccountedEvidence: field("salaryAccountedEvidence") || null,
-          thirteenthMonthIneligibilityEvidence: field("thirteenthMonthIneligibilityEvidence") || null,
+          thirteenthMonthIneligibilityEvidence:
+            field("thirteenthMonthIneligibilityEvidence") || null,
           paymentPolicyDays: Number(field("paymentPolicyDays") || "30"),
           paymentPolicyEvidence: field("paymentPolicyEvidence") || null,
           offsetEvidence: field("offsetEvidence") || null,
@@ -228,7 +229,13 @@ export function PayrollFinalPayForm({
           </label>
           <label>
             Final-pay deadline in calendar days
-            <FormInput name="paymentPolicyDays" type="number" min={0} max={30} defaultValue={30} />
+            <FormInput
+              name="paymentPolicyDays"
+              type="number"
+              min={0}
+              max={30}
+              defaultValue={30}
+            />
           </label>
           <label>
             Policy evidence for a deadline under 30 days

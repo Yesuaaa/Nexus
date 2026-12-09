@@ -1766,7 +1766,10 @@ test(
               const subject = source.items[0]!
               await prisma.employee.update({
                 where: { id: subject.employeeId },
-                data: { status: "INACTIVE", startDate: source.period.startDate },
+                data: {
+                  status: "INACTIVE",
+                  startDate: source.period.startDate,
+                },
               })
               await prisma.payrollDisbursementBatch.create({
                 data: {

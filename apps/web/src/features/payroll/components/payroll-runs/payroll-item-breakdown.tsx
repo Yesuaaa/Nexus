@@ -134,9 +134,12 @@ export function PayrollItemBreakdown({ item }: { item: PayrollRunItem }) {
                         <DetailItem label="Final-pay deadline">
                           {formatPayrollDate(component.metadata.paymentDueDate)}
                         </DetailItem>
-                        {typeof component.metadata.existingUnpaidPayrollNet === "string" && (
+                        {typeof component.metadata.existingUnpaidPayrollNet ===
+                          "string" && (
                           <DetailItem label="Earlier unpaid payroll">
-                            {formatMoney(component.metadata.existingUnpaidPayrollNet)}
+                            {formatMoney(
+                              component.metadata.existingUnpaidPayrollNet,
+                            )}
                           </DetailItem>
                         )}
                       </DetailList>

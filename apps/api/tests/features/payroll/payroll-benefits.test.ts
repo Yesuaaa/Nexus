@@ -16,107 +16,295 @@ test("13th month entitlement rounds once after division", () => {
   )
 })
 
-test("an independent December release pays a verified benefit after November approval", { timeout: 90_000 }, async (t) => {
-  t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-12-31T12:00:00Z") })
-  const { prisma, base } = await startPayrollDisposableApp(t)
-  const author = await payrollActor(prisma, "release-author", "ADMIN")
-  const reviewer = await payrollActor(prisma, "release-reviewer", "ADMIN")
-  const employee = await prisma.employee.create({ data: {
-    employeeId: "BENEFIT-RELEASE-001", fullName: "Synthetic December employee",
-    startDate: new Date("2026-01-01"), employmentType: "FULL_TIME",
-  } })
-  const post = async (path: string, body: object, status: number, headers = author.headers) => {
-    const response = await payrollRequest(base, headers, path, body)
-    assert.equal(response.status, status, JSON.stringify(response.json))
-    return response.json
-  }
-  const comp = `/compensation/${employee.id}`
-  await post(comp + "/employment-periods", {
-    startDate: "2026-01-01", lastEmployedDate: null, reason: "Verified synthetic employment",
-  }, 201)
-  await post(comp + "/versions", {
-    payType: "MONTHLY", baseRate: "27400.00", effectiveFrom: "2026-01-01",
-    changeReason: "Synthetic verified salary", currency: "PHP", components: [],
-  }, 201)
-  const schedule = await prisma.payrollConfiguration.create({ data: {
-    frequency: "MONTHLY", effectiveFrom: new Date("2026-01-01"), createdById: author.user.id,
-    changeReason: "Synthetic monthly payroll schedule",
-  } })
-  const novemberPeriod = await prisma.payrollPeriod.create({ data: {
-    configurationId: schedule.id, startDate: new Date("2026-11-01"), endDate: new Date("2026-11-30"),
-    cutoffLabel: "November", createdById: author.user.id,
-  } })
-  const november = await prisma.payrollRun.create({ data: { periodId: novemberPeriod.id, createdById: author.user.id } })
-  await post(`/runs/${november.id}/calculate`, {}, 200)
-  const salary = await prisma.payrollRunCalculation.findFirstOrThrow({ where: { runId: november.id } })
-  await post(`/runs/${november.id}/submit`, { calculationId: salary.id }, 200)
-  await post(`/runs/${november.id}/approve`, { calculationId: salary.id }, 200, reviewer.headers)
-  const created = await post("/runs/december-benefit-release", { verifiedThrough: "2026-12-20" }, 201) as { id: string; period: { isBenefitRelease: boolean } }
-  assert.equal(created.period.isBenefitRelease, true)
-  await post("/runs/december-benefit-release", { verifiedThrough: "2026-12-20" }, 409)
-  const release = `/runs/${created.id}`
-  const evidence = {
-    kind: "THIRTEENTH_MONTH", taxClass: "ANNUAL_BENEFIT", earningYear: 2026, reference: "DECEMBER-RELEASE-001",
-    evidence: "Verified annual salary register", sssEvidence: "Verified unchanged basis", philHealthEvidence: "Verified unchanged basis",
-    pagIbigEvidence: "Verified unchanged basis", unchangedStatutoryBases: true, rankAndFile: true, minimumServiceVerified: true,
-    externalEarnings: "317000.00",
-  }
-  await post(`${release}/benefits/${employee.id}`, evidence, 400)
-  await post(`${release}/benefits/${employee.id}`, {
-    ...evidence, decemberEarnedThrough: "2026-12-20", decemberEarnedAmount: "1200.00",
-    decemberEarningsReference: "Verified performed work, December 1 through 20",
-  }, 201)
-  await post(`${release}/withholding-inputs/${employee.id}`, {
-    payDate: "2026-12-24", confirmed: true, mode: "PERIODIC", wageStatus: "REGULAR", previousEmployer: null,
-    openingBenefitExemption: "0.00", classifications: [], evidenceReference: "Verified annual benefit exemption balance",
-  }, 201)
-  await post(`${release}/calculate`, {}, 200)
-  const calculated = await prisma.payrollRunCalculation.findFirstOrThrow({ where: { runId: created.id }, include: { items: { include: { components: true } } } })
-  assert.equal(calculated.status, "COMPLETE", JSON.stringify(calculated.items[0]?.blocks))
-  assert.equal(calculated.netTotal.toFixed(2), "28800.00")
-  assert.equal(calculated.items[0]?.components.some(({ componentType }) => componentType === "BASE_EARNING"), false)
-  await post(`${release}/submit`, { calculationId: calculated.id }, 200)
-  await post(`${release}/approve`, { calculationId: calculated.id }, 200, reviewer.headers)
-  assert.equal((await prisma.payrollRun.findUniqueOrThrow({ where: { id: november.id } })).calculationCount, 1)
-  const settlement = `${release}/reconciliation/verified-settlements`
-  const payment = { itemId: calculated.items[0]!.id, amount: "500.00", paymentDate: "2026-12-24", method: "BANK_TRANSFER", reference: "DECEMBER-RELEASE-PARTIAL", evidence: "Synthetic bank receipt", reason: "Verified synthetic payment", confirmedLive: true }
-  const partial = await post(settlement, payment, 201, reviewer.headers) as { id: string }
-  await post(settlement, payment, 409, reviewer.headers)
-  await post(settlement, { ...payment, reference: "DECEMBER-RELEASE-REVERSAL", reversesId: partial.id }, 201, reviewer.headers)
-  await post(settlement, { ...payment, reference: "DECEMBER-RELEASE-FULL", amount: "28800.00" }, 201, reviewer.headers)
+test(
+  "an independent December release pays a verified benefit after November approval",
+  { timeout: 90_000 },
+  async (t) => {
+    t.mock.timers.enable({
+      apis: ["Date"],
+      now: new Date("2026-12-31T12:00:00Z"),
+    })
+    const { prisma, base } = await startPayrollDisposableApp(t)
+    const author = await payrollActor(prisma, "release-author", "ADMIN")
+    const reviewer = await payrollActor(prisma, "release-reviewer", "ADMIN")
+    const employee = await prisma.employee.create({
+      data: {
+        employeeId: "BENEFIT-RELEASE-001",
+        fullName: "Synthetic December employee",
+        startDate: new Date("2026-01-01"),
+        employmentType: "FULL_TIME",
+      },
+    })
+    const post = async (
+      path: string,
+      body: object,
+      status: number,
+      headers = author.headers,
+    ) => {
+      const response = await payrollRequest(base, headers, path, body)
+      assert.equal(response.status, status, JSON.stringify(response.json))
+      return response.json
+    }
+    const comp = `/compensation/${employee.id}`
+    await post(
+      comp + "/employment-periods",
+      {
+        startDate: "2026-01-01",
+        lastEmployedDate: null,
+        reason: "Verified synthetic employment",
+      },
+      201,
+    )
+    await post(
+      comp + "/versions",
+      {
+        payType: "MONTHLY",
+        baseRate: "27400.00",
+        effectiveFrom: "2026-01-01",
+        changeReason: "Synthetic verified salary",
+        currency: "PHP",
+        components: [],
+      },
+      201,
+    )
+    const schedule = await prisma.payrollConfiguration.create({
+      data: {
+        frequency: "MONTHLY",
+        effectiveFrom: new Date("2026-01-01"),
+        createdById: author.user.id,
+        changeReason: "Synthetic monthly payroll schedule",
+      },
+    })
+    const novemberPeriod = await prisma.payrollPeriod.create({
+      data: {
+        configurationId: schedule.id,
+        startDate: new Date("2026-11-01"),
+        endDate: new Date("2026-11-30"),
+        cutoffLabel: "November",
+        createdById: author.user.id,
+      },
+    })
+    const november = await prisma.payrollRun.create({
+      data: { periodId: novemberPeriod.id, createdById: author.user.id },
+    })
+    await post(`/runs/${november.id}/calculate`, {}, 200)
+    const salary = await prisma.payrollRunCalculation.findFirstOrThrow({
+      where: { runId: november.id },
+    })
+    await post(`/runs/${november.id}/submit`, { calculationId: salary.id }, 200)
+    await post(
+      `/runs/${november.id}/approve`,
+      { calculationId: salary.id },
+      200,
+      reviewer.headers,
+    )
+    const created = (await post(
+      "/runs/december-benefit-release",
+      { verifiedThrough: "2026-12-20" },
+      201,
+    )) as { id: string; period: { isBenefitRelease: boolean } }
+    assert.equal(created.period.isBenefitRelease, true)
+    await post(
+      "/runs/december-benefit-release",
+      { verifiedThrough: "2026-12-20" },
+      409,
+    )
+    const release = `/runs/${created.id}`
+    const evidence = {
+      kind: "THIRTEENTH_MONTH",
+      taxClass: "ANNUAL_BENEFIT",
+      earningYear: 2026,
+      reference: "DECEMBER-RELEASE-001",
+      evidence: "Verified annual salary register",
+      sssEvidence: "Verified unchanged basis",
+      philHealthEvidence: "Verified unchanged basis",
+      pagIbigEvidence: "Verified unchanged basis",
+      unchangedStatutoryBases: true,
+      rankAndFile: true,
+      minimumServiceVerified: true,
+      externalEarnings: "317000.00",
+    }
+    await post(`${release}/benefits/${employee.id}`, evidence, 400)
+    await post(
+      `${release}/benefits/${employee.id}`,
+      {
+        ...evidence,
+        decemberEarnedThrough: "2026-12-20",
+        decemberEarnedAmount: "1200.00",
+        decemberEarningsReference:
+          "Verified performed work, December 1 through 20",
+      },
+      201,
+    )
+    await post(
+      `${release}/withholding-inputs/${employee.id}`,
+      {
+        payDate: "2026-12-24",
+        confirmed: true,
+        mode: "PERIODIC",
+        wageStatus: "REGULAR",
+        previousEmployer: null,
+        openingBenefitExemption: "0.00",
+        classifications: [],
+        evidenceReference: "Verified annual benefit exemption balance",
+      },
+      201,
+    )
+    await post(`${release}/calculate`, {}, 200)
+    const calculated = await prisma.payrollRunCalculation.findFirstOrThrow({
+      where: { runId: created.id },
+      include: { items: { include: { components: true } } },
+    })
+    assert.equal(
+      calculated.status,
+      "COMPLETE",
+      JSON.stringify(calculated.items[0]?.blocks),
+    )
+    assert.equal(calculated.netTotal.toFixed(2), "28800.00")
+    assert.equal(
+      calculated.items[0]?.components.some(
+        ({ componentType }) => componentType === "BASE_EARNING",
+      ),
+      false,
+    )
+    await post(`${release}/submit`, { calculationId: calculated.id }, 200)
+    await post(
+      `${release}/approve`,
+      { calculationId: calculated.id },
+      200,
+      reviewer.headers,
+    )
+    assert.equal(
+      (
+        await prisma.payrollRun.findUniqueOrThrow({
+          where: { id: november.id },
+        })
+      ).calculationCount,
+      1,
+    )
+    const settlement = `${release}/reconciliation/verified-settlements`
+    const payment = {
+      itemId: calculated.items[0]!.id,
+      amount: "500.00",
+      paymentDate: "2026-12-24",
+      method: "BANK_TRANSFER",
+      reference: "DECEMBER-RELEASE-PARTIAL",
+      evidence: "Synthetic bank receipt",
+      reason: "Verified synthetic payment",
+      confirmedLive: true,
+    }
+    const partial = (await post(
+      settlement,
+      payment,
+      201,
+      reviewer.headers,
+    )) as { id: string }
+    await post(settlement, payment, 409, reviewer.headers)
+    await post(
+      settlement,
+      {
+        ...payment,
+        reference: "DECEMBER-RELEASE-REVERSAL",
+        reversesId: partial.id,
+      },
+      201,
+      reviewer.headers,
+    )
+    await post(
+      settlement,
+      { ...payment, reference: "DECEMBER-RELEASE-FULL", amount: "28800.00" },
+      201,
+      reviewer.headers,
+    )
 
-  const decemberPeriod = await prisma.payrollPeriod.create({ data: {
-    configurationId: schedule.id, startDate: new Date("2026-12-01"), endDate: new Date("2026-12-31"),
-    cutoffLabel: "December", createdById: author.user.id,
-  } })
-  const december = await prisma.payrollRun.create({ data: { periodId: decemberPeriod.id, createdById: author.user.id } })
-  const regular = `/runs/${december.id}`
-  await post(comp + "/statutory-bases", {
-    month: "2026-12-01", sss: "27400.00", philhealth: "27400.00", pagibig: "27400.00",
-    confirmedStandardPrivateEmployee: true, evidenceReference: "Synthetic December bases",
-  }, 201)
-  await post(`${regular}/benefits/${employee.id}`, { ...evidence, reference: "DECEMBER-RELEASE-FINAL-ADJUSTMENT" }, 201)
-  await post(`${regular}/withholding-inputs/${employee.id}`, {
-    payDate: "2026-12-31", confirmed: true, mode: "YEAR_END", wageStatus: "REGULAR", previousEmployer: null,
-    openingBenefitExemption: "0.00", classifications: [], evidenceReference: "Verified annual benefit exemption balance",
-    yearEnd: { taxable: "280000.00", withheld: "0.00", reference: "Synthetic annual payroll register" },
-  }, 201)
-  await post(`${regular}/calculate`, {}, 200)
-  const finalized = await prisma.payrollRunCalculation.findFirstOrThrow({ where: { runId: december.id }, include: { items: { include: { components: true } } } })
-  assert.equal(finalized.status, "COMPLETE", JSON.stringify(finalized.items[0]?.blocks))
-  const linked = finalized.items[0]?.components.find(({ name }) => name === "13th month pay")
-  assert.equal(linked?.amount?.toFixed(2), "2183.33")
-  assert.equal((linked?.metadata as { previousInstallments: string }).previousInstallments, "28800.00")
-  await post(`${regular}/submit`, { calculationId: finalized.id }, 200)
-  const approvals = await Promise.all([1, 2].map(() => payrollRequest(base, reviewer.headers, `${regular}/approve`, { calculationId: finalized.id })))
-  assert.deepEqual(approvals.map(({ status }) => status).sort(), [200, 409])
-})
+    const decemberPeriod = await prisma.payrollPeriod.create({
+      data: {
+        configurationId: schedule.id,
+        startDate: new Date("2026-12-01"),
+        endDate: new Date("2026-12-31"),
+        cutoffLabel: "December",
+        createdById: author.user.id,
+      },
+    })
+    const december = await prisma.payrollRun.create({
+      data: { periodId: decemberPeriod.id, createdById: author.user.id },
+    })
+    const regular = `/runs/${december.id}`
+    await post(
+      comp + "/statutory-bases",
+      {
+        month: "2026-12-01",
+        sss: "27400.00",
+        philhealth: "27400.00",
+        pagibig: "27400.00",
+        confirmedStandardPrivateEmployee: true,
+        evidenceReference: "Synthetic December bases",
+      },
+      201,
+    )
+    await post(
+      `${regular}/benefits/${employee.id}`,
+      { ...evidence, reference: "DECEMBER-RELEASE-FINAL-ADJUSTMENT" },
+      201,
+    )
+    await post(
+      `${regular}/withholding-inputs/${employee.id}`,
+      {
+        payDate: "2026-12-31",
+        confirmed: true,
+        mode: "YEAR_END",
+        wageStatus: "REGULAR",
+        previousEmployer: null,
+        openingBenefitExemption: "0.00",
+        classifications: [],
+        evidenceReference: "Verified annual benefit exemption balance",
+        yearEnd: {
+          taxable: "280000.00",
+          withheld: "0.00",
+          reference: "Synthetic annual payroll register",
+        },
+      },
+      201,
+    )
+    await post(`${regular}/calculate`, {}, 200)
+    const finalized = await prisma.payrollRunCalculation.findFirstOrThrow({
+      where: { runId: december.id },
+      include: { items: { include: { components: true } } },
+    })
+    assert.equal(
+      finalized.status,
+      "COMPLETE",
+      JSON.stringify(finalized.items[0]?.blocks),
+    )
+    const linked = finalized.items[0]?.components.find(
+      ({ name }) => name === "13th month pay",
+    )
+    assert.equal(linked?.amount?.toFixed(2), "2183.33")
+    assert.equal(
+      (linked?.metadata as { previousInstallments: string })
+        .previousInstallments,
+      "28800.00",
+    )
+    await post(`${regular}/submit`, { calculationId: finalized.id }, 200)
+    const approvals = await Promise.all(
+      [1, 2].map(() =>
+        payrollRequest(base, reviewer.headers, `${regular}/approve`, {
+          calculationId: finalized.id,
+        }),
+      ),
+    )
+    assert.deepEqual(approvals.map(({ status }) => status).sort(), [200, 409])
+  },
+)
 
 test(
   "benefits use the tax accumulator and are claimed once on concurrent approval",
   { timeout: 90_000 },
   async (t) => {
-    t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-12-31T12:00:00Z") })
+    t.mock.timers.enable({
+      apis: ["Date"],
+      now: new Date("2026-12-31T12:00:00Z"),
+    })
     const { prisma, base } = await startPayrollDisposableApp(t)
     const author = await payrollActor(prisma, "benefit-author", "ADMIN")
     const reviewer = await payrollActor(prisma, "benefit-reviewer", "ADMIN")
@@ -324,8 +512,25 @@ test(
     await post(path, input, 403, reader.headers)
     await post(path, { ...input, evidence: "" }, 400)
     await post(path, { ...input, taxClass: "SUPPLEMENTARY" }, 400)
-    await post(path, { ...input, decemberEarnedThrough: "2026-12-01", decemberEarnedAmount: "1200.00" }, 400)
-    await post(path, { ...input, decemberEarnedThrough: "2026-12-25", decemberEarnedAmount: "1200.00", decemberEarningsReference: "Synthetic out-of-window evidence" }, 400)
+    await post(
+      path,
+      {
+        ...input,
+        decemberEarnedThrough: "2026-12-01",
+        decemberEarnedAmount: "1200.00",
+      },
+      400,
+    )
+    await post(
+      path,
+      {
+        ...input,
+        decemberEarnedThrough: "2026-12-25",
+        decemberEarnedAmount: "1200.00",
+        decemberEarningsReference: "Synthetic out-of-window evidence",
+      },
+      400,
+    )
     await post(path, input, 201)
     await post(
       `/runs/${run.id}/withholding-inputs/${employee.id}`,
@@ -341,17 +546,29 @@ test(
       },
       201,
     )
-    await post(path, {
-      ...input,
-      decemberEarnedThrough: "2026-12-02",
-      decemberEarnedAmount: "1200.00",
-      decemberEarningsReference: "Synthetic verified completed December work",
-    }, 201)
+    await post(
+      path,
+      {
+        ...input,
+        decemberEarnedThrough: "2026-12-02",
+        decemberEarnedAmount: "1200.00",
+        decemberEarningsReference: "Synthetic verified completed December work",
+      },
+      201,
+    )
     await post(`/runs/${run.id}/calculate`, {}, 200)
-    const decemberPreview = await prisma.payrollRunCalculation.findFirstOrThrow({
-      where: { runId: run.id }, include: { items: { include: { components: true } } },
-    })
-    assert.equal(decemberPreview.items[0]?.components.find((line) => line.name === "13th month pay")?.amount?.toFixed(2), "28800.00")
+    const decemberPreview = await prisma.payrollRunCalculation.findFirstOrThrow(
+      {
+        where: { runId: run.id },
+        include: { items: { include: { components: true } } },
+      },
+    )
+    assert.equal(
+      decemberPreview.items[0]?.components
+        .find((line) => line.name === "13th month pay")
+        ?.amount?.toFixed(2),
+      "28800.00",
+    )
     const calculation = decemberPreview
     const lines = calculation.items[0]!.components
     const benefit = lines.find((line) => line.name === "13th month pay")
@@ -404,22 +621,43 @@ test(
       confirmedLive: true,
     })
     assert.equal(early.status, 201)
-    assert.equal((early.json as { paymentBeforeVerifiedEarnings: boolean }).paymentBeforeVerifiedEarnings, true)
+    assert.equal(
+      (early.json as { paymentBeforeVerifiedEarnings: boolean })
+        .paymentBeforeVerifiedEarnings,
+      true,
+    )
     assert.equal("taxPaymentPeriodMismatch" in (early.json as object), false)
-    const held = await payrollRequest(base, reviewer.headers, compensation + "/benefit-installments")
-    assert.equal((held.json as { installments: { state: string; netPaid: string }[] }).installments[0]?.state, "REVIEW_REQUIRED")
-    assert.equal((held.json as { installments: { netPaid: string }[] }).installments[0]?.netPaid, "500.00")
-    await post(settlementPath, {
-      itemId: calculation.items[0]!.id,
-      amount: "500.00",
-      paymentDate: "2026-12-02",
-      method: "BANK_TRANSFER",
-      reference: "BENEFIT-TEST-EARLY-REVERSAL",
-      evidence: "Synthetic reversal of early transfer",
-      reason: "Verified synthetic reversal",
-      confirmedLive: true,
-      reversesId: (early.json as { id: string }).id,
-    }, 201, reviewer.headers)
+    const held = await payrollRequest(
+      base,
+      reviewer.headers,
+      compensation + "/benefit-installments",
+    )
+    assert.equal(
+      (held.json as { installments: { state: string; netPaid: string }[] })
+        .installments[0]?.state,
+      "REVIEW_REQUIRED",
+    )
+    assert.equal(
+      (held.json as { installments: { netPaid: string }[] }).installments[0]
+        ?.netPaid,
+      "500.00",
+    )
+    await post(
+      settlementPath,
+      {
+        itemId: calculation.items[0]!.id,
+        amount: "500.00",
+        paymentDate: "2026-12-02",
+        method: "BANK_TRANSFER",
+        reference: "BENEFIT-TEST-EARLY-REVERSAL",
+        evidence: "Synthetic reversal of early transfer",
+        reason: "Verified synthetic reversal",
+        confirmedLive: true,
+        reversesId: (early.json as { id: string }).id,
+      },
+      201,
+      reviewer.headers,
+    )
     await post(
       settlementPath,
       {
@@ -514,7 +752,11 @@ test(
     await post(nextPath, { ...bonus, unchangedStatutoryBases: true }, 201)
     await post(
       nextPath,
-      { ...input, reference: "synthetic-second-installment", reconcilePriorInstallments: true },
+      {
+        ...input,
+        reference: "synthetic-second-installment",
+        reconcilePriorInstallments: true,
+      },
       201,
     )
     await post(
@@ -557,9 +799,16 @@ test(
       (line) => line.name === "13th month pay",
     )
     assert.equal(installment?.amount?.toFixed(2), "2183.33")
-    assert.deepEqual(JSON.parse((installment?.metadata as { priorInstallmentComponentIds: string }).priorInstallmentComponentIds), [benefit?.id])
+    assert.deepEqual(
+      JSON.parse(
+        (installment?.metadata as { priorInstallmentComponentIds: string })
+          .priorInstallmentComponentIds,
+      ),
+      [benefit?.id],
+    )
     const priorBalances = JSON.parse(
-      (installment?.metadata as { priorInstallmentBalances: string }).priorInstallmentBalances,
+      (installment?.metadata as { priorInstallmentBalances: string })
+        .priorInstallmentBalances,
     ) as { state: string; netPaid: string; gross: string }[]
     assert.equal(priorBalances.length, 1)
     assert.equal(priorBalances[0]?.state, "PARTIALLY_PAID")

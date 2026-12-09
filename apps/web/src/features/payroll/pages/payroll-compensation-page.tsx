@@ -1380,7 +1380,10 @@ function CompensationPanel({
                     canManage={canManage}
                   />
                 </TabsContent>
-                <TabsContent value="benefit-installments" className="mt-0 min-w-0">
+                <TabsContent
+                  value="benefit-installments"
+                  className="mt-0 min-w-0"
+                >
                   <PayrollBenefitInstallments employeeId={employeeId} />
                 </TabsContent>
               </SidePanelBody>
