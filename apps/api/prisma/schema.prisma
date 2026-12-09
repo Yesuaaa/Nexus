@@ -421,6 +421,7 @@ enum WorkflowConsultationStatus {
 }
 
 model User {
+  payrollBenefitInputs PayrollBenefitInput[]
   recurringBillingClients RecurringInvoiceSchedule[] @relation("RecurringBillingClient")
   recurringBillingAuthors RecurringInvoiceSchedule[] @relation("RecurringBillingAuthor")
   reviewedServiceInquiries ServiceInquiry[] @relation("ServiceInquiryReviewer")
@@ -970,6 +971,8 @@ model Team {
 }
 
 model Employee {
+  payrollBenefitInputs PayrollBenefitInput[]
+  payrollBenefitClaims PayrollBenefitClaim[]
   payrollLoans PayrollEmployeeLoan[]
   payrollStatutoryBases PayrollStatutoryBasis[]
   payrollStatutoryObligations PayrollStatutoryObligation[]
@@ -1155,6 +1158,7 @@ model PayrollPeriod {
 }
 
 model PayrollRun {
+  benefitInputs PayrollBenefitInput[]
   taxInputs PayrollTaxInput[]
   taxSnapshots PayrollTaxSnapshot[]
   deductionCarryForwards PayrollDeductionCarryForward[]
@@ -1312,6 +1316,7 @@ model PayrollVerifiedSettlement {
 }
 
 model PayrollRunItemComponent {
+  benefitClaim PayrollBenefitClaim?
   statutoryClaims PayrollStatutoryClaim[]
   taxSnapshot PayrollTaxSnapshot?
   deductionInstallment PayrollDeductionInstallment?
@@ -1327,6 +1332,44 @@ model PayrollRunItemComponent {
 
   @@index([itemId, componentType], map: "payroll_run_item_component_type_idx")
   @@index([sourceId], map: "payroll_run_item_component_source_idx")
+}
+
+model PayrollBenefitInput {
+  id String @id
+  runId String
+  run PayrollRun @relation(fields: [runId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  employeeId String
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  reference String
+  revision Int
+  details Json
+  recordedById String
+  recordedBy User @relation(fields: [recordedById], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  recordedAt DateTime @default(now()) @db.Timestamptz(6)
+  claim PayrollBenefitClaim?
+
+  @@unique([runId, employeeId, reference, revision])
+}
+
+model PayrollBenefitClaim {
+  inputId String @id
+  input PayrollBenefitInput @relation(fields: [inputId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  employeeId String
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  componentId String @unique
+  component PayrollRunItemComponent @relation(fields: [componentId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  earningYear Int
+  kind String
+  reference String
+  amount Decimal @db.Decimal(14, 2)
+
+  @@unique([employeeId, reference], map: "payroll_benefit_reference_once")
+  correctsReference String?
+  corrects PayrollBenefitClaim? @relation("BenefitCorrections", fields: [employeeId, correctsReference], references: [employeeId, reference], onDelete: Restrict, onUpdate: NoAction, map: "payroll_benefit_correction_source")
+  corrections PayrollBenefitClaim[] @relation("BenefitCorrections")
+
+  @@unique([employeeId, correctsReference], map: "payroll_benefit_correction_once")
+  @@index([employeeId, earningYear, kind], map: "payroll_benefit_employee_year")
 }
 
 model PayrollTaxInput {

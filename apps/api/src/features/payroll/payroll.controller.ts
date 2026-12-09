@@ -1,3 +1,8 @@
+import {
+  listPayrollBenefits,
+  recordPayrollBenefit,
+} from "./payroll-benefits.js"
+import { listBenefitInstallments } from "./payroll-benefit-installments.js"
 import { serializePayrollExport } from "./payroll-report-export.js"
 import {
   readPayrollReadiness,
@@ -747,6 +752,47 @@ payrollRouter.post(
           request.auth!,
           String(request.params.employeeId),
           loanId,
+          request.body,
+        ),
+      )
+  },
+)
+
+payrollRouter.get(
+  "/compensation/:employeeId/benefit-installments",
+  requirePermission(Permission.PAYROLL_READ),
+  async (request, response) => {
+    response.set("Cache-Control", "private, no-store")
+    response.json({ installments: await listBenefitInstallments(String(request.params.employeeId)) })
+  },
+)
+
+payrollRouter.get(
+  "/runs/:runId/benefits/:employeeId",
+  requirePermission(Permission.PAYROLL_READ),
+  async (request, response) => {
+    response.set("Cache-Control", "private, no-store")
+    response.json({
+      rows: await listPayrollBenefits(
+        String(request.params.runId),
+        String(request.params.employeeId),
+      ),
+    })
+  },
+)
+
+payrollRouter.post(
+  "/runs/:runId/benefits/:employeeId",
+  requirePermission(Permission.PAYROLL_MANAGE),
+  async (request, response) => {
+    response.set("Cache-Control", "private, no-store")
+    response
+      .status(201)
+      .json(
+        await recordPayrollBenefit(
+          request.auth!.user.id,
+          String(request.params.runId),
+          String(request.params.employeeId),
           request.body,
         ),
       )

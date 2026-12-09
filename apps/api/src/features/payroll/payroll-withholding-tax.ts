@@ -353,7 +353,10 @@ async function withholdingPlan(
   components: TaxComponent[],
   gross: Prisma.Decimal,
 ) {
-  if (input === undefined) return { inactive: true } as const
+  const hasBenefits = components.some(
+    ({ metadata }) => typeof object(metadata).benefitInputId === "string",
+  )
+  if (input === undefined && !hasBenefits) return { inactive: true } as const
   const blocked = (issue: string) => ({ issue })
   if (run.transitionTargetRunId || !input)
     return blocked(
@@ -434,12 +437,15 @@ async function withholdingPlan(
   const classifications = new Map(
     details.classifications.map(({ sourceId, kind }) => [sourceId, kind]),
   )
+  const manualAllowances = allowances.filter(
+    ({ metadata }) => typeof object(metadata).benefitInputId !== "string",
+  )
   if (
-    allowances.some(
+    manualAllowances.some(
       ({ sourceId }) => !sourceId || !classifications.has(sourceId),
     ) ||
     classifications.size !==
-      new Set(allowances.map(({ sourceId }) => sourceId)).size
+      new Set(manualAllowances.map(({ sourceId }) => sourceId)).size
   )
     return blocked("Classify all allowances in the current payroll revision.")
 
@@ -487,8 +493,12 @@ async function withholdingPlan(
   let regular = mwe ? zero : base
   let supplementary = zero
   let annualBenefits = zero
-  for (const { sourceId, amount } of allowances) {
-    const kind = classifications.get(sourceId!)!
+  for (const { sourceId, amount, metadata } of allowances) {
+    const benefitClass = object(metadata).benefitTaxClass
+    const kind =
+      benefitClass === "ANNUAL_BENEFIT" || benefitClass === "SUPPLEMENTARY"
+        ? benefitClass
+        : classifications.get(sourceId!)!
     if (kind === "REGULAR") regular = regular.plus(amount!)
     else if (kind === "SUPPLEMENTARY")
       supplementary = supplementary.plus(amount!)
@@ -533,6 +543,35 @@ async function withholdingPlan(
     remainingAnnualBenefitExemption(opening, used),
   )
   supplementary = supplementary.plus(annualBenefits.minus(benefitExemption))
+  const classifiedBenefits = allowances
+    .filter(
+      ({ metadata }) => typeof object(metadata).benefitInputId === "string",
+    )
+    .sort((left, right) => left.sourceId!.localeCompare(right.sourceId!))
+  const phaseFourAnnual = classifiedBenefits.reduce(
+    (total, line) =>
+      object(line.metadata).benefitTaxClass === "ANNUAL_BENEFIT"
+        ? total.plus(line.amount!)
+        : total,
+    zero,
+  )
+  let availableForBenefits = Prisma.Decimal.max(
+    zero,
+    benefitExemption.minus(annualBenefits.minus(phaseFourAnnual)),
+  )
+  const benefitAllocations = classifiedBenefits.map((line) => {
+    const amount = new Prisma.Decimal(line.amount!)
+    const exempt =
+      object(line.metadata).benefitTaxClass === "ANNUAL_BENEFIT"
+        ? Prisma.Decimal.min(amount, availableForBenefits)
+        : zero
+    availableForBenefits = availableForBenefits.minus(exempt)
+    return {
+      inputId: line.sourceId,
+      exempt: exempt.toFixed(2),
+      taxable: amount.minus(exempt).toFixed(2),
+    }
+  })
   if (mwe && (regular.gt(0) || supplementary.gt(0) || details.previousEmployer))
     return blocked(
       "Mixed taxable compensation for a minimum wage earner requires review.",
@@ -643,6 +682,9 @@ async function withholdingPlan(
   const withholding = tax.toFixed(2)
   const metadata = {
     withholdingTable: taxTableVersion,
+    ...(benefitAllocations.length
+      ? { benefitAllocations: JSON.stringify(benefitAllocations) }
+      : {}),
     withholdingSource: annexE,
     taxInputId: input.id,
     payDate,
@@ -739,7 +781,14 @@ export async function revalidateWithholdingApproval(
     const lines = item.components.filter(
       ({ metadata }) => typeof object(metadata).withholdingTable === "string",
     )
-    if (input === undefined && !lines.length) continue
+    if (
+      input === undefined &&
+      !lines.length &&
+      !item.components.some(
+        ({ metadata }) => typeof object(metadata).benefitInputId === "string",
+      )
+    )
+      continue
     const plan =
       item.grossAmount === null
         ? null

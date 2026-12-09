@@ -20,6 +20,8 @@ test("payroll audit inventories Phase 3 append-only records", () => {
     "PayrollAgencyObligation",
     "PayrollAgencyRemittance",
     "PayrollAllowanceClaim",
+    "PayrollBenefitClaim",
+    "PayrollBenefitInput",
     "PayrollDeductionEvidence",
     "PayrollDeductionInstallment",
     "PayrollDeductionSlot",

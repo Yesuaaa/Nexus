@@ -40,6 +40,7 @@ const phaseThreeGuards = [
   "20261208080000_payroll_statutory_contributions",
   "20261208090000_payroll_withholding_tax",
   "20261208100000_payroll_agency_remittances",
+  "20261209120000_payroll_benefit_entitlements",
 ] as const
 
 const originalProtectedTables = [

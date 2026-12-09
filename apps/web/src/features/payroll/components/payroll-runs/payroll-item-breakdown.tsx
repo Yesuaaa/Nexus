@@ -16,8 +16,15 @@ import {
 } from "../../model/payroll-run-view"
 
 export function PayrollItemBreakdown({ item }: { item: PayrollRunItem }) {
-  const expectedCount = item.attendanceSnapshot.expectedWorkdays.length
-  const recordedCount = item.attendanceSnapshot.workdays.length
+  const benefitAllocations = item.components.find(
+    ({ metadata }) => typeof metadata.benefitAllocations === "string",
+  )?.metadata.benefitAllocations
+  const allocations: { inputId: string; exempt: string; taxable: string }[] =
+    typeof benefitAllocations === "string" ? JSON.parse(benefitAllocations) : []
+  const workdays = item.attendanceSnapshot?.workdays ?? []
+  const overtimeAdjustments = item.attendanceSnapshot?.overtimeAdjustments ?? []
+  const expectedCount = item.attendanceSnapshot?.expectedWorkdays?.length ?? 0
+  const recordedCount = workdays.length
   const hasDeductionPreview = item.components.some(
     ({ metadata, deduction }) =>
       typeof metadata.deductionLineageId === "string" && !deduction,
@@ -122,6 +129,62 @@ export function PayrollItemBreakdown({ item }: { item: PayrollRunItem }) {
                 >
                   <span className="min-w-0">
                     <span className="block font-medium">{component.name}</span>
+                    {typeof component.metadata.benefitInputId === "string" && (
+                      <DetailList>
+                        <DetailItem label="Earning year">
+                          {component.metadata.earningYear}
+                        </DetailItem>
+                        {typeof component.metadata.eligibleEarnings ===
+                          "string" && (
+                          <>
+                            <DetailItem label="Eligible annual earnings">
+                              {formatMoney(component.metadata.eligibleEarnings)}
+                            </DetailItem>
+                            <DetailItem label="Prior installment credits and reservations">
+                              {formatMoney(
+                                String(component.metadata.previousInstallments),
+                              )}
+                            </DetailItem>
+                            {typeof component.metadata.paidInstallments ===
+                              "string" && (
+                              <>
+                                <DetailItem label="Verified paid installments">
+                                  {formatMoney(
+                                    component.metadata.paidInstallments,
+                                  )}
+                                </DetailItem>
+                                <DetailItem label="Approved installments reserved for settlement">
+                                  {formatMoney(
+                                    String(
+                                      component.metadata.reservedInstallments,
+                                    ),
+                                  )}
+                                </DetailItem>
+                              </>
+                            )}
+                          </>
+                        )}
+                        <DetailItem label="Calculated entitlement">
+                          {formatMoney(String(component.metadata.entitlement))}
+                        </DetailItem>
+                        {allocations
+                          .filter(
+                            (entry) => entry.inputId === component.sourceId,
+                          )
+                          .map((entry) => (
+                            <DetailItem
+                              key={entry.inputId}
+                              label="Tax treatment"
+                            >
+                              {formatMoney(entry.exempt)} exempt ·{" "}
+                              {formatMoney(entry.taxable)} taxable
+                            </DetailItem>
+                          ))}
+                        <DetailItem label="Supporting evidence">
+                          {component.metadata.benefitEvidence}
+                        </DetailItem>
+                      </DetailList>
+                    )}
                     <span className="text-[10px] text-[color:var(--portal-muted-foreground,#738096)]">
                       {component.componentType.replaceAll("_", " ")}
                       {component.sourceId
@@ -272,9 +335,9 @@ export function PayrollItemBreakdown({ item }: { item: PayrollRunItem }) {
         </div>
         <div>
           <h4 className="mb-2 mt-0 text-xs font-semibold">Attendance inputs</h4>
-          {item.attendanceSnapshot.workdays.length ? (
+          {workdays.length ? (
             <ul className="m-0 grid list-none gap-2 p-0">
-              {item.attendanceSnapshot.workdays.map((day) => (
+              {workdays.map((day) => (
                 <li
                   key={day.id}
                   className="rounded-lg border border-[color:var(--portal-border,#e8ebef)] p-3 text-[11px]"
@@ -305,15 +368,11 @@ export function PayrollItemBreakdown({ item }: { item: PayrollRunItem }) {
               No attendance workdays were recorded.
             </p>
           )}
-          {item.attendanceSnapshot.overtimeAdjustments.length > 0 && (
+          {overtimeAdjustments.length > 0 && (
             <p className="mb-0 mt-2 text-[10px] text-[color:var(--portal-muted-foreground,#738096)]">
-              {item.attendanceSnapshot.overtimeAdjustments.length} overtime
-              adjustment
-              {item.attendanceSnapshot.overtimeAdjustments.length === 1
-                ? ""
-                : "s"}{" "}
-              recorded. Overtime has no configured multiplier and is not
-              included in amounts.
+              {overtimeAdjustments.length} overtime adjustment
+              {overtimeAdjustments.length === 1 ? "" : "s"} recorded. Overtime
+              has no configured multiplier and is not included in amounts.
             </p>
           )}
         </div>

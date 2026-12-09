@@ -83,6 +83,7 @@ import {
 } from "../api/payroll-api"
 import { getCurrentPayrollPeriod } from "../api/payroll-runs-api"
 import { EmployeeLoans } from "../components/payroll-runs/employee-loans"
+import { PayrollBenefitInstallments } from "../components/payroll-runs/payroll-benefit-installments"
 import { formatPayrollMoney } from "../model/money"
 
 const payTypes: { value: PayrollPayType | ""; label: string }[] = [
@@ -1250,6 +1251,9 @@ function CompensationPanel({
                 <TabsTrigger value="loans" variant="underline">
                   Employee loans
                 </TabsTrigger>
+                <TabsTrigger value="benefit-installments" variant="underline">
+                  Benefit installments
+                </TabsTrigger>
               </TabsList>
               <SidePanelBody>
                 <TabsContent
@@ -1375,6 +1379,9 @@ function CompensationPanel({
                     employeeId={employeeId}
                     canManage={canManage}
                   />
+                </TabsContent>
+                <TabsContent value="benefit-installments" className="mt-0 min-w-0">
+                  <PayrollBenefitInstallments employeeId={employeeId} />
                 </TabsContent>
               </SidePanelBody>
             </Tabs>

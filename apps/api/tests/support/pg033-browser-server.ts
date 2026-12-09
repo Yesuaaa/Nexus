@@ -77,6 +77,13 @@ test(
       })
       res.json({ runId: source.id, obligationId: obligation.id })
     })
+    app.post("/__pg033/benefit-fixture", async (_req, res) => {
+      const source = await seed(4, {
+        status: "CALCULATED",
+        cutoff: "Synthetic Benefit Run",
+      })
+      res.json({ runId: source.id, cutoff: source.cutoff })
+    })
     app.use((req, res, next) => {
       const path = req.path
       if (path.startsWith("/api/payroll/"))

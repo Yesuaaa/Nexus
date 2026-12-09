@@ -19,6 +19,7 @@ import { SidePanelButton, SidePanelSection } from "@/components/ui/side-panel"
 import { TablePaginationFooter } from "@/components/ui/table-pagination-footer"
 import type { PayrollRunDetailsState } from "../../hooks/use-payroll-run-details"
 import { PayrollItemBreakdown } from "./payroll-item-breakdown"
+import { PayrollBenefitForm } from "./payroll-benefit-form"
 import {
   itemNetColumn,
   itemGrossColumn,
@@ -68,6 +69,21 @@ export function RunEmployeesTab({
             aria-label={`${selectedItem.employeeName} calculation breakdown`}
           >
             <PayrollItemBreakdown item={selectedItem} />
+            {!approvals &&
+              details.canManage &&
+              details.runId &&
+              details.run.data &&
+              !details.run.data.transitionTargetRunId &&
+              ["DRAFT", "CALCULATED", "REJECTED"].includes(
+                details.run.data.status,
+              ) && (
+                <PayrollBenefitForm
+                  key={selectedItem.employeeId}
+                  runId={details.runId}
+                  employeeId={selectedItem.employeeId}
+                  year={details.run.data.period.startDate.slice(0, 4)}
+                />
+              )}
           </div>
         </>
       )}

@@ -1,6 +1,10 @@
 import { optionalText, paymentDate } from "../billing/billing-writes.js"
 import { reserveAgencyObligations } from "./payroll-agency-obligations.js"
 import {
+  applyPayrollBenefits,
+  revalidatePayrollBenefits,
+} from "./payroll-benefits.js"
+import {
   approvedPayrollObligations,
   isPayablePayrollItem,
   verifiedSettlementSelect,
@@ -1044,6 +1048,12 @@ export const payrollRunsService = {
         )
       if (action !== "reject") {
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(848234, 1)`
+        await revalidatePayrollBenefits(
+          tx,
+          run,
+          revision.id,
+          action === "approve" ? auth.user.id : null,
+        )
         await revalidateStatutoryApproval(
           tx,
           run,
@@ -2034,6 +2044,7 @@ export const payrollRunsService = {
             run,
             results,
           )
+          await applyPayrollBenefits(tx, run, results)
           await applyWithholdingTax(tx, run, results)
           const hasCarryForward =
             !adjustment &&

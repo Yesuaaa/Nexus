@@ -269,3 +269,55 @@ test("records and reverses a verified agency remittance through the real backend
   ).toBeVisible()
   expect(recorded.id).toBeTruthy()
 })
+
+test("records fixed bonus evidence from a production Payroll Run", async ({
+  page,
+  request,
+}) => {
+  const upstream = "http://127.0.0.1:5334/__pg033"
+  const options = {
+    headers: { "x-pg033-key": process.env.PG033_BROWSER_KEY ?? "" },
+  }
+  const fixture = await request.post(upstream + "/benefit-fixture", options)
+  expect(fixture.ok()).toBeTruthy()
+  const { runId, cutoff } = await fixture.json()
+  const reviewer = (await (
+    await request.get(upstream + "/session/reviewer", options)
+  ).json()) as Session
+  await page.addInitScript((pair: Session) => {
+    sessionStorage.setItem("nexus.auth.token", pair.token)
+    sessionStorage.setItem("nexus.auth.refreshToken", pair.refreshToken)
+  }, reviewer)
+  await page.goto("/module/payroll/runs")
+  await page.getByRole("button", { name: `View ${cutoff} payroll run` }).click()
+  await page.getByRole("tab", { name: "Employees" }).click()
+  await page
+    .getByRole("button", { name: /^View .* calculation$/ })
+    .first()
+    .click()
+  await page.getByRole("button", { name: "Record benefit evidence" }).click()
+  await page.getByRole("combobox", { name: "Earning classification" }).click()
+  await page.getByRole("option", { name: "Fixed one-time bonus" }).click()
+  await page
+    .getByLabel("Installment or award reference")
+    .fill("CHROMIUM-SYNTHETIC-AWARD")
+  await page.getByLabel("Bonus amount (PHP)").fill("1000")
+  await page
+    .getByLabel("Supporting evidence")
+    .fill("Synthetic approved Christmas bonus memo")
+  for (const agency of ["SSS", "PhilHealth", "Pag-IBIG"]) {
+    await page
+      .getByLabel(agency + " treatment evidence")
+      .fill("Synthetic agency basis reference")
+  }
+  const response = page.waitForResponse(
+    (result) =>
+      result.url().includes(`/runs/${runId}/benefits/`) &&
+      result.request().method() === "POST",
+  )
+  await page.getByRole("button", { name: "Save evidence" }).click()
+  expect((await response).status()).toBe(201)
+  await expect(
+    page.getByRole("status").filter({ hasText: "Evidence recorded" }),
+  ).toBeVisible()
+})

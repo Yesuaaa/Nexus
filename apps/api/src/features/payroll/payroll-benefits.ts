@@ -1,0 +1,545 @@
+import { randomUUID } from "node:crypto"
+import { Prisma } from "../../generated/prisma/client.js"
+import { getPrisma } from "../../lib/db.js"
+import { fail } from "../../shared/http-error.js"
+import type { PayrollEmployeeCalculationResult } from "./payroll-calculator.js"
+import { approvedSnapshotWhere } from "./payroll-approved-snapshot.js"
+import { verifiedSettlementSelect } from "../billing/billing-payroll-settlements.js"
+import { approvedBenefitPayment } from "./payroll-benefit-installments.js"
+
+type Run = {
+  id: string
+  transitionTargetRunId: string | null
+  period: { startDate: Date; endDate: Date }
+}
+type Input = {
+  id: string
+  employeeId: string
+  reference: string
+  recordedById: string
+  details: {
+    kind: "THIRTEENTH_MONTH" | "FIXED_BONUS"
+    taxClass: "ANNUAL_BENEFIT" | "SUPPLEMENTARY"
+    earningYear: number
+    evidence: string
+    sssEvidence: string
+    philHealthEvidence: string
+    pagIbigEvidence: string
+    unchangedStatutoryBases: boolean
+    rankAndFile: boolean
+    minimumServiceVerified: boolean
+    externalEarnings: string
+    integratedEarnings: string
+    priorExternalInstallments: string
+    amount: string
+    correctsReference: string | null
+  }
+}
+type Tx = Prisma.TransactionClient
+const zero = new Prisma.Decimal(0)
+const sum = (amounts: (Prisma.Decimal | string)[]) =>
+  amounts.reduce<Prisma.Decimal>((total, value) => total.plus(value), zero)
+
+export function thirteenthMonthEntitlement(earnings: Prisma.Decimal) {
+  return earnings.div(12).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP)
+}
+
+function text(value: unknown, label: string, max: number) {
+  if (typeof value !== "string" || !value.trim() || value.trim().length > max)
+    fail(400, `Provide ${label}.`)
+  return value.trim()
+}
+
+function money(value: unknown) {
+  if (
+    typeof value !== "string" ||
+    !/^(?:0|[1-9]\d{0,10})(?:\.\d{1,2})?$/.test(value)
+  )
+    fail(400, "Enter a nonnegative PHP amount with at most two decimal places.")
+  return new Prisma.Decimal(value).toFixed(2)
+}
+
+export async function recordPayrollBenefit(
+  actorId: string,
+  runId: string,
+  employeeId: string,
+  value: unknown,
+) {
+  if (!value || typeof value !== "object" || Array.isArray(value))
+    fail(400, "Invalid payroll benefit.")
+  const body = value as Record<string, unknown>
+  const kind = body.kind
+  const taxClass = body.taxClass
+  if (kind !== "THIRTEENTH_MONTH" && kind !== "FIXED_BONUS")
+    fail(400, "Choose an earning classification.")
+  if (taxClass !== "ANNUAL_BENEFIT" && taxClass !== "SUPPLEMENTARY")
+    fail(400, "Choose a supported tax classification.")
+  if (kind === "THIRTEENTH_MONTH" && taxClass !== "ANNUAL_BENEFIT")
+    fail(400, "13th month pay uses the annual benefits exemption.")
+  const earningYear = body.earningYear
+  if (
+    typeof earningYear !== "number" ||
+    !Number.isSafeInteger(earningYear) ||
+    earningYear < 2000 ||
+    earningYear > 2099
+  )
+    fail(400, "Provide the earning year.")
+  const reference = text(
+    body.reference,
+    "an installment or award reference",
+    100,
+  ).toUpperCase()
+  const details: Input["details"] = {
+    kind,
+    taxClass,
+    earningYear,
+    evidence: text(
+      body.evidence,
+      "reviewer evidence covering eligibility, earnings and any prior external payments",
+      1500,
+    ),
+    sssEvidence: text(body.sssEvidence, "SSS treatment evidence", 500),
+    philHealthEvidence: text(
+      body.philHealthEvidence,
+      "PhilHealth treatment evidence",
+      500,
+    ),
+    pagIbigEvidence: text(
+      body.pagIbigEvidence,
+      "Pag-IBIG treatment evidence",
+      500,
+    ),
+    unchangedStatutoryBases: body.unchangedStatutoryBases === true,
+    rankAndFile: body.rankAndFile === true,
+    minimumServiceVerified: body.minimumServiceVerified === true,
+    externalEarnings: money(body.externalEarnings ?? "0"),
+    integratedEarnings: money(body.integratedEarnings ?? "0"),
+    priorExternalInstallments: money(body.priorExternalInstallments ?? "0"),
+    amount: money(body.amount ?? "0"),
+    correctsReference:
+      body.correctsReference == null
+        ? null
+        : text(
+            body.correctsReference,
+            "the approved award reference",
+            100,
+          ).toUpperCase(),
+  }
+  if (kind === "FIXED_BONUS" && new Prisma.Decimal(details.amount).lte(0))
+    fail(400, "A fixed bonus must have a positive amount.")
+  if (kind === "THIRTEENTH_MONTH" && details.correctsReference)
+    fail(
+      400,
+      "13th month reconciliation uses the existing annual installment history.",
+    )
+  return getPrisma()!.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(848225, hashtext(${runId}))`
+    const run = await tx.payrollRun.findUnique({
+      where: { id: runId },
+      include: { period: true },
+    })
+    if (
+      !run ||
+      !(await tx.employee.findUnique({
+        where: { id: employeeId },
+        select: { id: true },
+      }))
+    )
+      fail(404, "Payroll run or employee not found.")
+    if (
+      run.transitionTargetRunId ||
+      !["DRAFT", "CALCULATED", "REJECTED"].includes(run.status)
+    )
+      fail(409, "Record benefit evidence in an open regular payroll run.")
+    if (
+      earningYear > run.period.endDate.getUTCFullYear() ||
+      (kind === "THIRTEENTH_MONTH" &&
+        earningYear !== run.period.startDate.getUTCFullYear())
+    )
+      fail(400, "The earning year is incompatible with this payroll run.")
+    const [claimed] = await tx.$queryRaw<{ inputId: string }[]>`
+      SELECT "inputId" FROM "PayrollBenefitClaim"
+      WHERE "employeeId" = ${employeeId} AND reference = ${reference}
+    `
+    if (claimed) fail(409, "This installment or award is already approved.")
+    const id = randomUUID()
+    await tx.$executeRaw`
+      INSERT INTO "PayrollBenefitInput" (id, "runId", "employeeId", reference, revision, details, "recordedById")
+      SELECT ${id}, ${runId}, ${employeeId}, ${reference}, COALESCE(MAX(revision), 0) + 1,
+        ${JSON.stringify(details)}::jsonb, ${actorId}
+      FROM "PayrollBenefitInput"
+      WHERE "runId" = ${runId} AND "employeeId" = ${employeeId} AND reference = ${reference}
+    `
+    return { id }
+  })
+}
+
+export function listPayrollBenefits(runId: string, employeeId: string) {
+  return getPrisma()!.$queryRaw`
+    SELECT id, reference, revision, details, "recordedById", "recordedAt"
+    FROM "PayrollBenefitInput" WHERE "runId" = ${runId} AND "employeeId" = ${employeeId}
+    ORDER BY reference, revision DESC
+  `
+}
+
+function latestInputs(tx: Tx, runId: string) {
+  return tx.$queryRaw<Input[]>`
+    SELECT DISTINCT ON ("employeeId", reference) id, "employeeId", reference, details, "recordedById"
+    FROM "PayrollBenefitInput" WHERE "runId" = ${runId}
+    ORDER BY "employeeId", reference, revision DESC
+  `
+}
+
+async function benefitPlan(
+  tx: Tx,
+  run: Run,
+  input: Input,
+  currentBase: Prisma.Decimal,
+) {
+  const { employeeId, reference, details } = input
+  const { kind, earningYear } = details
+  if (!details.unchangedStatutoryBases)
+    fail(
+      409,
+      "This benefit requires authorized contribution review for SSS, PhilHealth and Pag-IBIG.",
+    )
+  const claims = await tx.$queryRaw<
+    {
+      reference: string
+      kind: string
+      earningYear: number
+      amount: Prisma.Decimal
+      priorExternal: string
+      componentId: string
+    }[]
+  >`
+    SELECT c.reference, c.kind, c."earningYear", c.amount, c."componentId", i.details->>'priorExternalInstallments' AS "priorExternal"
+    FROM "PayrollBenefitClaim" c JOIN "PayrollBenefitInput" i ON i.id = c."inputId"
+    WHERE c."employeeId" = ${employeeId}
+      AND (c.reference = ${reference} OR c.reference = ${details.correctsReference} OR (c."earningYear" = ${earningYear} AND c.kind = 'THIRTEENTH_MONTH'))
+  `
+  if (claims.some((claim) => claim.reference === reference))
+    fail(409, "This installment or award is already approved.")
+  if (
+    details.correctsReference &&
+    !claims.some(
+      (claim) =>
+        claim.reference === details.correctsReference &&
+        claim.kind === kind &&
+        claim.earningYear === earningYear,
+    )
+  )
+    fail(
+      409,
+      "The linked approved award was not found for this employee and year.",
+    )
+  const metadata = {
+    benefitInputId: input.id,
+    benefitKind: kind,
+    benefitTaxClass: details.taxClass,
+    earningYear,
+    reference,
+    correctsReference: details.correctsReference,
+    benefitEvidence: details.evidence,
+    sssEvidence: details.sssEvidence,
+    philHealthEvidence: details.philHealthEvidence,
+    pagIbigEvidence: details.pagIbigEvidence,
+    eligibleEarnings: null as string | null,
+    previousInstallments: null as string | null,
+    entitlement: details.amount,
+    earningsSourceIds: null as string | null,
+  }
+  if (kind === "FIXED_BONUS") return { amount: details.amount, metadata }
+
+  const yearStart = new Date(Date.UTC(earningYear, 0, 1))
+  const employment = await tx.payrollEmploymentPeriod.findMany({
+    where: {
+      employeeId,
+      startDate: { lte: run.period.endDate },
+      OR: [
+        { lastEmployedDate: null },
+        { lastEmployedDate: { gte: yearStart } },
+      ],
+    },
+    select: {
+      id: true,
+      startDate: true,
+      lastEmployedDate: true,
+      verifiedAt: true,
+      verifiedById: true,
+    },
+    orderBy: { id: "asc" },
+  })
+  if (
+    !employment.length ||
+    employment.some((span) => !span.verifiedAt || !span.verifiedById) ||
+    !details.rankAndFile ||
+    !details.minimumServiceVerified
+  )
+    fail(
+      409,
+      "Verify rank-and-file status, qualifying service and employment history.",
+    )
+  const earlier = {
+    startDate: { gte: yearStart, lt: run.period.startDate },
+    endDate: { lt: run.period.startDate },
+  }
+  if (
+    await tx.payrollRun.findFirst({
+      where: {
+        status: { not: "APPROVED" },
+        period: earlier,
+        OR: employment.map((span) => ({
+          period: {
+            endDate: { gte: span.startDate },
+            ...(span.lastEmployedDate
+              ? { startDate: { lte: span.lastEmployedDate } }
+              : {}),
+          },
+        })),
+      },
+      select: { id: true },
+    })
+  )
+    fail(
+      409,
+      "Resolve earlier payroll runs before calculating the annual entitlement.",
+    )
+
+  const lines = await tx.payrollRunItemComponent.findMany({
+    where: {
+      componentType: "BASE_EARNING",
+      status: "CALCULATED",
+      amount: { not: null },
+      item: {
+        employeeId,
+        calculation: {
+          ...approvedSnapshotWhere,
+          run: { status: "APPROVED", period: earlier },
+        },
+      },
+    },
+    select: {
+      id: true,
+      amount: true,
+      item: {
+        select: {
+          calculation: {
+            select: {
+              run: {
+                select: {
+                  period: { select: { startDate: true, endDate: true } },
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+    orderBy: { id: "asc" },
+  })
+  if (
+    lines.some((line) => {
+      const period = line.item.calculation.run.period
+      return !employment.some(
+        (span) =>
+          span.startDate <= period.endDate &&
+          (!span.lastEmployedDate || span.lastEmployedDate >= period.startDate),
+      )
+    })
+  )
+    fail(
+      409,
+      "An approved salary source falls outside the verified employment history.",
+    )
+  const externalPrior = new Prisma.Decimal(details.priorExternalInstallments)
+  if (claims.some((claim) => externalPrior.lt(claim.priorExternal)))
+    fail(
+      409,
+      "Verified external installments cannot be reduced after approval.",
+    )
+  const approved = sum(claims.map((claim) => claim.amount))
+  const approvedLines = await tx.payrollRunItemComponent.findMany({
+    where: { id: { in: claims.map((claim) => claim.componentId) } },
+    select: {
+      amount: true,
+      item: {
+        select: {
+          netAmount: true,
+          verifiedSettlements: { select: verifiedSettlementSelect },
+        },
+      },
+    },
+  })
+  const paidThroughSettledRuns = sum(
+    approvedLines.flatMap((line) => {
+      if (!line.amount) return []
+      const payment = approvedBenefitPayment(
+        line.item.netAmount,
+        line.item.verifiedSettlements,
+      )
+      return payment.attributed ? [line.amount] : []
+    }),
+  )
+  const previous = approved.plus(externalPrior)
+  const earnings = sum(lines.map((line) => line.amount!))
+    .plus(currentBase)
+    .plus(details.externalEarnings)
+    .plus(details.integratedEarnings)
+  const entitlement = thirteenthMonthEntitlement(earnings)
+  const payable = entitlement.minus(previous)
+  if (payable.lt(0))
+    fail(
+      409,
+      "Paid and reserved installments exceed the calculated entitlement. Reconcile before approving another payment.",
+    )
+  if (payable.lte(0))
+    fail(
+      409,
+      approved.gt(paidThroughSettledRuns)
+        ? "Settle or reconcile the existing approved installment. It remains reserved against duplicate approval."
+        : "No uncommitted 13th month entitlement is available.",
+    )
+  return {
+    amount: payable.toFixed(2),
+    metadata: {
+      ...metadata,
+      eligibleEarnings: earnings.toFixed(2),
+      previousInstallments: previous.toFixed(2),
+      approvedInstallments: approved.toFixed(2),
+      paidInstallments: paidThroughSettledRuns.plus(externalPrior).toFixed(2),
+      reservedInstallments: approved.minus(paidThroughSettledRuns).toFixed(2),
+      entitlement: entitlement.toFixed(2),
+      earningsSourceIds: JSON.stringify({
+        lines: lines.map((line) => line.id),
+        employment,
+      }),
+    },
+  }
+}
+
+export async function applyPayrollBenefits(
+  tx: Tx,
+  run: Run,
+  results: PayrollEmployeeCalculationResult[],
+) {
+  const inputs = await latestInputs(tx, run.id)
+  for (const input of inputs) {
+    const item = results.find(
+      (result) => result.employee.id === input.employeeId,
+    )
+    if (!item)
+      fail(
+        409,
+        "A benefit recipient is outside this payroll run. Review the employee’s final pay.",
+      )
+    if (
+      item.status !== "CALCULATED" ||
+      item.grossAmount === null ||
+      item.netAmount === null
+    )
+      continue
+    try {
+      if (
+        input.details.kind === "THIRTEENTH_MONTH" &&
+        inputs.filter(
+          (entry) =>
+            entry.employeeId === input.employeeId &&
+            entry.details.kind === "THIRTEENTH_MONTH",
+        ).length > 1
+      )
+        fail(409, "Use one 13th month installment per employee per run.")
+      const base = sum(
+        item.components.flatMap((line) =>
+          line.componentType === "BASE_EARNING" && line.amount
+            ? [line.amount]
+            : [],
+        ),
+      )
+      const plan = await benefitPlan(tx, run, input, base)
+      item.grossAmount = new Prisma.Decimal(item.grossAmount)
+        .plus(plan.amount)
+        .toFixed(2)
+      item.netAmount = new Prisma.Decimal(item.netAmount)
+        .plus(plan.amount)
+        .toFixed(2)
+      item.components.push({
+        componentType: "ALLOWANCE",
+        status: "CALCULATED",
+        sourceId: input.id,
+        name:
+          input.details.kind === "THIRTEENTH_MONTH"
+            ? "13th month pay"
+            : "Fixed one-time bonus",
+        amount: plan.amount,
+        metadata: plan.metadata,
+      })
+    } catch (error) {
+      if (
+        !(error instanceof Error) ||
+        !("status" in error) ||
+        error.status !== 409
+      )
+        throw error
+      item.status = "BLOCKED"
+      item.grossAmount = item.netAmount = item.deductionsAmount = null
+      item.blocks.push({
+        code: "BENEFIT_REVIEW_REQUIRED",
+        message: error.message,
+      })
+    }
+  }
+}
+
+export async function revalidatePayrollBenefits(
+  tx: Tx,
+  run: Run,
+  calculationId: string,
+  approverId: string | null,
+) {
+  const inputs = await latestInputs(tx, run.id)
+  if (!inputs.length) return
+  const items = await tx.payrollRunItem.findMany({
+    where: { calculationId },
+    include: { components: true },
+  })
+  for (const input of inputs) {
+    if (input.recordedById === approverId)
+      fail(
+        403,
+        "An independent administrator must approve the benefit evidence.",
+      )
+    const item = items.find((row) => row.employeeId === input.employeeId)
+    const line = item?.components.find(
+      (component) => component.sourceId === input.id,
+    )
+    const metadata = line?.metadata as
+      Record<string, unknown> | null | undefined
+    if (!line || metadata?.benefitInputId !== input.id)
+      fail(409, "Benefit evidence changed. Recalculate payroll.")
+    const base = sum(
+      item!.components.flatMap((component) =>
+        component.componentType === "BASE_EARNING" && component.amount
+          ? [component.amount]
+          : [],
+      ),
+    )
+    const plan = await benefitPlan(tx, run, input, base)
+    if (
+      !line.amount?.eq(plan.amount) ||
+      Object.entries(plan.metadata).some(
+        ([key, value]) => metadata[key] !== value,
+      )
+    )
+      fail(409, "Annual earnings or benefits changed. Recalculate payroll.")
+    if (approverId) {
+      const inserted = await tx.$executeRaw`
+        INSERT INTO "PayrollBenefitClaim" ("inputId", "employeeId", "componentId", "earningYear", kind, reference, amount, "correctsReference")
+        VALUES (${input.id}, ${input.employeeId}, ${line.id}, ${input.details.earningYear},
+          ${input.details.kind}, ${input.reference}, ${plan.amount}::decimal, ${input.details.correctsReference})
+        ON CONFLICT DO NOTHING
+      `
+      if (inserted !== 1) fail(409, "This benefit was already approved.")
+    }
+  }
+}
