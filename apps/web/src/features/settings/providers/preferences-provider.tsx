@@ -16,6 +16,10 @@ import {
   type Appearance,
   type Preferences,
 } from "../api/settings-api"
+import {
+  readCachedAppearance,
+  writeCachedAppearance,
+} from "../model/appearance-storage"
 
 function createDateFormatters(preferences: Preferences) {
   return {
@@ -54,7 +58,9 @@ const PreferencesContext = createContext<{
 export function PreferencesProvider({ children }: { children: ReactNode }) {
   const [preferences, setPreferences] = useState(defaultPreferences)
   const [initialized, setInitialized] = useState(false)
-  const [appearance, setAppearance] = useState<Appearance>("light")
+  const [appearance, setAppearance] = useState<Appearance>(
+    () => readCachedAppearance() ?? "light",
+  )
   const [savingAppearance, setSavingAppearance] = useState(false)
   const appearanceInFlight = useRef(false)
   const version = useRef(0)
@@ -62,13 +68,16 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
   async function updateAppearance(value: Appearance) {
     if (!initialized || appearanceInFlight.current || value === appearance)
       return
+    const previous = appearance
     appearanceInFlight.current = true
     setSavingAppearance(true)
     setAppearance(value)
+    writeCachedAppearance(value)
     try {
       await saveAppearance(value)
     } catch (error) {
-      setAppearance(appearance)
+      setAppearance(previous)
+      writeCachedAppearance(previous)
       throw error
     } finally {
       appearanceInFlight.current = false
@@ -96,10 +105,12 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
           data.preferences
         )
           setPreferences(data.preferences)
-        if (!controller.signal.aborted)
-          setAppearance(
-            data.preferences?.appearance === "dark" ? "dark" : "light",
-          )
+        if (!controller.signal.aborted) {
+          const resolved: Appearance =
+            data.preferences?.appearance === "dark" ? "dark" : "light"
+          setAppearance(resolved)
+          writeCachedAppearance(resolved)
+        }
       })
       .catch(() => {})
       .finally(() => {

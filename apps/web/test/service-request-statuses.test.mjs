@@ -7,7 +7,7 @@ import { bookingStatuses } from "../src/features/bookings/model/booking-status.t
 test("request and booking views share the five lifecycle labels and meanings", () => {
   const expected = [
     ["Pending", "Waiting for Department Head to Accept Request"],
-    ["Under Review", "Department Head has accepted request"],
+    ["Under Consultation", "Department Head has accepted request"],
     [
       "Activated",
       "Service Request has been assigned to a staff/team and has a workspace",

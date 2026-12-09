@@ -2709,7 +2709,16 @@ for (const width of [1440, 390]) {
     await page.goto("/messages?request=shared-design")
     const chat = page.getByRole("region", { name: "Request conversation" })
     const log = chat.getByRole("log", { name: "Conversation messages" })
-    await expect(log.getByRole("article")).toHaveCount(4)
+    await expect(log.getByRole("article")).toHaveCount(5)
+    const fileMessage = log.locator(
+      '[data-conversation-message-id="file-seo-file"]',
+    )
+    await expect(fileMessage).toBeVisible()
+    await expect(fileMessage.getByText("MC", { exact: true })).toBeVisible()
+    const fileMarginTop = await fileMessage.evaluate((node) =>
+      Number.parseFloat(getComputedStyle(node).marginTop),
+    )
+    expect(fileMarginTop).toBeGreaterThan(0)
     await expect(
       log.getByRole("button", { name: "View booking", exact: true }),
     ).toHaveCount(0)
@@ -3152,3 +3161,73 @@ for (const width of [1440, 390]) {
     )
   }
 }
+
+test("attached file messages show sender avatar and vertical margin", async ({
+  page,
+}) => {
+  const state = stateFixture()
+  const headFile: Workflow["files"][number] = {
+    id: "head-file",
+    name: "proposal-notes.pdf",
+    size: 4096,
+    mimeType: "application/pdf",
+    uploaderId: "head-1",
+    createdAt: "2026-10-30T10:05:00Z",
+  }
+  const secondHeadFile: Workflow["files"][number] = {
+    id: "head-file-2",
+    name: "scope-checklist.pdf",
+    size: 2048,
+    mimeType: "application/pdf",
+    uploaderId: "head-1",
+    createdAt: "2026-10-30T10:06:00Z",
+  }
+  state.workflowOverrides.set("booking-1", {
+    files: [headFile, secondHeadFile],
+    events: [
+      {
+        id: "head-file-event",
+        type: "FILE_SUBMITTED",
+        summary: "File submitted: proposal-notes.pdf",
+        entityId: "head-file",
+        createdAt: headFile.createdAt,
+        actor: { id: "head-1", fullName: "Dana Head" },
+      },
+      {
+        id: "head-file-event-2",
+        type: "FILE_SUBMITTED",
+        summary: "File submitted: scope-checklist.pdf",
+        entityId: "head-file-2",
+        createdAt: secondHeadFile.createdAt,
+        actor: { id: "head-1", fullName: "Dana Head" },
+      },
+    ],
+  })
+  await mock(page, state, "USER")
+  await page.goto("/messages?request=booking-1")
+  const log = page
+    .getByRole("region", { name: "Request conversation" })
+    .getByRole("log", { name: "Conversation messages" })
+  const firstFile = log.locator(
+    '[data-conversation-message-id="file-head-file"]',
+  )
+  const secondFile = log.locator(
+    '[data-conversation-message-id="file-head-file-2"]',
+  )
+  await expect(firstFile).toBeVisible()
+  await expect(secondFile).toBeVisible()
+  await expect(secondFile.locator("img").first()).toHaveAttribute(
+    "src",
+    "https://profile-test.supabase.co/storage/v1/object/public/service-images/profile.png",
+  )
+  const margins = await Promise.all([
+    firstFile.evaluate((node) =>
+      Number.parseFloat(getComputedStyle(node).marginTop),
+    ),
+    secondFile.evaluate((node) =>
+      Number.parseFloat(getComputedStyle(node).marginTop),
+    ),
+  ])
+  expect(margins[0]).toBeGreaterThan(0)
+  expect(margins[1]).toBeGreaterThan(0)
+})
