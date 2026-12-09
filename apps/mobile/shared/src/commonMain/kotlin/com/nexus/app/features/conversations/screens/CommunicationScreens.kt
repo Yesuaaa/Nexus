@@ -171,7 +171,10 @@ fun MessagesScreen(
     val rows = remember(state.page, state.projectPage, state.archived, search) {
         fun preview(message: com.nexus.app.features.conversations.model.ChatMessage?): String =
             message?.let { if (it.deletedAt != null) "Message deleted" else it.body.orEmpty() } ?: "Start a conversation"
-        val requests = state.page.conversations.filter { (it.status == "ARCHIVED") == state.archived }.map { row ->
+        val requests = state.page.conversations.filter { row ->
+            val isArchived = row.status == "ARCHIVED" || com.nexus.app.features.conversations.model.MessageActionRules.isConversationArchived(row.bookings)
+            isArchived == state.archived
+        }.map { row ->
             val title = row.acceptedDepartment?.head?.fullName ?: row.acceptedDepartment?.name ?: row.title
             val subtitle = row.service.name + if (row.bookings.size > 1) " - ${row.bookings.size} bookings" else ""
             InboxConversation("request-${row.id}", row.id, false, title, subtitle, preview(row.lastMessage),
@@ -348,6 +351,14 @@ fun MessagesScreen(
                             )
                         }
                         ConversationUnreadCount(row.unreadCount, highlighted)
+                        if (com.nexus.app.features.conversations.model.MessageActionRules.isConversationArchived(row.bookings)) {
+                            TextButton(
+                                onClick = { viewModel.hideArchivedConversation(row.id) },
+                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
+                            ) {
+                                Text("Hide", fontSize = 11.sp, color = if (highlighted) Color.White else NexusColors.ErrorRed)
+                            }
+                        }
                     }
                 }
             }
@@ -554,14 +565,78 @@ fun ChatScreen(
                 }
                 val message = entry.message ?: return@items
                 val own = message.sender.id == userId
+                val isDeleted = message.deletedAt != null
+                val canSend = state.history?.canSend == true
+                val canEdit = com.nexus.app.features.conversations.model.MessageActionRules.canEditMessage(
+                    senderId = message.sender.id,
+                    currentUserId = userId,
+                    createdAtIso = message.createdAt,
+                    deletedAt = message.deletedAt,
+                    hasDeliverable = false,
+                    canSend = canSend
+                )
+                val canUnsend = com.nexus.app.features.conversations.model.MessageActionRules.canUnsendMessage(
+                    senderId = message.sender.id,
+                    currentUserId = userId,
+                    createdAtIso = message.createdAt,
+                    deletedAt = message.deletedAt,
+                    hasDeliverable = false,
+                    canSend = canSend
+                )
                 Column(Modifier.fillMaxWidth(), horizontalAlignment = if (own) Alignment.End else Alignment.Start) {
-                    ChatMessageBubble(own, deleted = message.deletedAt != null) {
-                        Text(if (message.deletedAt != null) "Message deleted" else message.body.orEmpty())
+                    ChatMessageBubble(own, deleted = isDeleted) {
+                        message.replyTo?.let { reply ->
+                            Surface(color = ConversationStyle.Notice, shape = NexusCardShape) {
+                                Column(Modifier.padding(8.dp)) {
+                                    Text(
+                                        text = reply.sender.fullName ?: "Message",
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = ConversationStyle.Navy
+                                    )
+                                    Text(
+                                        text = if (reply.deletedAt != null) "Message deleted" else reply.body.orEmpty(),
+                                        fontSize = 11.sp,
+                                        maxLines = 2,
+                                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                        color = ConversationStyle.Muted
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.height(6.dp))
+                        }
+                        Text(if (isDeleted) "Message deleted" else message.body.orEmpty())
                     }
                     if (message.booking == null && conversation?.bookings.orEmpty().size > 1) {
                         Text("Shared conversation", fontSize = 10.sp, color = ConversationStyle.Muted)
                     }
-                    Text(displayTime(message.createdAt) + if (message.editedAt != null) " - Edited" else "", Modifier.padding(top = 4.dp), fontSize = 10.sp, color = ConversationStyle.Muted)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            displayTime(message.createdAt) + if (message.editedAt != null && !isDeleted) " · Edited" else "",
+                            Modifier.padding(top = 4.dp),
+                            fontSize = 10.sp,
+                            color = ConversationStyle.Muted
+                        )
+                        if (canSend && !isDeleted) {
+                            TextButton(
+                                onClick = { viewModel.startReply(message) },
+                                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)
+                            ) { Text("Reply", fontSize = 10.sp) }
+                        }
+                        if (canEdit) {
+                            TextButton(
+                                onClick = { viewModel.startEdit(message); draft = message.body.orEmpty() },
+                                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)
+                            ) { Text("Edit", fontSize = 10.sp) }
+                        }
+                        if (canUnsend) {
+                            TextButton(
+                                onClick = { viewModel.unsendMessage(message) },
+                                enabled = !state.actionBusy,
+                                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)
+                            ) { Text("Unsend", fontSize = 10.sp, color = NexusColors.ErrorRed) }
+                        }
+                    }
                 }
             }
             items(visiblePending, key = { it.clientMessageId }) { pending ->
@@ -599,15 +674,70 @@ fun ChatScreen(
             if (workflowState.pendingAction && !workflowState.busy) {
                 TextButton(shape = NexusButtonShape, onClick = workflowViewModel::retryAction) { Text("Confirm previous action") }
             }
+            if (state.otherTyping) {
+                Text("Someone is typing…", fontSize = 12.sp, color = ConversationStyle.Muted)
+            }
             if (state.history?.canSend == true) {
+                val activeReply = state.replyingTo
+                val activeEdit = state.editingMessage
+                if (activeReply != null || activeEdit != null) {
+                    Surface(color = ConversationStyle.Notice, shape = NexusCardShape, modifier = Modifier.fillMaxWidth()) {
+                        Row(Modifier.padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    text = if (activeEdit != null) "Editing message" else "Replying to ${activeReply?.sender?.fullName ?: "message"}",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = ConversationStyle.Navy
+                                )
+                                Text(
+                                    text = (activeEdit?.body ?: activeReply?.body).orEmpty(),
+                                    fontSize = 11.sp,
+                                    maxLines = 1,
+                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                    color = ConversationStyle.Muted
+                                )
+                            }
+                            IconButton(onClick = { viewModel.clearComposerMode(); if (activeEdit != null) draft = "" }, modifier = Modifier.size(28.dp)) {
+                                Icon(Icons.Outlined.Close, "Cancel", Modifier.size(16.dp))
+                            }
+                        }
+                    }
+                }
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     SquareChatAction(Icons.Outlined.Add, "Conversation tools", { tools = !tools })
                     Box(Modifier.weight(1f).heightIn(min = 48.dp).clip(NexusCardShape).background(ConversationStyle.Notice).padding(12.dp), contentAlignment = Alignment.CenterStart) {
-                        androidx.compose.foundation.text.BasicTextField(value = draft, onValueChange = { if (it.length <= 4000) draft = it },
-                            modifier = Modifier.fillMaxWidth(), maxLines = 4, textStyle = androidx.compose.ui.text.TextStyle(fontSize = 14.sp, color = ConversationStyle.Ink),
-                            decorationBox = { input -> if (draft.isEmpty()) Text("Write a message...", color = ConversationStyle.Muted, fontSize = 14.sp); input() })
+                        androidx.compose.foundation.text.BasicTextField(
+                            value = draft,
+                            onValueChange = {
+                                if (it.length <= 4000) {
+                                    draft = it
+                                    viewModel.onDraftChanged(it)
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            maxLines = 4,
+                            textStyle = androidx.compose.ui.text.TextStyle(fontSize = 14.sp, color = ConversationStyle.Ink),
+                            decorationBox = { input ->
+                                if (draft.isEmpty()) Text(if (activeEdit != null) "Edit message..." else "Write a message...", color = ConversationStyle.Muted, fontSize = 14.sp)
+                                input()
+                            }
+                        )
                     }
-                    SquareChatAction(Icons.AutoMirrored.Outlined.Send, "Send message", { viewModel.send(draft); draft = "" }, draft.isNotBlank())
+                    SquareChatAction(
+                        Icons.AutoMirrored.Outlined.Send,
+                        if (activeEdit != null) "Save edit" else "Send message",
+                        {
+                            if (activeEdit != null) {
+                                viewModel.submitEdit(draft)
+                                draft = ""
+                            } else {
+                                viewModel.send(draft)
+                                draft = ""
+                            }
+                        },
+                        draft.isNotBlank() && !state.actionBusy
+                    )
                 }
                 Text("0/4000 \u00B7 Attachments up to 5 MB".replace("0/4000", "${draft.length}/4000"), fontSize = 11.sp, lineHeight = 18.sp, color = ConversationStyle.Muted)
             } else Text(if (state.history?.archived == true) "This conversation is read only." else "Messaging is unavailable.", fontSize = 12.sp, color = ConversationStyle.Muted)
@@ -680,274 +810,3 @@ private fun displayTime(value: String): String = try {
         "${it.date} ${it.hour.toString().padStart(2, '0')}:${it.minute.toString().padStart(2, '0')}"
     }
 } catch (_: IllegalArgumentException) { value }
-
-@Composable
-fun ProjectConversationScreen(
-    projectId: String,
-    userId: String,
-    onBack: () -> Unit,
-    onDeliverables: () -> Unit = {},
-    viewModel: ConversationsViewModel = koinViewModel(),
-) {
-    val state by viewModel.state.collectAsState()
-    var draft by rememberSaveable(projectId) { mutableStateOf("") }
-    val list = rememberLazyListState()
-    val history = state.projectHistory
-    val title = history?.project?.name?.takeIf { it.isNotBlank() }
-        ?: history?.conversation?.fullName?.takeIf { it.isNotBlank() }
-        ?: "Project chat"
-    val subtitle = history?.participants
-        ?.mapNotNull { it.fullName?.takeIf(String::isNotBlank) }
-        ?.takeIf { it.isNotEmpty() }
-        ?.joinToString(", ")
-        ?: history?.conversation?.position
-        ?: "Project chat"
-
-    LaunchedEffect(projectId) {
-        viewModel.openProject(projectId)
-        while (isActive) {
-            delay(15_000)
-            viewModel.refreshProject(projectId)
-        }
-    }
-    DisposableEffect(projectId) {
-        onDispose { viewModel.closeProject() }
-    }
-    LaunchedEffect(state.projectMessages.size, state.projectPending.size) {
-        val total = state.projectMessages.size + state.projectPending.size
-        if (total > 0) {
-            list.animateScrollToItem(total - 1)
-        }
-    }
-
-    if (state.projectLoading && history == null) { NexusSkeletonPage(SkeletonLayout.CHAT); return }
-
-    Column(Modifier.fillMaxSize().imePadding().background(ConversationStyle.Background)) {
-        Row(
-            Modifier.fillMaxWidth().height(60.dp).background(Color.White).padding(horizontal = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconButton(onClick = onBack, modifier = Modifier.size(32.dp)) {
-                Icon(
-                    Icons.AutoMirrored.Outlined.ArrowBack,
-                    "Back to messages",
-                    Modifier.size(20.dp),
-                    tint = ConversationStyle.Navy,
-                )
-            }
-            ChatAvatar(title, modifier = Modifier.size(36.dp))
-            Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    fontSize = 18.sp,
-                    lineHeight = 22.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = ConversationStyle.Ink,
-                    maxLines = 1,
-                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = subtitle,
-                    fontSize = 12.sp,
-                    lineHeight = 18.sp,
-                    color = ConversationStyle.Muted,
-                    maxLines = 1,
-                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                )
-            }
-            if (history?.archived == true) {
-                WorkflowPill("Archived", complete = false)
-            }
-        }
-        HorizontalDivider(color = ConversationStyle.Divider)
-        LazyColumn(
-            Modifier.weight(1f).fillMaxWidth(),
-            state = list,
-            contentPadding = PaddingValues(20.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.Bottom),
-        ) {
-            state.projectError?.let { error ->
-                item {
-                    Text(error, color = NexusColors.ErrorRed, fontSize = 12.sp)
-                    TextButton(
-                        shape = NexusButtonShape,
-                        onClick = { viewModel.refreshProject(projectId) },
-                        enabled = !state.projectLoading,
-                    ) { Text("Refresh messages", fontSize = 12.sp) }
-                }
-            }
-            if (history?.nextCursor != null) {
-                item {
-                    TextButton(
-                        shape = NexusButtonShape,
-                        onClick = { viewModel.refreshProject(projectId, older = true) },
-                        enabled = !state.projectLoading,
-                    ) { Text("Load older messages", fontSize = 12.sp) }
-                }
-            }
-            if (history != null && state.projectMessages.isEmpty() && state.projectPending.isEmpty()) {
-                item {
-                    Text(
-                        "No messages yet. Start a conversation with your project team.",
-                        fontSize = 12.sp,
-                        color = ConversationStyle.Muted,
-                    )
-                }
-            }
-            items(state.projectMessages, key = { it.id }) { message ->
-                ProjectMessageItem(
-                    message = message,
-                    own = message.sender.id == userId,
-                    onDeliverables = onDeliverables,
-                )
-            }
-            items(state.projectPending, key = { it.clientMessageId }) { pending ->
-                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
-                    Surface(shape = NexusCardShape, color = ConversationStyle.Notice) {
-                        Text(pending.body, Modifier.padding(12.dp), fontSize = 14.sp)
-                    }
-                    if (pending.failed) {
-                        pending.failureReason?.let { Text(it, color = NexusColors.ErrorRed, fontSize = 12.sp) }
-                        TextButton(
-                            shape = NexusButtonShape,
-                            onClick = { viewModel.retryProject(pending) },
-                        ) { Text("Send failed - Retry", fontSize = 12.sp) }
-                    } else {
-                        Text("Sending...", fontSize = 11.sp, color = ConversationStyle.Muted)
-                    }
-                }
-            }
-        }
-        HorizontalDivider(color = ConversationStyle.Divider)
-        Column(
-            Modifier.fillMaxWidth().background(Color.White).padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            if (history?.canSend == true) {
-                Row(
-                    Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Box(
-                        Modifier.weight(1f)
-                            .heightIn(min = 48.dp)
-                            .clip(NexusCardShape)
-                            .background(Color(0xFFFAFAF9))
-                            .border(1.dp, Color(0xFFE8E9EB), NexusCardShape)
-                            .padding(12.dp),
-                        contentAlignment = Alignment.CenterStart,
-                    ) {
-                        androidx.compose.foundation.text.BasicTextField(
-                            value = draft,
-                            onValueChange = { if (it.length <= 4000) draft = it },
-                            modifier = Modifier.fillMaxWidth(),
-                            maxLines = 4,
-                            textStyle = androidx.compose.ui.text.TextStyle(fontSize = 14.sp, color = ConversationStyle.Ink),
-                            decorationBox = { input ->
-                                if (draft.isEmpty()) Text("Message your project team", color = ConversationStyle.Muted, fontSize = 14.sp)
-                                input()
-                            },
-                        )
-                    }
-                    SquareChatAction(
-                        Icons.AutoMirrored.Outlined.Send,
-                        "Send message",
-                        {
-                            viewModel.sendProject(draft)
-                            draft = ""
-                        },
-                        draft.isNotBlank(),
-                    )
-                }
-            } else if (history != null) {
-                Text(
-                    if (history.archived) "This project chat is archived and read-only."
-                    else "Messaging is available once staff are assigned to your project.",
-                    fontSize = 12.sp,
-                    color = ConversationStyle.Muted,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun ProjectMessageItem(
-    message: ProjectChatMessage,
-    own: Boolean,
-    onDeliverables: () -> Unit,
-) {
-    Column(
-        Modifier.fillMaxWidth(),
-        horizontalAlignment = if (own) Alignment.End else Alignment.Start,
-    ) {
-        Text(
-            text = message.sender.fullName ?: "Project team",
-            fontSize = 11.sp,
-            color = ConversationStyle.Muted,
-            modifier = Modifier.padding(bottom = 4.dp),
-        )
-        Surface(
-            shape = RoundedCornerShape(
-                topStart = 16.dp,
-                topEnd = 16.dp,
-                bottomEnd = if (own) 6.dp else 16.dp,
-                bottomStart = if (own) 16.dp else 6.dp,
-            ),
-            color = if (own) ConversationStyle.Navy else Color(0xFFDFE4EB),
-        ) {
-            Column(
-                Modifier.widthIn(max = 300.dp).padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                message.body?.takeIf { it.isNotBlank() }?.let {
-                    Text(
-                        text = it,
-                        fontSize = 14.sp,
-                        lineHeight = 21.sp,
-                        color = if (own) Color.White else ConversationStyle.Ink,
-                    )
-                }
-                message.deliverable?.let { attachment ->
-                    Surface(
-                        shape = NexusCardShape,
-                        color = Color.White,
-                        border = androidx.compose.foundation.BorderStroke(1.dp, ConversationStyle.Border),
-                    ) {
-                        Column(
-                            Modifier.fillMaxWidth().padding(10.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            Text(
-                                text = attachment.title,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = ConversationStyle.Ink,
-                            )
-                            Text(
-                                text = attachment.fileName,
-                                fontSize = 12.sp,
-                                color = ConversationStyle.Muted,
-                            )
-                            TextButton(
-                                shape = NexusButtonShape,
-                                onClick = onDeliverables,
-                                contentPadding = PaddingValues(0.dp),
-                            ) {
-                                Text("View deliverables", fontSize = 12.sp, color = ConversationStyle.Navy)
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        Text(
-            text = displayTime(message.createdAt),
-            modifier = Modifier.padding(top = 4.dp),
-            fontSize = 10.sp,
-            color = ConversationStyle.Muted,
-        )
-    }
-}

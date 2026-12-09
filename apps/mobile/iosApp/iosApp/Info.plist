@@ -4,6 +4,8 @@
 <dict>
     <key>NEXUS_API_BASE_URL</key>
     <string>$(NEXUS_API_BASE_URL)</string>
+    <key>NEXUS_SUPPORT_EMAIL</key>
+    <string>$(NEXUS_SUPPORT_EMAIL)</string>
 	<key>CFBundleDisplayName</key>
 	<string>Converyn</string>
 	<key>CADisableMinimumFrameDurationOnPhone</key>

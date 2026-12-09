@@ -164,42 +164,88 @@ fun ProjectScreen(id: String, overview: Boolean, onBack: () -> Unit, onOpen: () 
                             }
                             ProjectCard {
                                 ProjectTitle("Latest notes")
-                                ProjectCopy("No notes added yet.")
+                                val latestNote = project.notes.firstOrNull()
+                                if (latestNote != null) {
+                                    Text(latestNote.content, fontSize = 13.sp, lineHeight = 20.sp, color = MaterialTheme.colorScheme.onSurface)
+                                    Text(
+                                        "${latestNote.author.fullName ?: "Project team"} · ${displayDate(latestNote.reviewedAt ?: latestNote.submittedAt)}",
+                                        fontSize = 11.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                } else {
+                                    ProjectCopy("No shared notes yet.")
+                                }
                             }
                             ProjectCard {
                                 ProjectTitle("Project team")
-                                ProjectField("Team lead", "No team lead assigned.")
+                                ProjectField("Team members", if (project.team.memberCount > 0) "${project.team.memberCount} assigned" else "No team assigned yet.")
+                                project.team.leadInitials?.let { lead ->
+                                    ProjectField("Team lead", lead)
+                                }
+                                if (project.team.memberInitials.isNotEmpty()) {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        project.team.memberInitials.forEach { initials ->
+                                            Surface(color = NexusColors.PrimaryBlue, shape = androidx.compose.foundation.shape.CircleShape) {
+                                                Text(initials, Modifier.padding(horizontal = 10.dp, vertical = 6.dp), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                                            }
+                                        }
+                                        val overflow = (project.team.memberCount - project.team.memberInitials.size).coerceAtLeast(0)
+                                        if (overflow > 0) {
+                                            Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = androidx.compose.foundation.shape.CircleShape) {
+                                                Text("+$overflow", Modifier.padding(horizontal = 10.dp, vertical = 6.dp), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
                     visibleTab == "NOTES" -> {
                         ProjectCard {
                             ProjectTitle("Project notes")
-                            ProjectCopy("Notes and project context shared with you.")
-                            val briefText = project.description?.takeIf { it.isNotBlank() }
-                            if (briefText != null) {
-                                Surface(
-                                    color = NexusColors.PrimaryBlue,
-                                    shape = NexusCardShape,
-                                    modifier = Modifier.fillMaxWidth(),
-                                ) {
-                                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        Text("Project brief", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                                        Text(briefText, color = Color.White.copy(alpha = 0.85f), fontSize = 13.sp, lineHeight = 20.sp)
+                            ProjectCopy("Approved notes shared with you by your project team.")
+                            if (project.notes.isEmpty()) {
+                                ProjectCopy("No shared notes yet.")
+                            } else {
+                                project.notes.forEach { note ->
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Text(note.content, fontSize = 14.sp, lineHeight = 20.sp, color = MaterialTheme.colorScheme.onSurface)
+                                        Text(
+                                            "${note.author.fullName ?: "Project team"} · ${displayDate(note.reviewedAt ?: note.submittedAt)}",
+                                            fontSize = 11.sp,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
                                     }
                                 }
-                            } else {
-                                ProjectCopy("No notes added yet")
                             }
                         }
                     }
                     visibleTab == "TEAM" -> {
                         ProjectCard {
                             ProjectTitle("Project team")
-                            ProjectCopy("People assigned to this project.")
-                            ProjectField("Team lead", "No team lead assigned.")
-                            HorizontalDivider(color = NexusColors.Border)
-                            ProjectField("Team member", "No team member assigned yet.")
+                            ProjectCopy("Safe summary of staff assigned to this project.")
+                            ProjectField("Team lead", project.team.leadInitials ?: "No team lead assigned.")
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            ProjectField(
+                                "Team members",
+                                if (project.team.memberCount > 0) "${project.team.memberCount} assigned" else "No team member assigned yet."
+                            )
+                            if (project.team.memberInitials.isNotEmpty()) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    project.team.memberInitials.forEach { initials ->
+                                        Surface(color = NexusColors.PrimaryBlue, shape = androidx.compose.foundation.shape.CircleShape) {
+                                            Text(initials, Modifier.padding(horizontal = 10.dp, vertical = 6.dp), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                                        }
+                                    }
+                                    val overflow = (project.team.memberCount - project.team.memberInitials.size).coerceAtLeast(0)
+                                    if (overflow > 0) {
+                                        Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = androidx.compose.foundation.shape.CircleShape) {
+                                            Text("+$overflow", Modifier.padding(horizontal = 10.dp, vertical = 6.dp), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                     else -> {

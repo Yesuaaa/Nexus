@@ -2,7 +2,10 @@ package com.nexus.app.features.projects.api
 
 import com.nexus.app.core.files.SelectedFile
 import com.nexus.app.core.network.ApiEndpoints
+import com.nexus.app.core.network.ConversationSseEvent
+import com.nexus.app.core.network.consumeConversationSse
 import com.nexus.app.features.conversations.api.CommunicationException
+import com.nexus.app.features.conversations.model.MessageActionRules
 import com.nexus.app.features.projects.model.*
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
@@ -15,11 +18,18 @@ import kotlinx.serialization.json.*
 class ProjectsRepository(private val client: HttpClient) {
     private suspend inline fun <reified T> HttpResponse.checked(): T {
         if (!status.isSuccess()) {
-            val message = try { body<JsonObject>()["error"]?.jsonPrimitive?.content } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }
+            val message = try {
+                body<JsonObject>()["error"]?.jsonPrimitive?.content
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
             throw CommunicationException(status.value, message ?: "Unable to complete the request. Please try again.")
         }
         return body()
     }
+
     suspend fun listClientProjects(): List<ClientProjectSummary> = client.get(ApiEndpoints.CLIENT_PROJECTS).checked()
     suspend fun list(): List<ClientProjectSummary> = listClientProjects()
     suspend fun calendar(): List<CalendarEvent> = client.get(ApiEndpoints.CLIENT_CALENDAR).checked()
@@ -40,11 +50,63 @@ class ProjectsRepository(private val client: HttpClient) {
         if (!response.status.isSuccess()) throw CommunicationException(response.status.value, "This deliverable is unavailable. Refresh the project and try again.")
         return SelectedFile(deliverable.workflowFile.name, deliverable.workflowFile.mimeType, response.bodyAsBytes())
     }
-    suspend fun history(id: String, before: String? = null): ProjectChatHistory = client.get(ApiEndpoints.projectConversationMessages(id)) {
-        before?.let { parameter("before", it) }
-    }.checked()
-    suspend fun send(id: String, body: String, key: String): ProjectChatMessage = client.post(ApiEndpoints.sendProjectConversationMessage(id)) {
-        setBody(buildJsonObject { put("body", body); put("clientMessageId", key) })
-    }.checked<ProjectMessageResponse>().message
-    suspend fun markRead(id: String) { client.patch(ApiEndpoints.markProjectConversationRead(id)).checked<JsonObject>() }
+    suspend fun history(id: String, before: String? = null): ProjectChatHistory =
+        client.get(ApiEndpoints.projectConversationMessages(id)) {
+            before?.let { parameter("before", it) }
+        }.checked()
+
+    suspend fun refreshMessages(id: String, ids: List<String>): List<ProjectChatMessage> {
+        if (ids.isEmpty()) return emptyList()
+        val result = mutableListOf<ProjectChatMessage>()
+        for (chunk in MessageActionRules.chunkIdsForRefresh(ids)) {
+            val response = client.get(ApiEndpoints.projectConversationMessagesBatch(id)) {
+                parameter("ids", chunk.joinToString(","))
+            }.checked<ProjectMessagesBatchResponse>()
+            result += response.messages
+        }
+        return result
+    }
+
+    suspend fun send(id: String, body: String, key: String, replyToId: String? = null): ProjectChatMessage =
+        client.post(ApiEndpoints.sendProjectConversationMessage(id)) {
+            setBody(buildJsonObject {
+                put("body", body)
+                put("clientMessageId", key)
+                replyToId?.let { put("replyToId", it) }
+            })
+        }.checked<ProjectMessageResponse>().message
+
+    suspend fun editMessage(id: String, messageId: String, body: String): ProjectChatMessage =
+        client.patch(ApiEndpoints.projectConversationMessage(id, messageId)) {
+            setBody(buildJsonObject { put("body", body.trim()) })
+        }.checked<ProjectMessageResponse>().message
+
+    suspend fun deleteMessage(id: String, messageId: String): ProjectChatMessage =
+        client.delete(ApiEndpoints.projectConversationMessage(id, messageId))
+            .checked<ProjectMessageResponse>().message
+
+    suspend fun sendTyping(id: String) {
+        val response = client.post(ApiEndpoints.projectConversationTyping(id))
+        if (!response.status.isSuccess() && response.status.value != 429) {
+            throw CommunicationException(response.status.value, "Unable to send typing status.")
+        }
+    }
+
+    suspend fun markRead(id: String) {
+        client.patch(ApiEndpoints.markProjectConversationRead(id)).checked<JsonObject>()
+    }
+
+    suspend fun events(
+        id: String,
+        onTyping: suspend () -> Unit = {},
+        changed: suspend () -> Unit
+    ) {
+        consumeConversationSse(client, ApiEndpoints.projectConversationStream(id)) { event ->
+            when (event) {
+                ConversationSseEvent.CONNECTED, ConversationSseEvent.MESSAGES_CHANGED -> changed()
+                ConversationSseEvent.TYPING -> onTyping()
+                ConversationSseEvent.RECONNECTING, ConversationSseEvent.ACCESS_REVOKED -> Unit
+            }
+        }
+    }
 }

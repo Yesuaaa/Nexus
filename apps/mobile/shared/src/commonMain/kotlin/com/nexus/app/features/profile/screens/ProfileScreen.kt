@@ -115,8 +115,13 @@ fun ProfileScreen(
                     val account = profile?.user ?: user
                     ProfileIdentity(profile, account, preferences, { nav.navigate("images") }, { nav.navigate("details") })
                     AccountCard {
-                        CardHeading("About", { nav.navigate("details") })
-                        Hint("View and update your personal details and account information.")
+                        CardHeading("About", { nav.navigate("about") })
+                        val aboutText = profile?.about?.takeIf { it.isNotBlank() }
+                        if (aboutText != null) {
+                            Text(aboutText, fontSize = 13.sp, lineHeight = 20.sp, color = MaterialTheme.colorScheme.onSurface)
+                        } else {
+                            Hint("Add a short bio or background (up to 2000 characters).")
+                        }
                     }
                     AccountCard {
                         CardHeading("Contact information", { nav.navigate("details") })
@@ -138,6 +143,26 @@ fun ProfileScreen(
                     }
                 }
             }
+            composable("about") {
+                Editor("About", "Share details about yourself or your business (up to 2000 characters).", "My profile", state.busy, { nav.popBackStack() }) {
+                    var aboutDraft by remember(profile?.about) { mutableStateOf(profile?.about.orEmpty()) }
+                    AccountCard {
+                        OutlinedTextField(
+                            value = aboutDraft,
+                            onValueChange = { if (it.length <= 2000) aboutDraft = it },
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 140.dp),
+                            label = { Text("About") },
+                            supportingText = { Text("${aboutDraft.length} / 2000") },
+                            enabled = !state.busy
+                        )
+                        Action(
+                            text = if (state.busy) "Saving..." else "Save About",
+                            click = { viewModel.saveAbout(aboutDraft) { nav.popBackStack() } },
+                            enabled = !state.busy && aboutDraft.trim() != profile?.about.orEmpty().trim()
+                        )
+                    }
+                }
+            }
             composable("details") {
                 Editor("Personal details", "Keep your name and contact information up to date.", "My profile", state.busy, { nav.popBackStack() }) {
                     if (profile != null) PersonalForm(profile, state.busy) { name, contact -> viewModel.save(name, contact) { nav.popBackStack() } }
@@ -154,7 +179,7 @@ fun ProfileScreen(
                 }
             }
             composable("settings") {
-                SettingsContent(state.settings, state.busy, { nav.navigate("password") }, viewModel::preferences, viewModel::revoke)
+                SettingsContent(state.settings, state.busy, { nav.navigate("password") }, viewModel::preferences, viewModel::setAppearance, viewModel::revoke)
             }
         }
     }
@@ -369,7 +394,7 @@ private fun roleLabel(role: String) = when (role) { "USER" -> "Client"; "SUPERAD
         confirmButton = { NexusDialogButton(onClick = { choice = false; save(current, next) }) { Text("Update password") } },
         dismissButton = { NexusDialogButton(onClick = { choice = false }, destructive = true) { Text("Cancel") } })
 }
-@Composable private fun SettingsContent(settings: AccountSettings?, busy: Boolean, password: () -> Unit, save: (Preferences) -> Unit, revoke: (String?) -> Unit) {
+@Composable private fun SettingsContent(settings: AccountSettings?, busy: Boolean, password: () -> Unit, save: (Preferences) -> Unit, onAppearance: (String) -> Unit, revoke: (String?) -> Unit) {
     var tab by rememberSaveable { mutableStateOf(0) }
     val scrollState = rememberScrollState()
     var sectionTarget by remember { mutableStateOf("sessions") }
@@ -441,6 +466,30 @@ private fun roleLabel(role: String) = when (role) { "USER" -> "Client"; "SUPERAD
                     Action(if (busy) "Saving..." else "Save notifications", { save(draft) }, !busy && draft != saved)
                 }
                 2 -> AccountCard {
+                    CardHeading("Appearance")
+                    Hint("Choose light or dark appearance. Synced across your devices.")
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf("light" to "Light", "dark" to "Dark").forEach { (mode, label) ->
+                            val selected = saved.appearance.equals(mode, ignoreCase = true)
+                            if (selected) {
+                                Button(
+                                    onClick = {},
+                                    enabled = !busy,
+                                    modifier = Modifier.weight(1f),
+                                    shape = NexusButtonShape,
+                                    colors = ButtonDefaults.buttonColors(containerColor = blue)
+                                ) { Text(label, color = Color.White, fontSize = 12.sp) }
+                            } else {
+                                OutlinedButton(
+                                    onClick = { onAppearance(mode) },
+                                    enabled = !busy,
+                                    modifier = Modifier.weight(1f),
+                                    shape = NexusButtonShape
+                                ) { Text(label, fontSize = 12.sp) }
+                            }
+                        }
+                    }
+                    HorizontalDivider(color = NexusColors.Border)
                     CardHeading("Date and time")
                     Hint("Choose how dates and times appear in your account and notifications.")
                     Selector("Time zone", draft.timeZone, (listOf(saved.timeZone, "Asia/Manila", "Asia/Shanghai", "Asia/Singapore", "Asia/Tokyo", "UTC", "America/New_York", "America/Los_Angeles", "Europe/London", "Australia/Sydney")).distinct(), !busy) { draft = draft.copy(timeZone = it) }

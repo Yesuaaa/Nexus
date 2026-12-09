@@ -249,6 +249,7 @@ fun ChatWorkflowForms(
 }
 
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ConversationMeetingCard(
     meeting: ConversationMeeting,
@@ -259,32 +260,51 @@ fun ConversationMeetingCard(
     requestReschedule: suspend (ConversationMeeting, String, String) -> Boolean,
 ) {
     var dialog by rememberSaveable(meeting.id) { mutableStateOf(false) }
-    var proposed by rememberSaveable(meeting.id) { mutableStateOf("") }
+    var showDatePicker by rememberSaveable(meeting.id) { mutableStateOf(false) }
+    var showTimePicker by rememberSaveable(meeting.id) { mutableStateOf(false) }
+    val activeZone = TimeZone.currentSystemDefault()
+    val defaultDate = remember(meeting.id) {
+        runCatching { Instant.parse(meeting.startsAt).toLocalDateTime(activeZone).date }
+            .getOrElse { Clock.System.now().toLocalDateTime(activeZone).date }
+    }
+    var selectedYear by rememberSaveable(meeting.id) { mutableStateOf(defaultDate.year) }
+    var selectedMonth by rememberSaveable(meeting.id) { mutableStateOf(defaultDate.monthNumber) }
+    var selectedDay by rememberSaveable(meeting.id) { mutableStateOf(defaultDate.dayOfMonth) }
+    var selectedHour by rememberSaveable(meeting.id) { mutableStateOf(9) }
+    var selectedMinute by rememberSaveable(meeting.id) { mutableStateOf(0) }
+    var hasPickedDateTime by rememberSaveable(meeting.id) { mutableStateOf(false) }
     var reason by rememberSaveable(meeting.id) { mutableStateOf("") }
     var validation by remember(meeting.id) { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val uriHandler = LocalUriHandler.current
     var linkError by remember(meeting.id) { mutableStateOf<String?>(null) }
+
     fun formatted(value: String): String = runCatching {
-        Instant.parse(value).toLocalDateTime(TimeZone.currentSystemDefault()).let {
+        Instant.parse(value).toLocalDateTime(activeZone).let {
             "${it.date} ${it.hour.toString().padStart(2, '0')}:${it.minute.toString().padStart(2, '0')}"
         }
     }.getOrDefault(value)
+
+    val pickedLabel = if (hasPickedDateTime) {
+        "${selectedYear.toString().padStart(4, '0')}-${selectedMonth.toString().padStart(2, '0')}-${selectedDay.toString().padStart(2, '0')} " +
+            "${selectedHour.toString().padStart(2, '0')}:${selectedMinute.toString().padStart(2, '0')} (${activeZone.id})"
+    } else "Select date and time"
+
     DocumentFrame("Consultation/meeting", Icons.Outlined.Event, humanStatus(meeting.status)) {
         Text(meeting.notes.ifBlank { "General meeting" }, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = ConversationStyle.Ink)
-        Text("${formatted(meeting.startsAt)} ? ${formatted(meeting.endsAt)}", fontSize = 13.sp, color = ConversationStyle.Muted)
+        Text("${formatted(meeting.startsAt)} \u2013 ${formatted(meeting.endsAt)}", fontSize = 13.sp, color = ConversationStyle.Muted)
         val isLink = meeting.location.startsWith("https://", true) || meeting.location.startsWith("http://", true)
         if (isLink) TextButton(onClick = {
             linkError = runCatching { uriHandler.openUri(meeting.location) }.exceptionOrNull()?.let { "Unable to open this meeting link." }
         }, shape = NexusButtonShape) { Text("Join meeting: ${meeting.location}") }
         else Text(meeting.location, fontSize = 13.sp, color = ConversationStyle.Muted)
         linkError?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 12.sp) }
-        if (meeting.bookings.isEmpty()) Text("General meeting ? No specific service", fontSize = 11.sp, color = ConversationStyle.Muted)
+        if (meeting.bookings.isEmpty()) Text("General meeting \u00B7 No specific service", fontSize = 11.sp, color = ConversationStyle.Muted)
         else Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("Related services", fontSize = 12.sp, color = ConversationStyle.Muted)
             meeting.bookings.forEach { related ->
                 Surface(shape = NexusCardShape, color = ConversationStyle.Notice) {
-                    Text("${related.booking.service.name} ? ${related.booking.referenceNumber ?: related.booking.id}",
+                    Text("${related.booking.service.name} \u00B7 ${related.booking.referenceNumber ?: related.booking.id}",
                         Modifier.padding(8.dp), fontSize = 11.sp, color = ConversationStyle.Navy)
                 }
             }
@@ -303,28 +323,78 @@ fun ConversationMeetingCard(
         title = { Text("Request reschedule") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("Propose a new time in your local time zone. The current schedule remains until confirmed.", fontSize = 13.sp)
-                OutlinedTextField(proposed, { proposed = it; validation = null }, Modifier.fillMaxWidth(),
-                    enabled = !busy, label = { Text("Proposed date and time") }, placeholder = { Text("YYYY-MM-DD HH:mm") }, singleLine = true)
+                Text("Propose a new time in ${activeZone.id}. The current schedule remains until confirmed.", fontSize = 13.sp)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = { showDatePicker = true; validation = null },
+                        enabled = !busy,
+                        modifier = Modifier.weight(1f),
+                        shape = NexusButtonShape
+                    ) { Text("Pick date", fontSize = 12.sp) }
+                    OutlinedButton(
+                        onClick = { showTimePicker = true; validation = null },
+                        enabled = !busy,
+                        modifier = Modifier.weight(1f),
+                        shape = NexusButtonShape
+                    ) { Text("Pick time", fontSize = 12.sp) }
+                }
+                Text(pickedLabel, fontSize = 12.sp, color = ConversationStyle.Navy, fontWeight = FontWeight.Medium)
                 OutlinedTextField(reason, { reason = it.take(2000) }, Modifier.fillMaxWidth(),
                     enabled = !busy, label = { Text("Reason for rescheduling") }, minLines = 2, maxLines = 4)
                 (validation ?: error)?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 12.sp) }
             }
         },
         confirmButton = {
-            NexusDialogButton(enabled = !busy && proposed.isNotBlank() && reason.isNotBlank(), onClick = {
+            NexusDialogButton(enabled = !busy && hasPickedDateTime && reason.isNotBlank(), onClick = {
                 val instant = runCatching {
-                    LocalDateTime.parse(proposed.trim().replace(' ', 'T')).toInstant(TimeZone.currentSystemDefault())
+                    LocalDateTime(selectedYear, selectedMonth, selectedDay, selectedHour, selectedMinute)
+                        .toInstant(activeZone)
                 }.getOrNull()
-                if (instant == null) validation = "Enter a valid date and time (YYYY-MM-DD HH:mm)."
+                if (instant == null) validation = "Choose a valid date and time."
                 else if (instant <= Clock.System.now()) validation = "Choose a future date and time."
                 else scope.launch {
                     if (requestReschedule(meeting, instant.toString(), reason)) {
-                        dialog = false; proposed = ""; reason = ""
+                        dialog = false; hasPickedDateTime = false; reason = ""
                     }
                 }
-            }) { Text(if (busy) "Sending?" else "Send request") }
+            }) { Text(if (busy) "Sending\u2026" else "Send request") }
         },
         dismissButton = { NexusDialogButton(enabled = !busy, onClick = { dialog = false }) { Text("Cancel") } },
     )
+    if (showDatePicker) {
+        val datePickerState = rememberDatePickerState()
+        DatePickerDialog(
+            onDismissRequest = { showDatePicker = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    datePickerState.selectedDateMillis?.let { millis ->
+                        val picked = Instant.fromEpochMilliseconds(millis).toLocalDateTime(TimeZone.UTC).date
+                        selectedYear = picked.year
+                        selectedMonth = picked.monthNumber
+                        selectedDay = picked.dayOfMonth
+                        hasPickedDateTime = true
+                    }
+                    showDatePicker = false
+                }) { Text("OK") }
+            },
+            dismissButton = { TextButton(onClick = { showDatePicker = false }) { Text("Cancel") } }
+        ) { DatePicker(state = datePickerState) }
+    }
+    if (showTimePicker) {
+        val timePickerState = rememberTimePickerState(initialHour = selectedHour, initialMinute = selectedMinute)
+        NexusAlertDialog(
+            onDismissRequest = { showTimePicker = false },
+            title = { Text("Select time") },
+            text = { TimePicker(state = timePickerState) },
+            confirmButton = {
+                NexusDialogButton(onClick = {
+                    selectedHour = timePickerState.hour
+                    selectedMinute = timePickerState.minute
+                    hasPickedDateTime = true
+                    showTimePicker = false
+                }) { Text("OK") }
+            },
+            dismissButton = { NexusDialogButton(onClick = { showTimePicker = false }) { Text("Cancel") } }
+        )
+    }
 }

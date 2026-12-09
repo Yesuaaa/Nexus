@@ -106,7 +106,7 @@ fun HelpScreen(
             SupportBookingCard(
                 onOpenMessages = onOpenMessages,
                 onEmailClick = {
-                    val email = "support@converyn.test"
+                    val email = runCatching { com.nexus.app.core.config.BuildInfo.supportEmail }.getOrDefault("support@converyn.test")
                     if (onEmailSupport != null) {
                         onEmailSupport(email)
                     } else {

@@ -58,14 +58,34 @@ xenditWebhookRouter.post(
     response.json({ received: true })
   },
 )
+function parseReturnTarget(value: unknown): "web" | "mobile" | null {
+  if (value === undefined) return "web"
+  if (value === "web" || value === "mobile") return value
+  return null
+}
+
+function queryReturnTarget(value: unknown): "web" | "mobile" {
+  return value === "mobile" ? "mobile" : "web"
+}
+
 xenditWebhookRouter.param("id", recordIdParam("Invalid record ID"))
 xenditWebhookRouter.get("/invoice-return/:id", (request, response) => {
-  response.redirect(303, invoiceXenditReturn(request.params.id))
+  response.redirect(
+    303,
+    invoiceXenditReturn(
+      request.params.id,
+      queryReturnTarget(request.query.target),
+    ),
+  )
 })
 xenditWebhookRouter.get("/return/:id/:result", (request, response) => {
   response.redirect(
     303,
-    xenditMessagesReturn(request.params.id, request.params.result),
+    xenditMessagesReturn(
+      request.params.id,
+      request.params.result,
+      queryReturnTarget(request.query.target),
+    ),
   )
 })
 
@@ -146,7 +166,16 @@ requestWorkflowRouter.post(
     const user = request.auth!.user
     if (user.role !== "USER")
       return response.status(403).json({ error: "Client access required" })
-    const { action, reference } = request.body ?? {}
+    const {
+      action,
+      reference,
+      returnTarget: rawReturnTarget,
+    } = request.body ?? {}
+    const returnTarget = parseReturnTarget(rawReturnTarget)
+    if (!returnTarget)
+      return response
+        .status(400)
+        .json({ error: "Invalid checkout return target" })
     const config = xenditConfig()
     response.set("Cache-Control", "private, no-store")
     if (config) {
@@ -160,6 +189,7 @@ requestWorkflowRouter.post(
           user.id,
           action,
           config,
+          returnTarget,
         ),
       )
     }
@@ -213,11 +243,18 @@ requestWorkflowRouter.get("/:id", async (request, response) => {
 })
 requestWorkflowRouter.post(
   "/:id/xendit/checkout",
+  json({ limit: "2kb" }),
   async (request, response) => {
-    response.json(
+    const returnTarget = parseReturnTarget(request.body?.returnTarget)
+    if (!returnTarget)
+      return response
+        .status(400)
+        .json({ error: "Invalid checkout return target" })
+    return response.json(
       await startXenditCheckout(
         request.auth!.user.id,
         String(request.params.id),
+        returnTarget,
       ),
     )
   },

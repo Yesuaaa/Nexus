@@ -45,4 +45,10 @@ class WorkflowRepository(private val client: HttpClient) {
                 fields.forEach { (key, value) -> put(key, value) }
             })
         }.checked()
+    suspend fun startXenditCheckout(id: String, returnTarget: String = "mobile"): WorkflowXenditCheckoutResponse =
+        client.post(ApiEndpoints.workflowXenditCheckout(id)) {
+            setBody(buildJsonObject { put("returnTarget", returnTarget) })
+        }.checked()
+    suspend fun checkXenditCheckout(id: String): WorkflowXenditCheckResponse =
+        client.post(ApiEndpoints.workflowXenditCheck(id)).checked()
 }
