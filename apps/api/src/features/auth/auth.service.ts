@@ -1,5 +1,4 @@
 import { randomBytes } from "node:crypto"
-import { Role } from "../../generated/prisma/client.js"
 import { isUniqueConflict } from "../../lib/errors.js"
 import {
   assertStrongPassword,
@@ -105,25 +104,28 @@ export const authService = {
       throw new AuthError(409, "Email is already registered")
     }
 
-    const confirmsEmail =
-      input.challengeId !== undefined || input.verificationCode !== undefined
-    const requiresEmail = authEmailEnabled()
-    if (requiresEmail && !confirmsEmail) return sendRegistrationCode(cleanEmail)
-    if (confirmsEmail && !requiresEmail) {
+    if (!authEmailEnabled()) {
       throw new AuthError(503, "Account email is temporarily unavailable")
     }
-    const proof = confirmsEmail
-      ? registrationProof(cleanEmail, input.challengeId, input.verificationCode)
-      : undefined
+    if (
+      input.challengeId === undefined &&
+      input.verificationCode === undefined
+    ) {
+      return sendRegistrationCode(cleanEmail)
+    }
+    const proof = registrationProof(
+      cleanEmail,
+      input.challengeId,
+      input.verificationCode,
+    )
 
     try {
-      const user = await authRepository.createUser(
+      const user = await authRepository.createVerifiedClient(
         {
           email: cleanEmail,
           fullName: (fullName as string).trim(),
           contactNumber: (contactNumber as string).trim(),
           passwordHash: await hashPassword(password),
-          role: Role.USER,
         },
         proof,
       )

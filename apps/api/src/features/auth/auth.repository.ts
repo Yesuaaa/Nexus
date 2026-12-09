@@ -5,12 +5,11 @@ import { readDatabase } from "../../lib/database-read.js"
 import { activeAccount } from "../../shared/query/accounts.js"
 import { publicUserInclude } from "../users/users.dto.js"
 
-export interface CreateUserData {
+interface CreateClientData {
   email: string
   fullName: string
   contactNumber: string
   passwordHash: string
-  role?: Role
 }
 
 export interface CreateSessionData {
@@ -50,16 +49,11 @@ export const authRepository = {
     })
   },
 
-  async createUser(
-    data: CreateUserData,
-    proof?: { id: string; codeHash: string },
+  async createVerifiedClient(
+    data: CreateClientData,
+    proof: { id: string; codeHash: string },
   ) {
     const prisma = getPrisma()!
-    const create = {
-      data: { ...data, role: data.role ?? Role.USER },
-      include: publicUserInclude,
-    }
-    if (!proof) return prisma.user.create(create)
 
     return prisma.$transaction(async (tx) => {
       const now = new Date()
@@ -87,8 +81,8 @@ export const authRepository = {
         where: { email: data.email },
       })
       return tx.user.create({
-        ...create,
-        data: { ...create.data, emailVerifiedAt: now },
+        data: { ...data, role: Role.USER, emailVerifiedAt: now },
+        include: publicUserInclude,
       })
     })
   },

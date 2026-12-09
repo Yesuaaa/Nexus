@@ -13,6 +13,7 @@ import {
 } from "../../support/pglite-app.js"
 
 type Mail = { from: string; to: string[]; subject: string; text: string }
+const runtimePoliciesMigration = "20261209010000_auth_email_runtime_policies"
 
 test("the auth email migration preserves an existing verification timestamp", async (t) => {
   const migration = "20261209000000_auth_email_challenges"
@@ -58,7 +59,63 @@ test(
       })
     }
 
-    const { base, prisma } = await startPgliteApp(t)
+    const { base, prisma } = await startPgliteApp(t, {
+      async migrate(db) {
+        await applyMigrations(db, (name) => name < runtimePoliciesMigration)
+        await db.exec(`
+          CREATE ROLE nexus_auth_runtime LOGIN;
+          CREATE ROLE unrelated_login LOGIN;
+          CREATE ROLE anon;
+          CREATE ROLE authenticated;
+          CREATE ROLE authenticator LOGIN;
+          GRANT anon, authenticated TO authenticator;
+          GRANT USAGE ON SCHEMA public TO nexus_auth_runtime, unrelated_login;
+          GRANT SELECT ON ALL TABLES IN SCHEMA public TO nexus_auth_runtime;
+          GRANT INSERT, UPDATE, DELETE ON "User", "Session", "RefreshToken" TO nexus_auth_runtime;
+          GRANT INSERT, UPDATE, DELETE ON "RegistrationEmailChallenge" TO nexus_auth_runtime;
+          GRANT ALL ON "RegistrationEmailChallenge", "PasswordResetChallenge" TO anon, authenticated, unrelated_login;
+          ALTER TABLE "RegistrationEmailChallenge" ENABLE ROW LEVEL SECURITY;
+          ALTER TABLE "PasswordResetChallenge" ENABLE ROW LEVEL SECURITY;
+        `)
+
+        async function attemptInsert(
+          role: "nexus_auth_runtime" | "unrelated_login",
+        ) {
+          await db.transaction(async (tx) => {
+            await tx.exec(`SET LOCAL ROLE ${role}`)
+            await tx.exec(`
+              INSERT INTO "RegistrationEmailChallenge"
+                ("email", "id", "codeHash", "attemptsRemaining", "requestedAt", "expiresAt")
+              VALUES ('rls-test@example.test', 'rls-test', 'test-only', 5, now(), now());
+            `)
+          })
+        }
+        await assert.rejects(
+          attemptInsert("nexus_auth_runtime"),
+          /violates row-level security policy/,
+        )
+
+        await db.exec(`
+          SELECT set_config('application_name', 'Supavisor - nexus-release-auth:' || oid, false)
+          FROM pg_roles WHERE rolname = 'nexus_auth_runtime';
+        `)
+        await applyMigrations(db, (name) => name >= runtimePoliciesMigration)
+
+        await assert.rejects(
+          attemptInsert("unrelated_login"),
+          /violates row-level security policy/,
+        )
+        const { rows } = await db.query<{ accessible: boolean }>(`
+          SELECT EXISTS (
+            SELECT 1 FROM unnest(ARRAY['anon','authenticated','authenticator']) AS roles(role_name)
+            CROSS JOIN unnest(ARRAY['public."RegistrationEmailChallenge"','public."PasswordResetChallenge"']) AS tables(table_name)
+            WHERE has_table_privilege(role_name, table_name, 'SELECT,INSERT,UPDATE,DELETE')
+          ) AS accessible;
+        `)
+        assert.equal(rows[0].accessible, false)
+      },
+    })
+    await prisma.$executeRaw`SET ROLE nexus_auth_runtime`
     const fetchLocal = globalThis.fetch
     const mails: Mail[] = []
     const mailEvents = new EventEmitter()
@@ -106,6 +163,15 @@ test(
     assert.ok(code)
     assert.equal(await prisma.user.count(), 0)
     assert.equal(await prisma.session.count(), 0)
+    assert.equal(
+      (
+        await post("login", {
+          email: registration.email,
+          password: registration.password,
+        })
+      ).status,
+      401,
+    )
     const stored = await prisma.registrationEmailChallenge.findUniqueOrThrow({
       where: { email: registration.email },
     })

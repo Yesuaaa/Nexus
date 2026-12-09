@@ -1,6 +1,9 @@
 import { fileURLToPath } from "node:url"
 import { defineConfig } from "prisma/config"
-import { hostedDatabaseTarget } from "./scripts/migration-targets.mjs"
+import {
+  authEmailReleaseApplicationName,
+  hostedDatabaseTarget,
+} from "./scripts/migration-targets.mjs"
 
 if (
   process.argv.slice(2).join(" ") !==
@@ -10,6 +13,10 @@ if (
 }
 
 const { url } = hostedDatabaseTarget(process.env.DIRECT_URL, "migration")
+url.searchParams.set(
+  "application_name",
+  authEmailReleaseApplicationName(process.env.NEXUS_RELEASE_RUNTIME_ROLE_OID),
+)
 url.searchParams.set("sslmode", "require")
 url.searchParams.set("sslaccept", "strict")
 url.searchParams.set(

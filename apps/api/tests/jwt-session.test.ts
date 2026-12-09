@@ -4,11 +4,13 @@ import { signAccessToken } from "../src/features/auth/auth.jwt.js"
 import { authRepository } from "../src/features/auth/auth.repository.js"
 import { tokenHash } from "../src/features/auth/auth.service.js"
 import { startPgliteApp } from "./support/pglite-app.js"
+import { mockRegistrationEmail } from "./support/registration-email.js"
 
 test(
   "JWT sessions rotate, reject replay, and preserve immediate revocation",
   { timeout: 120_000 },
   async (t) => {
+    const codes = mockRegistrationEmail(t)
     const { db, prisma, origin } = await startPgliteApp(t)
     const base = `${origin}/api/auth`
     const password = "A-test-password-123!"
@@ -37,11 +39,21 @@ test(
       assert.equal(response.status, 200)
       return (await response.json()) as Tokens
     }
-    const registration = await post("register", {
+    const signup = {
       email: "jwt@example.com",
       password,
       fullName: "JWT Tester",
       contactNumber: "09123456789",
+    }
+    const pending = await post("register", signup)
+    assert.equal(pending.status, 202)
+    const { challengeId } = (await pending.json()) as { challengeId: string }
+    const verificationCode = codes.get(signup.email)
+    assert.ok(verificationCode)
+    const registration = await post("register", {
+      ...signup,
+      challengeId,
+      verificationCode,
     })
     assert.equal(registration.status, 201)
     const initial = (await registration.json()) as Tokens
