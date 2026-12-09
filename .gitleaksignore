@@ -95,3 +95,6 @@ b961fc7a05524ca555f0d811005b88191674a20c:docs/qa/page-verification/phase-2/PG-06
 b961fc7a05524ca555f0d811005b88191674a20c:docs/qa/page-verification/phase-2/PG-063/browser-targeted/apps/web/test-results-pg063-reduced/staff-workload-pg063-PG-06-4a697--measured-responsive-layout-chromium/error-context.md:generic-api-key:384
 b961fc7a05524ca555f0d811005b88191674a20c:docs/qa/page-verification/phase-2/PG-063/browser-targeted/apps/web/test-results-pg063-support-2/staff-workload-pg063-PG-06-4f66b-ty-dialog-supporting-checks-chromium/error-context.md:generic-api-key:151
 b961fc7a05524ca555f0d811005b88191674a20c:docs/qa/page-verification/phase-2/PG-063/mock-attempt-3/error-context.md:generic-api-key:241
+
+# Non-secret UUID used to deduplicate submissions in the Product Photography booking seed.
+c176578bdc3c33f9eb4356e8407e5a163a3db698:apps/api/prisma/seed/seed-product-photography.ts:generic-api-key:111
