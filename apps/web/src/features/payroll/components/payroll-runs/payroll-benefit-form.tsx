@@ -14,10 +14,12 @@ export function PayrollBenefitForm({
   runId,
   employeeId,
   year,
+  independent = false,
 }: {
   runId: string
   employeeId: string
   year: string
+  independent?: boolean
 }) {
   const [open, setOpen] = useState(false)
   const [kind, setKind] = useState<"THIRTEENTH_MONTH" | "FIXED_BONUS">(
@@ -50,9 +52,18 @@ export function PayrollBenefitForm({
             rankAndFile: data.has("rankAndFile"),
             minimumServiceVerified: data.has("minimumServiceVerified"),
             unchangedStatutoryBases: data.has("unchangedStatutoryBases"),
+            reconcilePriorInstallments: data.has("reconcilePriorInstallments"),
             correctsReference: data.get("correctsReference") || null,
           }),
         },
+      )
+      if (independent) await apiRequest(
+        `/api/payroll/runs/${encodeURIComponent(runId)}/withholding-inputs/${encodeURIComponent(employeeId)}`,
+        { method: "POST", body: JSON.stringify({
+          payDate: data.get("releasePaymentDate"), confirmed: true, mode: "PERIODIC", wageStatus: "REGULAR",
+          previousEmployer: null, classifications: [], openingBenefitExemption: data.get("openingBenefitExemption"),
+          evidenceReference: data.get("exemptionEvidence"),
+        }) },
       )
       setOpen(false)
       setNotice("Evidence recorded. Recalculate payroll to review the benefit.")
@@ -77,7 +88,7 @@ export function PayrollBenefitForm({
       ) : (
         <Form onSubmit={save} className="grid gap-3">
           {error && <Alert>{error}</Alert>}
-          <FilterSelect
+          {!independent && <FilterSelect
             label="Earning classification"
             value={kind}
             onChange={setKind}
@@ -85,7 +96,7 @@ export function PayrollBenefitForm({
               { value: "THIRTEENTH_MONTH", label: "13th month pay" },
               { value: "FIXED_BONUS", label: "Fixed one-time bonus" },
             ]}
-          />
+          />}
           {!annual && (
             <FilterSelect
               label="Tax classification"
@@ -100,6 +111,11 @@ export function PayrollBenefitForm({
               ]}
             />
           )}
+          {independent && <>
+            <label>Expected payment date<FormInput name="releasePaymentDate" type="date" required /></label>
+            <label>Verified opening annual benefits exemption used (PHP)<FormInput name="openingBenefitExemption" inputMode="decimal" required /></label>
+            <label>Withholding evidence reference<FormInput name="exemptionEvidence" required /></label>
+          </>}
           <label>
             Earning year
             <FormInput
@@ -149,6 +165,21 @@ export function PayrollBenefitForm({
                   defaultValue="0"
                   required
                 />
+              </label>
+              <label>
+                <Checkbox name="reconcilePriorInstallments" /> Reconcile prior approved installments
+              </label>
+              <label>
+                December earnings verified through
+                <FormInput name="decemberEarnedThrough" type="date" />
+              </label>
+              <label>
+                Eligible December earnings after this cutoff (PHP)
+                <FormInput name="decemberEarnedAmount" inputMode="decimal" />
+              </label>
+              <label>
+                December earnings evidence reference
+                <FormInput name="decemberEarningsReference" maxLength={500} />
               </label>
             </>
           ) : (

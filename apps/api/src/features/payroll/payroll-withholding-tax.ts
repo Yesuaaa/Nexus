@@ -9,6 +9,7 @@ import type { PayrollEmployeeCalculationResult } from "./payroll-calculator.js"
 import { nominalMonthlyPeriod, semiMonthlyCutoff } from "./payroll-periods.js"
 import { statutoryTable } from "./payroll-statutory-contributions.js"
 import { hasUnresolvedTaxPaymentDiscrepancy } from "./payroll-tax-payment-period.js"
+import { finalPayInputs } from "./payroll-final-pay.js"
 
 const zero = new Prisma.Decimal(0)
 const day = (date: Date) => date.toISOString().slice(0, 10)
@@ -135,8 +136,12 @@ function validateDetails(input: Record<string, unknown>) {
     classifications.length
   )
     fail(400, "Classify each compensation component only once.")
-  if (input.mode !== "PERIODIC" && input.mode !== "YEAR_END")
-    fail(400, "Select a periodic or year-end tax calculation.")
+  if (
+    input.mode !== "PERIODIC" &&
+    input.mode !== "YEAR_END" &&
+    input.mode !== "TERMINATION"
+  )
+    fail(400, "Select a periodic, year-end or termination tax calculation.")
   if (input.wageStatus !== "REGULAR" && input.wageStatus !== "VERIFIED_MWE")
     fail(400, "Record the verified wage classification.")
   if (!Object.hasOwn(input, "previousEmployer"))
@@ -186,7 +191,7 @@ function validateDetails(input: Record<string, unknown>) {
     classifications,
     previousEmployer,
     yearEnd:
-      input.mode === "YEAR_END"
+      input.mode !== "PERIODIC"
         ? {
             taxable: money(
               yearEnd.taxable,
@@ -239,13 +244,34 @@ export async function recordWithholdingInputs(
       run.transitionTargetRunId
     )
       fail(409, "Record tax inputs for an open regular payroll run.")
-    if (
-      payDate < run.period.endDate ||
-      run.period.startDate.getUTCFullYear() !== 2026
-    )
+    let earliest = run.period.endDate
+    if (details.mode === "TERMINATION") {
+      const final = (await finalPayInputs(tx, runId)).find(
+        (row) => row.employeeId === employeeId,
+      )
+      const employment =
+        final &&
+        (await tx.payrollEmploymentPeriod.findUnique({
+          where: { id: final.employmentPeriodId },
+        }))
+      if (
+        !employment?.lastEmployedDate ||
+        !employment.verifiedAt ||
+        employment.employeeId !== employeeId
+      )
+        fail(
+          409,
+          "Record verified final-pay evidence before termination tax inputs.",
+        )
+      earliest =
+        employment.lastEmployedDate > run.period.startDate
+          ? employment.lastEmployedDate
+          : run.period.startDate
+    }
+    if (payDate < earliest || run.period.startDate.getUTCFullYear() !== 2026)
       fail(
         400,
-        "The verified pay date must be on or after the end of a 2026 payroll period.",
+        "The verified pay date must be on or after the applicable 2026 payroll cutoff.",
       )
     if (
       !(await tx.employee.findUnique({
@@ -299,6 +325,7 @@ type Run = {
   period: {
     startDate: Date
     endDate: Date
+    isBenefitRelease?: boolean
     configuration: {
       frequency: "MONTHLY" | "SEMI_MONTHLY"
       firstCutoffDay: number | null
@@ -356,7 +383,14 @@ async function withholdingPlan(
   const hasBenefits = components.some(
     ({ metadata }) => typeof object(metadata).benefitInputId === "string",
   )
-  if (input === undefined && !hasBenefits) return { inactive: true } as const
+  const finalPayLine = components.find(
+    ({ metadata }) =>
+      typeof object(metadata).lastEmployedDate === "string" &&
+      typeof object(metadata).finalPayInputId === "string",
+  )
+  const hasFinalPay = Boolean(finalPayLine)
+  if (input === undefined && !hasBenefits && !hasFinalPay)
+    return { inactive: true } as const
   const blocked = (issue: string) => ({ issue })
   if (run.transitionTargetRunId || !input)
     return blocked(
@@ -370,18 +404,31 @@ async function withholdingPlan(
     frequency === "SEMI_MONTHLY" && firstCutoffDay !== null
       ? semiMonthlyCutoff(start, firstCutoffDay)
       : month
-  if (start !== period.startDate || end !== period.endDate)
+  if (!run.period.isBenefitRelease && (start !== period.startDate || end !== period.endDate))
     return blocked("Withholding on a shortened payroll period requires review.")
   const payDate = day(input.payDate)
+  if (components.some(({ metadata }) => {
+    const earnedThrough = object(metadata).decemberEarnedThrough
+    return typeof earnedThrough === "string" && payDate < earnedThrough
+  })) return blocked("Use a payment date on or after the verified December earnings date.")
   if (
     payDate.slice(0, 4) !== "2026" ||
     start.slice(0, 4) !== "2026" ||
-    payDate < end
+    payDate <
+      (finalPayLine
+        ? String(object(finalPayLine.metadata).lastEmployedDate)
+        : end)
   )
     return blocked(
       "The payment date is outside the verified withholding table coverage.",
     )
   const details = input.details as unknown as TaxDetails
+  if (run.period.isBenefitRelease && (details.mode !== "PERIODIC" || payDate > `${start.slice(0, 4)}-12-24`))
+    return blocked("Use the supported December benefit payment date and verified periodic tax evidence.")
+  if (hasFinalPay !== (details.mode === "TERMINATION"))
+    return blocked(
+      "Verified termination tax inputs require a final-pay calculation.",
+    )
   if (
     details.mode === "YEAR_END" &&
     (!payDate.startsWith("2026-12") || end !== "2026-12-31")
@@ -389,11 +436,11 @@ async function withholdingPlan(
     return blocked(
       "Year-end reconciliation requires the verified last regular December payroll.",
     )
-  if (details.mode !== "YEAR_END" && end === "2026-12-31")
+  if (details.mode === "PERIODIC" && end === "2026-12-31")
     return blocked(
       "The last December payroll requires verified annual reconciliation inputs.",
     )
-  if (details.previousEmployer && details.mode !== "YEAR_END")
+  if (details.previousEmployer && details.mode === "PERIODIC")
     return blocked(
       "Previous-employer compensation requires the cumulative average method during the year. Review this payroll.",
     )
@@ -407,10 +454,15 @@ async function withholdingPlan(
   const agencies = new Set(
     mandatory.map(({ metadata }) => object(metadata).statutoryAgency),
   )
+  const benefitOnly =
+    finalPayLine && object(finalPayLine.metadata).benefitOnlyFinalPay === true
   if (
-    mandatory.length !== 3 ||
-    !["SSS", "PHILHEALTH", "PAGIBIG"].every((agency) => agencies.has(agency)) ||
-    mandatory.some(({ amount }) => amount === null)
+    !benefitOnly && !run.period.isBenefitRelease &&
+    (mandatory.length !== 3 ||
+      !["SSS", "PHILHEALTH", "PAGIBIG"].every((agency) =>
+        agencies.has(agency),
+      ) ||
+      mandatory.some(({ amount }) => amount === null))
   )
     return blocked(
       "Complete the verified SSS, PhilHealth, and Pag-IBIG calculation before withholding tax.",
@@ -420,8 +472,9 @@ async function withholdingPlan(
     zero,
   )
   const earnings = components.filter(
-    ({ componentType }) =>
-      componentType === "BASE_EARNING" || componentType === "ALLOWANCE",
+    ({ componentType, metadata }) =>
+      (componentType === "BASE_EARNING" || componentType === "ALLOWANCE") &&
+      object(metadata).terminationTaxRefund !== true,
   )
   if (
     !earnings.length ||
@@ -438,7 +491,9 @@ async function withholdingPlan(
     details.classifications.map(({ sourceId, kind }) => [sourceId, kind]),
   )
   const manualAllowances = allowances.filter(
-    ({ metadata }) => typeof object(metadata).benefitInputId !== "string",
+    ({ metadata }) =>
+      typeof object(metadata).benefitInputId !== "string" &&
+      typeof object(metadata).finalPayTaxClass !== "string",
   )
   if (
     manualAllowances.some(
@@ -494,6 +549,12 @@ async function withholdingPlan(
   let supplementary = zero
   let annualBenefits = zero
   for (const { sourceId, amount, metadata } of allowances) {
+    const finalPayClass = object(metadata).finalPayTaxClass
+    if (finalPayClass === "VERIFIED_SEPARATION_EXEMPT") continue
+    if (finalPayClass === "SUPPLEMENTARY") {
+      supplementary = supplementary.plus(amount!)
+      continue
+    }
     const benefitClass = object(metadata).benefitTaxClass
     const kind =
       benefitClass === "ANNUAL_BENEFIT" || benefitClass === "SUPPLEMENTARY"
@@ -658,7 +719,7 @@ async function withholdingPlan(
     tax = liability
       .minus(confirmedWithheld)
       .minus(details.previousEmployer?.withheld ?? 0)
-    if (tax.lt(0))
+    if (tax.lt(0) && details.mode !== "TERMINATION")
       return blocked(
         "Annual reconciliation is due a tax refund. Review it outside automatic payroll withholding.",
       )
@@ -682,6 +743,7 @@ async function withholdingPlan(
   const withholding = tax.toFixed(2)
   const metadata = {
     withholdingTable: taxTableVersion,
+    ...(tax.lt(0) ? { terminationTaxRefund: true } : {}),
     ...(benefitAllocations.length
       ? { benefitAllocations: JSON.stringify(benefitAllocations) }
       : {}),
@@ -747,15 +809,22 @@ export async function applyWithholdingTax(
     item.netAmount = new Prisma.Decimal(item.netAmount)
       .minus(plan.tax)
       .toFixed(2)
-    item.deductionsAmount = new Prisma.Decimal(item.deductionsAmount)
-      .plus(plan.tax)
-      .toFixed(2)
+    if (plan.tax.lt(0))
+      item.grossAmount = new Prisma.Decimal(item.grossAmount)
+        .minus(plan.tax)
+        .toFixed(2)
+    else
+      item.deductionsAmount = new Prisma.Decimal(item.deductionsAmount)
+        .plus(plan.tax)
+        .toFixed(2)
     item.components.push({
-      componentType: "DEDUCTION",
+      componentType: plan.tax.lt(0) ? "ALLOWANCE" : "DEDUCTION",
       status: "CALCULATED",
       sourceId: plan.metadata.taxInputId,
-      name: "BIR withholding tax",
-      amount: plan.tax.toFixed(2),
+      name: plan.tax.lt(0)
+        ? "BIR termination tax refund"
+        : "BIR withholding tax",
+      amount: plan.tax.abs().toFixed(2),
       metadata: plan.metadata,
     })
   }
@@ -785,7 +854,9 @@ export async function revalidateWithholdingApproval(
       input === undefined &&
       !lines.length &&
       !item.components.some(
-        ({ metadata }) => typeof object(metadata).benefitInputId === "string",
+        ({ metadata }) =>
+          typeof object(metadata).benefitInputId === "string" ||
+          typeof object(metadata).finalPayInputId === "string",
       )
     )
       continue
@@ -798,7 +869,14 @@ export async function revalidateWithholdingApproval(
             item.employeeId,
             input,
             item.components,
-            item.grossAmount,
+            item.grossAmount.minus(
+              lines
+                .filter(
+                  ({ metadata }) =>
+                    object(metadata).terminationTaxRefund === true,
+                )
+                .reduce((sum, row) => sum.plus(row.amount ?? 0), zero),
+            ),
           )
     const [line] = lines
     if (
@@ -807,7 +885,7 @@ export async function revalidateWithholdingApproval(
       "issue" in plan ||
       !input ||
       lines.length !== 1 ||
-      !line?.amount?.eq(plan.tax) ||
+      !line?.amount?.eq(plan.tax.abs()) ||
       line.status !== "CALCULATED" ||
       Object.entries(plan.metadata).some(
         ([key, value]) => object(line.metadata)[key] !== value,
@@ -828,7 +906,7 @@ export async function revalidateWithholdingApproval(
           componentId: line.id,
           year: 2026,
           payDate: input.payDate,
-          annualized: plan.metadata.taxMethod === "YEAR_END",
+          annualized: plan.metadata.taxMethod !== "PERIODIC",
           openingBenefitExemption: plan.opening,
           benefitExemption: plan.benefitExemption,
           details: {

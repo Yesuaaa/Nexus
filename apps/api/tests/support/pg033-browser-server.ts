@@ -77,6 +77,26 @@ test(
       })
       res.json({ runId: source.id, obligationId: obligation.id })
     })
+    app.post("/__pg033/final-pay-fixture", async (_req, res) => {
+      const source = await seed(5, {
+        status: "CALCULATED",
+        cutoff: "Synthetic Final Pay Run",
+      })
+      const item = await prisma.payrollRunItem.findUniqueOrThrow({
+        where: { id: source.revision.item },
+      })
+      const period = await prisma.payrollEmploymentPeriod.create({
+        data: {
+          employeeId: item.employeeId,
+          startDate: new Date("2025-01-01"),
+          lastEmployedDate: new Date("2026-01-05"),
+          separationReason: "Synthetic voluntary resignation",
+          verifiedAt: new Date(),
+          verifiedById: preparer.user.id,
+        },
+      })
+      res.json({ runId: source.id, cutoff: source.cutoff, periodId: period.id })
+    })
     app.post("/__pg033/benefit-fixture", async (_req, res) => {
       const source = await seed(4, {
         status: "CALCULATED",

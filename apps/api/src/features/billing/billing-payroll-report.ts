@@ -86,7 +86,7 @@ export async function billingPayrollReport({
               reference: true,
               transitionTargetRunId: true,
               period: {
-                select: { startDate: true, endDate: true, cutoffLabel: true },
+                select: { startDate: true, endDate: true, cutoffLabel: true, isBenefitRelease: true },
               },
             },
           },
@@ -262,7 +262,7 @@ export async function billingPayrollReport({
             revision: revision.revision,
             revisionId: revision.id,
             cutoffLabel: period.cutoffLabel,
-            classification: revision.run.transitionTargetRunId
+            classification: period.isBenefitRelease ? "December benefit release" : revision.run.transitionTargetRunId
               ? "Transition adjustment"
               : "Regular payroll",
             cutoffFrom: day(period.startDate),

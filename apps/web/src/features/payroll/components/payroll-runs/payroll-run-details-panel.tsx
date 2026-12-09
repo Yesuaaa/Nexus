@@ -164,7 +164,7 @@ export function PayrollRunDetailsPanel({
                     <TabsTrigger
                       value="employees"
                       variant="underline"
-                      disabled={!summary}
+                      disabled={!summary && !run.data.period.isBenefitRelease}
                     >
                       Employees
                     </TabsTrigger>

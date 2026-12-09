@@ -209,6 +209,7 @@ type ApprovedPayslipItem = {
     status: string
     name: string
     amount: Prisma.Decimal | null
+    metadata: Prisma.JsonValue
   }[]
 }
 
@@ -228,7 +229,12 @@ function assertRenderablePayslipItem(item: ApprovedPayslipItem) {
     !item.deductionsAmount ||
     !item.netAmount ||
     !item.components.some(
-      ({ componentType }) => componentType === "BASE_EARNING",
+      ({ componentType, name, metadata }) =>
+        componentType === "BASE_EARNING" ||
+        (name === "Final pay review" &&
+          metadata !== null &&
+          typeof metadata === "object" &&
+          "finalPayInputId" in metadata),
     ) ||
     item.components.some(
       ({ status, amount }) => status !== "CALCULATED" || amount === null,

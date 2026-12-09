@@ -63,6 +63,13 @@ export async function reserveAgencyObligations(
   >()
   for (const component of components) {
     const metadata = object(component.metadata)
+    if (
+      component.taxSnapshot &&
+      metadata.taxMethod === "TERMINATION" &&
+      metadata.terminationTaxRefund === true &&
+      component.componentType === "ALLOWANCE"
+    )
+      continue
     const agency = component.taxSnapshot ? "BIR" : metadata.statutoryAgency
     const employer = component.taxSnapshot ? "0.00" : metadata.employerShare
     if (
@@ -296,9 +303,17 @@ export async function recordAgencyRemittance(
       },
     })
     if (!obligation) fail(404, "Approved agency obligation not found.")
-    if (!reversesId && obligation.agency === "BIR" &&
-        await hasUnresolvedTaxPaymentDiscrepancy(tx, { calculationId: obligation.calculationId }))
-      fail(409, "Reconcile the verified tax payment-period discrepancies before recording BIR remittance.")
+    if (
+      !reversesId &&
+      obligation.agency === "BIR" &&
+      (await hasUnresolvedTaxPaymentDiscrepancy(tx, {
+        calculationId: obligation.calculationId,
+      }))
+    )
+      fail(
+        409,
+        "Reconcile the verified tax payment-period discrepancies before recording BIR remittance.",
+      )
     if (
       [
         obligation.calculation.createdById,

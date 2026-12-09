@@ -3,6 +3,8 @@ import {
   recordPayrollBenefit,
 } from "./payroll-benefits.js"
 import { listBenefitInstallments } from "./payroll-benefit-installments.js"
+import { listFinalPay, recordFinalPay } from "./payroll-final-pay.js"
+import { terminationForm2316 } from "./payroll-form-2316.js"
 import { serializePayrollExport } from "./payroll-report-export.js"
 import {
   readPayrollReadiness,
@@ -251,6 +253,10 @@ payrollRouter.post(
       )
   },
 )
+
+payrollRouter.post("/runs/december-benefit-release", requirePermission(Permission.PAYROLL_MANAGE), async (request, response) => {
+  response.status(201).json(await payrollRunsService.createDecemberRelease(request.auth!, request.body?.verifiedThrough))
+})
 
 payrollRouter.param("runId", recordIdParam("Invalid payroll run reference"))
 
@@ -763,7 +769,62 @@ payrollRouter.get(
   requirePermission(Permission.PAYROLL_READ),
   async (request, response) => {
     response.set("Cache-Control", "private, no-store")
-    response.json({ installments: await listBenefitInstallments(String(request.params.employeeId)) })
+    response.json({
+      installments: await listBenefitInstallments(
+        String(request.params.employeeId),
+      ),
+    })
+  },
+)
+
+payrollRouter.get(
+  "/runs/:runId/form-2316/:employeeId",
+  requirePermission(Permission.PAYROLL_READ),
+  async (request, response) => {
+    response.set("Cache-Control", "private, no-store")
+    response.json(await terminationForm2316(String(request.params.runId), String(request.params.employeeId)))
+  },
+)
+payrollRouter.post(
+  "/runs/:runId/form-2316/:employeeId",
+  requirePermission(Permission.PAYROLL_MANAGE),
+  async (request, response) => {
+    response.set("Cache-Control", "private, no-store")
+    response.status(201).json(await terminationForm2316(String(request.params.runId), String(request.params.employeeId), {
+      actorId: request.auth!.user.id,
+      body: request.body,
+    }))
+  },
+)
+
+payrollRouter.get(
+  "/runs/:runId/final-pay/:employeeId",
+  requirePermission(Permission.PAYROLL_READ),
+  async (request, response) => {
+    response.set("Cache-Control", "private, no-store")
+    response.json({
+      rows: await listFinalPay(
+        String(request.params.runId),
+        String(request.params.employeeId),
+      ),
+    })
+  },
+)
+payrollRouter.post(
+  "/runs/:runId/final-pay/:employeeId",
+  requirePermission(Permission.PAYROLL_MANAGE),
+  async (request, response) => {
+    response.set("Cache-Control", "private, no-store")
+    response
+      .status(201)
+      .json(
+        await recordFinalPay(
+          request.auth!.user.id,
+          String(request.params.runId),
+          String(request.params.employeeId),
+          request.body,
+        ),
+      )
   },
 )
 

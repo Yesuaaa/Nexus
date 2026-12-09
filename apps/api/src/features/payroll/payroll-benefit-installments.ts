@@ -1,17 +1,20 @@
 import type { Prisma } from "../../generated/prisma/client.js"
 import { getPrisma } from "../../lib/db.js"
 import { verifiedObligationBalance } from "../billing/billing-payroll-settlements.js"
+import { unresolvedTaxPaymentIds } from "./payroll-tax-payment-period.js"
 
 export function approvedBenefitPayment(
   net: Prisma.Decimal | null,
   entries: Parameters<typeof verifiedObligationBalance>[1],
+  heldPaymentIds: ReadonlySet<string> = new Set(),
 ) {
   if (!net?.gt(0))
     return { state: "REVIEW_REQUIRED", attributed: false, netPaid: "0.00", netOutstanding: null }
   const balance = verifiedObligationBalance(net, entries)
+  const held = entries.some(({ id }) => id !== undefined && heldPaymentIds.has(id))
   return {
-    state: balance.state,
-    attributed: balance.state === "SETTLED",
+    state: held ? "REVIEW_REQUIRED" : balance.state,
+    attributed: !held && balance.state === "SETTLED",
     netPaid: balance.paid.toFixed(2),
     netOutstanding: balance.outstanding.toFixed(2),
   }
@@ -31,11 +34,12 @@ export function listBenefitInstallments(employeeId: string) {
       } } },
     })
     const byId = new Map(components.map(component => [component.id, component]))
+    const held = await unresolvedTaxPaymentIds(tx, { employeeId })
     return claims.flatMap(claim => {
       const component = byId.get(claim.componentId)
       if (!component?.amount) return []
       const { netAmount, verifiedSettlements } = component.item
-      const balance = approvedBenefitPayment(netAmount, verifiedSettlements)
+      const balance = approvedBenefitPayment(netAmount, verifiedSettlements, held)
       const reversed = new Set(verifiedSettlements.map(entry => entry.reversesId))
       const paymentDate = balance.attributed
         ? verifiedSettlements.filter(entry => !entry.reversesId && !reversed.has(entry.id))

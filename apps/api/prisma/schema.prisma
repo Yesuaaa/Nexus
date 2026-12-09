@@ -421,6 +421,7 @@ enum WorkflowConsultationStatus {
 }
 
 model User {
+  payrollFinalPayInputs PayrollFinalPayInput[]
   payrollBenefitInputs PayrollBenefitInput[]
   recurringBillingClients RecurringInvoiceSchedule[] @relation("RecurringBillingClient")
   recurringBillingAuthors RecurringInvoiceSchedule[] @relation("RecurringBillingAuthor")
@@ -971,6 +972,8 @@ model Team {
 }
 
 model Employee {
+  payrollFinalPayInputs PayrollFinalPayInput[]
+  payrollFinalPayClaims PayrollFinalPayClaim[]
   payrollBenefitInputs PayrollBenefitInput[]
   payrollBenefitClaims PayrollBenefitClaim[]
   payrollLoans PayrollEmployeeLoan[]
@@ -1025,6 +1028,7 @@ model Employee {
 }
 
 model PayrollEmploymentPeriod {
+  finalPayInputs PayrollFinalPayInput[]
   id               String    @id @default(cuid())
   employeeId       String
   employee         Employee  @relation(fields: [employeeId], references: [id], onDelete: Restrict)
@@ -1139,6 +1143,7 @@ model PayrollConfiguration {
 }
 
 model PayrollPeriod {
+  isBenefitRelease Boolean @default(false)
   isTransitionAdjustment Boolean              @default(false)
   id              String               @id @default(cuid())
   configurationId String
@@ -1158,6 +1163,7 @@ model PayrollPeriod {
 }
 
 model PayrollRun {
+  finalPayInputs PayrollFinalPayInput[]
   benefitInputs PayrollBenefitInput[]
   taxInputs PayrollTaxInput[]
   taxSnapshots PayrollTaxSnapshot[]
@@ -1186,6 +1192,7 @@ model PayrollRunReferenceCounter {
 }
 
 model PayrollRunCalculation {
+  finalPayClaims PayrollFinalPayClaim[]
   agencyObligations PayrollAgencyObligation[]
   allowanceClaims PayrollAllowanceClaim[]
   paymentSchedule           PayrollPaymentSchedule?
@@ -1370,6 +1377,35 @@ model PayrollBenefitClaim {
 
   @@unique([employeeId, correctsReference], map: "payroll_benefit_correction_once")
   @@index([employeeId, earningYear, kind], map: "payroll_benefit_employee_year")
+}
+
+model PayrollFinalPayInput {
+  id String @id
+  runId String
+  run PayrollRun @relation(fields: [runId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  employeeId String
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  employmentPeriodId String
+  employmentPeriod PayrollEmploymentPeriod @relation(fields: [employmentPeriodId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  recordedById String
+  recordedBy User @relation(fields: [recordedById], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  revision Int
+  details Json
+  claims PayrollFinalPayClaim[]
+
+  @@unique([runId, employeeId, revision])
+}
+
+model PayrollFinalPayClaim {
+  employeeId String
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  key String
+  inputId String
+  input PayrollFinalPayInput @relation(fields: [inputId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  calculationId String
+  calculation PayrollRunCalculation @relation(fields: [calculationId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+
+  @@id([employeeId, key])
 }
 
 model PayrollTaxInput {

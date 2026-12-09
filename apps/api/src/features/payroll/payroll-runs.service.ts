@@ -5,6 +5,13 @@ import {
   revalidatePayrollBenefits,
 } from "./payroll-benefits.js"
 import {
+  applyFinalPay,
+  finalPayInputs,
+  payrollReleaseDeadline,
+  revalidateFinalPay,
+  validateFinalPayOffsets,
+} from "./payroll-final-pay.js"
+import {
   approvedPayrollObligations,
   isPayablePayrollItem,
   verifiedSettlementSelect,
@@ -276,6 +283,7 @@ function runView<
     createdBy: { id: string; fullName: string | null; role: string }
     period: {
       id: string
+      isBenefitRelease?: boolean
       configurationId: string
       startDate: Date
       endDate: Date
@@ -332,6 +340,7 @@ function runView<
       startDate: dateKey(value.period.startDate),
       endDate: dateKey(value.period.endDate),
       cutoffLabel: value.period.cutoffLabel,
+      ...(value.period.isBenefitRelease ? { isBenefitRelease: true } : {}),
       status: value.period.status,
       frequency: value.period.configuration.frequency,
       firstCutoffDay: value.period.configuration.firstCutoffDay,
@@ -932,6 +941,7 @@ export const payrollRunsService = {
               netAmount: true,
               status: true,
               currency: true,
+              components: { select: { metadata: true } },
               verifiedSettlements: {
                 where: { paymentDate: { lte: today } },
                 select: verifiedSettlementSelect,
@@ -944,14 +954,11 @@ export const payrollRunsService = {
       if (!revision || revision.revision !== revision.run.calculationCount)
         fail(409, "Only the current approved payroll revision can be scheduled")
       approvedPayrollObligations(revision.items)
-      if (
-        !revision.items.some((item) =>
-          verifiedObligationBalance(
-            item.netAmount!,
-            item.verifiedSettlements,
-          ).outstanding.gt(0),
-        )
+      const outstanding = revision.items.filter((item) =>
+        verifiedObligationBalance(item.netAmount!, item.verifiedSettlements)
+          .outstanding.gt(0),
       )
+      if (!outstanding.length)
         fail(409, "Only outstanding payroll can be scheduled")
       const current = revision.paymentSchedule
       if ((current?.version ?? 0) !== version)
@@ -960,6 +967,9 @@ export const payrollRunsService = {
         current?.expectedPaymentDate?.toISOString().slice(0, 10) ?? null
       const to = expected?.toISOString().slice(0, 10) ?? null
       if (from === to) return { expectedPaymentDate: from, version }
+      const deadline = payrollReleaseDeadline(outstanding.flatMap((item) => item.components))
+      if (to && deadline && to > deadline && !reason)
+        fail(400, `Enter a reason for scheduling payment after ${deadline}.`)
       if (from && !reason)
         fail(400, "Enter a reason to reschedule or remove the date")
       const data = {
@@ -1048,13 +1058,19 @@ export const payrollRunsService = {
         )
       if (action !== "reject") {
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(848234, 1)`
+        await revalidateFinalPay(
+          tx,
+          run,
+          revision.id,
+          action === "approve" ? auth.user.id : null,
+        )
         await revalidatePayrollBenefits(
           tx,
           run,
           revision.id,
           action === "approve" ? auth.user.id : null,
         )
-        await revalidateStatutoryApproval(
+        if (!run.period.isBenefitRelease) await revalidateStatutoryApproval(
           tx,
           run,
           revision.id,
@@ -1078,7 +1094,7 @@ export const payrollRunsService = {
           revision,
           action === "approve",
         )
-        if (!run.transitionTargetRunId)
+        if (!run.transitionTargetRunId && !run.period.isBenefitRelease)
           await revalidateEmployeeLoanApproval(
             tx,
             run.period,
@@ -1164,7 +1180,7 @@ export const payrollRunsService = {
                 "Approved payroll coverage changed. Reject the pending revision or recalculate the draft.",
               )
           }
-        } else if (
+        } else if (!run.period.isBenefitRelease &&
           await tx.payrollRun.findFirst({
             where: {
               transitionTargetRunId: { not: null },
@@ -1214,10 +1230,11 @@ export const payrollRunsService = {
   async listPeriods(input: { page: number; year: number | null }) {
     const where: Prisma.PayrollPeriodWhereInput = input.year
       ? {
+          isBenefitRelease: false,
           startDate: { lte: dateAtEndOfYear(input.year) },
           endDate: { gte: new Date(Date.UTC(input.year, 0, 1)) },
         }
-      : {}
+      : { isBenefitRelease: false }
     const page = await paginate(input.page, {
       rows: (db, window) =>
         db.payrollPeriod.findMany({
@@ -1429,11 +1446,12 @@ export const payrollRunsService = {
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(848224, hashtext(${periodId}))`
         const period = await tx.payrollPeriod.findUnique({
           where: { id: periodId },
-          select: { id: true, isTransitionAdjustment: true },
+          select: { id: true, isTransitionAdjustment: true, isBenefitRelease: true },
         })
         if (!period) fail(404, "Payroll period not found")
         if (period.isTransitionAdjustment)
           fail(409, "Create the adjustment from its target run")
+        if (period.isBenefitRelease) fail(409, "Use the December benefit release workflow")
         if (await tx.payrollRun.findUnique({ where: { periodId } }))
           fail(409, "A payroll run already exists for this period")
         const run = await tx.payrollRun.create({
@@ -1455,6 +1473,41 @@ export const payrollRunsService = {
       { isolationLevel: "ReadCommitted" },
     )
     return runView(created)
+  },
+
+  async createDecemberRelease(auth: AuthContext, verifiedThrough: unknown) {
+    const endDate = paymentDate(verifiedThrough, "verified December earnings date")
+    const today = manilaToday()
+    if (endDate > today || endDate.getUTCFullYear() !== today.getUTCFullYear() ||
+      endDate.getUTCMonth() !== 11 || endDate.getUTCDate() > 24)
+      fail(400, "Select an elapsed December date through December 24 of the current year")
+    const startDate = new Date(Date.UTC(endDate.getUTCFullYear(), 11, 1))
+    return getPrisma()!.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock_shared(848222, 1)`
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(848234, 1)`
+      const configuration = await tx.payrollConfiguration.findFirst({
+        where: { frequency: "MONTHLY", effectiveFrom: { lte: startDate }, OR: [{ effectiveTo: null }, { effectiveTo: { gte: endDate } }] },
+        orderBy: { effectiveFrom: "desc" },
+      })
+      if (!configuration) fail(409, "A verified monthly schedule is required for this release")
+      if (await tx.payrollPeriod.findFirst({ where: { startDate, isBenefitRelease: true } }))
+        fail(409, "A December benefit release already exists for this year")
+      const period = await tx.payrollPeriod.create({ data: {
+        configurationId: configuration.id, startDate, endDate,
+        cutoffLabel: "December 13th month benefit release",
+        createdById: auth.user.id, isBenefitRelease: true,
+      } })
+      const run = await tx.payrollRun.create({ data: { periodId: period.id, createdById: auth.user.id }, include: runInclude })
+      await writeWorkforceManagementChange(tx, payrollOperation(auth), {
+        action: WorkforceManagementAction.PAYROLL_RUN_CREATED,
+        origin: WorkforceManagementOrigin.PAYROLL_MANAGEMENT,
+        subjectType: WorkforceManagementSubject.PAYROLL_RUN,
+        subjectId: run.id,
+        changedFields: ["periodId", "runReference"],
+        changes: { periodId: period.id, runReference: run.reference },
+      })
+      return runView(run)
+    })
   },
 
   async prepareTransitionAdjustment(auth: AuthContext, targetId: string) {
@@ -1754,6 +1807,7 @@ export const payrollRunsService = {
             },
           })
           if (!run) fail(404, "Payroll run not found")
+          const benefitRelease = run.period.isBenefitRelease
           const adjustment = Boolean(run.transitionTargetRunId)
           if (adjustment)
             await tx.$executeRaw`SELECT pg_advisory_xact_lock(848234, 1)`
@@ -1804,6 +1858,7 @@ export const payrollRunsService = {
             : dateFromKey(nominalMonth.endDate)
           const employees = await tx.employee.findMany({
             where: {
+              ...(benefitRelease ? { id: { in: (await tx.payrollBenefitInput.findMany({ where: { runId }, select: { employeeId: true }, distinct: ["employeeId"] })).map(({ employeeId }) => employeeId) } } : {}),
               OR: [
                 { startDate: null },
                 { startDate: { lte: run.period.endDate } },
@@ -1912,9 +1967,24 @@ export const payrollRunsService = {
             input.period.allowanceCoveredDates =
               allowanceTransition?.covered.get(input.employee.id)
           }
+          const finalEvidence = await finalPayInputs(tx, runId)
+          const finalByEmployee = new Map(
+            finalEvidence.map((row) => [row.employeeId, row]),
+          )
           const inputs = allInputs.filter(
             ({ employee, compensationVersions }) => {
+              if (finalByEmployee.has(employee.id)) return true
               const history = employee.employmentPeriods ?? []
+              if (
+                history.length &&
+                history.every(
+                  (span) =>
+                    span.verified &&
+                    span.lastEmployedDate &&
+                    span.lastEmployedDate < dateKey(period.startDate),
+                )
+              )
+                return false
               if (
                 adjustment &&
                 compensationVersions.length &&
@@ -2027,8 +2097,19 @@ export const payrollRunsService = {
                 overtimeAdjustments: [],
               }
           }
+          for (const input of inputs) {
+            const final = finalByEmployee.get(input.employee.id)
+            input.finalEmploymentId = final?.employmentPeriodId
+            input.benefitOnlyFinalPay = Boolean(
+              final?.details.salaryAccountedEvidence,
+            )
+          }
           const results = inputs
-            .map(calculatePayrollEmployee)
+            .map((input): ReturnType<typeof calculatePayrollEmployee> => benefitRelease ? {
+              employee: input.employee, status: "CALCULATED", currency: input.period.currency,
+              grossAmount: "0.00", deductionsAmount: "0.00", netAmount: "0.00",
+              components: [], warnings: [], blocks: [], compensationSnapshot: [], attendanceSnapshot: input.attendance,
+            } : calculatePayrollEmployee(input))
             .filter(
               (item) =>
                 !adjustment ||
@@ -2039,19 +2120,21 @@ export const payrollRunsService = {
             )
           if (!results.length)
             fail(409, "No uncovered eligible monthly salary dates remain")
-          const statutoryTableVersion = await applyStatutoryContributions(
+          await applyPayrollBenefits(tx, run, results)
+          await applyFinalPay(tx, run, finalEvidence, results)
+          const statutoryTableVersion = benefitRelease ? null : await applyStatutoryContributions(
             tx,
             run,
             results,
           )
-          await applyPayrollBenefits(tx, run, results)
           await applyWithholdingTax(tx, run, results)
           const hasCarryForward =
-            !adjustment &&
+            !benefitRelease && !adjustment &&
             (await applyCarryForwardAllocations(tx, runId, results))
           const hasLoanRepayments =
-            !adjustment &&
+            !benefitRelease && !adjustment &&
             (await applyEmployeeLoanRepayments(tx, run.period, results))
+          validateFinalPayOffsets(finalEvidence, results)
           for (const result of results) {
             const claims = result.components.flatMap(({ metadata }) =>
               allowanceClaimSlots(metadata),

@@ -268,6 +268,23 @@ test("records and reverses a verified agency remittance through the real backend
     page.getByText("₱4,155.00", { exact: true }).first(),
   ).toBeVisible()
   expect(recorded.id).toBeTruthy()
+  await page.goto("/module/payroll/reconciliation?run=" + runId)
+  await page.getByRole("button", { name: "Open transition review" }).click()
+  await page.getByRole("checkbox", { name: "Approved payroll settlement" }).check()
+  await page.getByRole("combobox", { name: "Employee breakdown" }).click()
+  await page.getByRole("option").filter({ hasNotText: "Select an employee" }).first().click()
+  await page.getByLabel("Amount (PHP)").fill("100.00")
+  await page.getByLabel("Payment or reversal date").fill("2026-12-01")
+  await page.getByLabel("External reference").fill("integrated-payroll-settlement")
+  await page.getByLabel("Supporting evidence").fill("Synthetic verified transfer")
+  await page.getByLabel("Verification reason").fill("Verified synthetic payment")
+  await page.getByRole("checkbox", { name: /I reviewed the evidence/ }).check()
+  const salaryPayment = page.waitForResponse((response) =>
+    response.url().endsWith("/reconciliation/verified-settlements") &&
+    response.request().method() === "POST",
+  )
+  await page.getByRole("button", { name: "Record verified payment" }).click()
+  expect((await salaryPayment).status()).toBe(201)
 })
 
 test("records fixed bonus evidence from a production Payroll Run", async ({
@@ -319,5 +336,78 @@ test("records fixed bonus evidence from a production Payroll Run", async ({
   expect((await response).status()).toBe(201)
   await expect(
     page.getByRole("status").filter({ hasText: "Evidence recorded" }),
+  ).toBeVisible()
+})
+
+test("creates a separate December benefit release through the real API", async ({ page, request }) => {
+  const now = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Manila", dateStyle: "short" }).format(new Date())
+  test.skip(!now.startsWith("2026-12"), "The verified tax configuration and release fixture are for December 2026")
+  const options = { headers: { "x-pg033-key": process.env.PG033_BROWSER_KEY ?? "" } }
+  const reviewer = await (await request.get("http://127.0.0.1:5334/__pg033/session/reviewer", options)).json() as Session
+  await page.addInitScript((pair: Session) => {
+    sessionStorage.setItem("nexus.auth.token", pair.token)
+    sessionStorage.setItem("nexus.auth.refreshToken", pair.refreshToken)
+  }, reviewer)
+  await page.goto("/module/payroll/runs")
+  await page.getByRole("button", { name: "December benefit release", exact: true }).click()
+  await page.getByLabel("Verified December earnings through").fill("2026-12-01")
+  const created = page.waitForResponse((result) => result.url().endsWith("/runs/december-benefit-release") && result.request().method() === "POST")
+  await page.getByRole("button", { name: "Create benefit release" }).click()
+  const result = await created
+  expect(result.status()).toBe(201)
+  expect((await result.json()).period.isBenefitRelease).toBe(true)
+  await page.getByRole("tab", { name: "Employees" }).click()
+  await expect(page.getByLabel("Find an employee")).toBeVisible()
+})
+
+test("records verified separation evidence in regular Payroll Runs", async ({
+  page,
+  request,
+}) => {
+  const upstream = "http://127.0.0.1:5334/__pg033"
+  const options = {
+    headers: { "x-pg033-key": process.env.PG033_BROWSER_KEY ?? "" },
+  }
+  const fixture = await request.post(upstream + "/final-pay-fixture", options)
+  expect(fixture.ok()).toBeTruthy()
+  const { runId, cutoff } = await fixture.json()
+  const reviewer = (await (
+    await request.get(upstream + "/session/reviewer", options)
+  ).json()) as Session
+  await page.addInitScript((pair: Session) => {
+    sessionStorage.setItem("nexus.auth.token", pair.token)
+    sessionStorage.setItem("nexus.auth.refreshToken", pair.refreshToken)
+  }, reviewer)
+  await page.goto("/module/payroll/runs")
+  await page.getByRole("button", { name: `View ${cutoff} payroll run` }).click()
+  await page.getByRole("tab", { name: "Employees" }).click()
+  await page
+    .getByRole("button", { name: /^View .* calculation$/ })
+    .first()
+    .click()
+  await page.getByRole("button", { name: "Record final pay evidence" }).click()
+  await page
+    .getByRole("combobox", { name: "Verified separation period" })
+    .click()
+  await page.getByRole("option").first().click()
+  await page.getByLabel("Verified complete service months").fill("12")
+  await page
+    .getByLabel("Separation and service evidence")
+    .fill("Verified synthetic resignation")
+  await page
+    .getByLabel("SSS, PhilHealth and Pag-IBIG treatment evidence")
+    .fill("Synthetic certified contribution bases")
+  await page
+    .getByLabel(/13th month ineligibility evidence/)
+    .fill("Reviewer verified this fixture is not eligible for 13th month pay.")
+  const response = page.waitForResponse(
+    (result) =>
+      result.url().includes(`/runs/${runId}/final-pay/`) &&
+      result.request().method() === "POST",
+  )
+  await page.getByRole("button", { name: "Save final pay evidence" }).click()
+  expect((await response).status()).toBe(201)
+  await expect(
+    page.getByRole("status").filter({ hasText: /Final pay evidence saved/ }),
   ).toBeVisible()
 })

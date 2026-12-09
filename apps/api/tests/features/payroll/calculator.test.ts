@@ -1207,3 +1207,52 @@ test("monthly transition adjustment uses the whole calendar month and only uncov
     }).blocks.some(({ code }) => code === "TRANSITION_OBLIGATION_OVERLAP"),
   )
 })
+
+test("daily and hourly final salary excludes attendance outside the verified separation span", () => {
+  const original = baseInput()
+  const dates = ["2026-11-01", "2026-11-02", "2026-11-03"]
+  for (const [payType, baseRate, gross] of [
+    ["DAILY", "1200.00", "1200.00"],
+    ["HOURLY", "125.55", "878.85"],
+  ] as const) {
+    const result = calculatePayrollEmployee(
+      baseInput({
+        finalEmploymentId: "final-span",
+        employee: {
+          ...original.employee,
+          status: "INACTIVE",
+          employmentPeriods: [
+            {
+              id: "final-span",
+              startDate: "2026-11-02",
+              lastEmployedDate: "2026-11-02",
+              verified: true,
+            },
+          ],
+        },
+        compensationVersions: [
+          { ...original.compensationVersions[0]!, payType, baseRate },
+        ],
+        attendance: {
+          policyMissing: false,
+          expectedWorkdays: dates.map((workDate) => ({
+            workDate,
+            assignmentId: "assignment-1",
+            policyId: "policy-1",
+            policyName: "Standard",
+            isWorkingDay: true,
+            requiredMinutes: 420,
+          })),
+          workdays: dates.map((date) => attendanceDay(date, 420)),
+          overtimeAdjustments: [],
+        },
+      }),
+    )
+    assert.equal(result.status, "CALCULATED", JSON.stringify(result.blocks))
+    assert.equal(result.grossAmount, gross)
+    assert.deepEqual(
+      result.attendanceSnapshot.workdays.map((day) => day.workDate),
+      ["2026-11-02"],
+    )
+  }
+})

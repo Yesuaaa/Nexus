@@ -85,6 +85,8 @@ export type PayrollEmployeeCalculationInput = {
   }
   compensationVersions: PayrollCompensationVersionInput[]
   allowanceVersions?: PayrollCompensationVersionInput[]
+  finalEmploymentId?: string
+  benefitOnlyFinalPay?: boolean
   attendance: {
     policyMissing: boolean
     expectedWorkdays: {
@@ -931,7 +933,27 @@ export function calculatePayrollEmployee(
   const compensationSnapshot = normalizedCompensation(
     input.compensationVersions,
   )
-  const attendanceSnapshot = normalizeAttendance(input.attendance)
+  const finalSpan = input.finalEmploymentId
+    ? input.employee.employmentPeriods?.find(
+        (period) =>
+          period.id === input.finalEmploymentId &&
+          period.verified &&
+          period.lastEmployedDate,
+      )
+    : undefined
+  const eligibleAttendance = ({ workDate }: { workDate: string }) =>
+    !finalSpan ||
+    (workDate >= finalSpan.startDate && workDate <= finalSpan.lastEmployedDate!)
+  const attendanceSnapshot = normalizeAttendance(
+    finalSpan
+      ? {
+          ...input.attendance,
+          expectedWorkdays:
+            input.attendance.expectedWorkdays.filter(eligibleAttendance),
+          workdays: input.attendance.workdays.filter(eligibleAttendance),
+        }
+      : input.attendance,
+  )
   const attendanceAffectsPay = compensationSnapshot.some(
     (version) => version.payType !== "MONTHLY",
   )
@@ -939,13 +961,29 @@ export function calculatePayrollEmployee(
   const warnings: PayrollCalculationIssue[] = []
   const blocks: PayrollCalculationIssue[] = []
   const employee = { ...input.employee }
+  if (input.finalEmploymentId && input.benefitOnlyFinalPay && finalSpan)
+    return {
+      employee,
+      status: "CALCULATED",
+      currency: input.period.currency,
+      grossAmount: "0.00",
+      deductionsAmount: "0.00",
+      netAmount: "0.00",
+      components,
+      warnings,
+      blocks,
+      compensationSnapshot,
+      attendanceSnapshot,
+    }
   const { startDate, endDate, frequency, currency } = input.period
   const adjustment = input.period.transitionAdjustment === true
   const verifiedEligibility =
+    Boolean(input.finalEmploymentId) ||
     adjustment ||
     (frequency === "SEMI_MONTHLY" &&
       compensationSnapshot.some((version) => version.payType === "MONTHLY"))
   const employmentPeriods = employee.employmentPeriods ?? []
+  const finalEmployment = finalSpan
   const employedOn = (day: string) =>
     employmentPeriods.filter(
       (period) =>
@@ -1232,8 +1270,30 @@ export function calculatePayrollEmployee(
 
   let baseCents = 0n
   if (
+    !adjustment &&
+    !finalEmployment &&
+    frequency === "MONTHLY" &&
+    compensationSnapshot.some((version) => version.payType === "MONTHLY") &&
+    employmentPeriods.some(
+      (period) =>
+        period.verified &&
+        period.lastEmployedDate &&
+        period.lastEmployedDate >= startDate &&
+        period.lastEmployedDate < endDate,
+    )
+  ) {
+    addIssue(
+      blocks,
+      issue(
+        "FINAL_PAY_EVIDENCE_REQUIRED",
+        "Record final-pay evidence for the verified mid-month separation.",
+      ),
+    )
+  }
+  if (
     frequency === "MONTHLY" &&
     !adjustment &&
+    !finalEmployment &&
     employee.startDate &&
     employee.startDate > startDate &&
     compensationSnapshot.some((v) => v.payType === "MONTHLY")
@@ -1289,6 +1349,66 @@ export function calculatePayrollEmployee(
           "No monthly compensation covers this payroll period.",
         ),
       )
+    } else if (finalEmployment && !adjustment) {
+      const separation = finalEmployment.lastEmployedDate!
+      const month = nominalMonthlyPeriod(separation)
+      if (
+        frequency !== "MONTHLY" ||
+        startDate !== month.startDate ||
+        endDate !== month.endDate
+      ) {
+        addIssue(
+          blocks,
+          issue(
+            "FINAL_SALARY_CUTOFF_REVIEW",
+            "Reconcile the final monthly salary with any earlier cutoff before approval.",
+          ),
+        )
+      } else {
+        const dayMs = 86_400_000
+        const days = BigInt(
+          (Date.parse(month.endDate) - Date.parse(month.startDate)) / dayMs + 1,
+        )
+        let numerator = 0n
+        for (
+          let time = Date.parse(startDate);
+          time <= Date.parse(separation);
+          time += dayMs
+        ) {
+          const date = new Date(time).toISOString().slice(0, 10)
+          if (date < finalEmployment.startDate) continue
+          const versions = monthlyVersions.filter((version) =>
+            dateIsCovered(version, date),
+          )
+          const rate =
+            versions.length === 1 ? cents(versions[0]!.baseRate) : null
+          if (rate === null) {
+            addIssue(
+              blocks,
+              issue(
+                "FINAL_SALARY_RATE_REVIEW",
+                "Each final employment day requires one verified monthly rate.",
+                date,
+              ),
+            )
+          } else numerator += rate
+        }
+        baseCents += roundedQuotient(numerator, days)
+        components.push({
+          componentType: "BASE_EARNING",
+          status: "CALCULATED",
+          sourceId: finalEmployment.id,
+          name: "Final monthly salary",
+          amount: money(baseCents),
+          metadata: {
+            payType: "MONTHLY",
+            finalEmploymentId: finalEmployment.id,
+            eligibleEndDate: separation,
+            normalDays: Number(days),
+            formula: "MONTHLY_SALARY_X_ELIGIBLE_DAYS_OVER_MONTH_DAYS",
+          },
+        })
+      }
     } else if (adjustment || frequency === "SEMI_MONTHLY") {
       const cutoffDay = input.period.firstCutoffDay
       if (
@@ -1562,6 +1682,12 @@ export function calculatePayrollEmployee(
       for (const expected of attendanceSnapshot.expectedWorkdays) {
         if (!expected.isWorkingDay || expected.requiredMinutes <= 0) continue
         if (employee.startDate && expected.workDate < employee.startDate)
+          continue
+        if (
+          finalEmployment &&
+          (expected.workDate < finalEmployment.startDate ||
+            expected.workDate > finalEmployment.lastEmployedDate!)
+        )
           continue
         const day = actualDays.get(expected.workDate)
         if (!day || day.sessions.length === 0) continue

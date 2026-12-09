@@ -1,4 +1,5 @@
 import type { Prisma } from "../../generated/prisma/client.js"
+import { payrollReleaseDeadline } from "./payroll-final-pay.js"
 
 export const taxPaymentPeriodCategory = "TAX_PAYMENT_PERIOD_MISMATCH"
 
@@ -15,6 +16,22 @@ export function taxPaymentPeriod(value: Date, firstCutoffDay: number | null) {
         : "second",
     date >= "2026-01-06" ? "updated-de-minimis" : "prior-de-minimis",
   ].join("/")
+}
+
+export function payrollPaymentDateIssues(
+  actual: Date, approved: Date, cutoff: number | null,
+  components: readonly { metadata: Prisma.JsonValue }[],
+) {
+  const actualDay = day(actual)
+  const deadline = payrollReleaseDeadline(components)
+  return {
+    taxPeriodMismatch: taxPaymentPeriod(actual, cutoff) !== taxPaymentPeriod(approved, cutoff),
+    beforeVerifiedEarnings: components.some(({ metadata }) =>
+      !!metadata && typeof metadata === "object" && !Array.isArray(metadata) &&
+      typeof metadata.decemberEarnedThrough === "string" && actualDay < metadata.decemberEarnedThrough,
+    ),
+    missedReleaseDeadline: deadline && actualDay > deadline ? deadline : null,
+  }
 }
 
 export async function taxPaymentDiscrepancies(
@@ -49,6 +66,7 @@ export async function taxPaymentDiscrepancies(
             select: {
               id: true,
               calculationId: true,
+              components: { select: { metadata: true } },
               verifiedSettlements: {
                 where: { reversesId: null, reversal: null },
                 select: { id: true, paymentDate: true, verifiedById: true },
@@ -62,11 +80,10 @@ export async function taxPaymentDiscrepancies(
   return snapshots.flatMap((snapshot) => {
     const item = snapshot.component.item
     const cutoff = snapshot.run.period.configuration.firstCutoffDay
-    return item.verifiedSettlements.flatMap((settlement) =>
-      taxPaymentPeriod(settlement.paymentDate, cutoff) ===
-      taxPaymentPeriod(snapshot.payDate, cutoff)
-        ? []
-        : [
+    return item.verifiedSettlements.flatMap((settlement) => {
+      const issues = payrollPaymentDateIssues(settlement.paymentDate, snapshot.payDate, cutoff, item.components)
+      return Object.values(issues).some(Boolean)
+        ? [
             {
               calculationId: item.calculationId,
               category: taxPaymentPeriodCategory,
@@ -79,10 +96,11 @@ export async function taxPaymentDiscrepancies(
               observed: null,
               approvedPayDate: day(snapshot.payDate),
               actualPayDate: day(settlement.paymentDate),
+              ...issues,
               verifiedById: settlement.verifiedById,
             },
-          ],
-    )
+          ] : []
+    })
   })
 }
 
@@ -90,8 +108,15 @@ export async function hasUnresolvedTaxPaymentDiscrepancy(
   tx: Prisma.TransactionClient,
   scope: Parameters<typeof taxPaymentDiscrepancies>[1],
 ) {
+  return (await unresolvedTaxPaymentIds(tx, scope)).size > 0
+}
+
+export async function unresolvedTaxPaymentIds(
+  tx: Prisma.TransactionClient,
+  scope: Parameters<typeof taxPaymentDiscrepancies>[1],
+) {
   const differences = await taxPaymentDiscrepancies(tx, scope)
-  if (!differences.length) return false
+  if (!differences.length) return new Set<string>()
   const completed = await tx.payrollReconciliationException.findMany({
     where: {
       category: taxPaymentPeriodCategory,
@@ -104,5 +129,5 @@ export async function hasUnresolvedTaxPaymentDiscrepancy(
     select: { subjectId: true },
   })
   const reconciled = new Set(completed.map(({ subjectId }) => subjectId))
-  return differences.some(({ subjectId }) => !reconciled.has(subjectId))
+  return new Set(differences.map(({ subjectId }) => subjectId).filter((id) => !reconciled.has(id)))
 }

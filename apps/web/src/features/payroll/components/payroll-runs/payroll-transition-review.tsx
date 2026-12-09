@@ -73,6 +73,7 @@ export function PayrollTransitionReview({
     manage && canUseAdminPage(account, "payroll-reconciliation", "edit")
   const canOpenApproval = canUseAdminPage(account, "payroll-approvals", "read")
   const [selected, setSelected] = useState("")
+  const [approvedSettlementMode, setApprovedSettlementMode] = useState(false)
   const [runPage, setRunPage] = useState(1)
   const [itemPage, setItemPage] = useState(1)
   const [itemId, setItemId] = useState("")
@@ -84,8 +85,13 @@ export function PayrollTransitionReview({
   const id = selected || linkedRunId
   const runs = useAsyncResource(
     (signal) =>
-      listPayrollRuns({ page: runPage, frequency: "SEMI_MONTHLY", signal }),
-    [runPage],
+      listPayrollRuns({
+        page: runPage,
+        frequency: approvedSettlementMode ? undefined : "SEMI_MONTHLY",
+        status: approvedSettlementMode ? "APPROVED" : undefined,
+        signal,
+      }),
+    [runPage, approvedSettlementMode],
   )
   const current = useAsyncResource(
     (signal) => getPayrollRun(id, signal),
@@ -97,11 +103,11 @@ export function PayrollTransitionReview({
   const adjustment = useAsyncResource(
     (signal) => getPayrollAdjustment(targetId, signal),
     [targetId, revision],
-    { enabled: Boolean(targetId) && !currentRun?.transitionTargetRunId },
+    { enabled: Boolean(targetId) && !currentRun?.transitionTargetRunId && !approvedSettlementMode },
   )
   const lookupComplete =
     !adjustment.loading && !adjustment.error && adjustment.data !== undefined
-  const reviewId = currentRun?.transitionTargetRunId
+  const reviewId = approvedSettlementMode || currentRun?.transitionTargetRunId
     ? id
     : currentRun && lookupComplete
       ? adjustment.data?.id || id
@@ -180,7 +186,7 @@ export function PayrollTransitionReview({
     const value = (name: string) => String(fields.get(name) ?? "").trim()
     setPending(true)
     try {
-      await recordVerifiedPayrollSettlement(reviewId, {
+      const settlement = await recordVerifiedPayrollSettlement(reviewId, {
         itemId: item.id,
         amount: reversal?.amount ?? value("amount"),
         paymentDate: value("paymentDate"),
@@ -195,7 +201,9 @@ export function PayrollTransitionReview({
       setReverseId("")
       refresh()
       sileo.success({
-        title: reversal ? "Reversal recorded" : "Verified settlement recorded",
+        title: settlement.missedReleaseDeadline
+          ? `Payment recorded after the ${formatPayrollDate(settlement.missedReleaseDeadline)} deadline`
+          : reversal ? "Reversal recorded" : "Verified settlement recorded",
       })
     } catch (error) {
       sileo.error({
@@ -219,8 +227,18 @@ export function PayrollTransitionReview({
   return (
     <SidePanelSection title="Payroll Transition Adjustments">
       <div className="grid gap-3">
+        <label>
+          <Checkbox checked={approvedSettlementMode} onChange={(event) => {
+            setApprovedSettlementMode(event.currentTarget.checked)
+            setSelected("")
+            setRunPage(1)
+            setItemPage(1)
+            setItemId("")
+            setReverseId("")
+          }} /> Approved payroll settlement
+        </label>
         <FilterSelect
-          label="Transition target or linked run"
+          label={approvedSettlementMode ? "Approved payroll run" : "Transition target or linked run"}
           value={id}
           options={[{ value: "", label: "Select a payroll run" }, ...options]}
           onChange={(value) => {
@@ -258,7 +276,7 @@ export function PayrollTransitionReview({
           history.loading) && <MemberRowSkeleton />}
         {!adjustment.loading &&
           !adjustment.error &&
-          current.data?.id === id &&
+          !approvedSettlementMode && current.data?.id === id &&
           !current.data.transitionTargetRunId &&
           !adjustment.data &&
           current.data.period.frequency === "SEMI_MONTHLY" &&

@@ -6,11 +6,13 @@ import type { PayrollEmployeeCalculationResult } from "./payroll-calculator.js"
 import { approvedSnapshotWhere } from "./payroll-approved-snapshot.js"
 import { verifiedSettlementSelect } from "../billing/billing-payroll-settlements.js"
 import { approvedBenefitPayment } from "./payroll-benefit-installments.js"
+import { manilaCalendarDay } from "../../shared/calendar-date.js"
+import { unresolvedTaxPaymentIds } from "./payroll-tax-payment-period.js"
 
 type Run = {
   id: string
   transitionTargetRunId: string | null
-  period: { startDate: Date; endDate: Date }
+  period: { startDate: Date; endDate: Date; isBenefitRelease?: boolean }
 }
 type Input = {
   id: string
@@ -31,6 +33,8 @@ type Input = {
     externalEarnings: string
     integratedEarnings: string
     priorExternalInstallments: string
+    reconcilePriorInstallments?: boolean
+    decemberEarnings?: { through: string; amount: string; reference: string }
     amount: string
     correctsReference: string | null
   }
@@ -89,6 +93,24 @@ export async function recordPayrollBenefit(
     "an installment or award reference",
     100,
   ).toUpperCase()
+  const decemberThrough = body.decemberEarnedThrough
+  const decemberAmount = money(body.decemberEarnedAmount || "0")
+  const decemberReference = body.decemberEarningsReference
+  let decemberEarnings: Input["details"]["decemberEarnings"]
+  if (decemberThrough || decemberReference || decemberAmount !== "0.00") {
+    if (
+      kind !== "THIRTEENTH_MONTH" ||
+      typeof decemberThrough !== "string" ||
+      !new RegExp(`^${earningYear}-12-(0[1-9]|1[0-9]|2[0-4])$`).test(decemberThrough) ||
+      decemberThrough > manilaCalendarDay().toISOString().slice(0, 10) ||
+      decemberAmount === "0.00"
+    ) fail(400, "Enter verified December earnings through an elapsed date on or before December 24.")
+    decemberEarnings = {
+      through: decemberThrough,
+      amount: decemberAmount,
+      reference: text(decemberReference, "the verified December earnings evidence reference", 500),
+    }
+  }
   const details: Input["details"] = {
     kind,
     taxClass,
@@ -115,6 +137,9 @@ export async function recordPayrollBenefit(
     externalEarnings: money(body.externalEarnings ?? "0"),
     integratedEarnings: money(body.integratedEarnings ?? "0"),
     priorExternalInstallments: money(body.priorExternalInstallments ?? "0"),
+    ...(decemberEarnings ? { decemberEarnings } : {}),
+    reconcilePriorInstallments:
+      kind === "THIRTEENTH_MONTH" && body.reconcilePriorInstallments === true,
     amount: money(body.amount ?? "0"),
     correctsReference:
       body.correctsReference == null
@@ -151,6 +176,8 @@ export async function recordPayrollBenefit(
       !["DRAFT", "CALCULATED", "REJECTED"].includes(run.status)
     )
       fail(409, "Record benefit evidence in an open regular payroll run.")
+    if (run.period.isBenefitRelease && (kind !== "THIRTEENTH_MONTH" || !decemberEarnings))
+      fail(400, "An independent December release requires dated 13th month earnings evidence.")
     if (
       earningYear > run.period.endDate.getUTCFullYear() ||
       (kind === "THIRTEENTH_MONTH" &&
@@ -338,6 +365,27 @@ async function benefitPlan(
     },
     orderBy: { id: "asc" },
   })
+  const december = details.decemberEarnings
+  if (december) {
+    const end = new Date(december.through)
+    const start = run.period.isBenefitRelease ? run.period.startDate : new Date(run.period.endDate.getTime() + 86_400_000)
+    if (
+      start > end || start.getUTCMonth() !== 11 ||
+      (run.period.isBenefitRelease && end > run.period.endDate) ||
+      !employment.some((span) => span.startDate <= start && (!span.lastEmployedDate || span.lastEmployedDate >= end)) ||
+      await tx.payrollRunItem.findFirst({
+        where: {
+          employeeId,
+          calculation: {
+            ...approvedSnapshotWhere,
+            run: { status: "APPROVED", period: { startDate: { lte: end }, endDate: { gte: start } } },
+          },
+          components: { some: { componentType: "BASE_EARNING", status: "CALCULATED" } },
+        },
+        select: { id: true },
+      })
+    ) fail(409, "December earnings evidence must cover an employed interval after this cutoff without overlapping approved salary.")
+  }
   if (
     lines.some((line) => {
       const period = line.item.calculation.run.period
@@ -362,7 +410,9 @@ async function benefitPlan(
   const approvedLines = await tx.payrollRunItemComponent.findMany({
     where: { id: { in: claims.map((claim) => claim.componentId) } },
     select: {
+      id: true,
       amount: true,
+      metadata: true,
       item: {
         select: {
           netAmount: true,
@@ -370,22 +420,49 @@ async function benefitPlan(
         },
       },
     },
+    orderBy: { id: "asc" },
   })
+  for (const priorLine of approvedLines) {
+    const metadata = priorLine.metadata as { decemberEarningsEvidence?: string } | null
+    if (!metadata?.decemberEarningsEvidence) continue
+    const prior = JSON.parse(metadata.decemberEarningsEvidence) as { from: string; through: string }
+    const coverage = lines.map((line) => line.item.calculation.run.period)
+    if (currentBase.gt(0) && run.period.endDate <= manilaCalendarDay()) coverage.push(run.period)
+    let covered = true
+    for (const day = new Date(prior.from); day <= new Date(prior.through); day.setUTCDate(day.getUTCDate() + 1)) {
+      if (!coverage.some((period) => period.startDate <= day && period.endDate >= day)) {
+        covered = false
+        break
+      }
+    }
+    if (december || !covered || run.period.endDate < new Date(prior.through))
+      fail(409, "Finalize the earnings used for the original December release before reconciling it.")
+  }
+  const heldPayments = approvedLines.length ? await unresolvedTaxPaymentIds(tx, { employeeId, year: earningYear }) : undefined
+  const installmentBalances = approvedLines.map((line) => ({
+    componentId: line.id,
+    gross: line.amount?.toFixed(2) ?? null,
+    ...approvedBenefitPayment(line.item.netAmount, line.item.verifiedSettlements, heldPayments),
+  }))
+  if (
+    details.reconcilePriorInstallments &&
+    (approvedLines.length !== claims.length ||
+      installmentBalances.some(
+        (entry) => entry.gross === null || entry.state === "REVIEW_REQUIRED",
+      ))
+  )
+    fail(409, "Resolve inconsistent prior installment payment evidence before approval.")
   const paidThroughSettledRuns = sum(
-    approvedLines.flatMap((line) => {
-      if (!line.amount) return []
-      const payment = approvedBenefitPayment(
-        line.item.netAmount,
-        line.item.verifiedSettlements,
-      )
-      return payment.attributed ? [line.amount] : []
-    }),
+    installmentBalances.flatMap((line) =>
+      line.attributed && line.gross ? [line.gross] : [],
+    ),
   )
   const previous = approved.plus(externalPrior)
   const earnings = sum(lines.map((line) => line.amount!))
     .plus(currentBase)
     .plus(details.externalEarnings)
     .plus(details.integratedEarnings)
+    .plus(december?.amount ?? "0")
   const entitlement = thirteenthMonthEntitlement(earnings)
   const payable = entitlement.minus(previous)
   if (payable.lt(0))
@@ -393,7 +470,7 @@ async function benefitPlan(
       409,
       "Paid and reserved installments exceed the calculated entitlement. Reconcile before approving another payment.",
     )
-  if (payable.lte(0))
+  if (payable.isZero() && !(details.reconcilePriorInstallments && claims.length))
     fail(
       409,
       approved.gt(paidThroughSettledRuns)
@@ -409,7 +486,21 @@ async function benefitPlan(
       approvedInstallments: approved.toFixed(2),
       paidInstallments: paidThroughSettledRuns.plus(externalPrior).toFixed(2),
       reservedInstallments: approved.minus(paidThroughSettledRuns).toFixed(2),
+      ...(details.reconcilePriorInstallments
+        ? {
+            priorInstallmentBalances: JSON.stringify(installmentBalances),
+            installmentReconciliationOnly: payable.isZero(),
+          }
+        : {}),
       entitlement: entitlement.toFixed(2),
+      ...(december ? {
+        decemberEarnedThrough: december.through,
+        decemberEarningsEvidence: JSON.stringify({
+          ...december,
+          from: (run.period.isBenefitRelease ? run.period.startDate : new Date(run.period.endDate.getTime() + 86_400_000)).toISOString().slice(0, 10),
+        }),
+      } : {}),
+      ...(claims.length ? { priorInstallmentComponentIds: JSON.stringify(claims.map((claim) => claim.componentId).sort()) } : {}),
       earningsSourceIds: JSON.stringify({
         lines: lines.map((line) => line.id),
         employment,
@@ -464,11 +555,12 @@ export async function applyPayrollBenefits(
         .plus(plan.amount)
         .toFixed(2)
       item.components.push({
-        componentType: "ALLOWANCE",
+        componentType: plan.amount === "0.00" ? "DEDUCTION" : "ALLOWANCE",
         status: "CALCULATED",
         sourceId: input.id,
-        name:
-          input.details.kind === "THIRTEENTH_MONTH"
+        name: plan.amount === "0.00"
+          ? "13th month installment reconciliation"
+          : input.details.kind === "THIRTEENTH_MONTH"
             ? "13th month pay"
             : "Fixed one-time bonus",
         amount: plan.amount,
@@ -532,7 +624,7 @@ export async function revalidatePayrollBenefits(
       )
     )
       fail(409, "Annual earnings or benefits changed. Recalculate payroll.")
-    if (approverId) {
+    if (approverId && line.amount!.gt(0)) {
       const inserted = await tx.$executeRaw`
         INSERT INTO "PayrollBenefitClaim" ("inputId", "employeeId", "componentId", "earningYear", kind, reference, amount, "correctsReference")
         VALUES (${input.id}, ${input.employeeId}, ${line.id}, ${input.details.earningYear},

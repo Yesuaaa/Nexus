@@ -174,6 +174,7 @@ export async function recordStatutoryBasis(
             run: {
               status: "APPROVED",
               period: {
+                isBenefitRelease: false,
                 startDate: { lte: new Date(nominal.endDate) },
                 endDate: { gte: date },
               },
@@ -261,6 +262,7 @@ async function contributionPlan(
   run: Run,
   employeeId: string,
   basis: StatutoryBasis | undefined,
+  finalPay = false,
 ) {
   const { configuration, startDate, endDate } = run.period
   const month = nominalMonthlyPeriod(day(startDate))
@@ -321,19 +323,20 @@ async function contributionPlan(
   const [employed] = employment
   const [salary] = compensation
   if (
-    employee?.employmentType !== "FULL_TIME" ||
-    employment.length !== 1 ||
-    !employed?.verifiedAt ||
-    !employed.verifiedById ||
-    employed.startDate > monthStart ||
-    (employed.lastEmployedDate && employed.lastEmployedDate <= monthEnd) ||
-    compensation.length !== 1 ||
-    !salary ||
-    salary.payType !== "MONTHLY" ||
-    salary.currency !== "PHP" ||
-    salary.effectiveFrom > monthStart ||
-    (salary.effectiveTo && salary.effectiveTo < monthEnd) ||
-    !salary.baseRate.eq(basis.philhealth)
+    !finalPay &&
+    (employee?.employmentType !== "FULL_TIME" ||
+      employment.length !== 1 ||
+      !employed?.verifiedAt ||
+      !employed.verifiedById ||
+      employed.startDate > monthStart ||
+      (employed.lastEmployedDate && employed.lastEmployedDate <= monthEnd) ||
+      compensation.length !== 1 ||
+      !salary ||
+      salary.payType !== "MONTHLY" ||
+      salary.currency !== "PHP" ||
+      salary.effectiveFrom > monthStart ||
+      (salary.effectiveTo && salary.effectiveTo < monthEnd) ||
+      !salary.baseRate.eq(basis.philhealth))
   )
     return {
       issue:
@@ -441,11 +444,22 @@ export async function applyStatutoryContributions(
       result.deductionsAmount === null
     )
       continue
+    if (
+      result.components.some(
+        (line) => line.metadata.benefitOnlyFinalPay === true,
+      )
+    )
+      continue
     const plan = await contributionPlan(
       tx,
       run,
       result.employee.id,
       bases.get(result.employee.id),
+      result.components.some(
+        (line) =>
+          line.name === "Final pay review" &&
+          typeof line.metadata.finalPayInputId === "string",
+      ),
     )
     const employeeShare = (plan.rows ?? []).reduce(
       (sum, row) => sum.plus(row.amount),
@@ -508,11 +522,34 @@ export async function revalidateStatutoryApproval(
         ? [{ ...line, data }]
         : []
     })
+    if (
+      item.components.some(
+        (line) =>
+          line.metadata !== null &&
+          typeof line.metadata === "object" &&
+          "benefitOnlyFinalPay" in line.metadata &&
+          line.metadata.benefitOnlyFinalPay === true,
+      )
+    ) {
+      if (lines.length)
+        fail(
+          409,
+          "Benefit-only final pay cannot repeat prior statutory contributions.",
+        )
+      continue
+    }
     const plan = await contributionPlan(
       tx,
       run,
       item.employeeId,
       bases.get(item.employeeId),
+      item.components.some(
+        (line) =>
+          line.name === "Final pay review" &&
+          line.metadata !== null &&
+          typeof line.metadata === "object" &&
+          "finalPayInputId" in line.metadata,
+      ),
     )
     if (!plan.rows || lines.length !== plan.rows.length)
       fail(

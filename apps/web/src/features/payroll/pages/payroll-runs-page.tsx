@@ -5,6 +5,8 @@ import { CalendarRange, Eye, Plus } from "lucide-react"
 import { PageHeader, PageHeaderButton } from "@/components/layout/page-header"
 import { contentClass } from "@/components/layout/styles"
 import { Button } from "@/components/ui/button"
+import { Form } from "@/components/ui/form"
+import { FormInput } from "@/components/ui/form-input"
 import {
   ClearFiltersButton,
   FilterSelect,
@@ -36,7 +38,7 @@ import {
 import { usePortalAccount } from "@/features/auth/providers/account-context"
 import { sileo } from "@/lib/toast"
 import { formatPayrollDate } from "../model/period-format"
-import { listPayrollRuns, type PayrollRun } from "../api/payroll-runs-api"
+import { createDecemberBenefitRelease, listPayrollRuns, type PayrollRun } from "../api/payroll-runs-api"
 import {
   type RunFilter,
   type FrequencyFilter,
@@ -98,6 +100,8 @@ export function PayrollRunsPage({
     null,
   )
   const [refreshKey, setRefreshKey] = useState(0)
+  const [releaseOpen, setReleaseOpen] = useState(false)
+  const [releaseSaving, setReleaseSaving] = useState(false)
   const query = search.trim()
   const list = usePaginatedList({
     params: { search: query, status, frequency },
@@ -168,6 +172,9 @@ export function PayrollRunsPage({
           canCreate && !approvals ? (
             <>
               <PageHeaderButton
+                type="button" onClick={() => setReleaseOpen((open) => !open)}
+              >December benefit release</PageHeaderButton>
+              <PageHeaderButton
                 type="button"
                 onClick={() => {
                   setReturnToCreateAfterGeneration(false)
@@ -195,6 +202,22 @@ export function PayrollRunsPage({
           ) : null
         }
       />
+
+      {releaseOpen && canCreate && !approvals && <Form onSubmit={async (event) => {
+        event.preventDefault()
+        if (releaseSaving) return
+        const verifiedThrough = String(new FormData(event.currentTarget).get("verifiedThrough") ?? "")
+        setReleaseSaving(true)
+        try {
+          onRunCreated(await createDecemberBenefitRelease(verifiedThrough))
+          setReleaseOpen(false)
+        } catch (error) {
+          sileo.error({ title: error instanceof Error ? error.message : "Could not create the December release." })
+        } finally { setReleaseSaving(false) }
+      }}>
+        <label>Verified December earnings through<FormInput name="verifiedThrough" type="date" required /></label>
+        <Button type="submit" disabled={releaseSaving}>Create benefit release</Button>
+      </Form>}
 
       <section
         aria-label={approvals ? "Payroll approval queue" : "Payroll run list"}

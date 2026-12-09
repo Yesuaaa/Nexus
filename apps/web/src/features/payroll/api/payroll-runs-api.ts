@@ -3,6 +3,7 @@ import type { PayrollFrequency } from "./payroll-api"
 export type { PayrollFrequency } from "./payroll-api"
 
 export type PayrollPeriod = {
+  isBenefitRelease?: boolean
   id: string
   configurationId: string
   startDate: string
@@ -113,6 +114,7 @@ export type PayrollRun = {
   updatedAt: string
   createdBy: { id: string; fullName: string | null; role: string }
   period: {
+    isBenefitRelease?: boolean
     id: string
     configurationId: string
     startDate: string
@@ -311,6 +313,12 @@ export function createPayrollRun(periodId: string) {
   })
 }
 
+export function createDecemberBenefitRelease(verifiedThrough: string) {
+  return apiRequest<PayrollRun>("/api/payroll/runs/december-benefit-release", {
+    method: "POST", body: JSON.stringify({ verifiedThrough }),
+  })
+}
+
 export function getPayrollRun(runId: string, signal?: AbortSignal) {
   return apiRequest<PayrollRun>(
     `/api/payroll/runs/${encodeURIComponent(runId)}`,
@@ -329,6 +337,7 @@ export type VerifiedPayrollSettlement = {
   reversesId: string | null
   verifiedAt: string
   verifiedById: string
+  missedReleaseDeadline?: string
 }
 
 function reconciliationPath(runId: string, resource: string) {
