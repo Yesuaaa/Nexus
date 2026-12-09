@@ -1,22 +1,21 @@
 import { fileURLToPath } from "node:url"
 import { defineConfig } from "prisma/config"
 import {
-  authEmailReleaseApplicationName,
-  hostedDatabaseTarget,
-} from "./scripts/migration-targets.mjs"
+  authEmailMigration,
+  authEmailMigrationPrefix,
+} from "./scripts/auth-email-release.mjs"
+import { hostedDatabaseTarget } from "./scripts/migration-targets.mjs"
 
-if (
-  process.argv.slice(2).join(" ") !==
-  "migrate deploy --config prisma.release.config.ts"
-) {
+const command = process.argv.slice(2).join(" ")
+const deploy = command === "migrate deploy --config prisma.release.config.ts"
+const resolveAuthEmail =
+  command ===
+  `migrate resolve --applied ${authEmailMigration} --config prisma.release.config.ts`
+if (!deploy && !resolveAuthEmail) {
   throw new Error("The release config only runs checked-in migrations")
 }
 
 const { url } = hostedDatabaseTarget(process.env.DIRECT_URL, "migration")
-url.searchParams.set(
-  "application_name",
-  authEmailReleaseApplicationName(process.env.NEXUS_RELEASE_RUNTIME_ROLE_OID),
-)
 url.searchParams.set("sslmode", "require")
 url.searchParams.set("sslaccept", "strict")
 url.searchParams.set(
@@ -26,6 +25,11 @@ url.searchParams.set(
 
 export default defineConfig({
   schema: "prisma/schema.prisma",
-  migrations: { path: "prisma/migrations" },
+  migrations: {
+    path:
+      deploy && process.env.NEXUS_RELEASE_AUTH_EMAIL_PREFIX === "1"
+        ? authEmailMigrationPrefix()
+        : "prisma/migrations",
+  },
   datasource: { url: url.toString() },
 })
