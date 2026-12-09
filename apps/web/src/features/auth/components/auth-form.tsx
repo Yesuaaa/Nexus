@@ -40,7 +40,8 @@ export function AuthContent({
 }) {
   const formRef = useRef<HTMLFormElement>(null)
   const submissionInFlight = useRef(false)
-  const [fullName, setFullName] = useState("")
+  const [firstName, setFirstName] = useState("")
+  const [lastName, setLastName] = useState("")
   const [contactNumber, setContactNumber] = useState("")
   const [email, setEmail] = useState("")
   const [password, setPassword] = useState("")
@@ -52,7 +53,7 @@ export function AuthContent({
 
   const errors = validateAuth(
     mode,
-    { fullName, contactNumber, email, password, confirmPassword },
+    { firstName, lastName, contactNumber, email, password, confirmPassword },
     copy,
   )
   const visibleError = (field: Field) =>
@@ -99,7 +100,7 @@ export function AuthContent({
         onLoggedIn("login", account.role)
       } else {
         const account = await register({
-          fullName: fullName.trim(),
+          fullName: `${firstName.trim()} ${lastName.trim()}`,
           contactNumber: contactNumber.trim(),
           email: email.trim(),
           password,
@@ -194,21 +195,47 @@ export function AuthContent({
           onSubmit={(event) => void handleSubmit(event)}
         >
           {mode === "register" && (
-            <div className="grid grid-cols-2 items-start gap-3 max-[420px]:grid-cols-1">
-              <TextField
-                id="full-name"
-                label={copy.fullName}
-                type="text"
-                value={fullName}
-                onChange={(value) => changeValue(setFullName, value)}
-                onBlur={() => markTouched("fullName")}
-                onFocus={() => handleFieldFocus("fullName")}
-                autoComplete="name"
-                minLength={2}
-                maxLength={100}
-                placeholder={copy.fullNamePlaceholder}
-                error={visibleError("fullName")}
-              />
+            <>
+              <div className="grid grid-cols-2 items-start gap-3 max-[420px]:grid-cols-1">
+                <TextField
+                  id="first-name"
+                  label={copy.firstName}
+                  type="text"
+                  value={firstName}
+                  onChange={(value) =>
+                    changeValue(
+                      setFirstName,
+                      value.replace(/[^\p{L}\p{M} ]/gu, ""),
+                    )
+                  }
+                  onBlur={() => markTouched("firstName")}
+                  onFocus={() => handleFieldFocus("firstName")}
+                  autoComplete="given-name"
+                  minLength={1}
+                  maxLength={100}
+                  placeholder={copy.firstNamePlaceholder}
+                  error={visibleError("firstName")}
+                />
+                <TextField
+                  id="last-name"
+                  label={copy.lastName}
+                  type="text"
+                  value={lastName}
+                  onChange={(value) =>
+                    changeValue(
+                      setLastName,
+                      value.replace(/[^\p{L}\p{M} ]/gu, ""),
+                    )
+                  }
+                  onBlur={() => markTouched("lastName")}
+                  onFocus={() => handleFieldFocus("lastName")}
+                  autoComplete="family-name"
+                  minLength={1}
+                  maxLength={100}
+                  placeholder={copy.lastNamePlaceholder}
+                  error={visibleError("lastName")}
+                />
+              </div>
               <TextField
                 id="contact-number"
                 label={copy.contactNumber}
@@ -226,7 +253,7 @@ export function AuthContent({
                 placeholder="09123456789"
                 error={visibleError("contactNumber")}
               />
-            </div>
+            </>
           )}
           <TextField
             id="email"
