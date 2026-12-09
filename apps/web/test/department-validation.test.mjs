@@ -91,21 +91,21 @@ test("validateMemberPosition rejects numbers, symbols, short values, and reserve
   )
 })
 
-test("validateTeamDraft rejects numbers and symbols in team name and description", () => {
+test("validateTeamDraft rejects numbers and symbols in team name and enforces description length", () => {
   assert.deepEqual(
     validateTeamDraft({
       name: "Platform Engineering",
-      description: "Builds core platform services, APIs, and tooling.",
+      description: "Builds core platform services, APIs, and 24/7 tooling.",
     }),
     {},
   )
 
   const errors = validateTeamDraft({
     name: "Team #1",
-    description: "Maintains v2 & v3 services",
+    description: "x".repeat(501),
   })
   assert.match(errors.name ?? "", /letters and spaces only/i)
-  assert.match(errors.description ?? "", /cannot contain numbers or symbols/i)
+  assert.match(errors.description ?? "", /500 characters or fewer/i)
 
   assert.equal(
     validateTeamDraft({ name: "   ", description: "" }).name,

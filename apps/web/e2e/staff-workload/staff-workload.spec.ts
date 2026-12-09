@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test"
-import { accountFor } from "../regression-support"
+import { accountFor, regressionAppearance } from "../regression-support"
 import { defaultPreferences } from "../../src/features/settings/api/settings-api"
 
 test("department head manages capacity and reviews real allocation state", async ({
@@ -24,7 +24,13 @@ test("department head manages capacity and reviews real allocation state", async
       return route.fulfill({ json: { user: account } })
     if (url.pathname === "/api/auth/settings")
       return route.fulfill({
-        json: { preferences: defaultPreferences, sessions: [] },
+        json: {
+          preferences: {
+            ...defaultPreferences,
+            appearance: regressionAppearance,
+          },
+          sessions: [],
+        },
       })
     if (url.pathname === "/api/workload/capacity") {
       expect(route.request().postDataJSON()).toMatchObject({
@@ -118,6 +124,12 @@ test("department head manages capacity and reviews real allocation state", async
   })
   await page.goto("/staff-workload")
   await expect(
+    page.getByLabel("Filter by department", { exact: true }),
+  ).toHaveCount(0)
+  await expect(
+    page.getByLabel("Filter by employee", { exact: true }),
+  ).toHaveCount(0)
+  await expect(
     page.getByRole("heading", { name: "Staff Workload", exact: true }),
   ).toBeVisible()
   await expect(
@@ -136,18 +148,40 @@ test("department head manages capacity and reviews real allocation state", async
   ).toBeVisible()
   await staffSearch.fill("")
   const overview = page.getByRole("region", { name: "Staff workload overview" })
-  const checkCardHeights = async () => {
-    for (const height of await overview
-      .getByRole("article")
-      .evaluateAll((cards) =>
-        cards.map((card) => card.getBoundingClientRect().height),
-      )) {
-      expect(height).toBeGreaterThanOrEqual(110)
-      expect(height).toBeLessThanOrEqual(140)
+  const checkCardLayout = async () => {
+    await expect(overview).toHaveAttribute("aria-busy", "false")
+    const cards = await overview.getByRole("article").evaluateAll((articles) =>
+      articles.map((article) => {
+        const surface = article.firstElementChild as HTMLElement
+        const bounds = article.getBoundingClientRect()
+        const style = getComputedStyle(surface)
+        const requiredHeight = Array.from(surface.children).reduce(
+          (height, child) => height + child.getBoundingClientRect().height,
+          parseFloat(style.paddingTop) +
+            parseFloat(style.paddingBottom) +
+            (surface.childElementCount - 1) * parseFloat(style.rowGap),
+        )
+        return {
+          top: bounds.top,
+          height: bounds.height,
+          requiredHeight,
+          overflow: surface.scrollHeight - surface.clientHeight,
+        }
+      }),
+    )
+    expect(cards).toHaveLength(4)
+    for (const card of cards) {
+      const rowHeight = Math.max(
+        ...cards
+          .filter((item) => item.top === card.top)
+          .map((item) => item.requiredHeight),
+      )
+      expect(card.height).toBeCloseTo(rowHeight, 0)
+      expect(card.overflow).toBe(0)
     }
   }
   await expect(overview.getByRole("article")).toHaveCount(4)
-  await checkCardHeights()
+  await checkCardLayout()
   await expect(overview.getByRole("img")).toHaveCount(0)
   await expect(
     overview.getByRole("progressbar", {
@@ -231,7 +265,10 @@ test("department head manages capacity and reviews real allocation state", async
   await expect(timeOff).toHaveAccessibleDescription(
     /Enter a value of 40 or less\./,
   )
-  await expect(timeOff).toHaveCSS("border-color", "rgb(214, 69, 87)")
+  await expect(timeOff).toHaveCSS(
+    "border-color",
+    regressionAppearance === "dark" ? "rgb(181, 104, 120)" : "rgb(214, 69, 87)",
+  )
   await expect(
     page
       .locator("[data-field-error]")
@@ -338,6 +375,12 @@ test("department head manages capacity and reviews real allocation state", async
   })
   const viewport = page.viewportSize()!
   await page.setViewportSize({ width: 390, height: 844 })
+  await expect(
+    page.getByLabel("Filter by department", { exact: true }),
+  ).toHaveCount(0)
+  await expect(
+    page.getByLabel("Filter by employee", { exact: true }),
+  ).toHaveCount(0)
   await expect
     .poll(async () => (await assignmentDialog.boundingBox())?.width)
     .toBeLessThanOrEqual(362)
@@ -419,7 +462,7 @@ test("department head manages capacity and reviews real allocation state", async
   await expect(
     overview.getByText("50h assigned / 32h capacity", { exact: true }),
   ).toBeVisible()
-  await checkCardHeights()
+  await checkCardLayout()
   await page
     .getByRole("heading", { name: "Staff Workload", exact: true })
     .scrollIntoViewIfNeeded()
@@ -444,7 +487,7 @@ test("department head manages capacity and reviews real allocation state", async
   await page
     .getByRole("heading", { name: "Staff Workload", exact: true })
     .scrollIntoViewIfNeeded()
-  await checkCardHeights()
+  await checkCardLayout()
   await page.screenshot({
     path: "test-results/staff-workload-mobile.png",
     fullPage: true,
@@ -466,7 +509,7 @@ test("department head manages capacity and reviews real allocation state", async
   await expect(overview.getByRole("img")).toHaveCount(0)
   await expect(overview.getByRole("progressbar")).toHaveCount(1)
   await expect(overview).not.toContainText("NaN")
-  await checkCardHeights()
+  await checkCardLayout()
 })
 
 test("department head can reassign or remove allocations for former staff", async ({
@@ -487,7 +530,13 @@ test("department head can reassign or remove allocations for former staff", asyn
       return route.fulfill({ json: { user: account } })
     if (url.pathname === "/api/auth/settings")
       return route.fulfill({
-        json: { preferences: defaultPreferences, sessions: [] },
+        json: {
+          preferences: {
+            ...defaultPreferences,
+            appearance: regressionAppearance,
+          },
+          sessions: [],
+        },
       })
     if (url.pathname === "/api/workload/assignment/stale-allocation") {
       expect(route.request().method()).toBe("DELETE")
@@ -539,6 +588,12 @@ test("department head can reassign or remove allocations for former staff", asyn
   })
 
   await page.goto("/staff-workload")
+  await expect(
+    page.getByLabel("Filter by department", { exact: true }),
+  ).toHaveCount(0)
+  await expect(
+    page.getByLabel("Filter by employee", { exact: true }),
+  ).toHaveCount(0)
   await page
     .getByRole("button", { name: "Assign staff 1", exact: true })
     .click()
@@ -548,6 +603,10 @@ test("department head can reassign or remove allocations for former staff", asyn
   })
   await expect(attention).toContainText("Former Staff")
   await expect(attention).toContainText("8 hrs/week")
+  await expect(
+    attention.getByText("Website Redesign", { exact: true }),
+  ).toBeVisible()
+  await expect(attention.getByText("request-1", { exact: true })).toBeVisible()
   await attention.getByRole("button", { name: "Reassign", exact: true }).click()
   const reassign = page.getByRole("dialog", {
     name: "Reassign / edit allocation",

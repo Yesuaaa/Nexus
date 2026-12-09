@@ -1,4 +1,10 @@
 import type { Prisma } from "../../generated/prisma/client.js"
+import {
+  adminAccessRolePermissionsSelect,
+  allowsAdminPage,
+  hasPermission,
+  Permission,
+} from "../auth/auth.permissions.js"
 import { getPrisma } from "../../lib/db.js"
 import { activeAccount } from "../../shared/query/accounts.js"
 import { readWorkPlan } from "../project-workspace/templates.js"
@@ -44,6 +50,9 @@ export async function listInternalCalendar(
     where: { id: userId, ...activeAccount },
     select: {
       role: true,
+      adminAccessProfiles: true,
+      adminPageAccess: true,
+      adminAccessRoles: adminAccessRolePermissionsSelect,
       headOf: { select: { id: true } },
       leadOfTeam: { select: { id: true } },
       employee: {
@@ -59,13 +68,16 @@ export async function listInternalCalendar(
   })
   if (!user || user.role === "USER")
     throw new ServiceRequestsError(403, "Internal calendar access is required")
-  const organization = user.role === "ADMIN" || user.role === "SUPERADMIN"
+  const organization = hasPermission(user, Permission.SERVICES_READ)
+  const organizationLeave =
+    hasPermission(user, Permission.WORKFORCE_READ) &&
+    allowsAdminPage(user, "leave", "read")
   if (scope !== undefined && scope !== "mine" && scope !== "team")
     throw new ServiceRequestsError(400, "Choose a valid calendar scope")
   const canViewTeam = Boolean(
     user.headOf || user.leadOfTeam || user.employee?.projectAssignments.length,
   )
-  if (!organization && scope === "team" && !canViewTeam)
+  if (!organization && !organizationLeave && scope === "team" && !canViewTeam)
     throw new ServiceRequestsError(403, "Team calendar access is required")
   if (
     typeof month !== "string" ||
@@ -178,7 +190,7 @@ export async function listInternalCalendar(
         status: "APPROVED",
         startDate: { lt: until },
         endDate: { gte: from },
-        ...(organization
+        ...(organizationLeave
           ? {}
           : team && user.headOf
             ? { employee: { departmentId: user.headOf.id } }
@@ -212,8 +224,11 @@ export async function listInternalCalendar(
     const head = department?.head
     const canOpen =
       department?.headId === userId ||
-      item.workflow.quotationApproverId === userId ||
-      item.workflow.paymentVerifierId === userId
+      ((user.role === "SUPERADMIN" ||
+        (hasPermission(user, Permission.BILLING_MANAGE) &&
+          allowsAdminPage(user, "billing-invoices", "edit"))) &&
+        (item.workflow.quotationApproverId === userId ||
+          item.workflow.paymentVerifierId === userId))
     events.push({
       id: `consultation-${item.id}`,
       type: "consultation",

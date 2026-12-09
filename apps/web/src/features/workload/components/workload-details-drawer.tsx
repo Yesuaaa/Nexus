@@ -82,19 +82,19 @@ export function WorkloadDetailsDrawer({
         <SidePanelSection
           title="Current assignments"
           action={
-            <span className="text-[11px] text-[#738096]">
+            <span className="text-[11px] text-[color:var(--portal-muted-foreground,#738096)]">
               {count} {count === 1 ? "Assignment" : "Assignments"}
             </span>
           }
         >
-          <div className="overflow-hidden rounded-lg border border-[#e8ebef]">
+          <div className="overflow-hidden rounded-lg border border-[color:var(--portal-border,#e8ebef)]">
             {staff.assignments.map((assignment) => (
               <div
                 key={assignment.id}
-                className="flex items-center justify-between gap-4 border-b border-[#eceef1] px-4 py-4 last:border-b-0 max-[400px]:flex-wrap"
+                className="flex items-center justify-between gap-4 border-b border-[color:var(--portal-border,#eceef1)] px-4 py-4 last:border-b-0 max-[400px]:flex-wrap"
               >
                 <div className="flex min-w-0 flex-1 items-start gap-3">
-                  <span className="grid size-8 flex-none place-items-center rounded-full bg-[#edf0f4] text-[#738096]">
+                  <span className="grid size-8 flex-none place-items-center rounded-full bg-[var(--portal-elevated,#edf0f4)] text-[color:var(--portal-muted-foreground,#738096)]">
                     <BriefcaseBusiness
                       size={15}
                       strokeWidth={1.7}
@@ -105,7 +105,7 @@ export function WorkloadDetailsDrawer({
                     <p className="m-0 text-xs font-medium break-words text-foreground">
                       {assignment.project.name}
                     </p>
-                    <p className="mt-1 mb-0 text-[11px] text-[#738096]">
+                    <p className="mt-1 mb-0 text-[11px] text-[color:var(--portal-muted-foreground,#738096)]">
                       {assignment.weeklyHours === null
                         ? "Hours not recorded"
                         : `${assignment.weeklyHours} hrs/week`}
@@ -139,13 +139,13 @@ export function WorkloadDetailsDrawer({
               </div>
             ))}
             {!count && (
-              <p className="m-0 px-4 py-5 text-xs text-[#738096]">
+              <p className="m-0 px-4 py-5 text-xs text-[color:var(--portal-muted-foreground,#738096)]">
                 No assignments this week.
               </p>
             )}
           </div>
         </SidePanelSection>
-        <p className="m-0 text-[11px] text-[#738096]">
+        <p className="m-0 text-[11px] text-[color:var(--portal-muted-foreground,#738096)]">
           Utilization = assigned hours ÷ (scheduled hours − time off). Missing
           hours are never treated as free capacity.
         </p>

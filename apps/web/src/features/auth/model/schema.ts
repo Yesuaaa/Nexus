@@ -1,5 +1,5 @@
 import {
-  NAME_PATTERN,
+  LETTERS_ONLY_NAME_PATTERN,
   PASSWORD_MAX_BYTES,
   PH_MOBILE_PATTERN,
   isValidEmail,
@@ -9,12 +9,18 @@ import type { AuthCopy } from "../content/auth-copy"
 import type { AuthMode } from "./types"
 
 export type Field =
-  "fullName" | "contactNumber" | "email" | "password" | "confirmPassword"
+  | "firstName"
+  | "lastName"
+  | "contactNumber"
+  | "email"
+  | "password"
+  | "confirmPassword"
 export type AuthFormValues = Record<Field, string>
 type FieldErrors = Partial<Record<Field, string>>
 
 export const fieldIds: Record<Field, string> = {
-  fullName: "full-name",
+  firstName: "first-name",
+  lastName: "last-name",
   contactNumber: "contact-number",
   email: "email",
   password: "password",
@@ -43,12 +49,23 @@ export function validateAuth(
   const email = values.email.trim()
 
   if (mode === "register") {
-    const name = values.fullName.trim()
+    const firstName = values.firstName.trim()
+    const lastName = values.lastName.trim()
     const contact = values.contactNumber.trim()
-    if (!name) errors.fullName = copy.nameRequired
-    else if (name.length < 2 || name.length > 100)
-      errors.fullName = copy.nameLength
-    else if (!NAME_PATTERN.test(name)) errors.fullName = copy.nameInvalid
+    for (const [field, name, requiredMessage] of [
+      ["firstName", firstName, copy.firstNameRequired],
+      ["lastName", lastName, copy.lastNameRequired],
+    ] as const) {
+      if (!name) errors[field] = requiredMessage
+      else if (!LETTERS_ONLY_NAME_PATTERN.test(name))
+        errors[field] = copy.nameInvalid
+    }
+    if (
+      !errors.firstName &&
+      !errors.lastName &&
+      `${firstName} ${lastName}`.length > 100
+    )
+      errors.lastName = copy.nameCombinedLength
 
     if (!contact) errors.contactNumber = copy.contactRequired
     else if (!PH_MOBILE_PATTERN.test(contact))

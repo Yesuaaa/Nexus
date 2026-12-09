@@ -13,7 +13,7 @@ import {
 import { AuthLayout } from "../components/auth-layout"
 import { AuthContent } from "../components/auth-form"
 import { AuthHeader } from "../components/auth-header"
-import { PhotoPanel } from "../components/auth-visuals"
+import { ClientWorkflowPanel } from "../components/auth-visuals"
 import {
   getAuthCopy,
   getStoredAuthLanguage,
@@ -174,18 +174,11 @@ function AuthFormPage({
 
   return (
     <AuthLayout
-      centered={portal === "workforce"}
-      clientSplit={portal === "client"}
       language={language}
       visual={
-        portal === "client" && (
-          <PhotoPanel
-            mode={mode}
-            portal={portal}
-            copy={copy}
-            language={language}
-          />
-        )
+        portal === "client" ? (
+          <ClientWorkflowPanel copy={copy} language={language} />
+        ) : null
       }
       header={
         <AuthHeader
@@ -199,7 +192,11 @@ function AuthFormPage({
         <LegalFooter
           privacyLabel={copy.privacy}
           termsLabel={copy.terms}
-          className={portal === "workforce" ? "px-6 pb-5 sm:px-8" : "px-5 py-4"}
+          className={
+            portal === "workforce"
+              ? "px-6 pb-5 sm:px-10 [&>div]:flex-row-reverse [&>div]:justify-between [&>div]:gap-4 [&>div]:flex-wrap"
+              : "mx-6 border-t border-[#e0e7ef] py-4 sm:mx-7 [&>div]:flex-wrap [&>div]:gap-x-4 sm:[&>div]:flex-row-reverse sm:[&>div]:justify-between"
+          }
         />
       }
     >

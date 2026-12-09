@@ -22,7 +22,7 @@ import { leaveStatusLabel } from "../model/leave-status"
 
 const grid =
   "grid grid-cols-[minmax(170px,1.2fr)_minmax(110px,.8fr)_minmax(180px,1fr)_minmax(90px,.6fr)_minmax(95px,.65fr)_56px] items-center gap-3.5 @max-[900px]:grid-cols-[minmax(0,1fr)_auto]"
-const rowClass = `${grid} min-h-[58px] border-b border-[#eceef1] bg-background px-4 py-2 text-xs hover:bg-[#e8eef2] last:border-b-0 @max-[900px]:gap-y-2 @max-[900px]:py-3`
+const rowClass = `${grid} min-h-[58px] border-b border-[color:var(--portal-border,#eceef1)] bg-background px-4 py-2 text-xs hover:bg-[var(--portal-hover,#e8eef2)] last:border-b-0 @max-[900px]:gap-y-2 @max-[900px]:py-3`
 
 const labels = {
   ANNUAL: "Annual",
@@ -156,15 +156,15 @@ export function LeaveRequestTable({
               <ResponsiveDataTableCell>
                 <Pill tone="brand">{labels[item.type]}</Pill>
               </ResponsiveDataTableCell>
-              <ResponsiveDataTableCell className="text-[#65718a]">
-                <span className="mr-1 hidden text-[#738096] @max-[900px]:inline">
+              <ResponsiveDataTableCell className="text-[color:var(--portal-muted-foreground,#65718a)]">
+                <span className="mr-1 hidden text-[color:var(--portal-muted-foreground,#738096)] @max-[900px]:inline">
                   Dates
                 </span>
                 {dateLabel(item.startDate)}
                 {item.startDate.slice(0, 10) !== item.endDate.slice(0, 10) &&
                   ` – ${dateLabel(item.endDate)}`}
               </ResponsiveDataTableCell>
-              <ResponsiveDataTableCell className="text-[#65718a]">
+              <ResponsiveDataTableCell className="text-[color:var(--portal-muted-foreground,#65718a)]">
                 {item.days.reduce((sum, day) => sum + day.leaveMinutes, 0) / 60}
               </ResponsiveDataTableCell>
               <ResponsiveDataTableCell>

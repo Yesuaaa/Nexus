@@ -1,7 +1,9 @@
 import { Form } from "@/components/ui/form"
+import { ArrowUpRight } from "lucide-react"
 import { useRef, useState, type FormEvent } from "react"
 import Link from "next/link"
 import { sileo } from "@/lib/toast"
+import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import {
   ApiError,
@@ -38,17 +40,20 @@ export function AuthContent({
 }) {
   const formRef = useRef<HTMLFormElement>(null)
   const submissionInFlight = useRef(false)
-  const [fullName, setFullName] = useState("")
+  const [firstName, setFirstName] = useState("")
+  const [lastName, setLastName] = useState("")
   const [contactNumber, setContactNumber] = useState("")
   const [email, setEmail] = useState("")
   const [password, setPassword] = useState("")
   const [confirmPassword, setConfirmPassword] = useState("")
   const [visibleErrorField, setVisibleErrorField] = useState<Field | null>(null)
   const [pending, setPending] = useState(false)
+  const workforce = portal === "workforce"
+  const registering = mode === "register"
 
   const errors = validateAuth(
     mode,
-    { fullName, contactNumber, email, password, confirmPassword },
+    { firstName, lastName, contactNumber, email, password, confirmPassword },
     copy,
   )
   const visibleError = (field: Field) =>
@@ -95,7 +100,7 @@ export function AuthContent({
         onLoggedIn("login", account.role)
       } else {
         const account = await register({
-          fullName: fullName.trim(),
+          fullName: `${firstName.trim()} ${lastName.trim()}`,
           contactNumber: contactNumber.trim(),
           email: email.trim(),
           password,
@@ -134,47 +139,45 @@ export function AuthContent({
   return (
     <div
       className={
-        portal === "workforce"
-          ? "w-full max-w-[480px]"
-          : "flex min-h-0 flex-1 justify-center overflow-y-auto px-8 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden max-[850px]:overflow-visible max-[850px]:px-6"
+        workforce
+          ? "w-full max-w-[464px]"
+          : "flex flex-1 justify-center px-6 sm:px-9"
       }
     >
       <div
         className={
-          portal === "workforce"
-            ? "auth-form-enter w-full rounded-2xl border border-[#dce4ee] bg-card px-14 pt-18 pb-16 shadow-[0_12px_40px_rgba(24,48,78,0.06)] max-[420px]:px-8"
-            : `auth-form-enter my-auto w-full max-w-[400px] min-w-0 max-[850px]:pt-8 max-[850px]:pb-14 ${mode === "register" ? "py-0" : "py-12"}`
+          workforce
+            ? "auth-form-enter w-full rounded-[24px] border border-border bg-card px-6 py-9 sm:px-9"
+            : "auth-form-enter my-auto w-full max-w-[400px] min-w-0 py-8 min-[850px]:py-3"
         }
       >
-        <div className="text-center">
-          {portal === "workforce" && (
-            <p className="mb-1 text-[10px] leading-4 font-semibold tracking-[0.12em] text-[#8a94a6] uppercase">
-              {copy.workforceLoginEyebrow}
-            </p>
-          )}
-          <h2
-            className={
-              portal === "workforce"
-                ? "text-[25px] leading-[1.1] font-bold tracking-[-0.03em] text-foreground"
-                : "text-[25px] leading-[1.25] font-bold tracking-[-0.03em] text-foreground"
-            }
-          >
-            {mode === "register"
-              ? copy.registerTitle
-              : portal === "workforce"
-                ? copy.workforceLoginTitle
-                : copy.loginTitle}
-          </h2>
+        <div>
           <p
-            className={
-              portal === "workforce"
-                ? "mt-1 text-sm leading-[1.25] text-[#5b709e]"
-                : "mt-2 text-sm leading-[1.4] text-[#5b709e]"
-            }
+            className={cn(
+              "text-[11px] font-bold tracking-[0.14em] text-[#203f8c] uppercase",
+              workforce ? "mb-4" : "mb-2.5",
+            )}
           >
-            {mode === "register"
+            {workforce ? copy.workforceLoginEyebrow : copy.clientEyebrow}
+          </p>
+          <h1 className="text-[clamp(32px,3vw,44px)] leading-[1.02] font-extrabold tracking-[-0.055em] text-[#10131a]">
+            {registering ? (
+              <>
+                <span className="block">{copy.registerLead}</span>{" "}
+                <span className="block text-[#203f8c]">
+                  {copy.registerTitle}
+                </span>
+              </>
+            ) : workforce ? (
+              copy.workforceLoginTitle
+            ) : (
+              copy.loginTitle
+            )}
+          </h1>
+          <p className="mt-3 text-sm leading-[1.5] text-[#56637a]">
+            {registering
               ? copy.registerSubtitle
-              : portal === "workforce"
+              : workforce
                 ? copy.workforceLoginSubtitle
                 : copy.loginSubtitle}
           </p>
@@ -182,26 +185,57 @@ export function AuthContent({
 
         <Form
           ref={formRef}
-          className={`grid gap-2 ${portal === "workforce" ? "mt-12" : mode === "register" ? "mt-7" : "mt-9"}`}
+          className={cn(
+            "grid",
+            workforce
+              ? "mt-9 gap-3"
+              : "mt-5 gap-3.5 min-[850px]:mt-4 min-[850px]:gap-3 [&_[data-slot=form-input]]:bg-white [&_label]:text-xs [&_label]:normal-case",
+          )}
           noValidate
           onSubmit={(event) => void handleSubmit(event)}
         >
           {mode === "register" && (
-            <div className="grid grid-cols-2 items-start gap-3 max-[420px]:grid-cols-1">
-              <TextField
-                id="full-name"
-                label={copy.fullName}
-                type="text"
-                value={fullName}
-                onChange={(value) => changeValue(setFullName, value)}
-                onBlur={() => markTouched("fullName")}
-                onFocus={() => handleFieldFocus("fullName")}
-                autoComplete="name"
-                minLength={2}
-                maxLength={100}
-                placeholder={copy.fullNamePlaceholder}
-                error={visibleError("fullName")}
-              />
+            <>
+              <div className="grid grid-cols-2 items-start gap-3 max-[420px]:grid-cols-1">
+                <TextField
+                  id="first-name"
+                  label={copy.firstName}
+                  type="text"
+                  value={firstName}
+                  onChange={(value) =>
+                    changeValue(
+                      setFirstName,
+                      value.replace(/[^\p{L}\p{M} ]/gu, ""),
+                    )
+                  }
+                  onBlur={() => markTouched("firstName")}
+                  onFocus={() => handleFieldFocus("firstName")}
+                  autoComplete="given-name"
+                  minLength={1}
+                  maxLength={100}
+                  placeholder={copy.firstNamePlaceholder}
+                  error={visibleError("firstName")}
+                />
+                <TextField
+                  id="last-name"
+                  label={copy.lastName}
+                  type="text"
+                  value={lastName}
+                  onChange={(value) =>
+                    changeValue(
+                      setLastName,
+                      value.replace(/[^\p{L}\p{M} ]/gu, ""),
+                    )
+                  }
+                  onBlur={() => markTouched("lastName")}
+                  onFocus={() => handleFieldFocus("lastName")}
+                  autoComplete="family-name"
+                  minLength={1}
+                  maxLength={100}
+                  placeholder={copy.lastNamePlaceholder}
+                  error={visibleError("lastName")}
+                />
+              </div>
               <TextField
                 id="contact-number"
                 label={copy.contactNumber}
@@ -219,7 +253,7 @@ export function AuthContent({
                 placeholder="09123456789"
                 error={visibleError("contactNumber")}
               />
-            </div>
+            </>
           )}
           <TextField
             id="email"
@@ -230,7 +264,9 @@ export function AuthContent({
             onBlur={() => markTouched("email")}
             onFocus={() => handleFieldFocus("email")}
             autoComplete="email"
-            placeholder="user@email.com"
+            placeholder={
+              mode === "login" ? "name@company.com" : "user@email.com"
+            }
             maxLength={254}
             error={visibleError("email")}
           />
@@ -252,7 +288,7 @@ export function AuthContent({
               copy={copy}
             />
           ) : (
-            <div className="grid grid-cols-2 items-start gap-3 max-[420px]:grid-cols-1 [&_label]:whitespace-nowrap">
+            <div className="grid grid-cols-2 items-start gap-3 max-[420px]:grid-cols-1">
               <PasswordField
                 id="password"
                 label={copy.password}
@@ -285,8 +321,12 @@ export function AuthContent({
             </div>
           )}
           <Button
-            variant={portal === "workforce" ? "brand" : "default"}
-            className={`grid h-[46px] w-full place-items-center rounded-md border-0 text-sm font-bold text-white transition-[background,transform] duration-150 hover:enabled:-translate-y-px disabled:cursor-wait disabled:opacity-70 motion-reduce:transition-none ${portal === "workforce" ? "mt-2" : "bg-[#253f8c] hover:bg-[#1a3276]"} ${focusOutline} ${mode === "register" ? "mt-2" : ""}`}
+            variant="brand"
+            className={cn(
+              "mt-1 flex h-11 w-full items-center border-0 bg-[#253f8c] text-sm font-bold text-white hover:bg-[#1a3276] disabled:cursor-wait disabled:opacity-70 motion-reduce:transition-none",
+              "group justify-center rounded-md transition-[background,transform] duration-150 hover:enabled:-translate-y-px",
+              focusOutline,
+            )}
             type="submit"
             disabled={pending}
           >
@@ -297,17 +337,22 @@ export function AuthContent({
               : mode === "login"
                 ? copy.signInButton
                 : copy.createAccountButton}
+            <ArrowUpRight
+              aria-hidden="true"
+              size={15}
+              className="motion-safe:transition-transform motion-safe:duration-150 motion-safe:group-hover:translate-x-0.5 motion-safe:group-hover:-translate-y-0.5"
+            />
           </Button>
         </Form>
 
-        {portal === "workforce" && mode === "login" && (
-          <p className="mt-6 border-t border-[#e7edf4] pt-6 text-center text-xs text-[#8a9dbb]">
-            Converyn Workforce Authentication
+        {workforce && mode === "login" && (
+          <p className="mt-6 text-center text-xs text-[#66738a]">
+            {copy.workforceAccessHelp}
           </p>
         )}
 
         {portal === "client" && (
-          <div className="mt-6 space-y-2 text-center text-sm leading-[1.4] text-[#52688d]">
+          <div className="mt-6 border-t border-[#e0e7ef] pt-4 text-sm leading-[1.4] text-[#52688d] min-[850px]:mt-5 min-[850px]:pt-3">
             <p>
               {mode === "login" ? copy.noAccountYet : copy.haveAccountYet}{" "}
               <Link

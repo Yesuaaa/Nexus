@@ -5,7 +5,7 @@ export type ClientInput = {
   fullName: string
   email: string
   contactNumber: string
-  isActive: boolean
+  isActive?: boolean
   password?: string
 }
 
@@ -57,6 +57,24 @@ export type ClientPage<T> = {
 }
 export type ClientSort = "fullName" | "email" | "isActive" | "createdAt"
 export type ClientStatus = "" | "ACTIVE" | "INACTIVE"
+export type ClientAccountAction = "status" | "archive" | "restore" | "permanent"
+
+export function changeClientAccount(
+  client: Pick<Client, "id" | "isActive">,
+  action: ClientAccountAction,
+): Promise<void> {
+  const url = `/api/clients/${encodeURIComponent(client.id)}`
+  if (action === "status")
+    return apiRequest(`${url}/status`, {
+      method: "PATCH",
+      body: JSON.stringify({ isActive: !client.isActive }),
+    })
+  if (action === "restore")
+    return apiRequest(`${url}/restore`, { method: "POST" })
+  return apiRequest(action === "permanent" ? `${url}/permanent` : url, {
+    method: "DELETE",
+  })
+}
 export type ClientList = {
   clients: Client[]
   total: number
@@ -64,6 +82,7 @@ export type ClientList = {
   pageSize: number
 }
 export type ClientFilters = {
+  archived?: boolean
   page: number
   search: string
   status: ClientStatus
@@ -81,6 +100,7 @@ export function listClients(
   })
   if (filters.search) params.set("search", filters.search)
   if (filters.status) params.set("status", filters.status)
+  if (filters.archived) params.set("archived", "true")
   return apiRequest<ClientList>(`/api/clients?${params}`, {
     signal: filters.signal,
   })

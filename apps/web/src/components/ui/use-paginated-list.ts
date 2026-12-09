@@ -5,6 +5,7 @@ import { useTableSearchQuery } from "@/components/ui/use-table-search-query"
 import { ApiError } from "@/features/auth/api/auth-api"
 import { errorMessage } from "@/lib/error-message"
 import { watchVisibleRefresh } from "@/lib/visible-refresh"
+import { onDataChange } from "@/lib/data-change"
 import {
   useTableFooter,
   useTableSearch,
@@ -196,10 +197,13 @@ export function usePaginatedList<R extends PageInfo, T>({
     const stopRefresh = refresh
       ? watchVisibleRefresh(run, { poll: refresh === "poll" })
       : undefined
+    // Changes made elsewhere (e.g. Atlas) reload the rows in place.
+    const stopDataChange = onDataChange(run)
     return () => {
       active = false
       controller.abort()
       stopRefresh?.()
+      stopDataChange()
     }
   }, [requestKey, viewKey, page, refresh, searchPending, setPage])
 

@@ -5,6 +5,7 @@ import { hashPassword } from "../src/features/auth/auth.password.js"
 import {
   recordAppliedMigrations,
   startPgliteApp,
+  upcomingEmployeeStartDate,
 } from "./support/pglite-app.js"
 
 test(
@@ -98,7 +99,6 @@ test(
       ["/employees", ["ADMIN", "SUPERADMIN"]],
       ["/clients", ["ADMIN", "SUPERADMIN"]],
       ["/services", ["ADMIN", "SUPERADMIN"]],
-      ["/services/pricing-templates", ["ADMIN", "SUPERADMIN"]],
       ["/attendance/overview", ["ADMIN", "SUPERADMIN"]],
       ["/attendance/policies", ["ADMIN", "SUPERADMIN"]],
       ["/services/available", roles],
@@ -259,7 +259,7 @@ test(
           contactNumber: "09123456789",
           position: "Designer",
           employmentType: "CONTRACT",
-          startDate: "2026-01-15T00:00:00.000Z",
+          startDate: upcomingEmployeeStartDate(),
           status: "ACTIVE",
           password,
           departmentId: department.id,
@@ -380,8 +380,22 @@ test(
       },
     )
 
+    const bookingHead = await prisma.user.create({
+      data: {
+        email: "booking-head@example.com",
+        fullName: "Booking Department Head",
+        role: "STAFF",
+        passwordHash,
+      },
+    })
     const service = await prisma.service.create({
-      data: { name: "Regression service", description: "Regression fixture" },
+      data: {
+        name: "Regression service",
+        description: "Regression fixture",
+        departments: {
+          create: { name: "Booking department", headId: bookingHead.id },
+        },
+      },
     })
     const inactive = await prisma.service.create({
       data: {

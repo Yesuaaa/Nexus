@@ -1,4 +1,3 @@
 {
-  "python.terminal.useEnvFile": true,
-  "java.configuration.updateBuildConfiguration": "automatic"
+  "python.terminal.useEnvFile": true
 }

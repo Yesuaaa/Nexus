@@ -97,14 +97,14 @@ function AccountMessagesLink({
       href={messagesViewHref(view)}
       aria-label={`Messages${unreadCount ? `, ${unreadCount} unread` : ""}`}
       aria-current={pathname === "/messages" ? "page" : undefined}
-      className={`${iconButtonClass} group relative ${pathname === "/messages" ? "bg-[#e9eef5] text-[#203a78]" : ""}`}
+      className={`${iconButtonClass} group relative ${pathname === "/messages" ? "bg-[var(--portal-elevated,#e9eef5)] text-[color:var(--portal-selected-text,#203a78)]" : ""}`}
     >
-      <MessageSquare size={21} strokeWidth={1.7} aria-hidden="true" />
+      <MessageSquare size={18} strokeWidth={1.75} aria-hidden="true" />
       <HoverTooltip side="bottom">Chats</HoverTooltip>
       {unreadCount > 0 && (
         <span
           aria-hidden="true"
-          className="absolute top-0.5 right-0 grid min-w-4 place-items-center rounded-full bg-[#203f8c] px-1 text-[9px] text-white"
+          className="absolute top-0.5 right-0 grid min-w-4 place-items-center rounded-full bg-[var(--portal-brand,#203f8c)] px-1 text-[9px] text-white"
         >
           {unreadCount > 99 ? "99+" : unreadCount}
         </span>

@@ -14,13 +14,23 @@ export const defaultPreferences: SettingsPreferences = {
   timeFormat: "12h",
   workflowNotifications: true,
 }
-export function readPreferences(value: Prisma.JsonValue): SettingsPreferences {
+type Appearance = "light" | "dark"
+
+export function readPreferences(
+  value: Prisma.JsonValue,
+): SettingsPreferences & { appearance: Appearance } {
   if (!value || typeof value !== "object" || Array.isArray(value))
-    return { ...defaultPreferences }
+    return { ...defaultPreferences, appearance: "light" }
+  const { appearance: storedAppearance, ...preferences } = value
+  delete preferences.profileAbout
+  const appearance = storedAppearance === "dark" ? "dark" : "light"
   try {
-    return validatePreferences({ ...defaultPreferences, ...value })
+    return {
+      ...validatePreferences({ ...defaultPreferences, ...preferences }),
+      appearance,
+    }
   } catch {
-    return { ...defaultPreferences }
+    return { ...defaultPreferences, appearance }
   }
 }
 export function validatePreferences(value: unknown): SettingsPreferences {
@@ -47,6 +57,37 @@ export function validatePreferences(value: unknown): SettingsPreferences {
   }
   return record as SettingsPreferences
 }
+export async function updateSettings(userId: string, value: unknown) {
+  let patch: SettingsPreferences | { appearance: Appearance }
+  if (
+    value &&
+    typeof value === "object" &&
+    !Array.isArray(value) &&
+    Object.keys(value).length === 1 &&
+    Object.hasOwn(value, "appearance")
+  ) {
+    const { appearance } = value as { appearance: unknown }
+    if (appearance !== "light" && appearance !== "dark")
+      throw new AuthError(400, "Choose light or dark appearance")
+    patch = { appearance }
+  } else {
+    patch = validatePreferences(value)
+  }
+
+  // Merge independent settings writes in a single row update.
+  const [row] = await getPrisma()!.$queryRaw<{ settings: Prisma.JsonValue }[]>`
+    UPDATE "User"
+    SET "settings" = (
+      CASE WHEN jsonb_typeof("settings") = 'object' THEN "settings" ELSE '{}'::jsonb END
+    ) || ${JSON.stringify(patch)}::jsonb,
+    "updatedAt" = CURRENT_TIMESTAMP
+    WHERE "id" = ${userId}
+    RETURNING "settings"
+  `
+  if (!row) throw new AuthError(404, "Account not found")
+  return readPreferences(row.settings)
+}
+
 export function deviceName(agent: string | null) {
   if (!agent) return "Unknown device"
   const system = /Android/i.test(agent)

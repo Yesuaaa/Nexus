@@ -15,6 +15,12 @@ import {
   type HistoryValueCheck,
   type ManagementOperation,
 } from "../../shared/management-history.js"
+import {
+  adminAccessProfileIds,
+  isAdminAccessProfile,
+  type AdminAccessProfile,
+} from "../auth/auth.permissions.js"
+import { isAdminPageGrant } from "../auth/admin-access-catalog.js"
 
 type Payloads = {
   CREATED: {
@@ -35,10 +41,14 @@ type Payloads = {
     sessionsRevoked: boolean
   }
   DELETED: Record<string, never>
+  ACCESS_CHANGED:
+    | { adminAccessProfiles: Transition<AdminAccessProfile[]> }
+    | { adminAccessRoles: Transition<string[]> }
+    | { adminPageAccess: Transition<string[]> }
 }
 
 export type AccountManagementChangeInput = {
-  [A in Action]: {
+  [A in keyof Payloads]: {
     action: A
     origin: Origin
     subjectAccountId: string
@@ -49,10 +59,13 @@ export type AccountManagementChangeInput = {
       | "fullName"
       | "email"
       | "contactNumber"
+      | "adminAccessProfiles"
+      | "adminAccessRoles"
+      | "adminPageAccess"
     )[]
     changes: Payloads[A]
   }
-}[Action]
+}[keyof Payloads]
 
 const role: HistoryValueCheck = (value) =>
   Object.values(Role).some((r) => r === value)
@@ -108,7 +121,11 @@ const policies = {
     fields: ["isActive"],
     checks: { isActive: active, sessionsRevoked: historyBoolean },
     required: ["sessionsRevoked"],
-    origins: [Origin.ACCOUNT_MANAGEMENT, Origin.EMPLOYEE_MANAGEMENT],
+    origins: [
+      Origin.ACCOUNT_MANAGEMENT,
+      Origin.CLIENT_MANAGEMENT,
+      Origin.EMPLOYEE_MANAGEMENT,
+    ],
   },
   PASSWORD_RESET: {
     fields: [],
@@ -134,16 +151,49 @@ const policies = {
     fields: ["accountDeletedAt"],
     checks: { accountDeletedAt: restored, sessionsRevoked: historyBoolean },
     required: ["accountDeletedAt", "sessionsRevoked"],
-    origins: [Origin.ACCOUNT_MANAGEMENT],
+    origins: [
+      Origin.ACCOUNT_MANAGEMENT,
+      Origin.CLIENT_MANAGEMENT,
+      Origin.EMPLOYEE_MANAGEMENT,
+    ],
   },
   DELETED: {
     fields: [],
     checks: {},
     required: [],
-    origins: [Origin.ACCOUNT_MANAGEMENT, Origin.EMPLOYEE_MANAGEMENT],
+    origins: [
+      Origin.ACCOUNT_MANAGEMENT,
+      Origin.CLIENT_MANAGEMENT,
+      Origin.EMPLOYEE_MANAGEMENT,
+    ],
+  },
+  ACCESS_CHANGED: {
+    fields: ["adminAccessProfiles", "adminAccessRoles", "adminPageAccess"],
+    checks: {
+      adminPageAccess: historyTransition(
+        (value) => Array.isArray(value) && value.every(isAdminPageGrant),
+      ),
+      adminAccessProfiles: historyTransition(
+        (value) =>
+          Array.isArray(value) &&
+          value.length <= adminAccessProfileIds.length &&
+          value.every(isAdminAccessProfile) &&
+          new Set(value).size === value.length,
+      ),
+      adminAccessRoles: historyTransition(
+        (value) =>
+          Array.isArray(value) &&
+          value.every(
+            (name: unknown) =>
+              typeof name === "string" && name.length > 0 && name.length <= 80,
+          ),
+      ),
+    },
+    required: [],
+    origins: [Origin.ACCOUNT_MANAGEMENT],
   },
 } satisfies Record<
-  Action,
+  keyof Payloads,
   {
     fields: readonly string[]
     checks: Record<string, HistoryValueCheck>
@@ -166,7 +216,7 @@ export async function writeAccountManagementChange(
     "changedFields",
     "changes",
   ])
-  if (!Object.values(Action).includes(input.action))
+  if (!Object.hasOwn(policies, input.action))
     throw new Error("Invalid account history action")
   const policy = policies[input.action]
   if (!(policy.origins as readonly Origin[]).includes(input.origin)) {
@@ -179,6 +229,11 @@ export async function writeAccountManagementChange(
     policy.checks,
     policy.required,
   )
+  if (
+    input.action === Action.ACCESS_CHANGED &&
+    payload.changedFields.length !== 1
+  )
+    throw new Error("Access history requires an assignment change")
   if (
     input.action === Action.STATUS_CHANGED &&
     !Object.hasOwn(payload.changes, "isActive") &&

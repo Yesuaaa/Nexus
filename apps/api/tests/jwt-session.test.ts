@@ -9,7 +9,7 @@ test(
   "JWT sessions rotate, reject replay, and preserve immediate revocation",
   { timeout: 120_000 },
   async (t) => {
-    const { prisma, origin } = await startPgliteApp(t)
+    const { db, prisma, origin } = await startPgliteApp(t)
     const base = `${origin}/api/auth`
     const password = "A-test-password-123!"
     const post = (path: string, body: unknown, token?: string) =>
@@ -112,6 +112,36 @@ test(
         401,
       )
     })
+    await t.test(
+      "logout revokes tokens without access to Realtime",
+      async () => {
+        await db.exec(`
+        CREATE SCHEMA realtime;
+        CREATE FUNCTION realtime.send(jsonb, text, text, boolean)
+        RETURNS void LANGUAGE sql AS 'SELECT';
+        CREATE ROLE session_runtime;
+        GRANT USAGE ON SCHEMA public TO session_runtime;
+        GRANT SELECT ON ALL TABLES IN SCHEMA public TO session_runtime;
+        GRANT INSERT, UPDATE, DELETE ON "Session", "RefreshToken" TO session_runtime;
+      `)
+        await prisma.$executeRaw`SET ROLE session_runtime`
+        try {
+          const session = await login()
+          const otherSession = await login()
+          assert.equal((await me(session.token)).status, 200)
+          assert.equal((await post("logout", {}, session.token)).status, 204)
+          assert.equal((await me(session.token)).status, 401)
+          assert.equal(
+            (await post("refresh", { refreshToken: session.refreshToken }))
+              .status,
+            401,
+          )
+          assert.equal((await me(otherSession.token)).status, 200)
+        } finally {
+          await prisma.$executeRaw`RESET ROLE`
+        }
+      },
+    )
     await t.test(
       "expired JWTs request refresh while invalid signatures do not",
       async () => {

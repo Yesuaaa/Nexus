@@ -119,6 +119,7 @@ test("Staff searches concerns, views history, edits an open concern and withdraw
   }
   const listQueries: URLSearchParams[] = []
   let editPayload: Record<string, unknown> | undefined
+  let replyPayload: Record<string, unknown> | undefined
   let deleteCount = 0
   await page.route("**/api/attendance/me/**", (route) =>
     route.fulfill({ status: 503, json: { error: "Attendance unavailable" } }),
@@ -160,6 +161,19 @@ test("Staff searches concerns, views history, edits an open concern and withdraw
       route.request().method() === "GET"
     )
       return route.fulfill({ json: otherConcern })
+    if (
+      path.endsWith(`/requests/${concern.id}/messages`) &&
+      route.request().method() === "POST"
+    ) {
+      replyPayload = route.request().postDataJSON()
+      concern.messages.push({
+        id: "concern-reply",
+        isAdmin: false,
+        body: String(replyPayload?.message),
+        createdAt: "2026-11-17T08:30:00.000Z",
+      })
+      return route.fulfill({ json: concern })
+    }
     if (path.endsWith("/requests/" + concern.id)) {
       if (route.request().method() === "GET")
         return route.fulfill({ json: concern })
@@ -209,11 +223,15 @@ test("Staff searches concerns, views history, edits an open concern and withdraw
 
   await page.goto("/staff/my-payroll")
   await expect(
-    page.getByRole("heading", { name: "Payroll summary" }),
+    page.getByRole("heading", { name: "No payslips available." }),
   ).toBeVisible()
-  await expect(page.getByRole("heading", { name: "My payslips" })).toBeVisible()
+  await page.goto("/my-payroll/payslips")
   await expect(
-    page.getByRole("heading", { name: "Payroll Concerns" }),
+    page.getByRole("heading", { name: "My Payslips", level: 1 }),
+  ).toBeVisible()
+  await page.goto("/my-payroll/concerns")
+  await expect(
+    page.getByRole("heading", { name: "Payroll Concerns", level: 1 }),
   ).toBeVisible()
   const search = page.getByRole("searchbox", {
     name: "Search payroll concerns",
@@ -247,8 +265,12 @@ test("Staff searches concerns, views history, edits an open concern and withdraw
   const actions = page.getByRole("button", {
     name: "Actions for payroll concern payroll-concern-one",
   })
-  await actions.click()
-  await page.getByRole("menuitem", { name: "View concern" }).click()
+  await page
+    .getByRole("button", {
+      name: "View payroll concern payroll-concern-one",
+      exact: true,
+    })
+    .click()
   await expect(
     page
       .getByRole("definition")
@@ -263,6 +285,17 @@ test("Staff searches concerns, views history, edits an open concern and withdraw
   await expect(
     page.getByRole("heading", { name: "Activity history" }),
   ).toBeVisible()
+  const concernPanel = page.getByRole("dialog", { name: "Concern details" })
+  const reply = "I checked the deposit record this morning."
+  await concernPanel.getByLabel("Response or resolution notes").fill(reply)
+  await concernPanel
+    .locator("footer")
+    .getByRole("button", { name: "Save response" })
+    .click()
+  await expect(
+    concernPanel.getByRole("region", { name: "Responses" }),
+  ).toContainText(reply)
+  expect(replyPayload).toEqual({ message: reply })
   await page.getByRole("button", { name: "Close panel" }).click()
 
   await actions.click()
@@ -304,10 +337,9 @@ test("Staff searches concerns, views history, edits an open concern and withdraw
   ).toHaveCount(0)
   await page
     .getByRole("button", {
-      name: "Actions for payroll concern payroll-concern-two",
+      name: "View payroll concern payroll-concern-two",
     })
     .click()
-  await page.getByRole("menuitem", { name: "View concern" }).click()
   await expect(
     page.getByText("Other salary payment is missing for December."),
   ).toBeVisible()
@@ -383,14 +415,17 @@ test("Staff opens My Payroll inside Workforce Compliance, downloads a PDF and ra
   await page.getByRole("button", { name: "Open navigation menu" }).click()
   const sidebar = page.locator("#app-sidebar")
   await expect(sidebar).toContainText("Workforce Compliance")
-  await sidebar.getByRole("link", { name: "My Payroll", exact: true }).click()
+  await sidebar.getByRole("button", { name: "My Payroll", exact: true }).click()
+  await sidebar
+    .getByRole("link", { name: "My Payroll Overview", exact: true })
+    .click()
   await expect(page).toHaveURL(/\/my-payroll$/)
   await expect(
-    page.getByRole("heading", { name: "My Payroll", exact: true }),
+    page.getByRole("heading", { name: "My Payroll Overview", exact: true }),
   ).toBeVisible()
   await expect(
     page.getByText(
-      "View your payslips, payroll history, and salary-related concerns.",
+      "See your latest net pay, payroll period, and open concerns.",
     ),
   ).toBeVisible()
   await expect(
@@ -404,17 +439,32 @@ test("Staff opens My Payroll inside Workforce Compliance, downloads a PDF and ra
   ).not.toContainText("Attendance")
   await expect(sidebar).toContainText("Workforce Compliance")
   await expect(
-    page.locator('dl[aria-label="My payroll overview"]'),
-  ).toContainText("PHP 10000.00")
+    page.getByRole("region", { name: "My payroll overview" }),
+  ).toContainText("₱10,000.00")
   await expect(
-    page.locator('dl[aria-label="My payroll overview"]'),
+    page.getByRole("region", { name: "My payroll overview" }),
   ).toContainText("2")
   await expect(
-    page.locator('dl[aria-label="My payroll overview"]'),
+    page.getByRole("region", { name: "My payroll overview" }),
   ).toContainText("November 2026")
-  await page.getByRole("button", { name: "View", exact: true }).click()
+  const latestPayslip = page.getByRole("region", { name: "Latest payslip" })
+  const latestView = latestPayslip.getByRole("button", {
+    name: "View",
+    exact: true,
+  })
+  await expect(latestView.locator("svg.lucide-eye")).toBeVisible()
+  await expect(
+    latestPayslip
+      .getByRole("button", { name: "Download PDF" })
+      .locator("svg.lucide-download"),
+  ).toBeVisible()
+  await latestView.click()
   const detail = page.getByRole("dialog")
-  await expect(detail.getByText(/Base earnings.*10100.00/)).toBeVisible()
+  const financialBreakdown = detail.getByRole("region", {
+    name: "Financial breakdown",
+  })
+  await expect(financialBreakdown).toContainText("Base earnings")
+  await expect(financialBreakdown).toContainText("₱10,100.00")
   const downloading = page.waitForEvent("download")
   await detail.getByRole("button", { name: "Download PDF" }).click()
   expect((await downloading).suggestedFilename()).toBe("PS-TEST.pdf")
@@ -436,6 +486,9 @@ test("Staff opens My Payroll inside Workforce Compliance, downloads a PDF and ra
   await expect(page.getByRole("dialog")).toHaveCount(0)
   expect(concernPosts).toBe(0)
 
+  await page.getByRole("button", { name: "Open navigation menu" }).click()
+  await sidebar.getByRole("link", { name: "My Payroll Concerns" }).click()
+  await expect(page).toHaveURL(/\/my-payroll\/concerns$/)
   await page.getByRole("button", { name: "Raise a concern" }).click()
   const concernDialog = page.getByRole("dialog")
   const submitConcern = concernDialog.getByRole("button", {
@@ -512,7 +565,7 @@ test("Staff concern modal stays compact on desktop and keeps its submit action o
       },
     })
   })
-  await page.goto("/staff/my-payroll")
+  await page.goto("/my-payroll/concerns")
   await page.getByRole("button", { name: "Raise a concern" }).click()
 
   const dialog = page.getByRole("dialog")
@@ -641,16 +694,19 @@ for (const role of ["ADMIN", "SUPERADMIN"] as const) {
       .getByRole("button", { name: "Preview PDF" })
       .click()
     const preview = page.getByRole("dialog", { name: "Payslip PDF preview" })
-    await expect
-      .poll(() =>
-        page.frames().some((frame) => frame.url().startsWith("blob:")),
-      )
-      .toBe(true)
     await expect(
       preview.getByTitle(`Payslip preview for ${slip.employeeName}`),
     ).toHaveAttribute("src", /^blob:/)
+    const previewDownload = page.waitForEvent("download")
+    await preview.getByRole("button", { name: "Download PDF" }).click()
+    expect((await previewDownload).suggestedFilename()).toBe(
+      slip.reference + ".pdf",
+    )
     await page.keyboard.press("Escape")
     await expect(preview).toBeHidden()
+    await expect(
+      detail.getByRole("tabpanel").getByRole("button", { name: "Preview PDF" }),
+    ).toBeFocused()
     await page.keyboard.press("Escape")
     await expect(detail).toBeHidden()
 
@@ -735,23 +791,27 @@ test("My Payroll opens directly and survives refresh with no published payslips"
   await expect(sidebar).toContainText("Workforce Compliance")
   await expect(sidebar).toContainText("My Payroll")
   await expect(
-    sidebar.getByRole("link", { name: "My Payroll", exact: true }),
+    sidebar.getByRole("link", { name: "My Payroll Overview", exact: true }),
   ).toHaveAttribute("aria-current", "page")
   await expect(page.getByText("No payslips available")).toBeVisible()
+  await page.goto("/my-payroll/payslips")
   await expect(
-    page.getByText(
-      "Your published payslips will appear here once they're available.",
-    ),
+    page
+      .getByRole("table", { name: "My payslips" })
+      .getByText("No payslips available."),
   ).toBeVisible()
-  await expect(page.getByRole("table", { name: "My payslips" })).toHaveCount(0)
+  await page.goto("/my-payroll/concerns")
   await expect(
-    page.getByRole("heading", { name: "No payroll concerns" }),
+    page
+      .getByRole("table", { name: "Payroll Concerns" })
+      .getByText("No payroll concerns."),
   ).toBeVisible()
-  await expect(
-    page.getByRole("table", { name: "Payroll concerns" }),
-  ).toHaveCount(0)
   await page.reload()
-  await expect(page.getByText("No payslips available")).toBeVisible()
+  await expect(
+    page
+      .getByRole("table", { name: "Payroll Concerns" })
+      .getByText("No payroll concerns."),
+  ).toBeVisible()
   await expect(
     page.getByRole("navigation", { name: "Breadcrumb" }),
   ).toContainText("My Payroll")

@@ -93,6 +93,7 @@ test("[NEX-018] client reviews billing due and history with proof preview and do
   await expect(
     dialog.getByRole("img", { name: "Uploaded payment proof", exact: true }),
   ).toBeVisible()
+  const previewReads = fileReads
   failDownload = true
   await dialog
     .getByRole("button", { name: "Download proof", exact: true })
@@ -110,7 +111,7 @@ test("[NEX-018] client reviews billing due and history with proof preview and do
     .click()
   expect((await download).suggestedFilename()).toBe("proof.png")
   await expect(dialog.getByRole("alert")).toHaveCount(0)
-  expect(fileReads).toBe(3)
+  expect(fileReads - previewReads).toBe(2)
   // PG-016-F001-A003-T001: due order uses approval date, including missing dates.
   await page.keyboard.press("Escape")
   await page.route("**/api/request-workflows/billing", (route) =>
@@ -137,6 +138,7 @@ test("[NEX-018] client reviews billing due and history with proof preview and do
       ],
     }),
   )
+  await page.waitForLoadState("networkidle")
   await page.reload()
   const dueRows = page.locator('section[aria-labelledby="billing-due"] li')
   await expect(dueRows).toHaveCount(3)
@@ -174,11 +176,13 @@ test("[NEX-018] billing loading empty and error states recover on reload", async
   await expect(
     page.getByText("No payment history yet.", { exact: true }),
   ).toBeVisible()
+  await page.waitForLoadState("networkidle")
   mode = "error"
   await page.reload()
   await expect(page.getByRole("main").getByRole("alert")).toContainText(
     "Billing temporarily unavailable",
   )
+  await page.waitForLoadState("networkidle")
   mode = "empty"
   await page.reload()
   await expect(
@@ -229,8 +233,107 @@ test("issued invoices appear alongside existing billing history", async ({
     }),
   )
   await page.goto("/billing-logs")
-  const table = page.getByRole("table", { name: "Issued invoices" })
-  await expect(table.getByText("INV-001")).toBeVisible()
-  await expect(table.getByText("₱75.00")).toBeVisible()
+  const invoices = page.getByRole("list", { name: "Issued invoices" })
+  await expect(invoices.getByText(/INV-001 · Due/)).toBeVisible()
+  await expect(invoices.getByText("₱75.00")).toBeVisible()
   await expect(page.getByText("No payment history yet.")).toBeVisible()
+})
+
+test("client opens invoice details, reviews payment history and downloads the PDF", async ({
+  page,
+}) => {
+  await restoreSession(page, "USER")
+  await page.route("**/api/request-workflows/billing", (route) =>
+    route.fulfill({ json: [] }),
+  )
+  const invoice = {
+    id: "invoice-1",
+    invoiceNumber: "INV-001",
+    description: "Design",
+    total: "100.00",
+    collected: "25.00",
+    outstanding: "75.00",
+    dueDate: "2099-01-01",
+    displayStatus: "PARTIALLY_PAID",
+  }
+  const path = "**/api/request-workflows/billing/invoices"
+  await page.route(path, (route) => route.fulfill({ json: [invoice] }))
+  let checkoutStatus = ""
+  await page.route(path + "/invoice-1/checkout", (route) => {
+    const { action, reference } = route.request().postDataJSON()
+    if (action === "succeed") expect(reference).toBe("INVOICE-SIM-123")
+    checkoutStatus = action === "start" ? "PENDING" : "SUCCEEDED"
+    return route.fulfill({ json: { status: checkoutStatus } })
+  })
+  await page.route(path + "/invoice-1", (route) =>
+    route.fulfill({
+      json: {
+        ...invoice,
+        clientName: "Example Client",
+        service: "Graphic Design",
+        request: "Brand refresh",
+        issueDate: "2026-11-01",
+        paymentTerms: "Net 30",
+        checkoutEnabled: true,
+        checkouts: checkoutStatus
+          ? [
+              {
+                reference: "INVOICE-SIM-123",
+                amount: "75.00",
+                status: checkoutStatus,
+                exception: null,
+              },
+            ]
+          : [],
+        payments: [
+          {
+            amount: "25.00",
+            paidAt: "2026-11-05",
+            source: "Invoice payment",
+            method: "Bank transfer",
+            reference: "REF-1",
+          },
+        ],
+      },
+    }),
+  )
+  await page.route(path + "/invoice-1/pdf", (route) =>
+    route.fulfill({
+      contentType: "application/pdf",
+      body: "%PDF-1.4\n%%EOF\n",
+    }),
+  )
+  await page.goto("/billing-logs")
+  await page.setViewportSize({ width: 390, height: 844 })
+  const list = page.getByRole("list", { name: "Issued invoices" })
+  await expect(list).toBeVisible()
+  expect(
+    await list.evaluate(
+      (element) => element.scrollWidth <= element.clientWidth,
+    ),
+  ).toBe(true)
+  const title = await list.getByText("Design", { exact: true }).boundingBox()
+  expect(title).not.toBeNull()
+  await page.mouse.click(title!.x + 4, title!.y + title!.height / 2)
+  const panel = page.getByRole("dialog", { name: "INV-001" })
+  await expect(panel.getByText("Graphic Design")).toBeVisible()
+  await expect(panel.getByText("Net 30")).toBeVisible()
+  await expect(panel.getByText(/Bank transfer.*REF-1/)).toBeVisible()
+  await panel.getByRole("button", { name: "Pay invoice (sandbox)" }).click()
+  await panel.getByRole("button", { name: /Simulate payment of/ }).click()
+  await expect(
+    panel.getByRole("list", { name: "Sandbox payment history" }),
+  ).toContainText("succeeded")
+  await expect(panel.getByText(/Bank transfer.*REF-1/)).toBeVisible()
+  await panel.getByRole("button", { name: "Preview PDF" }).click()
+  const preview = page.getByRole("dialog", { name: "Invoice PDF preview" })
+  await expect(preview.getByTitle("Invoice PDF for INV-001")).toHaveAttribute(
+    "src",
+    /^blob:/,
+  )
+  await preview.getByRole("button", { name: "Close", exact: true }).click()
+  await expect(preview).toHaveCount(0)
+  const started = page.waitForEvent("download")
+  await panel.getByRole("button", { name: "Download PDF" }).click()
+  expect((await started).suggestedFilename()).toBe("INV-001.pdf")
 })

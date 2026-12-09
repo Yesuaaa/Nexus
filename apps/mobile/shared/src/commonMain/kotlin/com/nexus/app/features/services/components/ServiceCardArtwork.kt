@@ -11,7 +11,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import coil3.compose.SubcomposeAsyncImage
-import com.nexus.app.core.network.ApiEndpoints
+import com.nexus.app.features.booking.components.resolveSafeImageUrl
 import com.nexus.app.features.services.model.ServiceDto
 import nexusmobile.shared.generated.resources.*
 import org.jetbrains.compose.resources.DrawableResource
@@ -27,9 +27,9 @@ fun ServiceCardArtwork(
 ) {
     Box(modifier.then(if (contentDescription == null) Modifier else Modifier.semantics { this.contentDescription = contentDescription })) {
         Image(painterResource(serviceArtwork(service)), null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
-        service.imageUrl?.takeIf { it.isNotBlank() }?.let { url ->
+        resolveSafeImageUrl(service.imageUrl)?.let { safeUrl ->
             SubcomposeAsyncImage(
-                model = if (url.startsWith("/")) ApiEndpoints.DEFAULT_BASE_URL + url else url,
+                model = safeUrl,
                 contentDescription = null, modifier = Modifier.matchParentSize(), contentScale = ContentScale.Crop,
                 loading = {}, error = {},
             )

@@ -13,6 +13,12 @@ ba51e389f5576d73dbee28dc76f8df2b39072c7e:apps/api/src/client-requests.test.ts:ge
 7fbf2b2737051eea03ceabe6895da86f2e1c359f:apps/api/tests/features/billing/billing-read.test.ts:generic-api-key:411
 7fbf2b2737051eea03ceabe6895da86f2e1c359f:apps/api/tests/features/billing/billing-read.test.ts:generic-api-key:516
 
+# Synthetic request and idempotency keys in attendance and billing test fixtures.
+2a1add0fa01ce94b434ad6736d9e0b934788f6b4:apps/api/tests/support/pg032-logs.ts:generic-api-key:55
+e9b972f737538e6d69d0dda3ea27c9c55070effa:apps/api/tests/features/billing/billing-read.test.ts:generic-api-key:356
+338f8acb7c3ab3f25f220d2e810f860041bae60a:apps/api/tests/features/billing/invoice-delivery.test.ts:generic-api-key:81
+6b0002258cea0c9209957d59e33c7e1973d5166a:apps/api/tests/features/billing/invoice-checkout.test.ts:generic-api-key:116
+3aaf3c7d286746bd922761d8835a4fa49196d616:apps/api/tests/features/billing/billing-read.test.ts:generic-api-key:305
 # Synthetic request key used to test omission of private fields from attendance audit responses.
 2a1add0fa01ce94b434ad6736d9e0b934788f6b4:apps/api/tests/support/pg032-logs.ts:generic-api-key:55
 
@@ -25,54 +31,63 @@ e9b972f737538e6d69d0dda3ea27c9c55070effa:apps/api/tests/features/billing/billing
 # Synthetic idempotency key for the PG-035 offline payroll disbursement simulation.
 11188f090650b1730c61f4ca7876e684696ece1b:apps/api/tests/support/pg035-disbursements.ts:generic-api-key:15
 
-# Verified historical offline billing idempotency UUIDs, including merge copies.
+# Synthetic compensation snapshot marker in the PG-045 payroll response privacy fixture.
+8a46a0bcb8afea1027110bfd6687f1274048a3ab:apps/api/tests/support/pg045-payroll.ts:generic-api-key:102
+
+# Synthetic private field marker in the PG-043 service-operation log response privacy test.
+6255e1b330797f45362200a3f205f3b4810fb965:apps/api/tests/features/service-operation-logs/pg043.test.ts:generic-api-key:381
+
+# Synthetic invalid session token used to verify a 401 response in the offline PG-053 test.
+72c95ef19b167e81906636cbbebae62d50273e41:apps/api/tests/pg053-project-workspace.test.ts:generic-api-key:68
+
+# Disposable PostgreSQL container example in the PG-055 test plan. The password is passed via the environment.
+937c942b94b4795797de1faea1172f935e648575:docs/qa/page-verification/phase-2/PG-055/PG-055_UNIT_API_E2E_PLAN.md:generic-api-key:44
+
+# Disposable PostgreSQL examples in the PG-056 and PG-057 test plans. Passwords are passed via the environment.
+6b8de305cfa593b2321ab9bc1ba9fd7fe1716655:docs/qa/page-verification/phase-2/PG-056/PG-056_UNIT_API_E2E_PLAN.md:generic-api-key:19
+105f0df2d28343e6dcc7ff4cce66821e7af01d70:docs/qa/page-verification/phase-2/PG-057/PG-057_UNIT_API_E2E_PLAN.md:generic-api-key:20
+
+# Synthetic Xendit key used with mocked payment-provider requests in the PG-057 inbox test.
+105f0df2d28343e6dcc7ff4cce66821e7af01d70:apps/api/tests/request-inbox.test.ts:generic-api-key:283
+
+# Synthetic submission key in the PG-059 request parser test.
+b269c9287e4b31262dd9a8df07923b5b44cb3cbd:apps/api/tests/features/client-services/pg059-parser.test.ts:generic-api-key:79
+
+# PG-059 documentation describes session validation without including a token value.
+b269c9287e4b31262dd9a8df07923b5b44cb3cbd:docs/qa/page-verification/phase-2/PG-059/PG-059_FUNCTIONAL_DISCOVERY.md:generic-api-key:18
+
+# Example UUID used as a submission key in the PG-060 inquiry validation test.
+32df148e9586feedf24b66049718fc699f848f2a:apps/api/tests/features/public-services/pg060-validation.test.ts:generic-api-key:15
+
+# Previously verified test fixtures reintroduced by the mobile parity commit.
 10dea62834b68e3ea961b9a8bc46dfa915e8886a:apps/api/tests/features/billing/billing-read.test.ts:generic-api-key:314
 10dea62834b68e3ea961b9a8bc46dfa915e8886a:apps/api/tests/features/billing/billing-read.test.ts:generic-api-key:356
 10dea62834b68e3ea961b9a8bc46dfa915e8886a:apps/api/tests/features/billing/invoice-delivery.test.ts:generic-api-key:81
 10dea62834b68e3ea961b9a8bc46dfa915e8886a:apps/api/tests/features/billing/invoice-checkout.test.ts:generic-api-key:116
-
-# Non-secret submission UUIDs in offline public-service and client-parser tests.
-32df148e9586feedf24b66049718fc699f848f2a:apps/api/tests/features/public-services/pg060-validation.test.ts:generic-api-key:15
-b269c9287e4b31262dd9a8df07923b5b44cb3cbd:apps/api/tests/features/client-services/pg059-parser.test.ts:generic-api-key:79
-
-# Deliberately private-field sentinels and malformed JWTs in offline denial tests.
-# PRIVATE-PG043, PRIVATE-PG045-COMPENSATION and the JWT's invalid signature are synthetic.
 10dea62834b68e3ea961b9a8bc46dfa915e8886a:apps/api/tests/features/service-operation-logs/pg043.test.ts:generic-api-key:382
-6255e1b330797f45362200a3f205f3b4810fb965:apps/api/tests/features/service-operation-logs/pg043.test.ts:generic-api-key:381
 10dea62834b68e3ea961b9a8bc46dfa915e8886a:apps/api/tests/support/pg045-payroll.ts:generic-api-key:102
-8a46a0bcb8afea1027110bfd6687f1274048a3ab:apps/api/tests/support/pg045-payroll.ts:generic-api-key:102
 10dea62834b68e3ea961b9a8bc46dfa915e8886a:apps/api/tests/pg053-project-workspace.test.ts:generic-api-key:68
-72c95ef19b167e81906636cbbebae62d50273e41:apps/api/tests/pg053-project-workspace.test.ts:generic-api-key:68
 
-# Literal synthetic-pg057 webhook token in an isolated request-inbox fixture.
-105f0df2d28343e6dcc7ff4cce66821e7af01d70:apps/api/tests/request-inbox.test.ts:generic-api-key:283
-
-# Documentation contains a Git commit SHA and ordinary token-denial prose, not credentials.
+# Git commit SHA pinned in the mobile parity documentation.
 10dea62834b68e3ea961b9a8bc46dfa915e8886a:docs/features/mobile-client-parity.md:generic-api-key:11
-b269c9287e4b31262dd9a8df07923b5b44cb3cbd:docs/qa/page-verification/phase-2/PG-059/PG-059_FUNCTIONAL_DISCOVERY.md:generic-api-key:18
 
-# Planned disposable-container examples pass POSTGRES_PASSWORD through the environment.
-# Gitleaks matched the following POSTGRES_DB names; no password is embedded in these lines.
+# Previously verified disposable PostgreSQL examples reintroduced by the mobile parity commit.
 10dea62834b68e3ea961b9a8bc46dfa915e8886a:docs/qa/page-verification/phase-2/PG-055/PG-055_UNIT_API_E2E_PLAN.md:generic-api-key:44
-937c942b94b4795797de1faea1172f935e648575:docs/qa/page-verification/phase-2/PG-055/PG-055_UNIT_API_E2E_PLAN.md:generic-api-key:44
 10dea62834b68e3ea961b9a8bc46dfa915e8886a:docs/qa/page-verification/phase-2/PG-056/PG-056_UNIT_API_E2E_PLAN.md:generic-api-key:19
-6b8de305cfa593b2321ab9bc1ba9fd7fe1716655:docs/qa/page-verification/phase-2/PG-056/PG-056_UNIT_API_E2E_PLAN.md:generic-api-key:19
-105f0df2d28343e6dcc7ff4cce66821e7af01d70:docs/qa/page-verification/phase-2/PG-057/PG-057_UNIT_API_E2E_PLAN.md:generic-api-key:20
 
-# Verified synthetic browser-session marker in mocked PG-063 tests and their QA output.
-# Exact historical fingerprints only; these values are not authentication credentials.
-b961fc7a05524ca555f0d811005b88191674a20c:apps/web/e2e/staff-workload/pg063.spec.ts:generic-api-key:1156
+# Synthetic PG-063 browser test token in the spec and captured Playwright error contexts.
 b961fc7a05524ca555f0d811005b88191674a20c:apps/web/e2e/staff-workload/pg063.spec.ts:generic-api-key:290
 b961fc7a05524ca555f0d811005b88191674a20c:apps/web/e2e/staff-workload/pg063.spec.ts:generic-api-key:508
 b961fc7a05524ca555f0d811005b88191674a20c:apps/web/e2e/staff-workload/pg063.spec.ts:generic-api-key:967
+b961fc7a05524ca555f0d811005b88191674a20c:apps/web/e2e/staff-workload/pg063.spec.ts:generic-api-key:1156
 b961fc7a05524ca555f0d811005b88191674a20c:docs/qa/page-verification/phase-2/PG-063/browser-closeout/apps/web/test-results-pg063-T020-T022-2/staff-workload-pg063-PG-06-0d4d1--and-draft-preserving-retry-chromium/error-context.md:generic-api-key:332
 b961fc7a05524ca555f0d811005b88191674a20c:docs/qa/page-verification/phase-2/PG-063/browser-closeout/apps/web/test-results-pg063-T020-T022-2/staff-workload-pg063-PG-06-25e38-livery-and-account-teardown-chromium/error-context.md:generic-api-key:136
 b961fc7a05524ca555f0d811005b88191674a20c:docs/qa/page-verification/phase-2/PG-063/browser-closeout/apps/web/test-results-pg063-T020-T022-2/staff-workload-pg063-PG-06-4a697--measured-responsive-layout-chromium/error-context.md:generic-api-key:584
 b961fc7a05524ca555f0d811005b88191674a20c:docs/qa/page-verification/phase-2/PG-063/browser-closeout/apps/web/test-results-pg063-T020-T022-4/staff-workload-pg063-PG-06-0d4d1--and-draft-preserving-retry-chromium/error-context.md:generic-api-key:169
 b961fc7a05524ca555f0d811005b88191674a20c:docs/qa/page-verification/phase-2/PG-063/browser-closeout/apps/web/test-results-pg063-T020-T022-4/staff-workload-pg063-PG-06-4a697--measured-responsive-layout-chromium/error-context.md:generic-api-key:433
 b961fc7a05524ca555f0d811005b88191674a20c:docs/qa/page-verification/phase-2/PG-063/browser-closeout/apps/web/test-results-pg063-T020-T022/staff-workload-pg063-PG-06-0d4d1--and-draft-preserving-retry-chromium/error-context.md:generic-api-key:331
-b961fc7a05524ca555f0d811005b88191674a20c:docs/qa/page-verification/phase-2/PG-063/browser-closeout/apps/web/test-results-pg063-T020-T022/staff-workload-pg063-PG-06-25e38-livery-and-account-teardown-chromium/error-context.md:generic-api-key:148
 b961fc7a05524ca555f0d811005b88191674a20c:docs/qa/page-verification/phase-2/PG-063/browser-closeout/apps/web/test-results-pg063-T020-T022/staff-workload-pg063-PG-06-25e38-livery-and-account-teardown-chromium/error-context.md:generic-api-key:48
+b961fc7a05524ca555f0d811005b88191674a20c:docs/qa/page-verification/phase-2/PG-063/browser-closeout/apps/web/test-results-pg063-T020-T022/staff-workload-pg063-PG-06-25e38-livery-and-account-teardown-chromium/error-context.md:generic-api-key:148
 b961fc7a05524ca555f0d811005b88191674a20c:docs/qa/page-verification/phase-2/PG-063/browser-closeout/apps/web/test-results-pg063-T022-3/staff-workload-pg063-PG-06-0d4d1--and-draft-preserving-retry-chromium/error-context.md:generic-api-key:318
 b961fc7a05524ca555f0d811005b88191674a20c:docs/qa/page-verification/phase-2/PG-063/browser-targeted/apps/web/test-results-pg063-assignment/staff-workload-pg063-PG-06-c3a05-alidation-supporting-checks-chromium/error-context.md:generic-api-key:153
 b961fc7a05524ca555f0d811005b88191674a20c:docs/qa/page-verification/phase-2/PG-063/browser-targeted/apps/web/test-results-pg063-details/staff-workload-pg063-PG-06-1b958-placement-supporting-checks-chromium/error-context.md:generic-api-key:186
@@ -80,3 +95,6 @@ b961fc7a05524ca555f0d811005b88191674a20c:docs/qa/page-verification/phase-2/PG-06
 b961fc7a05524ca555f0d811005b88191674a20c:docs/qa/page-verification/phase-2/PG-063/browser-targeted/apps/web/test-results-pg063-reduced/staff-workload-pg063-PG-06-4a697--measured-responsive-layout-chromium/error-context.md:generic-api-key:384
 b961fc7a05524ca555f0d811005b88191674a20c:docs/qa/page-verification/phase-2/PG-063/browser-targeted/apps/web/test-results-pg063-support-2/staff-workload-pg063-PG-06-4f66b-ty-dialog-supporting-checks-chromium/error-context.md:generic-api-key:151
 b961fc7a05524ca555f0d811005b88191674a20c:docs/qa/page-verification/phase-2/PG-063/mock-attempt-3/error-context.md:generic-api-key:241
+
+# Non-secret UUID used to deduplicate submissions in the Product Photography booking seed.
+c176578bdc3c33f9eb4356e8407e5a163a3db698:apps/api/prisma/seed/seed-product-photography.ts:generic-api-key:111

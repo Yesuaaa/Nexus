@@ -1,3 +1,4 @@
+import { requireAdminPage } from "../auth/admin-page.middleware.js"
 import { json, Router } from "express"
 import { requireAuth, requirePermission } from "../auth/auth.middleware.js"
 import { Permission } from "../auth/auth.permissions.js"
@@ -5,7 +6,7 @@ import { authRateLimit } from "../auth/auth.limiter.js"
 import { publicServicesService } from "./public-services.service.js"
 
 export const publicServicesRouter = Router()
-publicServicesRouter.use(authRateLimit({ production: 90 }))
+publicServicesRouter.use(authRateLimit(90))
 publicServicesRouter.get("/services", async (request, response) => {
   response.json(
     await publicServicesService.list(
@@ -22,7 +23,7 @@ publicServicesRouter.get("/services/:id", async (request, response) => {
 })
 publicServicesRouter.post(
   "/services/:id/inquiries",
-  authRateLimit({ production: 3 }),
+  authRateLimit(3),
   json({ limit: "32kb" }),
   async (request, response) => {
     const result = await publicServicesService.submit(
@@ -55,6 +56,7 @@ serviceInquiriesRouter.get(
 serviceInquiriesRouter.patch(
   "/:id",
   requirePermission(Permission.SERVICE_INQUIRIES_MANAGE),
+  requireAdminPage("service-inquiries", "edit"),
   json({ limit: "8kb" }),
   async (request, response) => {
     const inquiry = await publicServicesService.review(

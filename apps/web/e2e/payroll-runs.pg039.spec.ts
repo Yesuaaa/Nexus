@@ -22,9 +22,11 @@ async function enableControlledObsoleteDelivery(page: Page) {
         input instanceof Request ? input.url : input,
         location.href,
       )
+      const controlledPath = document.documentElement?.dataset.pg039Deliver
       if (
-        url.pathname + url.search ===
-        document.documentElement?.dataset.pg039Deliver
+        controlledPath &&
+        (url.pathname + url.search === controlledPath ||
+          url.pathname === controlledPath)
       )
         return original(input, { ...init, signal: null })
       return original(input, init)
@@ -404,14 +406,31 @@ async function mockDetails(
         payslip: null,
         payslipStatus: "NOT_GENERATED",
       }
+      const nullItem = {
+        ...item,
+        id: "pg039-null-revision-item",
+        employeeName: "Synthetic null revision 1",
+        grossAmount: null,
+        deductionsAmount: null,
+        netAmount: null,
+        components: [],
+      }
       if (request.method() === "GET" && endpoint === firstRun.id + "/items") {
         itemReads.push(url.search)
+        const rows =
+          selected === first.id ? [item, nullItem] : selected ? [item] : []
+        const search = url.searchParams.get("search")?.toLowerCase() ?? ""
+        const filtered = rows.filter(({ employeeName }) =>
+          employeeName.toLowerCase().includes(search),
+        )
+        const page = Number(url.searchParams.get("page") ?? 1)
+        const pageSize = 10
         return route.fulfill({
           json: {
-            rows: selected ? [item] : [],
-            page: 1,
-            pageSize: 10,
-            total: selected ? 1 : 0,
+            rows: filtered.slice((page - 1) * pageSize, page * pageSize),
+            page,
+            pageSize,
+            total: filtered.length,
             calculationId: selected ?? null,
           },
         })
@@ -421,6 +440,11 @@ async function mockDetails(
         endpoint === firstRun.id + "/items/" + item.id
       )
         return route.fulfill({ json: item })
+      if (
+        request.method() === "GET" &&
+        endpoint === firstRun.id + "/items/" + nullItem.id
+      )
+        return route.fulfill({ json: nullItem })
       if (
         request.method() === "POST" &&
         endpoint.startsWith(firstRun.id + "/")
@@ -489,6 +513,35 @@ test("[PG-039-F001-A006-T006] selects explicit revisions and opens the matching 
         new URLSearchParams(search).get("calculationId") === "pg039-revision-1",
     ),
   ).toBe(true)
+  const search = page.getByRole("searchbox", {
+    name: "Search employees in this run",
+  })
+  await search.fill("no matching synthetic employee")
+  await expect(
+    page.getByText("No employee results in this calculation revision."),
+  ).toBeVisible()
+  expect(new URLSearchParams(itemReads.at(-1)).get("search")).toBe(
+    "no matching synthetic employee",
+  )
+  await search.fill("")
+  await expect(opener).toBeVisible()
+  const nullItemOpener = page.getByRole("button", {
+    name: "View Synthetic null revision 1 calculation",
+  })
+  await expect(nullItemOpener).toBeVisible()
+  const nullRow = page.getByRole("row").filter({ has: nullItemOpener })
+  await expect(nullRow.getByText("—", { exact: true })).toHaveCount(2)
+  await nullItemOpener.click()
+  await expect(
+    page.getByText("No calculation lines were produced.", { exact: true }),
+  ).toBeVisible()
+  await page.getByRole("button", { name: "Back to employees" }).click()
+  await expect(opener).toBeVisible()
+  expect(new URLSearchParams(itemReads.at(-1)).get("search") ?? "").toBe("")
+  expect(new URLSearchParams(itemReads.at(-1)).get("page") ?? "1").toBe("1")
+  expect(new URLSearchParams(itemReads.at(-1)).get("calculationId")).toBe(
+    "pg039-revision-1",
+  )
   await opener.click()
   await expect(
     page.getByText("Synthetic base pay", { exact: true }),
@@ -497,8 +550,8 @@ test("[PG-039-F001-A006-T006] selects explicit revisions and opens the matching 
   await expect(
     page.getByRole("dialog", { name: "Synthetic cutoff 01" }),
   ).toBeVisible()
-  await expect(opener).toBeFocused()
   expect(writes).toEqual({ calculate: [], submit: [] })
+  await expect(opener).toBeFocused()
 })
 
 test("[PG-039-F001-A008-T008] preserves revision on failure and recalculates the selected run on retry", async ({
@@ -506,6 +559,7 @@ test("[PG-039-F001-A008-T008] preserves revision on failure and recalculates the
 }) => {
   await restoreSession(page, "ADMIN")
   const { writes, setDetail } = await mockDetails(page)
+  await enableControlledObsoleteDelivery(page)
   await page.goto(runsPath)
   await openRun(page)
   const recalculate = page.getByRole("button", {
@@ -586,13 +640,67 @@ test("[PG-039-F001-A008-T008] preserves revision on failure and recalculates the
     held.open()
   }
   await expect(page.getByText("New calculation revision saved")).toBeVisible()
+
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Close", exact: true })
+    .last()
+    .click()
+  setDetail(runDetail([], "DRAFT"))
+  const calculatePath = `/api/payroll/runs/${firstRun.id}/calculate`
+  await page.evaluate((path) => {
+    document.documentElement.dataset.pg039Deliver = path
+  }, calculatePath)
+  const calculateEntered = latch()
+  const calculateRelease = latch()
+  await page.route(
+    `**${calculatePath}`,
+    async (route) => {
+      writes.calculate.push({
+        method: route.request().method(),
+        body: route.request().postDataJSON() as unknown,
+      })
+      calculateEntered.open()
+      await calculateRelease.wait
+      await route.fulfill({ json: runDetail([revision(1)], "CALCULATED") })
+    },
+    { times: 1 },
+  )
+  try {
+    await openRun(page)
+    await page.getByRole("button", { name: "Calculate draft" }).click()
+    await calculateEntered.wait
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: "Close", exact: true })
+      .last()
+      .click()
+    await openRun(page, "02")
+    await expect(
+      page.getByText("This run has not been calculated"),
+    ).toBeVisible()
+    const delivered = page.waitForResponse((response) =>
+      response.url().endsWith(calculatePath),
+    )
+    calculateRelease.open()
+    await (await delivered).finished()
+    await expect(
+      page.getByRole("heading", { name: "Synthetic cutoff 02" }),
+    ).toBeVisible()
+    await expect(page.getByRole("button", { name: "Revision 1" })).toHaveCount(
+      0,
+    )
+  } finally {
+    calculateRelease.open()
+  }
+  expect(writes.calculate.at(-1)).toEqual({ method: "POST", body: null })
 })
 
 test("[PG-039-F001-A009-T009] renders literal snapshot text and keeps the latest run selected", async ({
   page,
 }) => {
   await restoreSession(page, "ADMIN")
-  const { writes } = await mockDetails(page, { marker: true })
+  const { writes, itemReads } = await mockDetails(page, { marker: true })
   await enableControlledObsoleteDelivery(page)
   await page.addInitScript(() => {
     customElements.define(
@@ -679,6 +787,143 @@ test("[PG-039-F001-A009-T009] renders literal snapshot text and keeps the latest
     .getByRole("button", { name: "Close", exact: true })
     .last()
     .click()
+  const itemPath = `/api/payroll/runs/${firstRun.id}/items`
+  const itemAbortEntered = latch()
+  const itemAbortRelease = latch()
+  await page.route(
+    (url) => url.pathname === itemPath,
+    async (route) => {
+      itemAbortEntered.open()
+      await itemAbortRelease.wait
+      await route.fulfill({
+        json: {
+          rows: [],
+          page: 1,
+          pageSize: 10,
+          total: 0,
+          calculationId: null,
+        },
+      })
+    },
+    { times: 1 },
+  )
+  const itemAbort = page
+    .waitForEvent("requestfailed", {
+      predicate: (request) => new URL(request.url()).pathname === itemPath,
+      timeout: 5000,
+    })
+    .then(
+      (request) => request.failure()?.errorText ?? null,
+      () => null,
+    )
+  try {
+    await openRun(page)
+    await page.getByRole("tab", { name: "Employees", exact: true }).click()
+    await itemAbortEntered.wait
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: "Close", exact: true })
+      .last()
+      .click()
+    await openRun(page, "02")
+    await expect(
+      page.getByRole("heading", { name: "Synthetic cutoff 02" }),
+    ).toBeVisible()
+    expect(await itemAbort).toMatch(/abort/i)
+  } finally {
+    itemAbortRelease.open()
+  }
+
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Close", exact: true })
+    .last()
+    .click()
+  const obsoleteItemsPath = `/api/payroll/runs/${firstRun.id}/items`
+  await page.evaluate((path) => {
+    document.documentElement.dataset.pg039Deliver = path
+  }, obsoleteItemsPath)
+  const obsoleteItemsEntered = latch()
+  const obsoleteItemsRelease = latch()
+  await page.route(
+    (url) => url.pathname === obsoleteItemsPath,
+    async (route) => {
+      obsoleteItemsEntered.open()
+      await obsoleteItemsRelease.wait
+      await route.fulfill({
+        json: {
+          rows: [
+            {
+              id: "pg039-obsolete-item",
+              employeeId: "pg039-obsolete-employee",
+              employeeNumber: "PG039-OLD",
+              employeeName: "Obsolete old-run employee",
+              employmentType: "FULL_TIME",
+              status: "CALCULATED",
+              currency: "PHP",
+              grossAmount: "1.00",
+              deductionsAmount: "0.00",
+              netAmount: "1.00",
+              compensationSnapshot: [],
+              attendanceSnapshot: {
+                policyMissing: false,
+                expectedWorkdays: [],
+                workdays: [],
+                overtimeAdjustments: [],
+              },
+              warnings: [],
+              blocks: [],
+              calculation: revision(2),
+              components: [],
+              payslip: null,
+              payslipStatus: "NOT_GENERATED",
+            },
+          ],
+          page: 1,
+          pageSize: 10,
+          total: 1,
+          calculationId: "pg039-revision-2",
+        },
+      })
+    },
+    { times: 1 },
+  )
+  try {
+    await openRun(page)
+    await page.getByRole("tab", { name: "Employees", exact: true }).click()
+    await obsoleteItemsEntered.wait
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: "Close", exact: true })
+      .last()
+      .click()
+    await openRun(page, "02")
+    await expect(
+      page.getByRole("heading", { name: "Synthetic cutoff 02" }),
+    ).toBeVisible()
+    const delivered = page.waitForResponse((response) => {
+      const url = new URL(response.url())
+      return url.pathname === obsoleteItemsPath
+    })
+    obsoleteItemsRelease.open()
+    await (await delivered).finished()
+    await expect(
+      page.getByRole("heading", { name: "Synthetic cutoff 02" }),
+    ).toBeVisible()
+    await expect(
+      page.getByText("Obsolete old-run employee", { exact: true }),
+    ).toHaveCount(0)
+  } finally {
+    obsoleteItemsRelease.open()
+  }
+  expect(itemReads.length).toBeGreaterThan(0)
+
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Close", exact: true })
+    .last()
+    .click()
+
   const oldPath = "/api/payroll/runs/" + firstRun.id
   await page.evaluate((path) => {
     document.documentElement.dataset.pg039Deliver = path

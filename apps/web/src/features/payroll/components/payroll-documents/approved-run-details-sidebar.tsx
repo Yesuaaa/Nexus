@@ -45,6 +45,7 @@ export function ApprovedRunDetailsSidebar({
   onClose,
   onAction,
   onChanged,
+  onEscapeKeyDown,
 }: {
   runId: string
   refreshKey: number
@@ -53,6 +54,7 @@ export function ApprovedRunDetailsSidebar({
   onClose: () => void
   onAction: (action: "generate" | "publish", run: PayrollRun) => void
   onChanged: () => void
+  onEscapeKeyDown?: (event: KeyboardEvent) => void
 }) {
   const panel = useSidePanel(onClose)
   const [tab, setTab] = useState("overview")
@@ -104,11 +106,22 @@ export function ApprovedRunDetailsSidebar({
   const publishedCount = calculation?.payslipPublishedCount ?? 0
   const generationStatus = calculation?.payslipStatus ?? "NOT_GENERATED"
   const detailDescription = run.data
-    ? `${run.data.period.cutoffLabel} · Revision ${calculation?.revision ?? "—"}`
+    ? [
+        run.data.reference,
+        run.data.period.cutoffLabel,
+        `Revision ${calculation?.revision ?? "—"}`,
+      ]
+        .filter(Boolean)
+        .join(" · ")
     : "Approved payroll run"
 
   return (
-    <SidePanel open={panel.open} onOpenChange={panel.onOpenChange} busy={busy}>
+    <SidePanel
+      open={panel.open}
+      onOpenChange={panel.onOpenChange}
+      busy={busy}
+      onEscapeKeyDown={onEscapeKeyDown}
+    >
       <SidePanelHeader
         title="Payslip Details"
         description={detailDescription}
@@ -266,7 +279,7 @@ export function ApprovedRunDetailsSidebar({
                                 {item.employeeName}
                               </span>
                               <span
-                                className="block min-w-0 truncate text-[10px] text-[#738096]"
+                                className="block min-w-0 truncate text-[10px] text-[color:var(--portal-muted-foreground,#738096)]"
                                 title={item.employeeNumber}
                               >
                                 {item.employeeNumber}
@@ -334,7 +347,10 @@ export function ApprovedRunDetailsSidebar({
                 !employeeCount ||
                 generatedCount >= employeeCount
               }
-              onClick={() => onAction("generate", run.data!)}
+              onClick={(event) => {
+                event.currentTarget.focus()
+                onAction("generate", run.data!)
+              }}
             >
               {generatedCount >= employeeCount
                 ? "Payslips generated"
@@ -348,7 +364,10 @@ export function ApprovedRunDetailsSidebar({
                 generatedCount < employeeCount ||
                 publishedCount >= employeeCount
               }
-              onClick={() => onAction("publish", run.data!)}
+              onClick={(event) => {
+                event.currentTarget.focus()
+                onAction("publish", run.data!)
+              }}
             >
               {publishedCount >= employeeCount
                 ? "Payslips published"

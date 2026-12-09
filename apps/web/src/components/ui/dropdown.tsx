@@ -13,6 +13,8 @@ import { CheckIcon } from "@/components/ui/check-icon"
 import { dropdownItemClass, dropdownMenuClass } from "./dropdown-styles"
 import { cn } from "@/lib/utils"
 import { focusRing } from "@/components/layout/styles"
+import { MenuMotion } from "./menu-motion"
+import { OptionLabelSize } from "./option-label-size"
 
 const OPEN_EVENT = "exclusive-menu-open"
 
@@ -123,6 +125,7 @@ export function Dropdown<T extends string>({
 
       menu.style.top = `${top}px`
       menu.style.left = `${left}px`
+      menu.style.transformOrigin = `${align} ${openAbove ? "bottom" : "top"}`
       menu.style.visibility =
         t.bottom > viewportTop && t.top < viewportTop + viewportHeight
           ? "visible"
@@ -195,7 +198,7 @@ export function Dropdown<T extends string>({
         ref={triggerRef}
         type="button"
         className={cn(
-          "flex h-[38px] w-full min-w-0 items-center justify-between gap-3 rounded-lg border border-[#dce3ed] bg-background pr-3 pl-[11px] text-left text-foreground cursor-pointer disabled:cursor-not-allowed disabled:opacity-55",
+          "flex h-[38px] w-full min-w-0 items-center justify-between gap-3 rounded-lg border border-[color:var(--portal-border,#dce3ed)] bg-background pr-3 pl-[11px] text-left text-foreground cursor-pointer disabled:cursor-not-allowed disabled:opacity-55",
           focusRing,
           triggerClassName,
         )}
@@ -211,11 +214,16 @@ export function Dropdown<T extends string>({
           }
         }}
       >
-        <span className="min-w-0 break-words">
-          {options[selectedIndex]?.label}
+        <span className="grid min-w-0 break-words">
+          <span className="col-start-1 row-start-1 min-w-0">
+            {options[selectedIndex]?.label}
+          </span>
+          <OptionLabelSize
+            labels={options.map((option) => option.label).join("\n")}
+          />
         </span>
         <svg
-          className="flex-none fill-none stroke-[#526686] stroke-[1.5] [stroke-linecap:round] [stroke-linejoin:round]"
+          className="flex-none fill-none stroke-[color:var(--portal-muted-foreground,#526686)] stroke-[1.5] [stroke-linecap:round] [stroke-linejoin:round]"
           viewBox="0 0 12 12"
           width="12"
           height="12"
@@ -226,7 +234,7 @@ export function Dropdown<T extends string>({
       </button>
       {open &&
         createPortal(
-          <div
+          <MenuMotion
             ref={menuRef}
             className={cn(
               "fixed z-[130] min-w-0 overflow-x-hidden overflow-y-auto overscroll-contain",
@@ -265,7 +273,7 @@ export function Dropdown<T extends string>({
                 {option.value === value && <CheckIcon />}
               </button>
             ))}
-          </div>,
+          </MenuMotion>,
           document.body,
         )}
     </div>

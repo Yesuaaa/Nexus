@@ -8,7 +8,7 @@ import { getPrisma } from "../../lib/db.js"
 import { fail } from "../../shared/http-error.js"
 import { paginate } from "../../shared/query/pagination.js"
 import { hasPermission, Permission } from "../auth/auth.permissions.js"
-import { payMongoDisbursements } from "./paymongo-disbursements.js"
+import { livePayrollDisbursements } from "./payroll-xendit-payout.js"
 import { manilaToday } from "./payroll.service.js"
 import { validatePayrollConfiguration } from "./payroll.schema.js"
 import { isPayrollSimulatorEnabled } from "./payroll-simulator.js"
@@ -222,7 +222,7 @@ export async function readPayrollReadiness() {
     id: "real-disbursement",
     label: "Real Disbursement",
     state: "UNAVAILABLE",
-    reason: payMongoDisbursements.enabled
+    reason: livePayrollDisbursements.enabled
       ? "LIVE_EXECUTION_UNSUPPORTED"
       : "LIVE_EXECUTION_DISABLED",
     description:
@@ -256,6 +256,7 @@ const visibleActivities = new Set([
   "DISBURSEMENT_CANCELLED",
   "DISBURSEMENT_TEST_DESTINATION",
   "DISBURSEMENT_SIMULATED",
+  "DISBURSEMENT_XENDIT_SANDBOX_REQUESTED",
   "RECONCILIATION_OBSERVED",
   "RECONCILIATION_DECIDED",
 ])

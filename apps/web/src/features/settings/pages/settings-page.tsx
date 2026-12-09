@@ -41,7 +41,7 @@ import {
 } from "../providers/preferences-provider"
 import { errorMessage } from "@/lib/error-message"
 const inputClass =
-  "min-h-11 w-full rounded-lg border border-[#d8e1ef] bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-[#294a9b]"
+  "min-h-11 w-full rounded-lg border border-[color:var(--portal-control-border,#d8e1ef)] bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--portal-ring,#294a9b)]"
 export function SettingsPage() {
   const { preferences, update } = usePreferences()
   const { formatDateTime } = useDatePreferences()
@@ -140,17 +140,17 @@ export function SettingsPage() {
   }
   const dirty = JSON.stringify(draft) !== JSON.stringify(original)
   return (
-    <main className="mt-4 min-w-0 rounded-2xl border border-[#e1e6ee] bg-background p-5 text-[#182235] sm:p-8">
+    <main className="mt-4 min-w-0 rounded-2xl border border-[color:var(--portal-border,#e1e6ee)] bg-background p-5 text-[color:var(--portal-foreground,#182235)] sm:p-8">
       <header className="mb-6">
         <h1 className="m-0 text-xl font-semibold tracking-tight">Settings</h1>
-        <p className="mt-2 mb-0 text-sm text-[#667b9e]">
+        <p className="mt-2 mb-0 text-sm text-[color:var(--portal-muted-foreground,#667b9e)]">
           Manage your security, notifications, and preferences.
         </p>
       </header>
       <Tabs value={tab} onValueChange={setTab}>
         <TabsList
           aria-label="Settings sections"
-          className="mb-6 h-auto w-full justify-start gap-1 overflow-x-auto rounded-none border-b border-[#e1e6ee] bg-transparent p-0"
+          className="mb-6 h-auto w-full justify-start gap-1 overflow-x-auto rounded-none border-b border-[color:var(--portal-border,#e1e6ee)] bg-transparent p-0"
         >
           {[
             { id: "security", label: "Security", Icon: ShieldCheck },
@@ -164,7 +164,7 @@ export function SettingsPage() {
             <TabsTrigger
               key={id}
               value={id}
-              className="min-h-12 gap-2 rounded-none border-b-2 border-transparent px-3 text-xs data-[state=active]:border-[#203f8c] data-[state=active]:bg-transparent data-[state=active]:text-[#203f8c] data-[state=active]:shadow-none sm:px-5"
+              className="min-h-12 gap-2 rounded-none border-b-2 border-transparent px-3 text-xs data-[state=active]:border-[color:var(--portal-brand,#203f8c)] data-[state=active]:bg-transparent data-[state=active]:text-[color:var(--portal-selected-text,#203f8c)] data-[state=active]:shadow-none sm:px-5"
             >
               <Icon
                 size={16}
@@ -178,7 +178,7 @@ export function SettingsPage() {
         {error && (
           <div
             role="alert"
-            className="mb-5 flex flex-wrap items-center gap-3 rounded-lg border border-[#efc9cf] p-4 text-sm text-[#a42f40]"
+            className="mb-5 flex flex-wrap items-center gap-3 rounded-lg border border-[color:var(--portal-danger-border,#efc9cf)] p-4 text-sm text-[color:var(--portal-danger,#a42f40)]"
           >
             {error}
             {!draft && (
@@ -198,14 +198,14 @@ export function SettingsPage() {
           <div className="min-w-0">
             <TabsContent value="security" className="m-0">
               <div className="grid gap-4">
-                <section className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-[#dfe6f0] bg-[#f8faff] p-5">
+                <section className="portal-content-card flex flex-wrap items-center justify-between gap-4 rounded-xl border border-[color:var(--portal-border,#dfe6f0)] bg-[var(--portal-elevated,#f8faff)] p-5">
                   <div className="flex items-start gap-3">
-                    <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-[#edf2fa] text-[#667b9e]">
+                    <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-[var(--portal-hover,#edf2fa)] text-[color:var(--portal-muted-foreground,#667b9e)]">
                       <KeyRound size={17} aria-hidden="true" />
                     </span>
                     <div>
                       <h2 className="m-0 text-sm font-semibold">Password</h2>
-                      <p className="mt-1 mb-0 text-xs leading-5 text-[#738096]">
+                      <p className="mt-1 mb-0 text-xs leading-5 text-[color:var(--portal-muted-foreground,#738096)]">
                         Keep your account password secure and up to date.
                       </p>
                     </div>
@@ -222,10 +222,10 @@ export function SettingsPage() {
                 <section
                   id="active-sessions"
                   tabIndex={-1}
-                  className="rounded-xl border border-[#dfe6f0] p-5 focus-visible:outline-2 focus-visible:outline-[#294a9b]"
+                  className="portal-content-card rounded-xl border border-[color:var(--portal-border,#dfe6f0)] p-5 focus-visible:outline-2 focus-visible:outline-[color:var(--portal-ring,#294a9b)]"
                 >
                   <h2 className="m-0 text-sm font-semibold">Active sessions</h2>
-                  <p className="mt-2 mb-6 text-xs leading-5 text-[#738096]">
+                  <p className="mt-2 mb-6 text-xs leading-5 text-[color:var(--portal-muted-foreground,#738096)]">
                     Review where you’re signed in. End a session you don’t
                     recognize.
                   </p>
@@ -234,7 +234,7 @@ export function SettingsPage() {
                       Loading sessions…
                     </p>
                   ) : sessions.length ? (
-                    <ul className="m-0 list-none divide-y divide-[#e1e6ee] p-0">
+                    <ul className="m-0 list-none divide-y divide-[color:var(--portal-border,#e1e6ee)] p-0">
                       {sessions.map((session) => (
                         <li
                           key={session.id}
@@ -242,24 +242,24 @@ export function SettingsPage() {
                         >
                           <Monitor
                             size={18}
-                            className="mt-1 shrink-0 text-[#667b9e]"
+                            className="mt-1 shrink-0 text-[color:var(--portal-muted-foreground,#667b9e)]"
                             aria-hidden="true"
                           />
                           <div className="min-w-0 flex-1">
                             <p className="m-0 break-words text-sm font-medium">
                               {session.device}
                             </p>
-                            <p className="mt-1 mb-0 text-xs leading-5 text-[#738096]">
+                            <p className="mt-1 mb-0 text-xs leading-5 text-[color:var(--portal-muted-foreground,#738096)]">
                               {session.location
                                 ? `${session.location} · Approximate location`
                                 : "Location unavailable"}
                             </p>
                             {session.current && (
-                              <span className="mt-1 inline-block text-xs font-medium text-[#23724d]">
+                              <span className="mt-1 inline-block text-xs font-medium text-[color:var(--portal-success,#23724d)]">
                                 Current session
                               </span>
                             )}
-                            <p className="mt-2 mb-0 text-xs leading-5 text-[#738096]">
+                            <p className="mt-2 mb-0 text-xs leading-5 text-[color:var(--portal-muted-foreground,#738096)]">
                               {session.lastActiveAt
                                 ? "Last active " +
                                   formatDateTime(session.lastActiveAt)
@@ -270,7 +270,7 @@ export function SettingsPage() {
                           {!session.current && (
                             <Button
                               variant="outline"
-                              className="min-h-10 border-[#bc3649] text-xs text-[#bc3649] hover:bg-[#fff0f1] hover:text-[#9f2638] focus-visible:ring-[#bc3649]"
+                              className="min-h-10 border-[color:var(--portal-danger-border,#bc3649)] text-xs text-[color:var(--portal-danger,#bc3649)] hover:bg-[var(--portal-danger-hover,#fff0f1)] hover:text-[color:var(--portal-danger,#9f2638)] focus-visible:ring-[#bc3649]"
                               onClick={() => {
                                 setSessionError("")
                                 setTarget(session)
@@ -283,14 +283,14 @@ export function SettingsPage() {
                       ))}
                     </ul>
                   ) : (
-                    <p className="text-sm text-[#738096]">
+                    <p className="text-sm text-[color:var(--portal-muted-foreground,#738096)]">
                       No active sessions to display.
                     </p>
                   )}
-                  <div className="mt-5 border-t border-[#e1e6ee] pt-5">
+                  <div className="mt-5 border-t border-[color:var(--portal-border,#e1e6ee)] pt-5">
                     <Button
                       variant="outline"
-                      className="min-h-11 w-full border-[#bc3649] text-xs text-[#bc3649] hover:bg-[#fff0f1] hover:text-[#9f2638] focus-visible:ring-[#bc3649]"
+                      className="min-h-11 w-full border-[color:var(--portal-danger-border,#bc3649)] text-xs text-[color:var(--portal-danger,#bc3649)] hover:bg-[var(--portal-danger-hover,#fff0f1)] hover:text-[color:var(--portal-danger,#9f2638)] focus-visible:ring-[#bc3649]"
                       disabled={
                         loading || !sessions.some((session) => !session.current)
                       }
@@ -301,7 +301,7 @@ export function SettingsPage() {
                     >
                       Sign out all other sessions
                     </Button>
-                    <p className="mt-2 mb-0 text-xs leading-5 text-[#738096]">
+                    <p className="mt-2 mb-0 text-xs leading-5 text-[color:var(--portal-muted-foreground,#738096)]">
                       You’ll stay signed in on this browser.
                     </p>
                   </div>
@@ -356,7 +356,7 @@ export function SettingsPage() {
                     <h2 className="m-0 text-base font-semibold">
                       Date and time
                     </h2>
-                    <p className="mt-2 mb-0 text-xs leading-5 text-[#738096]">
+                    <p className="mt-2 mb-0 text-xs leading-5 text-[color:var(--portal-muted-foreground,#738096)]">
                       Choose how dates and times appear in conversations and
                       notifications.
                     </p>
@@ -365,7 +365,7 @@ export function SettingsPage() {
                     disabled={!draft || saving}
                     className="m-0 grid min-w-0 gap-5 border-0 p-0"
                   >
-                    <label className="grid gap-2 rounded-lg border border-[#dfe6f0] bg-[#f8faff] p-4 text-xs font-medium text-[#52627a]">
+                    <label className="grid gap-2 rounded-lg border border-[color:var(--portal-border,#dfe6f0)] bg-[var(--portal-elevated,#f8faff)] p-4 text-xs font-medium text-[color:var(--portal-secondary-text,#52627a)]">
                       Time zone
                       <select
                         className={inputClass}
@@ -392,7 +392,7 @@ export function SettingsPage() {
                       </select>
                     </label>
                     <div className="grid gap-4">
-                      <label className="grid gap-2 rounded-lg border border-[#dfe6f0] bg-[#f8faff] p-4 text-xs font-medium text-[#52627a]">
+                      <label className="grid gap-2 rounded-lg border border-[color:var(--portal-border,#dfe6f0)] bg-[var(--portal-elevated,#f8faff)] p-4 text-xs font-medium text-[color:var(--portal-secondary-text,#52627a)]">
                         Date format
                         <select
                           className={inputClass}
@@ -416,7 +416,7 @@ export function SettingsPage() {
                           )}
                         </select>
                       </label>
-                      <label className="grid gap-2 rounded-lg border border-[#dfe6f0] bg-[#f8faff] p-4 text-xs font-medium text-[#52627a]">
+                      <label className="grid gap-2 rounded-lg border border-[color:var(--portal-border,#dfe6f0)] bg-[var(--portal-elevated,#f8faff)] p-4 text-xs font-medium text-[color:var(--portal-secondary-text,#52627a)]">
                         Time format
                         <select
                           className={inputClass}

@@ -2,21 +2,19 @@
 
 import Link from "next/link"
 import { useState } from "react"
+import { CheckCircle2, ClipboardList, Clock3, LoaderCircle } from "lucide-react"
 import {
-  CheckCircle2,
-  ClipboardList,
-  Clock3,
-  LoaderCircle,
-  Plus,
-} from "lucide-react"
-import {
-  ClientPageHeader,
-  clientPageHeaderActionClass,
-} from "@/components/layout/client-page-header"
+  PageHeader,
+  PageHeaderButton,
+  PageHeaderPlusIcon,
+} from "@/components/layout/page-header"
 import { contentClass } from "@/components/layout/styles"
-import { Button } from "@/components/ui/button"
 import { ClientTableSkeleton } from "@/components/ui/client-table-skeleton"
-import { FilterSelect, filterBarClass } from "@/components/ui/filter-select"
+import {
+  ClearFiltersButton,
+  FilterSelect,
+  filterBarClass,
+} from "@/components/ui/filter-select"
 import { KpiCards } from "@/components/ui/kpi-cards"
 import { usePaginatedList } from "@/components/ui/use-paginated-list"
 import { TableSearchStatus } from "@/components/ui/table-search-status"
@@ -111,28 +109,28 @@ export function ClientServiceRequestsPage({
       value: summary.total,
       description: "All your service requests",
       icon: ClipboardList,
-      iconClassName: "text-[#2058d4]",
+      iconClassName: "text-[color:var(--portal-selected-text,#2058d4)]",
     },
     {
       label: "Pending",
       value: summary.pending,
       description: "Waiting for Department Head acceptance",
       icon: Clock3,
-      iconClassName: "text-[#b78112]",
+      iconClassName: "text-[color:var(--portal-warning,#b78112)]",
     },
     {
       label: "In Progress",
       value: summary.inProgress,
-      description: "Under review or activated",
+      description: "Under consultation or activated",
       icon: LoaderCircle,
-      iconClassName: "text-[#2058d4]",
+      iconClassName: "text-[color:var(--portal-selected-text,#2058d4)]",
     },
     {
       label: "Concluded",
       value: summary.completed,
       description: "Accomplished service requests",
       icon: CheckCircle2,
-      iconClassName: "text-[#159447]",
+      iconClassName: "text-[color:var(--portal-success,#159447)]",
     },
   ]
   return (
@@ -140,17 +138,19 @@ export function ClientServiceRequestsPage({
       className={cn(contentClass, "p-[clamp(20px,2.1vw,32px)]")}
       aria-label="Booked requests"
     >
-      <ClientPageHeader
+      <PageHeader
         eyebrow="Service requests"
         title="Booked Requests"
         description="Track your requests, review project details, and follow their progress."
+        tone="client"
+        mobileActions="stack"
         actions={
-          <Button asChild className={clientPageHeaderActionClass}>
+          <PageHeaderButton asChild>
             <Link href="/services">
-              <Plus size={16} aria-hidden="true" />
+              <PageHeaderPlusIcon />
               New Service Request
             </Link>
-          </Button>
+          </PageHeaderButton>
         }
       />
       <div className="mt-[clamp(30px,4vw,52px)]">
@@ -160,14 +160,18 @@ export function ClientServiceRequestsPage({
           pending={!list.hasLoaded}
           unavailable={Boolean(list.error)}
           showCharts={false}
-          variant="blue"
-          className="grid-cols-4 max-[1100px]:grid-cols-2 max-[480px]:grid-cols-1"
+          variant="strip"
+          className="grid-cols-4 max-[900px]:grid-cols-2"
         />
       </div>
-      <section className="@container mt-6 min-w-0" aria-label="Request history">
-        <div className={`${filterBarClass} pb-4`}>
+      <section
+        className="@container mt-6 min-w-0 overflow-hidden rounded-[13px] border border-[color:var(--portal-border,#dce3ee)] bg-background"
+        aria-label="Request history"
+      >
+        <div className={`${filterBarClass} p-4`}>
           <SearchField
             label="Search service requests"
+            containerClassName="flex-1 rounded-full bg-[var(--portal-canvas,#f4f7f9)]"
             placeholder="Search reference, service or package…"
             value={search}
             maxLength={100}
@@ -197,13 +201,7 @@ export function ClientServiceRequestsPage({
             }}
           />
           {Boolean(search || status) && (
-            <Button
-              variant="outline"
-              className="h-[34px] text-xs max-[560px]:h-11"
-              onClick={clearFilters}
-            >
-              Clear filters
-            </Button>
+            <ClearFiltersButton onClear={clearFilters} />
           )}
         </div>
         {!list.hasLoaded ||
@@ -211,8 +209,8 @@ export function ClientServiceRequestsPage({
         (list.loading && !list.hasCurrentData && !list.previewing) ? (
           <ClientTableSkeleton
             label="your service requests"
-            columns={6}
-            gridClassName="grid grid-cols-[76px_minmax(180px,1.25fr)_minmax(180px,1.25fr)_minmax(120px,.8fr)_minmax(130px,.9fr)_140px] items-center gap-3.5"
+            columns={5}
+            gridClassName="grid grid-cols-[minmax(180px,2fr)_minmax(140px,1.2fr)_minmax(100px,1fr)_minmax(100px,1fr)_70px] items-center gap-3.5"
           />
         ) : (
           <ClientRequestsTable
@@ -250,7 +248,7 @@ export function ClientServiceRequestsPage({
             {...list.footer}
             label="Service request pages"
             onPageChange={setPage}
-            className="text-[#52627a]"
+            className="px-4 pb-4 text-[color:var(--portal-secondary-text,#52627a)]"
           />
         )}
       </section>

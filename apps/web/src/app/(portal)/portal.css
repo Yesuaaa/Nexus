@@ -3,23 +3,168 @@
 @import "tailwindcss/utilities.css" layer(utilities) source("../../");
 @import "../../theme.css";
 
-[data-variant="management"]:has([data-request-submitted]) {
-  & [data-request-submitted],
-  & #app-sidebar,
-  & [data-portal-topbar] {
-    background-color: white;
+body[data-portal-appearance="dark"]
+  [data-variant="management"][data-role]:not([data-role="USER"]) {
+  --border: #242d3d;
+  --portal-border: var(--border);
+  --portal-control-border: var(--portal-border);
+  --portal-surface-border: #2b3546;
+  --portal-table-divider: #273142;
+}
+
+@layer utilities {
+  body[data-portal-appearance="dark"]
+    [data-variant="management"][data-role]:not([data-role="USER"]) {
+    & .portal-content-card,
+    & .portal-table-frame,
+    & table,
+    & [role="table"] {
+      border-color: var(--portal-surface-border);
+      background-color: #1c2330;
+    }
+
+    & [role="table"] [role="row"].bg-background,
+    & table > tbody > tr.bg-background {
+      background-color: #1c2330;
+    }
+
+    & table :is(thead, tbody, tr, th, td),
+    &
+      [role="table"]
+      :is(
+        [role="row"],
+        [role="columnheader"],
+        [role="cell"],
+        [role="rowheader"]
+      ) {
+      border-color: var(--portal-table-divider);
+    }
+  }
+}
+
+[data-variant="management"][data-role]:not([data-role="USER"]) {
+  & table > thead > tr,
+  & [role="table"] [role="row"]:has(> [role="columnheader"]) {
+    background-color: var(--portal-skeleton, #e8eef2);
   }
 
+  @media (hover: hover) {
+    & table > tbody > tr:hover,
+    &
+      [role="table"]
+      [role="row"]:has(> :is([role="cell"], [role="rowheader"])):hover {
+      background-color: var(--portal-skeleton, #e8eef2);
+    }
+  }
+}
+
+@media (min-width: 768px) and (prefers-reduced-motion: no-preference) {
+  @starting-style {
+    [data-conversation-rail] {
+      width: var(--workspace-sidebar-width);
+    }
+  }
+}
+
+[data-variant="management"]:has([data-request-submitted]) {
   & [data-portal-access-label],
   & #app-sidebar button[aria-controls="app-sidebar"],
   & [data-portal-topbar] > button,
   & [data-portal-topbar] > div > :is(button, a),
   & [data-portal-topbar] nav li:first-child a,
   & [data-portal-topbar] nav li > svg {
-    color: black;
+    color: var(--portal-submission-text, black);
   }
 
   & [data-portal-topbar] [aria-current="page"] {
-    color: #203f8c;
+    color: var(--portal-selected-text, #203f8c);
+  }
+}
+
+body[data-portal-appearance="light"] {
+  --portal-ring: #294a9b;
+}
+
+body[data-portal-appearance="dark"] {
+  color-scheme: dark;
+  --portal-canvas: #101521;
+  --background: #181f2d;
+  --card: #202a3b;
+  --foreground: #edf3ff;
+  --muted: #252f42;
+  --muted-foreground: #a4b3cb;
+  --border: #293548;
+  --input: #647594;
+  --primary: #3763ef;
+  --primary-foreground: #ffffff;
+  --accent: #293b62;
+  --accent-foreground: #e0e9ff;
+  --ring: #83a2ff;
+  --portal-foreground: var(--foreground);
+  --portal-muted-foreground: var(--muted-foreground);
+  --portal-border: var(--border);
+  --portal-ring: var(--ring);
+  --portal-elevated: #202a3b;
+  --portal-module-tint: 12%;
+  --portal-module-icon-tint: 60%;
+  --portal-secondary-text: #c0cce0;
+  --portal-hover: #283449;
+  --portal-sidebar-hover: #222c3d;
+  --portal-selected: #283e71;
+  --portal-selected-text: #a9c0ff;
+  --portal-danger: #ff9aa5;
+  --portal-danger-hover: #492831;
+  --portal-warning: #f8d599;
+  --portal-warning-surface: #453821;
+  --portal-brand: #3159d8;
+  --portal-brand-hover: #284ec7;
+  --portal-submission-text: var(--foreground);
+  --portal-backdrop: rgb(3 7 17 / 70%);
+  --portal-control-surface: var(--background);
+  --portal-control-border: var(--portal-border);
+  --portal-control-disabled: #222b3c;
+  --portal-control-disabled-border: var(--border);
+  --portal-control-track: #536580;
+  --portal-tooltip-surface: #26344b;
+  --portal-badge-tint: 12%;
+  --portal-badge-ink: 35%;
+  --portal-neutral-surface: #2b3549;
+  --portal-success-surface: #1b3b35;
+  --portal-success: #a1e7c1;
+  --portal-danger-border: #b56878;
+  --portal-danger-action: #a73853;
+  --portal-danger-action-hover: #963047;
+  --portal-skeleton: #28344a;
+  --portal-loading: #34435d;
+  --portal-chart-secondary: #8fa8e5;
+  --portal-chart-series: #789bfa;
+  --portal-chart-neutral: #a1b2ce;
+  --portal-chart-success: #72d6b2;
+  --portal-chart-warning: #f3bd6b;
+  --portal-chart-danger: #f78caa;
+  --portal-chart-purple: #c3a7fa;
+  --portal-chart-leave: #e49a67;
+  --portal-toast-fill: #293e70;
+  --portal-scroll-track: #151c2b;
+  --portal-scroll-thumb: #5679cf;
+  --portal-scroll-thumb-hover: #789bf4;
+}
+
+@media (min-width: 768px) {
+  @supports not selector(::-webkit-scrollbar) {
+    body[data-portal-appearance="dark"],
+    body[data-portal-appearance="dark"] * {
+      scrollbar-color: var(--portal-scroll-thumb) var(--portal-scroll-track);
+    }
+  }
+  body[data-portal-appearance="dark"] ::-webkit-scrollbar-track {
+    background: var(--portal-scroll-track);
+  }
+  body[data-portal-appearance="dark"] ::-webkit-scrollbar-thumb {
+    background: var(--portal-scroll-thumb);
+    border-color: var(--portal-scroll-track);
+  }
+  body[data-portal-appearance="dark"] ::-webkit-scrollbar-thumb:hover {
+    background: var(--portal-scroll-thumb-hover);
   }
 }

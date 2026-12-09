@@ -1,6 +1,45 @@
 import { apiRequest } from "@/features/auth/api/auth-api"
 import type { Account } from "@/features/auth/model/types"
 
+export type PageAccessAction = "read" | "create" | "edit" | "delete"
+export type AdminAccessPage = {
+  id: string
+  group: string
+  label: string
+  actions: PageAccessAction[]
+}
+export type AdminAccess = {
+  access: string[]
+  pages: AdminAccessPage[]
+  presets: { id: string; label: string; access: string[] }[]
+  employeeId: string | null
+}
+
+export function getAdminAccess(id: string, signal?: AbortSignal) {
+  return apiRequest<AdminAccess>(
+    `/api/users/${encodeURIComponent(id)}/access`,
+    { signal },
+  )
+}
+
+export function saveAdminAccess(
+  id: string,
+  access: string[],
+  previousAccess: string[],
+) {
+  return apiRequest<{ access: string[] }>(
+    `/api/users/${encodeURIComponent(id)}/access`,
+    {
+      method: "PATCH",
+      body: JSON.stringify({ access, previousAccess }),
+    },
+  )
+}
+
+export function getManagedAccount(id: string) {
+  return apiRequest<{ user: Account }>(`/api/users/${encodeURIComponent(id)}`)
+}
+
 export type AccountList = {
   users: Account[]
   total: number

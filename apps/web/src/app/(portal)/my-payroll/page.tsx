@@ -1,5 +1,5 @@
-import { PayrollDocumentsPage } from "@/features/payroll/pages/payroll-documents-page"
+import { StaffPayrollPage } from "@/features/payroll/pages/staff-payroll-page"
 
 export default function MyPayrollRoute() {
-  return <PayrollDocumentsPage staff />
+  return <StaffPayrollPage view="overview" />
 }

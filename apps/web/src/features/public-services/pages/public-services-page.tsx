@@ -1,5 +1,6 @@
 "use client"
 
+import "./public-services-page.css"
 import Image from "next/image"
 import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
@@ -40,9 +41,7 @@ import {
 import { useAsyncResource } from "@/lib/use-async-resource"
 import { listPublicServices } from "../api/public-services-api"
 import { publicServicePath } from "../model/public-service-link"
-import { withInquiryService } from "../model/service-inquiry-link"
 import { priceLabel, type PublicService } from "../model/types"
-import styles from "../components/public-services.module.css"
 
 const icons = {
   social: Megaphone,
@@ -69,7 +68,13 @@ export function ServiceVisual({
   const Icon = icons[service.iconKey as keyof typeof icons] ?? Sparkles
 
   return (
-    <div className={large ? styles.detailVisual : styles.serviceVisual}>
+    <div
+      className={
+        large
+          ? "public-services-detail-visual"
+          : "public-services-service-visual"
+      }
+    >
       {service.imageUrl && !failed && !iconOnly ? (
         <Image
           src={service.imageUrl}
@@ -83,7 +88,7 @@ export function ServiceVisual({
           }
           unoptimized
           onError={() => setFailed(true)}
-          className={styles.coverImage}
+          className="public-services-cover-image"
         />
       ) : (
         <Icon size={large ? 110 : 64} strokeWidth={1} aria-hidden="true" />
@@ -102,11 +107,17 @@ export function PublicState({
   onRetry?: () => void
 }) {
   return (
-    <div className={styles.state} role={onRetry ? "alert" : "status"}>
-      {loading && <span className={styles.loadingMark} aria-hidden="true" />}
+    <div className="public-services-state" role={onRetry ? "alert" : "status"}>
+      {loading && (
+        <span className="public-services-loading-mark" aria-hidden="true" />
+      )}
       <p>{message}</p>
       {onRetry && (
-        <button type="button" className={styles.secondary} onClick={onRetry}>
+        <button
+          type="button"
+          className="public-services-secondary"
+          onClick={onRetry}
+        >
           Try again
         </button>
       )}
@@ -164,18 +175,18 @@ export function PublicServicesPage() {
         <section
           data-services-hero-destination
           aria-labelledby="services-hero-heading"
-          className={styles.servicesHero}
+          className="public-services-services-hero"
         >
           <div
             data-services-hero-surface
             aria-hidden="true"
             className="absolute inset-0 -z-10 bg-white"
           />
-          <div className={styles.servicesHeroCopy}>
+          <div className="public-services-services-hero-copy">
             <div
               data-services-hero-card
               aria-hidden="true"
-              className={styles.servicesHeroCard}
+              className="public-services-services-hero-card"
             >
               <span data-services-hero-line="top" />
               <span data-services-hero-line="bottom" />
@@ -318,13 +329,13 @@ export function PublicServiceDetails({
   const router = useRouter()
   return (
     <>
-      <HistoryBackLink href={catalogPath} className={styles.back} />
+      <HistoryBackLink href={catalogPath} className="public-services-back" />
       {!service ? (
-        <div className={styles.state} role="alert">
+        <div className="public-services-state" role="alert">
           <p>Service details are temporarily unavailable.</p>
           <button
             type="button"
-            className={styles.secondary}
+            className="public-services-secondary"
             onClick={() => router.refresh()}
           >
             Try again
@@ -338,24 +349,24 @@ export function PublicServiceDetails({
 }
 
 function ServiceDetailContent({ service }: { service: PublicService }) {
-  const inquiryHref = withInquiryService("/register", service.id)
+  const inquiryHref = publicServicePath(service) + "/inquire"
   return (
     <>
-      <div className={styles.detailHero}>
-        <div className={styles.detailCopy}>
+      <div className="public-services-detail-hero">
+        <div className="public-services-detail-copy">
           <h1>{service.name}</h1>
-          <p className={styles.description}>{service.description}</p>
+          <p className="public-services-description">{service.description}</p>
           {service.keyBenefits.length > 0 && (
             <SimpleAccordion
               items={service.keyBenefits}
               className="mt-7"
-              titleClassName={styles.benefitTitle}
+              titleClassName="public-services-benefit-title"
             />
           )}
           {service.pricing?.amount !== null &&
             service.pricing?.amount !== undefined &&
             service.pricing.pricingModel !== "CUSTOM_QUOTE" && (
-              <span className={styles.price}>
+              <span className="public-services-price">
                 {priceLabel(service.pricing)}
               </span>
             )}
@@ -367,7 +378,7 @@ function ServiceDetailContent({ service }: { service: PublicService }) {
             Start your Inquiry
             <ArrowUpRight size={18} />
           </Link>
-          <p className={styles.small}>
+          <p className="public-services-small">
             An inquiry starts a conversation. It does not confirm a booking.
           </p>
         </div>
@@ -379,19 +390,21 @@ function ServiceDetailContent({ service }: { service: PublicService }) {
       </div>
       {!!service.packages.length && (
         <section
-          className={styles.detailSection}
+          className="public-services-detail-section"
           aria-labelledby="plans-heading"
         >
           <h2 id="plans-heading">Find a plan that fits.</h2>
-          <div className={styles.benefits}>
+          <div className="public-services-benefits">
             {service.packages.map((plan) => (
-              <article className={styles.plan} key={plan.id}>
+              <article className="public-services-plan" key={plan.id}>
                 {plan.isRecommended && (
-                  <span className={styles.recommended}>Recommended</span>
+                  <span className="public-services-recommended">
+                    Recommended
+                  </span>
                 )}
                 <h3>{plan.name}</h3>
                 <p>{plan.description}</p>
-                <strong className={styles.price}>
+                <strong className="public-services-price">
                   {priceLabel(plan.pricing)}
                 </strong>
                 <ul>
@@ -405,7 +418,7 @@ function ServiceDetailContent({ service }: { service: PublicService }) {
                 <Link
                   href={inquiryHref}
                   data-service-inquiry-link
-                  className={styles.secondary}
+                  className="public-services-secondary"
                 >
                   Discuss this service
                   <ArrowUpRight size={16} />
@@ -417,11 +430,11 @@ function ServiceDetailContent({ service }: { service: PublicService }) {
       )}
       {!!service.clientRequirements.length && (
         <section
-          className={styles.detailSection}
+          className="public-services-detail-section"
           aria-labelledby="requirements-heading"
         >
           <h2 id="requirements-heading">Helpful to have in mind.</h2>
-          <ul className={styles.requirements}>
+          <ul className="public-services-requirements">
             {service.clientRequirements.map((item, index) => (
               <li key={index}>
                 <Check size={17} />

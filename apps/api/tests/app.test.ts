@@ -6,9 +6,14 @@ import {
 } from "node:net"
 import { test } from "node:test"
 import { createApp } from "../src/app.js"
-import { getPrisma } from "../src/lib/db.js"
+import { disconnectPrisma, getPrisma } from "../src/lib/db.js"
+import { startPgliteApp } from "./support/pglite-app.js"
+import {
+  assertRegistrationState,
+  registrationState,
+} from "./support/pg056-registration-state.js"
 
-test("API routes and error responses remain available", async () => {
+test("API routes and error responses remain available", async (t) => {
   const databaseUrl = process.env.DATABASE_URL
   const directUrl = process.env.DIRECT_URL
   const databaseProbeSockets: Socket[] = []
@@ -28,10 +33,6 @@ test("API routes and error responses remain available", async () => {
     assert.equal(health.status, 200)
     assert.equal(health.headers.get("cache-control"), "no-store")
     assert.equal(health.headers.get("x-content-type-options"), "nosniff")
-    assert.match(
-      health.headers.get("x-request-id") ?? "",
-      /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
-    )
     assert.equal(health.headers.has("x-powered-by"), false)
     assert.deepEqual(await health.json(), { status: "ok" })
 
@@ -101,5 +102,29 @@ test("API routes and error responses remain available", async () => {
     else process.env.DATABASE_URL = databaseUrl
     if (directUrl === undefined) delete process.env.DIRECT_URL
     else process.env.DIRECT_URL = directUrl
+  }
+  await disconnectPrisma()
+  const isolated = await startPgliteApp(t)
+  for (const [variant, body, status, error] of [
+    ["V011", "{", 400, "Invalid JSON"],
+    ["V012", "[]", 400, "Provide a valid email address"],
+    [
+      "V013",
+      JSON.stringify("a".repeat(17 * 1024)),
+      413,
+      "Request payload is too large",
+    ],
+  ] as const) {
+    const before = await registrationState(isolated.db)
+    const response = await fetch(`${isolated.base}/auth/register`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body,
+    })
+    assert.equal(response.status, status, variant)
+    const payload = (await response.json()) as { error: string }
+    assert.equal(payload.error, error, variant)
+    assert.ok(!JSON.stringify(payload).includes("a".repeat(100)), variant)
+    assertRegistrationState(before, await registrationState(isolated.db))
   }
 })

@@ -139,7 +139,7 @@ export function AttendanceHistoryTable({
               return (
                 <ResponsiveDataTableRow
                   key={key}
-                  className={`${historyGrid} min-h-[68px] min-w-0 border-b border-[#eceef1] px-4 py-3 text-xs last:border-0 @max-[820px]:grid-cols-1 @max-[820px]:gap-y-3.5`}
+                  className={`${historyGrid} min-h-[68px] min-w-0 border-b border-[color:var(--portal-border,#eceef1)] px-4 py-3 text-xs last:border-0 @max-[820px]:grid-cols-1 @max-[820px]:gap-y-3.5`}
                 >
                   <ResponsiveDataTableCell className="min-w-0">
                     {day.employee && (
@@ -151,19 +151,19 @@ export function AttendanceHistoryTable({
                     {!day.employee && (
                       <span className="text-xs font-medium">My attendance</span>
                     )}
-                    <div className="mt-1 text-[#65718a]">
+                    <div className="mt-1 text-[color:var(--portal-muted-foreground,#65718a)]">
                       Work date{" "}
                       <time dateTime={day.workDate}>{day.workDate}</time>
                     </div>
                   </ResponsiveDataTableCell>
-                  <ResponsiveDataTableCell className="min-w-0 text-xs leading-5 text-[#65718a]">
+                  <ResponsiveDataTableCell className="min-w-0 text-xs leading-5 text-[color:var(--portal-muted-foreground,#65718a)]">
                     {firstSession
                       ? attendanceDate(firstSession.startedAt, day.timeZone)
                       : hasLeave
                         ? "—"
                         : "No clock-in recorded"}
                   </ResponsiveDataTableCell>
-                  <ResponsiveDataTableCell className="min-w-0 text-xs leading-5 text-[#65718a]">
+                  <ResponsiveDataTableCell className="min-w-0 text-xs leading-5 text-[color:var(--portal-muted-foreground,#65718a)]">
                     {lastSession?.endedAt
                       ? attendanceDate(lastSession.endedAt, day.timeZone)
                       : lastSession

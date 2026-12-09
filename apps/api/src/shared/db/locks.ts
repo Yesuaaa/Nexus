@@ -18,6 +18,8 @@
  * `lockRows` locks ids one statement at a time in sorted order, so two
  * transactions locking overlapping id sets cannot deadlock on each other.
  *
+ * Recurring invoice jobs acquire the schedule before the service request.
+ *
  * Account rows keep the order of their existing call sites: employee writes
  * lock Department → Employee → User, and `syncEmployeeForUser` locks the
  * Employee row (by `userId`) before falling back to the User row.
@@ -32,7 +34,10 @@ export type LockableTable =
   | "LeaveRequest"
   | "ServiceRequest"
   | "Invoice"
+  | "RecurringInvoiceSchedule"
   | "Expense"
+  | "BillingVendor"
+  | "VendorBill"
   | "BillingConfiguration"
   | "BillingPaymentMethod"
   | "Department"
@@ -43,6 +48,7 @@ export type LockableTable =
   | "ProjectNoteRevision"
   | "ProjectWorkspaceGroup"
   | "RequestConversation"
+  | "InternalConversation"
   | "PricingTemplate"
   | "User"
   | "Employee"
@@ -63,7 +69,10 @@ const lockableTables: ReadonlySet<string> = new Set<LockableTable>([
   "LeaveRequest",
   "ServiceRequest",
   "Invoice",
+  "RecurringInvoiceSchedule",
   "Expense",
+  "BillingVendor",
+  "VendorBill",
   "BillingConfiguration",
   "BillingPaymentMethod",
   "Department",
@@ -74,6 +83,7 @@ const lockableTables: ReadonlySet<string> = new Set<LockableTable>([
   "ProjectNoteRevision",
   "ProjectWorkspaceGroup",
   "RequestConversation",
+  "InternalConversation",
   "PricingTemplate",
   "User",
   "Employee",

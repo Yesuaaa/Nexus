@@ -1,11 +1,11 @@
 import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
+import type { TestContext } from "node:test"
 import type {
   WorkflowEvent,
   WorkflowFile,
   WorkflowPayment,
 } from "../../src/generated/prisma/client.js"
-import type { TestContext } from "node:test"
 import type { WorkflowContext } from "./context.js"
 
 /** Sandbox checkout, version checks, pauses and head handoffs. */
@@ -30,7 +30,24 @@ export async function checkoutAndAuthorization(
 ) {
   await t.test(
     "sandbox checkout requires server opt-in and preserves the existing staffing gate",
-    async () => {
+    async (sandboxTest) => {
+      const fixture = {
+        WORKFLOW_LOCAL_PAYMENT_SIMULATOR: "true",
+        WORKFLOW_SHOWCASE_PAYMENT_SIMULATOR: "false",
+        WORKFLOW_XENDIT_TEST_ENABLED: "false",
+        WORKFLOW_XENDIT_LIVE_ENABLED: "false",
+      }
+      const prior = ["NODE_ENV", ...Object.keys(fixture)].map(
+        (key) => [key, process.env[key]] as const,
+      )
+      Object.assign(process.env, fixture)
+      sandboxTest.after(() => {
+        for (const [key, value] of prior) {
+          if (value === undefined) delete process.env[key]
+          else process.env[key] = value
+        }
+      })
+
       for (const requiresAgreement of [false, true]) {
         const permittedEnvironment = requiresAgreement ? "development" : "test"
         process.env.NODE_ENV = permittedEnvironment
@@ -105,7 +122,7 @@ export async function checkoutAndAuthorization(
             rejectedActionId,
             id,
           )
-          assert.equal(rejected.status, 403)
+          assert.equal(rejected.status, 422)
           assert.match(await rejected.text(), /Sandbox checkout is disabled/)
         }
         process.env.NODE_ENV = permittedEnvironment
@@ -165,7 +182,9 @@ export async function checkoutAndAuthorization(
         for (const attempt of attempts)
           assert.equal(attempt.status, 200, await attempt.clone().text())
         const paid = await read(client, id)
+        assert.equal(paid.checkoutMode, "local-simulator")
         assert.equal(paid.payment!.status, "VERIFIED")
+        assert.equal(paid.payment!.sandbox, true)
         assert.equal(paid.state, "READY_FOR_ACTIVATION")
         assert.equal(paid.agreement!.status, "APPROVED")
         const payment: WorkflowPayment =
@@ -225,7 +244,6 @@ export async function checkoutAndAuthorization(
           "PLANNED",
         )
       }
-      delete process.env.WORKFLOW_LOCAL_PAYMENT_SIMULATOR
     },
   )
 

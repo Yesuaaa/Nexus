@@ -204,6 +204,7 @@ export function AttendanceAuditPage() {
           }}
         />
         <FilterSelect
+          surface="card"
           label="Audit department"
           value={departmentId}
           onChange={(value) => {
@@ -220,7 +221,7 @@ export function AttendanceAuditPage() {
           ]}
         />
       </div>
-      <p className="mb-4 text-xs text-[#738096]">
+      <p className="mb-4 text-xs text-[color:var(--portal-muted-foreground,#738096)]">
         Dates filter the event timestamp in UTC. This history records business
         changes and review decisions; it is not developer diagnostics.
       </p>
@@ -293,7 +294,7 @@ export function AttendanceAuditPage() {
                 key={event.id}
                 className={
                   grid +
-                  " border-b border-[#eceef1] px-4 py-3 text-xs last:border-b-0"
+                  " border-b border-[color:var(--portal-border,#eceef1)] px-4 py-3 text-xs last:border-b-0"
                 }
               >
                 <ResponsiveDataTableCell>
@@ -306,7 +307,7 @@ export function AttendanceAuditPage() {
                   {affectedEmployeeName(event)}
                 </ResponsiveDataTableCell>
                 <ResponsiveDataTableCell>
-                  <p className="m-0 break-words font-medium text-[#182235]">
+                  <p className="m-0 break-words font-medium text-[color:var(--portal-foreground,#182235)]">
                     {describeAuditChange(event)}
                   </p>
                 </ResponsiveDataTableCell>
@@ -379,7 +380,7 @@ function AuditDetails({
               ))}
             </DetailList>
           ) : (
-            <p className="m-0 text-xs text-[#65718a]">
+            <p className="m-0 text-xs text-[color:var(--portal-muted-foreground,#65718a)]">
               No additional event details were recorded.
             </p>
           )}

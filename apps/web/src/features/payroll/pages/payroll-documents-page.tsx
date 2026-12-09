@@ -1,25 +1,21 @@
 ﻿"use client"
 
-import { PageHeader, PageHeaderButton } from "@/components/layout/page-header"
+import { PageHeader } from "@/components/layout/page-header"
 import { contentClass } from "@/components/layout/styles"
-import { FiguresRow, Section } from "@/components/ui/overview-panel"
 import { Alert } from "@/components/ui/alert"
 import { Pill } from "@/components/ui/pill"
 import { Tabs, TabsContent } from "@/components/ui/tabs"
 import { canAccessPayroll } from "@/features/auth/model/permissions"
 import { usePayrollDocuments } from "../hooks/use-payroll-documents"
-import { money } from "../model/payroll-documents"
 import { PayslipsTable } from "../components/payroll-documents/payslips-table"
 import { PayrollRequestsTable } from "../components/payroll-documents/payroll-requests-table"
 import { PayrollDocumentDialogs } from "../components/payroll-documents/payroll-document-dialogs"
 import { ApprovedRunsTable } from "../components/payroll-documents/approved-runs-table"
 import { ApprovedRunDetailsSidebar } from "../components/payroll-documents/approved-run-details-sidebar"
 
-export function PayrollDocumentsPage({ staff = false }: { staff?: boolean }) {
-  const documents = usePayrollDocuments({ staff })
+export function PayrollDocumentsPage() {
+  const documents = usePayrollDocuments()
   const {
-    overview,
-    startRequest,
     manage,
     activeTab,
     setActiveTab,
@@ -32,70 +28,9 @@ export function PayrollDocumentsPage({ staff = false }: { staff?: boolean }) {
     resetForm,
     preferences,
     mutate,
+    confirm,
     setConfirm,
   } = documents
-
-  if (staff)
-    return (
-      <main
-        className={
-          contentClass + " grid min-w-0 gap-6 p-[clamp(16px,2.1vw,32px)]"
-        }
-      >
-        <PageHeader
-          headingId="my-payroll-heading"
-          title="My Payroll"
-          description="View your payslips, payroll history, and salary-related concerns."
-          actions={
-            overview.data?.linked ? (
-              <PageHeaderButton onClick={startRequest}>
-                Raise a concern
-              </PageHeaderButton>
-            ) : undefined
-          }
-        />
-        <Section title="Payroll summary">
-          <FiguresRow
-            items={[
-              {
-                label: "Latest Net Pay",
-                value:
-                  overview.data?.linked && overview.data.latestPayslip
-                    ? money(
-                        overview.data.latestPayslip,
-                        overview.data.latestPayslip.net,
-                      )
-                    : "—",
-              },
-              {
-                label: "Latest Payroll Period",
-                value:
-                  overview.data?.linked && overview.data.latestPayslip
-                    ? overview.data.latestPayslip.period.cutoffLabel
-                    : "—",
-              },
-              {
-                label: "Open Concerns",
-                value: overview.data?.linked
-                  ? String(overview.data.openConcernCount)
-                  : "—",
-              },
-            ]}
-            loading={overview.loading}
-            label="My payroll overview"
-          />
-        </Section>
-        <div className="grid min-w-0 gap-6">
-          {overview.error && <Alert>{overview.error}</Alert>}
-          {overview.data && !overview.data.linked && (
-            <Alert>Your Staff account has no linked employee record.</Alert>
-          )}
-          <PayslipsTable documents={documents} />
-          <PayrollRequestsTable documents={documents} />
-          <PayrollDocumentDialogs documents={documents} />
-        </div>
-      </main>
-    )
 
   return (
     <main className={contentClass + " min-w-0 p-[clamp(16px,2.1vw,32px)]"}>
@@ -136,6 +71,12 @@ export function PayrollDocumentsPage({ staff = false }: { staff?: boolean }) {
           refreshKey={refresh}
           manage={manage}
           busy={busy}
+          onEscapeKeyDown={(event) => {
+            if (confirm && !busy) {
+              event.preventDefault()
+              setConfirm(null)
+            }
+          }}
           onClose={() => setSelectedRunId("")}
           onAction={(action, run) => {
             resetForm()

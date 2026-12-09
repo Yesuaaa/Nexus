@@ -97,14 +97,16 @@ function WorkspaceSummary({
             nameAdornment={<Pill>Department Head</Pill>}
           />
         ) : (
-          <p className="m-0 text-xs text-[#65718a]">Unassigned</p>
+          <p className="m-0 text-xs text-[color:var(--portal-muted-foreground,#65718a)]">
+            Unassigned
+          </p>
         )}
       </SidePanelSection>
 
       <SidePanelSection title="Overall task progress">
         {workspace.progress ? (
           <div className="grid gap-2">
-            <p className="m-0 text-xs text-[#52627a]">
+            <p className="m-0 text-xs text-[color:var(--portal-secondary-text,#52627a)]">
               {workspace.progress.completed} of {workspace.progress.total} tasks
               complete
             </p>
@@ -112,10 +114,10 @@ function WorkspaceSummary({
               value={workspace.progress.completed}
               max={workspace.progress.total}
               label={`${workspace.name} overall task progress`}
-              colorClass="bg-[#244993]"
+              colorClass="bg-[var(--portal-brand,#244993)]"
             />
             {workspace.unplannedProjectCount > 0 && (
-              <p className="m-0 text-[11px] text-[#65718a]">
+              <p className="m-0 text-[11px] text-[color:var(--portal-muted-foreground,#65718a)]">
                 {workspace.unplannedProjectCount} project
                 {workspace.unplannedProjectCount === 1 ? " has" : "s have"} no
                 work plan yet and are excluded from progress.
@@ -123,13 +125,15 @@ function WorkspaceSummary({
             )}
           </div>
         ) : (
-          <p className="m-0 text-xs text-[#65718a]">Unplanned</p>
+          <p className="m-0 text-xs text-[color:var(--portal-muted-foreground,#65718a)]">
+            Unplanned
+          </p>
         )}
       </SidePanelSection>
 
       <SidePanelSection title="Workspace team">
         {workspace.teamMembers.length ? (
-          <ul className="m-0 grid list-none divide-y divide-[#eceef1] p-0">
+          <ul className="m-0 grid list-none divide-y divide-[color:var(--portal-border,#eceef1)] p-0">
             {workspace.teamMembers.map((member) => (
               <li key={member.id} className="py-3 first:pt-0 last:pb-0">
                 <MemberIdentity
@@ -140,7 +144,7 @@ function WorkspaceSummary({
             ))}
           </ul>
         ) : (
-          <p className="m-0 text-xs text-[#65718a]">
+          <p className="m-0 text-xs text-[color:var(--portal-muted-foreground,#65718a)]">
             No project team members assigned.
           </p>
         )}
@@ -189,7 +193,7 @@ function ProjectListButton({
     >
       <span className="min-w-0 flex-1">
         <span className="block truncate font-semibold">{project.name}</span>
-        <span className="block truncate text-[11px] font-normal text-[#65718a]">
+        <span className="block truncate text-[11px] font-normal text-[color:var(--portal-muted-foreground,#65718a)]">
           {statusLabel(project.status)} · {progress} · Lead:{" "}
           {leadNames || "Unassigned"}
         </span>
@@ -229,7 +233,7 @@ function ProjectDetails({
   return (
     <>
       {project.description && (
-        <p className="m-0 whitespace-pre-wrap text-xs leading-5 text-[#52627a]">
+        <p className="m-0 whitespace-pre-wrap text-xs leading-5 text-[color:var(--portal-secondary-text,#52627a)]">
           {project.description}
         </p>
       )}
@@ -261,7 +265,7 @@ function ProjectDetails({
 
       <SidePanelSection title="Project team">
         {project.team.length ? (
-          <ul className="m-0 grid list-none divide-y divide-[#eceef1] p-0">
+          <ul className="m-0 grid list-none divide-y divide-[color:var(--portal-border,#eceef1)] p-0">
             {project.team.map((member) => (
               <li key={member.id} className="py-3 first:pt-0 last:pb-0">
                 <MemberIdentity
@@ -275,7 +279,9 @@ function ProjectDetails({
             ))}
           </ul>
         ) : (
-          <p className="m-0 text-xs text-[#65718a]">No staff assigned yet</p>
+          <p className="m-0 text-xs text-[color:var(--portal-muted-foreground,#65718a)]">
+            No staff assigned yet
+          </p>
         )}
       </SidePanelSection>
 
@@ -293,7 +299,7 @@ function ProjectDetails({
         <div className="grid gap-2">
           {project.progress ? (
             <>
-              <p className="m-0 text-xs text-[#52627a]">
+              <p className="m-0 text-xs text-[color:var(--portal-secondary-text,#52627a)]">
                 {project.tasks.completed} completed · {project.tasks.incomplete}{" "}
                 incomplete · {project.tasks.total} total
               </p>
@@ -301,11 +307,11 @@ function ProjectDetails({
                 value={project.progress.completed}
                 max={project.progress.total}
                 label={`${project.name} task progress`}
-                colorClass="bg-[#244993]"
+                colorClass="bg-[var(--portal-brand,#244993)]"
               />
             </>
           ) : (
-            <p className="m-0 text-xs text-[#65718a]">
+            <p className="m-0 text-xs text-[color:var(--portal-muted-foreground,#65718a)]">
               Unplanned · no task plan is recorded.
             </p>
           )}
@@ -316,7 +322,7 @@ function ProjectDetails({
         {projectActivity.length ? (
           <ol
             aria-label="Project activity"
-            className="m-0 ml-1 grid list-none border-l border-[#dfe5ec] p-0"
+            className="m-0 ml-1 grid list-none border-l border-[color:var(--portal-border,#dfe5ec)] p-0"
           >
             {projectActivity.map((event) => (
               <li
@@ -324,13 +330,13 @@ function ProjectDetails({
                 className="relative grid gap-1 pb-4 pl-4 last:pb-0"
               >
                 <span
-                  className="absolute top-1 left-[-5px] size-2.5 rounded-full border-2 border-white bg-[#244993]"
+                  className="absolute top-1 left-[-5px] size-2.5 rounded-full border-2 border-white bg-[var(--portal-brand,#244993)]"
                   aria-hidden="true"
                 />
-                <p className="m-0 break-words whitespace-pre-wrap text-xs leading-5 text-[#52627a]">
+                <p className="m-0 break-words whitespace-pre-wrap text-xs leading-5 text-[color:var(--portal-secondary-text,#52627a)]">
                   {event.summary}
                 </p>
-                <p className="m-0 flex flex-wrap gap-x-1 break-words text-[11px] text-[#65718a]">
+                <p className="m-0 flex flex-wrap gap-x-1 break-words text-[11px] text-[color:var(--portal-muted-foreground,#65718a)]">
                   <span>{event.actor?.fullName || "System"}</span>
                   <span aria-hidden="true">·</span>
                   <time dateTime={event.createdAt}>

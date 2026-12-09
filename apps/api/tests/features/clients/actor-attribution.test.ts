@@ -303,11 +303,33 @@ test(
     )
 
     await t.test(
-      "archival records actual active and already-inactive states and preserves linked records",
+      "deactivation and archival record separate changes and preserve linked records",
       async () => {
         const session = await issueSession(
           await prisma.user.findUniqueOrThrow({ where: { id: activeId } }),
         )
+        assert.equal(
+          (await request(`/${activeId}`, "DELETE", forged)).status,
+          409,
+        )
+        assert.equal(
+          (
+            await request(`/${activeId}/status`, "PATCH", {
+              ...forged,
+              isActive: false,
+            })
+          ).status,
+          204,
+        )
+        const deactivation =
+          await prisma.accountManagementChange.findFirstOrThrow({
+            where: { subjectAccountId: activeId, action: "STATUS_CHANGED" },
+          })
+        assert.equal(deactivation.origin, "CLIENT_MANAGEMENT")
+        assert.deepEqual(deactivation.changes, {
+          isActive: { before: true, after: false },
+          sessionsRevoked: true,
+        })
         assert.equal(
           (await request(`/${activeId}`, "DELETE", forged)).status,
           204,
@@ -321,16 +343,12 @@ test(
         })
         assert.equal(history.actorAccountId, "root-one")
         assert.equal(history.origin, "CLIENT_MANAGEMENT")
-        assert.deepEqual(history.changedFields, [
-          "accountDeletedAt",
-          "isActive",
-        ])
+        assert.deepEqual(history.changedFields, ["accountDeletedAt"])
         assert.deepEqual(history.changes, {
           accountDeletedAt: {
             before: null,
             after: after.accountDeletedAt!.toISOString(),
           },
-          isActive: { before: true, after: false },
           sessionsRevoked: true,
         })
         assert.equal(
@@ -366,7 +384,7 @@ test(
           data: { name: "Linked attribution service", description: "Fixture" },
         })
         for (const kind of ["request", "project"] as const) {
-          await account(`linked-${kind}`)
+          await account(`linked-${kind}`, "USER", true)
           if (kind === "request")
             await prisma.serviceRequest.create({
               data: {
@@ -385,8 +403,12 @@ test(
                 status: "PLANNED",
               },
             })
+          assert.equal((await request(`/linked-${kind}`, "DELETE")).status, 204)
           const before = await snapshot()
-          assert.equal((await request(`/linked-${kind}`, "DELETE")).status, 409)
+          assert.equal(
+            (await request(`/linked-${kind}/permanent`, "DELETE")).status,
+            409,
+          )
           assert.deepEqual(await snapshot(), before)
         }
       },
@@ -493,7 +515,7 @@ test(
       "history failures roll back creation, profile changes, archival and session revocation",
       async () => {
         await account("rollback-update")
-        await account("rollback-archive")
+        await account("rollback-archive", "USER", true)
         const before = await snapshot()
         await db.exec(
           `CREATE FUNCTION reject_client_history() RETURNS trigger AS $$ BEGIN RAISE EXCEPTION 'client history unavailable'; END; $$ LANGUAGE plpgsql; CREATE TRIGGER reject_client_history BEFORE INSERT ON "AccountManagementChange" FOR EACH ROW WHEN (NEW.origin = 'CLIENT_MANAGEMENT') EXECUTE FUNCTION reject_client_history();`,
@@ -532,7 +554,7 @@ test(
     await t.test(
       "overlapping archive requests produce one truthful success history",
       async () => {
-        await account("archive-race")
+        await account("archive-race", "USER", true)
         const results = await Promise.all([
           request("/archive-race", "DELETE"),
           request("/archive-race", "DELETE", undefined, "root-two"),

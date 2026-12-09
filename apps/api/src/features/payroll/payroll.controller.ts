@@ -26,10 +26,7 @@ import {
 } from "../../generated/prisma/client.js"
 import { fail, mapPrismaErrors } from "../../shared/http-error.js"
 import { parsePage } from "../../shared/query/pagination.js"
-import {
-  hasStructuredFilters,
-  parseQueryString,
-} from "../../shared/query-helpers.js"
+import { parseQueryString } from "../../shared/query-helpers.js"
 import { isRecordId, recordIdParam } from "../../shared/validation.js"
 import { requireAuth, requirePermission } from "../auth/auth.middleware.js"
 import { Permission } from "../auth/auth.permissions.js"
@@ -40,7 +37,7 @@ import {
 import { payrollService } from "./payroll.service.js"
 import { payrollRunsService } from "./payroll-runs.service.js"
 import { isPayrollSimulatorEnabled } from "./payroll-simulator.js"
-import { payMongoDisbursements } from "./paymongo-disbursements.js"
+import { livePayrollDisbursements } from "./payroll-xendit-payout.js"
 import {
   readPayrollPreferences,
   updatePayrollPreferences,
@@ -53,7 +50,7 @@ import {
 import { payrollDocumentsRouter } from "./payroll-documents.controller.js"
 
 export const payrollRouter = Router()
-payrollRouter.use(requireAuth)
+payrollRouter.use(requireAuth, guardAdminPages(payrollPageGrants))
 payrollRouter.use(payrollDocumentsRouter, disbursementsRouter)
 
 payrollRouter.get(
@@ -86,9 +83,14 @@ payrollRouter.get(
     response.set("Cache-Control", "private, no-store")
     if (format === undefined) {
       response.attachment("payroll-" + filters.kind + ".csv")
-      response
-        .type("text/csv; charset=utf-8")
-        .send(payrollReportCsv(report.columns, report.rows))
+      response.type("text/csv; charset=utf-8").send(
+        payrollReportCsv(
+          [...report.columns, "Payroll reference"],
+          report.rows.map(({ cells, runReference }) => ({
+            cells: [...cells, runReference ?? ""],
+          })),
+        ),
+      )
       return
     }
     const file = serializePayrollExport(filters, report, format)
@@ -166,12 +168,9 @@ payrollRouter.get(
     const status = parseQueryString(request.query.status)
     const frequency = parseQueryString(request.query.frequency)
     if (
-      hasStructuredFilters(request.query, [
-        "page",
-        "search",
-        "status",
-        "frequency",
-      ]) ||
+      Object.keys(request.query).some((key) =>
+        /^(page|search|status|frequency)\[/.test(key),
+      ) ||
       page === null ||
       search === null ||
       status === null ||
@@ -411,6 +410,22 @@ for (const action of ["submit", "approve", "reject"] as const) {
     },
   )
 }
+payrollRouter.patch(
+  "/runs/:runId/payment-schedule",
+  requirePermission(Permission.PAYROLL_MANAGE),
+  async (request, response) => {
+    if (request.auth!.user.role !== "ADMIN")
+      fail(403, "Payroll management access is required")
+    response.json(
+      await payrollRunsService.updatePaymentSchedule(
+        request.auth!,
+        String(request.params.runId),
+        request.body ?? {},
+      ),
+    )
+  },
+)
+
 payrollRouter.get(
   "/runs/:runId",
   requirePermission(Permission.PAYROLL_READ),
@@ -537,7 +552,7 @@ payrollRouter.get(
       ...(await payrollService.getPayrollSettings()),
       capabilities: {
         simulatorEnabled: isPayrollSimulatorEnabled(),
-        payMongoEnabled: payMongoDisbursements.enabled,
+        liveDisbursementsEnabled: livePayrollDisbursements.enabled,
         sandboxDestinationKinds: Object.values(PayrollSandboxDestinationKind),
       },
     }),
@@ -583,3 +598,5 @@ payrollRouter.use(
     },
   }),
 )
+import { guardAdminPages } from "../auth/admin-page.middleware.js"
+import { payrollPageGrants } from "../auth/finance-page-access.js"

@@ -14,7 +14,7 @@ test("Payroll Settings shows capability readiness and filtered audit history", a
         future: null,
         capabilities: {
           simulatorEnabled: false,
-          payMongoEnabled: false,
+          liveDisbursementsEnabled: false,
           sandboxDestinationKinds: [],
         },
       },

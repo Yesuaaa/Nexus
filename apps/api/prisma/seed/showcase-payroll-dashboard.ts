@@ -2,7 +2,7 @@ import { createApp } from "../../src/app.js"
 import { getPrisma } from "../../src/lib/db.js"
 import { authService } from "../../src/features/auth/auth.service.js"
 import { verifyAccessToken } from "../../src/features/auth/auth.jwt.js"
-import { payMongoDisbursements } from "../../src/features/payroll/paymongo-disbursements.js"
+import { livePayrollDisbursements } from "../../src/features/payroll/payroll-xendit-payout.js"
 import { assertPhase2Target } from "./showcase-phase2-foundation.js"
 import { assertShowcaseRealtimeDisabled } from "./showcase-realtime.js"
 import { showcaseId, showcaseUuid } from "./showcase-plan.js"
@@ -23,7 +23,7 @@ export async function seedPayrollDashboard(
   if (
     process.env.NODE_ENV !== "development" ||
     process.env.PAYROLL_LOCAL_SIMULATOR !== "true" ||
-    payMongoDisbursements.enabled
+    livePayrollDisbursements.enabled
   )
     throw new Error("Only the local payroll simulator is permitted")
   const prisma = getPrisma()
@@ -84,6 +84,7 @@ export async function seedPayrollDashboard(
       error?: string
       token: string
       id: string
+      access?: unknown
     } | null
     if (!response.ok)
       throw new Error(
@@ -128,6 +129,23 @@ export async function seedPayrollDashboard(
       throw new Error(
         "The payroll reviewer account is not an active administrator",
       )
+    const reviewerAccess = (
+      await call(`/users/${reviewer.id}/access`, superadmin)
+    )?.access
+    if (
+      !Array.isArray(reviewerAccess) ||
+      !reviewerAccess.every((grant) => typeof grant === "string")
+    )
+      throw new Error(
+        "Unable to read the showcase payroll reviewer's page access",
+      )
+    const approvalAccess = ["payroll-approvals:read", "payroll-approvals:edit"]
+    if (approvalAccess.some((grant) => !reviewerAccess.includes(grant))) {
+      await call(`/users/${reviewer.id}/access`, superadmin, "PATCH", {
+        previousAccess: reviewerAccess,
+        access: [...new Set([...reviewerAccess, ...approvalAccess])],
+      })
+    }
     const approver = await login(reviewerEmail)
     const fixtureUsers = await db.user.findMany({
       where: { email: { in: fixtureEmails } },

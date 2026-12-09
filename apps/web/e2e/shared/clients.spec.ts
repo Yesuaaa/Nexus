@@ -173,13 +173,8 @@ test.describe("Client management", () => {
         .getByRole("button", { name: "Explore Test Service", exact: true })
         .click()
       await page
-        .getByRole("dialog")
-        .getByRole("button", { name: "EXPlore", exact: true })
+        .getByRole("button", { name: "Continue to requirements" })
         .click()
-      await page
-        .getByRole("button", { name: "Select Standard service", exact: true })
-        .click()
-      await page.getByRole("button", { name: "Continue", exact: true }).click()
       for (const name of [
         "Project goals",
         "Project requirements",
@@ -188,7 +183,6 @@ test.describe("Client management", () => {
         await page
           .getByRole("textbox", { name, exact: true })
           .fill(`${name} retained on retry`)
-      await page.getByRole("button", { name: "Continue", exact: true }).click()
       const submit = page.getByRole("button", {
         name: "Submit service request for review",
         exact: true,
@@ -232,9 +226,13 @@ test.describe("Client management", () => {
     }) => {
       await page.setViewportSize({ width, height: 900 })
       await restoreSession(page, "USER")
+      let specialistLookups = 0
       await page.route(
         "**/api/client/services/service-1/specialists",
-        (route) => route.fulfill({ json: { specialists: [] } }),
+        (route) => {
+          specialistLookups++
+          return route.fulfill({ json: { specialists: [] } })
+        },
       )
       const submissions: Record<string, unknown>[] = []
       await page.route("**/api/client/service-requests", async (route) => {
@@ -259,17 +257,7 @@ test.describe("Client management", () => {
           .getByRole("button", { name: "Explore Test Service", exact: true })
           .click()
         await page
-          .getByRole("dialog")
-          .getByRole("button", { name: "EXPlore", exact: true })
-          .click()
-        const select = page.getByRole("button", {
-          name: "Select Standard service",
-          exact: true,
-        })
-        await expect(select).toHaveAttribute("aria-pressed", "false")
-        await select.click()
-        await page
-          .getByRole("button", { name: "Continue", exact: true })
+          .getByRole("button", { name: "Continue to requirements" })
           .click()
         for (const name of [
           "Project goals",
@@ -280,12 +268,6 @@ test.describe("Client management", () => {
           await expect(input).toHaveValue("")
           await input.fill(`${name} for request ${attempt}`)
         }
-        await page
-          .getByRole("button", { name: "Continue", exact: true })
-          .click()
-        await expect(
-          page.getByText(/No specialists are currently listed/),
-        ).toBeVisible()
         await page
           .getByRole("button", {
             name: "Submit service request for review",
@@ -305,6 +287,7 @@ test.describe("Client management", () => {
           }),
         ).toHaveAttribute("href", "/service-requests")
         expect(submissions).toHaveLength(attempt)
+        expect(specialistLookups).toBe(0)
         expect(submissions[attempt - 1]).toMatchObject({
           serviceId: "service-1",
           packageId: null,

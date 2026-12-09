@@ -8,11 +8,11 @@ import type {
   Role,
 } from "../../src/generated/prisma/client.js"
 import { issueSession } from "../../src/features/auth/auth.service.js"
-import { payMongoDisbursements } from "../../src/features/payroll/paymongo-disbursements.js"
+import { livePayrollDisbursements } from "../../src/features/payroll/payroll-xendit-payout.js"
 import { isPayrollSimulatorEnabled } from "../../src/features/payroll/payroll-simulator.js"
 import { startPgliteApp } from "./pglite-app.js"
 
-const embedded = "pg036-owned-embedded"
+export const pg036EmbeddedSentinel = "pg036-owned-embedded"
 const orderBy = { id: "asc" } as const
 const fixedTime = new Date("2071-04-01T00:00:00.000Z")
 export const payroll = "/payroll"
@@ -21,15 +21,15 @@ export const selfPayroll = "/staff/my-payroll"
 export function requirePg036Isolation() {
   assert.equal(process.env.NODE_ENV, "test")
   assert.equal(process.env.PAYROLL_LOCAL_SIMULATOR, "false")
-  assert.equal(payMongoDisbursements.enabled, false)
+  assert.equal(livePayrollDisbursements.enabled, false)
   assert.equal(isPayrollSimulatorEnabled(), false)
 }
 
 export function requirePg036Embedded() {
   requirePg036Isolation()
   assert.equal(
-    process.env.DATABASE_URL === embedded &&
-      process.env.DIRECT_URL === embedded,
+    process.env.DATABASE_URL === pg036EmbeddedSentinel &&
+      process.env.DIRECT_URL === pg036EmbeddedSentinel,
     true,
     "PG-036 requires two embedded-only sentinels before provisioning",
   )
@@ -54,24 +54,6 @@ export async function verifyPg036Embedded(prisma: PrismaClient) {
 }
 
 export async function pg036App(t: TestContext) {
-  const savedEnv = {
-    NODE_ENV: process.env.NODE_ENV,
-    PAYROLL_LOCAL_SIMULATOR: process.env.PAYROLL_LOCAL_SIMULATOR,
-    DATABASE_URL: process.env.DATABASE_URL,
-    DIRECT_URL: process.env.DIRECT_URL,
-  }
-  t.after(() => {
-    for (const [key, value] of Object.entries(savedEnv)) {
-      if (value === undefined) delete process.env[key]
-      else process.env[key] = value
-    }
-  })
-  if (process.env.NODE_ENV === undefined) process.env.NODE_ENV = "test"
-  if (process.env.PAYROLL_LOCAL_SIMULATOR === undefined)
-    process.env.PAYROLL_LOCAL_SIMULATOR = "false"
-  if (process.env.DATABASE_URL === undefined)
-    process.env.DATABASE_URL = embedded
-  if (process.env.DIRECT_URL === undefined) process.env.DIRECT_URL = embedded
   requirePg036Embedded()
   const app = await startPgliteApp(t)
   await verifyPg036Embedded(app.prisma)

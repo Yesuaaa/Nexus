@@ -5,7 +5,10 @@ import { requireAuth, requireRole } from "../auth/auth.middleware.js"
 import {
   hasAdministrativeCapability,
   AdministrativeCapability,
+  BillingCapability,
+  hasBillingCapability,
 } from "../auth/auth.capabilities.js"
+import { allowsAdminPage } from "../auth/auth.permissions.js"
 import { fail } from "../../shared/http-error.js"
 import { containsText } from "../../shared/query/pagination.js"
 import { isRecordId } from "../../shared/validation.js"
@@ -108,7 +111,16 @@ serviceLogsRouter.get("/", async (req, res) => {
       search,
     ),
   )
+  const actor = req.auth!.user
+  const canReadInvoiceSchedules =
+    hasBillingCapability(actor, BillingCapability.READ) &&
+    allowsAdminPage(actor, "billing-invoices", "read")
   const baseWhere: Prisma.ServiceOperationLogWhereInput = {
+    ...(canReadInvoiceSchedules
+      ? {}
+      : {
+          NOT: { event: "INVOICE_COLLECTION_SCHEDULE_CHANGED" },
+        }),
     createdAt: { gte: from < cutoff ? cutoff : from, lte: to },
     ...Object.fromEntries(
       [

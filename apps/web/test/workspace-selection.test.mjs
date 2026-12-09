@@ -7,7 +7,11 @@ const admin = {
   id: "admin-1",
   role: "ADMIN",
   isActive: true,
-  permissions: [Permissions.EMPLOYEES_READ, Permissions.SERVICES_READ],
+  permissions: [
+    Permissions.EMPLOYEES_READ,
+    Permissions.WORKFORCE_READ,
+    Permissions.SERVICES_READ,
+  ],
 }
 
 test("shared utilities retain any authorized internal module without owning it", () => {

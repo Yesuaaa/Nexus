@@ -14,7 +14,7 @@ Only workload identity, department/team, skills, current eligibility status, all
 
 ## Implemented behavior
 
-Superadmin opens **Service Operations → Staff Workload** at `/module/service-operations/workload`. The operational `/staff-workload` route remains restricted to Department Heads in its existing Project Management navigation. Admin, Staff, Department Heads and Clients gain no administrative route or API access. Unknown subroutes remain denied.
+Superadmins open **Project Management → Staff Workload → Overview** for organization-wide metrics or **Management** for read-only staff details. The former Service Operations URL redirects to `/module/project-management/workload`. Department Heads use the same sidebar labels for their department-scoped pages at `/staff-workload/overview` and `/staff-workload`. Each route retains its existing permission requirements.
 
 The API assembles all departments and an unassigned-department group inside a repeatable-read transaction using the shared `readDepartmentWorkload` query. Departments without a head are supported. The same active Staff-login roster rule applies everywhere: on-leave/inactive employees with active Staff logins remain visible, while inactive/deleted login accounts and non-Staff identities are excluded. Superadmin needs no Employee, Staff, team, project or Department Head membership.
 

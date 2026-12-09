@@ -1,11 +1,13 @@
-import { clientRequestSelect } from "../client-services/client-services.repository.js"
 import type { Prisma } from "../../generated/prisma/client.js"
 import { writeServiceLog } from "../service-operation-logs/log-writer.js"
 import { auditText } from "../service-operation-logs/audit-context.js"
 import { randomUUID } from "node:crypto"
 import { getPrisma } from "../../lib/db.js"
 import { isUniqueConflict } from "../../lib/errors.js"
-import { activeStaff } from "../../shared/query/accounts.js"
+import {
+  activeStaff,
+  departmentWithActiveHead,
+} from "../../shared/query/accounts.js"
 import { PAGE_SIZE, paginate } from "../../shared/query/pagination.js"
 import { clientRequestSearch } from "../client-services/client-services.repository.js"
 import {
@@ -92,7 +94,12 @@ export async function listClientBookings(
 export async function getClientBooking(clientId: string, id: string) {
   const serviceRequest = await getPrisma()!.serviceRequest.findFirst({
     where: { id, clientId },
-    select: clientRequestSelect,
+    select: {
+      ...bookingSelect,
+      projectGoals: true,
+      projectRequirements: true,
+      additionalDetails: true,
+    },
   })
   if (!serviceRequest)
     throw new ServiceRequestsError(404, "Booked service not found")
@@ -106,15 +113,9 @@ async function findExisting(clientId: string, input: ServiceRequestInput) {
     },
   })
   if (!existing) return null
-  const packageMatches = input.packageId
-    ? existing.packageId === input.packageId
-    : input.packageTier
-      ? existing.packageName?.toLowerCase() === input.packageTier.toLowerCase()
-      : existing.packageId === null
-
   if (
     existing.serviceId !== input.serviceId ||
-    !packageMatches ||
+    existing.packageId !== input.packageId ||
     existing.preferredSpecialistId !== input.preferredSpecialistId ||
     existing.projectGoals !== input.goals ||
     existing.projectRequirements !== input.requirements ||
@@ -148,6 +149,9 @@ export async function submitServiceRequest(clientId: string, body: unknown) {
           include: {
             pricingTemplate: true,
             packages: { where: { isActive: true } },
+            _count: {
+              select: { departments: { where: departmentWithActiveHead } },
+            },
           },
         })
         if (!service)
@@ -155,20 +159,17 @@ export async function submitServiceRequest(clientId: string, body: unknown) {
             409,
             "This service is no longer available. Choose another service.",
           )
+        if (service._count.departments === 0)
+          throw new ServiceRequestsError(
+            409,
+            "Booking is temporarily unavailable",
+          )
         const selectedPackage = input.packageId
           ? service.packages.find((item) => item.id === input.packageId)
-          : input.packageTier
-            ? service.packages.find(
-                (item) =>
-                  item.name.toLowerCase() === input.packageTier!.toLowerCase(),
-              )
-            : null
+          : null
         if (
           (input.packageId && !selectedPackage) ||
-          (input.packageTier && !selectedPackage) ||
-          (!input.packageId &&
-            !input.packageTier &&
-            service.packages.length > 0)
+          (!input.packageId && service.packages.length > 0)
         )
           throw new ServiceRequestsError(
             409,

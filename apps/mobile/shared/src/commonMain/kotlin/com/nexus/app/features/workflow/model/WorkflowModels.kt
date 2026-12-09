@@ -1,6 +1,6 @@
 package com.nexus.app.features.workflow.model
 
-import kotlinx.datetime.Clock
+import kotlin.time.Clock
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import kotlinx.serialization.Serializable
@@ -36,6 +36,26 @@ import kotlinx.serialization.Serializable
 @Serializable data class Milestone(val id: String, val title: String, val completedAt: String? = null)
 @Serializable data class ProjectWorkspace(val id: String, val name: String, val status: String, val description: String? = null,
     val canManage: Boolean = false, val milestones: List<Milestone> = emptyList())
+
+@Serializable
+data class ClientOutstandingAction(
+    val id: String,
+    val requestId: String? = null,
+    val destination: String? = null,
+    val reference: String? = null,
+    val service: String = "",
+    val title: String = "",
+    val reason: String = "",
+    val deadline: String? = null,
+)
+
+@Serializable
+data class OutstandingActionsPage(
+    val actions: List<ClientOutstandingAction> = emptyList(),
+    val total: Int = 0,
+    val page: Int = 1,
+    val pageSize: Int = 10,
+)
 
 fun ClientWorkflow.canAttachFile(): Boolean = permissions.isClient && state in setOf(
     "CONSULTATION", "QUOTATION_PENDING", "CLIENT_APPROVAL", "REVISION_REQUESTED",

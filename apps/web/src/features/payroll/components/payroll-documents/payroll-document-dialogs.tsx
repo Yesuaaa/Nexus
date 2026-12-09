@@ -1,12 +1,9 @@
 "use client"
 
-import { Button } from "@/components/ui/button"
 import { ConfirmationDialog } from "@/components/ui/confirmation-dialog"
 import { humanizeEnum } from "@/lib/format"
 import type { PayrollDocumentsState } from "../../hooks/use-payroll-documents"
 import { IndividualPayslipDetails } from "./individual-payslip-details"
-import { PayrollRecordDetail } from "./record-layout"
-import { timestamp, money } from "../../model/payroll-documents"
 import { PayrollRequestPanel } from "./payroll-request-panel"
 
 /** Confirmations and detail panels for payroll documents. */
@@ -119,75 +116,22 @@ export function PayrollDocumentDialogs({
           onConfirm={() => void withdrawConcern()}
         />
       )}
-      {slip && !staff && (
+      {slip && (
         <IndividualPayslipDetails
           key={slip.id}
           slip={slip}
           onClose={() => setSlip(null)}
           onDownload={() => download(slip)}
+          onRaiseConcern={
+            staff
+              ? () => {
+                  resetForm()
+                  setRelated(slip.id)
+                  setCreate(true)
+                }
+              : undefined
+          }
         />
-      )}
-      {slip && staff && (
-        <PayrollRecordDetail
-          sidePanel={staff}
-          title="Payslip details"
-          description={slip.reference}
-          onClose={() => setSlip(null)}
-        >
-          <div
-            className={staff ? "grid gap-2 text-sm" : "grid gap-2 p-4 text-sm"}
-          >
-            <p>
-              EXP Digital Solutions · {slip.employeeName} ({slip.employeeNumber}
-              )
-            </p>
-            <p>
-              {slip.period.cutoffLabel} ·{" "}
-              {humanizeEnum(slip.period.configuration.frequency)} · Revision{" "}
-              {slip.revision}
-            </p>
-            <p>
-              Generated {timestamp(slip.generatedAt)}
-              {!staff && " by " + slip.generatedBy}
-            </p>
-            <p>
-              {slip.publishedAt
-                ? "Published " +
-                  timestamp(slip.publishedAt) +
-                  (!staff ? " by " + slip.publishedBy : "")
-                : "Awaiting publication"}
-            </p>
-            {slip.lines.map((line, index) => (
-              <p key={index}>
-                {humanizeEnum(line.componentType)} · {line.name} ·{" "}
-                {money(slip, line.amount)}
-              </p>
-            ))}
-            <p>
-              Gross {money(slip, slip.gross)} · Deductions{" "}
-              {money(slip, slip.deductions)} · Net {money(slip, slip.net)}
-            </p>
-            <div className="flex flex-wrap gap-2">
-              <Button size="sm" onClick={() => void download(slip)}>
-                Download PDF
-              </Button>
-              {staff && (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => {
-                    resetForm()
-                    setRelated(slip.id)
-                    setSlip(null)
-                    setCreate(true)
-                  }}
-                >
-                  Raise a concern about this payslip
-                </Button>
-              )}
-            </div>
-          </div>
-        </PayrollRecordDetail>
       )}
       <PayrollRequestPanel documents={documents} />
     </>

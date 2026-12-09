@@ -37,14 +37,6 @@ pnpm dev
 
 The optional seed creates `superadmin@nexus.test`, `admin@nexus.test`, `staff@nexus.test`, and `client@nexus.test` with the shared local password. It can fill missing starter accounts and preserves existing credentials. It accepts only the local `nexus_dev` database in development mode and refuses a database with other accounts.
 
-For mobile development (Android / Kotlin Multiplatform):
-
-```sh
-pnpm dev:mobile          # Starts backend API with mobile port forwarding
-pnpm dev:mobile:docker   # Starts backend API inside Docker with mobile port forwarding
-pnpm run:mobile          # Builds, installs, and starts mobile app on connected emulator/device
-```
-
 Open http://localhost:5173. Next.js forwards `/api` to the API on port 3001. `/api/health` checks process liveness, `/api/db-check` checks PostgreSQL connectivity, and `/api/ready` also verifies the required schema and migration history. Optional frontend settings are documented in `apps/web/.env.example`.
 
 Service and profile images use Supabase Storage. For local image uploads, set `SUPABASE_URL`, `SUPABASE_SECRET_KEY`, and `SUPABASE_SERVICE_IMAGES_BUCKET` in the API environment. Use a development bucket and keep the key server-side. Request chat refreshes periodically with local PostgreSQL because the database does not publish Supabase Realtime broadcasts.
@@ -105,11 +97,11 @@ docker compose ps
 docker compose down
 ```
 
-Change `WEB_PORT`, `API_PORT`, or `POSTGRES_PORT` in `.env` to use other host ports. If you change `POSTGRES_PORT`, update both database URLs in `apps/api/.env`. If you change the browser origin, update `WEB_ORIGIN`. Source edits reload automatically. Rebuild after dependency changes with `docker compose up --build -d`. Create new migrations from the host with `pnpm db:migrate --name <name>`.
+Change `WEB_PORT`, `API_PORT`, or `POSTGRES_PORT` in `.env` to use other host ports. If you change `POSTGRES_PORT`, update both database URLs in `apps/api/.env`. If you change the browser origin, update `WEB_ORIGIN`. The API container also reads optional `apps/api/.env` and `apps/api/.env.local` files, with `.env.local` taking precedence; values explicitly set in `compose.yaml` override both. Changes to these files require recreating the API container. The API container runs migrations on startup, so verify its database target before recreating it. Source edits reload automatically. Rebuild after dependency changes with `docker compose up --build -d`. Create new migrations from the host with `pnpm db:migrate --name <name>`.
 
 ### Production release with Docker Compose
 
-When releasing from `main`, use `compose.prod.yaml` on the deployment host and supply production credentials from its secret store. A push to `main` runs CI. Set `JWT_SECRET`, `PROD_WEB_ORIGIN` to the public site origin, and `DATABASE_URL` to the writable runtime database in the `public` schema. For Supabase, use the transaction pooler with `pgbouncer=true` for `DATABASE_URL` and a direct or session-pooled connection with migration privileges for `DIRECT_URL`. You may omit `DIRECT_URL` when the runtime URL itself is a direct connection with migration privileges. Apply verified TLS settings on both connections. The API image includes the Supabase 2021 root CA. See the [Prisma guide](docs/prismaGuide.md) for connection settings.
+For a PostgreSQL database local to the deployment host, use `compose.prod.yaml` and supply credentials from the host's secret store. Set `JWT_SECRET`, `PROD_WEB_ORIGIN` to the public site origin, and `DATABASE_URL` to the writable runtime database in the `public` schema. You may omit `DIRECT_URL` when the runtime URL itself is a direct connection with migration privileges. For hosted Supabase, follow the [Database release workflow setup](docs/prismaGuide.md#releasing-to-supabase).
 
 The runtime role needs its application grants and `SELECT` on `public._prisma_migrations`. If this is the first release with separate roles, arrange those grants before startup. If the migration job creates the ledger and its postflight reports missing access, verify the completed migration state, grant `SELECT` on the ledger to the runtime role, and rerun the job while ingress is paused.
 
@@ -159,7 +151,7 @@ Deploy `apps/web` to a Next.js-compatible Node.js host or Vercel with the reposi
 
 Set the server-only `API_PROXY_TARGET` before building to the Express API origin, such as `https://api.example.com`. Rewrites are resolved at build time, so rebuild when this target changes. Docker builds default to `http://api:3001` through a build argument of the same name. Leave `NEXT_PUBLIC_API_URL` empty to use same-origin `/api` calls, or set it at build time to a public API origin for direct browser requests. Direct requests require `WEB_ORIGIN` on the API to match the frontend's origin. Existing local `VITE_API_URL` settings must be renamed to `NEXT_PUBLIC_API_URL`.
 
-Deploy `apps/api` to a Node.js host with its production dependencies, built `dist`, the matching `prisma/migrations` directory, and `DATABASE_URL`. Set `NODE_ENV=production` and `WEB_ORIGIN` to the web app's public origin. Use the same gated release order as above. Drain old traffic, then run `pnpm --filter @nexus/api exec node scripts/deploy-migrations.mjs` once from the built release checkout with Prisma CLI installed and both database URLs set as described above. After the job succeeds, start the API with `pnpm --filter @nexus/api start` and wait for `/api/ready` before enabling traffic. Keep database credentials out of `NEXT_PUBLIC_` variables.
+Deploy `apps/api` to a Node.js host with its production dependencies, built `dist`, the matching `prisma/migrations` directory, and `DATABASE_URL`. Set `NODE_ENV=production` and `WEB_ORIGIN` to the web app's public origin. For Supabase, run the [Database release workflow](docs/prismaGuide.md#releasing-to-supabase) from `main` before deploying the API. Deploy the same commit with `pnpm --filter @nexus/api start` and wait for `/api/ready` before promoting the web build.
 
 ## Commands
 

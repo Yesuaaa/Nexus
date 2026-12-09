@@ -99,6 +99,12 @@ export function AttendanceShell({
         {...headings[tab]}
         title={title ?? headings[tab].title}
         actions={actions}
+        className={
+          tab === "logs-overview"
+            ? "border-b-0 pb-0 max-[560px]:pb-0"
+            : undefined
+        }
+        mobileActions={tab === "logs-overview" ? "stack" : undefined}
       />
       <div
         className={

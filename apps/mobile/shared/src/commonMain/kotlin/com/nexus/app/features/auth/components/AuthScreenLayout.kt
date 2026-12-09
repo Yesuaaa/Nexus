@@ -100,7 +100,7 @@ private fun AuthFooter(onPrivacyPolicy: () -> Unit, onTermsOfUse: () -> Unit) {
 
 @Composable
 fun AuthCopyright(modifier: Modifier = Modifier) {
-    val year = kotlinx.datetime.Clock.System.now().toLocalDateTime(kotlinx.datetime.TimeZone.currentSystemDefault()).year
+    val year = kotlin.time.Clock.System.now().toLocalDateTime(kotlinx.datetime.TimeZone.currentSystemDefault()).year
     Text(
         "\u00a9 $year Converyn. All rights reserved.",
         modifier = modifier.fillMaxWidth(),

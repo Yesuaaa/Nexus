@@ -36,7 +36,7 @@ export function ClientKpiCards({
       value: summary.total,
       description: "Registered client accounts",
       icon: UsersRound,
-      iconClassName: "text-[#2058d4]",
+      iconClassName: "text-[color:var(--portal-selected-text,#2058d4)]",
       chart: (
         <KpiDistributionChart
           label={`Client account distribution: ${segments.map((segment) => `${segment.label}: ${segment.value}`).join("; ")}`}
@@ -49,7 +49,7 @@ export function ClientKpiCards({
       value: summary.active,
       description: "Accounts that can sign in",
       icon: CircleCheck,
-      iconClassName: "text-[#159447]",
+      iconClassName: "text-[color:var(--portal-success,#159447)]",
       chart: (
         <KpiDistributionChart
           label={`Active clients: ${summary.active} of ${summary.total}`}
@@ -69,7 +69,7 @@ export function ClientKpiCards({
       value: summary.inactive,
       description: "Accounts unable to sign in",
       icon: CircleX,
-      iconClassName: "text-[#d81758]",
+      iconClassName: "text-[color:var(--portal-danger,#d81758)]",
       chart: (
         <KpiDistributionChart
           label={`Inactive clients: ${summary.inactive} of ${summary.total}`}

@@ -779,7 +779,7 @@ test(
       simulatorEnabled:
         process.env.NODE_ENV === "development" &&
         process.env.PAYROLL_LOCAL_SIMULATOR === "true",
-      payMongoEnabled: false,
+      liveDisbursementsEnabled: false,
       sandboxDestinationKinds: ["TEST_BANK", "TEST_EWALLET"],
     })
     const settingsHistory = await request("/payroll/settings/history")

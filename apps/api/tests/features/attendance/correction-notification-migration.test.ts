@@ -23,6 +23,7 @@ test(
           passwordHash: "test-only",
           role: "STAFF",
         },
+        select: { id: true },
       })
     }
     const requester = await staff("requester")

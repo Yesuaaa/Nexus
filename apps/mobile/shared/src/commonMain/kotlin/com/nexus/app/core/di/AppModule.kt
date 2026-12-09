@@ -1,5 +1,7 @@
 package com.nexus.app.core.di
 
+import com.nexus.app.features.booking.model.BookingDraftStore
+import com.nexus.app.core.storage.createSecureSettings
 import com.nexus.app.core.network.HttpClientFactory
 import com.nexus.app.core.session.SessionCoordinator
 import com.nexus.app.core.session.SessionManager
@@ -11,7 +13,7 @@ import org.koin.core.module.dsl.viewModel
 import org.koin.dsl.module
 
 val appModule = module {
-    viewModel { com.nexus.app.features.dashboard.viewmodel.DashboardViewModel(get(), get(), get()) }
+    viewModel { com.nexus.app.features.dashboard.viewmodel.DashboardViewModel(get(), get(), get(), get()) }
     single { com.nexus.app.features.projects.api.ProjectsRepository(get()) }
     viewModel { com.nexus.app.features.projects.viewmodel.ProjectsViewModel(get()) }
     viewModel { com.nexus.app.features.projects.viewmodel.ClientProjectsViewModel(get()) }
@@ -33,7 +35,10 @@ val appModule = module {
     single<com.nexus.app.features.booking.api.BookingGateway> {
         get<com.nexus.app.features.booking.api.BookingRepository>()
     }
-    viewModel { com.nexus.app.features.booking.viewmodel.BookingViewModel(get()) }
+    factory { (accountId: String) -> BookingDraftStore(createSecureSettings(), accountId) }
+    viewModel { (drafts: BookingDraftStore) ->
+        com.nexus.app.features.booking.viewmodel.BookingViewModel(get(), drafts)
+    }
     viewModel { com.nexus.app.features.booked_requests.viewmodel.RequestsViewModel(get()) }
 
     single { SessionManager() }

@@ -89,6 +89,11 @@ export type ProjectDeliverableSubmission = {
 }
 
 export type ProjectDeliverable = ManagedProjectDeliverable & {
+  clientReview?: {
+    status: "APPROVED" | "REVISION_REQUESTED"
+    note: string | null
+    createdAt: string
+  } | null
   submissions?: ProjectDeliverableSubmission[]
 }
 

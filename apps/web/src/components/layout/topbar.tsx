@@ -1,33 +1,37 @@
 "use client"
 
-import { MessagesLink } from "@/features/request-conversations/components/messages-link"
 import { AccountMenu } from "@/features/auth/components/account-menu"
 import { Breadcrumbs } from "./breadcrumbs"
 import { MenuIcon } from "./icons"
 import { iconButtonClass } from "./styles"
 import { WorkflowNotifications } from "@/features/workflow-notifications/components/workflow-notifications"
+import { AppearanceToggle } from "@/features/settings/components/appearance-toggle"
 
 export function Topbar({
   drawerOpen,
   onOpenMenu,
   onSignOut,
-  showMessages,
   showNavigationMenu = true,
   minimal = false,
 }: {
   drawerOpen?: boolean
   onOpenMenu?: () => void
   onSignOut: () => void
-  showMessages?: boolean
   showNavigationMenu?: boolean
   minimal?: boolean
 }) {
   return (
     <header
       data-portal-topbar
-      className="flex h-[60px] min-w-0 items-center rounded-[13px] border border-[#dedede] bg-background px-4 text-[13px] max-[767px]:h-[58px] max-[767px]:gap-[9px] max-[767px]:px-[10px]"
+      className="flex h-[60px] min-w-0 items-center rounded-[13px] border border-[color:var(--portal-border,#dedede)] bg-background px-4 text-[13px] max-[767px]:h-[58px] max-[767px]:gap-[9px] max-[767px]:px-[10px] max-[560px]:h-auto max-[560px]:min-h-[58px] max-[560px]:flex-wrap max-[560px]:py-2"
     >
-      {!minimal && (
+      {minimal ? (
+        <img
+          src="/auth/converyn-logo-w-text.svg"
+          alt="Converyn"
+          className="h-[56px] w-[112px] flex-none object-contain"
+        />
+      ) : (
         <>
           {showNavigationMenu && (
             <button
@@ -41,17 +45,17 @@ export function Topbar({
               <MenuIcon className="size-[18px]" strokeWidth={1.75} />
             </button>
           )}
-          <Breadcrumbs />
+          <Breadcrumbs className="max-[560px]:order-last max-[560px]:basis-full" />
         </>
       )}
       <div
-        className="ml-auto flex shrink-0 items-center gap-1 pl-2"
+        className="ml-auto flex min-w-0 shrink-0 items-center gap-2 pl-2"
         {...(minimal
           ? { role: "group", "aria-label": "Account controls" }
           : {})}
       >
-        {!minimal && <WorkflowNotifications />}
-        {!minimal && showMessages && <MessagesLink />}
+        <AppearanceToggle />
+        <WorkflowNotifications />
         <AccountMenu onSignOut={onSignOut} />
       </div>
     </header>

@@ -3,6 +3,7 @@ import { Permissions } from "../../src/features/auth/model/permissions"
 import {
   configureRegressionTest,
   live,
+  regressionAppearance,
   restoreSession,
   storedTokens,
 } from "../regression-support"
@@ -167,7 +168,7 @@ test.describe("Service management", () => {
     await expect(table.getByRole("status")).toContainText("No results for")
   })
 
-  test("service wizard persists consultation and single recurring pricing after reload", async ({
+  test("service wizard persists consultation and a single recurring package after reload", async ({
     page,
   }) => {
     await restoreSession(page, "ADMIN")
@@ -198,20 +199,20 @@ test.describe("Service management", () => {
       .getByLabel("Consultation is required before proceeding")
       .check()
     await dialog.getByLabel("Consultation Notes").fill("Discuss project scope")
-    await selectStep("Pricing")
-    await dialog.getByLabel("Pricing Template", { exact: true }).click()
-    await page
-      .getByRole("option", { name: "Create a reusable template" })
-      .click()
+    await selectStep("Packages")
+    await expect(dialog.getByLabel("Package Name")).toHaveValue(
+      "Standard service",
+    )
+    await dialog.getByLabel("Package Name").fill("Monthly support")
     await dialog
-      .getByLabel("Template Name", { exact: true })
-      .fill("Monthly support")
+      .getByLabel("Included feature 1 for Monthly support")
+      .fill("Monthly review")
     await dialog.getByLabel("Pricing Model", { exact: true }).click()
     await page.getByRole("option", { name: "Recurring", exact: true }).click()
     await dialog.getByLabel("Amount (PHP)").fill("1500.50")
     await dialog.getByRole("button", { name: "Save Changes" }).click()
     await expect(dialog.getByRole("alert")).toHaveText(
-      "Select a billing interval",
+      "Select a billing interval for package 1",
     )
     await dialog.getByLabel("Billing Interval").click()
     await page.getByRole("option", { name: "Monthly", exact: true }).click()
@@ -232,15 +233,17 @@ test.describe("Service management", () => {
         },
       ],
       pricingTemplateId: null,
-      pricingTemplate: {
-        name: "Monthly support",
-        pricingModel: "RECURRING",
-        amount: 1500.5,
-        currency: "PHP",
-        billingInterval: "MONTHLY",
-        isPublic: true,
-      },
-      packages: [],
+      pricingTemplate: null,
+      packages: [
+        expect.objectContaining({
+          name: "Monthly support",
+          pricingModel: "RECURRING",
+          amount: 1500.5,
+          currency: "PHP",
+          billingInterval: "MONTHLY",
+          isPricingPublic: true,
+        }),
+      ],
     })
     await expect(dialog).toHaveCount(0)
     await page.reload()
@@ -251,6 +254,24 @@ test.describe("Service management", () => {
     ]) {
       await expect(dialog).toContainText(text)
     }
+    const packageCard = dialog
+      .getByRole("article")
+      .filter({ has: page.getByRole("heading", { name: "Monthly support" }) })
+    const dark = regressionAppearance === "dark"
+    const packageTextColor = dark ? "rgb(164, 179, 203)" : "rgb(82, 102, 134)"
+    await expect(packageCard).toHaveCSS(
+      "border-top-color",
+      dark ? "rgb(41, 53, 72)" : "rgb(232, 235, 239)",
+    )
+    await expect(
+      packageCard.getByText("A service used by the regression suite.", {
+        exact: true,
+      }),
+    ).toHaveCSS("color", packageTextColor)
+    await expect(packageCard.getByText("Monthly review")).toHaveCSS(
+      "color",
+      packageTextColor,
+    )
     await dialog.getByRole("button", { name: "Close details" }).click()
     await chooseServiceAction(page, "Test Service", "Edit")
     await selectStep("Benefits")
@@ -264,22 +285,11 @@ test.describe("Service management", () => {
     await dialog
       .getByLabel("Consultation is required before proceeding")
       .uncheck()
-    await selectStep("Pricing")
-    await expect(
-      dialog.getByLabel("Pricing Template", { exact: true }),
-    ).toContainText("Monthly support")
-    await selectStep("Options")
-    await expect(dialog.getByRole("radio", { name: /^Pricing/ })).toBeChecked()
-    await expect(
-      dialog.getByRole("radio", { name: /^Packages/ }),
-    ).not.toBeChecked()
-    await expect(
-      dialog.getByRole("button", { name: "Save Changes" }),
-    ).toHaveCount(0)
-    await dialog.getByRole("button", { name: "Next", exact: true }).click()
-    await expect(
-      dialog.getByLabel("Pricing Template", { exact: true }),
-    ).toBeVisible()
+    await selectStep("Packages")
+    await expect(dialog.getByLabel("Package Name")).toHaveValue(
+      "Monthly support",
+    )
+    await expect(dialog.getByLabel("Billing Interval")).toContainText("Monthly")
     const updated = page.waitForRequest(
       (request) =>
         request.method() === "PUT" &&
@@ -289,14 +299,19 @@ test.describe("Service management", () => {
     expect((await updated).postDataJSON()).toMatchObject({
       requiresConsultation: false,
       consultationNotes: null,
-      pricingTemplateId: "pricing-1",
+      pricingTemplateId: null,
       pricingTemplate: null,
-      packages: [],
+      packages: [
+        expect.objectContaining({
+          name: "Monthly support",
+          billingInterval: "MONTHLY",
+        }),
+      ],
     })
     await expect(dialog).toHaveCount(0)
   })
 
-  test("service packages are exclusive with pricing and can be replaced during editing", async ({
+  test("service packages can be added and reduced to one during editing", async ({
     page,
   }) => {
     await restoreSession(page, "ADMIN")
@@ -308,22 +323,18 @@ test.describe("Service management", () => {
         .getByRole("navigation", { name: "Service form progress" })
         .getByRole("button", { name })
         .click()
-    await selectStep("Pricing")
-    await dialog.getByLabel("Pricing Template", { exact: true }).click()
-    await page
-      .getByRole("option", { name: "Create a reusable template" })
-      .click()
-    // An unfinished draft in the other mode must not block saving packages.
-    await selectStep("Options")
-    await dialog.getByRole("radio", { name: /^Packages/ }).check()
+    await selectStep("Packages")
+    await expect(dialog.getByLabel("Package Name")).toHaveCount(1)
+    await dialog.getByRole("button", { name: "Add Package" }).click()
+    await dialog.getByRole("button", { name: "Add Package" }).click()
     await expect(
-      dialog.getByRole("button", { name: "Save Changes" }),
-    ).toHaveCount(0)
-    await dialog.getByRole("button", { name: "Next", exact: true }).click()
-    await expect(dialog.getByLabel("Package Name")).toHaveCount(2)
+      dialog.getByRole("button", { name: "Add Package" }),
+    ).toBeDisabled()
+    await dialog.getByRole("button", { name: "Actions for Package 3" }).click()
+    await page.getByRole("menuitem", { name: "Remove package" }).click()
     await expect(
-      dialog.getByLabel("Pricing Template", { exact: true }),
-    ).toHaveCount(0)
+      dialog.getByRole("button", { name: "Add Package" }),
+    ).toBeEnabled()
     for (const [index, name] of ["Starter", "Premium"].entries()) {
       await dialog.getByLabel("Package Name").nth(index).fill(name)
       await dialog
@@ -331,26 +342,86 @@ test.describe("Service management", () => {
         .nth(index)
         .fill(`${name} support package`)
       await dialog
-        .getByLabel("Included Features")
-        .nth(index)
-        .fill(" Email support \n\nMonthly review")
+        .getByLabel(`Included feature 1 for ${name}`)
+        .fill(" Email support ")
+      await dialog
+        .getByRole("region", { name: `General information for ${name}` })
+        .getByRole("button", { name: "Add feature" })
+        .click()
+      await dialog
+        .getByLabel(`Included feature 2 for ${name}`)
+        .fill("Monthly review")
     }
     await dialog.getByLabel("Recommended", { exact: true }).first().check()
     await dialog
-      .getByRole("button", { name: "Remove", exact: true })
-      .last()
+      .getByRole("button", { name: /Starter.*Custom quotation/ })
+      .click()
+    await dialog
+      .getByRole("button", { name: /Premium.*Custom quotation/ })
+      .click()
+    const source = dialog.getByRole("button", { name: "Reorder Premium" })
+    const target = dialog.getByRole("button", { name: "Reorder Starter" })
+    await source.scrollIntoViewIfNeeded()
+    const from = await source.boundingBox()
+    const to = await target.boundingBox()
+    if (!from || !to) throw new Error("Package drag handles are unavailable")
+    await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, {
+      steps: 20,
+    })
+    await page.mouse.up()
+    await expect(
+      dialog.getByRole("button", { name: /Premium.*Custom quotation/ }),
+    ).toHaveAttribute("aria-expanded", "false")
+    await dialog
+      .getByRole("button", { name: /Premium.*Custom quotation/ })
+      .click()
+    await dialog
+      .getByRole("button", { name: /Starter.*Custom quotation/ })
+      .click()
+    await expect(dialog.getByLabel("Package Name").first()).toHaveValue(
+      "Premium",
+    )
+    await dialog.getByRole("button", { name: "Reorder Premium" }).focus()
+    await page.keyboard.press("ArrowDown")
+    await expect(dialog.getByLabel("Package Name").first()).toHaveValue(
+      "Starter",
+    )
+    await dialog.getByRole("button", { name: "Actions for Premium" }).click()
+    await page.getByRole("menuitem", { name: "Move up" }).click()
+    await expect(dialog.getByLabel("Package Name").first()).toHaveValue(
+      "Premium",
+    )
+    await dialog.getByRole("button", { name: "Actions for Premium" }).click()
+    await page.getByRole("menuitem", { name: "Move down" }).click()
+    await dialog
+      .getByRole("button", { name: /Premium.*Custom quotation/ })
+      .click()
+    await expect(
+      dialog.getByRole("button", { name: /Premium.*Custom quotation/ }),
+    ).toHaveAttribute("aria-expanded", "false")
+    await dialog
+      .getByRole("button", { name: /Premium.*Custom quotation/ })
+      .click()
+    await dialog.getByLabel("Included feature 1 for Premium").clear()
+    await dialog.getByLabel("Included feature 2 for Premium").clear()
+    await dialog
+      .getByRole("button", { name: /Premium.*Custom quotation/ })
       .click()
     await dialog.getByRole("button", { name: "Save Changes" }).click()
     await expect(dialog.getByRole("alert")).toHaveText(
-      "Add at least two packages, or choose Pricing for a single option",
+      "Add at least one included feature to package 2",
     )
-    await dialog.getByRole("button", { name: "Add Package" }).click()
-    await dialog.getByLabel("Package Name").last().fill("Premium")
+    await expect(
+      dialog.getByRole("button", { name: /Premium.*Custom quotation/ }),
+    ).toHaveAttribute("aria-expanded", "true")
     await dialog
-      .getByLabel("Description", { exact: true })
-      .last()
-      .fill("Premium support package")
-    await dialog.getByLabel("Included Features").last().fill("Priority support")
+      .getByLabel("Included feature 1 for Premium")
+      .fill("Email support")
+    await dialog
+      .getByLabel("Included feature 2 for Premium")
+      .fill("Monthly review")
     const saved = page.waitForRequest(
       (request) =>
         request.method() === "PUT" &&
@@ -365,40 +436,36 @@ test.describe("Service management", () => {
           name: "Starter",
           includedFeatures: ["Email support", "Monthly review"],
           isRecommended: true,
+          displayOrder: 0,
         }),
-        expect.objectContaining({ name: "Premium" }),
+        expect.objectContaining({ name: "Premium", displayOrder: 1 }),
       ],
     })
     await expect(dialog).toHaveCount(0)
     await page.reload()
     await chooseServiceAction(page, "Test Service", "Edit")
-    await selectStep("Options")
-    await expect(dialog.getByRole("radio", { name: /^Packages/ })).toBeChecked()
     await selectStep("Packages")
     await expect(dialog.getByLabel("Package Name").first()).toHaveValue(
       "Starter",
     )
+    await dialog
+      .getByRole("button", { name: /Premium.*Custom quotation/ })
+      .click()
     await expect(dialog.getByLabel("Package Name").last()).toHaveValue(
       "Premium",
     )
-    // Invalid package drafts must not block switching back to single pricing.
-    await dialog.getByLabel("Package Name").first().fill("")
-    await selectStep("Options")
-    await dialog.getByRole("radio", { name: /^Pricing/ }).check()
-    await selectStep("Pricing")
-    await expect(dialog.getByLabel("Package Name")).toHaveCount(0)
+    await dialog.getByRole("button", { name: "Actions for Premium" }).click()
+    await page.getByRole("menuitem", { name: "Remove package" }).click()
     const updated = page.waitForRequest(
       (request) =>
         request.method() === "PUT" &&
         new URL(request.url()).pathname === "/api/services/service-1",
     )
     await dialog.getByRole("button", { name: "Save Changes" }).click()
-    expect((await updated).postDataJSON()).toMatchObject({ packages: [] })
+    expect((await updated).postDataJSON()).toMatchObject({
+      packages: [expect.objectContaining({ name: "Starter" })],
+    })
     await expect(dialog).toHaveCount(0)
-    await page.reload()
-    await chooseServiceAction(page, "Test Service", "Edit")
-    await selectStep("Options")
-    await expect(dialog.getByRole("radio", { name: /^Pricing/ })).toBeChecked()
   })
 
   test("service deletion requires deactivation and explicit confirmation", async ({
@@ -506,8 +573,8 @@ test.describe("Service management", () => {
     })
   }
 
-  for (const offering of ["Pricing", "Packages"] as const) {
-    test(`service creation with ${offering} validates department selection and preserves rejected edits`, async ({
+  for (const packageCount of [1, 2]) {
+    test(`service creation with ${packageCount} package(s) validates department selection and preserves rejected edits`, async ({
       page,
     }) => {
       await restoreSession(page, "ADMIN")
@@ -517,7 +584,7 @@ test.describe("Service management", () => {
         .click()
       const dialog = page.getByRole("dialog")
       await dialog.getByLabel("Service Name").fill("Consulting")
-      const type = offering === "Pricing" ? "image/jpeg" : "image/png"
+      const type = packageCount === 1 ? "image/jpeg" : "image/png"
       const base64 = await page.evaluate((mimeType) => {
         const canvas = document.createElement("canvas")
         canvas.width = 10
@@ -526,7 +593,7 @@ test.describe("Service management", () => {
         return canvas.toDataURL(mimeType).split(",")[1]!
       }, type)
       await dialog.locator('input[type="file"]').setInputFiles({
-        name: offering === "Pricing" ? "cover.jpg" : "cover.png",
+        name: packageCount === 1 ? "cover.jpg" : "cover.png",
         mimeType: type,
         buffer: Buffer.from(base64, "base64"),
       })
@@ -552,33 +619,19 @@ test.describe("Service management", () => {
           .getByRole("button", { name: "Continue", exact: true })
           .click()
       }
-      await expect(
-        dialog.getByRole("radio", { name: /^Pricing/ }),
-      ).not.toBeChecked()
-      await dialog
-        .getByRole("button", { name: "Continue", exact: true })
-        .click()
-      await expect(dialog.getByRole("alert")).toHaveText(
-        "Choose Pricing or Packages to continue",
-      )
-      await dialog
-        .getByRole("radio", { name: new RegExp(`^${offering}`) })
-        .check()
-      await dialog
-        .getByRole("button", { name: "Continue", exact: true })
-        .click()
-      if (offering === "Packages") {
-        for (const [index, name] of ["Starter", "Premium"].entries()) {
-          await dialog.getByLabel("Package Name").nth(index).fill(name)
-          await dialog
-            .getByLabel("Description", { exact: true })
-            .nth(index)
-            .fill(`${name} consulting`)
-          await dialog
-            .getByLabel("Included Features")
-            .nth(index)
-            .fill("Business analysis")
-        }
+      await expect(dialog.getByText(/Step 4 of 4/)).toBeVisible()
+      const packageNames = ["Starter", "Premium"].slice(0, packageCount)
+      if (packageCount === 2)
+        await dialog.getByRole("button", { name: "Add Package" }).click()
+      for (const [index, name] of packageNames.entries()) {
+        await dialog.getByLabel("Package Name").nth(index).fill(name)
+        await dialog
+          .getByLabel("Description", { exact: true })
+          .nth(index)
+          .fill(`${name} consulting`)
+        await dialog
+          .getByLabel(`Included feature 1 for ${name}`)
+          .fill("Business analysis")
       }
       const created = page.waitForRequest(
         (request) =>
@@ -606,19 +659,12 @@ test.describe("Service management", () => {
         keyBenefits: [],
         pricingTemplateId: null,
         pricingTemplate: null,
-        packages:
-          offering === "Packages"
-            ? [
-                expect.objectContaining({
-                  name: "Starter",
-                  includedFeatures: ["Business analysis"],
-                }),
-                expect.objectContaining({
-                  name: "Premium",
-                  includedFeatures: ["Business analysis"],
-                }),
-              ]
-            : [],
+        packages: packageNames.map((name) =>
+          expect.objectContaining({
+            name,
+            includedFeatures: ["Business analysis"],
+          }),
+        ),
       })
       await expect(
         page.getByRole("rowheader", { name: "Consulting", exact: true }),
@@ -636,7 +682,7 @@ test.describe("Service management", () => {
         )
           updates.push(request.url())
       })
-      for (let step = 0; step < 4; step++) {
+      for (let step = 0; step < 3; step++) {
         await expect(
           dialog.getByRole("button", { name: "Save Changes" }),
         ).toHaveCount(0)
@@ -657,72 +703,6 @@ test.describe("Service management", () => {
       await expect(
         page.getByRole("rowheader", { name: "Consulting", exact: true }),
       ).toBeVisible()
-      if (offering === "Packages") {
-        await page.unroute("**/api/services/service-2")
-        await chooseServiceAction(page, "Consulting", "Edit")
-        await dialog
-          .getByRole("navigation", { name: "Service form progress" })
-          .getByRole("button", { name: "5 Packages", exact: true })
-          .click()
-        const premium = dialog.getByRole("article").filter({
-          has: page.getByRole("heading", { name: "Package 2", exact: true }),
-        })
-        await premium
-          .getByRole("button", { name: "Remove", exact: true })
-          .click()
-        await expect(dialog.getByLabel("Package Name")).toHaveCount(1)
-        await expect(dialog.getByLabel("Package Name")).toHaveValue("Starter")
-        await dialog
-          .getByRole("button", { name: "Save Changes", exact: true })
-          .click()
-        await expect(dialog.getByRole("alert")).toHaveText(
-          "Add at least two packages, or choose Pricing for a single option",
-        )
-        expect(updates).toHaveLength(1)
-        await dialog
-          .getByRole("button", { name: "Add Package", exact: true })
-          .click()
-        await dialog.getByLabel("Package Name").nth(1).fill("Replacement")
-        await dialog
-          .getByLabel("Description", { exact: true })
-          .nth(1)
-          .fill("Replacement consulting")
-        await dialog
-          .getByLabel("Included Features")
-          .nth(1)
-          .fill("Business analysis")
-        const update = page.waitForRequest(
-          (request) =>
-            request.method() === "PUT" &&
-            new URL(request.url()).pathname === "/api/services/service-2",
-        )
-        await dialog
-          .getByRole("button", { name: "Save Changes", exact: true })
-          .click()
-        const body = (await update).postDataJSON() as {
-          packages: { name: string }[]
-        }
-        expect(body.packages.map((item) => item.name)).toEqual([
-          "Starter",
-          "Replacement",
-        ])
-        await expect(dialog).toHaveCount(0)
-        await chooseServiceAction(page, "Consulting", "Edit")
-        await dialog
-          .getByRole("navigation", { name: "Service form progress" })
-          .getByRole("button", { name: "5 Packages", exact: true })
-          .click()
-        await expect(dialog.getByLabel("Package Name")).toHaveCount(2)
-        await expect(dialog.getByLabel("Package Name").nth(0)).toHaveValue(
-          "Starter",
-        )
-        await expect(dialog.getByLabel("Package Name").nth(1)).toHaveValue(
-          "Replacement",
-        )
-        await dialog
-          .getByRole("button", { name: "Close dialog", exact: true })
-          .click()
-      }
     })
   }
 

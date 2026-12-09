@@ -57,7 +57,6 @@ import com.nexus.app.features.services.components.ServiceIcons
 import com.nexus.app.features.services.components.ServicesHero
 import com.nexus.app.features.services.components.ServiceCardArtwork
 import com.nexus.app.features.conversations.components.SpecialistProfileSheet
-import org.koin.compose.viewmodel.koinViewModel
 
 private const val SERVICES_PAGE_SIZE = 8
 
@@ -68,7 +67,7 @@ fun ServicesScreen(
     onRequestCreated: (String) -> Unit = {},
     modifier: Modifier = Modifier,
     initialServiceId: String? = null,
-    viewModel: BookingViewModel = koinViewModel()
+    viewModel: BookingViewModel
 ) {
     val state by viewModel.state.collectAsState()
     val toast = LocalNexusToast.current
@@ -79,7 +78,10 @@ fun ServicesScreen(
     LaunchedEffect(viewModel) {
         viewModel.toasts.collect { toast.show(it.title, it.message, it.kind) }
     }
+    val savedDrafts by viewModel.savedDrafts.collectAsState()
+    LaunchedEffect(viewModel) { viewModel.refreshDrafts() }
     val service = state.service
+    val currentOnly = service != null && state.receipt == null && savedDrafts.none { it.draft.serviceId == service.id }
     val selectedPackage = service?.packages?.find { it.id == state.draft.packageId }
     val locked = state.submitting || state.pendingSubmission != null
     val selectedPrice = selectedPackage?.price() ?: service?.price().orEmpty()
@@ -126,13 +128,13 @@ fun ServicesScreen(
     }
     LazyColumn(
         modifier.fillMaxSize().background(NexusCollectionStyle.Background).imePadding(),
-        contentPadding = PaddingValues(start = if (state.step in 2..3) 12.dp else 24.dp, end = if (state.step in 2..3) 12.dp else 24.dp,
+        contentPadding = PaddingValues(start = if (state.step in 2..4) 12.dp else 24.dp, end = if (state.step in 2..4) 12.dp else 24.dp,
             top = when {
                 state.receipt != null -> 24.dp
                 state.step > 1 -> 0.dp
                 else -> 20.dp
             }, bottom = 20.dp + LocalNexusBottomPadding.current),
-        verticalArrangement = Arrangement.spacedBy(if (state.step in 2..3) 14.dp else 20.dp)
+        verticalArrangement = Arrangement.spacedBy(if (state.step in 2..4) 14.dp else 20.dp)
     ) {
         if (state.receipt != null) {
             val receipt = state.receipt!!
@@ -148,7 +150,7 @@ fun ServicesScreen(
                     variant = NexusButtonVariant.OUTLINE)
             }
         } else if (state.step == 1) {
-            item { ServicesHero(onBookedRequests, { showDrafts = true }, if (service != null) 1 else 0) }
+            item { ServicesHero(onBookedRequests, { showDrafts = true }, savedDrafts.size + if (currentOnly) 1 else 0) }
             item { NexusSearchField(state.search, viewModel::search, "Search services") }
             item {
                 val departments = state.services.flatMap { it.departments }.distinctBy { it.id }
@@ -250,7 +252,7 @@ fun ServicesScreen(
                     Text(if (state.step == 2) " Back to services" else " Back to packages")
                 }
             }
-            item { if (state.step in 2..3) ServicesHero(step = state.step) else BookingProgress(state.step) }
+            item { ServicesHero(step = state.step) }
             if (state.step == 2 && service != null) {
                 if (service.packages.none { it.isActive }) {
                     item { PackageOption("Standard service", service.description, service.price(),
@@ -338,7 +340,7 @@ fun ServicesScreen(
                 item { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     NexusButton(if (state.pendingSubmission != null) "Retry submission" else "Submit request  →",
                         viewModel::submit, loading = state.submitting)
-                    OutlinedButton(onClick = { toast.show("Draft saved", "Your draft is kept while you continue in the app.", com.nexus.app.core.components.ToastKind.INFO) },
+                    OutlinedButton(onClick = viewModel::saveRequirements,
                         enabled = !locked, shape = NexusButtonShape,
                         border = BorderStroke(1.dp, NexusColors.PrimaryBlue),
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = NexusColors.PrimaryBlue),
@@ -389,16 +391,25 @@ fun ServicesScreen(
     }
 
     if (showDrafts) ModalBottomSheet(onDismissRequest = { showDrafts = false }, containerColor = Color.White) {
-        Column(Modifier.fillMaxWidth().padding(20.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             PageHeading("Your drafts")
-            if (service == null) Text("No drafts yet. Choose a service to start a request.", color = NexusColors.TextSecondary)
-            else BookingPanel(service.name) {
+            if (!currentOnly && savedDrafts.isEmpty()) Text("No drafts yet. Choose a service to start a request.", color = NexusColors.TextSecondary)
+            if (currentOnly && service != null) BookingPanel(service.name) {
                 Text(selectedPackage?.name ?: "Standard service", color = NexusColors.TextSecondary)
                 Text(state.draft.goals.ifBlank { "Continue your service request." }, maxLines = 3, overflow = TextOverflow.Ellipsis)
                 NexusButton("Continue draft", {
                     showDrafts = false
                     viewModel.goTo(if (!state.packageSelected) 2 else 3)
                 })
+            }
+            savedDrafts.forEach { entry ->
+                BookingPanel(entry.serviceName) {
+                    Text(entry.packageName, color = NexusColors.TextSecondary)
+                    Text(entry.draft.goals.ifBlank { "Continue your service request." }, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                    NexusButton("Continue draft", {
+                        if (viewModel.resumeDraft(entry)) showDrafts = false
+                    }, enabled = !locked)
+                }
             }
             TextButton(onClick = { showDrafts = false }, shape = NexusButtonShape) { Text("Close") }
         }

@@ -1,10 +1,5 @@
-import { ModuleTransition } from "@/components/layout/module-transition"
-import { WorkloadPage } from "@/features/workload/pages/workload-page"
+import { redirect } from "next/navigation"
 
 export default function Page() {
-  return (
-    <ModuleTransition>
-      <WorkloadPage administrative />
-    </ModuleTransition>
-  )
+  redirect("/module/project-management/workload")
 }

@@ -23,7 +23,7 @@ export function KpiDonutChart({
         }}
       >
         <div
-          className={`rounded-full bg-[#f8fafb] ${size === "dashboard" ? "h-24 w-24" : "h-4 w-4"}`}
+          className={`rounded-full bg-[var(--portal-elevated,#f8fafb)] ${size === "dashboard" ? "h-24 w-24" : "h-4 w-4"}`}
         />
       </div>
     </div>

@@ -150,7 +150,7 @@ fun BookedRequestsScreen(
                 item {
                     val summary = state.result.summary
                     NexusCollectionStats(listOf(summary.total to "Total requests", summary.pending to "Pending review",
-                        summary.inProgress to "In review", summary.completed to "Closed"))
+                        summary.inProgress to "In progress", summary.completed to "Concluded"))
                 }
                 item { NexusSearchField(state.filters.search, viewModel::search, "Search reference, service, or package", soft = true) }
                 item { NexusFilterTabs(statusTabs,
@@ -178,7 +178,7 @@ fun BookedRequestsScreen(
                 }
                 page.requests.forEach { request -> BookedRequestCard(request, { viewModel.open(request.id) }, !state.loading) }
                 } }
-                item {
+                if (state.result.total > 0 || state.filters.page > 1) item {
                     NexusCollectionPagination("${state.result.total} results", state.filters.page, state.result.pages,
                         !state.loading, viewModel::page)
                 }

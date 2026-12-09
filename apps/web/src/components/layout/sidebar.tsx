@@ -3,6 +3,7 @@
 import { useId, useState } from "react"
 import Link from "next/link"
 import { usePathname, useSearchParams } from "next/navigation"
+import { readWorkspaceMessageContext } from "@/features/request-conversations/model/workspace-messages"
 import {
   CalendarDays,
   Clock3,
@@ -15,7 +16,9 @@ import {
   History,
   Images,
   Inbox,
+  MessageCircleMore,
   MessageSquareText,
+  MessageSquare,
   MessagesSquare,
   MoveLeft,
   Settings,
@@ -30,7 +33,9 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { cn } from "@/lib/utils"
+import { usePreferences } from "@/features/settings/providers/preferences-provider"
 import type { Account } from "@/features/auth/model/types"
+import { inquiryChatHref } from "@/features/inquiry-conversations/api/inquiry-conversations-api"
 import {
   canAccessRequestInbox,
   canAccessProjectWorkspace,
@@ -47,8 +52,10 @@ import {
   type RoutePolicyId,
 } from "@/features/workspaces/model/route-policy"
 import { attendanceNavigation } from "@/features/attendance/model/navigation"
+import { staffPayrollNavigation } from "@/features/payroll/model/staff-payroll-navigation"
 import { useWorkspaceModuleId } from "@/features/workspaces/providers/workspace-provider"
 import {
+  ClientProjectSidebarLinks,
   ProjectWorkspaceSidebarLinks,
   StaffProjectSidebarLinks,
 } from "@/features/projects/components/client-project-sidebar-links"
@@ -155,12 +162,15 @@ type NavGroup = {
   kind: "group"
   overviewHref?: string
   label: string
-  icon: NavIcon
+  icon?: NavIcon
   visible: (account: Account) => boolean
+  subgroups?: NavGroup[]
+  subgroupFirst?: boolean
   links: {
     href: string
     label: string
     ariaLabel?: string
+    navigationHref?: string
     match?: (pathname: string) => boolean
     disabled?: boolean
   }[]
@@ -168,6 +178,13 @@ type NavGroup = {
 
 function isGroupLinkActive(link: NavGroup["links"][number], pathname: string) {
   return link.match?.(pathname) ?? link.href === pathname
+}
+
+function groupLinks(group: NavGroup): NavGroup["links"] {
+  const nested = group.subgroups?.flatMap(groupLinks) ?? []
+  return group.subgroupFirst
+    ? [...nested, ...group.links]
+    : [...group.links, ...nested]
 }
 
 /**
@@ -244,6 +261,7 @@ function payrollModuleGroup(visible: (account: Account) => boolean): NavGroup {
 const administrativeRequestsPath = "/module/service-operations"
 
 function requestGroup(account: Account): NavGroup {
+  const departmentHead = canAccessRequestInbox(account)
   const links: NavGroup["links"] = []
   if (canAccessRoute(account, administrativeRequestsPath)) {
     links.push({
@@ -262,14 +280,14 @@ function requestGroup(account: Account): NavGroup {
   if (canAccessRoute(account, "/request-inbox")) {
     links.push({
       href: "/request-inbox",
-      label: "Inbox",
+      label: "Request",
       ariaLabel: "Request Inbox",
     })
   }
   return {
     kind: "group",
-    label: "Request",
-    icon: Inbox,
+    label: departmentHead ? "Service" : "Request",
+    icon: departmentHead ? ServiceIcon : Inbox,
     visible: () => links.length > 0,
     links,
   }
@@ -290,7 +308,9 @@ function groupTransition(
   href: string,
   pathname: string,
 ): string[] | undefined {
-  const inGroup = group.links.some((link) => isGroupLinkActive(link, pathname))
+  const inGroup = groupLinks(group).some((link) =>
+    isGroupLinkActive(link, pathname),
+  )
   const currentPolicy = findRoutePolicy(pathname)
   const isServiceOperationsGroup =
     (group.label === "Services" || group.label === "Request") &&
@@ -313,13 +333,38 @@ function GroupDisclosure({
   onToggle: () => void
 }) {
   const panelId = useId()
-  const groupActive = group.links.some((link) =>
+  const [nested, setNested] = useState<
+    Record<string, { pathname: string; open: boolean }>
+  >({})
+  const groupActive = groupLinks(group).some((link) =>
     isGroupLinkActive(link, pathname),
   )
+  const subgroups = group.subgroups?.map((subgroup) => {
+    const state = nested[subgroup.label]
+    const open =
+      state?.pathname === pathname
+        ? state.open
+        : groupLinks(subgroup).some((link) => isGroupLinkActive(link, pathname))
+    return (
+      <GroupDisclosure
+        key={subgroup.label}
+        group={subgroup}
+        pathname={pathname}
+        open={open}
+        onToggle={() =>
+          setNested((current) => ({
+            ...current,
+            [subgroup.label]: { pathname, open: !open },
+          }))
+        }
+        onNavigate={onNavigate}
+      />
+    )
+  })
   return (
     <div className="min-w-0">
       {group.overviewHref ? (
-        <div className="flex min-w-0 items-center">
+        <div className="flex min-w-0 items-center rounded-lg transition-colors duration-150 hover:bg-[var(--portal-sidebar-hover,#eef3f7)] motion-reduce:transition-none">
           <Link
             href={group.overviewHref}
             onClick={onNavigate}
@@ -331,11 +376,11 @@ function GroupDisclosure({
             className={cn(
               rowClass,
               focusRing,
-              "min-w-0 flex-1",
-              groupActive && "text-[#203f8c]",
+              "min-w-0 flex-1 hover:bg-transparent",
+              groupActive && "text-[color:var(--portal-selected-text,#203f8c)]",
             )}
           >
-            <RowIcon icon={group.icon} active={groupActive} />
+            {group.icon && <RowIcon icon={group.icon} active={groupActive} />}
             <span className="min-w-0 flex-1 truncate">{group.label}</span>
           </Link>
           <button
@@ -350,7 +395,10 @@ function GroupDisclosure({
             )}
           >
             <ChevronDown
-              className={cn("size-3.5 text-[#9aa4b5]", open && "rotate-180")}
+              className={cn(
+                "size-3.5 text-[color:var(--portal-muted-foreground,#9aa4b5)]",
+                open && "rotate-180",
+              )}
               aria-hidden="true"
             />
           </button>
@@ -364,14 +412,15 @@ function GroupDisclosure({
           className={cn(
             rowClass,
             focusRing,
-            groupActive && "text-[#203f8c] hover:text-[#203f8c]",
+            groupActive &&
+              "text-[color:var(--portal-selected-text,#203f8c)] hover:text-[color:var(--portal-selected-text,#203f8c)]",
           )}
         >
-          <RowIcon icon={group.icon} active={groupActive} />
+          {group.icon && <RowIcon icon={group.icon} active={groupActive} />}
           <span className="min-w-0 flex-1 truncate">{group.label}</span>
           <ChevronDown
             className={cn(
-              "size-3.5 flex-none text-[#9aa4b5] transition-transform duration-200 motion-reduce:transition-none",
+              "size-3.5 flex-none text-[color:var(--portal-muted-foreground,#9aa4b5)] transition-transform duration-200 motion-reduce:transition-none",
               open && "rotate-180",
             )}
             aria-hidden="true"
@@ -387,7 +436,8 @@ function GroupDisclosure({
         )}
       >
         <div className="min-h-0 overflow-hidden">
-          <div className="mt-0.5 mb-1 ml-[19px] grid gap-0.5 border-l border-[#e6e9ee] pl-2">
+          <div className="mt-0.5 mb-1 ml-[19px] grid gap-0.5 border-l border-[color:var(--portal-border,#e6e9ee)] pl-2">
+            {group.subgroupFirst && subgroups}
             {group.links.map((link) => {
               const active = isGroupLinkActive(link, pathname)
               const className = cn(
@@ -401,7 +451,7 @@ function GroupDisclosure({
                     key={link.href}
                     className={cn(
                       className,
-                      "cursor-default text-[#8a94a6] hover:bg-transparent hover:text-[#8a94a6]",
+                      "cursor-default text-[color:var(--portal-muted-foreground,#8a94a6)] hover:bg-transparent hover:text-[color:var(--portal-muted-foreground,#8a94a6)]",
                     )}
                   >
                     <span className="min-w-0 flex-1 truncate">
@@ -413,7 +463,7 @@ function GroupDisclosure({
               return (
                 <Link
                   key={link.href}
-                  href={link.href}
+                  href={link.navigationHref ?? link.href}
                   transitionTypes={groupTransition(group, link.href, pathname)}
                   aria-label={link.ariaLabel}
                   aria-current={active ? "page" : undefined}
@@ -424,6 +474,7 @@ function GroupDisclosure({
                 </Link>
               )
             })}
+            {!group.subgroupFirst && subgroups}
           </div>
         </div>
       </div>
@@ -437,7 +488,7 @@ function GroupFlyout({
   pathname,
   onNavigate,
 }: Omit<RowProps, "collapsed"> & { group: NavGroup }) {
-  const groupActive = group.links.some((link) =>
+  const groupActive = groupLinks(group).some((link) =>
     isGroupLinkActive(link, pathname),
   )
   if (group.overviewHref) {
@@ -454,7 +505,7 @@ function GroupFlyout({
           groupActive && activeRowClass,
         )}
       >
-        <RowIcon icon={group.icon} active={groupActive} />
+        {group.icon && <RowIcon icon={group.icon} active={groupActive} />}
         <CollapsedTooltip>{group.label}</CollapsedTooltip>
       </Link>
     )
@@ -474,7 +525,7 @@ function GroupFlyout({
             groupActive && activeRowClass,
           )}
         >
-          <RowIcon icon={group.icon} active={groupActive} />
+          {group.icon && <RowIcon icon={group.icon} active={groupActive} />}
           <CollapsedTooltip>{group.label}</CollapsedTooltip>
         </button>
       </DropdownMenuTrigger>
@@ -482,22 +533,24 @@ function GroupFlyout({
         side="right"
         align="start"
         sideOffset={12}
-        className="min-w-[184px] rounded-lg border-[#e3e7ed] p-1"
+        className="min-w-[184px] rounded-lg border-[color:var(--portal-border,#e3e7ed)] p-1"
       >
-        <DropdownMenuLabel className="px-2 pt-1.5 pb-1 text-[11px] font-semibold text-[#8a94a6]">
+        <DropdownMenuLabel className="px-2 pt-1.5 pb-1 text-[11px] font-semibold text-[color:var(--portal-muted-foreground,#8a94a6)]">
           {group.label}
         </DropdownMenuLabel>
-        {group.links.map((link) => {
+        {groupLinks(group).map((link) => {
           const active = isGroupLinkActive(link, pathname)
           if (link.disabled)
             return (
               <DropdownMenuItem
                 key={link.href}
                 disabled
-                className="rounded-md px-2 py-1.5 text-[13px] text-[#6f7b8e]"
+                className="rounded-md px-2 py-1.5 text-[13px] text-[color:var(--portal-muted-foreground,#6f7b8e)]"
               >
                 <span className="flex min-w-0 flex-1 items-center justify-between gap-2">
-                  <span className="truncate">{link.label}</span>
+                  <span className="truncate">
+                    {link.ariaLabel ?? link.label}
+                  </span>
                   <Pill tone="neutral">Coming soon</Pill>
                 </span>
               </DropdownMenuItem>
@@ -507,18 +560,18 @@ function GroupFlyout({
               key={link.href}
               asChild
               className={cn(
-                "cursor-pointer rounded-md px-2 py-1.5 text-[13px] text-[#3b4658]",
-                active && "bg-[#eef2f9] font-semibold text-[#203f8c]",
+                "cursor-pointer rounded-md px-2 py-1.5 text-[13px] text-[color:var(--portal-secondary-text,#3b4658)]",
+                active && activeRowClass,
               )}
             >
               <Link
-                href={link.href}
+                href={link.navigationHref ?? link.href}
                 transitionTypes={groupTransition(group, link.href, pathname)}
                 aria-label={link.ariaLabel}
                 aria-current={active ? "page" : undefined}
                 onClick={onNavigate}
               >
-                {link.label}
+                {link.ariaLabel ?? link.label}
               </Link>
             </DropdownMenuItem>
           )
@@ -529,12 +582,14 @@ function GroupFlyout({
 }
 
 export function Sidebar({
+  inquiryUnreadCount,
   account,
   collapsed,
   drawerOpen,
   onToggleCollapse,
   onCloseDrawer,
 }: {
+  inquiryUnreadCount: number
   account: Account
   collapsed: boolean
   drawerOpen: boolean
@@ -542,6 +597,8 @@ export function Sidebar({
   onCloseDrawer: () => void
 }) {
   const pathname = usePathname()
+  const searchParams = useSearchParams()
+  const { appearance } = usePreferences()
   const showRequestsUnderService =
     account.role === "SUPERADMIN" &&
     canAccessRoute(account, "/services") &&
@@ -557,7 +614,7 @@ export function Sidebar({
   function renderGroup(group: NavGroup) {
     const open =
       openGroup === undefined
-        ? group.links.some((link) => isGroupLinkActive(link, pathname))
+        ? groupLinks(group).some((link) => isGroupLinkActive(link, pathname))
         : openGroup === group.label
     const disclosure = (
       <GroupDisclosure
@@ -595,25 +652,64 @@ export function Sidebar({
   }
 
   function renderPolicy(policy: RoutePolicy) {
+    if (
+      policy.id === "staff-workload" ||
+      policy.id === "administrative-workload"
+    ) {
+      return renderGroup(
+        moduleGroup(
+          "Staff Workload",
+          "Staff Workload",
+          Gauge,
+          policy.match.path,
+          policy.canAccess,
+        ),
+      )
+    }
+    if (policy.id === "accounts")
+      return renderGroup({
+        kind: "group",
+        label: "Account Management",
+        icon: AccountsIcon,
+        visible: policy.canAccess,
+        links: [
+          { href: "/accounts/clients", label: "Client Management" },
+          { href: "/accounts/employees", label: "Employee Management" },
+        ],
+      })
     if (policy.id === "module-billing-pages") {
       const root = "/billing-finance"
       const link = (href: string, label: string) => ({
         href: `${root}/${href}`,
         label,
       })
+      const reportRecords = (overviewPath: string) => {
+        const records = link(overviewPath + "/records", "Records")
+        if (pathname !== root + "/" + overviewPath || !searchParams.size)
+          return records
+        return {
+          ...records,
+          navigationHref: records.href + "?" + searchParams.toString(),
+        }
+      }
       const groups: NavGroup[] = [
         {
           kind: "group",
           label: "Billing & Finance",
           icon: ClipboardList,
           visible: policy.canAccess,
-          links: [
-            link("overview", "Overview"),
+          links: [link("overview", "Overview")],
+          subgroups: [
             {
-              ...link("management", "Management"),
-              match: (path: string) =>
-                path === `${root}/management` ||
-                path.startsWith(`${root}/management/`),
+              kind: "group",
+              label: "Management",
+              visible: policy.canAccess,
+              links: [
+                link("management/invoices", "Invoices"),
+                link("management/payments", "Payments"),
+                link("management/vendor-bills", "Vendor Bills"),
+                link("management/recurring-billing", "Recurring Billing"),
+              ],
             },
           ],
         },
@@ -622,45 +718,126 @@ export function Sidebar({
           label: "Reports",
           icon: Gauge,
           visible: policy.canAccess,
-          links: [
+          subgroupFirst: true,
+          subgroups: [
             {
-              ...link("expenses", "Expenses"),
-              match: (path: string) =>
-                path === `${root}/expenses` ||
-                path === `${root}/reports/expense-summary`,
+              kind: "group",
+              label: "Expenses",
+              visible: policy.canAccess,
+              links: [
+                {
+                  ...link("reports/expenses/overview", "Overview"),
+                  ariaLabel: "Expense Overview",
+                },
+                {
+                  ...link("reports/expenses/records", "Records"),
+                  ariaLabel: "Expense Records",
+                },
+              ],
             },
-            link("reports/revenue", "Revenue"),
-            link("reports/collections", "Collections"),
-            link("reports/receivables", "Receivables"),
+            {
+              kind: "group",
+              label: "Revenue",
+              visible: policy.canAccess,
+              links: [
+                {
+                  ...link("reports/revenue", "Overview"),
+                  ariaLabel: "Revenue Overview",
+                },
+                {
+                  ...reportRecords("reports/revenue"),
+                  ariaLabel: "Revenue Records",
+                },
+                link(
+                  "reports/revenue/project-financial-performance",
+                  "Projects",
+                ),
+              ],
+            },
+            ...(["Collections", "Receivables", "Payroll"] as const).map(
+              (label): NavGroup => {
+                const path = "reports/" + label.toLowerCase()
+                return {
+                  kind: "group",
+                  label,
+                  visible: policy.canAccess,
+                  links: [
+                    {
+                      ...link(path, "Overview"),
+                      ariaLabel: label + " Overview",
+                    },
+                    {
+                      ...reportRecords(path),
+                      ariaLabel: label + " Records",
+                    },
+                  ],
+                }
+              },
+            ),
           ],
-        },
-        {
-          kind: "group",
-          label: "Settings",
-          icon: Settings,
-          visible: policy.canAccess,
-          links: [
-            link("settings/billing-configuration", "Billing Configuration"),
-            link("settings/payment-methods", "Payment Methods"),
-            link("settings/invoice-numbering", "Invoice Numbering"),
-          ],
+          links: [link("reports/cash-planning", "Cash Planning")],
         },
       ]
       return (
         <div key={policy.id}>
-          {renderGroup(groups[0])}
-          {renderGroup(groups[1])}
-          {renderGroup(groups[2])}
+          {groups
+            .map((group) => ({
+              ...group,
+              links: group.links.filter((item) =>
+                canAccessRoute(account, item.href),
+              ),
+              subgroups: group.subgroups
+                ?.map((subgroup) => ({
+                  ...subgroup,
+                  links: subgroup.links.filter((item) =>
+                    canAccessRoute(account, item.href),
+                  ),
+                }))
+                .filter((subgroup) => subgroup.links.length),
+            }))
+            .filter((group) => groupLinks(group).length)
+            .map(renderGroup)}
+          {canAccessRoute(account, root + "/settings") && (
+            <SidebarLink
+              href={root + "/settings"}
+              label="Settings"
+              icon={Settings}
+              active={pathname === root + "/settings"}
+              collapsed={collapsed}
+              onNavigate={onCloseDrawer}
+            />
+          )}
         </div>
       )
     }
-    if (policy.id === "module-payroll")
-      return renderGroup(payrollModuleGroup(policy.canAccess))
+    if (policy.id === "module-payroll") {
+      const group = payrollModuleGroup(policy.canAccess)
+      group.links = group.links.filter((link) =>
+        canAccessRoute(account, link.href),
+      )
+      return groupLinks(group).length ? renderGroup(group) : null
+    }
+
+    if (policy.id === "staff-my-payroll") {
+      return renderGroup({
+        kind: "group",
+        label: "My Payroll",
+        icon: WalletCards,
+        visible: policy.canAccess,
+        links: Object.values(staffPayrollNavigation).filter((link) =>
+          canAccessRoute(account, link.href),
+        ),
+      })
+    }
 
     const attendanceGroup = attendanceNavigation.find(
       (group) => group.id === policy.id,
     )
     if (attendanceGroup) {
+      const links = attendanceGroup.links.filter((link) =>
+        canAccessRoute(account, link.href),
+      )
+      if (!links.length) return null
       return renderGroup({
         kind: "group",
         label: attendanceGroup.label,
@@ -671,9 +848,7 @@ export function Sidebar({
               ? Inbox
               : ClipboardList,
         visible: policy.canAccess,
-        links: attendanceGroup.links.filter((link) =>
-          canAccessRoute(account, link.href),
-        ),
+        links,
       })
     }
     if (policy.id === "admin-project-management" && policy.canAccess(account)) {
@@ -762,9 +937,21 @@ export function Sidebar({
     }
     return <SidebarNavigationLink key={policy.id} {...props} />
   }
-  const searchParams = useSearchParams()
   const mainNavigation = getNavigationPolicies(account, "main")
   const isClient = account.role === "USER"
+  const workspaceMessages = readWorkspaceMessageContext(
+    pathname,
+    searchParams,
+    account.role,
+  )
+  const clientProjectSegment = isClient
+    ? pathname.match(/^\/projects\/([^/]+)(?:\/deliverables\/[^/]+)?$/)?.[1]
+    : undefined
+  const clientProjectId = clientProjectSegment
+    ? decodeURIComponent(clientProjectSegment)
+    : isClient
+      ? (workspaceMessages?.workspaceId ?? null)
+      : null
   const staffWorkspaceMatch =
     account.role === "STAFF" &&
     pathname !== "/project-workspace/overview" &&
@@ -773,18 +960,26 @@ export function Sidebar({
       : null
   const staffProjectId = staffWorkspaceMatch?.[1]
     ? decodeURIComponent(staffWorkspaceMatch[1])
-    : null
+    : account.role === "STAFF"
+      ? (workspaceMessages?.workspaceId ?? null)
+      : null
   const administrativeProjectId =
     account.role === "SUPERADMIN" && pathname === "/module/project-management"
       ? searchParams.get("project")
       : null
   const projectBackQuery = new URLSearchParams(searchParams.toString())
   projectBackQuery.delete("tab")
+  if (workspaceMessages) {
+    projectBackQuery.delete("project")
+    projectBackQuery.delete("workspace")
+  }
   const projectBackHref = staffProjectId
     ? `/project-workspace${projectBackQuery.size ? `?${projectBackQuery}` : ""}`
     : administrativeProjectId
       ? "/module/project-management"
-      : null
+      : clientProjectId
+        ? "/projects"
+        : null
   const activeModuleId = useWorkspaceModuleId()
   const dashboardPolicy = mainNavigation.find(
     (policy) => policy.id === "dashboard",
@@ -799,8 +994,23 @@ export function Sidebar({
     : []
   const sharedNavigation = mainNavigation.filter(
     (policy) =>
-      policy.id !== "dashboard" && (isClient || policy.moduleId === null),
+      policy.id !== "dashboard" &&
+      (isClient ? !clientProjectId : policy.moduleId === null),
   )
+  const clientSections = [
+    {
+      label: "Services",
+      policies: sharedNavigation.filter((policy) =>
+        ["services", "service-requests"].includes(policy.id),
+      ),
+    },
+    {
+      label: "Projects & Schedule",
+      policies: sharedNavigation.filter((policy) =>
+        ["projects", "calendar"].includes(policy.id),
+      ),
+    },
+  ]
   const footerNavigation = getNavigationPolicies(account, "footer").filter(
     (policy) =>
       isClient ||
@@ -819,8 +1029,10 @@ export function Sidebar({
     !searchParams.has("project")
   const internalMessagesActive =
     pathname === "/messages" && searchParams.get("mode") === "internal"
+  const inquiryMessagesActive =
+    pathname === "/messages" && searchParams.get("mode") === "inquiry"
   const sectionLabelClass = cn(
-    "px-2.5 pt-3 pb-1 text-[10px] leading-4 font-semibold tracking-[0.12em] text-[#8a94a6] uppercase",
+    "px-2.5 pt-3 pb-1 text-[10px] leading-4 font-semibold tracking-[0.12em] text-[color:var(--portal-muted-foreground,#8a94a6)] uppercase",
     collapsed &&
       "h-0 overflow-hidden p-0 opacity-0 max-[767px]:h-auto max-[767px]:overflow-visible max-[767px]:px-2.5 max-[767px]:pt-3 max-[767px]:pb-1 max-[767px]:opacity-100",
   )
@@ -829,7 +1041,7 @@ export function Sidebar({
     <aside
       id="app-sidebar"
       className={cn(
-        "fixed top-2 bottom-2 left-2 z-30 h-[calc(100dvh-16px)] min-w-0 rounded-[14px] border border-[#dedede] bg-background transition-[width,transform] duration-[240ms] max-[767px]:invisible max-[767px]:top-0 max-[767px]:bottom-0 max-[767px]:left-0 max-[767px]:h-dvh max-[767px]:w-[min(260px,calc(100vw-48px))] max-[767px]:-translate-x-[105%] max-[767px]:rounded-l-none max-[767px]:rounded-r-[14px] motion-reduce:transition-none",
+        "fixed top-2 bottom-2 left-2 z-30 h-[calc(100dvh-16px)] min-w-0 rounded-[14px] border border-[color:var(--portal-border,#dedede)] bg-background transition-[width,transform] duration-[240ms] max-[767px]:invisible max-[767px]:top-0 max-[767px]:bottom-0 max-[767px]:left-0 max-[767px]:h-dvh max-[767px]:w-[min(260px,calc(100vw-48px))] max-[767px]:-translate-x-[105%] max-[767px]:rounded-l-none max-[767px]:rounded-r-[14px] motion-reduce:transition-none",
         collapsed ? "w-[64px]" : "w-[232px]",
 
         drawerOpen && "max-[767px]:visible max-[767px]:translate-x-0",
@@ -860,7 +1072,11 @@ export function Sidebar({
                 "block h-[56px] w-[112px] flex-none object-contain",
                 collapsed && "hidden max-[767px]:block",
               )}
-              src="/auth/converyn-logo-w-text.svg"
+              src={
+                appearance === "dark"
+                  ? "/auth/converyn-logo-w-text-white.svg"
+                  : "/auth/converyn-logo-w-text.svg"
+              }
               alt="Converyn"
             />
             <button
@@ -929,7 +1145,14 @@ export function Sidebar({
               {workspaceModuleLabels[activeModuleId]}
             </p>
           )}
-          {staffProjectId ? (
+          {clientProjectId ? (
+            <ClientProjectSidebarLinks
+              projectId={clientProjectId}
+              collapsed={collapsed}
+              onNavigate={onCloseDrawer}
+              showBackLink={false}
+            />
+          ) : staffProjectId ? (
             <StaffProjectSidebarLinks
               projectId={staffProjectId}
               collapsed={collapsed}
@@ -961,14 +1184,25 @@ export function Sidebar({
             )}
           {activeModuleId === "service-operations" &&
             canAccessRequestInbox(account) && (
-              <SidebarLink
-                href="/messages?scope=service"
-                label="Service Messages"
-                icon={MessageSquareText}
-                active={serviceMessagesActive}
-                collapsed={collapsed}
-                onNavigate={onCloseDrawer}
-              />
+              <>
+                <SidebarLink
+                  href="/messages?scope=service"
+                  label="Service Messages"
+                  icon={MessageSquareText}
+                  active={serviceMessagesActive}
+                  collapsed={collapsed}
+                  onNavigate={onCloseDrawer}
+                />
+                <SidebarLink
+                  href={inquiryChatHref}
+                  unreadCount={inquiryUnreadCount}
+                  label="Inquiry Chat"
+                  icon={MessageCircleMore}
+                  active={inquiryMessagesActive}
+                  collapsed={collapsed}
+                  onNavigate={onCloseDrawer}
+                />
+              </>
             )}
 
           {systemToolNavigation.length > 0 && (
@@ -984,35 +1218,90 @@ export function Sidebar({
             </div>
           )}
 
-          {sharedNavigation.length > 0 && (
+          {isClient && (
+            <>
+              {clientSections.map(
+                (section) =>
+                  section.policies.length > 0 && (
+                    <div
+                      key={section.label}
+                      role="group"
+                      aria-label={section.label}
+                      className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-0.5"
+                    >
+                      <p aria-hidden="true" className={sectionLabelClass}>
+                        {section.label}
+                      </p>
+                      {section.policies.map((policy) => (
+                        <SidebarNavigationLink
+                          key={policy.id}
+                          policy={policy}
+                          account={account}
+                          pathname={pathname}
+                          collapsed={collapsed}
+                          onNavigate={onCloseDrawer}
+                        />
+                      ))}
+                    </div>
+                  ),
+              )}
+              {sharedNavigation.some((policy) => policy.id === "services") && (
+                <div
+                  role="group"
+                  aria-label="Messages"
+                  className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-0.5"
+                >
+                  <p aria-hidden="true" className={sectionLabelClass}>
+                    Messages
+                  </p>
+                  <SidebarLink
+                    href="/messages"
+                    label="Chats"
+                    icon={MessageSquare}
+                    collapsed={collapsed}
+                    onNavigate={onCloseDrawer}
+                  />
+                  <SidebarLink
+                    href={inquiryChatHref}
+                    unreadCount={inquiryUnreadCount}
+                    label="Inquiry Chat"
+                    icon={MessageCircleMore}
+                    active={inquiryMessagesActive}
+                    collapsed={collapsed}
+                    onNavigate={onCloseDrawer}
+                  />
+                </div>
+              )}
+            </>
+          )}
+          {!isClient && sharedNavigation.length > 0 && (
             <>
               {activeModuleId && <p className={sectionLabelClass}>Shared</p>}
               {sharedNavigation.map((policy) => (
-                <SidebarNavigationLink
-                  key={policy.id}
-                  policy={policy}
-                  account={account}
-                  pathname={pathname}
-                  collapsed={collapsed}
-                  onNavigate={onCloseDrawer}
-                />
+                <div key={policy.id} className="contents">
+                  <SidebarNavigationLink
+                    policy={policy}
+                    account={account}
+                    pathname={pathname}
+                    collapsed={collapsed}
+                    onNavigate={onCloseDrawer}
+                  />
+                </div>
               ))}
-              {!isClient && (
-                <SidebarLink
-                  href="/messages?mode=internal"
-                  label="Internal Messages"
-                  icon={UsersRound}
-                  active={internalMessagesActive}
-                  collapsed={collapsed}
-                  onNavigate={onCloseDrawer}
-                />
-              )}
+              <SidebarLink
+                href="/messages?mode=internal"
+                label="Internal Messages"
+                icon={UsersRound}
+                active={internalMessagesActive}
+                collapsed={collapsed}
+                onNavigate={onCloseDrawer}
+              />
             </>
           )}
         </nav>
 
         {footerNavigation.length > 0 && (
-          <div className="mt-auto grid gap-0.5 border-t border-[#eef0f3] p-3">
+          <div className="mt-auto grid gap-0.5 border-t border-[color:var(--portal-border,#eef0f3)] p-3">
             {footerNavigation.map((policy) => (
               <SidebarNavigationLink
                 key={policy.id}

@@ -137,7 +137,7 @@ export function EditAccountPanel({
                 }))}
               />
               {actor.id === account.id && (
-                <p className="m-0 text-xs text-[#738096]">
+                <p className="m-0 text-xs text-[color:var(--portal-muted-foreground,#738096)]">
                   You cannot change your own role.
                 </p>
               )}

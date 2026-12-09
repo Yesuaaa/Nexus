@@ -6,6 +6,121 @@ import { issueSession } from "../../../src/features/auth/auth.service.js"
 import { startPgliteApp } from "../../support/pglite-app.js"
 
 test(
+  "itemized invoice totals are calculated server-side and preserved on issue",
+  { timeout: 120_000 },
+  async (t) => {
+    const { prisma, base } = await startPgliteApp(t)
+    const admin = await prisma.user.create({
+      data: {
+        email: "item-admin@example.test",
+        passwordHash: "test-only",
+        role: Role.ADMIN,
+      },
+    })
+    const client = await prisma.user.create({
+      data: {
+        email: "item-client@example.test",
+        passwordHash: "test-only",
+        role: Role.USER,
+      },
+    })
+    const service = await prisma.service.create({
+      data: { name: "Itemized service", description: "Test" },
+    })
+    const request = await prisma.serviceRequest.create({
+      data: { clientId: client.id, serviceId: service.id, title: "Request" },
+    })
+    const { token } = await issueSession(admin)
+    const headers = {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+    }
+    const created = await fetch(`${base}/billing/invoices`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        requestId: request.id,
+        description: "Services",
+        issueDate: "2026-01-01",
+        dueDate: "2026-02-01",
+        total: "0.01",
+        items: [{ description: "Design", quantity: 2, unitPrice: "100.00" }],
+        discount: "10.00",
+        taxRate: "12",
+      }),
+    })
+    assert.equal(created.status, 201)
+    const body = (await created.json()) as {
+      invoice: { id: string; total: string; version: number }
+    }
+    assert.equal(body.invoice.total, "212.8")
+    const issued = await fetch(
+      `${base}/billing/invoices/${body.invoice.id}/issue`,
+      {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ version: body.invoice.version }),
+      },
+    )
+    assert.equal(issued.status, 200)
+    const invoice = await prisma.invoice.findUniqueOrThrow({
+      where: { id: body.invoice.id },
+    })
+    assert.equal(invoice.total.toFixed(2), "212.80")
+    assert.equal(
+      (invoice.issuedSnapshot as { itemization: { total: string } }).itemization
+        .total,
+      "212.80",
+    )
+    const replace = (itemized: boolean) =>
+      fetch(`${base}/billing/invoices`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          requestId: request.id,
+          replacesInvoiceId: invoice.id,
+          description: "Corrected services",
+          issueDate: "2026-01-01",
+          dueDate: "2026-02-01",
+          total: "1.00",
+          ...(itemized
+            ? {
+                items: [
+                  { description: "Design", quantity: 1, unitPrice: "110.00" },
+                ],
+              }
+            : {}),
+        }),
+      })
+    assert.equal((await replace(false)).status, 400)
+    assert.equal((await replace(true)).status, 409)
+    assert.equal(
+      (
+        await fetch(`${base}/billing/invoices/${invoice.id}/cancel`, {
+          method: "POST",
+          headers,
+          body: JSON.stringify({ version: invoice.version }),
+        })
+      ).status,
+      200,
+    )
+    const replacement = await replace(true)
+    assert.equal(replacement.status, 201)
+    const corrected = (await replacement.json()) as {
+      invoice: { id: string; invoiceNumber: string; status: string }
+    }
+    assert.equal(corrected.invoice.status, "DRAFT")
+    assert.notEqual(corrected.invoice.invoiceNumber, invoice.invoiceNumber)
+    assert.equal(
+      await prisma.serviceOperationLog.count({
+        where: { event: "INVOICE_CREATED", subjectId: corrected.invoice.id },
+      }),
+      1,
+    )
+  },
+)
+
+test(
   "manual collections are decimal-safe, idempotent, audited and admin-only",
   { timeout: 120_000 },
   async (t) => {
@@ -85,7 +200,13 @@ test(
       ).status,
       400,
     )
-    assert.equal((await send("cancel", {})).status, 409)
+    const paidInvoice = await prisma.invoice.findUniqueOrThrow({
+      where: { id: invoice.id },
+    })
+    assert.equal(
+      (await send("cancel", { version: paidInvoice.version })).status,
+      409,
+    )
     const finalPayment = await send("payments", {
       ...input,
       amount: "69.75",
@@ -376,7 +497,7 @@ test(
     const payload = {
       requestId: request.id,
       description: "Design",
-      total: "100.00",
+      items: [{ description: "Design", quantity: 1, unitPrice: "100.00" }],
       issueDate: "2026-11-01",
       dueDate: "2026-12-01",
     }
@@ -392,11 +513,23 @@ test(
     }
     assert.match(invoice.invoiceNumber, /^INV-\d+$/)
     assert.equal(invoice.status, "DRAFT")
+    const linked = await prisma.project.create({
+      data: {
+        name: "Brand launch",
+        clientId: client.id,
+        requestId: request.id,
+      },
+    })
+    assert.equal(
+      (await send("", "POST", { ...payload, projectId: "missing-project" }))
+        .status,
+      400,
+    )
     assert.equal(
       (
         await send(`/${invoice.id}`, "PATCH", {
           ...payload,
-          total: "120.50",
+          items: [{ description: "Design", quantity: 1, unitPrice: "120.50" }],
           version: 9,
         })
       ).status,
@@ -406,8 +539,9 @@ test(
       (
         await send(`/${invoice.id}`, "PATCH", {
           ...payload,
-          total: "120.50",
+          items: [{ description: "Design", quantity: 1, unitPrice: "120.50" }],
           version: invoice.version,
+          projectId: linked.id,
         })
       ).status,
       200,
@@ -416,6 +550,16 @@ test(
       where: { id: invoice.id },
     })
     assert.equal(stored.total.toFixed(2), "120.50")
+    assert.equal(stored.projectId, linked.id)
+    const detail = await fetch(`${base}/billing/invoices?id=${invoice.id}`, {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+    assert.equal(detail.status, 200)
+    const result = (await detail.json()) as {
+      rows: { projectId: string; projectName: string }[]
+    }
+    assert.equal(result.rows[0]?.projectId, linked.id)
+    assert.equal(result.rows[0]?.projectName, linked.name)
     const otherClient = await prisma.user.create({
       data: {
         email: "draft-other@example.test",
@@ -430,12 +574,32 @@ test(
         title: "Other request",
       },
     })
+    const mismatched = await prisma.project.create({
+      data: {
+        name: "Brand launch",
+        clientId: client.id,
+        requestId: otherRequest.id,
+      },
+    })
+    for (const projectId of [linked.id, mismatched.id]) {
+      assert.equal(
+        (
+          await send(`/${invoice.id}`, "PATCH", {
+            ...payload,
+            requestId: otherRequest.id,
+            projectId,
+            version: stored.version,
+          })
+        ).status,
+        400,
+      )
+    }
     assert.equal(
       (
         await send(`/${invoice.id}`, "PATCH", {
           ...payload,
           requestId: otherRequest.id,
-          total: "120.50",
+          items: [{ description: "Design", quantity: 1, unitPrice: "120.50" }],
           version: stored.version,
         })
       ).status,
@@ -446,6 +610,20 @@ test(
     })
     assert.equal(moved.requestId, otherRequest.id)
     assert.equal(moved.clientId, otherClient.id)
+    assert.equal(moved.projectId, null)
+    await prisma.invoice.update({
+      where: { id: invoice.id },
+      data: { projectId: mismatched.id },
+    })
+    assert.equal(
+      (await send(`/${invoice.id}/issue`, "POST", { version: moved.version }))
+        .status,
+      409,
+    )
+    await prisma.invoice.update({
+      where: { id: invoice.id },
+      data: { projectId: null },
+    })
     assert.equal(
       (await send(`/${invoice.id}/issue`, "POST", { version: moved.version }))
         .status,
@@ -486,6 +664,18 @@ test(
       },
     })
     const { token } = await issueSession(admin)
+    const project = await prisma.project.create({
+      data: { name: "Expense project", clientId: admin.id },
+    })
+    const otherProject = await prisma.project.create({
+      data: { name: project.name, clientId: admin.id },
+    })
+    const receipt = {
+      uploadId: randomUUID(),
+      name: "receipt.pdf",
+      mimeType: "application/pdf",
+      content: Buffer.from("%PDF-1.4\n%%EOF\n").toString("base64"),
+    }
     const send = (path: string, method = "GET", body?: object) =>
       fetch(`${base}/billing/expenses${path}`, {
         method,
@@ -493,7 +683,15 @@ test(
           Authorization: `Bearer ${token}`,
           "Content-Type": "application/json",
         },
-        ...(body ? { body: JSON.stringify(body) } : {}),
+        ...(body
+          ? {
+              body: JSON.stringify(
+                method === "POST"
+                  ? { idempotencyKey: randomUUID(), ...body }
+                  : body,
+              ),
+            }
+          : {}),
       })
     const data = {
       description: "Cloud service",
@@ -505,44 +703,111 @@ test(
       (await send("", "POST", { ...data, amount: "2.999" })).status,
       400,
     )
-    const created = await send("", "POST", data)
+    assert.equal(
+      (
+        await send("", "POST", {
+          ...data,
+          receipt: { ...receipt, content: "eA==" },
+        })
+      ).status,
+      400,
+    )
+    const created = await send("", "POST", {
+      ...data,
+      projectId: project.id,
+      receipt,
+    })
     assert.equal(created.status, 201)
     const { expense } = (await created.json()) as {
       expense: { id: string; version: number }
     }
+    const file = await send(`/${expense.id}/receipt`)
+    assert.equal(file.status, 200)
+    assert.match(file.headers.get("content-disposition") ?? "", /receipt\.pdf/)
+    assert.equal(await file.text(), "%PDF-1.4\n%%EOF\n")
+    const projectRows = (await (
+      await send(`?projectId=${project.id}`)
+    ).json()) as { total: number; rows: { receipt: Record<string, unknown> }[] }
+    assert.equal(projectRows.total, 1)
+    assert.equal(projectRows.rows[0]?.receipt.name, "receipt.pdf")
+    assert.equal("data" in projectRows.rows[0].receipt, false)
+    assert.equal(
+      (await send("", "POST", { ...data, projectId: "missing-project" }))
+        .status,
+      400,
+    )
+    const options = await fetch(
+      `${base}/billing/expense-projects?search=Expense%20project`,
+      {
+        headers: { Authorization: `Bearer ${token}` },
+      },
+    )
+    assert.equal(options.status, 200)
+    const projects = (await options.json()) as { id: string; label: string }[]
+    assert.deepEqual(
+      new Set(projects.map(({ id }) => id)),
+      new Set([project.id, otherProject.id]),
+    )
+    assert.equal(new Set(projects.map(({ label }) => label)).size, 2)
     assert.equal(
       (
         await send(`/${expense.id}`, "PATCH", {
           ...data,
           amount: "30.00",
           version: 4,
+          receipt: null,
         })
       ).status,
       409,
     )
+    assert.equal((await send(`/${expense.id}/receipt`)).status, 200)
     assert.equal(
       (
         await send(`/${expense.id}`, "PATCH", {
           ...data,
           amount: "30.00",
           version: expense.version,
+          projectId: otherProject.id,
         })
       ).status,
       200,
     )
     const list = await send("?category=Software&from=2026-11-01&to=2026-11-01")
-    assert.equal(((await list.json()) as { total: number }).total, 1)
+    assert.equal((await send(`/${expense.id}/receipt`)).status, 200)
+    const reassigned = await prisma.expense.findUniqueOrThrow({
+      where: { id: expense.id },
+    })
+    assert.equal(reassigned.projectId, otherProject.id)
+    const filtered = (await list.json()) as {
+      total: number
+      summary: { amount: string; topCategory: string | null }
+    }
+    assert.equal(filtered.total, 1)
+    assert.deepEqual(filtered.summary, {
+      amount: "30.00",
+      topCategory: "Software",
+    })
     await prisma.user.update({
       where: { id: admin.id },
       data: { role: Role.SUPERADMIN },
     })
     assert.equal((await send(`/${expense.id}`, "DELETE")).status, 403)
+    assert.equal((await send(`/${expense.id}/receipt`)).status, 200)
+    for (const role of [Role.STAFF, Role.USER]) {
+      await prisma.user.update({ where: { id: admin.id }, data: { role } })
+      assert.equal((await send(`/${expense.id}/receipt`)).status, 403)
+    }
     await prisma.user.update({
       where: { id: admin.id },
       data: { role: Role.ADMIN },
     })
-    assert.equal((await send(`/${expense.id}`, "DELETE")).status, 200)
+    assert.equal(
+      (await send(`/${expense.id}`, "DELETE", { version: expense.version + 1 }))
+        .status,
+      200,
+    )
     assert.equal(await prisma.expense.count(), 0)
+    assert.equal(await prisma.expenseReceipt.count(), 0)
     assert.equal(
       await prisma.serviceOperationLog.count({
         where: {
@@ -554,6 +819,82 @@ test(
       }),
       3,
     )
+    await prisma.expense.createMany({
+      data: [
+        ...Array.from({ length: 11 }, () => ({
+          description: "Cloud service",
+          category: "Software",
+          amount: "0.10",
+          expenseDate: new Date("2026-11-01"),
+          createdById: admin.id,
+        })),
+        {
+          description: "Cloud subscription",
+          category: "Hosting",
+          amount: "1.10",
+          expenseDate: new Date("2026-11-01"),
+          createdById: admin.id,
+        },
+        {
+          description: "Office",
+          category: "Equipment",
+          amount: "1000.00",
+          expenseDate: new Date("2026-11-01"),
+          createdById: admin.id,
+        },
+      ],
+    })
+    const secondPage = await send(
+      "?page=2&search=cloud&from=2026-11-01&to=2026-11-01",
+    )
+    assert.equal(secondPage.status, 200)
+    const matching = (await secondPage.json()) as {
+      total: number
+      rows: unknown[]
+      summary: { amount: string; topCategory: string | null }
+      categories: string[]
+    }
+    assert.equal(matching.total, 12)
+    assert.equal(matching.rows.length, 2)
+    assert.deepEqual(matching.summary, {
+      amount: "2.20",
+      topCategory: "Hosting",
+    })
+    assert.deepEqual(matching.categories, ["Equipment", "Hosting", "Software"])
+    const overhead = await send("", "POST", { ...data, projectId: null })
+    assert.equal(overhead.status, 201)
+    assert.equal(
+      ((await overhead.json()) as { expense: { projectId: string | null } })
+        .expense.projectId,
+      null,
+    )
+    for (const projectId of [project.id, otherProject.id]) {
+      assert.equal((await send("", "POST", { ...data, projectId })).status, 201)
+    }
+    const reportPath = `${base}/billing/reports/expense-summary`
+    const headers = { Authorization: `Bearer ${token}` }
+    const report = await fetch(
+      `${reportPath}/dashboard?projectId=${project.id}`,
+      { headers },
+    )
+    assert.equal(report.status, 200)
+    const reportData = (await report.json()) as {
+      total: number
+      facets: { projectId: { value: string; label: string }[] }
+    }
+    assert.equal(reportData.total, 1)
+    assert.equal(reportData.facets.projectId.length, 2)
+    assert.equal(
+      new Set(reportData.facets.projectId.map(({ label }) => label)).size,
+      2,
+    )
+    const csv = await fetch(`${reportPath}/export?projectId=${project.id}`, {
+      headers,
+    })
+    assert.equal(csv.status, 200)
+    const content = (await csv.text()).trim().split("\r\n")
+    assert.equal(content.length, 2)
+    assert.match(content[1]!, /"Expense project"/)
   },
 )
 
@@ -615,7 +956,7 @@ test(
     const invoice = await send("invoices", "POST", {
       requestId: request.id,
       description: "Work",
-      total: "100.00",
+      items: [{ description: "Work", quantity: 1, unitPrice: "100.00" }],
       issueDate: "2026-11-01",
       dueDate: "2026-11-15",
     })

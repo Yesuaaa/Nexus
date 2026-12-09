@@ -142,11 +142,11 @@ test("[PG-003-F001-A001-T003] active STAFF enters personal check-ins", async ({
   expect(writes).toEqual([])
 })
 
-test("[PG-003-F001-A001-T004] active ADMIN without employees:read enters personal check-ins", async ({
+test("[PG-003-F001-A001-T004] active ADMIN without workforce:read enters personal check-ins", async ({
   page,
 }) => {
   const permissions = accountFor("ADMIN").permissions.filter(
-    (permission) => permission !== Permissions.EMPLOYEES_READ,
+    (permission) => permission !== Permissions.WORKFORCE_READ,
   )
   await restoreSession(page, "ADMIN", { account: { permissions } })
   await stubPersonalAttendanceReads(page)
@@ -680,7 +680,7 @@ test("[PG-003-F001-A003-T006] signed-in ineligible profiles are redirected befor
   context,
 }) => {
   const superadminPermissions = accountFor("SUPERADMIN").permissions.filter(
-    (permission) => permission !== Permissions.EMPLOYEES_READ,
+    (permission) => permission !== Permissions.WORKFORCE_READ,
   )
   const profiles: {
     label: string
@@ -700,7 +700,7 @@ test("[PG-003-F001-A003-T006] signed-in ineligible profiles are redirected befor
       destination: "/module",
     },
     {
-      label: "SUPERADMIN without employees:read",
+      label: "SUPERADMIN without workforce:read",
       role: "SUPERADMIN",
       options: { account: { permissions: superadminPermissions } },
       destination: "/module",

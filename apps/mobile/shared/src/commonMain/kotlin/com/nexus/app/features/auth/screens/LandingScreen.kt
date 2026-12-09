@@ -1,5 +1,6 @@
 package com.nexus.app.features.auth.screens
 
+import com.nexus.app.core.components.SplitHero
 import com.nexus.app.core.theme.NexusButtonHeight
 
 import com.nexus.app.core.theme.NexusButtonShape
@@ -38,27 +39,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nexus.app.core.theme.NexusColors
-import com.nexus.app.features.auth.components.LandingHalftone
 import com.nexus.app.features.auth.components.AuthPalette.Background as LandingBackground
 import com.nexus.app.features.auth.components.AuthPalette.Ink as LandingInk
 import com.nexus.app.features.auth.components.AuthPalette.Muted as LandingMuted
 import com.nexus.app.features.auth.components.AuthPalette.Accent as LandingAccent
 import nexusmobile.shared.generated.resources.Res
 import nexusmobile.shared.generated.resources.converyn_logo_wordmark
-import nexusmobile.shared.generated.resources.sora_extra_bold
-import org.jetbrains.compose.resources.Font
 import org.jetbrains.compose.resources.painterResource
 
 @Composable
@@ -81,54 +72,13 @@ fun LandingScreen(
                 .padding(horizontal = 24.dp),
         ) {
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-                val viewportHeight = maxHeight
-                val headingSize = (maxWidth.value / 10.6f).coerceIn(28f, 34f)
                 val stackedSteps = maxWidth < 300.dp || LocalDensity.current.fontScale > 1.2f
-
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .verticalScroll(rememberScrollState())
-                        .heightIn(min = viewportHeight),
-                ) {
-                    Spacer(Modifier.height(24.dp))
-                    Image(
-                        painter = painterResource(Res.drawable.converyn_logo_wordmark),
-                        contentDescription = "Converyn",
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier.width(174.dp).height(30.dp),
-                    )
-                    Spacer(Modifier.height(30.dp))
-                    Text(
-                        text = buildAnnotatedString {
-                            withStyle(SpanStyle(color = LandingInk)) { append("CREATIVE IDEAS.\n") }
-                            withStyle(SpanStyle(color = NexusColors.ConverynBlue)) {
-                                append("CONNECTED\nGROWTH.")
-                            }
-                        },
-                        fontFamily = FontFamily(Font(Res.font.sora_extra_bold, FontWeight.ExtraBold)),
-                        fontWeight = FontWeight.ExtraBold,
-                        fontSize = headingSize.sp,
-                        lineHeight = (headingSize * 1.12f).sp,
-                        letterSpacing = (-1.2).sp,
-                        modifier = Modifier.semantics { heading() },
-                    )
-                    Spacer(Modifier.height(18.dp))
-                    Text(
-                        text = "Creative content, digital marketing, and web experiences built around your goals.",
-                        fontSize = 15.sp,
-                        lineHeight = 22.sp,
-                        color = LandingMuted,
-                    )
-                    Spacer(Modifier.height(12.dp))
-                    Spacer(Modifier.weight(1f))
-                    LandingHalftone(
-                        Modifier.fillMaxWidth().height((viewportHeight * 0.34f).coerceIn(180.dp, 250.dp)),
-                    )
-                    Spacer(Modifier.weight(1f))
-                    Spacer(Modifier.height(18.dp))
-                    LandingProcess(stacked = stackedSteps)
-                    Spacer(Modifier.height(8.dp))
+                Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(vertical = 20.dp),
+                    verticalArrangement = Arrangement.spacedBy(20.dp)) {
+                    Image(painterResource(Res.drawable.converyn_logo_wordmark), "Converyn",
+                        Modifier.width(146.dp).height(30.dp))
+                    SplitHero("Your client workspace", "Book a service, follow your projects and talk with your team.")
+                    LandingProcess(stackedSteps)
                 }
             }
 

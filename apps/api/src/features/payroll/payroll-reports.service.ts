@@ -65,6 +65,7 @@ const detectionLabels = {
 export type ReportRow = {
   id: string
   targetId: string
+  runReference?: string
   status: string
   cells: string[]
 }
@@ -142,7 +143,14 @@ export async function readPayrollReport(
           cutoffLabel: true,
           startDate: true,
           endDate: true,
-          run: { select: { id: true, status: true, calculationCount: true } },
+          run: {
+            select: {
+              id: true,
+              reference: true,
+              status: true,
+              calculationCount: true,
+            },
+          },
         },
       })
       const approved = periods.flatMap(({ run }) =>
@@ -328,10 +336,14 @@ export async function readPayrollReport(
         hasAllowances = false
       const matches = (row: ReportRow) =>
         (!filters.status || row.status.split("|").includes(filters.status)) &&
-        row.cells.some((cell) => cell.toLowerCase().includes(filters.search))
+        [row.runReference ?? "", ...row.cells].some((cell) =>
+          cell.toLowerCase().includes(filters.search),
+        )
       for (const period of periods) {
-        const run = period.run && byRun.get(period.run.id)
+        if (!period.run) continue
+        const run = byRun.get(period.run.id)
         if (!run) continue
+        const reference = period.run.reference
         const label = period.cutoffLabel
         const obligations = items.filter(
           (item) => item.calculationId === run.id,
@@ -357,6 +369,7 @@ export async function readPayrollReport(
           const row = {
             id: run.id,
             targetId: run.runId,
+            runReference: reference,
             status: "",
             cells:
               filters.kind === "summary"
@@ -386,7 +399,7 @@ export async function readPayrollReport(
               ...row,
               cells: [
                 label,
-                run.runId,
+                reference,
                 run.id,
                 String(run.revision),
                 "Approved",
@@ -409,7 +422,7 @@ export async function readPayrollReport(
                 status: "",
                 cells: [
                   label,
-                  run.runId,
+                  reference,
                   run.id,
                   String(run.revision),
                   "Approved",
@@ -456,6 +469,7 @@ export async function readPayrollReport(
               ? "NO_PAYMENT"
               : (payout.attempt?.outcome ?? "BLOCKED")
             const row = {
+              runReference: reference,
               id: payout.id,
               targetId: payout.batchId,
               status,
@@ -475,7 +489,7 @@ export async function readPayrollReport(
                   ...row,
                   cells: [
                     label,
-                    run.runId,
+                    reference,
                     run.id,
                     item.employeeNumberSnapshot,
                     dollars(item.netAmount),
@@ -527,6 +541,7 @@ export async function readPayrollReport(
           const detection = active ? "CURRENT" : "HISTORICAL"
           const lifecycle = recurring ? "OPEN" : (saved?.status ?? "")
           const row = {
+            runReference: reference,
             id: run.id + ":" + key(entry),
             targetId: run.runId,
             status: [detection, lifecycle, recurring ? "RECURRING" : ""].join(
@@ -550,7 +565,7 @@ export async function readPayrollReport(
                 ...row,
                 cells: [
                   label,
-                  run.runId,
+                  reference,
                   run.id,
                   entry.subjectId,
                   ...row.cells.slice(1, 5),
@@ -656,24 +671,4 @@ export async function readPayrollReport(
   )
 }
 
-export function payrollReportCsv(
-  columns: readonly string[],
-  rows: ReportRow[],
-) {
-  return (
-    "\uFEFF" +
-    [columns, ...rows.map(({ cells }) => cells)]
-      .map((cells) =>
-        cells
-          .map((cell) => {
-            const safe = /^[\s\uFEFF]*[=+@-]|^[\t\r\n]/.test(cell)
-              ? "'" + cell
-              : cell
-            return '"' + safe.replaceAll('"', '""') + '"'
-          })
-          .join(","),
-      )
-      .join("\r\n") +
-    "\r\n"
-  )
-}
+export { reportCsv as payrollReportCsv } from "../../shared/report-csv.js"

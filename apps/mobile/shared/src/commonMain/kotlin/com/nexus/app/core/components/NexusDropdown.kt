@@ -90,11 +90,11 @@ fun NexusDropdown(
             shape = NexusButtonShape,
             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
             border = BorderStroke(1.dp, NexusColors.Border),
-            colors = ButtonDefaults.outlinedButtonColors(containerColor = Color.White, contentColor = Color.Black)
+            colors = ButtonDefaults.outlinedButtonColors(containerColor = Color.White, contentColor = NexusColors.TextPrimary)
         ) {
-            Text(label, Modifier.weight(1f), color = Color.Black, fontSize = 13.sp, fontWeight = FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(label, Modifier.weight(1f), color = NexusColors.TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.width(12.dp))
-            Icon(Icons.Outlined.KeyboardArrowDown, null, Modifier.size(18.dp), tint = Color.Black)
+            Icon(Icons.Outlined.KeyboardArrowDown, null, Modifier.size(18.dp), tint = NexusColors.TextPrimary)
         }
         if (expanded && enabled) Popup(
             popupPositionProvider = position,

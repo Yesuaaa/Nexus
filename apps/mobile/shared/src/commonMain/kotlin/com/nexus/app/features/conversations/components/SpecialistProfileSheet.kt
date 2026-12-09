@@ -5,6 +5,7 @@ import com.nexus.app.core.theme.NexusButtonHeight
 import com.nexus.app.core.theme.NexusCardShape
 
 import com.nexus.app.core.theme.NexusButtonShape
+import com.nexus.app.core.network.resolveMediaUrl
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -82,7 +83,7 @@ fun SpecialistProfileSheet(
             }
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
                 Box(Modifier.fillMaxWidth().height(148.dp).background(ConversationStyle.Navy)) {
-                    profile.bannerUrl?.let { AsyncImage(model = it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+                    profile.bannerUrl?.let { AsyncImage(model = resolveMediaUrl(it), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
                     Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp, top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text("SPECIALIST PROFILE", Modifier.weight(1f), color = Color.White, fontSize = 11.sp, letterSpacing = 1.3.sp, fontWeight = FontWeight.SemiBold)
                         IconButton(onClick = onClose, modifier = Modifier.size(44.dp).clip(CircleShape).background(Color.Black.copy(alpha = .14f))) { Icon(Icons.Outlined.Close, "Close profile", Modifier.size(20.dp), tint = Color.White) }
@@ -137,7 +138,7 @@ fun SpecialistProfileSheet(
                             }
                             selectedProject.thumbnailUrl?.let {
                                 AsyncImage(
-                                    model = it,
+                                    model = resolveMediaUrl(it),
                                     contentDescription = selectedProject.title,
                                     contentScale = ContentScale.Crop,
                                     modifier = Modifier.fillMaxWidth().height(200.dp).clip(NexusCardShape),
@@ -195,7 +196,7 @@ fun SpecialistProfileSheet(
                                         shape = NexusCardShape,
                                     ) {
                                         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            project.thumbnailUrl?.let { AsyncImage(model = it, contentDescription = project.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxWidth().height(140.dp).clip(NexusCardShape)) }
+                                            project.thumbnailUrl?.let { AsyncImage(model = resolveMediaUrl(it), contentDescription = project.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxWidth().height(140.dp).clip(NexusCardShape)) }
                                             Text(project.title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = ConversationStyle.Ink)
                                             Text(project.summary.ifBlank { "Project details available in the full view." }, fontSize = 12.sp, lineHeight = 18.sp, color = ConversationStyle.Muted)
                                             Text("View project →", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = ConversationStyle.Navy)

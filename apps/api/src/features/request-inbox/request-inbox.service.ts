@@ -6,6 +6,7 @@ import { activeDepartmentHead } from "../../shared/query/accounts.js"
 import { insensitive, paginate } from "../../shared/query/pagination.js"
 import { ServiceRequestsError } from "../service-requests/service-requests.service.js"
 import { initializeWorkflow } from "../request-workflow/workflow.access.js"
+import { requireCancellablePayments } from "../request-workflow/workflow-cancellation.js"
 import type { InboxFilters } from "./request-inbox.schema.js"
 
 export const requestSelect = {
@@ -249,6 +250,8 @@ export async function declineInboxRequest(userId: string, id: string) {
         409,
         "This request changed. Refresh the inbox and try again.",
       )
+    // The conditional update holds the booking row lock until commit or rollback.
+    await requireCancellablePayments(tx, [id])
     await writeServiceLog(tx, "REQUEST_DECLINED", id, id, userId, undefined, {
       targetLabel: requestLabel(request, id),
       changes: [
@@ -384,9 +387,6 @@ export async function acceptInboxRequest(userId: string, id: string) {
       create: { clientId: request.clientId, departmentId: department.id },
       update: { updatedAt: new Date() },
       select: { id: true },
-    })
-    await tx.requestConversationDeletion.deleteMany({
-      where: { conversationId: conversation.id },
     })
     await tx.serviceRequest.update({
       where: { id },

@@ -108,7 +108,10 @@ export function SidePanel({
     >
       <EdgeSheetContent
         open={open}
-        overlayClassName={cn("bg-[rgb(13_28_57_/_18%)]", overlayClassName)}
+        overlayClassName={cn(
+          "bg-[var(--portal-backdrop,rgb(13_28_57_/_18%))]",
+          overlayClassName,
+        )}
         className={cn("overflow-hidden", className)}
         onEscapeKeyDown={(event) => {
           if (busy) {
@@ -137,6 +140,7 @@ export function SidePanelHeader({
   leading,
   meta,
   titleClassName,
+  wrapTitle = false,
   wrapDescription = false,
   closeLabel = "Close panel",
   closeDisabled = false,
@@ -154,6 +158,7 @@ export function SidePanelHeader({
   /** Elements after the title, e.g. a code pill. */
   meta?: ReactNode
   titleClassName?: string
+  wrapTitle?: boolean
   /** Keep a longer description readable instead of truncating it to one line. */
   wrapDescription?: boolean
   closeLabel?: string
@@ -162,7 +167,7 @@ export function SidePanelHeader({
   return (
     <header
       className={cn(
-        "flex flex-none items-start justify-between gap-4 border-b border-[#eceef1] px-6 pt-6 pb-5 max-[560px]:px-5",
+        "flex flex-none items-start justify-between gap-4 border-b border-[color:var(--portal-border,#eceef1)] px-6 pt-6 pb-5 max-[560px]:px-5",
         className,
       )}
       {...props}
@@ -171,7 +176,9 @@ export function SidePanelHeader({
         {leading}
         <div className="min-w-0">
           {eyebrow && (
-            <p className="m-0 text-xs font-medium text-[#738096]">{eyebrow}</p>
+            <p className="m-0 text-xs font-medium text-[color:var(--portal-muted-foreground,#738096)] [overflow-wrap:anywhere]">
+              {eyebrow}
+            </p>
           )}
           <div
             className={cn(
@@ -181,7 +188,8 @@ export function SidePanelHeader({
           >
             <SheetTitle
               className={cn(
-                "m-0 truncate text-[20px] leading-tight font-[650] tracking-[-0.03em]",
+                "m-0 min-w-0 text-[20px] leading-tight font-[650] tracking-[-0.03em]",
+                wrapTitle ? "[overflow-wrap:anywhere]" : "truncate",
                 titleClassName,
               )}
             >
@@ -191,7 +199,9 @@ export function SidePanelHeader({
           </div>
           <SheetDescription
             className={cn(
-              hideDescription ? "sr-only" : "mt-1 mb-0 text-xs text-[#738096]",
+              hideDescription
+                ? "sr-only"
+                : "mt-1 mb-0 text-xs text-[color:var(--portal-muted-foreground,#738096)]",
               !hideDescription &&
                 (wrapDescription
                   ? "whitespace-normal break-words leading-5"
@@ -229,11 +239,17 @@ export function SidePanelClose({
 }
 
 /** Scrolling content area between the header and footer. Accepts a `ref`. */
-export function SidePanelBody({ className, ...props }: ComponentProps<"div">) {
+export function SidePanelBody({
+  className,
+  density = "default",
+  ...props
+}: ComponentProps<"div"> & { density?: "default" | "compact" }) {
   return (
     <div
       className={cn(
         "grid min-h-0 flex-1 content-start gap-5 overflow-y-auto overscroll-contain px-6 py-5 max-[560px]:px-5",
+        density === "compact" &&
+          "gap-4 text-xs [&_:is(input,textarea,button)]:text-xs",
         className,
       )}
       {...props}
@@ -249,7 +265,7 @@ export function SidePanelFooter({
   return (
     <footer
       className={cn(
-        "flex flex-none items-center justify-end gap-2 border-t border-[#eceef1] px-6 py-4 max-[560px]:px-5",
+        "flex flex-none items-center justify-end gap-2 border-t border-[color:var(--portal-border,#eceef1)] px-6 py-4 max-[560px]:px-5",
         className,
       )}
       {...props}
@@ -300,7 +316,7 @@ export function SidePanelFieldset({
   return (
     <fieldset
       className={cn(
-        "m-0 grid min-w-0 gap-x-4 gap-y-1 border-0 border-t border-[#eceef1] p-0 pt-5 first-of-type:border-t-0 first-of-type:pt-0 sm:grid-cols-2",
+        "m-0 grid min-w-0 gap-x-4 gap-y-1 border-0 border-t border-[color:var(--portal-border,#eceef1)] p-0 pt-5 first-of-type:border-t-0 first-of-type:pt-0 sm:grid-cols-2",
         className,
       )}
     >
@@ -309,7 +325,7 @@ export function SidePanelFieldset({
           {title}
         </span>
         {description && (
-          <span className="mt-0.5 block text-[11px] font-normal text-[#738096]">
+          <span className="mt-0.5 block text-[11px] font-normal text-[color:var(--portal-muted-foreground,#738096)]">
             {description}
           </span>
         )}
@@ -346,7 +362,7 @@ export function SidePanelSection({
   )
 }
 
-type DetailLayout = "inline" | "stacked"
+type DetailLayout = "inline" | "stacked" | "rows" | "summary"
 
 const DetailLayoutContext = createContext<DetailLayout>("inline")
 
@@ -355,6 +371,8 @@ const DetailLayoutContext = createContext<DetailLayout>("inline")
  * - `inline` (default): bordered box, label left and value right.
  * - `stacked`: two-column grid (one column on narrow screens), label above
  *   value, for longer values such as references and names.
+ * - `summary`: prominent values that wrap into one column on phones.
+ * - `rows`: full-width 14px label/value rows with dividers, for page content.
  */
 export function DetailList({
   layout = "inline",
@@ -367,7 +385,11 @@ export function DetailList({
         className={cn(
           layout === "stacked"
             ? "m-0 grid grid-cols-2 gap-x-5 max-[450px]:grid-cols-1"
-            : "m-0 grid divide-y divide-[#eceef1] rounded-lg border border-[#e8ebef] px-3.5",
+            : layout === "summary"
+              ? "m-0 grid grid-cols-2 gap-3 rounded-lg border border-border bg-muted/40 p-4 max-[450px]:grid-cols-1"
+              : "m-0 grid divide-y divide-[color:var(--portal-border,#eceef1)]",
+          layout === "inline" &&
+            "rounded-lg border border-[color:var(--portal-border,#e8ebef)] px-3.5",
           className,
         )}
         {...props}
@@ -378,24 +400,50 @@ export function DetailList({
 
 export function DetailItem({
   label,
+  emphasis = false,
   className,
   children,
 }: {
   label: string
+  emphasis?: boolean
   className?: string
   children?: ReactNode
 }) {
   const layout = useContext(DetailLayoutContext)
   const empty = children === null || children === undefined || children === ""
   const value = empty ? (
-    <span className="font-normal text-[#94a3b8]">Not provided</span>
+    <span className="font-normal text-[color:var(--portal-muted-foreground,#94a3b8)]">
+      Not provided
+    </span>
   ) : (
     children
   )
+  if (layout === "summary") {
+    return (
+      <div className={cn("min-w-0", className)}>
+        <dt className="text-xs text-muted-foreground">{label}</dt>
+        <dd
+          className={cn(
+            "mt-1 ml-0 font-medium tabular-nums [overflow-wrap:anywhere]",
+            emphasis && "text-lg font-semibold",
+          )}
+        >
+          {value}
+        </dd>
+      </div>
+    )
+  }
   if (layout === "stacked") {
     return (
-      <div className={cn("min-w-0 border-b border-[#eceef1] py-3", className)}>
-        <dt className="text-[11px] text-[#52627a]">{label}</dt>
+      <div
+        className={cn(
+          "min-w-0 border-b border-[color:var(--portal-border,#eceef1)] py-3",
+          className,
+        )}
+      >
+        <dt className="text-[11px] text-[color:var(--portal-secondary-text,#52627a)]">
+          {label}
+        </dt>
         <dd className="mt-1.5 ml-0 text-xs font-medium [overflow-wrap:anywhere]">
           {value}
         </dd>
@@ -409,10 +457,23 @@ export function DetailItem({
         className,
       )}
     >
-      <dt className="flex-none text-[11px] font-medium text-[#738096]">
+      <dt
+        className={cn(
+          layout === "rows"
+            ? "min-w-0 text-sm [overflow-wrap:anywhere]"
+            : "flex-none text-[11px] font-medium text-[color:var(--portal-muted-foreground,#738096)]",
+          emphasis && "font-bold text-foreground",
+        )}
+      >
         {label}
       </dt>
-      <dd className="m-0 min-w-0 text-right text-xs font-medium break-words text-foreground">
+      <dd
+        className={cn(
+          "m-0 min-w-0 text-right font-medium break-words text-foreground",
+          layout === "rows" ? "text-sm" : "text-xs",
+          emphasis && "font-bold",
+        )}
+      >
         {value}
       </dd>
     </div>
@@ -430,13 +491,13 @@ export function SidePanelError({
   return (
     <div
       role="alert"
-      className="grid min-h-40 place-content-center gap-3 text-center text-xs text-[#7183a2]"
+      className="grid min-h-40 place-content-center gap-3 text-center text-xs text-[color:var(--portal-muted-foreground,#7183a2)]"
     >
       <p className="m-0">{message}</p>
       <button
         type="button"
         className={cn(
-          "cursor-pointer justify-self-center rounded border-0 bg-transparent p-1 font-semibold text-[#244993] underline-offset-4 hover:underline",
+          "cursor-pointer justify-self-center rounded border-0 bg-transparent p-1 font-semibold text-[color:var(--portal-selected-text,#244993)] underline-offset-4 hover:underline",
           focusRing,
         )}
         onClick={onRetry}

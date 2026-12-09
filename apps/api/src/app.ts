@@ -10,6 +10,10 @@ import { peopleHrLogsRouter } from "./features/people-hr-logs/controller.js"
 import { workforceComplianceLogsRouter } from "./features/workforce-compliance-logs/controller.js"
 import { trustedProxyAddresses } from "./features/auth/session-location.js"
 import { requireAuth } from "./features/auth/auth.middleware.js"
+import {
+  BillingCapability,
+  hasBillingCapability,
+} from "./features/auth/auth.capabilities.js"
 import { authRateLimit } from "./features/auth/auth.limiter.js"
 import express from "express"
 import { localServiceImageDirectory } from "./features/services/service-image-storage.js"
@@ -31,8 +35,12 @@ import { serviceRequestsRouter } from "./features/service-requests/service-reque
 import { requestInboxRouter } from "./features/request-inbox/request-inbox.controller.js"
 import { createRequestConversationsRouter } from "./features/request-conversations/request-conversations.controller.js"
 import { internalConversationsRouter } from "./features/internal-conversations/internal-conversations.controller.js"
+import { createInquiryConversationsRouter } from "./features/inquiry-conversations/inquiry-conversations.controller.js"
 import type { ConversationRealtime } from "./features/request-conversations/request-conversations.realtime.js"
-import { requestWorkflowRouter } from "./features/request-workflow/workflow.controller.js"
+import {
+  requestWorkflowRouter,
+  xenditWebhookRouter,
+} from "./features/request-workflow/workflow.controller.js"
 import { projectsRouter } from "./features/projects/projects.controller.js"
 import {
   projectShowcaseRouter,
@@ -40,9 +48,8 @@ import {
 } from "./features/project-showcase/project-showcase.controller.js"
 import { projectWorkspaceRouter } from "./features/project-workspace/project-workspace.controller.js"
 import { projectManagementRouter } from "./features/admin-project-management/project-management.controller.js"
-import { projectConversationsRouter } from "./features/project-conversations/project-conversations.controller.js"
+import { createProjectConversationsRouter } from "./features/project-conversations/project-conversations.controller.js"
 import { devErrorInterceptor, handleError } from "./shared/error-handler.js"
-import { requestContext } from "./shared/request-context.js"
 
 import { workloadRouter } from "./features/workload/workload.controller.js"
 import { createAttendanceRouter } from "./features/attendance/routes.js"
@@ -65,14 +72,8 @@ export function createApp(
   const app = express()
   app.set("trust proxy", trustedProxyAddresses(process.env.TRUST_PROXY))
   app.disable("x-powered-by")
-  app.use(requestContext)
   app.use(securityHeaders)
-  app.use(
-    cors({
-      origin: process.env.WEB_ORIGIN || "http://localhost:5173",
-      exposedHeaders: ["X-Request-Id"],
-    }),
-  )
+  app.use(cors({ origin: process.env.WEB_ORIGIN || "http://localhost:5173" }))
   app.use(
     "/api/service-images",
     express.static(localServiceImageDirectory, {
@@ -90,6 +91,7 @@ export function createApp(
     )
   }
   app.use(devErrorInterceptor)
+  app.use("/api/webhooks/xendit", xenditWebhookRouter)
   app.use("/api/public/projects", publicProjectShowcaseRouter)
   app.use("/api/project-showcase", projectShowcaseRouter)
   app.use("/api/public", publicServicesRouter)
@@ -112,7 +114,7 @@ export function createApp(
   app.use(
     "/api/auth/profile/images",
     requireAuth,
-    authRateLimit({ production: 20 }),
+    authRateLimit(20),
     express.json({ limit: "3mb" }),
   )
   app.use(
@@ -122,6 +124,24 @@ export function createApp(
   )
   app.use((request, response, next) => {
     const path = request.originalUrl
+    if (
+      (/^\/api\/billing\/expenses(?:\/[^/?]+)?(?:\?.*)?$/.test(path) ||
+        /^\/api\/billing\/vendor-bills(?:\/[^/?]+(?:\/payments)?)?(?:\?.*)?$/.test(
+          path,
+        )) &&
+      ["POST", "PATCH"].includes(request.method)
+    )
+      return requireAuth(request, response, (error?: unknown) => {
+        if (error) return next(error)
+        if (
+          !request.auth ||
+          !hasBillingCapability(request.auth.user, BillingCapability.MANAGE)
+        )
+          return response
+            .status(403)
+            .json({ error: "Billing management access is required" })
+        return express.json({ limit: "7mb" })(request, response, next)
+      })
     const isDeliverableUpload =
       request.method === "POST" &&
       /^\/api\/project-workspace\/[^/]+\/projects\/[^/]+\/deliverables\/[^/]+\/attachment(?:\?.*)?$/.test(
@@ -159,7 +179,10 @@ export function createApp(
   app.use("/api/projects", projectsRouter)
   app.use("/api/project-workspace", projectWorkspaceRouter)
   app.use("/api/project-management", projectManagementRouter)
-  app.use("/api/project-conversations", projectConversationsRouter)
+  app.use(
+    "/api/project-conversations",
+    createProjectConversationsRouter(options.conversationRealtime),
+  )
   app.use("/api/workload", workloadRouter)
   app.use("/api/attendance", createAttendanceRouter(options.attendanceClock))
   app.use("/api/leave", createLeaveRouter(options.attendanceClock))
@@ -172,14 +195,16 @@ export function createApp(
     express.json({ limit: "16kb" }),
     internalConversationsRouter,
   )
+  app.use(
+    "/api/inquiry-conversations",
+    createInquiryConversationsRouter(options.conversationRealtime),
+  )
   app.use(handleError)
   return app
 }
 
 const securityHeaders: express.RequestHandler = (_request, response, next) => {
   response.setHeader("X-Content-Type-Options", "nosniff")
-  response.setHeader("X-Frame-Options", "DENY")
-  response.setHeader("Referrer-Policy", "no-referrer")
   next()
 }
 

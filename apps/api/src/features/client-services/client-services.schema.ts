@@ -1,7 +1,4 @@
-import {
-  hasStructuredFilters,
-  parseQueryString,
-} from "../../shared/query-helpers.js"
+import { parseQueryString } from "../../shared/query-helpers.js"
 import { parsePage } from "../../shared/query/pagination.js"
 import { ServiceRequestStatus } from "../../generated/prisma/client.js"
 
@@ -15,8 +12,6 @@ export type ClientRequestFilters = {
 export function parseClientRequestFilters(
   query: Record<string, unknown>,
 ): ClientRequestFilters | null {
-  if (hasStructuredFilters(query, ["page", "search", "status", "sortOrder"]))
-    return null
   const page = parsePage(query.page)
   const search = parseQueryString(query.search)
   const status = parseQueryString(query.status)

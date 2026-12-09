@@ -1,0 +1,379 @@
+TAP version 13
+# Subtest: Billing Logs preserves Decimal precision and ignores client ownership query overrides
+ok 1 - Billing Logs preserves Decimal precision and ignores client ownership query overrides
+  ---
+  duration_ms: 5543.511
+  type: 'test'
+  ...
+# (node:28292) DeprecationWarning: Calling client.query() when the client is already executing a query is deprecated and will be removed in pg@9.0. Use async/await or an external async flow control mechanism instead.
+# (Use `node --trace-deprecation ...` to show where the warning was created)
+# Subtest: invoice filters use all matching records and preserve summary totals
+ok 2 - invoice filters use all matching records and preserve summary totals
+  ---
+  duration_ms: 5657.2085
+  type: 'test'
+  ...
+# Subtest: billing invoice list is restricted to Admin and Superadmin
+ok 3 - billing invoice list is restricted to Admin and Superadmin
+  ---
+  duration_ms: 4721.9994
+  type: 'test'
+  ...
+# Subtest: invoice list returns persisted amounts and supports search
+ok 4 - invoice list returns persisted amounts and supports search
+  ---
+  duration_ms: 3829.2787
+  type: 'test'
+  ...
+# Subtest: clients read only their own issued invoices
+ok 5 - clients read only their own issued invoices
+  ---
+  duration_ms: 4427.3113
+  type: 'test'
+  ...
+# Subtest: payments list keeps commencement and manual collections distinct
+ok 6 - payments list keeps commencement and manual collections distinct
+  ---
+  duration_ms: 4183.8346
+  type: 'test'
+  ...
+# Subtest: finance overview excludes drafts and counts each collection once
+ok 7 - finance overview excludes drafts and counts each collection once
+  ---
+  duration_ms: 4444.2676
+  type: 'test'
+  ...
+# Subtest: finance reports aggregate actual issued invoices, collections and expenses by date
+ok 8 - finance reports aggregate actual issued invoices, collections and expenses by date
+  ---
+  duration_ms: 6079.1283
+  type: 'test'
+  ...
+# Subtest: invoice stays current through its due calendar day in Manila
+ok 9 - invoice stays current through its due calendar day in Manila
+  ---
+  duration_ms: 1.5702
+  type: 'test'
+  ...
+# (node:23744) DeprecationWarning: Calling client.query() when the client is already executing a query is deprecated and will be removed in pg@9.0. Use async/await or an external async flow control mechanism instead.
+# (Use `node --trace-deprecation ...` to show where the warning was created)
+# Subtest: itemized invoice totals are calculated server-side and preserved on issue
+ok 10 - itemized invoice totals are calculated server-side and preserved on issue
+  ---
+  duration_ms: 5323.7607
+  type: 'test'
+  ...
+# Subtest: manual collections are decimal-safe, idempotent, audited and admin-only
+ok 11 - manual collections are decimal-safe, idempotent, audited and admin-only
+  ---
+  duration_ms: 4483.9583
+  type: 'test'
+  ...
+# Subtest: commencement allocation rejects sandbox, unverified, wrong-request and duplicate payments
+ok 12 - commencement allocation rejects sandbox, unverified, wrong-request and duplicate payments
+  ---
+  duration_ms: 4594.9599
+  type: 'test'
+  ...
+# Subtest: draft issuance snapshots identity and rejects stale or repeated transitions
+ok 13 - draft issuance snapshots identity and rejects stale or repeated transitions
+  ---
+  duration_ms: 4224.1972
+  type: 'test'
+  ...
+# Subtest: invoice drafts can be created and edited with version checks
+ok 14 - invoice drafts can be created and edited with version checks
+  ---
+  duration_ms: 4741.9305
+  type: 'test'
+  ...
+# Subtest: expense management enforces role, money, filters and audit
+ok 15 - expense management enforces role, money, filters and audit
+  ---
+  duration_ms: 4766.4373
+  type: 'test'
+  ...
+# Subtest: billing settings persist, restrict writes and drive new invoice prefixes
+ok 16 - billing settings persist, restrict writes and drive new invoice prefixes
+  ---
+  duration_ms: 3858.932
+  type: 'test'
+  ...
+# (node:22940) DeprecationWarning: Calling client.query() when the client is already executing a query is deprecated and will be removed in pg@9.0. Use async/await or an external async flow control mechanism instead.
+# (Use `node --trace-deprecation ...` to show where the warning was created)
+# Subtest: Cash Planning separates dated receivables from overdue and unscheduled balances
+ok 17 - Cash Planning separates dated receivables from overdue and unscheduled balances
+  ---
+  duration_ms: 5404.7563
+  type: 'test'
+  ...
+# Subtest: local invoice checkout is owner-scoped and records sandbox outcomes without posting money
+ok 18 - local invoice checkout is owner-scoped and records sandbox outcomes without posting money
+  ---
+  duration_ms: 5122.4872
+  type: 'test'
+  ...
+# Subtest: Xendit invoice checkout verifies captures and refunds exactly once
+ok 19 - Xendit invoice checkout verifies captures and refunds exactly once
+  ---
+  duration_ms: 3472.0996
+  type: 'test'
+  ...
+# Subtest: verified payments use settlement month and only reduce linked obligations as of the selected day
+ok 20 - verified payments use settlement month and only reduce linked obligations as of the selected day
+  ---
+  duration_ms: 3.7007
+  type: 'test'
+  ...
+# (node:29364) DeprecationWarning: Calling client.query() when the client is already executing a query is deprecated and will be removed in pg@9.0. Use async/await or an external async flow control mechanism instead.
+# (Use `node --trace-deprecation ...` to show where the warning was created)
+# Subtest: Finance payroll summary, report and export use approved snapshots and enforce separate page access
+ok 21 - Finance payroll summary, report and export use approved snapshots and enforce separate page access
+  ---
+  duration_ms: 5280.6676
+  type: 'test'
+  ...
+# (node:17116) DeprecationWarning: Calling client.query() when the client is already executing a query is deprecated and will be removed in pg@9.0. Use async/await or an external async flow control mechanism instead.
+# (Use `node --trace-deprecation ...` to show where the warning was created)
+# Subtest: Phase 5.7 Revenue by Client retains separate same-name clients
+ok 22 - Phase 5.7 Revenue by Client retains separate same-name clients
+  ---
+  duration_ms: 4826.8337
+  type: 'test'
+  ...
+# {"topClients":[{"id":"cmxddxs2500037gi91z4s91l4","clientName":"Same Name Studio","balance":"200.20"},{"id":"cmxddxs2400027gi9asb4iqis","clientName":"Same Name Studio","balance":"100.10"}],"totals":{"invoiced":"300.30","collected":"0.00","outstanding":"300.30","overdue":"0.00","current":"300.30","unallocated":"0.00","expenses":"0.00","netCollections":"0.00","monthlyExpenses":"0.00"},"breakdown":[{"label":"Same Name Studio · phase57-B@example.test","value":"200.20"},{"label":"Same Name Studio · phase57-A@example.test","value":"100.10"}]}
+# (node:3324) ExperimentalWarning: The MockTimers API is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# (node:3324) DeprecationWarning: Calling client.query() when the client is already executing a query is deprecated and will be removed in pg@9.0. Use async/await or an external async flow control mechanism instead.
+# Subtest: isolated Project Financial fixtures replay and reconcile by project and period
+ok 23 - isolated Project Financial fixtures replay and reconcile by project and period
+  ---
+  duration_ms: 11873.6709
+  type: 'test'
+  ...
+# Database isolated by a new in-memory PGlite instance, a harness-owned ephemeral loopback socket, and an empty financial baseline
+# {"replayObservation":{"statuses":[200,201],"distinctExpenseIds":1,"submittedAmount":"8.27","reportTotalBefore":"0.10","reportTotalAfter":"8.37"}}
+# {"independent":{"billed":"347000.00","attributed":"310000.00","recorded":"148000.00","tagged":"130000.00","invoiceCountCoverage":"66.67","expenseCountCoverage":"66.67"},"pagination":{"pageOne":10,"pageTwo":1,"exported":11,"expenseTotal":"0.11"}}
+# {"baseline":{"invoices":1,"issued":"11.23","payments":1,"collected":"2.34","expenses":1,"expenseTotal":"3.45"},"after":{"invoices":9,"payments":3,"expenseCount":10,"invoiced":"347011.23","collected":"105002.34","outstanding":"242008.89","overdue":"0.00","current":"242008.89","unallocated":"0.00","expenses":"148003.45","netCollections":"-43001.11","monthlyExpenses":"79000.00"},"invoiceReferences":{"qa-pf552-harbor-nov":"INV-000002","qa-pf552-harbor-dec":"INV-000003","qa-pf552-cedar-nov":"INV-000004","qa-pf552-solstice-draft":"INV-000005","qa-pf552-atlas-dec":"INV-000006","qa-pf552-atlas-void":"INV-000007","qa-pf552-retainer-nov":"INV-000008","qa-pf552-retainer-dec":"INV-000009"},"expenseReferences":["qa-pf552-atlas-vendor","qa-pf552-cedar-vendor-review","qa-pf552-harbor-campaign","qa-pf552-harbor-production","qa-pf552-harbor-research","qa-pf552-hosting","qa-pf552-office","qa-pf552-shared-photo-library","qa-pf552-solstice-preproduction"]}
+# (node:9084) DeprecationWarning: Calling client.query() when the client is already executing a query is deprecated and will be removed in pg@9.0. Use async/await or an external async flow control mechanism instead.
+# (Use `node --trace-deprecation ...` to show where the warning was created)
+# Subtest: vendor bills apply one expense per verified payment and reverse without deleting history
+ok 24 - vendor bills apply one expense per verified payment and reverse without deleting history
+  ---
+  duration_ms: 7247.9642
+  type: 'test'
+  ...
+# (node:34744) DeprecationWarning: Calling client.query() when the client is already executing a query is deprecated and will be removed in pg@9.0. Use async/await or an external async flow control mechanism instead.
+# (Use `node --trace-deprecation ...` to show where the warning was created)
+# Subtest: payroll schedules preserve approved snapshots and update both finance reports
+ok 25 - payroll schedules preserve approved snapshots and update both finance reports
+  ---
+  duration_ms: 5979.0032
+  type: 'test'
+  ...
+# Subtest: [PG-016-F001-A004-T001] billing filters status and projects client-visible financial records
+ok 26 - [PG-016-F001-A004-T001] billing filters status and projects client-visible financial records
+  ---
+  duration_ms: 4375.1234
+  type: 'test'
+  ...
+# (node:33144) DeprecationWarning: Calling client.query() when the client is already executing a query is deprecated and will be removed in pg@9.0. Use async/await or an external async flow control mechanism instead.
+# (Use `node --trace-deprecation ...` to show where the warning was created)
+# Subtest: [PG-016-F001-A010-T002] billing and proof enforce bearer activity independently of role
+ok 27 - [PG-016-F001-A010-T002] billing and proof enforce bearer activity independently of role
+  ---
+  duration_ms: 4400.9242
+  type: 'test'
+  ...
+# Subtest: request information requires nonblank details
+ok 28 - request information requires nonblank details
+  ---
+  duration_ms: 3.153
+  type: 'test'
+  ...
+# Subtest: requirement attachments accept 1–5 distinct IDs and reject invalid batches
+ok 29 - requirement attachments accept 1–5 distinct IDs and reject invalid batches
+  ---
+  duration_ms: 2.4996
+  type: 'test'
+  ...
+# Subtest: attachment migration preserves existing single-file submissions
+ok 30 - attachment migration preserves existing single-file submissions
+  ---
+  duration_ms: 3169.5277
+  type: 'test'
+  ...
+# Subtest: quotation acceptance migration releases paid bookings and preserves holds and documents
+ok 31 - quotation acceptance migration releases paid bookings and preserves holds and documents
+  ---
+  duration_ms: 2676.5135
+  type: 'test'
+  ...
+# Subtest: workflow migration preserves accepted history without granting approvals
+ok 32 - workflow migration preserves accepted history without granting approvals
+  ---
+  duration_ms: 2594.2859
+  type: 'test'
+  ...
+# (node:8644) DeprecationWarning: Calling client.query() when the client is already executing a query is deprecated and will be removed in pg@9.0. Use async/await or an external async flow control mechanism instead.
+# (Use `node --trace-deprecation ...` to show where the warning was created)
+# Subtest: conversation workflow enforces formal approvals, scoped controls and project gates
+    # Subtest: acceptance initializes consultation without delivering a service or approving a quotation
+    ok 1 - acceptance initializes consultation without delivering a service or approving a quotation
+      ---
+      duration_ms: 880.915
+      type: 'test'
+      ...
+    # Subtest: head workflow reads tolerate database latency beyond five seconds
+    ok 2 - head workflow reads tolerate database latency beyond five seconds
+      ---
+      duration_ms: 5313.8318
+      type: 'test'
+      ...
+    # Subtest: requirements and consultations cannot be bypassed; files stay private and retry safely
+    ok 3 - requirements and consultations cannot be bypassed; files stay private and retry safely
+      ---
+      duration_ms: 6938.5062
+      type: 'test'
+      ...
+    # Subtest: quotation control is scoped and internal data never reaches the client
+    ok 4 - quotation control is scoped and internal data never reaches the client
+      ---
+      duration_ms: 2172.6459
+      type: 'test'
+      ...
+    # Subtest: only the latest valid quotation can be formally accepted; retries do not duplicate decisions
+    ok 5 - only the latest valid quotation can be formally accepted; retries do not duplicate decisions
+      ---
+      duration_ms: 1604.549
+      type: 'test'
+      ...
+    # Subtest: quotation acceptance satisfies agreement while payment and staffing block premature activation
+    ok 6 - quotation acceptance satisfies agreement while payment and staffing block premature activation
+      ---
+      duration_ms: 2216.217
+      type: 'test'
+      ...
+    # Subtest: department heads can update active service staffing without creating another workspace
+    ok 7 - department heads can update active service staffing without creating another workspace
+      ---
+      duration_ms: 1155.0023
+      type: 'test'
+      ...
+# ┌─ [API ERROR 409] POST /api/request-workflows/cmxddyyr40079o4i93xpvytgr/actions ──────────────────────────────────────────────────
+# │ 📍 Location: apps/api/src/features/request-workflow/workflow.validation.js:4:11
+# │ 💬 Toast:    This action is not available at the current workflow stage
+# └──────────────────────────────────────────────────
+# ┌─ [API ERROR 422] POST /api/request-workflows/cmxddyyr40079o4i93xpvytgr/actions ──────────────────────────────────────────────────
+# │ 📍 Location: apps/api/src/features/request-workflow/workflow.validation.js:4:11
+# │ 💬 Toast:    Sandbox checkout is disabled
+# └──────────────────────────────────────────────────
+# ┌─ [API ERROR 422] POST /api/request-workflows/cmxddyyr40079o4i93xpvytgr/actions ──────────────────────────────────────────────────
+# │ 📍 Location: apps/api/src/features/request-workflow/workflow.validation.js:4:11
+# │ 💬 Toast:    Sandbox checkout is disabled
+# └──────────────────────────────────────────────────
+# ┌─ [API ERROR 403] POST /api/request-workflows/cmxddyyr40079o4i93xpvytgr/actions ──────────────────────────────────────────────────
+# │ 📍 Location: apps/api/src/features/request-workflow/workflow.validation.js:4:11
+# │ 💬 Toast:    Only the owning client can perform this action
+# └──────────────────────────────────────────────────
+# ┌─ [API ERROR 404] POST /api/request-workflows/cmxddyyr40079o4i93xpvytgr/actions ──────────────────────────────────────────────────
+# │ 📍 Location: apps/api/src/features/request-workflow/workflow.validation.js:4:11
+# │ 💬 Toast:    Workflow not found
+# └──────────────────────────────────────────────────
+# ┌─ [API ERROR 401] POST /api/request-workflows/cmxddyyr40079o4i93xpvytgr/actions ──────────────────────────────────────────────────
+# │ 📍 Location: apps/api/src/features/auth/auth.middleware.js:26:34
+# │ 💬 Toast:    Invalid or expired session
+# └──────────────────────────────────────────────────
+# ┌─ [API ERROR 409] POST /api/request-workflows/cmxddyyr40079o4i93xpvytgr/actions ──────────────────────────────────────────────────
+# │ 📍 Location: apps/api/src/features/request-workflow/workflow.validation.js:4:11
+# │ 💬 Toast:    No outstanding payment is available for sandbox checkout
+# └──────────────────────────────────────────────────
+# ┌─ [API ERROR 409] POST /api/request-workflows/cmxddyyr40079o4i93xpvytgr/actions ──────────────────────────────────────────────────
+# │ 📍 Location: apps/api/src/features/request-workflow/workflow.validation.js:4:11
+# │ 💬 Toast:    Approve eligible department staffing before activation
+# └──────────────────────────────────────────────────
+    # Subtest: sandbox checkout requires server opt-in and preserves the existing staffing gate
+    ok 8 - sandbox checkout requires server opt-in and preserves the existing staffing gate
+      ---
+      duration_ms: 3011.577
+      type: 'test'
+      ...
+    # Subtest: version checks, pause and department head handoffs enforce live authorization
+    ok 9 - version checks, pause and department head handoffs enforce live authorization
+      ---
+      duration_ms: 958.9301
+      type: 'test'
+      ...
+    # Subtest: fixed-price requests skip negotiation but retain formal approval and authorized activation
+    ok 10 - fixed-price requests skip negotiation but retain formal approval and authorized activation
+      ---
+      duration_ms: 2176.7284
+      type: 'test'
+      ...
+    # Subtest: events and notifications retain an audit trail without leaking internal notes
+    ok 11 - events and notifications retain an audit trail without leaking internal notes
+      ---
+      duration_ms: 9.6454
+      type: 'test'
+      ...
+    # Subtest: mark all as read covers notifications beyond the list limit and preserves recipient access boundaries
+    ok 12 - mark all as read covers notifications beyond the list limit and preserves recipient access boundaries
+      ---
+      duration_ms: 476.527
+      type: 'test'
+      ...
+    1..12
+ok 33 - conversation workflow enforces formal approvals, scoped controls and project gates
+  ---
+  duration_ms: 31282.0045
+  type: 'test'
+  ...
+# (node:2280) DeprecationWarning: Calling client.query() when the client is already executing a query is deprecated and will be removed in pg@9.0. Use async/await or an external async flow control mechanism instead.
+# (Use `node --trace-deprecation ...` to show where the warning was created)
+# API request failed {
+#   correlationId: 'eb340621-c075-453e-ab66-04df704fe6c5',
+#   endpoint: 'POST /api/request-workflows/:id/xendit/checkout',
+#   status: 502
+# } HttpError: Xendit did not return a checkout URL for this environment.
+#     at fail (file:///C:/Nexus/Nexus/apps/api/.test-build/run-puSJ76/apps/api/src/features/request-workflow/workflow.validation.js:4:11)
+#     at xenditHostedUrl (file:///C:/Nexus/Nexus/apps/api/.test-build/run-puSJ76/apps/api/src/features/request-workflow/xendit-client.js:99:9)
+#     at getPrisma.$transaction.timeout (file:///C:/Nexus/Nexus/apps/api/.test-build/run-puSJ76/apps/api/src/features/request-workflow/workflow.xendit.js:118:29)
+#     at process.processTicksAndRejections (node:internal/process/task_queues:105:5)
+#     at async Proxy._transactionWithCallback (C:\\Nexus\\Nexus\\node_modules\\.pnpm\\@prisma+client@7.10.1_prism_9e72caf218d3f522373b8e6c9536cf3f\\node_modules\\@prisma\\client\\runtime\\client.js:99:4854)
+#     at async file:///C:/Nexus/Nexus/apps/api/.test-build/run-puSJ76/apps/api/src/features/request-workflow/workflow.controller.js:139:19 {
+#   status: 502,
+#   details: undefined
+# }
+# Subtest: live checkout gates acceptance, records a real capture and rejects sandbox URLs
+ok 34 - live checkout gates acceptance, records a real capture and rejects sandbox URLs
+  ---
+  duration_ms: 10325.7842
+  type: 'test'
+  ...
+# API request failed {
+#   correlationId: 'unavailable',
+#   endpoint: 'POST /api/webhooks',
+#   status: 503
+# } HttpError: Xendit payment confirmation is still pending.
+#     at fail (file:///C:/Nexus/Nexus/apps/api/.test-build/run-puSJ76/apps/api/src/features/request-workflow/workflow.validation.js:4:11)
+#     at processXenditWebhook (file:///C:/Nexus/Nexus/apps/api/.test-build/run-puSJ76/apps/api/src/features/request-workflow/workflow.xendit.js:218:9)
+#     at process.processTicksAndRejections (node:internal/process/task_queues:105:5)
+#     at async file:///C:/Nexus/Nexus/apps/api/.test-build/run-puSJ76/apps/api/src/features/request-workflow/workflow.controller.js:25:5 {
+#   status: 503,
+#   details: undefined
+# }
+# Subtest: Xendit test checkout verifies the captured deposit once and keeps it out of invoice allocation
+ok 35 - Xendit test checkout verifies the captured deposit once and keeps it out of invoice allocation
+  ---
+  duration_ms: 8726.2968
+  type: 'test'
+  ...
+1..35
+# tests 47
+# suites 0
+# pass 47
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 118075.462

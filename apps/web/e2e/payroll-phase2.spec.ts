@@ -183,7 +183,7 @@ async function mockPayroll(
           future: null,
           capabilities: {
             simulatorEnabled: true,
-            payMongoEnabled: false,
+            liveDisbursementsEnabled: false,
             sandboxDestinationKinds: ["TEST_BANK", "TEST_EWALLET"],
           },
         },
@@ -453,6 +453,31 @@ test("Admin saves and discards payroll preferences", async ({ page }) => {
   await expect(
     page.getByRole("switch", { name: "Confirm payout simulation" }),
   ).not.toBeChecked()
+
+  // PG-040-F001-A005-T005: discarding any preference is local to the form.
+  let discardedWrites = 0
+  await page.route("**/api/payroll/settings/preferences", (route) => {
+    if (route.request().method() === "PUT") discardedWrites++
+    return route.fallback()
+  })
+  for (const [tab, label, checked] of [
+    ["Payslips", "Show company logo", true],
+    ["Payslips", "Show employee ID", false],
+    ["Payslips", "Confirm payslip publication", true],
+    ["Disbursements", "Confirm payout simulation", false],
+  ] as const) {
+    await page.getByRole("tab", { name: tab, exact: true }).click()
+    const preference = page.getByRole("switch", { name: label, exact: true })
+    await expect(preference).toBeChecked({ checked })
+    await preference.click()
+    await expect(preference).toBeChecked({ checked: !checked })
+    await page.getByRole("button", { name: "Discard changes" }).click()
+    await expect(preference).toBeChecked({ checked })
+    await expect(
+      page.getByRole("button", { name: "Save changes" }),
+    ).toBeDisabled()
+    expect(discardedWrites).toBe(0)
+  }
 })
 
 test("Admin can open unconfigured compensation with the keyboard", async ({

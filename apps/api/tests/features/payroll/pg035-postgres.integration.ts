@@ -5,7 +5,7 @@ import { test, type TestContext } from "node:test"
 import pg from "pg"
 import { createApp } from "../../../src/app.js"
 import { getPrisma, disconnectPrisma } from "../../../src/lib/db.js"
-import { payMongoDisbursements } from "../../../src/features/payroll/paymongo-disbursements.js"
+import { livePayrollDisbursements } from "../../../src/features/payroll/payroll-xendit-payout.js"
 import { closeServer, listen } from "../../support/pglite-app.js"
 import {
   actor,
@@ -40,7 +40,7 @@ function target() {
     address,
     /^(172\.(1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3}|10\.\d{1,3}\.\d{1,3}\.\d{1,3})$/,
   )
-  assert.equal(payMongoDisbursements.enabled, false)
+  assert.equal(livePayrollDisbursements.enabled, false)
   return { url, address }
 }
 const identitySql =

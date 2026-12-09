@@ -3,7 +3,6 @@ import { MoreHorizontal, type LucideIcon } from "lucide-react"
 import { useExclusiveMenu } from "@/components/ui/dropdown"
 import {
   DropdownMenu,
-  DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
@@ -14,6 +13,7 @@ import {
 } from "@/components/ui/dropdown-styles"
 import { rowActionButton } from "@/components/ui/row-action-styles"
 import { cn } from "@/lib/utils"
+import { AnimatedDropdownContent } from "./animated-dropdown-content"
 
 type AnchorPoint = { x: number; y: number }
 
@@ -145,12 +145,16 @@ export function RowActionsMenu<Action extends string>({
           <span
             aria-hidden="true"
             tabIndex={-1}
-            className="pointer-events-none absolute size-0"
-            style={{ left: anchor?.x ?? "100%", top: anchor?.y ?? "100%" }}
+            className={cn(
+              "pointer-events-none absolute",
+              anchor ? "size-0" : "inset-0",
+            )}
+            style={anchor ? { left: anchor.x, top: anchor.y } : undefined}
           />
         </DropdownMenuTrigger>
       </span>
-      <DropdownMenuContent
+      <AnimatedDropdownContent
+        open={open}
         align={align}
         sideOffset={align === "start" ? 4 : 6}
         collisionPadding={24}
@@ -184,7 +188,7 @@ export function RowActionsMenu<Action extends string>({
         {items.map((item) => (
           <Fragment key={item.action}>
             {item.separatorBefore && (
-              <DropdownMenuSeparator className="mx-0 my-1 bg-[#eceef1]" />
+              <DropdownMenuSeparator className="mx-0 my-1 bg-[var(--portal-skeleton,#eceef1)]" />
             )}
             <DropdownMenuItem
               disabled={item.disabled}
@@ -197,7 +201,7 @@ export function RowActionsMenu<Action extends string>({
             </DropdownMenuItem>
           </Fragment>
         ))}
-      </DropdownMenuContent>
+      </AnimatedDropdownContent>
     </DropdownMenu>
   )
 }

@@ -1,12 +1,18 @@
+import { requireAdminPage } from "../auth/admin-page.middleware.js"
 import { Router } from "express"
 import {
+  type Prisma,
   EmployeeStatus,
   EmploymentType,
   Role,
 } from "../../generated/prisma/client.js"
 import { getPrisma } from "../../lib/db.js"
+import { manilaCalendarDay } from "../../shared/calendar-date.js"
 import { mapPrismaErrors } from "../../shared/http-error.js"
-import { createManagementOperation } from "../../shared/management-history.js"
+import {
+  createManagementOperation,
+  type ManagementOperation,
+} from "../../shared/management-history.js"
 import { writeAccountManagementChange } from "../users/account-management-history.js"
 import {
   writeWorkforceManagementChange,
@@ -21,18 +27,53 @@ import { parsePage } from "../../shared/query/pagination.js"
 import { requireAuth, requirePermission } from "../auth/auth.middleware.js"
 import { hashPassword } from "../auth/auth.password.js"
 import { Permission } from "../auth/auth.permissions.js"
+import { usersRepository } from "../users/users.repository.js"
+import { assertNotSelf } from "../users/account-lifecycle.js"
+import { canAssignRole, canCreateRole } from "../users/users.policy.js"
 import { employeeInclude, employeesRepository } from "./employees.repository.js"
 import { validateEmployeeInput } from "./employees.schema.js"
 import { createEmployeeWithAttribution } from "./employee-creation.service.js"
 import {
-  createStaffAccount,
+  createEmployeeAccount,
   EmployeeError,
   getEmployeeStatusOptions,
-  removeEmployeeLogin,
+  manageEmployeeLoginArchive,
   setEmployeeLoginStatus,
+  syncEmployeeForUser,
   updateEmployee,
   withoutEmployeeAccountDetails,
 } from "./employees.service.js"
+
+async function updateLinkedAdminRole(
+  tx: Prisma.TransactionClient,
+  accountId: string | null,
+  role: unknown,
+  operation: ManagementOperation,
+) {
+  if (role === undefined) return
+  if (role !== Role.ADMIN && role !== Role.STAFF && role !== Role.USER)
+    throw new EmployeeError(400, "Invalid employee account role")
+  if (
+    !accountId ||
+    operation.actorRoleAtTime !== Role.SUPERADMIN ||
+    !canAssignRole(operation.actorRoleAtTime, Role.ADMIN, role)
+  )
+    throw new EmployeeError(403, "You cannot change this account's role")
+  assertNotSelf(
+    operation.actorAccountId,
+    accountId,
+    "You cannot change your own role",
+  )
+  await usersRepository.changeUserRoleWithSync(
+    accountId,
+    Role.ADMIN,
+    role,
+    syncEmployeeForUser,
+    operation,
+    undefined,
+    tx,
+  )
+}
 
 export const employeesRouter = Router()
 employeesRouter.use(requireAuth)
@@ -85,20 +126,43 @@ employeesRouter.get(
 // POST /api/employees - Create an employee record.
 employeesRouter.post(
   "/",
-  requirePermission(Permission.EMPLOYEES_MANAGE),
+  requireAdminPage("employees", "create"),
+  requirePermission(Permission.EMPLOYEES_CREATE),
   async (request, response) => {
     const parsed = validateEmployeeInput(request.body, false)
     if ("error" in parsed) {
       return response.status(400).json({ error: parsed.error })
+    }
+    if (
+      typeof request.body?.startDate === "string" &&
+      request.body.startDate.slice(0, 10) <
+        manilaCalendarDay().toISOString().slice(0, 10)
+    )
+      return response
+        .status(400)
+        .json({ error: "Start date must be today or later" })
+    const requestedRole: unknown = request.body?.accountRole
+    const accountRole = requestedRole === undefined ? Role.STAFF : requestedRole
+    const auth = request.auth!
+    if (accountRole !== Role.ADMIN && accountRole !== Role.STAFF) {
+      return response.status(400).json({ error: "Choose Admin or Staff" })
+    }
+    if (
+      accountRole === Role.ADMIN &&
+      !canCreateRole(auth.user.role, accountRole)
+    ) {
+      return response
+        .status(403)
+        .json({ error: "You cannot create an Admin account" })
     }
     const password: unknown = request.body?.password
     if (!isStrongPassword(password)) {
       return response.status(400).json({ error: PASSWORD_POLICY_MESSAGE })
     }
     const passwordHash = await hashPassword(password)
-    const operation = createManagementOperation(request.auth!)
+    const operation = createManagementOperation(auth)
     const employee = await getPrisma()!.$transaction(async (tx) => {
-      const account = await createStaffAccount(
+      const account = await createEmployeeAccount(
         tx,
         {
           email: parsed.value.email ?? null,
@@ -107,14 +171,16 @@ employeesRouter.post(
           position: parsed.value.position ?? null,
           departmentId: parsed.value.departmentId ?? null,
           teamId: parsed.value.teamId ?? null,
+          status: parsed.value.status,
         },
         passwordHash,
+        accountRole,
       )
       return createEmployeeWithAttribution(
         tx,
         { ...parsed.value, userId: account.id },
         operation,
-        "NEW_STAFF_ACCOUNT",
+        "NEW_ACCOUNT",
       )
     })
     return response
@@ -152,7 +218,8 @@ employeesRouter.get(
 
 employeesRouter.post(
   "/accounts/:accountId/profile",
-  requirePermission(Permission.EMPLOYEES_MANAGE),
+  requireAdminPage("employees", "create"),
+  requirePermission(Permission.EMPLOYEES_CREATE),
   async (request, response) => {
     const parsed = validateEmployeeInput(request.body, false)
     if ("error" in parsed)
@@ -175,6 +242,7 @@ employeesRouter.post(
             email: true,
             fullName: true,
             contactNumber: true,
+            isActive: true,
             employee: { select: { id: true } },
           },
         })
@@ -184,12 +252,27 @@ employeesRouter.post(
             409,
             "This account already has employee details. Refresh and try again.",
           )
-        return createEmployeeWithAttribution(
+        const status =
+          parsed.value.status ??
+          (user.isActive ? EmployeeStatus.ACTIVE : EmployeeStatus.INACTIVE)
+        if ((status !== EmployeeStatus.INACTIVE) !== user.isActive)
+          throw new EmployeeError(
+            409,
+            "Complete the employee details before changing account status",
+          )
+        const saved = await createEmployeeWithAttribution(
           tx,
-          { ...parsed.value, userId: user.id },
+          { ...parsed.value, status, userId: user.id },
           operation,
           "EXISTING_ACCOUNT_PROFILE",
         )
+        await updateLinkedAdminRole(
+          tx,
+          user.id,
+          request.body?.accountRole,
+          operation,
+        )
+        return saved
       },
       { isolationLevel: "Serializable" },
     )
@@ -202,6 +285,7 @@ employeesRouter.post(
 // PUT /api/employees/:id - Partially update employee data.
 employeesRouter.put(
   "/:id",
+  requireAdminPage("employees", "edit"),
   requirePermission(Permission.EMPLOYEES_MANAGE),
   async (request, response) => {
     const parsed = validateEmployeeInput(request.body, true)
@@ -213,11 +297,21 @@ employeesRouter.put(
         error: "Create a login account using the separate account form.",
       })
     const operation = createManagementOperation(request.auth!)
-    const employee = await getPrisma()!.$transaction((tx) =>
-      updateEmployee(tx, String(request.params.id), parsed.value, {
+    const employee = await getPrisma()!.$transaction(async (tx) => {
+      const saved = await updateEmployee(
+        tx,
+        String(request.params.id),
+        parsed.value,
+        { operation },
+      )
+      await updateLinkedAdminRole(
+        tx,
+        saved.userId,
+        request.body?.accountRole,
         operation,
-      }),
-    )
+      )
+      return saved
+    })
     return response.json({
       employee: withoutEmployeeAccountDetails(employee),
     })
@@ -226,7 +320,8 @@ employeesRouter.put(
 
 employeesRouter.post(
   "/:id/account",
-  requirePermission(Permission.EMPLOYEES_MANAGE),
+  requireAdminPage("employees", "create"),
+  requirePermission(Permission.EMPLOYEES_CREATE),
   async (request, response) => {
     const password: unknown = request.body?.password
     if (!isStrongPassword(password))
@@ -245,7 +340,7 @@ employeesRouter.post(
             409,
             "Employee already has an account. Manage archived accounts from Archive.",
           )
-        const account = await createStaffAccount(tx, existing, passwordHash)
+        const account = await createEmployeeAccount(tx, existing, passwordHash)
         const updated = await updateEmployee(tx, existing.id, {
           userId: account.id,
         })
@@ -325,6 +420,7 @@ employeesRouter.post(
 // Login lifecycle: STAFF logins only, never the actor's own.
 employeesRouter.patch(
   "/:id/account/status",
+  requireAdminPage("employees", "edit"),
   requirePermission(Permission.EMPLOYEES_MANAGE),
   async (request, response) => {
     if (typeof request.body?.isActive !== "boolean") {
@@ -341,14 +437,36 @@ employeesRouter.patch(
   },
 )
 
-for (const permanent of [false, true]) {
-  employeesRouter.delete(
-    permanent ? "/:id/account/permanent" : "/:id/account",
+for (const { method, path, action, grant } of [
+  {
+    method: "delete",
+    path: "/:id/account",
+    action: "archive",
+    grant: "delete",
+  },
+  {
+    method: "post",
+    path: "/:id/account/restore",
+    action: "restore",
+    grant: "edit",
+  },
+  {
+    method: "delete",
+    path: "/:id/account/permanent",
+    action: "permanent",
+    grant: "delete",
+  },
+] as const) {
+  employeesRouter[method](
+    path,
+    requireAdminPage("employees", grant),
     requirePermission(Permission.EMPLOYEES_MANAGE),
     async (request, response) => {
-      await removeEmployeeLogin(request.auth!, String(request.params.id), {
-        permanent,
-      })
+      await manageEmployeeLoginArchive(
+        request.auth!,
+        String(request.params.id),
+        action,
+      )
       return response.status(204).send()
     },
   )

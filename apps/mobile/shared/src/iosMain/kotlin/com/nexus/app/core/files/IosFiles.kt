@@ -63,7 +63,7 @@ class IosFiles : PlatformFiles {
         return NSURL.fileURLWithPath(path)
     }
     override suspend fun save(file: SelectedFile) {
-        val picker = UIDocumentPickerViewController(URLs = listOf(temporary(file)), inMode = UIDocumentPickerMode.UIDocumentPickerModeExportToService)
+        val picker = UIDocumentPickerViewController(forExportingURLs = listOf(temporary(file)), asCopy = true)
         presenter().presentViewController(picker, true, null)
     }
     override suspend fun preview(file: SelectedFile) {

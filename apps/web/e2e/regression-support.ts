@@ -78,6 +78,8 @@ export function accountFor(
   if (role !== "USER") permissions.push(Permissions.DEPARTMENTS_READ)
   if (role === "ADMIN" || role === "SUPERADMIN") {
     permissions.push(
+      Permissions.DEPARTMENTS_DETAILS,
+      Permissions.DEPARTMENTS_CREATE,
       Permissions.DEPARTMENTS_MANAGE,
       Permissions.DEPARTMENTS_DELETE,
     )
@@ -87,13 +89,22 @@ export function accountFor(
       Permissions.CLIENTS_READ,
       Permissions.CLIENTS_CREATE,
       Permissions.EMPLOYEES_READ,
+      Permissions.EMPLOYEES_CREATE,
+      Permissions.WORKFORCE_READ,
+      Permissions.WORKFORCE_MANAGE,
+      Permissions.BILLING_READ,
       Permissions.EMPLOYEES_MANAGE,
       Permissions.SERVICES_READ,
+      Permissions.SERVICES_CREATE,
       Permissions.SERVICES_MANAGE,
     )
   }
   if (role === "ADMIN")
-    permissions.push(Permissions.PAYROLL_READ, Permissions.PAYROLL_MANAGE)
+    permissions.push(
+      Permissions.PAYROLL_READ,
+      Permissions.PAYROLL_MANAGE,
+      Permissions.BILLING_MANAGE,
+    )
   if (role === "SUPERADMIN") permissions.push(Permissions.PAYROLL_READ)
   if (role === "SUPERADMIN") {
     permissions.push(
@@ -124,11 +135,14 @@ export function accountFor(
   }
 }
 
+export const regressionAppearance =
+  process.env.NEXUS_E2E_APPEARANCE === "dark" ? "dark" : "light"
+
 export type MockApiOptions = {
   accessToken?: () => string
   pricingTemplates?: PricingTemplate[]
   account?: Partial<Account>
-  initialServices?: Service[]
+  initialServices?: (Service & { bookingAvailable?: boolean })[]
   initialUsers?: Account[]
   initialDepartments?: Department[]
   initialEmployees?: Employee[]
@@ -166,29 +180,30 @@ export async function mockApi(
       })),
     }
   }
-  const services: Service[] = options?.initialServices ?? [
-    {
-      id: "service-1",
-      name: "Test Service",
-      description: "A service used by the regression suite.",
-      iconKey: "sparkles",
-      imageUrl: null,
-      imageAltText: null,
-      clientRequirements: [],
-      requiresConsultation: false,
-      consultationNotes: null,
-      keyBenefits: [],
-      isActive: true,
-      pricingTemplateId: null,
-      pricingTemplate: null,
-      packages: [],
-      departments: [
-        { id: "dept-1", name: "Engineering", code: "ENG", color: "teal" },
-      ],
-      createdAt: "2026-01-01T00:00:00.000Z",
-      updatedAt: "2026-01-01T00:00:00.000Z",
-    },
-  ]
+  const services: (Service & { bookingAvailable?: boolean })[] =
+    options?.initialServices ?? [
+      {
+        id: "service-1",
+        name: "Test Service",
+        description: "A service used by the regression suite.",
+        iconKey: "sparkles",
+        imageUrl: null,
+        imageAltText: null,
+        clientRequirements: [],
+        requiresConsultation: false,
+        consultationNotes: null,
+        keyBenefits: [],
+        isActive: true,
+        pricingTemplateId: null,
+        pricingTemplate: null,
+        packages: [],
+        departments: [
+          { id: "dept-1", name: "Engineering", code: "ENG", color: "teal" },
+        ],
+        createdAt: "2026-01-01T00:00:00.000Z",
+        updatedAt: "2026-01-01T00:00:00.000Z",
+      },
+    ]
   const defaultManagedUser: Account = {
     id: "user-target",
     email: "target@example.com",
@@ -277,9 +292,52 @@ export async function mockApi(
       await route.fulfill({ json: [] })
       return
     }
+    if (
+      pathname === "/api/billing/payments/reconciliation" &&
+      method === "GET"
+    ) {
+      await route.fulfill({
+        json: { enabled: false, rows: [], total: 0, page: 1, pageSize: 10 },
+      })
+      return
+    }
+    if (pathname === "/api/billing/recurring" && method === "GET") {
+      await route.fulfill({
+        json: {
+          schedulingEnabled: false,
+          rows: [],
+          total: 0,
+          page: 1,
+          pageSize: 10,
+        },
+      })
+      return
+    }
+    if (
+      /^\/api\/billing\/invoices\/[^/]+\/delivery$/.test(pathname) &&
+      method === "GET"
+    ) {
+      await route.fulfill({
+        json: {
+          enabled: false,
+          recipient: "client@example.test",
+          rows: [],
+          total: 0,
+          page: 1,
+          pageSize: 10,
+        },
+      })
+      return
+    }
     if (pathname === "/api/billing/payments" && method === "GET") {
       await route.fulfill({
         json: { rows: [], total: 0, page: 1, pageSize: 10 },
+      })
+      return
+    }
+    if (pathname === "/api/billing/payments/summary" && method === "GET") {
+      await route.fulfill({
+        json: { collected: "0.00", allocated: "0.00", unallocated: "0.00" },
       })
       return
     }
@@ -316,6 +374,20 @@ export async function mockApi(
           },
           methods: [],
         },
+      })
+      return
+    }
+    if (pathname === "/api/billing/invoice-clients" && method === "GET") {
+      await route.fulfill({ json: [] })
+      return
+    }
+
+    if (
+      pathname === "/api/billing/overview/payroll-summary" &&
+      method === "GET"
+    ) {
+      await route.fulfill({
+        json: { metrics: [], total: 0, hasConfirmedPayouts: false },
       })
       return
     }
@@ -501,7 +573,13 @@ export async function mockApi(
 
     if (pathname === "/api/auth/settings" && method === "GET") {
       await route.fulfill({
-        json: { preferences: defaultPreferences, sessions: [] },
+        json: {
+          preferences: {
+            ...defaultPreferences,
+            appearance: regressionAppearance,
+          },
+          sessions: [],
+        },
       })
       return
     }
@@ -829,7 +907,11 @@ export async function mockApi(
     }
     if (pathname === "/api/client/services" && method === "GET") {
       await route.fulfill({
-        json: { services: services.filter((service) => service.isActive) },
+        json: {
+          services: services
+            .filter((service) => service.isActive)
+            .map((service) => ({ bookingAvailable: true, ...service })),
+        },
       })
       return
     }
@@ -842,7 +924,7 @@ export async function mockApi(
       )
       await route.fulfill(
         service
-          ? { json: { service } }
+          ? { json: { service: { bookingAvailable: true, ...service } } }
           : { status: 404, json: { error: "Service not found" } },
       )
       return
@@ -1029,6 +1111,17 @@ export async function mockApi(
       return
     }
 
+    if (method === "GET" && pathname === "/api/inquiry-conversations/unread") {
+      await route.fulfill({ json: { unreadCount: 0 } })
+      return
+    }
+    if (method === "GET" && pathname === "/api/inquiry-conversations/events") {
+      await route.fulfill({
+        status: 503,
+        json: { error: "Live updates unavailable" },
+      })
+      return
+    }
     pageErrors.get(page)?.push(`Unhandled API request: ${method} ${pathname}`)
     await route.fulfill({
       status: 404,
@@ -1046,7 +1139,11 @@ export async function restoreSession(
   await page.addInitScript(() => {
     // Seed once so navigation cannot resurrect a signed-out session or
     // overwrite tokens that rotated during the test.
-    if (sessionStorage.getItem("regression-session-initialized")) return
+    if (
+      window.top !== window ||
+      sessionStorage.getItem("regression-session-initialized")
+    )
+      return
     sessionStorage.setItem("regression-session-initialized", "true")
     sessionStorage.setItem("nexus.auth.token", "test-session")
     sessionStorage.setItem("nexus.auth.refreshToken", "test-refresh")
@@ -1073,11 +1170,11 @@ export const renewedTokens = {
 
 export const managementRoutes = [
   {
-    path: "/accounts",
-    endpoint: "/api/users",
+    path: "/accounts/employees",
+    endpoint: "/api/employees",
     role: "SUPERADMIN",
     permission: Permissions.ACCOUNTS_READ,
-    title: "Account Management",
+    title: "Employee Management",
   },
   {
     path: "/departments",

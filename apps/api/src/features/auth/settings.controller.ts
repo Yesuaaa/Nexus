@@ -1,7 +1,7 @@
 import { Router } from "express"
 import { getPrisma } from "../../lib/db.js"
 import { requireAuth } from "./auth.middleware.js"
-import { getSettings, validatePreferences } from "./settings.service.js"
+import { getSettings, updateSettings } from "./settings.service.js"
 export const settingsRouter = Router()
 settingsRouter.get("/settings", requireAuth, async (request, response) => {
   response.json(
@@ -9,12 +9,7 @@ settingsRouter.get("/settings", requireAuth, async (request, response) => {
   )
 })
 settingsRouter.patch("/settings", requireAuth, async (request, response) => {
-  const preferences = validatePreferences(request.body)
-  await getPrisma()!.user.update({
-    where: { id: request.auth!.user.id },
-    data: { settings: preferences },
-  })
-  response.json(preferences)
+  response.json(await updateSettings(request.auth!.user.id, request.body))
 })
 settingsRouter.post(
   "/sessions/revoke-all",

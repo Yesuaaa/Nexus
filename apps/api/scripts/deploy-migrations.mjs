@@ -4,6 +4,10 @@ import { promisify, stripVTControlCharacters } from "node:util"
 import pg from "pg"
 import { checkSchemaReadiness } from "../dist/features/health/schema-readiness.js"
 import { databasePoolConfig, getPrisma } from "../dist/lib/db.js"
+import {
+  hostedDatabaseTarget,
+  isLocalMigrationTarget,
+} from "./migration-targets.mjs"
 
 const run = promisify(execFile)
 
@@ -47,10 +51,26 @@ async function databaseIdentity(connectionString) {
 async function deploy() {
   const runtimeUrl = process.env.DATABASE_URL
   const directUrl = process.env.DIRECT_URL || runtimeUrl
+  const hosted = Object.hasOwn(process.env, "NEXUS_MIGRATION_ENVIRONMENT")
 
   try {
     validateUrl(runtimeUrl)
     const direct = validateUrl(directUrl)
+    if (hosted) {
+      const runtime = hostedDatabaseTarget(runtimeUrl, "runtime")
+      const migration = hostedDatabaseTarget(
+        process.env.DIRECT_URL,
+        "migration",
+      )
+      if (runtime.role === migration.role) {
+        throw new Error("Hosted migrations require a dedicated database role")
+      }
+    } else if (
+      !isLocalMigrationTarget(runtimeUrl) ||
+      !isLocalMigrationTarget(directUrl)
+    ) {
+      throw new Error("Local releases require local database targets")
+    }
     if (direct.searchParams.getAll("pgbouncer").includes("true")) {
       throw new Error("Expected a direct or session-pooled migration URL")
     }
@@ -69,7 +89,7 @@ async function deploy() {
     }
   } catch {
     console.error(
-      "Migration preflight failed. Verify that DATABASE_URL and DIRECT_URL reach the same writable PostgreSQL database and public schema, with a direct or session-pooled migration connection.",
+      "Migration preflight failed. Verify the release environment and that both URLs reach the approved writable database and public schema. Hosted releases require separate runtime and migration roles.",
     )
     return 1
   }
@@ -77,11 +97,13 @@ async function deploy() {
   try {
     const env = { ...process.env, DIRECT_URL: directUrl, NO_COLOR: "1" }
     delete env.PRISMA_SCHEMA_DISABLE_ADVISORY_LOCK
-    await run(
-      process.execPath,
-      [resolve("node_modules/prisma/build/index.js"), "migrate", "deploy"],
-      { env },
-    )
+    const args = [
+      resolve("node_modules/prisma/build/index.js"),
+      "migrate",
+      "deploy",
+    ]
+    if (hosted) args.push("--config", "prisma.release.config.ts")
+    await run(process.execPath, args, { env })
   } catch (error) {
     const stderr = stripVTControlCharacters(error?.stderr ?? "")
     const code = /^Error:\s*(P\d{4})\b/m.exec(stderr)?.[1]

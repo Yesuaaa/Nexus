@@ -28,6 +28,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nexus.app.core.theme.NexusColors
@@ -41,16 +42,14 @@ object NexusCollectionStyle {
 
 @Composable
 fun NexusCollectionStats(items: List<Pair<Int, String>>) {
-    Surface(Modifier.fillMaxWidth().shadow(8.dp, NexusCardShape,
-        ambientColor = NexusColors.PrimaryBlue.copy(alpha = .07f), spotColor = NexusColors.PrimaryBlue.copy(alpha = .07f)),
-        shape = NexusCardShape, color = Color.White) {
+    Surface(Modifier.fillMaxWidth(), shape = NexusCardShape, color = NexusColors.ConverynBlue) {
         Row(Modifier.height(IntrinsicSize.Min).padding(vertical = 12.dp)) {
             items.forEachIndexed { index, (count, label) ->
-                if (index > 0) VerticalDivider(Modifier.fillMaxHeight(), color = NexusCollectionStyle.Divider)
+                if (index > 0) VerticalDivider(Modifier.fillMaxHeight(), color = Color.White.copy(alpha = .35f))
                 Column(Modifier.weight(1f).padding(horizontal = 4.dp, vertical = 3.dp),
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    NexusCountUp(count, color = NexusCollectionStyle.Ink, fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.SemiBold)
-                    Text(label, color = NexusCollectionStyle.Muted, fontSize = 10.sp, lineHeight = 14.sp,
+                    NexusCountUp(count, color = Color.White, fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.SemiBold)
+                    Text(label, color = Color.White, fontSize = 10.sp, lineHeight = 14.sp,
                         textAlign = TextAlign.Center)
                 }
             }
@@ -99,14 +98,14 @@ fun NexusCollectionMenu(options: List<Pair<String, String>>, selected: String, o
     }
     val menuWidth = with(density) { widest.toDp() } + if (plain) 24.dp else 48.dp
     Box(modifier) {
-        Surface(onClick = { expanded = true }, modifier = Modifier.width(menuWidth).onSizeChanged { anchorWidth = it.width }
+        Surface(onClick = { expanded = true }, modifier = Modifier.widthIn(max = menuWidth).onSizeChanged { anchorWidth = it.width }
             .then(if (plain) Modifier else Modifier.dropdownShadow()), color = if (plain) Color.Transparent else Color.White,
                shape = NexusButtonShape,
            ) {
             Row(Modifier.heightIn(min = 40.dp).padding(horizontal = if (plain) 0.dp else 12.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(label, fontSize = if (plain) 11.sp else 12.sp, maxLines = 1,
-                    color = Color.Black, fontWeight = FontWeight.Normal)
+                Text(label, Modifier.weight(1f, fill = false), fontSize = if (plain) 11.sp else 12.sp, maxLines = 1,
+                    overflow = TextOverflow.Ellipsis, color = Color.Black, fontWeight = FontWeight.Normal)
                 if (!plain) Icon(Icons.Outlined.KeyboardArrowDown, null, Modifier.size(17.dp), tint = Color.Black)
             }
         }

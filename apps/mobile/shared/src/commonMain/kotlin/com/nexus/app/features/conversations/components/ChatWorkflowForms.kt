@@ -13,6 +13,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalUriHandler
 import com.nexus.app.features.conversations.model.ConversationMeeting
 import kotlinx.coroutines.launch
+import kotlin.time.Clock
+import kotlin.time.Instant
 import kotlinx.datetime.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons

@@ -1,5 +1,6 @@
 package com.nexus.app.features.profile.screens
 
+import com.nexus.app.core.components.LandingIllustration
 import com.nexus.app.core.theme.NexusButtonHeight
 
 import com.nexus.app.core.theme.NexusCardShape
@@ -10,6 +11,7 @@ import com.nexus.app.core.components.SkeletonLayout
 import com.nexus.app.core.components.NexusDialogButton
 import com.nexus.app.core.components.NexusAlertDialog
 import com.nexus.app.core.theme.NexusButtonShape
+import com.nexus.app.core.network.resolveMediaUrl
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ScrollState
 import androidx.compose.ui.focus.onFocusChanged
@@ -58,6 +60,7 @@ import com.nexus.app.features.profile.viewmodel.ProfileViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.time.Clock
 import kotlinx.datetime.*
 import org.koin.compose.viewmodel.koinViewModel
 
@@ -203,12 +206,11 @@ fun ProfileScreen(
     Surface(shape = NexusCardShape, color = Color.White, border = BorderStroke(1.dp, NexusColors.Border)) {
         Column {
             Box(Modifier.fillMaxWidth().height(112.dp).background(blue)) {
-                if (profile?.bannerUrl != null) AsyncImage(profile.bannerUrl, "Cover banner", Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                if (profile?.bannerUrl != null) AsyncImage(resolveMediaUrl(profile.bannerUrl), "Cover banner", Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                 else {
-                    Box(Modifier.size(180.dp).offset(160.dp, 60.dp).background(Color.White.copy(alpha = .05f), CircleShape))
-                    Box(Modifier.size(150.dp).offset(240.dp, (-40).dp).background(Color.White.copy(alpha = .05f), CircleShape))
+                    LandingIllustration(Modifier.fillMaxSize().background(Color.White).padding(6.dp))
                 }
-                TextButton(shape = NexusButtonShape, onClick = images, modifier = Modifier.align(Alignment.TopEnd).padding(12.dp), colors = ButtonDefaults.textButtonColors(containerColor = Color.Black.copy(alpha = .16f), contentColor = Color.White)) {
+                TextButton(shape = NexusButtonShape, onClick = images, modifier = Modifier.align(Alignment.TopEnd).padding(12.dp), colors = ButtonDefaults.textButtonColors(containerColor = NexusColors.HeaderDarkNavy, contentColor = Color.White)) {
                     Icon(Icons.Outlined.PhotoCamera, null, Modifier.size(14.dp)); Spacer(Modifier.width(6.dp)); Text("Edit banner", color = Color.White, fontSize = 11.sp)
                 }
             }
@@ -216,7 +218,7 @@ fun ProfileScreen(
                 Box(Modifier.fillMaxWidth().height(40.dp)) {
                     Box(Modifier.wrapContentSize(Alignment.TopStart, unbounded = true).offset(y = (-40).dp).size(80.dp).background(Color.White, CircleShape).padding(3.dp)) {
                         Box(Modifier.fillMaxSize().clip(CircleShape).background(Color(0xFFE9EFF9)).clickable(onClick = images), contentAlignment = Alignment.Center) {
-                            if (profile?.imageUrl != null) AsyncImage(profile.imageUrl, "Profile picture", Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                            if (profile?.imageUrl != null) AsyncImage(resolveMediaUrl(profile.imageUrl), "Profile picture", Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                             else {
                                 val names = user.fullName.orEmpty().trim().split(Regex("\\s+")).filter { it.isNotBlank() }
                                 val initials = if (names.size > 1) "${names.first().first()}${names.last().first()}" else (names.firstOrNull() ?: user.email).take(2)
@@ -299,7 +301,7 @@ private fun roleLabel(role: String) = when (role) { "USER" -> "Client"; "SUPERAD
             val modifier = if (isAvatar) Modifier.size(96.dp).clip(CircleShape) else Modifier.fillMaxWidth().height(132.dp).clip(NexusCardShape)
             Box(modifier.background(Color(0xFFE9EFF9)), contentAlignment = Alignment.Center) {
                 val image: Any? = draft?.bytes ?: if (isAvatar) profile.imageUrl else profile.bannerUrl
-                if (image != null) AsyncImage(image, if (isAvatar) "Profile picture preview" else "Banner preview", Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                if (image != null) AsyncImage(if (image is String) resolveMediaUrl(image) else image, if (isAvatar) "Profile picture preview" else "Banner preview", Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                 else Icon(if (isAvatar) Icons.Outlined.PersonOutline else Icons.Outlined.AddPhotoAlternate, null, tint = muted)
             }
             OutlinedButton(onClick = {

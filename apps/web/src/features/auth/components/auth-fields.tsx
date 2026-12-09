@@ -3,6 +3,7 @@ import Link from "next/link"
 import { FormInput } from "@/components/ui/form-input"
 import { PasswordInput } from "@/components/ui/password-input"
 import { Label } from "@/components/ui/label"
+import { cn } from "@/lib/utils"
 import type { AuthCopy } from "../content/auth-copy"
 import { fieldClass, labelClass } from "../styles/auth-styles"
 
@@ -18,7 +19,10 @@ export function FieldError({
   return (
     <p
       id={`${id}-error`}
-      className={`-mt-0.5 h-[1.4em] overflow-hidden text-ellipsis whitespace-nowrap text-xs leading-[1.4] ${muted ? "text-[#6b7e9f]" : "text-[#a92d43]"}`}
+      className={cn(
+        "-mt-0.5 text-xs leading-[1.4] break-words empty:sr-only",
+        muted ? "text-[#52688d]" : "text-[#a92d43]",
+      )}
       aria-live="polite"
       aria-atomic="true"
     >
@@ -27,24 +31,14 @@ export function FieldError({
   )
 }
 
-export function Brand({
-  className = "mx-auto",
-  white = false,
-}: {
-  className?: string
-  white?: boolean
-}) {
+export function Brand({ className }: { className?: string }) {
   return (
     <img
-      className={`${className} -mb-1 block h-[75px] w-[134px] object-contain`}
-      src={
-        white
-          ? "/auth/converyn-logo-w-text-white.svg"
-          : "/auth/converyn-logo-w-text.svg"
-      }
+      className={cn("-mb-1 block h-[75px] w-[134px] object-contain", className)}
+      src="/auth/converyn-logo-w-text.svg"
       alt="Converyn"
       width={134}
-      height={134}
+      height={67}
       fetchPriority="high"
     />
   )

@@ -92,10 +92,7 @@ test(
             `migration changed ${name}`,
           )
         preservedTables = snapshots.size
-        await applyMigrations(
-          database,
-          (name) => name > migration && name.includes("_payroll_"),
-        )
+        await applyMigrations(database, (name) => name > migration)
       },
     })
     assert.ok(preservedTables > 20)
@@ -290,6 +287,14 @@ test(
           },
           {
             ...account,
+            action: "ACCESS_CHANGED",
+            changedFields: ["adminPageAccess"],
+            changes: {
+              adminPageAccess: { before: [], after: ["employees:read"] },
+            },
+          },
+          {
+            ...account,
             action: "ARCHIVED",
             changedFields: ["accountDeletedAt"],
             changes: {
@@ -400,6 +405,16 @@ test(
             },
           },
           {
+            ...payroll,
+            action: "PAYROLL_PAYMENT_SCHEDULE_CHANGED",
+            changedFields: ["calculationId", "expectedPaymentDate", "reason"],
+            changes: {
+              calculationId: "calculation",
+              expectedPaymentDate: { before: null, after: "2026-12-15" },
+              reason: "Scheduled payout date",
+            },
+          },
+          {
             ...workforce,
             action: "CREATED",
             subjectType: "DEPARTMENT",
@@ -499,7 +514,13 @@ test(
               ),
             ),
           ].sort(),
-          Object.values(AccountAction).sort(),
+          Object.values(AccountAction)
+            .filter(
+              (action) =>
+                action !== "ACCESS_ROLE_CREATED" &&
+                action !== "ACCESS_ROLE_UPDATED",
+            )
+            .sort(),
         )
         assert.deepEqual(
           [

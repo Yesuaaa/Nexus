@@ -1,7 +1,7 @@
 package com.nexus.app.features.conversations.components
 
+import com.nexus.app.core.network.resolveMediaUrl
 import com.nexus.app.core.theme.NexusCardShape
-
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -40,7 +40,7 @@ object ConversationStyle {
 @Composable
 fun ChatAvatar(name: String, image: String? = null, modifier: Modifier = Modifier) {
     Box(modifier.size(44.dp).clip(CircleShape).background(ConversationStyle.Notice), contentAlignment = Alignment.Center) {
-        if (image != null) AsyncImage(model = image, contentDescription = name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        if (image != null) AsyncImage(model = resolveMediaUrl(image), contentDescription = name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
         else Text(name.split(' ').filter { it.isNotBlank() }.take(2).map { it.first() }.joinToString(""), color = ConversationStyle.Navy, fontSize = 14.sp)
     }
 }

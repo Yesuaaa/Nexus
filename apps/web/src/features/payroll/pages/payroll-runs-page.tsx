@@ -5,7 +5,11 @@ import { CalendarRange, Eye, Plus } from "lucide-react"
 import { PageHeader, PageHeaderButton } from "@/components/layout/page-header"
 import { contentClass } from "@/components/layout/styles"
 import { Button } from "@/components/ui/button"
-import { FilterSelect, filterBarClass } from "@/components/ui/filter-select"
+import {
+  ClearFiltersButton,
+  FilterSelect,
+  filterBarClass,
+} from "@/components/ui/filter-select"
 import { HoverTooltip } from "@/components/ui/hover-tooltip"
 import { Pill } from "@/components/ui/pill"
 import {
@@ -25,7 +29,10 @@ import {
 } from "@/components/ui/table-pagination-footer"
 import { TableSearchStatus } from "@/components/ui/table-search-status"
 import { usePaginatedList } from "@/components/ui/use-paginated-list"
-import { canManagePayroll } from "@/features/auth/model/permissions"
+import {
+  canManagePayroll,
+  canUseAdminPage,
+} from "@/features/auth/model/permissions"
 import { usePortalAccount } from "@/features/auth/providers/account-context"
 import { sileo } from "@/lib/toast"
 import { formatPayrollDate } from "../model/period-format"
@@ -50,13 +57,30 @@ import {
 import { PayrollActionPanel } from "../components/payroll-runs/payroll-action-panel"
 import { PayrollRunDetailsPanel } from "../components/payroll-runs/payroll-run-details-panel"
 
+const runStatusTones = {
+  DRAFT: "warning",
+  CALCULATED: calculationTone("COMPLETE"),
+  PENDING_APPROVAL: "info",
+  APPROVED: "success",
+  REJECTED: "danger",
+} as const
+
 export function PayrollRunsPage({
   approvals = false,
 }: {
   approvals?: boolean
 }) {
   const account = usePortalAccount()
-  const canManage = canManagePayroll(account)
+  const canManage =
+    canManagePayroll(account) &&
+    canUseAdminPage(
+      account,
+      approvals ? "payroll-approvals" : "payroll-runs",
+      "edit",
+    )
+  const canCreate =
+    canManagePayroll(account) &&
+    canUseAdminPage(account, "payroll-runs", "create")
   const [search, setSearch] = useState("")
   const [status, setStatus] = useState<RunFilter>("")
   const [frequency, setFrequency] = useState<FrequencyFilter>("")
@@ -141,7 +165,7 @@ export function PayrollRunsPage({
             : "Create draft payroll calculations and review the source records behind each result."
         }
         actions={
-          canManage && !approvals ? (
+          canCreate && !approvals ? (
             <>
               <PageHeaderButton
                 type="button"
@@ -185,7 +209,7 @@ export function PayrollRunsPage({
               setSearch(event.target.value)
               list.setPage(1)
             }}
-            placeholder="Search period or run IDâ€¦"
+            placeholder="Search period or run ID…"
           />
           <FilterSelect
             fitOptions
@@ -220,15 +244,7 @@ export function PayrollRunsPage({
               list.setPage(1)
             }}
           />
-          {hasFilters && (
-            <Button
-              variant="outline"
-              className="h-[34px] text-xs text-[#244993]"
-              onClick={clearFilters}
-            >
-              Clear filters
-            </Button>
-          )}
+          {hasFilters && <ClearFiltersButton onClear={clearFilters} />}
         </div>
 
         <ResponsiveDataTable label="Payroll runs" aria-busy={list.loading}>
@@ -275,7 +291,10 @@ export function PayrollRunsPage({
                   aria-colspan={7}
                   className="grid min-h-32 place-content-center text-center text-xs"
                 >
-                  <p className="m-0 text-[#a02d42]" role="alert">
+                  <p
+                    className="m-0 text-[color:var(--portal-danger,#a02d42)]"
+                    role="alert"
+                  >
                     {list.error}
                   </p>
                   <Button
@@ -322,14 +341,19 @@ export function PayrollRunsPage({
                   <ResponsiveDataTableRow
                     key={run.id}
                     variant={approvals ? undefined : "directory"}
-                    className={`${runColumns} text-xs ${approvals ? "min-h-[58px] border-b border-[#eceef1] px-4 py-2.5 last:border-0" : ""}`}
+                    className={`${runColumns} text-xs ${approvals ? "min-h-[58px] border-b border-[color:var(--portal-border,#eceef1)] px-4 py-2.5 last:border-0" : ""}`}
                   >
                     <ResponsiveDataTableCell className="min-w-0">
                       <span className="block truncate font-semibold">
                         {run.period.cutoffLabel}
                       </span>
-                      <span className="mt-1 block text-[10px] text-[#738096]">
-                        {formatPayrollDate(run.period.startDate)} â€“{" "}
+                      {run.reference && (
+                        <span className="block text-muted-foreground">
+                          {run.reference}
+                        </span>
+                      )}
+                      <span className="mt-1 block text-[10px] text-[color:var(--portal-muted-foreground,#738096)]">
+                        {formatPayrollDate(run.period.startDate)} –{" "}
                         {formatPayrollDate(run.period.endDate)}
                       </span>
                     </ResponsiveDataTableCell>
@@ -341,7 +365,7 @@ export function PayrollRunsPage({
                         : frequencyLabel(run.period.frequency)}
                     </ResponsiveDataTableCell>
                     <ResponsiveDataTableCell>
-                      <Pill tone={run.status === "DRAFT" ? "warning" : "brand"}>
+                      <Pill tone={runStatusTones[run.status]}>
                         {runStatusLabel(run.status)}
                       </Pill>
                     </ResponsiveDataTableCell>
@@ -355,13 +379,15 @@ export function PayrollRunsPage({
                           <Pill tone={calculationTone(calculation.status)}>
                             {calculationStatusLabel(calculation.status)}
                           </Pill>
-                          <span className="text-[10px] text-[#738096]">
+                          <span className="text-[10px] text-[color:var(--portal-muted-foreground,#738096)]">
                             {calculation.reviewItemCount} review Â·{" "}
                             {calculation.blockedItemCount} blocked
                           </span>
                         </div>
                       ) : (
-                        <span className="text-[#738096]">Not calculated</span>
+                        <span className="text-[color:var(--portal-muted-foreground,#738096)]">
+                          Not calculated
+                        </span>
                       )}
                     </ResponsiveDataTableCell>
                     <ResponsiveDataTableCell
@@ -380,7 +406,7 @@ export function PayrollRunsPage({
                         ? calculation.calculatedItemCount +
                           calculation.reviewItemCount +
                           calculation.blockedItemCount
-                        : "â€”"}
+                        : "—"}
                     </ResponsiveDataTableCell>
                     <ResponsiveDataTableCell
                       className={

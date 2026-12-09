@@ -1,7 +1,6 @@
 import {
   isForeignKeyViolation,
   isPrismaCode,
-  isRecordNotFound,
   isUniqueConflict,
 } from "../../lib/errors.js"
 import { safeHttpsUrl } from "../../shared/validation.js"
@@ -19,12 +18,10 @@ import {
 import { servicesRepository } from "./services.repository.js"
 import {
   validateServiceInput,
-  validatePricingTemplateInput,
   type ServiceInput,
   type ServicePersistenceInput,
 } from "./services.schema.js"
 import { HttpError as ServicesError } from "../../shared/http-error.js"
-import { safeLog } from "../../shared/safe-logger.js"
 
 /** Feature-named alias of the shared `HttpError`. */
 export { ServicesError }
@@ -37,8 +34,10 @@ function presentService<T extends { imagePath: string | null }>(service: T) {
 function presentAvailableService(
   service: Awaited<ReturnType<typeof servicesRepository.findAvailable>>[number],
 ) {
+  const { _count, ...details } = service
   return presentService({
-    ...service,
+    ...details,
+    bookingAvailable: _count.departments > 0,
     pricingTemplateId: service.pricingTemplate?.isPublic
       ? service.pricingTemplateId
       : null,
@@ -102,7 +101,7 @@ async function removeImageBestEffort(path: string | null) {
     if (path.startsWith("local-services/")) await removeLocalServiceImage(path)
     else await getServiceImageStorage().remove(path)
   } catch (error) {
-    safeLog("error", "storage.obsolete_service_image_cleanup_failed", {}, error)
+    console.error(`Failed to remove obsolete service image ${path}`, error)
   }
 }
 
@@ -137,6 +136,15 @@ function publicSocialLinks(
   }
 
   return publicLinks
+}
+
+function rejectPricingTemplateChange(body: unknown) {
+  if (body && typeof body === "object") {
+    const input = body as Record<string, unknown>
+    if (input.pricingTemplate != null || input.pricingTemplateId != null) {
+      throw new ServicesError(400, "Configure pricing on service packages")
+    }
+  }
 }
 
 export const servicesService = {
@@ -202,40 +210,6 @@ export const servicesService = {
     return (await servicesRepository.findAll()).map(presentService)
   },
 
-  async getPricingTemplates() {
-    return servicesRepository.findPricingTemplates()
-  },
-
-  async updatePricingTemplate(id: string, body: unknown) {
-    const parsed = validatePricingTemplateInput(body)
-    if (!parsed.value) throw new ServicesError(400, parsed.error)
-    try {
-      return await servicesRepository.updatePricingTemplate(id, parsed.value)
-    } catch (error) {
-      if (isRecordNotFound(error))
-        throw new ServicesError(404, "Pricing template not found")
-      if (isUniqueConflict(error))
-        throw new ServicesError(
-          409,
-          "A pricing template with this name already exists",
-        )
-      pricingRangeError(error)
-      throw error
-    }
-  },
-
-  async deletePricingTemplate(id: string) {
-    const result = await servicesRepository.deletePricingTemplate(id)
-    if (result === "not-found")
-      throw new ServicesError(404, "Pricing template not found")
-    if (result === "in-use")
-      throw new ServicesError(
-        409,
-        "This pricing template is used by a service. Reassign or remove it from all services before deleting it.",
-      )
-    return { success: true }
-  },
-
   async getById(id: string) {
     const service = await servicesRepository.findById(id)
     if (!service) {
@@ -245,6 +219,7 @@ export const servicesService = {
   },
 
   async create(body: unknown) {
+    rejectPricingTemplateChange(body)
     const parsed = validateServiceInput(body)
     if (!parsed.value) {
       throw new ServicesError(400, parsed.error)
@@ -291,6 +266,7 @@ export const servicesService = {
   },
 
   async update(id: string, body: unknown) {
+    rejectPricingTemplateChange(body)
     const current = await servicesRepository.findById(id)
     if (!current) {
       throw new ServicesError(404, "Service not found")

@@ -57,7 +57,11 @@ export function clearAuthRateLimitsForTests() {
   loginAttempts.clear()
 }
 
-export function authRateLimit(options: AuthRateLimitOptions): RequestHandler {
+export function authRateLimit(
+  options: number | AuthRateLimitOptions,
+): RequestHandler {
+  const normalized: AuthRateLimitOptions =
+    typeof options === "number" ? { production: options } : options
   const attempts = new Map<string, { count: number; until: number }>()
   return (request, response, next) => {
     const now = Date.now()
@@ -78,7 +82,7 @@ export function authRateLimit(options: AuthRateLimitOptions): RequestHandler {
       attempts.set(key, entry)
     }
     entry.count += 1
-    if (entry.count > authRateLimitLimit(options)) {
+    if (entry.count > authRateLimitLimit(normalized)) {
       response.setHeader(
         "Retry-After",
         String(Math.ceil((entry.until - now) / 1000)),

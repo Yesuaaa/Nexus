@@ -1,6 +1,8 @@
 import Image from "next/image"
 import { DepartmentPill } from "@/components/ui/department-pill"
 import { Pill } from "@/components/ui/pill"
+import { ServicePackageFeatures } from "./service-package-features"
+import { ServicePackageCard } from "./service-package-card"
 import { SheetClose } from "@/components/ui/sheet"
 import {
   DetailItem,
@@ -70,7 +72,7 @@ export function ServiceDetailsDialog({
       <SidePanelHeader
         leading={
           <span
-            className="grid size-11 flex-none place-items-center rounded-xl bg-[#e5edff] text-[#2058d4]"
+            className="grid size-11 flex-none place-items-center rounded-xl bg-[var(--portal-selected,#e5edff)] text-[color:var(--portal-selected-text,#2058d4)]"
             aria-hidden="true"
           >
             <ServiceIcon iconKey={service.iconKey} size={20} />
@@ -86,7 +88,7 @@ export function ServiceDetailsDialog({
       />
       <SidePanelBody>
         {service.imageUrl && (
-          <div className="relative aspect-[16/7] overflow-hidden rounded-xl bg-[#eef2f8]">
+          <div className="relative aspect-[16/7] overflow-hidden rounded-xl bg-[var(--portal-elevated,#eef2f8)]">
             <Image
               src={service.imageUrl}
               alt={service.imageAltText ?? service.name}
@@ -95,7 +97,7 @@ export function ServiceDetailsDialog({
             />
           </div>
         )}
-        <p className="m-0 text-xs leading-relaxed break-words text-[#526686]">
+        <p className="m-0 text-xs leading-relaxed break-words text-[color:var(--portal-muted-foreground,#526686)]">
           {service.description}
         </p>
         <SidePanelSection title="Service information">
@@ -147,32 +149,24 @@ export function ServiceDetailsDialog({
           <SidePanelSection title="Packages">
             <div className="grid gap-2.5">
               {service.packages.map((servicePackage) => (
-                <article
+                <ServicePackageCard
                   key={servicePackage.id}
-                  className="rounded-lg border border-[#e8ebef] p-3.5"
-                >
-                  <div className="flex min-w-0 items-center justify-between gap-2">
-                    <strong className="min-w-0 truncate text-xs font-[650]">
-                      {servicePackage.name}
-                    </strong>
+                  variant="compact"
+                  title={servicePackage.name}
+                  description={servicePackage.description}
+                  badges={
                     <span className="flex flex-none gap-1.5">
                       {servicePackage.isRecommended && (
                         <Pill tone="info">Recommended</Pill>
                       )}
                       <StatusPill active={servicePackage.isActive} />
                     </span>
-                  </div>
-                  <p className="mt-1.5 mb-0 text-xs leading-relaxed break-words text-[#526686]">
-                    {servicePackage.description}
-                  </p>
-                  {servicePackage.includedFeatures.length > 0 && (
-                    <ul className="mt-2 mb-0 grid gap-1 pl-4 text-[11px] text-[#526686]">
-                      {servicePackage.includedFeatures.map((feature) => (
-                        <li key={feature}>{feature}</li>
-                      ))}
-                    </ul>
-                  )}
-                  <p className="mt-2.5 mb-0 border-t border-[#eceef1] pt-2.5 text-xs font-semibold text-[#203f8c]">
+                  }
+                >
+                  <ServicePackageFeatures
+                    features={servicePackage.includedFeatures}
+                  />
+                  <p className="mt-2.5 mb-0 border-t border-[color:var(--portal-border,#eceef1)] pt-2.5 text-xs font-semibold text-[color:var(--portal-selected-text,#203f8c)]">
                     {pricingLabels[servicePackage.pricingModel]} ·{" "}
                     {formatPrice(
                       servicePackage.amount,
@@ -185,7 +179,7 @@ export function ServiceDetailsDialog({
                       ? " (hidden publicly)"
                       : ""}
                   </p>
-                </article>
+                </ServicePackageCard>
               ))}
             </div>
           </SidePanelSection>

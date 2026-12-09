@@ -84,7 +84,7 @@ export type WorkflowCommand =
   | {
       type: "ASSIGN_APPROVERS"
       quotationApproverId: string | null
-      paymentVerifierId: string | null
+      paymentVerifierId?: string | null
     }
   | { type: "STAFF_PROJECT"; employeeIds: string[] }
   | { type: "HOLD" | "RESUME" | "CANCEL" | "INTERNAL_NOTE"; note: string }
@@ -340,8 +340,10 @@ export function parseAction(input: unknown) {
         type: body.type,
         quotationApproverId:
           body.quotationApproverId === null ? null : id("quotationApproverId"),
-        paymentVerifierId:
-          body.paymentVerifierId === null ? null : id("paymentVerifierId"),
+        ...(body.paymentVerifierId !== undefined && {
+          paymentVerifierId:
+            body.paymentVerifierId === null ? null : id("paymentVerifierId"),
+        }),
       }
       break
     case "STAFF_PROJECT":

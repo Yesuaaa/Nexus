@@ -202,6 +202,15 @@ test(
       "/overview?from=2026-10-15&to=2026-11-15",
     ])
       assert.equal((await summary(path, token)).recordedDays, 2, path)
+    assert.equal(
+      (await summary(`/overview?employeeId=${employee.id}`, token))
+        .recordedDays,
+      2,
+    )
+    assert.equal(
+      (await summary("/overview?employeeId=date-worker", token)).recordedDays,
+      0,
+    )
     for (const query of [
       "from=2024-02-29&to=2024-02-29",
       "from=2025-01-01&to=2026-01-01",
@@ -216,7 +225,7 @@ test(
       "to=2026-11-14&to=2026-11-15",
       "departmentId=%20",
       "page=1",
-      "employeeId=date-worker",
+      "employeeId=%20",
     ]) {
       assert.equal((await read("/overview?" + query, token)).status, 400, query)
     }

@@ -69,6 +69,10 @@ for (const role of ["SUPERADMIN"] as const) {
       },
     )
     await page.goto("/module")
+    await expect(page.getByRole("img", { name: "Converyn" })).toBeVisible()
+    await expect(
+      page.getByRole("button", { name: /^Notifications/ }),
+    ).toBeVisible()
     await page
       .getByRole("link", {
         name: "Open Project Management workspace",
@@ -298,7 +302,9 @@ test("Client moves directly between services and projects without switching work
   await expect(
     page.getByRole("link", { name: "Help & Support", exact: true }),
   ).toBeVisible()
-  await expect(page.getByRole("link", { name: /^Messages/ })).toBeVisible()
+  await expect(
+    menu.getByRole("link", { name: "Chats", exact: true }),
+  ).toBeVisible()
 
   await page.route("**/api/projects", (route) => route.fulfill({ json: [] }))
   await page
@@ -361,7 +367,9 @@ for (const workspace of [
       .click()
     const menu = mainMenu(page)
 
-    await page.getByRole("link", { name: /^Messages/ }).click()
+    await menu
+      .getByRole("link", { name: "Internal Messages", exact: true })
+      .click()
     await expect(page).toHaveURL(/\/messages\?mode=internal$/)
     await expect(page.locator("#app-sidebar")).toHaveCount(0)
 
@@ -380,7 +388,7 @@ for (const workspace of [
 
     for (const label of ["Profile", "Settings"]) {
       await page
-        .getByRole("button", { name: "Open account menu", exact: true })
+        .getByRole("button", { name: "Account menu", exact: true })
         .click()
       await page.getByRole("menuitem", { name: label, exact: true }).click()
       await expect(page).toHaveURL(
@@ -414,7 +422,9 @@ test("management access loss clears People & HR context", async ({ page }) => {
   await page.route("**/api/internal-conversations/contacts", (route) =>
     route.fulfill({ json: [] }),
   )
-  await page.getByRole("link", { name: /^Messages/ }).click()
+  await mainMenu(page)
+    .getByRole("link", { name: "Internal Messages", exact: true })
+    .click()
   await expect(page).toHaveURL(/\/messages\?mode=internal$/)
   await expect(page.locator("#app-sidebar")).toHaveCount(0)
 
@@ -512,6 +522,15 @@ test("department head keeps request and workload navigation in their approved mo
   await restoreSession(page, "STAFF", {
     account: { headOf: { id: "design", name: "Design" } },
   })
+  await page.route("**/api/workload?**", (route) =>
+    route.fulfill({
+      json: {
+        department: { id: "design", name: "Design" },
+        staff: [],
+        projects: [],
+      },
+    }),
+  )
   await page.route("**/api/request-inbox/overview", (route) =>
     route.fulfill({
       json: {
@@ -544,17 +563,25 @@ test("department head keeps request and workload navigation in their approved mo
     .click()
   await expect(page).toHaveURL(/\/request-inbox\/overview$/)
   await expect(
-    menu.getByRole("button", { name: "Request", exact: true }),
+    menu.getByRole("button", { name: "Service", exact: true }),
   ).toHaveAttribute("aria-expanded", "true")
   await expect(
     menu.getByRole("link", { name: "Request overview", exact: true }),
   ).toHaveAttribute("aria-current", "page")
-  await expect(menu.getByRole("link", { name: "Staff Workload" })).toHaveCount(
-    0,
-  )
+  await expect(
+    menu.getByRole("button", { name: "Staff Workload" }),
+  ).toHaveCount(0)
   await expect(
     menu.getByRole("link", { name: "Project Workspace" }),
   ).toHaveCount(0)
+  const request = menu.getByRole("link", { name: "Request Inbox", exact: true })
+  await expect(request).toHaveText("Request")
+  await request.click()
+  await expect(page).toHaveURL(/\/request-inbox$/)
+  await expect(request).toHaveAttribute("aria-current", "page")
+  await expect(
+    page.getByRole("navigation", { name: "Breadcrumb" }),
+  ).toContainText("Service")
 
   await menu
     .getByRole("link", { name: "Switch Workspace", exact: true })
@@ -576,9 +603,23 @@ test("department head keeps request and workload navigation in their approved mo
     }),
   ).toHaveAttribute("aria-current", "page")
   await expect(
-    menu.getByRole("link", { name: "Staff Workload", exact: true }),
+    menu.getByRole("button", { name: "Staff Workload", exact: true }),
   ).toBeVisible()
   await expect(menu.getByRole("link", { name: "Request Inbox" })).toHaveCount(0)
+  await menu
+    .getByRole("button", { name: "Staff Workload", exact: true })
+    .click()
+  await menu
+    .getByRole("link", { name: "Staff Workload overview", exact: true })
+    .click()
+  await expect(page).toHaveURL(/\/staff-workload\/overview$/)
+  await expect(
+    page.getByRole("heading", { name: "Staff Workload Overview" }),
+  ).toBeVisible()
+  await menu
+    .getByRole("link", { name: "Staff Workload Management", exact: true })
+    .click()
+  await expect(page).toHaveURL(/\/staff-workload$/)
 })
 
 test("Superadmin retains the Administration module scope", async ({ page }) => {
@@ -592,10 +633,13 @@ test("Superadmin retains the Administration module scope", async ({ page }) => {
   await entry.click()
 
   const menu = mainMenu(page)
-  await expect(page).toHaveURL(/\/accounts$/)
+  await expect(page).toHaveURL(/\/accounts\/employees$/)
   await expect(menu.getByText("Administration", { exact: true })).toBeVisible()
   await expect(
-    menu.getByRole("link", { name: "Account Management", exact: true }),
+    menu.getByRole("button", { name: "Account Management", exact: true }),
+  ).toHaveAttribute("aria-expanded", "true")
+  await expect(
+    menu.getByRole("link", { name: "Employee Management", exact: true }),
   ).toHaveAttribute("aria-current", "page")
   await expect(
     menu.getByRole("link", { name: "Switch Workspace", exact: true }),
@@ -647,10 +691,11 @@ test("shared and compatibility deep links derive the correct navigation scope", 
 
   await page.goto("/messages?project=project-1")
   await expect(page).toHaveURL(/\/messages\?project=project-1$/)
-  await expect(page.getByRole("link", { name: /^Messages/ })).toHaveAttribute(
-    "aria-current",
-    "page",
-  )
+  await expect(page.locator("#app-sidebar")).toHaveCount(0)
+  await expect(
+    page.getByRole("navigation", { name: "Conversations" }),
+  ).toBeVisible()
+  await page.getByRole("link", { name: "Back to dashboard" }).click()
   await expect(menu.getByRole("link", { name: "Dashboard" })).toBeVisible()
   await expect(
     menu.getByRole("link", { name: "Switch Workspace" }),

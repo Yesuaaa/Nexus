@@ -33,7 +33,7 @@ const monthLabel = new Intl.DateTimeFormat("en-US", {
   timeZone: "UTC",
 })
 const buttonClass =
-  "grid size-8 place-items-center rounded-lg text-[#52627a] hover:bg-[#eaf0fb] hover:text-[#203f8c] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#294a9b] disabled:pointer-events-none disabled:opacity-30"
+  "grid size-8 place-items-center rounded-lg text-[color:var(--portal-secondary-text,#52627a)] hover:bg-[var(--portal-hover,#eaf0fb)] hover:text-[color:var(--portal-selected-text,#203f8c)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--portal-ring,#294a9b)] disabled:pointer-events-none disabled:opacity-30"
 
 export function Calendar({
   value,
@@ -84,9 +84,9 @@ export function Calendar({
         onSelect(today)
       }}
       className={cn(
-        "rounded-md px-2 py-1 text-xs font-semibold text-[#203f8c] hover:bg-[#eaf0fb] focus-visible:outline-2 focus-visible:outline-[#294a9b] disabled:opacity-30",
+        "rounded-md px-2 py-1 text-xs font-semibold text-[color:var(--portal-selected-text,#203f8c)] hover:bg-[var(--portal-hover,#eaf0fb)] focus-visible:outline-2 focus-visible:outline-[color:var(--portal-ring,#294a9b)] disabled:opacity-30",
         monthGrid &&
-          "mr-1 h-8 rounded-lg border border-[#e3e7ed] px-3 py-0 font-medium text-[#182235] hover:bg-[#f5f7fa]",
+          "mr-1 h-8 rounded-lg border border-[color:var(--portal-border,#e3e7ed)] px-3 py-0 font-medium text-[color:var(--portal-foreground,#182235)] hover:bg-[var(--portal-hover,#f5f7fa)]",
       )}
     >
       Today
@@ -126,8 +126,8 @@ export function Calendar({
           className={cn(
             "m-0 font-semibold",
             monthGrid
-              ? "text-lg tracking-[-0.02em] text-[#101d35]"
-              : "text-sm text-[#182235]",
+              ? "text-lg tracking-[-0.02em] text-[color:var(--portal-foreground,#101d35)]"
+              : "text-sm text-[color:var(--portal-foreground,#182235)]",
           )}
           aria-live="polite"
         >
@@ -177,7 +177,8 @@ export function Calendar({
         role="grid"
         aria-label={monthLabel.format(view)}
         className={cn(
-          monthGrid && "overflow-hidden rounded-xl border border-[#eceef2]",
+          monthGrid &&
+            "overflow-hidden rounded-xl border border-[color:var(--portal-border,#eceef2)]",
         )}
         onKeyDown={(event) => {
           const target = event.target
@@ -224,10 +225,10 @@ export function Calendar({
               className={cn(
                 "py-2 text-center font-medium",
                 monthGrid
-                  ? "py-2.5 text-[11px] text-[#8a94a6]"
+                  ? "py-2.5 text-[11px] text-[color:var(--portal-muted-foreground,#8a94a6)]"
                   : markers
                     ? "text-xs text-slate-600"
-                    : "text-[10px] text-[#738096]",
+                    : "text-[10px] text-[color:var(--portal-muted-foreground,#738096)]",
               )}
             >
               {day}
@@ -254,10 +255,10 @@ export function Calendar({
                   aria-selected={active}
                   className={cn(
                     monthGrid
-                      ? "min-w-0 border-t border-r border-[#f0f1f4] last:border-r-0"
+                      ? "min-w-0 border-t border-r border-[color:var(--portal-border,#f0f1f4)] last:border-r-0"
                       : "my-0.5 flex justify-center",
                     inWeek &&
-                      "bg-[#eaf0fb] first:rounded-l-lg last:rounded-r-lg",
+                      "bg-[var(--portal-hover,#eaf0fb)] first:rounded-l-lg last:rounded-r-lg",
                   )}
                 >
                   <button
@@ -282,18 +283,22 @@ export function Calendar({
                         "flex h-11 w-full max-w-14 flex-col items-center justify-center gap-1 text-base text-slate-800",
                       outside &&
                         !monthGrid &&
-                        (markers ? "text-slate-500" : "text-[#9aa8bb]"),
+                        (markers
+                          ? "text-slate-500"
+                          : "text-[color:var(--portal-muted-foreground,#9aa8bb)]"),
                       key === today &&
                         !monthGrid &&
                         !active &&
                         !markedToday &&
-                        "ring-1 ring-inset ring-[#a7b9df]",
+                        "ring-1 ring-inset ring-[color:var(--portal-ring,#a7b9df)]",
                       active &&
                         !monthGrid &&
-                        "bg-[#203f8c] font-semibold text-white hover:bg-[#172f70] hover:text-white",
+                        "bg-[var(--portal-brand,#203f8c)] font-semibold text-white hover:bg-[var(--portal-brand-hover,#172f70)] hover:text-white",
                       monthGrid &&
-                        "flex h-28 w-full min-w-0 flex-col items-stretch justify-start gap-1 rounded-none p-1.5 text-left text-xs text-[#182235] transition-colors hover:bg-[#f8f9fb] hover:text-[#182235] focus-visible:-outline-offset-2 motion-reduce:transition-none max-[560px]:h-14 max-[560px]:items-center max-[560px]:p-1",
-                      monthGrid && active && "bg-[#f4f7fd] hover:bg-[#eef2fb]",
+                        "flex h-28 w-full min-w-0 flex-col items-stretch justify-start gap-1 rounded-none p-1.5 text-left text-xs text-[color:var(--portal-foreground,#182235)] transition-colors hover:bg-[var(--portal-hover,#f8f9fb)] hover:text-[color:var(--portal-foreground,#182235)] focus-visible:-outline-offset-2 motion-reduce:transition-none max-[560px]:h-14 max-[560px]:items-center max-[560px]:p-1",
+                      monthGrid &&
+                        active &&
+                        "bg-[var(--portal-hover,#f4f7fd)] hover:bg-[var(--portal-hover,#eef2fb)]",
                     )}
                     onFocus={() => setFocused(key)}
                     onClick={() => onSelect(key)}
@@ -303,12 +308,13 @@ export function Calendar({
                         <span
                           className={cn(
                             "grid size-6 shrink-0 place-items-center rounded-full text-xs font-medium tabular-nums",
-                            outside && "text-[#b6bdca]",
+                            outside &&
+                              "text-[color:var(--portal-muted-foreground,#b6bdca)]",
                             key === today &&
-                              "bg-[#203f8c] font-semibold text-white",
+                              "bg-[var(--portal-brand,#203f8c)] font-semibold text-white",
                             active &&
                               key !== today &&
-                              "bg-[#e3eaf8] font-semibold text-[#203f8c]",
+                              "bg-[var(--portal-selected,#e3eaf8)] font-semibold text-[color:var(--portal-selected-text,#203f8c)]",
                           )}
                         >
                           {date.getUTCDate()}
@@ -328,7 +334,7 @@ export function Calendar({
                                   <span
                                     key={index}
                                     title={title ?? label}
-                                    className="flex min-w-0 items-center gap-1.5 px-1 text-[11px] leading-[18px] text-[#3b4658]"
+                                    className="flex min-w-0 items-center gap-1.5 px-1 text-[11px] leading-[18px] text-[color:var(--portal-secondary-text,#3b4658)]"
                                   >
                                     <span
                                       className="size-1.5 shrink-0 rounded-full"
@@ -340,7 +346,7 @@ export function Calendar({
                                   </span>
                                 ))}
                               {dayMarkers.length > 3 && (
-                                <span className="px-1 text-[10px] font-medium text-[#8a94a6]">
+                                <span className="px-1 text-[10px] font-medium text-[color:var(--portal-muted-foreground,#8a94a6)]">
                                   +{dayMarkers.length - 2} more
                                 </span>
                               )}
@@ -400,8 +406,8 @@ export function Calendar({
         ))}
       </div>
       {!markers && (
-        <div className="mt-3 flex items-center justify-between border-t border-[#e8ebef] pt-3">
-          <span className="text-[10px] text-[#738096]">
+        <div className="mt-3 flex items-center justify-between border-t border-[color:var(--portal-border,#e8ebef)] pt-3">
+          <span className="text-[10px] text-[color:var(--portal-muted-foreground,#738096)]">
             {week ? "Select a Monday-starting week" : "Select a date"}
           </span>
           {todayButton}

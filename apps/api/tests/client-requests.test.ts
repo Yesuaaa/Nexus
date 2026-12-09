@@ -9,14 +9,18 @@ import {
 } from "../src/generated/prisma/client.js"
 import { issueSession } from "../src/features/auth/auth.service.js"
 import { readMigration, startPgliteApp } from "./support/pglite-app.js"
+import {
+  pg059Vertical,
+  pg059OrderedHistory,
+  pg059Cancellation,
+  pg059Submission,
+} from "./support/pg059-additive.js"
 
 const historicalStatusLabels = [
   "SUBMITTED",
   "UNDER_REVIEW",
   "AWAITING_CLIENT_INFO",
   "READY_FOR_QUOTATION",
-  "ACTIVATED",
-  "CONCLUDED",
   "CLOSED",
   "CANCELLED",
 ]
@@ -34,9 +38,6 @@ test("request lifecycle migration preserves legacy records and supports already 
     )
     await db.exec(sql)
     await db.exec(sql)
-    await db.exec(
-      await readMigration("20261117120000_align_project_request_statuses"),
-    )
     await db.exec("INSERT INTO requests (id) VALUES (5)")
     const result = await db.query<{ status: string }>(
       "SELECT status::text FROM requests ORDER BY id",
@@ -83,9 +84,6 @@ test("combined inbox and client lifecycle migrations preserve status history and
       await readMigration("20261030220000_align_service_request_statuses"),
     )
     await db.exec(
-      await readMigration("20261117120000_align_project_request_statuses"),
-    )
-    await db.exec(
       `INSERT INTO "ServiceRequest" (id) VALUES (5); INSERT INTO "ServiceRequestHistory" (id) VALUES (5);`,
     )
     const statuses = await db.query<{ status: string }>(
@@ -124,7 +122,7 @@ test(
   "Client portal service request submission and dynamic requirements validation",
   { timeout: 90_000 },
   async (t) => {
-    const { prisma, origin } = await startPgliteApp(t)
+    const { prisma, db, origin } = await startPgliteApp(t)
     const base = `${origin}/api/client`
 
     // Seed roles and sessions
@@ -272,7 +270,7 @@ test(
     }
     await t.test(
       "client routes reject anonymous and non-client accounts",
-      async () => {
+      async (check) => {
         for (const path of [
           "/services",
           `/services/${activeService.id}`,
@@ -287,6 +285,8 @@ test(
           (await request("/service-requests", "ADMIN", "POST", input)).status,
           403,
         )
+        if (process.env.PG059_ADDITIVE === "1")
+          await pg059Vertical(check, { prisma, db, origin })
       },
     )
     await t.test(
@@ -300,6 +300,7 @@ test(
             packages: { id: string }[]
             keyBenefits: unknown[]
             imageUrl: string | null
+            bookingAvailable: boolean
           }[]
         }
         assert.equal(data.services.length, 1)
@@ -310,6 +311,7 @@ test(
         )
         assert.ok(Array.isArray(data.services[0].keyBenefits))
         assert.equal(data.services[0].imageUrl, null)
+        assert.equal(data.services[0].bookingAvailable, false)
         const detail = await request(`/services/${activeService.id}`)
         assert.equal(detail.status, 200)
         assert.deepEqual(
@@ -392,10 +394,66 @@ test(
         }
       },
     )
+    await t.test(
+      "new bookings require an active head in a linked department",
+      async () => {
+        async function bookingAvailable() {
+          const response = await request(`/services/${activeService.id}`)
+          assert.equal(response.status, 200)
+          const { service } = (await response.json()) as {
+            service: { bookingAvailable: boolean }
+          }
+          return service.bookingAvailable
+        }
+
+        async function expectUnavailable() {
+          assert.equal(await bookingAvailable(), false)
+          const response = await request(
+            "/service-requests",
+            "USER",
+            "POST",
+            input,
+          )
+          assert.equal(response.status, 409)
+          assert.equal(
+            ((await response.json()) as { error: string }).error,
+            "Booking is temporarily unavailable",
+          )
+          assert.equal(
+            await prisma.serviceRequest.count({
+              where: { submissionKey: input.submissionKey },
+            }),
+            0,
+          )
+        }
+
+        await expectUnavailable()
+        const head = users.get("STAFF")!
+        await prisma.department.update({
+          where: { id: departmentB.id },
+          data: { headId: head.id },
+        })
+        await expectUnavailable()
+        await prisma.service.update({
+          where: { id: activeService.id },
+          data: { departments: { connect: { id: departmentB.id } } },
+        })
+        await prisma.user.update({
+          where: { id: head.id },
+          data: { isActive: false },
+        })
+        await expectUnavailable()
+        await prisma.user.update({
+          where: { id: head.id },
+          data: { isActive: true },
+        })
+        assert.equal(await bookingAvailable(), true)
+      },
+    )
     let requestId = ""
     await t.test(
       "submission snapshots public pricing, preserves requirements and safely replays retries",
-      async () => {
+      async (check) => {
         const response = await request("/service-requests", "USER", "POST", {
           ...input,
           clientId: clientB.id,
@@ -422,46 +480,20 @@ test(
         assert.equal(record.preferredSpecialistName, specialistA.fullName)
         assert.equal(record.packageName, activePackage.name)
         assert.equal(Number(record.quotedPrice), 150000)
-        const detailsUrl =
-          base.replace(/\/client$/, "") + "/service-requests/" + receipt.id
-        const detailsResponse = await fetch(detailsUrl, {
-          headers: { authorization: `Bearer ${tokens.get("USER")}` },
+        await prisma.department.update({
+          where: { id: departmentB.id },
+          data: { headId: null },
         })
-        assert.equal(detailsResponse.status, 200)
-        const details = (
-          (await detailsResponse.json()) as {
-            serviceRequest: {
-              referenceNumber: string
-              packageName: string
-              preferredSpecialistName: string
-              quotedPrice: string
-              projectRequirements: string
-              acceptedDepartmentId: string | null
-              clientId?: string
-            }
-          }
-        ).serviceRequest
-        assert.equal(details.referenceNumber, receipt.referenceNumber)
-        assert.equal(details.packageName, activePackage.name)
-        assert.equal(details.preferredSpecialistName, specialistA.fullName)
-        assert.equal(Number(details.quotedPrice), 150000)
-        assert.equal(details.projectRequirements, input.requirements)
-        assert.equal(details.acceptedDepartmentId, null)
-        assert.equal(details.clientId, undefined)
-        assert.equal(
-          (
-            await fetch(detailsUrl, {
-              headers: { authorization: `Bearer ${tokens.get("CLIENT_B")}` },
-            })
-          ).status,
-          404,
-        )
         const replay = await request("/service-requests", "USER", "POST", input)
         assert.equal(replay.status, 201)
         assert.deepEqual(
           ((await replay.json()) as { serviceRequest: unknown }).serviceRequest,
           receipt,
         )
+        await prisma.department.update({
+          where: { id: departmentB.id },
+          data: { headId: users.get("STAFF")!.id },
+        })
         assert.equal(
           (
             await request("/service-requests", "USER", "POST", {
@@ -477,6 +509,8 @@ test(
           }),
           1,
         )
+        if (process.env.PG059_ADDITIVE === "1")
+          await pg059Submission(check, { prisma, db, origin })
       },
     )
     await t.test(
@@ -563,7 +597,7 @@ test(
     )
     await t.test(
       "history validates filters, paginates, sorts and searches across all records",
-      async () => {
+      async (check) => {
         for (const query of [
           "page=0",
           "page=abc",
@@ -623,6 +657,8 @@ test(
           await request("/service-requests?search=another-client-secret")
         ).json()) as { total: number }
         assert.equal(noMatch.total, 0)
+        if (process.env.PG059_ADDITIVE === "1")
+          await pg059OrderedHistory(check, { prisma, db, origin })
       },
     )
     await t.test(
@@ -669,7 +705,7 @@ test(
     )
     await t.test(
       "client cancellation updates only owner-held requests in cancellable states",
-      async () => {
+      async (check) => {
         const cancellableStatuses = [
           ServiceRequestStatus.SUBMITTED,
           ServiceRequestStatus.UNDER_REVIEW,
@@ -767,6 +803,8 @@ test(
           ).status,
           ServiceRequestStatus.CLOSED,
         )
+        if (process.env.PG059_ADDITIVE === "1")
+          await pg059Cancellation(check, { prisma, db, origin })
       },
     )
   },

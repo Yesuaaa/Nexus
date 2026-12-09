@@ -276,11 +276,6 @@ export function validateTeamCreateInput(
       error: `Team description must be ${DESCRIPTION_MAX_LENGTH} characters or fewer`,
     }
   }
-  if (description && !isValidDescription(description)) {
-    return {
-      error: "Team description cannot contain numbers or symbols",
-    }
-  }
 
   if (
     memberIds === null ||
@@ -352,15 +347,6 @@ export function validateTeamUpdateInput(body: unknown):
   ) {
     return {
       error: `Team description must be ${DESCRIPTION_MAX_LENGTH} characters or fewer`,
-    }
-  }
-  if (
-    description !== undefined &&
-    description !== null &&
-    !isValidDescription(description)
-  ) {
-    return {
-      error: "Team description cannot contain numbers or symbols",
     }
   }
 

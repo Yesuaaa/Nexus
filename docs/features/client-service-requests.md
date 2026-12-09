@@ -8,7 +8,9 @@ Client accounts (`USER`) can open **Service Requests** at `/service-requests` to
 
 The overview shows total, pending-review, in-review, and closed requests across the client's history. Search matches the request title, reference, service, or package. Status filtering, newest/oldest sorting, and pagination run on the server. The drawer shows submitted requirements, timeline, the pricing snapshot, and the preferred specialist. A specialist preference never finalizes an assignment; the Department Manager makes that decision.
 
-**New Service Request** opens the existing `/services` booking flow. Clients choose a service and package, supply project goals, requirements and an expected timeline, optionally select a preferred specialist, then submit for review. Confirmation links back to request history. Service details are refreshed from the API before opening the service showcase.
+**New Service Request** opens the three-step `/services` booking flow. Clients choose a service and package, then enter their goals, requirements and expected timeline on the final screen. They can review their selection and submit there. The specialist picker is optional and collapsed by default for clients without a saved preference. Drafts from the former specialist step resume on the final screen. Confirmation links back to request history. Service details are refreshed from the API before opening the service showcase.
+
+Service Management configures pricing on each package. Pricing template management and assignment are retired. Existing template-backed services retain their pricing until an editor saves their prefilled Standard service package, and historical request pricing remains unchanged.
 
 ## API integration
 
@@ -41,8 +43,3 @@ Service list/detail routes share the catalog's pricing visibility rules. Private
 Department heads accept bookings through the [Request Inbox](department-request-inbox.md). Acceptance moves a submitted booking into **Under review**, visible in Service Requests and compatible legacy links. Existing pending, in-progress, and completed records are migrated to the shared submitted, under-review, and closed statuses.
 
 Both details panels include an **Open messages** link to the dedicated [Messages page](request-messaging.md), also available from the message icon in the top bar. After acceptance, the client and the accepting department's current head can exchange messages there with live updates, persisted history and retry protection. Before acceptance, the conversation page waits for the department and updates automatically when the conversation opens.
-
-## Backend contract readiness (#155)
-
-See the [mobile client contract and audit](mobile-client-contract.md) for the endpoint inventory,
-security behavior, cancellation/retry rules, errors and platform base URLs.

@@ -12,7 +12,10 @@ import type { Workflow, WorkflowAction } from "../model/workflow"
 import { errorMessage } from "@/lib/error-message"
 import { watchVisibleRefresh } from "@/lib/visible-refresh"
 
-export function useRequestWorkflow(requestId: string | null) {
+export function useRequestWorkflow(
+  requestId: string | null,
+  { live = true }: { live?: boolean } = {},
+) {
   const [workflow, setWorkflow] = useState<Workflow | null>(null)
   const [error, setError] = useState("")
   const reportedLoadError = useRef("")
@@ -148,22 +151,39 @@ export function useRequestWorkflow(requestId: string | null) {
       setLoading(Boolean(requestId))
       void refresh(controller.signal)
     }, 0)
-    const stopRefresh = watchVisibleRefresh(
-      () => void refresh(controller.signal),
-      { intervalMs: 15_000 },
-    )
     return () => {
       alive.current = false
       controller.abort()
       if (refreshFlight.current?.requestId === requestId)
         refreshFlight.current = null
       clearTimeout(initial)
-      stopRefresh()
     }
   }, [refresh, requestId])
 
+  useEffect(() => {
+    if (!requestId) return
+    const controller = new AbortController()
+    const stopRefresh = watchVisibleRefresh(
+      () => {
+        // Historical snapshots only retry on focus or reconnect if not loaded yet.
+        if (live || current.current?.request.id !== requestId)
+          void refresh(controller.signal)
+      },
+      { poll: live, intervalMs: 15_000 },
+    )
+    return () => {
+      controller.abort()
+      stopRefresh()
+    }
+  }, [live, refresh, requestId])
+
   async function act(action: WorkflowAction) {
-    if (flight.current || revoked.current || !current.current || !requestId)
+    if (
+      flight.current ||
+      revoked.current ||
+      !requestId ||
+      current.current?.request.id !== requestId
+    )
       return false
     const fingerprint = JSON.stringify(action)
     if (pending.current?.fingerprint !== fingerprint)
@@ -181,8 +201,13 @@ export function useRequestWorkflow(requestId: string | null) {
         actionId: pending.current.actionId,
         expectedVersion: pending.current.expectedVersion,
       })
-      if (!alive.current || revoked.current) return false
-      if (!current.current || result.version >= current.current.version) {
+      if (
+        !alive.current ||
+        revoked.current ||
+        current.current?.request.id !== requestId
+      )
+        return false
+      if (result.version >= current.current.version) {
         current.current = result
         setWorkflow(result)
       }
@@ -190,7 +215,12 @@ export function useRequestWorkflow(requestId: string | null) {
       sileo.success({ title: "Request updated" })
       return true
     } catch (reason) {
-      if (!alive.current || revoked.current) return false
+      if (
+        !alive.current ||
+        revoked.current ||
+        current.current?.request.id !== requestId
+      )
+        return false
       const message = errorMessage(reason, "Couldn't update this request.")
       setError(message)
       sileo.error({ title: "Action not completed", description: message })
@@ -209,7 +239,13 @@ export function useRequestWorkflow(requestId: string | null) {
   }
 
   async function attach(file: File, contextual = false) {
-    if (flight.current || revoked.current || !requestId) return null
+    if (
+      flight.current ||
+      revoked.current ||
+      !requestId ||
+      current.current?.request.id !== requestId
+    )
+      return null
     if (upload.current?.file !== file)
       upload.current = { file, id: crypto.randomUUID() }
     flight.current = true
@@ -221,13 +257,23 @@ export function useRequestWorkflow(requestId: string | null) {
         upload.current.id,
         contextual,
       )
-      if (!alive.current || revoked.current) return null
+      if (
+        !alive.current ||
+        revoked.current ||
+        current.current?.request.id !== requestId
+      )
+        return result
       upload.current = null
       await refresh()
       sileo.success({ title: "File attached", description: file.name })
       return result
     } catch (reason) {
-      if (!alive.current || revoked.current) return null
+      if (
+        !alive.current ||
+        revoked.current ||
+        current.current?.request.id !== requestId
+      )
+        return null
       const message = errorMessage(reason, "Couldn't upload this file.")
       setError(message)
       if (reason instanceof ApiError && [401, 403, 404].includes(reason.status))

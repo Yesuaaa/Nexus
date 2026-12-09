@@ -58,7 +58,7 @@ export function TaskRowActions({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
   const inputClass =
-    "mt-2 h-9 w-full rounded-md border border-[#dfe4ec] bg-background px-3 text-xs"
+    "mt-2 h-9 w-full rounded-md border border-[color:var(--portal-border,#dfe4ec)] bg-background px-3 text-xs"
   async function save() {
     if (!stream.plan || busy) return
     setBusy(true)
@@ -105,7 +105,7 @@ export function TaskRowActions({
         ) : editOnly ? (
           <button
             type="button"
-            className={`${rowActionButton} border-transparent! bg-[#203f8c]! text-white! hover:bg-[#172f70]!`}
+            className={`${rowActionButton} border-transparent! bg-[var(--portal-brand,#203f8c)]! text-white! hover:bg-[var(--portal-brand-hover,#172f70)]!`}
             disabled={disabled}
             aria-label={`Edit ${task.title}`}
             onClick={edit}
@@ -234,7 +234,7 @@ export function TaskRowActions({
                   </SelectContent>
                 </Select>
                 {!stream.canAssign && (
-                  <p className="mt-1 text-[11px] text-[#65718a]">
+                  <p className="mt-1 text-[11px] text-[color:var(--portal-muted-foreground,#65718a)]">
                     Only the department head can change assignments.
                   </p>
                 )}

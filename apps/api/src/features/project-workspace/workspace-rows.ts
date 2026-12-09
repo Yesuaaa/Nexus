@@ -39,6 +39,15 @@ export const projectInclude = {
           uploaderId: true,
           createdAt: true,
           clientVisible: true,
+          clientDeliverableReviews: {
+            select: {
+              milestoneId: true,
+              clientId: true,
+              status: true,
+              note: true,
+              createdAt: true,
+            },
+          },
         },
       },
       completedAt: true,
@@ -103,7 +112,29 @@ function projectWorkstream(
     taskCount: tasks.length,
     completedTaskCount: tasks.filter(({ status }) => status === "DONE").length,
     plan: includePlan ? plan : undefined,
-    milestones: project.milestones,
+    milestones: project.milestones.map(({ workflowFile, ...milestone }) => {
+      if (!workflowFile)
+        return { ...milestone, workflowFile: null, clientReview: null }
+      const { clientDeliverableReviews, ...file } = workflowFile
+      const review = clientDeliverableReviews.find(
+        ({ milestoneId, clientId }) =>
+          milestoneId === milestone.id && clientId === project.client.id,
+      )
+      return {
+        ...milestone,
+        workflowFile: file,
+        clientReview:
+          milestone.deliveryStatus === "SENT_TO_CLIENT" &&
+          file.clientVisible &&
+          review
+            ? {
+                status: review.status,
+                note: review.note,
+                createdAt: review.createdAt,
+              }
+            : null,
+      }
+    }),
     isTeamLead: project.staff.some(
       ({ employee, isTeamLead }) =>
         isTeamLead &&

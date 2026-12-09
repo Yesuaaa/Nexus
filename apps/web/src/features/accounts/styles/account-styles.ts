@@ -2,7 +2,7 @@ import { buttonTones } from "@/components/ui/button-variants"
 export { formFieldClass as accountField } from "@/components/ui/form-control-styles"
 
 export const accountFocusRing =
-  "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#294a9b]"
+  "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--portal-ring,#294a9b)]"
 
 export const accountButton = `inline-flex min-h-[38px] items-center justify-center gap-[7px] rounded-[9px] border border-transparent px-[15px] font-semibold leading-[1.2] whitespace-nowrap cursor-pointer transition-[background-color,border-color,color] duration-150 disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none ${accountFocusRing}`
 

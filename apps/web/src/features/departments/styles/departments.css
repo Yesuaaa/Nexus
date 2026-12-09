@@ -4,18 +4,18 @@
   font-size: 0.8125rem;
   font-weight: 600;
   border-radius: 8px;
-  border: 1px solid #cbd5e1;
-  background: #ffffff;
-  color: #334155;
+  border: 1px solid var(--portal-control-border, #cbd5e1);
+  background: var(--portal-elevated, #ffffff);
+  color: var(--portal-secondary-text, #334155);
   cursor: pointer;
   text-align: center;
   transition: all 0.15s ease;
 }
 
 .dept-btn-outline:hover {
-  background: #f8fafc;
-  border-color: #94a3b8;
-  color: #0f172a;
+  background: var(--portal-hover, #f8fafc);
+  border-color: var(--portal-muted-foreground, #94a3b8);
+  color: var(--portal-foreground, #0f172a);
 }
 
 .dept-btn-primary {
@@ -25,7 +25,7 @@
   font-weight: 600;
   border-radius: 8px;
   border: none;
-  background: #112866;
+  background: var(--portal-brand, #112866);
   color: #ffffff;
   cursor: pointer;
   text-align: center;
@@ -33,13 +33,13 @@
 }
 
 .dept-btn-primary:hover {
-  background: #1e3a8a;
+  background: var(--portal-brand-hover, #1e3a8a);
 }
 
 .dept-btn-danger-icon {
   background: transparent;
-  border: 1px solid #fee2e2;
-  color: #ef4444;
+  border: 1px solid var(--portal-danger-border, #fee2e2);
+  color: var(--portal-danger, #ef4444);
   border-radius: 8px;
   width: 34px;
   height: 34px;
@@ -51,8 +51,8 @@
 }
 
 .dept-btn-danger-icon:hover {
-  background: #fef2f2;
-  border-color: #f87171;
+  background: var(--portal-danger-hover, #fef2f2);
+  border-color: var(--portal-danger-border, #f87171);
 }
 
 /* Modal and Drawer Styles */
@@ -69,7 +69,7 @@
 }
 
 .dept-modal {
-  background: #ffffff;
+  background: var(--portal-elevated, #ffffff);
   border-radius: 16px;
   width: 100%;
   max-width: 520px;
@@ -93,7 +93,7 @@
 
 .dept-modal-header {
   padding: 20px 24px;
-  border-bottom: 1px solid #e2e8f0;
+  border-bottom: 1px solid var(--portal-border, #e2e8f0);
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -102,22 +102,22 @@
 .dept-modal-title {
   font-size: 1.25rem;
   font-weight: 700;
-  color: #0f172a;
+  color: var(--portal-foreground, #0f172a);
   margin: 0;
 }
 
 .dept-modal-close {
   background: transparent;
   border: none;
-  color: #94a3b8;
+  color: var(--portal-muted-foreground, #94a3b8);
   cursor: pointer;
   padding: 4px;
   border-radius: 6px;
 }
 
 .dept-modal-close:hover {
-  color: #334155;
-  background: #f1f5f9;
+  color: var(--portal-secondary-text, #334155);
+  background: var(--portal-hover, #f1f5f9);
 }
 
 .dept-modal-body {
@@ -136,7 +136,7 @@
 .dept-label {
   font-size: 0.8125rem;
   font-weight: 600;
-  color: #334155;
+  color: var(--portal-secondary-text, #334155);
 }
 
 .dept-input,
@@ -144,33 +144,33 @@
   width: 100%;
   padding: 10px 12px;
   border-radius: 8px;
-  border: 1px solid #cbd5e1;
+  border: 1px solid var(--portal-control-border, #cbd5e1);
   font-size: 0.875rem;
   outline: none;
-  background: #ffffff;
+  background: var(--portal-elevated, #ffffff);
   transition: border-color 0.15s ease;
 }
 
 .dept-input:focus,
 .dept-textarea:focus {
-  border-color: #2563eb;
+  border-color: var(--portal-ring, #2563eb);
   box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1);
 }
 
 .dept-select-trigger {
   height: 42px;
   width: 100%;
-  border: 1px solid #cbd5e1;
+  border: 1px solid var(--portal-control-border, #cbd5e1);
   border-radius: 8px;
-  background: #ffffff;
+  background: var(--portal-elevated, #ffffff);
   padding: 0 12px;
-  color: #0f172a;
+  color: var(--portal-foreground, #0f172a);
   font-size: 0.875rem;
   box-shadow: none;
 }
 
 .dept-select-trigger:focus {
-  border-color: #2563eb;
+  border-color: var(--portal-ring, #2563eb);
   box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1);
   outline: none;
 }
@@ -182,8 +182,8 @@
 
 .dept-modal-footer {
   padding: 16px 24px;
-  background: #f8fafc;
-  border-top: 1px solid #e2e8f0;
+  background: var(--portal-hover, #f8fafc);
+  border-top: 1px solid var(--portal-border, #e2e8f0);
   display: flex;
   justify-content: flex-end;
   gap: 12px;

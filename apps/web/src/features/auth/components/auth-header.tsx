@@ -1,8 +1,10 @@
 import { Dropdown, type DropdownOption } from "@/components/ui/dropdown"
+import { cn } from "@/lib/utils"
 import type { AuthCopy } from "../content/auth-copy"
 import { focusOutline } from "../styles/auth-styles"
 import type { AuthLanguage } from "../model/types"
 import { Brand } from "./auth-fields"
+import Link from "next/link"
 
 const languageOptions: DropdownOption<AuthLanguage>[] = [
   { value: "en", label: "English" },
@@ -13,10 +15,12 @@ function LanguagePicker({
   language,
   copy,
   onChange,
+  compact,
 }: {
   language: AuthLanguage
   copy: AuthCopy
   onChange: (language: AuthLanguage) => void
+  compact: boolean
 }) {
   return (
     <Dropdown
@@ -24,9 +28,13 @@ function LanguagePicker({
       options={languageOptions}
       onChange={onChange}
       label={copy.language}
-      className="w-[120px] shrink-0"
-      menuClassName="[&_button>span]:whitespace-nowrap"
-      triggerClassName={`h-11 w-full min-w-[120px] gap-2 border-0 bg-transparent px-2 text-[13px] whitespace-nowrap text-[#26395e] shadow-none hover:bg-transparent ${focusOutline}`}
+      align="right"
+      className={compact ? "w-28 shrink-0" : "w-[120px] shrink-0"}
+      menuClassName="[&_button]:relative [&_button]:justify-center [&_button]:px-7 [&_button>span]:whitespace-nowrap [&_button>svg]:absolute [&_button>svg]:right-3"
+      triggerClassName={cn(
+        "h-11 w-full min-w-0 justify-center gap-2 border-0 bg-transparent px-3 text-[13px] whitespace-nowrap text-[#26395e] shadow-none hover:bg-transparent hover:text-[#203f8c]",
+        focusOutline,
+      )}
     />
   )
 }
@@ -43,21 +51,37 @@ export function AuthHeader({
   workforce?: boolean
 }) {
   return (
-    <header className="flex h-[73px] items-center px-8 text-[13px] max-[850px]:px-6">
-      <div
-        className={
-          workforce
-            ? "flex w-full items-center justify-between"
-            : "mx-auto flex w-full max-w-[400px] justify-end"
-        }
-      >
-        {workforce && <Brand className="" />}
-        <LanguagePicker
-          language={language}
-          copy={copy}
-          onChange={onLanguageChange}
-        />
+    <header
+      className={cn(
+        "flex shrink-0 items-center justify-between text-[13px]",
+        workforce
+          ? "h-[73px] px-8 max-[850px]:px-6"
+          : "h-14 px-6 sm:h-16 sm:px-7",
+      )}
+    >
+      <div className="flex items-center gap-3">
+        <Link
+          href="/"
+          aria-label="Converyn home"
+          data-auth-home-link
+          className={cn("rounded-sm", focusOutline)}
+        >
+          <Brand
+            className={workforce ? undefined : "mb-0 h-14 w-28 sm:h-16 sm:w-32"}
+          />
+        </Link>
+        {workforce && (
+          <span className="rounded bg-[#253f8c] px-2 py-1 text-[10px] font-bold tracking-wider text-white">
+            STAFF
+          </span>
+        )}
       </div>
+      <LanguagePicker
+        language={language}
+        copy={copy}
+        onChange={onLanguageChange}
+        compact={!workforce}
+      />
     </header>
   )
 }

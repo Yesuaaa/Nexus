@@ -14,6 +14,8 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.unit.dp
 import com.nexus.app.core.components.*
+import com.nexus.app.core.di.appModule
+import com.nexus.app.core.storage.AndroidContextHolder
 import com.nexus.app.features.auth.model.AuthUser
 import com.nexus.app.features.profile.screens.ProfileScreen
 import com.nexus.app.features.auth.screens.LoginScreen
@@ -49,6 +51,9 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.koin.dsl.koinApplication
+import org.koin.core.parameter.parametersOf
+import org.koin.dsl.module
 
 class MobileUiRegressionTest {
     @get:Rule val compose = createComposeRule()
@@ -381,6 +386,58 @@ class MobileUiRegressionTest {
         compose.runOnIdle { assertEquals("request", openedRequestId) }
     }
 
+    @Test fun savedRequirementsSurviveReturningToServices() {
+        AndroidContextHolder.context = androidx.test.core.app.ApplicationProvider.getApplicationContext()
+        val owner = newSubmissionKey()
+        val gateway = FakeBookingGateway()
+        val app = koinApplication { modules(appModule, module { single<BookingGateway> { gateway } }) }
+        fun store(account: String = owner) = app.koin.get<BookingDraftStore> { parametersOf(account) }
+        val drafts = store()
+        fun booking(store: BookingDraftStore) = app.koin.get<BookingViewModel> { parametersOf(store) }
+        val catalog = booking(drafts)
+        catalog.refreshDrafts()
+        val screen = androidx.compose.runtime.mutableStateOf(booking(drafts))
+        compose.setContent {
+            MaterialTheme {
+                CompositionLocalProvider(LocalNexusToast provides remember { NexusToastState() }) {
+                    androidx.compose.runtime.key(screen.value) { ServicesScreen(viewModel = screen.value) }
+                }
+            }
+        }
+        compose.runOnIdle {
+            screen.value.chooseService(gateway.service)
+            screen.value.choosePackage("pkg")
+            screen.value.goTo(3)
+            screen.value.updateField("goals", "Launch a client portal")
+            screen.value.updateField("requirements", "Include booking history")
+            screen.value.updateField("expectedTimeline", "Six weeks")
+            screen.value.updateField("additionalDetails", "Use the existing brand colors")
+        }
+        compose.waitUntil { screen.value.state.value.specialists.any { it.id == "eligible" } }
+        compose.runOnIdle { screen.value.chooseSpecialist("eligible") }
+        val expected = screen.value.state.value.draft
+        val list = compose.onNode(hasScrollToIndexAction())
+        list.performScrollToNode(hasText("Save requirements"))
+        compose.onNodeWithText("Save requirements").performClick()
+        compose.runOnIdle {
+            assertEquals(expected, store().list().single().draft)
+            assertTrue(store(owner + "-other").list().isEmpty())
+            assertEquals(expected, catalog.savedDrafts.value.single().draft)
+            screen.value = catalog
+        }
+        compose.onNodeWithText("Drafts (1)", substring = true).performScrollTo().performClick()
+        compose.onNodeWithText("Continue draft").performScrollTo().performClick()
+        compose.runOnIdle {
+            assertEquals(expected, screen.value.state.value.draft)
+            assertEquals(3, screen.value.state.value.step)
+            screen.value.submit()
+        }
+        compose.waitUntil { screen.value.state.value.receipt != null }
+        assertTrue(store().list().isEmpty())
+        assertTrue(drafts.drafts.value.isEmpty())
+        app.close()
+    }
+
     @Test fun bookingSubmissionOpensTheCreatedRequestWithItsRequirements() {
         val gateway = object : BookingGateway by FakeBookingGateway() {
             private var submitted: BookingDraft? = null
@@ -426,8 +483,12 @@ class MobileUiRegressionTest {
         compose.waitUntil(10_000) { compose.onAllNodesWithText("Design").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("Design").performScrollTo().performClick()
         compose.onNodeWithText("Continue  \u2192").performScrollTo().performClick()
-        compose.onNodeWithText("Select this package").performScrollTo().performClick()
-        compose.onNodeWithText("Continue  \u2192").performScrollTo().performClick()
+        val list = compose.onNode(hasScrollToIndexAction())
+        list.performScrollToNode(hasText("Select Standard  \u2192"))
+        compose.onNodeWithText("Select Standard  \u2192").performClick()
+        list.performScrollToNode(hasText("Continue to requirements  \u2192"))
+        compose.onNodeWithText("Continue to requirements  \u2192").performClick()
+        list.performScrollToNode(hasText("Tell us about your project"))
 
         compose.onAllNodes(hasSetTextAction()).onFirst().performScrollTo().performTextInput("Launch a client portal")
         compose.onAllNodes(hasSetTextAction())[1].performScrollTo().performTextInput("Responsive portal and onboarding")
@@ -438,12 +499,8 @@ class MobileUiRegressionTest {
             assertEquals("Within six weeks", booking.state.value.draft.expectedTimeline)
         }
         androidx.test.espresso.Espresso.closeSoftKeyboard()
-        compose.onNodeWithText("Continue  \u2192").performScrollTo()
-            .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
-        compose.runOnIdle {
-            assertEquals("Validation errors: ${booking.state.value.fieldErrors}", 4, booking.state.value.step)
-        }
-        compose.onNodeWithText("Submit request").performScrollTo()
+        list.performScrollToNode(hasText("Submit request  \u2192"))
+        compose.onNodeWithText("Submit request  \u2192")
             .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
 
         compose.waitUntil(10_000) { compose.onAllNodesWithText("Request submitted").fetchSemanticsNodes().isNotEmpty() }
@@ -531,7 +588,7 @@ class MobileUiRegressionTest {
         compose.onNodeWithText("Service Beta").performScrollTo().assertIsDisplayed()
     }
 
-    @Test fun step4SpecialistProfileSheetShowsSocialsPortfolioAndSelection() {
+    @Test fun requirementsSpecialistProfileSheetShowsSocialsPortfolioAndSelection() {
         val service = CatalogService("svc-1", "Brand Design", packages = listOf(ServicePackage("pkg-1", "Starter")))
         val richProfile = SpecialistProfile(
             id = "spec-1",
@@ -569,9 +626,10 @@ class MobileUiRegressionTest {
             vm.updateField("goals", "Redesign")
             vm.updateField("requirements", "Design system")
             vm.updateField("expectedTimeline", "4 weeks")
-            vm.goTo(4)
+            vm.goTo(3)
         }
-        compose.waitUntil(10_000) { compose.onAllNodesWithText("View profile").fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(10_000) { vm.state.value.specialists.isNotEmpty() }
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("View profile"))
         compose.onNodeWithText("View profile").performScrollTo().performClick()
 
         compose.waitUntil(10_000) { compose.onAllNodesWithText("LinkedIn profile").fetchSemanticsNodes().isNotEmpty() }
@@ -795,4 +853,130 @@ class MobileUiRegressionTest {
         compose.runOnIdle { assertEquals(listOf("COMPLETE_SANDBOX_PAYMENT"), dispatchedActions) }
         assertTrue(dispatchedActions.contains("COMPLETE_SANDBOX_PAYMENT"))
     }
+
+    @Test fun skeletonAndCountUpExposeAccessibleSemanticsAndClampNegativeCounts() {
+        compose.setContent {
+            MaterialTheme {
+                Column {
+                    NexusSkeletonPage(SkeletonLayout.DASHBOARD, Modifier.requiredSize(360.dp, 240.dp))
+                    NexusCountUp(count = 42)
+                    NexusCountUp(count = -7)
+                }
+            }
+        }
+        compose.onNodeWithContentDescription("Loading dashboard").assertExists()
+        compose.onNodeWithContentDescription("42").assertExists()
+        compose.onNodeWithContentDescription("0").assertExists()
+    }
+
+    @Test fun dashboardRoutesOutstandingQuotationDeliverableAndBookAgainActions() {
+        var routedWorkflow: Pair<String, Boolean>? = null
+        var routedDeliverable: String? = null
+        var routedProject: String? = null
+        var bookedAgainService: String? = null
+        val jsonHeaders = headersOf(HttpHeaders.ContentType, "application/json")
+        val client = HttpClient(MockEngine { request ->
+            when (request.url.encodedPath) {
+                "/api/projects" -> respond("""[{"id":"proj-7","name":"Mobile Portal","status":"IN_PROGRESS","updatedAt":"2026-12-01T00:00:00Z","completedTasks":2,"taskCount":4,"deliverableCount":1}]""", headers = jsonHeaders)
+                "/api/projects/calendar" -> respond("[]", headers = jsonHeaders)
+                "/api/client/service-requests" -> respond("""{"requests":[{"id":"req-5","title":"App UX","status":"ACTIVATED","createdAt":"2026-12-02T08:00:00Z","service":{"id":"svc-ux","name":"UX Design"}}],"total":1,"page":1,"pageSize":10,"summary":{"total":1,"pending":0,"inProgress":1,"completed":0,"cancelled":0}}""", headers = jsonHeaders)
+                "/api/request-workflows/outstanding-actions" -> respond("""{"actions":[{"id":"quotation:q-1","requestId":"req-5","reference":"SR-500","service":"UX Design","title":"Review your quotation","reason":"Accept or request revisions."},{"id":"deliverable:wf-1","requestId":"req-5","service":"Mobile Portal","title":"Review your deliverable","reason":"Wireframe deck","destination":"/projects/proj-7/deliverables/ms-1"}],"total":2,"page":1,"pageSize":10}""", headers = jsonHeaders)
+                "/api/request-conversations" -> respond("""{"conversations":[{"id":"conv-1","title":"UX Design","unreadCount":150,"lastMessage":{"id":"m-1","body":"Ready for review","createdAt":"2026-12-03T01:00:00Z"}}]}""", headers = jsonHeaders)
+                "/api/project-conversations" -> respond("""{"conversations":[]}""", headers = jsonHeaders)
+                else -> respond("{}", headers = jsonHeaders)
+            }
+        }) {
+            install(ContentNegotiation) { json(Json { ignoreUnknownKeys = true }) }
+            defaultRequest { contentType(ContentType.Application.Json); url("https://nexus.test") }
+        }
+        compose.setContent {
+            DisposableEffect(client) { onDispose { client.close() } }
+            MaterialTheme {
+                val vm = remember {
+                    com.nexus.app.features.dashboard.viewmodel.DashboardViewModel(
+                        projects = ProjectsRepository(client),
+                        requests = com.nexus.app.features.booked_requests.api.BookedRequestsRepository(client),
+                        communication = ClientCommunicationRepository(client),
+                        workflows = WorkflowRepository(client),
+                    )
+                }
+                com.nexus.app.features.dashboard.screens.DashboardScreen(
+                    accountName = "Jane Doe",
+                    onProject = { routedProject = it },
+                    onWorkflow = { id, docs -> routedWorkflow = id to docs },
+                    onDeliverable = { routedDeliverable = it },
+                    onBookService = { bookedAgainService = it },
+                    viewModel = vm,
+                )
+            }
+        }
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("Welcome back, Jane!").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Open project").performScrollTo().performClick()
+        compose.runOnIdle { assertEquals("proj-7", routedProject) }
+        compose.onNodeWithText("2 items need your response.").assertIsDisplayed()
+        compose.onNodeWithText("Review quotation  ›").performScrollTo().performClick()
+        compose.runOnIdle { assertEquals("req-5" to true, routedWorkflow) }
+        compose.onNodeWithText("Open deliverable  ›").performScrollTo().performClick()
+        compose.runOnIdle { assertEquals("proj-7", routedDeliverable) }
+        compose.onNodeWithText("99+").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Projects").performScrollTo().performClick()
+        compose.onNodeWithText("Mobile Portal").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Requests").performScrollTo().performClick()
+        compose.onNodeWithText("Book Again  ›").performScrollTo().performClick()
+        compose.runOnIdle { assertEquals("svc-ux", bookedAgainService) }
+    }
+
+    @Test fun bookedRequestsShowsSummaryAndStatusFiltersAtCompactWidth() {
+        val emptyGateway = object : BookingGateway by FakeBookingGateway() {
+            override suspend fun requests(filters: RequestFilters): RequestsPage = RequestsPage(
+                requests = emptyList(),
+                total = 0,
+                summary = RequestSummary(total = 0, pending = 0, inProgress = 0, completed = 0, cancelled = 0),
+            )
+        }
+        compose.setContent {
+            Box(Modifier.requiredSize(320.dp, 640.dp)) {
+                MaterialTheme {
+                    CompositionLocalProvider(LocalNexusToast provides remember { NexusToastState() }) {
+                        BookedRequestsScreen(viewModel = remember { RequestsViewModel(emptyGateway) })
+                    }
+                }
+            }
+        }
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("No requests found").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Concluded").assertExists()
+        compose.onNodeWithText("Closed").assertExists()
+        compose.onNodeWithText("Newest first").assertExists()
+        compose.onNodeWithText("0 results").assertDoesNotExist()
+    }
+    @Test fun dropdownSelectsScrollableOptionsAndDismissesOnBack() {
+        val selected = androidx.compose.runtime.mutableStateOf<String?>(null)
+        compose.setContent { MaterialTheme {
+            Box(Modifier.requiredSize(320.dp, 640.dp)) {
+                NexusDropdown("Choose option", (1..12).map { "$it" to "Option $it" },
+                    selected.value, { selected.value = it })
+            }
+        } }
+        compose.onNodeWithText("Choose option").performClick()
+        compose.onNodeWithText("Option 12").performScrollTo().performClick()
+        compose.runOnIdle { assertEquals("12", selected.value) }
+        compose.onNodeWithText("Option 12").assertDoesNotExist()
+        compose.onNodeWithText("Choose option").performClick()
+        compose.onNodeWithText("Option 12").assertExists()
+        androidx.test.espresso.Espresso.pressBack()
+        compose.onNodeWithText("Option 12").assertDoesNotExist()
+    }
+
+    @Test fun nonScrollableDropdownSelectsAndCloses() {
+        var selected: String? = null
+        compose.setContent { MaterialTheme {
+            NexusDropdown("Sort requests", listOf("new" to "Newest", "old" to "Oldest"),
+                selected, { selected = it }, scrollable = false)
+        } }
+        compose.onNodeWithText("Sort requests").performClick()
+        compose.onNodeWithText("Oldest").assertIsDisplayed().performClick()
+        compose.runOnIdle { assertEquals("old", selected) }
+        compose.onNodeWithText("Oldest").assertDoesNotExist()
+    }
+
 }

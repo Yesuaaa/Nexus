@@ -14,6 +14,7 @@ import {
 import { useSearchParams } from "next/navigation"
 import { usePortalAccount } from "@/features/auth/providers/account-context"
 import { getWorkspaceModules } from "@/features/dashboard/model/workspace-modules"
+import { staffPayrollNavigation } from "@/features/payroll/model/staff-payroll-navigation"
 import {
   parseWorkspaceDirectoryState,
   serializeWorkspaceDirectoryState,
@@ -22,6 +23,10 @@ import {
   getModuleLogsLabel,
   moduleRegistry,
 } from "@/features/workspaces/model/module-registry"
+import {
+  getNavigationBreadcrumbs,
+  type NavigationBreadcrumb,
+} from "@/features/workspaces/model/navigation-breadcrumbs"
 import { ChevronRightIcon, HomeIcon } from "./icons"
 import { focusRing } from "./styles"
 
@@ -69,6 +74,8 @@ export function useBreadcrumbLabel(key: string, label: string | undefined) {
 const routeLabels: Record<string, string> = {
   attendance: "Attendance",
   "my-payroll": "My Payroll",
+  payslips: "Payslips",
+  concerns: "Concerns",
   my: "Check-Ins",
   adjustments: "Requests & Approvals",
   records: "Records",
@@ -90,11 +97,14 @@ const routeLabels: Record<string, string> = {
   "staff-workload": "Staff Workload",
   "request-inbox": "Request Inbox",
   "service-requests": "Booked Requests",
+  "service-inquiries": "Guest Inquiries",
   help: "Help & Support",
   clients: "Client Management",
 }
 
 const contextualRouteLabels: Record<string, Record<string, string>> = {
+  reports: { payroll: "Payroll Report", "cash-planning": "Cash Planning" },
+  "my-payroll": { payslips: staffPayrollNavigation.payslips.label },
   module: {
     "project-management": moduleRegistry["project-management"].title,
     "people-hr": moduleRegistry["people-hr"].title,
@@ -103,6 +113,7 @@ const contextualRouteLabels: Record<string, Record<string, string>> = {
   "project-management": { logs: getModuleLogsLabel("project-management") },
   "service-operations": { logs: getModuleLogsLabel("service-operations") },
   "people-hr": { logs: getModuleLogsLabel("people-hr") },
+  administration: { logs: "Administration Logs" },
   "attendance-monitoring": {
     logs: getModuleLogsLabel("attendance-monitoring"),
   },
@@ -118,14 +129,6 @@ const contextualRouteLabels: Record<string, Record<string, string>> = {
   },
 }
 
-const managementOverviewRoutes: Record<
-  string,
-  { href: string; title: string }
-> = {
-  services: { href: "/services/overview", title: "Service Management" },
-  employees: { href: "/employees/overview", title: "Employee Management" },
-}
-
 function labelFor(segment: string, parentSegment?: string) {
   const decoded = decodeURIComponent(segment)
   return (
@@ -139,23 +142,13 @@ function labelFor(segment: string, parentSegment?: string) {
   )
 }
 
-export function Breadcrumbs() {
+export function Breadcrumbs({ className = "" }: { className?: string }) {
   const pathname = usePathname()
   const account = usePortalAccount()
   const searchParams = useSearchParams()
   const { labels } = useContext(BreadcrumbLabelContext)
   const segments = pathname.split("/").filter(Boolean)
   const decodedSegments = segments.map(decodeURIComponent)
-  const managementRoute =
-    account.role !== "USER"
-      ? managementOverviewRoutes[decodedSegments[0]]
-      : undefined
-  const isManagementPage =
-    decodedSegments.length === 1 && Boolean(managementRoute)
-  const isManagementOverviewPage =
-    decodedSegments.length === 2 &&
-    decodedSegments[1] === "overview" &&
-    Boolean(managementRoute)
   const isServiceRequestOverviewPage =
     decodedSegments.length === 2 &&
     decodedSegments[0] === "module" &&
@@ -184,68 +177,70 @@ export function Breadcrumbs() {
       )
     : ""
 
+  const breadcrumbItems =
+    getNavigationBreadcrumbs(pathname, account.role, searchParams) ??
+    segments.flatMap((segment, index): NavigationBreadcrumb[] => {
+      const decodedSegment = decodedSegments[index]
+      const projectManagementLabel =
+        isProjectManagementDepartmentProjects && index === 1
+          ? "Management"
+          : isProjectManagementDepartmentProjects && index === 3
+            ? "Project Workspaces"
+            : undefined
+      const label =
+        (index === 0 ? payrollWorkspace?.title : undefined) ??
+        (isServiceRequestOverviewPage
+          ? index === 0
+            ? "Service"
+            : "Request"
+          : undefined) ??
+        projectManagementLabel ??
+        labels[segment] ??
+        labels[decodedSegment] ??
+        (index === 1 && (isWorkspaceDetail || segments[0] === "projects")
+          ? "Project"
+          : labelFor(segment, segments[index - 1]))
+      const isDepartmentContext =
+        isProjectManagementDepartmentProjects && index === 2
+      const baseHref = `/${segments.slice(0, index + 1).join("/")}`
+      const href =
+        isServiceRequestOverviewPage && index === 0
+          ? "/services"
+          : index === 0 && payrollWorkspace?.href
+            ? payrollWorkspace.href
+            : isProjectManagementDepartmentProjects
+              ? index === 0
+                ? "/project-management/overview"
+                : "/project-management"
+              : index === 0 && directoryQuery
+                ? `${baseHref}?${directoryQuery}`
+                : baseHref
+      return [{ label, href: isDepartmentContext ? undefined : href }]
+    })
+
   return (
     <nav
-      className="min-w-0 overflow-hidden text-[13px]"
+      className={`min-w-0 overflow-hidden text-[13px] ${className}`}
       aria-label="Breadcrumb"
     >
       <ol className="flex min-w-0 list-none gap-[7px] p-0 whitespace-nowrap">
-        <li className="flex min-w-0 items-center gap-[7px] text-[#8a9ab3]">
+        <li className="flex min-w-0 items-center gap-[7px] text-[color:var(--portal-muted-foreground,#8a9ab3)]">
           <Link
             href={account.role === "USER" ? "/dashboard" : "/module"}
-            className={`flex items-center gap-[5px] text-[#647a9c] no-underline hover:text-[#203a78] ${focusRing}`}
+            className={`flex items-center gap-[5px] text-[color:var(--portal-secondary-text,#647a9c)] no-underline hover:text-[color:var(--portal-selected-text,#203a78)] ${focusRing}`}
           >
             <HomeIcon className="size-[18px]" strokeWidth={1.75} />
             <span className="max-[560px]:sr-only">Home</span>
           </Link>
         </li>
-        {segments.map((segment, index) => {
-          if (isManagementOverviewPage && index === 0) return null
-          const decodedSegment = decodedSegments[index]
-          const projectManagementLabel =
-            isProjectManagementDepartmentProjects && index === 1
-              ? "Management"
-              : isProjectManagementDepartmentProjects && index === 3
-                ? "Project Workspaces"
-                : undefined
-          const label =
-            (isManagementPage ? "Overview" : undefined) ??
-            (index === 0 ? payrollWorkspace?.title : undefined) ??
-            (isServiceRequestOverviewPage
-              ? index === 0
-                ? "Service"
-                : "Request"
-              : undefined) ??
-            projectManagementLabel ??
-            labels[segment] ??
-            labels[decodedSegment] ??
-            (index === 1 && (isWorkspaceDetail || segments[0] === "projects")
-              ? "Project"
-              : labelFor(segment, segments[index - 1]))
-          const isCurrent = index === segments.length - 1 && !isManagementPage
-          const isDepartmentContext =
-            isProjectManagementDepartmentProjects && index === 2
-          const baseHref = `/${segments.slice(0, index + 1).join("/")}`
-          const href =
-            isManagementPage && managementRoute
-              ? managementRoute.href
-              : isServiceRequestOverviewPage && index === 0
-                ? "/services"
-                : index === 0 && payrollWorkspace?.href
-                  ? payrollWorkspace.href
-                  : isProjectManagementDepartmentProjects
-                    ? index === 0
-                      ? "/project-management/overview"
-                      : "/project-management"
-                    : index === 0 && directoryQuery
-                      ? `${baseHref}?${directoryQuery}`
-                      : baseHref
+        {breadcrumbItems.map(({ label, href }, index) => {
+          const isCurrent = index === breadcrumbItems.length - 1
           return (
             <li
-              key={`${index}-${segment}`}
+              key={`${index}-${href ?? label}`}
               // Phones show Home › current page only; middle levels would
               // otherwise squeeze into each other.
-              className={`flex min-w-0 items-center gap-[7px] text-[#8a9ab3] ${isCurrent ? "" : "max-[560px]:hidden"}`}
+              className={`flex min-w-0 items-center gap-[7px] text-[color:var(--portal-muted-foreground,#8a9ab3)] ${isCurrent ? "" : "max-[560px]:hidden"}`}
             >
               <ChevronRightIcon
                 className="size-[18px] flex-none"
@@ -254,18 +249,18 @@ export function Breadcrumbs() {
               {isCurrent ? (
                 <span
                   aria-current="page"
-                  className="min-w-0 truncate font-semibold text-[#253f8c]"
+                  className="min-w-0 truncate font-semibold text-[color:var(--portal-selected-text,#253f8c)] max-[560px]:whitespace-normal max-[560px]:[overflow-wrap:anywhere]"
                 >
                   {label}
                 </span>
-              ) : isDepartmentContext ? (
-                <span className="block min-w-0 truncate text-[#647a9c]">
+              ) : !href ? (
+                <span className="block min-w-0 truncate text-[color:var(--portal-secondary-text,#647a9c)]">
                   {label}
                 </span>
               ) : (
                 <Link
                   href={href}
-                  className={`block min-w-0 truncate text-[#647a9c] no-underline hover:text-[#203a78] ${focusRing}`}
+                  className={`block min-w-0 truncate text-[color:var(--portal-secondary-text,#647a9c)] no-underline hover:text-[color:var(--portal-selected-text,#203a78)] ${focusRing}`}
                 >
                   {label}
                 </Link>
@@ -273,20 +268,6 @@ export function Breadcrumbs() {
             </li>
           )
         })}
-        {isManagementPage && (
-          <li className="flex min-w-0 items-center gap-[7px] text-[#8a9ab3]">
-            <ChevronRightIcon
-              className="size-[18px] flex-none"
-              strokeWidth={1.75}
-            />
-            <span
-              aria-current="page"
-              className="min-w-0 truncate font-semibold text-[#253f8c]"
-            >
-              {managementRoute?.title}
-            </span>
-          </li>
-        )}
       </ol>
     </nav>
   )

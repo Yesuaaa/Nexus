@@ -19,7 +19,11 @@ import {
   selfEmployeeWithDepartmentLock,
   policyAt,
 } from "./attendance.service.js"
-import { hasPermission, Permission } from "../auth/auth.permissions.js"
+import {
+  allowsAdminPage,
+  hasPermission,
+  Permission,
+} from "../auth/auth.permissions.js"
 import {
   hasOperationalCapability,
   OperationalCapability,
@@ -87,8 +91,8 @@ async function managementScope(
   const user = await actor(tx, userId)
   if (
     hasPermission(
-      user.role,
-      configure ? Permission.EMPLOYEES_MANAGE : Permission.EMPLOYEES_READ,
+      user,
+      configure ? Permission.WORKFORCE_MANAGE : Permission.WORKFORCE_READ,
     )
   )
     return undefined
@@ -97,6 +101,85 @@ async function managementScope(
     if (head) return head.id
   }
   return fail(403, "Attendance management access is required")
+}
+
+function summarizeOverviewSessions(
+  rows: Awaited<ReturnType<typeof attendanceReportOverview>>,
+) {
+  const departments = new Map<
+    string | null,
+    { name: string; employees: Set<string> }
+  >()
+  const trend = new Map<
+    string,
+    { date: string; checkIns: number; checkOuts: number }
+  >()
+  const formatters = new Map<string, Intl.DateTimeFormat>()
+  const activity = rows.flatMap(({ employee, day }) => {
+    if (!day.sessions.length) return []
+    const department = employee.department?.name ?? "No department"
+    const group = departments.get(employee.departmentId) ?? {
+      name: department,
+      employees: new Set<string>(),
+    }
+    group.employees.add(employee.id)
+    departments.set(employee.departmentId, group)
+    let formatter = formatters.get(day.timeZone)
+    if (!formatter) {
+      formatter = new Intl.DateTimeFormat("sv-SE", {
+        timeZone: day.timeZone,
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+      })
+      formatters.set(day.timeZone, formatter)
+    }
+    const dateFormatter = formatter
+    function count(at: Date, series: "checkIns" | "checkOuts") {
+      const date = dateFormatter.format(at)
+      const bucket = trend.get(date) ?? { date, checkIns: 0, checkOuts: 0 }
+      bucket[series]++
+      trend.set(date, bucket)
+    }
+    return day.sessions.map((session) => {
+      count(session.startedAt, "checkIns")
+      if (session.endedAt) count(session.endedAt, "checkOuts")
+      const status = session.endedAt
+        ? "Checked out"
+        : session.suspendedAt
+          ? "Suspended"
+          : session.breaks.some((pause) => !pause.endedAt && !pause.isPaid)
+            ? "On break"
+            : "Checked in"
+      return {
+        id: session.id,
+        employeeName: employee.fullName,
+        department,
+        timeZone: day.timeZone,
+        checkIn: session.startedAt,
+        checkOut: session.endedAt,
+        status,
+      }
+    })
+  })
+  return {
+    departments: [...departments]
+      .map(([id, group]) => ({
+        id,
+        name: group.name,
+        count: group.employees.size,
+      }))
+      .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name)),
+    trend: [...trend.values()].sort((a, b) => a.date.localeCompare(b.date)),
+    activity: activity
+      .sort(
+        (a, b) =>
+          Math.max(b.checkIn.getTime(), b.checkOut?.getTime() ?? 0) -
+            Math.max(a.checkIn.getTime(), a.checkOut?.getTime() ?? 0) ||
+          a.id.localeCompare(b.id),
+      )
+      .slice(0, 20),
+  }
 }
 function object(input: unknown, keys: string[]) {
   if (
@@ -163,6 +246,16 @@ function policyInput(body: unknown) {
       attendancePolicyDays(input.days, scheduleMode, unpaidBreaksEnabled),
     ),
   }
+}
+function requireWholeFlexibleHours(
+  scheduleMode: AttendanceScheduleMode,
+  days: readonly { requiredMinutes: number }[],
+) {
+  if (
+    scheduleMode === "FLEXIBLE" &&
+    days.some((day) => day.requiredMinutes % 60 !== 0)
+  )
+    fail(400, "Required work hours must be whole numbers")
 }
 async function lockedPolicy(tx: Prisma.TransactionClient, policyId: string) {
   await tx.$queryRaw`SELECT id FROM "AttendancePolicy" WHERE id = ${policyId} FOR UPDATE`
@@ -563,10 +656,7 @@ export function createAttendanceManagement(clock: () => Date) {
           )
           const canManageReconciliation =
             suspendedRows.length > 0 &&
-            hasPermission(
-              (await actor(tx, userId)).role,
-              Permission.EMPLOYEES_MANAGE,
-            )
+            hasPermission(await actor(tx, userId), Permission.WORKFORCE_MANAGE)
           const reconcilableWorkdays = new Set(
             canManageReconciliation
               ? suspendedRows
@@ -643,7 +733,7 @@ export function createAttendanceManagement(clock: () => Date) {
       const input = object(query, [
         "from",
         "to",
-        ...(personal ? [] : ["departmentId"]),
+        ...(personal ? [] : ["departmentId", "employeeId", "dashboard"]),
       ])
       const range = parseAttendanceHistory(
         { from: input.from, to: input.to },
@@ -669,10 +759,12 @@ export function createAttendanceManagement(clock: () => Date) {
           )
             fail(404, "Department not found")
           const now = clock()
+          const employeeId = input.employeeId ? id(input.employeeId) : undefined
+          const dashboard = input.dashboard === "true"
           const rows = await attendanceReportOverview(
             tx,
             range,
-            { employeeId: employee?.id, departmentId },
+            { employeeId: employee?.id ?? employeeId, departmentId },
             now,
           )
           const days = rows.map(({ day }) => day)
@@ -743,6 +835,9 @@ export function createAttendanceManagement(clock: () => Date) {
             )
             .slice(0, 8)
           return {
+            ...(dashboard
+              ? { dashboard: summarizeOverviewSessions(rows) }
+              : {}),
             checkIns: {
               employees: new Set(
                 recorded
@@ -861,6 +956,7 @@ export function createAttendanceManagement(clock: () => Date) {
     },
     async createPolicy(userId: string, body: unknown) {
       const { days, rules: input } = policyInput(body)
+      requireWholeFlexibleHours(input.scheduleMode, days)
       return getPrisma()!.$transaction(async (tx) => {
         await managementScope(tx, userId, true)
         const zones = await tx.$queryRaw<
@@ -890,6 +986,7 @@ export function createAttendanceManagement(clock: () => Date) {
             409,
             "Choose a schedule type when editing a fixed attendance policy",
           )
+        requireWholeFlexibleHours(input.scheduleMode, days)
         if (policy.archivedAt)
           fail(409, "Restore the archived policy before editing it")
         const futureLeave = await tx.leaveRequestDay.findFirst({
@@ -1340,10 +1437,9 @@ export function createAttendanceManagement(clock: () => Date) {
                   select: { id: true },
                 })
               : null
-          const organization = hasPermission(
-            user.role,
-            Permission.EMPLOYEES_READ,
-          )
+          const organization =
+            hasPermission(user, Permission.WORKFORCE_READ) &&
+            allowsAdminPage(user, "workforce-requests", "read")
           const scope: Prisma.AttendanceAdjustmentWhereInput[] = [
             { requestedById: userId },
           ]
@@ -1366,7 +1462,9 @@ export function createAttendanceManagement(clock: () => Date) {
             userId,
             employee?.id,
             organization,
-            organization || head?.id === row.employee.departmentId,
+            (hasPermission(user, Permission.WORKFORCE_MANAGE) &&
+              allowsAdminPage(user, "workforce-requests", "edit")) ||
+              head?.id === row.employee.departmentId,
             user.role === "SUPERADMIN",
             user.role === "ADMIN" && organization,
           )
@@ -1481,8 +1579,10 @@ export function createAttendanceManagement(clock: () => Date) {
                 row,
                 userId,
                 ownEmployee?.id,
-                hasPermission(user.role, Permission.EMPLOYEES_READ),
-                query.scope === "team",
+                hasPermission(user, Permission.WORKFORCE_READ),
+                query.scope === "team" &&
+                  (user.role === "STAFF" ||
+                    hasPermission(user, Permission.WORKFORCE_MANAGE)),
                 user.role === "SUPERADMIN",
                 user.role === "ADMIN" && query.scope === "team",
               )
@@ -1636,6 +1736,11 @@ export function createAttendanceManagement(clock: () => Date) {
             where: { id: adjustmentId },
           })
           const reviewer = await actor(tx, userId)
+          if (
+            !currentScope &&
+            !hasPermission(reviewer, Permission.WORKFORCE_MANAGE)
+          )
+            fail(403, "Attendance review access is required")
           if (currentEmployee.departmentId !== snapshot.employee.departmentId)
             fail(409, "Employee placement changed; refresh and try again")
           const exception =

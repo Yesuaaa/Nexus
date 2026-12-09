@@ -1,5 +1,6 @@
 "use client"
 
+import Link from "next/link"
 import { FormInput } from "@/components/ui/form-input"
 
 import { Form } from "@/components/ui/form"
@@ -19,6 +20,7 @@ import {
 import { WorkloadKpiCards } from "../components/workload-kpi-cards"
 import {
   getWorkloadMetrics as metrics,
+  roundUtilization,
   type WorkloadStaff as Staff,
   type WorkloadAssignment as Assignment,
 } from "../model/workload"
@@ -113,8 +115,10 @@ function monday() {
 }
 export function WorkloadPage({
   administrative = false,
+  overview = false,
 }: {
   administrative?: boolean
+  overview?: boolean
 }) {
   const account = usePortalAccount()
   const [week, setWeek] = useState(monday)
@@ -282,11 +286,11 @@ export function WorkloadPage({
     { value: "all", label: "All Teams" },
     ...teams.map((item) => ({ value: item.id, label: item.name })),
   ]
-  return (
-    <main className={cn(contentClass, "p-[clamp(16px,2.1vw,32px)]")}>
+  const summary = (
+    <>
       <PageHeader
         mobileActions="stack"
-        title="Staff Workload"
+        title={overview ? "Staff Workload Overview" : "Staff Workload"}
         description={
           <>
             Monitor capacity, assignments, and availability
@@ -317,9 +321,35 @@ export function WorkloadPage({
           staff={staff}
           pending={loading}
           unavailable={!!error && !data}
+          organizationWide={administrative}
         />
       </div>
-      <p className="mt-3 mb-0 text-xs leading-5 text-[#738096]">
+    </>
+  )
+  const pageClass = cn(contentClass, "p-[clamp(16px,2.1vw,32px)]")
+  if (overview) {
+    const managementHref = administrative
+      ? "/module/project-management/workload"
+      : "/staff-workload"
+    return (
+      <main className={pageClass}>
+        {summary}
+        {error && (
+          <p className="mt-4" role="alert">
+            {error}
+          </p>
+        )}
+        <Button asChild variant="outline" className="mt-4">
+          <Link href={managementHref}>Open Staff Workload Management</Link>
+        </Button>
+      </main>
+    )
+  }
+
+  return (
+    <main className={pageClass}>
+      {summary}
+      <p className="mt-3 mb-0 text-xs leading-5 text-[color:var(--portal-muted-foreground,#738096)]">
         Availability reflects weekly capacity estimates, not confirmed free time
         slots. View workload details for daily HR policy requirements and known
         scheduling conflicts.
@@ -393,14 +423,14 @@ export function WorkloadPage({
               onClick={() => setRequestsOpen(true)}
             >
               Assign staff
-              <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-white px-1 text-[9px] font-semibold tabular-nums text-[#203f8c]">
+              <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--portal-elevated,white)] px-1 text-[9px] font-semibold tabular-nums text-[color:var(--portal-selected-text,#203f8c)]">
                 {staffingAttention.length}
               </span>
             </Button>
           )}
         </div>
         <div
-          className="overflow-x-auto rounded-lg border border-[#e8ebef]"
+          className="overflow-x-auto rounded-lg border border-[color:var(--portal-border,#e8ebef)]"
           tabIndex={0}
           role="region"
           aria-label="Staff workload table"
@@ -417,7 +447,7 @@ export function WorkloadPage({
               <col className="w-[14%]" />
               <col className="w-[7%]" />
             </colgroup>
-            <thead className="bg-[#e8eef2]">
+            <thead className="bg-[var(--portal-elevated,#e8eef2)]">
               <tr>
                 {[
                   "Staff",
@@ -442,7 +472,7 @@ export function WorkloadPage({
                 quickKey={search}
                 animateRows={false}
                 columns={6}
-                rowClassName="border-t border-[#eceef1]"
+                rowClassName="border-t border-[color:var(--portal-border,#eceef1)]"
                 onRowsSettled={table.onRowsSettled}
                 emptyContent={
                   staff.length
@@ -459,7 +489,7 @@ export function WorkloadPage({
                     <>
                       <td className="px-4 py-3">
                         <span className="font-medium">{s.fullName}</span>
-                        <div className="mt-1 text-[11px] text-[#738096]">
+                        <div className="mt-1 text-[11px] text-[color:var(--portal-muted-foreground,#738096)]">
                           {s.position ?? "No position"}
                           {s.team ? ` · ${s.team.name}` : ""}
                           {administrative
@@ -493,7 +523,7 @@ export function WorkloadPage({
                                   ? "bg-red-500"
                                   : m.utilization >= 90
                                     ? "bg-amber-500"
-                                    : "bg-[#244993]"
+                                    : "bg-[var(--portal-brand,#244993)]"
                               }
                             />
                           </div>
@@ -505,11 +535,11 @@ export function WorkloadPage({
                         >
                           {m.availability}
                         </Pill>
-                        <div className="mt-1 text-[11px] text-[#738096]">
+                        <div className="mt-1 text-[11px] text-[color:var(--portal-muted-foreground,#738096)]">
                           Time slots unconfirmed
                         </div>
                         {!!s.planning?.overlaps.length && (
-                          <div className="mt-1 text-[11px] text-[#bc3649]">
+                          <div className="mt-1 text-[11px] text-[color:var(--portal-danger,#bc3649)]">
                             Scheduling conflict
                           </div>
                         )}
@@ -584,14 +614,14 @@ export function WorkloadPage({
           {staffingAttention.map((project) => (
             <div
               key={project.id}
-              className="grid gap-3 rounded-lg border border-[#e8ebef] p-4"
+              className="grid gap-3 rounded-lg border border-[color:var(--portal-border,#e8ebef)] p-4"
             >
               <div className="flex items-start justify-between gap-3 max-[420px]:flex-col">
                 <div className="min-w-0">
                   <p className="m-0 break-words text-xs font-semibold">
                     {project.request?.service.name ?? project.name}
                   </p>
-                  <p className="mt-1 mb-0 break-all text-[11px] text-[#738096]">
+                  <p className="mt-1 mb-0 break-all text-[11px] text-[color:var(--portal-muted-foreground,#738096)]">
                     {project.request?.referenceNumber ??
                       project.requestId ??
                       project.id}
@@ -614,13 +644,13 @@ export function WorkloadPage({
                 .map((assignment) => (
                   <div
                     key={assignment.id}
-                    className="flex flex-wrap items-center justify-between gap-3 border-t border-[#eceef1] pt-3"
+                    className="flex flex-wrap items-center justify-between gap-3 border-t border-[color:var(--portal-border,#eceef1)] pt-3"
                   >
                     <div className="min-w-0">
                       <p className="m-0 break-words text-xs font-medium">
                         {assignment.employeeName}
                       </p>
-                      <p className="mt-1 mb-0 text-[11px] text-[#738096]">
+                      <p className="mt-1 mb-0 text-[11px] text-[color:var(--portal-muted-foreground,#738096)]">
                         {assignment.weeklyHours ?? "Unrecorded"} hrs/week · No
                         longer eligible for new assignments
                       </p>
@@ -663,7 +693,7 @@ export function WorkloadPage({
             </div>
           ))}
           {!staffingAttention.length && (
-            <p className="m-0 py-6 text-center text-xs text-[#738096]">
+            <p className="m-0 py-6 text-center text-xs text-[color:var(--portal-muted-foreground,#738096)]">
               No projects need staffing attention.
             </p>
           )}
@@ -778,7 +808,7 @@ export function WorkloadPage({
                       " / " +
                       capacity +
                       " hrs (" +
-                      Math.round((assignedHours / capacity) * 100) +
+                      roundUtilization(assignedHours, capacity) +
                       "%) · " +
                       (assignedHours > capacity
                         ? assignedHours - capacity + " hrs over capacity"
@@ -827,7 +857,7 @@ export function WorkloadPage({
                             {selectedProject.request?.service.name ??
                               selectedProject.name}
                           </span>
-                          <span className="mt-0.5 block break-all text-[11px] text-[#738096]">
+                          <span className="mt-0.5 block break-all text-[11px] text-[color:var(--portal-muted-foreground,#738096)]">
                             {selectedProject.request?.referenceNumber ??
                               selectedProject.requestId ??
                               selectedProject.id}
@@ -847,7 +877,7 @@ export function WorkloadPage({
                         <span className="block font-medium">
                           {project.request?.service.name ?? project.name}
                         </span>
-                        <span className="mt-0.5 block break-all text-[11px] text-[#738096]">
+                        <span className="mt-0.5 block break-all text-[11px] text-[color:var(--portal-muted-foreground,#738096)]">
                           {project.request?.referenceNumber ??
                             project.requestId ??
                             project.id}
@@ -934,7 +964,7 @@ export function WorkloadPage({
                   }
                 />
               </label>
-              <p className="sm:col-span-2 text-xs text-[#738096]">
+              <p className="sm:col-span-2 text-xs text-[color:var(--portal-muted-foreground,#738096)]">
                 {projection ||
                   "Review the employee’s recorded capacity before confirming."}{" "}
                 Over-capacity allocations remain visible for the manager to
@@ -1000,7 +1030,7 @@ export function WorkloadPage({
               }
             >
               <span>{assignment.project.name}</span>
-              <span className="text-[#738096]">
+              <span className="text-[color:var(--portal-muted-foreground,#738096)]">
                 {assignment.weeklyHours ?? "Unrecorded"} hrs/week
               </span>
             </Button>

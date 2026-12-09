@@ -4,6 +4,7 @@ import type { ManagedProjectDeliverable } from "@/features/project-management/mo
 import type { RequestMessage } from "./request-conversations-api"
 import type { ProjectConversationDetails } from "../model/project-conversation"
 import { withUnreadCount } from "../model/unread-messages"
+import { messageActionsApi } from "./message-actions-api"
 
 export type InternalParticipant = {
   id: string
@@ -36,7 +37,11 @@ export type InternalConversationHistory = {
     InternalParticipant,
     "fullName" | "imageUrl" | "position" | "department"
   >
-  participants?: { id: string; fullName: string | null }[]
+  participants?: {
+    id: string
+    fullName: string | null
+    imageUrl?: string | null
+  }[]
   project?: ProjectConversationDetails
   canSubmitDeliverables?: boolean
   deliverables?: Pick<
@@ -51,6 +56,8 @@ export type InternalConversationHistory = {
 
 const path = (id: string) =>
   `/api/internal-conversations/${encodeURIComponent(id)}`
+
+export const internalMessageActions = messageActionsApi(path)
 
 export function listInternalContacts(signal?: AbortSignal) {
   return apiRequest<InternalParticipant[]>(
@@ -100,13 +107,16 @@ export function getInternalConversation(
   })
 }
 
-export function markInternalConversationRead(id: string) {
+export function markInternalConversationRead(id: string, messageId: string) {
   return withUnreadCount("internal", () =>
     apiRequest<{
       ok: true
       unreadCount: number
       conversationUnreadCount: number
-    }>(`${path(id)}/read`, { method: "PATCH" }),
+    }>(`${path(id)}/read`, {
+      method: "PATCH",
+      body: JSON.stringify({ messageId }),
+    }),
   )
 }
 
@@ -114,12 +124,13 @@ export async function sendInternalMessage(
   id: string,
   body: string,
   clientMessageId: string,
+  replyToId?: string,
 ) {
   const result = await apiRequest<{ message: RequestMessage }>(
     `${path(id)}/messages`,
     {
       method: "POST",
-      body: JSON.stringify({ body, clientMessageId }),
+      body: JSON.stringify({ body, clientMessageId, replyToId }),
     },
   )
   return result.message

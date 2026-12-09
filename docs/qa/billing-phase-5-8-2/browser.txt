@@ -1,0 +1,33 @@
+(node:26452) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+
+(node:19956) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+
+[1/6] [chromium] › e2e\billing\billing-logs.spec.ts:6:1 › [NEX-018] client reviews billing due and history with proof preview and download recovery
+[2/6] [chromium] › e2e\billing\pg016-regression.spec.ts:278:1 › [PG-016-F001-A012-T001] direct proof actions and dialog focus work at supported widths
+[3/6] [chromium] › e2e\billing\revenue-views.spec.ts:62:3 › Revenue views and shared mobile layout in light
+[4/6] [chromium] › e2e\billing\revenue-views.spec.ts:62:3 › Revenue views and shared mobile layout in dark
+[5/6] [chromium] › e2e\billing-navigation.spec.ts:329:1 › Admin records an invoice payment from the detail panel
+[6/6] [chromium] › e2e\billing-navigation.spec.ts:726:1 › finance overview and reports display server totals
+  6 passed (33.0s)
+
+Running 6 tests using 2 workers
+
+(node:13488) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+
+
+(node:34572) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+[1/6] [chromium] › e2e\billing\billing-logs.spec.ts:6:1 › [NEX-018] client reviews billing due and history with proof preview and download recovery
+[2/6] [chromium] › e2e\billing\pg016-regression.spec.ts:278:1 › [PG-016-F001-A012-T001] direct proof actions and dialog focus work at supported widths
+[3/6] [chromium] › e2e\billing\revenue-views.spec.ts:62:3 › Revenue views and shared mobile layout in light
+[4/6] [chromium] › e2e\billing\revenue-views.spec.ts:62:3 › Revenue views and shared mobile layout in dark
+[5/6] [chromium] › e2e\billing-navigation.spec.ts:329:1 › Admin records an invoice payment from the detail panel
+[6/6] [chromium] › e2e\billing-navigation.spec.ts:726:1 › finance overview and reports display server totals
+  6 passed (20.2s)
