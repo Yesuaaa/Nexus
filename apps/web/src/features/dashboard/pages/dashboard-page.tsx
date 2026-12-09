@@ -1074,7 +1074,7 @@ export function DashboardPage({
                       views={[
                         { value: "all", label: "All" },
                         { value: "pending", label: "Pending" },
-                        { value: "review", label: "Under Review" },
+                        { value: "review", label: "Under Consultation" },
                       ]}
                     />
                     <Link

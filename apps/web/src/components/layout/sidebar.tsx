@@ -261,6 +261,7 @@ function payrollModuleGroup(visible: (account: Account) => boolean): NavGroup {
 const administrativeRequestsPath = "/module/service-operations"
 
 function requestGroup(account: Account): NavGroup {
+  const departmentHead = canAccessRequestInbox(account)
   const links: NavGroup["links"] = []
   if (canAccessRoute(account, administrativeRequestsPath)) {
     links.push({
@@ -279,14 +280,14 @@ function requestGroup(account: Account): NavGroup {
   if (canAccessRoute(account, "/request-inbox")) {
     links.push({
       href: "/request-inbox",
-      label: "Inbox",
+      label: "Request",
       ariaLabel: "Request Inbox",
     })
   }
   return {
     kind: "group",
-    label: "Request",
-    icon: Inbox,
+    label: departmentHead ? "Service" : "Request",
+    icon: departmentHead ? ServiceIcon : Inbox,
     visible: () => links.length > 0,
     links,
   }
@@ -651,6 +652,20 @@ export function Sidebar({
   }
 
   function renderPolicy(policy: RoutePolicy) {
+    if (
+      policy.id === "staff-workload" ||
+      policy.id === "administrative-workload"
+    ) {
+      return renderGroup(
+        moduleGroup(
+          "Staff Workload",
+          "Staff Workload",
+          Gauge,
+          policy.match.path,
+          policy.canAccess,
+        ),
+      )
+    }
     if (policy.id === "accounts")
       return renderGroup({
         kind: "group",

@@ -125,6 +125,7 @@ const routeMatrix = {
     "/request-inbox",
     "/request-inbox/overview",
     "/staff-workload",
+    "/staff-workload/overview",
     "/calendar",
     "/profile",
     "/settings",
@@ -155,6 +156,8 @@ const routeMatrix = {
     "/project-management/overview",
     "/project-management/departments/department-1/projects",
     "/module/service-operations/workload",
+    "/module/project-management/workload",
+    "/module/project-management/workload/overview",
     "/calendar",
     "/profile",
     "/settings",
@@ -163,6 +166,8 @@ const routeMatrix = {
 
 const protectedRoutes = [
   "/module/service-operations/workload",
+  "/module/project-management/workload",
+  "/module/project-management/workload/overview",
   "/accounts",
   "/projects",
   "/project-workspace",
@@ -178,6 +183,7 @@ const protectedRoutes = [
   "/clients",
   "/booked-services",
   "/staff-workload",
+  "/staff-workload/overview",
   "/request-inbox",
   "/module/payroll/runs",
   "/request-inbox/overview",
@@ -330,8 +336,8 @@ test("route policies reject unknown subroutes and prefix lookalikes", () => {
 })
 
 test("workload oversight requires administrative module and organization-read grants", () => {
-  const path = "/module/service-operations/workload"
-  assert.equal(findRoutePolicy(path)?.moduleId, "service-operations")
+  const path = "/module/project-management/workload"
+  assert.equal(findRoutePolicy(path)?.moduleId, "project-management")
   const actor = account("SUPERADMIN")
   assert.equal(canAccessRoute(actor, path), true)
   assert.equal(canAccessRoute(actor, "/staff-workload"), false)

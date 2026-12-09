@@ -78,6 +78,10 @@ export function AttendancePolicyPanel({
     template
       ? template.days.map((day) => ({
           ...day,
+          requiredMinutes:
+            (template.scheduleMode ?? "FLEXIBLE") === "FLEXIBLE"
+              ? Math.round(day.requiredMinutes / 60) * 60
+              : day.requiredMinutes,
           scheduledStartMinute: day.scheduledStartMinute ?? null,
           scheduledEndMinute: day.scheduledEndMinute ?? null,
           scheduledUnpaidBreakMinutes: day.scheduledUnpaidBreakMinutes ?? 0,
@@ -335,7 +339,19 @@ export function AttendancePolicyPanel({
                   <FilterSelect
                     label="Schedule type"
                     value={scheduleMode}
-                    onChange={setScheduleMode}
+                    onChange={(nextMode) => {
+                      setScheduleMode(nextMode)
+                      if (nextMode === "FLEXIBLE") {
+                        setDays((current) =>
+                          current.map((day) => ({
+                            ...day,
+                            requiredMinutes: day.isWorkingDay
+                              ? Math.round(day.requiredMinutes / 60) * 60
+                              : 0,
+                          })),
+                        )
+                      }
+                    }}
                     options={[
                       { value: "FLEXIBLE", label: "Flexible" },
                       { value: "FIXED", label: "Fixed schedule" },
@@ -410,18 +426,28 @@ export function AttendancePolicyPanel({
                           aria-label={`${attendanceWeekNames[day.weekday]} required hours`}
                           className={`${panelInput} w-24`}
                           type="number"
+                          inputMode="numeric"
                           min={0}
                           max={24}
-                          step={1 / 60}
+                          step={1}
                           disabled={!day.isWorkingDay}
-                          value={day.requiredMinutes / 60}
-                          onChange={(event) =>
+                          value={Math.round(day.requiredMinutes / 60)}
+                          onKeyDown={(event) => {
+                            if (
+                              [".", ",", "e", "E", "-", "+"].includes(event.key)
+                            )
+                              event.preventDefault()
+                          }}
+                          onChange={(event) => {
+                            const raw = event.target.value.replace(/[^\d]/g, "")
+                            const hours =
+                              raw === ""
+                                ? 0
+                                : Math.min(24, Number.parseInt(raw, 10))
                             updateDay(day.weekday, {
-                              requiredMinutes: Math.round(
-                                Number(event.target.value) * 60,
-                              ),
+                              requiredMinutes: hours * 60,
                             })
-                          }
+                          }}
                         />
                       )}
                       {fixed && day.isWorkingDay && (

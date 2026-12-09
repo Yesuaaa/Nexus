@@ -20,10 +20,10 @@ export const validProjectWorkPlansCte = Prisma.sql`
             ELSE '[]'::jsonb
           END
         ) AS phase(value)
-        WHERE jsonb_typeof(phase.value) <> 'object'
-          OR jsonb_typeof(phase.value->'id') <> 'string'
-          OR jsonb_typeof(phase.value->'title') <> 'string'
-          OR jsonb_typeof(phase.value->'tasks') <> 'array'
+        WHERE jsonb_typeof(phase.value) IS DISTINCT FROM 'object'
+          OR jsonb_typeof(phase.value->'id') IS DISTINCT FROM 'string'
+          OR jsonb_typeof(phase.value->'title') IS DISTINCT FROM 'string'
+          OR jsonb_typeof(phase.value->'tasks') IS DISTINCT FROM 'array'
           OR EXISTS (
             SELECT 1
             FROM jsonb_array_elements(
@@ -33,10 +33,10 @@ export const validProjectWorkPlansCte = Prisma.sql`
                 ELSE '[]'::jsonb
               END
             ) AS task(value)
-            WHERE jsonb_typeof(task.value) <> 'object'
-              OR jsonb_typeof(task.value->'id') <> 'string'
-              OR jsonb_typeof(task.value->'title') <> 'string'
-              OR jsonb_typeof(task.value->'role') <> 'string'
+            WHERE jsonb_typeof(task.value) IS DISTINCT FROM 'object'
+              OR jsonb_typeof(task.value->'id') IS DISTINCT FROM 'string'
+              OR jsonb_typeof(task.value->'title') IS DISTINCT FROM 'string'
+              OR jsonb_typeof(task.value->'role') IS DISTINCT FROM 'string'
               OR COALESCE(task.value->>'status', '') NOT IN (
                 'NOT_STARTED', 'IN_PROGRESS', 'DONE'
               )

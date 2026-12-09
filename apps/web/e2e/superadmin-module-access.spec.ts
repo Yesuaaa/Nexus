@@ -171,8 +171,8 @@ test("Superadmin enters Project Management without Staff reads and retains modul
     menu.getByRole("link", { name: "Project Workspace", exact: true }),
   ).toHaveCount(0)
   await expect(
-    menu.getByRole("link", { name: "Staff Workload", exact: true }),
-  ).toHaveCount(0)
+    menu.getByRole("button", { name: "Staff Workload", exact: true }),
+  ).toBeVisible()
   await menu.getByRole("link", { name: "Calendar", exact: true }).click()
   await expect(page).toHaveURL("/calendar")
   await expect(

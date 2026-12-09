@@ -8,7 +8,7 @@ Service Requests and Request Inbox use five lifecycle statuses: **Pending** (`SU
 
 Deploy migrations `20261115040000_request_lifecycle_statuses` and `20261115040100_normalize_request_lifecycle` before running the updated API. Existing records are reconciled from project status and acceptance; legacy Closed requests without completed projects become Cancelled. Old enum values remain for compatibility but are excluded from UI filters. These migrations do not alter conversation, file, or role permissions.
 
-The **Request** navigation group gives current department heads a department-only **Overview** (`/request-inbox/overview`) and **Inbox** (`/request-inbox`). The overview shows counts for awaiting action, under-review, active, and total visible requests plus recent scoped requests; it links to the Inbox for action. The Inbox lets heads review and accept clients' booked services. It follows the existing directory layout, with search, ten requests per page, oldest-first ordering, and a responsive booking details panel. The default view shows all visible statuses; the **Under review** view shows accepted bookings.
+Current department heads use **Service → Overview** (`/request-inbox/overview`) to see department totals and recent requests. **Service → Request** (`/request-inbox`) opens the inbox to review and accept clients' booked services. The inbox supports search and shows ten requests per page, oldest first, with a responsive booking details panel. The default view shows all visible statuses. **Under review** shows accepted bookings.
 
 ## Access and routing
 

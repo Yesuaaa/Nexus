@@ -362,7 +362,10 @@ function InternalConversationPanel({
                           name={message.sender.fullName || "Participant"}
                           imageUrl={
                             history.participants
-                              ? null
+                              ? (history.participants.find(
+                                  (participant) =>
+                                    participant.id === message.sender.id,
+                                )?.imageUrl ?? null)
                               : history.conversation.imageUrl
                           }
                           grouped={grouped}

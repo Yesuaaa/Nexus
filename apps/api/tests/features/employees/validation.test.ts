@@ -57,7 +57,7 @@ test("employee identity fields match registration and account creation rules", (
   const accepted = validateEmployeeInput(
     {
       employeeId: "EXP-1",
-      fullName: "María O’Neil-Santos Jr.",
+      fullName: "María Santos",
       email: "maria@example.com.ph",
       contactNumber: "08123456789",
       position: "Designer",

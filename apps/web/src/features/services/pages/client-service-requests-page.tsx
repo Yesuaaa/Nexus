@@ -121,7 +121,7 @@ export function ClientServiceRequestsPage({
     {
       label: "In Progress",
       value: summary.inProgress,
-      description: "Under review or activated",
+      description: "Under consultation or activated",
       icon: LoaderCircle,
       iconClassName: "text-[color:var(--portal-selected-text,#2058d4)]",
     },

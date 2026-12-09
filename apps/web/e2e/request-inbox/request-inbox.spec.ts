@@ -697,11 +697,12 @@ for (const width of [1440, 390]) {
     await expect(
       page.getByRole("table", { name: "Department requests" }),
     ).toBeVisible()
+    await page.getByRole("button", { name: "Sort by date requested" }).click()
     await expect(page.getByText("SR-INBOX-1", { exact: true })).toBeVisible()
     if (width === 390)
       await page.getByRole("button", { name: "Open navigation menu" }).click()
     await expect(
-      page.getByRole("button", { name: "Request", exact: true }),
+      page.getByRole("button", { name: "Service", exact: true }),
     ).toHaveAttribute("aria-expanded", "true")
     await expect(
       page.getByRole("link", { name: "Request Inbox", exact: true }),
