@@ -47,12 +47,9 @@ export function createRequestConversationsRouter(
   )
   router.get("/", async (request, response) => {
     const before = request.query.before
-    const { view } = request.query
-    if (view !== undefined && view !== "active" && view !== "archived")
-      return response.status(400).json({ error: "Invalid conversation view" })
     if (!isOptionalRecordId(before))
       return response.status(400).json({ error: "Invalid conversation cursor" })
-    response.json(await listConversations(request.auth!.user.id, before, view))
+    response.json(await listConversations(request.auth!.user.id, before))
   })
   router.param("id", recordIdParam("Invalid request id"))
   router.param("messageId", recordIdParam("Invalid message id"))
