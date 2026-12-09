@@ -1,0 +1,19 @@
+Mobile service-card fallback photographs
+Source: Unsplash; license: https://unsplash.com/license
+Downloaded as 640 x 480 JPEG images. Dark overlays are applied in Compose.
+
+service_social.jpg | Social media and laptop workspace | https://images.unsplash.com/photo-1496181133206-80ce9b88a853
+service_advertising.jpg | Digital advertising analytics | https://images.unsplash.com/photo-1460925895917-afdab827c52f
+service_support.jpg | Customer support technology | https://images.unsplash.com/photo-1516321318423-f06f85e504b3
+service_video_marketing.jpg | Video marketing equipment | https://images.unsplash.com/photo-1492619375914-88005aa9e8fb
+service_website.jpg | Website development code | https://images.unsplash.com/photo-1515879218367-8466d910aaa4
+service_search.jpg | Search performance analytics | https://images.unsplash.com/photo-1551288049-bebda4e38f71
+service_email.jpg | Digital communication technology | https://images.unsplash.com/photo-1518770660439-4636190af475
+service_design.jpg | Creative graphic design workspace | https://images.unsplash.com/photo-1558655146-9f40138edfeb
+service_ecommerce.jpg | Commerce and payment technology | https://images.unsplash.com/photo-1556742049-0cfed4f6a45d
+service_community.jpg | Community team collaboration | https://images.unsplash.com/photo-1522071820081-009f0129c71c
+service_business.jpg | Business strategy and technology | https://images.unsplash.com/photo-1553877522-43269d4ea984
+service_photography.jpg | Product photography camera | https://images.unsplash.com/photo-1516035069371-29a1b244cc32
+service_video_production.jpg | Video production equipment | https://images.unsplash.com/photo-1574717024653-61fd2cf4d44d
+service_printing.jpg | Digital printing equipment | https://images.unsplash.com/photo-1612815154858-60aa4c59eaa6
+service_events.jpg | Technology conference event | https://images.unsplash.com/photo-1540575467063-178a50c2df87
