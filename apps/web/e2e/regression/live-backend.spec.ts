@@ -8,6 +8,15 @@ import {
 
 configureRegressionTest()
 
+const accounts = {
+  ...testAccounts,
+  HEAD: { email: "head@nexus.test", passwordKey: "NEXUS_E2E_HEAD_PASSWORD" },
+}
+
+function accountEmail(identity: keyof typeof accounts) {
+  return process.env[`NEXUS_E2E_${identity}_EMAIL`] || accounts[identity].email
+}
+
 test.describe("live test accounts", () => {
   test.skip(!live, "Set NEXUS_E2E_LIVE=1 to validate the real backend")
   test.describe.configure({ retries: 0, timeout: 90_000 })
@@ -23,30 +32,30 @@ test.describe("live test accounts", () => {
       path: "/departments",
       endpoint: "/api/departments",
       title: "Department Management",
-      roles: ["ADMIN"],
+      roles: ["ADMIN", "SUPERADMIN"],
     },
     {
       path: "/employees",
       endpoint: "/api/employees",
       title: "Employee Management",
-      roles: ["ADMIN"],
+      roles: ["ADMIN", "SUPERADMIN"],
     },
     {
       path: "/services",
       endpoint: "/api/services",
       title: "Service Management",
-      roles: ["ADMIN"],
+      roles: ["ADMIN", "SUPERADMIN"],
     },
     {
       path: "/clients",
       endpoint: "/api/clients",
       title: "Client Management",
-      roles: ["ADMIN"],
+      roles: ["ADMIN", "SUPERADMIN"],
     },
   ]
 
-  async function login(page: Page, role: keyof typeof testAccounts) {
-    const account = testAccounts[role]
+  async function login(page: Page, role: keyof typeof accounts) {
+    const account = accounts[role]
     const password = process.env[account.passwordKey]
     if (!password)
       throw new Error(
@@ -56,7 +65,7 @@ test.describe("live test accounts", () => {
     await page.goto(client ? "/login" : "/internal/login")
     await page
       .getByLabel(client ? "Email address" : "Email", { exact: true })
-      .fill(account.email)
+      .fill(accountEmail(role))
     await page.getByLabel("Password", { exact: true }).fill(password)
     const response = page.waitForResponse(
       (response) =>
@@ -67,11 +76,23 @@ test.describe("live test accounts", () => {
     return response
   }
 
-  for (const role of ["SUPERADMIN", "ADMIN", "STAFF", "USER"] as const) {
-    test(`${role} logs in and validates real feature access`, async ({
+  for (const identity of [
+    "SUPERADMIN",
+    "ADMIN",
+    "STAFF",
+    "HEAD",
+    "USER",
+  ] as const) {
+    test(`${identity} logs in and validates real feature access`, async ({
       page,
     }) => {
-      const response = await login(page, role)
+      test.skip(
+        identity === "HEAD" && !process.env.NEXUS_E2E_HEAD_PASSWORD,
+        "Configure the local department head account to run this case",
+      )
+      const role = identity === "HEAD" ? "STAFF" : identity
+      const landing = role === "USER" ? "/dashboard" : "/module"
+      const response = await login(page, identity)
       const payload = (await response.json()) as {
         user?: Account
         token?: string
@@ -80,7 +101,7 @@ test.describe("live test accounts", () => {
       }
       try {
         expect(response.status(), `${role} login must succeed`).toBe(200)
-        expect(payload.user?.email).toBe(testAccounts[role].email)
+        expect(payload.user?.email).toBe(accountEmail(identity))
         expect(payload.user?.role).toBe(role)
         expect(payload.user?.isActive).toBe(true)
         expect(
@@ -94,7 +115,12 @@ test.describe("live test accounts", () => {
         expect(payload.expiresIn).toBeGreaterThan(0)
         expect(payload.expiresIn).toBeLessThanOrEqual(900)
         expect(response.headers()["cache-control"]).toBe("no-store")
-        await expect(page).toHaveURL(/\/dashboard$/)
+        await expect(page).toHaveURL(landing)
+        if (identity === "HEAD") {
+          expect(payload.user?.headOf?.id).toBeTruthy()
+          await page.goto("/request-inbox")
+          await expect(page).toHaveURL(/\/request-inbox$/)
+        }
         expect(
           await page.evaluate(() =>
             Boolean(sessionStorage.getItem("nexus.auth.token")),
@@ -147,7 +173,7 @@ test.describe("live test accounts", () => {
             }
             page.on("request", record)
             await page.goto(feature.path)
-            await expect(page).toHaveURL(/\/dashboard$/)
+            await expect(page).toHaveURL(landing)
             page.off("request", record)
             expect(
               requests,
@@ -155,10 +181,14 @@ test.describe("live test accounts", () => {
             ).toEqual([])
           }
           // Check actual API authorization independently of the UI guards.
-          // Staff and Superadmin may read departments through the API even
-          // though the department management page belongs to Admin.
+          // Staff may read departments through the API even
+          // though the department management page requires elevated permissions.
           const allowed =
-            feature.roles.includes(role) ||
+            features.some(
+              (entry) =>
+                entry.endpoint === feature.endpoint &&
+                entry.roles.includes(role),
+            ) ||
             (feature.path === "/departments" && role !== "USER")
           const status = await page.evaluate(async (endpoint) => {
             const response = await fetch(endpoint, {

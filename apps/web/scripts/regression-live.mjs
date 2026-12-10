@@ -7,9 +7,7 @@ const result = spawnSync(
   [
     require.resolve("@playwright/test/cli"),
     "test",
-    "regression-live.spec.ts",
-    "--grep",
-    "live test accounts",
+    "regression/live-backend.spec.ts",
     ...process.argv.slice(2),
   ],
   { stdio: "inherit", env: { ...process.env, NEXUS_E2E_LIVE: "1" } },

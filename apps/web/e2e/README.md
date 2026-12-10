@@ -22,7 +22,7 @@ with branch HEAD `45e7f87`. Regressions are segmented by responsibility:
 | Area                          | Coverage                                                                                                                                                                                                                |
 | ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Shared authentication         | `regression.spec.ts`: token storage, refresh coordination, redirects, login errors and recovery after a temporary database failure                                                                                      |
-| Opt-in live accounts          | `regression-live.spec.ts`: real login and role access; run using `test:e2e:live`                                                                                                                                        |
+| Opt-in live accounts          | `regression/live-backend.spec.ts`: real login and role access; run using `test:e2e:live`                                                                                                                                |
 | Portal access                 | `portal-regression.spec.ts`: settings across all four roles, reload persistence, head-only workload access and Monday week selection                                                                                    |
 | Settings and revoked sessions | `settings.spec.ts`, `session-revocation.spec.ts`                                                                                                                                                                        |
 | Workload and staffing         | `staff-workload.spec.ts`, `request-workflow.spec.ts`, `project-workspace.spec.ts`                                                                                                                                       |
@@ -133,7 +133,7 @@ offline PGlite databases. No live database is used by that suite.
 
 `pnpm --filter @nexus/web test:e2e:live` signs in to the real backend using
 the Superadmin, Admin, Staff, User, and deactivated test accounts configured in
-`regression-support.ts`, with cases in `regression-live.spec.ts`. It checks login, page access, direct API read permissions,
+`regression-support.ts`, with cases in `regression/live-backend.spec.ts`. It checks login, page access, direct API read permissions,
 the available service catalog, and logout. It does not modify business records.
 Mutation and injected-error scenarios remain in the mocked suite.
 
@@ -158,3 +158,26 @@ proxy `/api` to the backend containing the supplied test accounts.
 Live runs use one worker, no retries, and no traces, screenshots, or videos to
 avoid storing passwords and session tokens in test artifacts. Passwords are
 required; missing credentials fail the live run rather than falling back to mocks.
+
+### Passive ZAP capture
+
+Start ZAP in Safe Mode and use its local proxy listener. With the local Converyn
+instance and test accounts running, execute this from PowerShell:
+
+```powershell
+$env:NEXUS_E2E_BASE_URL = 'http://localhost:5174'
+$env:NEXUS_E2E_ZAP_PROXY = 'http://127.0.0.1:8080'
+pnpm --filter @nexus/web test:e2e:live
+Remove-Item Env:NEXUS_E2E_ZAP_PROXY
+```
+
+Adjust the ports to match your app and ZAP listener. Check ZAP History for
+`/internal/login` and successful protected API requests. ZAP records credentials
+and tokens in request and response history, so redact them before sharing a capture.
+
+To run only the internal accounts, add
+`--grep 'SUPERADMIN|ADMIN|STAFF|HEAD'` to the live test command. Use
+`NEXUS_E2E_<ROLE>_EMAIL` in `.env.regression.local` to set each account's email.
+Set `NEXUS_E2E_HEAD_EMAIL` and `NEXUS_E2E_HEAD_PASSWORD` for a Staff account
+assigned as a department head. The head case checks the assignment and opens
+the request inbox.
