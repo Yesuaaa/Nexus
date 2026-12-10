@@ -13,6 +13,7 @@ export default async function Page({
   if (
     ![
       "schedule",
+      "overtime-premium",
       "payslips",
       "disbursements",
       "readiness",

@@ -172,7 +172,13 @@ export async function billingPayrollReport({
             id,
             amount: settlements.balance([{ id, amount }]).outstanding,
           })),
-          evidence,
+          evidence.map(({ id, batchId, payrollItemId, amount, attempt }) => ({
+            id,
+            batchId,
+            payrollItemId,
+            amount,
+            attempt,
+          })),
           batch?.status === "CANCELLED" ? undefined : batch?.id,
         )
         const discrepancies = new Set<string>()

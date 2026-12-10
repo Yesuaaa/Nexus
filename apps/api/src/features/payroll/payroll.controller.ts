@@ -22,6 +22,7 @@ import {
   recordReconciliationExceptions,
   decideReconciliationException,
   readExceptionDecisions,
+  readReconciliationPayoutHistory,
 } from "./payroll-reconciliation.service.js"
 import { disbursementsRouter } from "./payroll-disbursements.controller.js"
 import { adminDestinationsRouter } from "./payroll-destinations.controller.js"
@@ -73,6 +74,20 @@ import {
 } from "./payroll-deduction-ledger.js"
 import { isPayrollSimulatorEnabled } from "./payroll-simulator.js"
 import { livePayrollDisbursements } from "./payroll-xendit-payout.js"
+import {
+  advancePremiumPolicy,
+  createPremiumPolicy,
+  listPremiumPolicies,
+} from "./payroll-premium-policy.js"
+import {
+  listEligibility,
+  createEligibilityProfile,
+  assignEligibility,
+  listHolidays,
+  saveHoliday,
+  confirmHolidayCoverage,
+  resolveEmployeeInterval,
+} from "./payroll-classification-management.js"
 import {
   readPayrollPreferences,
   updatePayrollPreferences,
@@ -311,6 +326,8 @@ payrollRouter.get(
     const payoutStatus = parseQueryString(request.query.payoutStatus)
     const category = parseQueryString(request.query.category)
     const observation = parseQueryString(request.query.observation)
+    const source = parseQueryString(request.query.source)
+    const lifecycle = parseQueryString(request.query.lifecycle)
     if (
       page === null ||
       exceptionPage === null ||
@@ -321,6 +338,9 @@ payrollRouter.get(
         "",
         "SUCCEEDED",
         "PENDING",
+        "PROCESSING",
+        "UNCERTAIN",
+        "REVERSED",
         "FAILED",
         "MATCHED",
         "EXCEPTION",
@@ -333,10 +353,18 @@ payrollRouter.get(
         "MISSING_PAYOUT_RECORD",
         "FAILED_PAYOUT",
         "UNMATCHED_PAYOUT",
+        "DUPLICATE_PAYOUT",
+        "PROVIDER_CONFLICT",
+        "UNCERTAIN_PAYOUT",
+        "REVERSED_PAYOUT",
         "TAX_PAYMENT_PERIOD_MISMATCH",
       ].includes(category) ||
       observation === null ||
-      !["", "CURRENT", "HISTORICAL"].includes(observation)
+      !["", "CURRENT", "HISTORICAL"].includes(observation) ||
+      source === null ||
+      !["", "LOCAL_SIMULATOR", "XENDIT_TEST"].includes(source) ||
+      lifecycle === null ||
+      !["", "OPEN", "UNDER_REVIEW", "RESOLVED", "DISMISSED"].includes(lifecycle)
     )
       fail(400, "Invalid reconciliation filters")
     response.set("Cache-Control", "no-store")
@@ -345,7 +373,21 @@ payrollRouter.get(
         String(request.params.runId),
         page,
         exceptionPage,
-        { search, payoutStatus, category, observation },
+        { search, payoutStatus, category, observation, source, lifecycle },
+      ),
+    )
+  },
+)
+
+payrollRouter.get(
+  "/runs/:runId/reconciliation/employees/:payrollItemId/history",
+  requirePermission(Permission.PAYROLL_READ),
+  async (request, response) => {
+    response.set("Cache-Control", "no-store")
+    response.json(
+      await readReconciliationPayoutHistory(
+        String(request.params.runId),
+        String(request.params.payrollItemId),
       ),
     )
   },
@@ -994,6 +1036,109 @@ payrollRouter.get(
     response.json(await readPayrollReadiness())
   },
 )
+
+payrollRouter.get(
+  "/settings/premium-policies",
+  requirePermission(Permission.PAYROLL_READ),
+  async (_request, response) => {
+    response.set("Cache-Control", "private, no-store")
+    response.json(await listPremiumPolicies())
+  },
+)
+payrollRouter.get(
+  "/settings/eligibility",
+  requirePermission(Permission.PAYROLL_READ),
+  async (_request, response) => {
+    response.set("Cache-Control", "private, no-store")
+    response.json(await listEligibility())
+  },
+)
+payrollRouter.post(
+  "/settings/eligibility/profiles",
+  requirePermission(Permission.PAYROLL_MANAGE),
+  async (request, response) => {
+    response
+      .status(201)
+      .json(await createEligibilityProfile(request.auth!, request.body))
+  },
+)
+payrollRouter.post(
+  "/settings/eligibility/employees/:employeeId",
+  requirePermission(Permission.PAYROLL_MANAGE),
+  async (request, response) => {
+    response
+      .status(201)
+      .json(
+        await assignEligibility(
+          request.auth!,
+          String(request.params.employeeId),
+          request.body,
+        ),
+      )
+  },
+)
+payrollRouter.get(
+  "/settings/holidays",
+  requirePermission(Permission.PAYROLL_READ),
+  async (_request, response) => {
+    response.set("Cache-Control", "private, no-store")
+    response.json(await listHolidays())
+  },
+)
+payrollRouter.post(
+  "/settings/holidays",
+  requirePermission(Permission.PAYROLL_MANAGE),
+  async (request, response) => {
+    response.status(201).json(await saveHoliday(request.auth!, request.body))
+  },
+)
+payrollRouter.post(
+  "/settings/holidays/coverage",
+  requirePermission(Permission.PAYROLL_MANAGE),
+  async (request, response) => {
+    response
+      .status(201)
+      .json(await confirmHolidayCoverage(request.auth!, request.body))
+  },
+)
+payrollRouter.get(
+  "/settings/work-classification",
+  requirePermission(Permission.PAYROLL_READ),
+  async (request, response) => {
+    response.set("Cache-Control", "private, no-store")
+    response.json(
+      await resolveEmployeeInterval(
+        String(request.query.employeeId ?? ""),
+        new Date(String(request.query.start ?? "")),
+        new Date(String(request.query.end ?? "")),
+      ),
+    )
+  },
+)
+payrollRouter.post(
+  "/settings/premium-policies",
+  requirePermission(Permission.PAYROLL_MANAGE),
+  async (request, response) => {
+    response
+      .status(201)
+      .json(await createPremiumPolicy(request.auth!, request.body))
+  },
+)
+for (const action of ["review", "activate"] as const) {
+  payrollRouter.post(
+    `/settings/premium-policies/:policyId/${action}`,
+    requirePermission(Permission.PAYROLL_MANAGE),
+    async (request, response) => {
+      response.json(
+        await advancePremiumPolicy(
+          request.auth!,
+          String(request.params.policyId),
+          action,
+        ),
+      )
+    },
+  )
+}
 
 payrollRouter.get(
   "/settings/audit",

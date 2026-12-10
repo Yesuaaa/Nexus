@@ -198,12 +198,26 @@ export function getNavigationBreadcrumbs(
     if (pathname === "/module/payroll") {
       return sectionBreadcrumbs("Payroll", "/module/payroll", "Overview")
     }
+    const reconciliationPage = pathname.match(
+      /^\/module\/payroll\/reconciliation\/(employees|exceptions)$/,
+    )?.[1]
+    if (reconciliationPage) {
+      return [
+        { label: "Payroll", href: "/module/payroll" },
+        { label: "Reconciliation", href: "/module/payroll/reconciliation" },
+        {
+          label:
+            reconciliationPage === "employees" ? "Employees" : "Exceptions",
+        },
+      ]
+    }
     const settingsPage = pathname.match(
-      /^\/module\/payroll\/settings\/(schedule|payslips|disbursements|readiness|audit-history)$/,
+      /^\/module\/payroll\/settings\/(schedule|overtime-premium|payslips|disbursements|readiness|audit-history)$/,
     )?.[1]
     if (settingsPage) {
       const labels: Record<string, string> = {
         schedule: "Schedule",
+        "overtime-premium": "Overtime & Premium Pay",
         payslips: "Payslips",
         disbursements: "Disbursements",
         readiness: "Readiness",

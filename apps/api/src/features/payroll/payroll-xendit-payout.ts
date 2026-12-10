@@ -34,7 +34,7 @@ export function payrollXenditConfig() {
   return { apiKey, token, wallet }
 }
 
-const sandboxStatuses = new Set([
+export const sandboxStatuses = new Set([
   "ACCEPTED",
   "PENDING_COMPLIANCE_ASSESSMENT",
   "REJECTED",

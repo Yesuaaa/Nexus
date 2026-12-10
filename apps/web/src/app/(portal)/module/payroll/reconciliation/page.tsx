@@ -5,14 +5,21 @@ import { ConfirmationDialog } from "@/components/ui/confirmation-dialog"
 import { FormTextarea } from "@/components/ui/form-input"
 
 import { Suspense, useState, type ReactNode } from "react"
-import { useSearchParams } from "next/navigation"
-import { Eye } from "lucide-react"
+import { usePathname, useSearchParams } from "next/navigation"
+import Link from "next/link"
+import { ChevronDown, Eye } from "lucide-react"
 import { PageHeader } from "@/components/layout/page-header"
 import { contentClass } from "@/components/layout/styles"
 import { Alert } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { DataTableSkeletonRows } from "@/components/ui/data-table-skeleton"
 import { EmptyState } from "@/components/ui/empty-state"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
 import { FilterSelect, filterBarClass } from "@/components/ui/filter-select"
 import { Pill } from "@/components/ui/pill"
 import {
@@ -24,6 +31,7 @@ import {
   ResponsiveDataTableRow,
 } from "@/components/ui/responsive-data-table"
 import { SearchField } from "@/components/ui/search-field"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import {
   DetailItem,
   DetailList,
@@ -66,6 +74,9 @@ type Amounts = {
   pending: string
   failed: string
   unresolved: string
+  providerConfirmed: string
+  uncertain: string
+  reversed: string
 }
 
 type Exception = {
@@ -77,6 +88,7 @@ type Exception = {
   payoutId: string | null
   batchId: string | null
   attemptId: string | null
+  providerId?: string | null
   expected: string | null
   observed: string | null
   difference: string | null
@@ -97,12 +109,30 @@ type Employee = {
   status: string
   amounts: Amounts
   payoutId: string | null
-  attempt: { id: string; outcome: string; createdAt: string } | null
+  attempt: {
+    id: string
+    outcome: string
+    createdAt: string
+    source?: string
+    providerStatus?: string
+    providerId?: string | null
+  } | null
   discrepancies: Exception[]
 }
 
 type Page<T> = { rows: T[]; total: number; page: number; pageSize: number }
 type Result = {
+  preview?: {
+    totalEmployees: number
+    attentionEmployees: number
+    currentExceptions: number
+    employees: {
+      payrollItemId: string
+      employeeName?: string
+      discrepancies: number
+    }[]
+    exceptions: Exception[]
+  }
   outstanding?: string
   runReference?: string
   period: string
@@ -123,6 +153,9 @@ const amountLabels: Record<keyof Amounts, string> = {
   pending: "Pending",
   failed: "Failed",
   unresolved: "Unresolved",
+  providerConfirmed: "Provider confirmed",
+  uncertain: "Uncertain",
+  reversed: "Reversed",
 }
 const categories = [
   "TAX_PAYMENT_PERIOD_MISMATCH",
@@ -130,20 +163,41 @@ const categories = [
   "MISSING_PAYOUT_RECORD",
   "FAILED_PAYOUT",
   "UNMATCHED_PAYOUT",
+  "DUPLICATE_PAYOUT",
+  "PROVIDER_CONFLICT",
+  "UNCERTAIN_PAYOUT",
+  "REVERSED_PAYOUT",
 ]
 const categoryDescription: Record<string, string> = {
   TAX_PAYMENT_PERIOD_MISMATCH:
     "The verified salary payment falls in a different withholding period. Document the tax reconciliation before resolving it.",
-  AMOUNT_MISMATCH:
-    "The confirmed simulator amount differs from approved net pay.",
+  AMOUNT_MISMATCH: "The confirmed payout amount differs from approved net pay.",
   MISSING_PAYOUT_RECORD:
     "The prepared batch has no matching payout record for this obligation.",
-  FAILED_PAYOUT: "The simulator recorded a failed payout.",
+  FAILED_PAYOUT: "The payout attempt failed.",
   UNMATCHED_PAYOUT:
     "The payout could not be linked to an obligation in the expected batch.",
+  DUPLICATE_PAYOUT:
+    "More than one payout was detected for the same obligation.",
+  PROVIDER_CONFLICT:
+    "The provider evidence conflicts with the payroll payout record.",
+  UNCERTAIN_PAYOUT: "The provider outcome could not be verified.",
+  REVERSED_PAYOUT: "A previously confirmed payout was reversed.",
 }
-const label = (value: string) =>
-  value === "SUCCEEDED" ? "Simulated Success" : humanizeEnum(value)
+const label = (value: string) => humanizeEnum(value)
+const attemptLabel = (attempt: NonNullable<Employee["attempt"]>) => {
+  const outcome =
+    attempt.outcome === "SUCCEEDED" ? "Confirmed" : label(attempt.outcome)
+  return attempt.source === "LOCAL_SIMULATOR" ? `Simulated ${outcome}` : outcome
+}
+const statusTone = (status: string) => {
+  if (["SUCCEEDED", "MATCHED"].includes(status)) return "success" as const
+  if (["FAILED", "REVERSED", "EXCEPTION"].includes(status))
+    return "danger" as const
+  if (["PENDING", "PROCESSING", "UNCERTAIN"].includes(status))
+    return "warning" as const
+  return "neutral" as const
+}
 const options = (values: string[], placeholder: string) => [
   { value: "", label: placeholder },
   ...values.map((value) => ({ value, label: label(value) })),
@@ -151,12 +205,18 @@ const options = (values: string[], placeholder: string) => [
 const date = (value: string | null) =>
   value ? formatDateTime(value, "Asia/Manila") : "—"
 
-function AmountDetails({ amounts }: { amounts: Amounts }) {
+function AmountDetails({
+  amounts,
+  keys,
+}: {
+  amounts: Amounts
+  keys?: (keyof Amounts)[]
+}) {
   return (
     <DetailList>
-      {(Object.keys(amountLabels) as (keyof Amounts)[]).map((key) => (
+      {(keys ?? (Object.keys(amountLabels) as (keyof Amounts)[])).map((key) => (
         <DetailItem key={key} label={amountLabels[key]}>
-          {formatPayrollMoney(amounts[key])}
+          {formatPayrollMoney(amounts[key] ?? null)}
         </DetailItem>
       ))}
     </DetailList>
@@ -198,9 +258,17 @@ function InvestigationTable({
   onPageChange: (page: number) => void
 }) {
   const align = (column: string) =>
-    column === "Details"
+    column === "Details" || column === "Action"
       ? "text-center"
-      : ["Approved Net", "Allocated", "Expected", "Observed"].includes(column)
+      : [
+            "Approved Net",
+            "Allocated",
+            "Verified Paid",
+            "Outstanding",
+            "Expected",
+            "Observed",
+            "Difference",
+          ].includes(column)
         ? "text-right tabular-nums"
         : ""
   return (
@@ -263,6 +331,156 @@ function InvestigationTable({
   )
 }
 
+type PayoutHistory = {
+  payout: null | {
+    id: string
+    attempt: null | { id: string; outcome: string; createdAt: string }
+    xenditPayout: null | {
+      providerId: string | null
+      status: string
+      attempts: {
+        id: string
+        providerId: string | null
+        status: string
+        amount: string
+        currency: string
+        failureCode: string | null
+        createdAt: string
+        providerUpdatedAt: string | null
+        events: {
+          id: string
+          event: string
+          providerUpdatedAt: string
+          observedAt: string
+        }[]
+      }[]
+    }
+  }
+}
+
+function PayoutHistoryDetails({
+  path,
+  payrollItemId,
+  summary = false,
+}: {
+  path: string
+  payrollItemId: string
+  summary?: boolean
+}) {
+  const history = useAsyncResource(
+    (signal) =>
+      apiRequest<PayoutHistory>(
+        `${path}/employees/${encodeURIComponent(payrollItemId)}/history`,
+        { signal },
+      ),
+    [path, payrollItemId],
+  )
+  if (history.loading)
+    return (
+      <p role="status" className="text-sm text-muted-foreground">
+        Loading payout history…
+      </p>
+    )
+  if (history.error)
+    return <SidePanelError message={history.error} onRetry={history.retry} />
+  const payout = history.data?.payout
+  if (summary) {
+    const latest = payout?.xenditPayout?.attempts.at(-1)
+    return latest ? (
+      <DetailList>
+        <DetailItem label="Requested amount">
+          {formatPayrollMoney(latest.amount)} {latest.currency}
+        </DetailItem>
+        <DetailItem label="Latest provider update">
+          {date(latest.providerUpdatedAt)}
+        </DetailItem>
+      </DetailList>
+    ) : null
+  }
+  return (
+    <>
+      <SidePanelSection title="Payout attempt history">
+        {payout?.attempt && (
+          <DetailList>
+            <DetailItem label="Local simulator attempt">
+              {payout.attempt.id}
+            </DetailItem>
+            <DetailItem label="Simulation outcome">
+              {attemptLabel({ ...payout.attempt, source: "LOCAL_SIMULATOR" })}
+            </DetailItem>
+            <DetailItem label="Recorded at">
+              {date(payout.attempt.createdAt)}
+            </DetailItem>
+          </DetailList>
+        )}
+        {payout?.xenditPayout?.attempts.map((attempt, index) => (
+          <div key={attempt.id} className="min-w-0 border-t border-border py-3">
+            <p className="text-sm font-medium">
+              Xendit attempt {index + 1}
+              {index > 0 ? " · Retry" : " · Initial attempt"}
+            </p>
+            <DetailList>
+              <DetailItem label="Attempt reference">{attempt.id}</DetailItem>
+              <DetailItem label="Provider payout ID">
+                {attempt.providerId ?? "—"}
+              </DetailItem>
+              <DetailItem label="Provider status">
+                {label(attempt.status)}
+              </DetailItem>
+              <DetailItem label="Requested amount">
+                {formatPayrollMoney(attempt.amount)} {attempt.currency}
+              </DetailItem>
+              <DetailItem label="Submitted">
+                {date(attempt.createdAt)}
+              </DetailItem>
+              <DetailItem label="Last provider update">
+                {date(attempt.providerUpdatedAt)}
+              </DetailItem>
+              {attempt.failureCode && (
+                <DetailItem label="Failure code">
+                  {attempt.failureCode}
+                </DetailItem>
+              )}
+            </DetailList>
+          </div>
+        ))}
+        {!payout?.attempt && !payout?.xenditPayout?.attempts.length && (
+          <p className="text-xs text-muted-foreground">
+            No recorded payout attempts.
+          </p>
+        )}
+      </SidePanelSection>
+      <SidePanelSection title="Provider webhook history">
+        {payout?.xenditPayout?.attempts.flatMap((attempt) =>
+          attempt.events.map((event) => (
+            <div key={event.id} className="min-w-0 border-t border-border py-3">
+              <p className="text-sm font-medium">{label(event.event)}</p>
+              <DetailList>
+                <DetailItem label="Attempt reference">{attempt.id}</DetailItem>
+                <DetailItem label="Provider update">
+                  {date(event.providerUpdatedAt)}
+                </DetailItem>
+                <DetailItem label="Observed">
+                  {date(event.observedAt)}
+                </DetailItem>
+              </DetailList>
+            </div>
+          )),
+        )}
+        {!payout?.xenditPayout?.attempts.some(
+          (attempt) => attempt.events.length,
+        ) && (
+          <p className="text-xs text-muted-foreground">
+            {payout?.attempt && !payout?.xenditPayout
+              ? "Local simulator records do not have provider webhook history."
+              : "No recorded provider webhook events."}
+          </p>
+        )}
+      </SidePanelSection>
+    </>
+  )
+}
+
 function ExceptionEvidence({ entry }: { entry: Exception }) {
   return (
     <>
@@ -307,16 +525,24 @@ function ExceptionEvidence({ entry }: { entry: Exception }) {
         <DetailItem label="Last observed">
           {date(entry.lastObservedAt)}
         </DetailItem>
-        {entry.batchId && (
-          <DetailItem label="Batch">{entry.batchId}</DetailItem>
-        )}
-        {entry.payoutId && (
-          <DetailItem label="Payout record">{entry.payoutId}</DetailItem>
-        )}
-        {entry.attemptId && (
-          <DetailItem label="Simulator attempt">{entry.attemptId}</DetailItem>
+        {entry.providerId && (
+          <DetailItem label="Provider payout ID">{entry.providerId}</DetailItem>
         )}
       </DetailList>
+      <details className="mt-3 text-xs text-muted-foreground">
+        <summary className="cursor-pointer">Technical references</summary>
+        <DetailList>
+          {entry.batchId && (
+            <DetailItem label="Batch">{entry.batchId}</DetailItem>
+          )}
+          {entry.payoutId && (
+            <DetailItem label="Payout record">{entry.payoutId}</DetailItem>
+          )}
+          {entry.attemptId && (
+            <DetailItem label="Attempt reference">{entry.attemptId}</DetailItem>
+          )}
+        </DetailList>
+      </details>
     </>
   )
 }
@@ -529,7 +755,7 @@ function ExceptionInvestigation({
                     </DetailItem>
                   )}
                   {decision.attemptId && (
-                    <DetailItem label="Simulator attempt">
+                    <DetailItem label="Attempt reference">
                       {decision.attemptId}
                     </DetailItem>
                   )}
@@ -614,6 +840,19 @@ function ExceptionInvestigation({
 
 function ReconciliationDashboard() {
   const params = useSearchParams()
+  const pathname = usePathname()
+  const section = pathname.endsWith("/employees")
+    ? "employees"
+    : pathname.endsWith("/exceptions")
+      ? "exceptions"
+      : "overview"
+  const sectionHref = (part: string) => {
+    const base =
+      "/module/payroll/reconciliation" + (part === "overview" ? "" : "/" + part)
+    const query = new URLSearchParams(params.toString())
+    query.delete("review")
+    return base + (query.size ? "?" + query.toString() : "")
+  }
   const account = usePortalAccount()
   const manage =
     canManagePayroll(account) &&
@@ -629,24 +868,75 @@ function ReconciliationDashboard() {
   const [search, setSearch] = useState("")
   const { query, pending } = useTableSearchQuery(search)
   const [payoutStatus, setPayoutStatus] = useState("")
+  const [source, setSource] = useState("")
+  const [lifecycle, setLifecycle] = useState("")
   const [category, setCategory] = useState("")
   const [observation, setObservation] = useState("")
   const [page, setPage] = useState(1)
   const [exceptionPage, setExceptionPage] = useState(1)
-  const [selected, setSelected] = useState<
+  const [selectedValue, setSelected] = useState<
     { employee: Employee } | { exception: Exception } | null
   >(null)
+  const [employeeTab, setEmployeeTab] = useState("overview")
   const [recording, setRecording] = useState(false)
   const [decisionOpen, setDecisionOpen] = useState(false)
   const runs = useAsyncResource(
-    (signal) =>
-      listPayrollRuns({
-        page: runPage,
-        search: runQuery,
+    async (signal) => {
+      const revisionSearch =
+        section === "employees" &&
+        /^(?:revision\s*)?\d+$/i.test(runQuery.trim())
+      if (!revisionSearch)
+        return listPayrollRuns({
+          page: runPage,
+          search: runQuery,
+          status: "APPROVED",
+          signal,
+        })
+      const needle = runQuery
+        .trim()
+        .replace(/^revision\s*/i, "")
+        .toLowerCase()
+      const first = await listPayrollRuns({
+        page: 1,
         status: "APPROVED",
         signal,
-      }),
-    [runPage, runQuery],
+      })
+      const matches = [...first.rows]
+      for (
+        let index = 2;
+        index <= Math.ceil(first.total / first.pageSize);
+        index++
+      ) {
+        const next = await listPayrollRuns({
+          page: index,
+          status: "APPROVED",
+          signal,
+        })
+        matches.push(...next.rows)
+      }
+      const filtered = matches.filter(
+        (run) =>
+          run.status === "APPROVED" &&
+          run.latestCalculation &&
+          (/^revision/i.test(runQuery.trim())
+            ? String(run.latestCalculation.revision) === needle
+            : [
+                run.reference,
+                run.period.cutoffLabel,
+                String(run.latestCalculation.revision),
+              ].some((value) => value?.toLowerCase().includes(needle))),
+      )
+      return {
+        ...first,
+        rows: filtered.slice(
+          (runPage - 1) * first.pageSize,
+          runPage * first.pageSize,
+        ),
+        page: runPage,
+        total: filtered.length,
+      }
+    },
+    [runPage, runQuery, section],
   )
   const path =
     "/api/payroll/runs/" + encodeURIComponent(runId) + "/reconciliation"
@@ -662,14 +952,36 @@ function ReconciliationDashboard() {
             payoutStatus,
             category,
             observation,
+            source,
+            lifecycle,
           }),
         { signal },
       ),
-    [runId, page, exceptionPage, query, payoutStatus, category, observation],
+    [
+      runId,
+      page,
+      exceptionPage,
+      query,
+      payoutStatus,
+      category,
+      observation,
+      source,
+      lifecycle,
+    ],
     { enabled: Boolean(runId) },
   )
   const data =
     runId && !resource.loading && !resource.error ? resource.data : undefined
+  const selected =
+    selectedValue && "employee" in selectedValue
+      ? {
+          employee:
+            data?.employees.rows.find(
+              (row) =>
+                row.payrollItemId === selectedValue.employee.payrollItemId,
+            ) ?? selectedValue.employee,
+        }
+      : selectedValue
   const eligible = (runs.data?.rows ?? []).filter(
     (run) => run.status === "APPROVED" && run.latestCalculation,
   )
@@ -687,9 +999,22 @@ function ReconciliationDashboard() {
     runOptions.unshift({
       value: runId,
       label: data
-        ? data.period + " · Revision " + data.revision
+        ? [data.runReference, data.period, "Revision " + data.revision]
+            .filter(Boolean)
+            .join(" · ")
         : "Linked payroll run",
     })
+  }
+
+  function selectRun(value: string) {
+    setPage(1)
+    setExceptionPage(1)
+    setSelected(null)
+    setDecisionOpen(false)
+    const url = new URL(window.location.href)
+    if (value) url.searchParams.set("run", value)
+    else url.searchParams.delete("run")
+    window.history.replaceState(null, "", url)
   }
 
   async function record() {
@@ -714,90 +1039,182 @@ function ReconciliationDashboard() {
     >
       <PageHeader
         headingId="reconciliation-heading"
-        title="Reconciliation"
-        description="Review approved payroll amounts, payout outcomes, and discrepancies."
+        title={
+          section === "employees"
+            ? "Employees"
+            : section === "exceptions"
+              ? "Reconciliation Exceptions"
+              : "Reconciliation"
+        }
+        description={
+          section === "employees"
+            ? "Review employee payroll settlements, payment sources, and payout statuses for the selected payroll run."
+            : section === "exceptions"
+              ? "Investigate payment discrepancies, provider conflicts, failed payouts, and unresolved payroll settlements."
+              : "Review approved payroll amounts, provider payment outcomes, and financial discrepancies."
+        }
+        mobileActions="stack"
+        actions={
+          section === "employees" ? (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  variant="outline"
+                  size="panel"
+                  aria-label="Approved payroll run"
+                >
+                  <span className="max-w-[min(55vw,340px)] truncate">
+                    {runOptions.find((option) => option.value === runId)
+                      ?.label ?? "Select approved run"}
+                  </span>
+                  <ChevronDown size={14} aria-hidden="true" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <div
+                  className="p-2"
+                  onKeyDown={(event) => event.stopPropagation()}
+                >
+                  <SearchField
+                    label="Search approved payroll runs"
+                    placeholder="Search period, run or revision…"
+                    value={runSearch}
+                    onChange={(event) => {
+                      setRunSearch(event.target.value)
+                      setRunPage(1)
+                    }}
+                    fullWidth
+                  />
+                </div>
+                {runId && (
+                  <DropdownMenuItem onSelect={() => selectRun("")}>
+                    Clear selection
+                  </DropdownMenuItem>
+                )}
+                {runs.loading || runPending ? (
+                  <p
+                    role="status"
+                    className="px-2 py-2 text-xs text-muted-foreground"
+                  >
+                    Searching payroll runs…
+                  </p>
+                ) : eligible.length ? (
+                  eligible.map((run) => (
+                    <DropdownMenuItem
+                      key={run.id}
+                      onSelect={() => selectRun(run.id)}
+                    >
+                      {[
+                        run.reference,
+                        run.period.cutoffLabel,
+                        "Revision " + run.latestCalculation!.revision,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </DropdownMenuItem>
+                  ))
+                ) : (
+                  <p className="px-2 py-2 text-xs text-muted-foreground">
+                    {runQuery
+                      ? "No matching approved runs"
+                      : "No approved payroll runs"}
+                  </p>
+                )}
+                {runs.data && runs.data.total > runs.data.pageSize && (
+                  <TablePaginationFooter
+                    {...pageRange(runPage, runs.data.pageSize, runs.data.total)}
+                    page={runPage}
+                    total={runs.data.total}
+                    totalPages={Math.ceil(runs.data.total / runs.data.pageSize)}
+                    label="Approved run options"
+                    onPageChange={setRunPage}
+                  />
+                )}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          ) : undefined
+        }
       />
       <div className="mt-[18px] grid min-w-0 gap-5 max-[767px]:mt-[14px]">
-        {showTransition || params.get("review") === "transition" ? (
-          <PayrollTransitionReview
-            linkedRunId={runId}
-            onChanged={resource.retry}
-          />
-        ) : (
-          <SidePanelSection
-            title="Payroll Transition Adjustments"
-            action={
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setShowTransition(true)}
-              >
-                Open transition review
-              </Button>
-            }
-          >
-            <p className="m-0 text-xs text-muted-foreground">
-              Review linked adjustments and verified payment evidence.
-            </p>
-          </SidePanelSection>
-        )}
-        <div className={filterBarClass}>
-          <SearchField
-            label="Search approved periods"
-            placeholder="Search payroll period…"
-            value={runSearch}
-            onChange={(event) => {
-              setRunSearch(event.target.value)
-              setRunPage(1)
-            }}
-          />
-          <FilterSelect
-            fitOptions
-            label="Approved payroll run"
-            value={runId}
-            options={[
-              { value: "", label: "Select approved run" },
-              ...runOptions,
-            ]}
-            onChange={(value) => {
-              setPage(1)
-              setExceptionPage(1)
-              setSelected(null)
-              setDecisionOpen(false)
-              const url = new URL(window.location.href)
-              if (value) url.searchParams.set("run", value)
-              else url.searchParams.delete("run")
-              window.history.replaceState(null, "", url)
-            }}
-          />
-          {runs.data && runs.data.total > runs.data.pageSize && (
-            <TablePaginationFooter
-              {...pageRange(runPage, runs.data.pageSize, runs.data.total)}
-              page={runPage}
-              total={runs.data.total}
-              totalPages={Math.ceil(runs.data.total / runs.data.pageSize)}
-              label="Approved run options"
-              onPageChange={setRunPage}
+        {section === "overview" &&
+          (showTransition || params.get("review") === "transition" ? (
+            <PayrollTransitionReview
+              linkedRunId={runId}
+              onChanged={resource.retry}
             />
-          )}
-        </div>
+          ) : (
+            <SidePanelSection
+              title="Payroll Transition Adjustments"
+              action={
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setShowTransition(true)}
+                >
+                  Open transition review
+                </Button>
+              }
+            >
+              <p className="m-0 text-xs text-muted-foreground">
+                Review linked adjustments and verified payment evidence.
+              </p>
+            </SidePanelSection>
+          ))}
+        {section !== "employees" && (
+          <div className={filterBarClass}>
+            <SearchField
+              label="Search approved periods"
+              placeholder="Search payroll period…"
+              value={runSearch}
+              onChange={(event) => {
+                setRunSearch(event.target.value)
+                setRunPage(1)
+              }}
+            />
+            <FilterSelect
+              fitOptions
+              label="Approved payroll run"
+              value={runId}
+              options={[
+                { value: "", label: "Select approved run" },
+                ...runOptions,
+              ]}
+              onChange={selectRun}
+            />
+            {runs.data && runs.data.total > runs.data.pageSize && (
+              <TablePaginationFooter
+                {...pageRange(runPage, runs.data.pageSize, runs.data.total)}
+                page={runPage}
+                total={runs.data.total}
+                totalPages={Math.ceil(runs.data.total / runs.data.pageSize)}
+                label="Approved run options"
+                onPageChange={setRunPage}
+              />
+            )}
+          </div>
+        )}
         {runs.error && (
           <SidePanelError message={runs.error} onRetry={runs.retry} />
         )}
-        {!runs.loading && !runPending && !runs.error && !eligible.length && (
-          <EmptyState
-            title={
-              runQuery
-                ? "No matching approved runs"
-                : "No approved payroll runs"
-            }
-            size="sm"
-          />
-        )}
+        {section !== "employees" &&
+          !runs.loading &&
+          !runPending &&
+          !runs.error &&
+          !eligible.length && (
+            <EmptyState
+              title={
+                runQuery
+                  ? "No matching approved runs"
+                  : "No approved payroll runs"
+              }
+              size="sm"
+            />
+          )}
         {resource.error && (
           <SidePanelError message={resource.error} onRetry={resource.retry} />
         )}
-        {runId &&
+        {section === "overview" &&
+          runId &&
           (deductionRun === runId ? (
             <PayrollDeductionReview
               key={runId}
@@ -817,220 +1234,403 @@ function ReconciliationDashboard() {
           ))}
         {runId && !resource.error && (
           <>
-            {remittanceRun === runId ? (
-              <PayrollRemittanceReview
-                key={runId}
-                runId={runId}
-                canEdit={manage}
-              />
-            ) : (
-              <div>
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => setRemittanceRun(runId)}
-                >
-                  Open payroll remittances
-                </Button>
-              </div>
-            )}
-            <SidePanelSection
-              title="Reconciliation Summary"
-              action={
-                manage &&
-                data && (
+            {section === "overview" &&
+              (remittanceRun === runId ? (
+                <PayrollRemittanceReview
+                  key={runId}
+                  runId={runId}
+                  canEdit={manage}
+                />
+              ) : (
+                <div>
                   <Button
                     type="button"
                     variant="outline"
-                    disabled={recording}
-                    onClick={record}
+                    onClick={() => setRemittanceRun(runId)}
                   >
-                    {recording ? "Recording…" : "Record observations"}
+                    Open payroll remittances
                   </Button>
-                )
-              }
-            >
-              {data && <AmountDetails amounts={data.amounts} />}
-              {data?.outstanding != null && (
-                <DetailList>
-                  <DetailItem label="Outstanding after verified payments">
-                    {formatPayrollMoney(data.outstanding)}
-                  </DetailItem>
-                </DetailList>
-              )}
-              {data && !data.batch && (
-                <Alert>No disbursement records yet.</Alert>
-              )}
-              {data && (
-                <p className="m-0 text-xs">
-                  Local simulator confirmations account for simulated outcomes
-                  only. Real confirmed paid is reported separately.
+                </div>
+              ))}
+            {section === "overview" && (
+              <SidePanelSection
+                title="Reconciliation Summary"
+                action={
+                  manage &&
+                  data && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={recording}
+                      onClick={record}
+                    >
+                      {recording ? "Recording…" : "Record observations"}
+                    </Button>
+                  )
+                }
+              >
+                {data && (
+                  <div className="grid gap-4 md:grid-cols-3">
+                    <div>
+                      <h3 className="text-sm font-semibold">
+                        Payroll obligations
+                      </h3>
+                      <AmountDetails
+                        amounts={data.amounts}
+                        keys={["approved", "allocated", "unresolved"]}
+                      />
+                    </div>
+                    <div>
+                      <h3 className="text-sm font-semibold">
+                        Payment outcomes
+                      </h3>
+                      <AmountDetails
+                        amounts={data.amounts}
+                        keys={[
+                          "providerConfirmed",
+                          "pending",
+                          "failed",
+                          "uncertain",
+                          "reversed",
+                          "realPaid",
+                        ]}
+                      />
+                      <p className="text-xs text-muted-foreground">
+                        Pending and failed amounts include applicable provider
+                        and simulator outcomes.
+                      </p>
+                    </div>
+                    <div>
+                      <h3 className="text-sm font-semibold">
+                        Simulator outcomes
+                      </h3>
+                      <AmountDetails
+                        amounts={data.amounts}
+                        keys={["simulatedConfirmed"]}
+                      />
+                      <p className="text-xs text-muted-foreground">
+                        Simulation outcomes are not provider settlements.
+                      </p>
+                    </div>
+                  </div>
+                )}
+                {data?.outstanding != null && (
+                  <DetailList>
+                    <DetailItem label="Outstanding after verified payments">
+                      {formatPayrollMoney(data.outstanding)}
+                    </DetailItem>
+                  </DetailList>
+                )}
+                {data && !data.batch && (
+                  <Alert>No disbursement records yet.</Alert>
+                )}
+                {data && (
+                  <p className="m-0 text-xs">
+                    Local simulator confirmations account for simulated outcomes
+                    only. Real confirmed paid is reported separately.
+                  </p>
+                )}
+                <p className="m-0 text-xs text-muted-foreground">
+                  Outstanding after verified payments is the remaining approved
+                  obligation after verified settlement evidence.
                 </p>
-              )}
-            </SidePanelSection>
-            <SidePanelSection title="Employee Reconciliation">
-              <div className={filterBarClass}>
-                <SearchField
-                  label="Search employees"
-                  placeholder="Search employee name or ID…"
-                  value={search}
-                  onChange={(event) => {
-                    setSearch(event.target.value)
-                    setPage(1)
-                  }}
-                />
-                <FilterSelect
-                  fitOptions
-                  label="Payout status"
-                  value={payoutStatus}
-                  onChange={(value) => {
-                    setPayoutStatus(value)
-                    setPage(1)
-                  }}
-                  options={options(
-                    [
-                      "NOT_STARTED",
-                      "PENDING",
-                      "SUCCEEDED",
-                      "FAILED",
-                      "MATCHED",
-                      "EXCEPTION",
-                    ],
-                    "All payout statuses",
+              </SidePanelSection>
+            )}
+            {section === "overview" && data && (
+              <div className="grid gap-3">
+                <SidePanelSection title="Employees preview">
+                  {data.preview && (
+                    <p className="text-sm">
+                      {data.preview.totalEmployees} employees ·{" "}
+                      {data.preview.attentionEmployees} requiring attention
+                    </p>
                   )}
-                />
-              </div>
-              <InvestigationTable
-                title="Employee reconciliation"
-                columns={[
-                  "Employee",
-                  "Approved Net",
-                  "Allocated",
-                  "Payout Status",
-                  "Discrepancy",
-                  "Details",
-                ]}
-                grid="grid min-w-[700px] grid-cols-[minmax(144px,1.35fr)_minmax(106px,1fr)_minmax(106px,1fr)_minmax(120px,1fr)_minmax(105px,1fr)_56px] items-center gap-2 px-4 py-3 text-xs"
-                loading={resource.loading || pending}
-                pagination={data?.employees}
-                onPageChange={setPage}
-                empty={
-                  search || payoutStatus
-                    ? "No matching employees"
-                    : "No employee reconciliation records"
-                }
-                rows={(data?.employees.rows ?? []).map((employee) => ({
-                  id: employee.payrollItemId,
-                  cells: [
-                    <div key="identity">
-                      <strong>{employee.employeeName}</strong>
-                      <div className="text-muted-foreground">
-                        {employee.employeeNumber}
-                      </div>
-                    </div>,
-                    formatPayrollMoney(employee.amounts.approved),
-                    formatPayrollMoney(employee.amounts.allocated),
-                    <Pill key="status" tone="neutral">
-                      {label(employee.attempt?.outcome ?? employee.status)}
-                    </Pill>,
-                    employee.discrepancies.length || "—",
-                    <Details
-                      key="details"
-                      name={"View reconciliation for " + employee.employeeName}
-                      onClick={() => setSelected({ employee })}
-                    />,
-                  ],
-                }))}
-              />
-            </SidePanelSection>
-            <SidePanelSection title="Exceptions">
-              <div className={filterBarClass}>
-                <FilterSelect
-                  fitOptions
-                  label="Exception category"
-                  value={category}
-                  onChange={(value) => {
-                    setCategory(value)
-                    setExceptionPage(1)
-                  }}
-                  options={options(categories, "All categories")}
-                />
-                <FilterSelect
-                  fitOptions
-                  label="Observation state"
-                  value={observation}
-                  onChange={(value) => {
-                    setObservation(value)
-                    setExceptionPage(1)
-                  }}
-                  options={options(
-                    ["CURRENT", "HISTORICAL"],
-                    "Current and historical",
+                  {data.preview?.employees.map((employee) => (
+                    <p className="text-sm" key={employee.payrollItemId}>
+                      {employee.employeeName} · {employee.discrepancies} current
+                      discrepancies
+                    </p>
+                  ))}
+                  <Button asChild variant="outline">
+                    <Link href={sectionHref("employees")}>
+                      View Employees →
+                    </Link>
+                  </Button>
+                </SidePanelSection>
+                <SidePanelSection title="Exceptions preview">
+                  {data.preview && (
+                    <p className="text-sm">
+                      {data.preview.currentExceptions} current exceptions
+                    </p>
                   )}
-                />
+                  {data.preview?.exceptions.map((entry) => (
+                    <p
+                      className="text-sm"
+                      key={entry.category + entry.subjectId}
+                    >
+                      {label(entry.category)} ·{" "}
+                      {entry.employeeName ?? entry.subjectId} ·{" "}
+                      {formatPayrollMoney(entry.expected)} ·{" "}
+                      {entry.lifecycle ? label(entry.lifecycle) : "Unrecorded"}
+                    </p>
+                  ))}
+                  <Button asChild variant="outline">
+                    <Link href={sectionHref("exceptions")}>
+                      View All Exceptions →
+                    </Link>
+                  </Button>
+                </SidePanelSection>
               </div>
-              <InvestigationTable
-                title="Exceptions"
-                columns={[
-                  "Exception",
-                  "Employee / Record",
-                  "Expected",
-                  "Observed",
-                  "Detection / Review",
-                  "Last Observed",
-                  "Details",
-                ]}
-                grid="grid min-w-[800px] grid-cols-[minmax(114px,1.2fr)_minmax(110px,1.2fr)_minmax(95px,1fr)_minmax(95px,1fr)_minmax(80px,.8fr)_minmax(110px,1fr)_56px] items-center gap-2 px-4 py-3 text-xs"
-                loading={resource.loading}
-                pagination={data?.exceptions}
-                onPageChange={setExceptionPage}
-                empty={
-                  category
-                    ? "No matching exceptions"
-                    : observation === "HISTORICAL"
-                      ? "No persisted exception history"
-                      : "No reconciliation discrepancies"
+            )}
+            {section === "employees" && (
+              <SidePanelSection
+                title="Employee records"
+                className="[&>div:first-child]:flex-wrap"
+                action={
+                  <div className={filterBarClass}>
+                    <SearchField
+                      label="Search employees"
+                      placeholder="Search employee name or ID…"
+                      value={search}
+                      onChange={(event) => {
+                        setSearch(event.target.value)
+                        setPage(1)
+                      }}
+                    />
+                    <FilterSelect
+                      fitOptions
+                      label="Payout status"
+                      value={payoutStatus}
+                      onChange={(value) => {
+                        setPayoutStatus(value)
+                        setPage(1)
+                      }}
+                      options={options(
+                        [
+                          "NOT_STARTED",
+                          "PENDING",
+                          "PROCESSING",
+                          "UNCERTAIN",
+                          "REVERSED",
+                          "SUCCEEDED",
+                          "FAILED",
+                          "MATCHED",
+                          "EXCEPTION",
+                        ],
+                        "All payout statuses",
+                      )}
+                    />
+                    <FilterSelect
+                      fitOptions
+                      label="Payout source"
+                      value={source}
+                      onChange={(value) => {
+                        setSource(value)
+                        setPage(1)
+                      }}
+                      options={[
+                        { value: "", label: "All sources" },
+                        { value: "XENDIT_TEST", label: "Xendit" },
+                        { value: "LOCAL_SIMULATOR", label: "Local simulator" },
+                      ]}
+                    />
+                  </div>
                 }
-                rows={(data?.exceptions.rows ?? []).map((entry) => ({
-                  id: entry.category + ":" + entry.subjectId,
-                  cells: [
-                    label(entry.category),
-                    <span key="record" className="break-all">
-                      {entry.employeeName ?? entry.subjectId}
-                    </span>,
-                    formatPayrollMoney(entry.expected),
-                    formatPayrollMoney(entry.observed),
-                    <div key="state" className="grid justify-items-start gap-1">
+              >
+                <InvestigationTable
+                  title="Employee records"
+                  columns={[
+                    "Employee",
+                    "Approved Net",
+                    "Allocated",
+                    "Verified Paid",
+                    "Outstanding",
+                    "Source",
+                    "Status",
+                    "Discrepancy",
+                    "Action",
+                  ]}
+                  grid="grid min-w-[980px] grid-cols-[minmax(145px,1.3fr)_repeat(4,minmax(90px,1fr))_minmax(95px,1fr)_minmax(115px,1fr)_minmax(92px,1fr)_56px] items-center gap-3 px-4 py-3 text-xs"
+                  loading={resource.loading || pending}
+                  pagination={data?.employees}
+                  onPageChange={setPage}
+                  empty={
+                    search || payoutStatus || source
+                      ? "No matching employees"
+                      : "No employee records"
+                  }
+                  rows={(data?.employees.rows ?? []).map((employee) => ({
+                    id: employee.payrollItemId,
+                    cells: [
+                      <div key="identity">
+                        <strong>{employee.employeeName}</strong>
+                        <div className="text-muted-foreground">
+                          {employee.employeeNumber}
+                        </div>
+                      </div>,
+                      formatPayrollMoney(employee.amounts.approved),
+                      formatPayrollMoney(employee.amounts.allocated),
+                      formatPayrollMoney(employee.amounts.realPaid),
+                      formatPayrollMoney(employee.amounts.unresolved),
                       <Pill
+                        key="source"
                         tone={
-                          entry.observation === "CURRENT"
-                            ? "warning"
+                          employee.attempt?.source === "XENDIT_TEST"
+                            ? "info"
                             : "neutral"
                         }
                       >
-                        {label(entry.observation)}
-                      </Pill>
-                      <span>
-                        {entry.lifecycle
-                          ? label(entry.lifecycle)
-                          : "Unrecorded"}
-                      </span>
-                    </div>,
-                    date(entry.lastObservedAt),
-                    <Details
-                      key="details"
-                      name={
-                        "View " +
-                        label(entry.category) +
-                        " for " +
-                        (entry.employeeName ?? entry.subjectId)
-                      }
-                      onClick={() => setSelected({ exception: entry })}
-                    />,
-                  ],
-                }))}
-              />
-            </SidePanelSection>
+                        {employee.attempt?.source === "XENDIT_TEST"
+                          ? "Xendit"
+                          : employee.attempt?.source === "LOCAL_SIMULATOR"
+                            ? "Local simulator"
+                            : "—"}
+                      </Pill>,
+                      <Pill
+                        key="status"
+                        tone={statusTone(
+                          employee.attempt?.outcome ?? employee.status,
+                        )}
+                      >
+                        {employee.attempt
+                          ? attemptLabel(employee.attempt)
+                          : label(employee.status)}
+                      </Pill>,
+                      employee.discrepancies.length || "—",
+                      <Details
+                        key="details"
+                        name={
+                          "View reconciliation for " + employee.employeeName
+                        }
+                        onClick={() => {
+                          setEmployeeTab("overview")
+                          setSelected({ employee })
+                        }}
+                      />,
+                    ],
+                  }))}
+                />
+              </SidePanelSection>
+            )}
+            {section === "exceptions" && (
+              <SidePanelSection title="Exceptions">
+                <div className={filterBarClass}>
+                  <SearchField
+                    label="Search exceptions"
+                    placeholder="Search employee or category…"
+                    value={search}
+                    onChange={(event) => {
+                      setSearch(event.target.value)
+                      setExceptionPage(1)
+                    }}
+                  />
+                  <FilterSelect
+                    fitOptions
+                    label="Exception lifecycle"
+                    value={lifecycle}
+                    onChange={(value) => {
+                      setLifecycle(value)
+                      setExceptionPage(1)
+                    }}
+                    options={options(
+                      ["OPEN", "UNDER_REVIEW", "RESOLVED", "DISMISSED"],
+                      "All lifecycle statuses",
+                    )}
+                  />
+                  <FilterSelect
+                    fitOptions
+                    label="Exception category"
+                    value={category}
+                    onChange={(value) => {
+                      setCategory(value)
+                      setExceptionPage(1)
+                    }}
+                    options={options(categories, "All categories")}
+                  />
+                  <FilterSelect
+                    fitOptions
+                    label="Observation state"
+                    value={observation}
+                    onChange={(value) => {
+                      setObservation(value)
+                      setExceptionPage(1)
+                    }}
+                    options={options(
+                      ["CURRENT", "HISTORICAL"],
+                      "Current and historical",
+                    )}
+                  />
+                </div>
+                <InvestigationTable
+                  title="Exceptions"
+                  columns={[
+                    "Exception",
+                    "Employee / Record",
+                    "Expected",
+                    "Observed",
+                    "Difference",
+                    "Detection / Review",
+                    "Last Observed",
+                    "Details",
+                  ]}
+                  grid="grid min-w-[900px] grid-cols-[minmax(114px,1.2fr)_minmax(110px,1.2fr)_repeat(3,minmax(95px,1fr))_minmax(90px,.8fr)_minmax(110px,1fr)_56px] items-center gap-2 px-4 py-3 text-xs"
+                  loading={resource.loading}
+                  pagination={data?.exceptions}
+                  onPageChange={setExceptionPage}
+                  empty={
+                    category
+                      ? "No matching exceptions"
+                      : observation === "HISTORICAL"
+                        ? "No persisted exception history"
+                        : "No reconciliation discrepancies"
+                  }
+                  rows={(data?.exceptions.rows ?? []).map((entry) => ({
+                    id: entry.category + ":" + entry.subjectId,
+                    cells: [
+                      label(entry.category),
+                      <span key="record" className="break-all">
+                        {entry.employeeName ?? entry.subjectId}
+                      </span>,
+                      formatPayrollMoney(entry.expected),
+                      formatPayrollMoney(entry.observed),
+                      entry.difference?.startsWith("-")
+                        ? "−" + formatPayrollMoney(entry.difference.slice(1))
+                        : formatPayrollMoney(entry.difference),
+                      <div
+                        key="state"
+                        className="grid justify-items-start gap-1"
+                      >
+                        <Pill
+                          tone={
+                            entry.observation === "CURRENT"
+                              ? "warning"
+                              : "neutral"
+                          }
+                        >
+                          {label(entry.observation)}
+                        </Pill>
+                        <span>
+                          {entry.lifecycle
+                            ? label(entry.lifecycle)
+                            : "Unrecorded"}
+                        </span>
+                      </div>,
+                      date(entry.lastObservedAt),
+                      <Details
+                        key="details"
+                        name={
+                          "View " +
+                          label(entry.category) +
+                          " for " +
+                          (entry.employeeName ?? entry.subjectId)
+                        }
+                        onClick={() => setSelected({ exception: entry })}
+                      />,
+                    ],
+                  }))}
+                />
+              </SidePanelSection>
+            )}
           </>
         )}
         {selected && data && (
@@ -1047,69 +1647,172 @@ function ReconciliationDashboard() {
             <SidePanelHeader
               title={
                 "employee" in selected
-                  ? "Employee Reconciliation"
+                  ? "Employee Payment Details"
                   : "Exception Details"
+              }
+              meta={
+                "employee" in selected ? (
+                  <>
+                    <Pill
+                      tone={statusTone(
+                        selected.employee.attempt?.outcome ??
+                          selected.employee.status,
+                      )}
+                    >
+                      {selected.employee.attempt
+                        ? attemptLabel(selected.employee.attempt)
+                        : label(selected.employee.status)}
+                    </Pill>
+                    <Pill
+                      tone={
+                        selected.employee.attempt?.source === "XENDIT_TEST"
+                          ? "info"
+                          : "neutral"
+                      }
+                    >
+                      {selected.employee.attempt?.source === "XENDIT_TEST"
+                        ? "Xendit"
+                        : selected.employee.attempt?.source ===
+                            "LOCAL_SIMULATOR"
+                          ? "Local simulator"
+                          : "Source unavailable"}
+                    </Pill>
+                  </>
+                ) : undefined
               }
               description={
                 ("employee" in selected
-                  ? selected.employee.employeeName
+                  ? `${selected.employee.employeeName} · ${selected.employee.employeeNumber}`
                   : label(selected.exception.category)) +
                 " · " +
-                data.period
+                data.period +
+                " · " +
+                (data.runReference ?? runId) +
+                " · Revision " +
+                data.revision
               }
               wrapDescription
             />
-            <SidePanelBody>
-              <SidePanelSection title="Approved revision">
-                <DetailList>
-                  <DetailItem label="Payroll period">{data.period}</DetailItem>
-                  <DetailItem label="Payroll run">
-                    {data?.runReference ?? runId}
-                  </DetailItem>
-                  <DetailItem label="Revision">{data.revision}</DetailItem>
-                  <DetailItem label="Approval event">
-                    {data.approval.id}
-                  </DetailItem>
-                </DetailList>
-              </SidePanelSection>
-              {"employee" in selected ? (
-                <>
-                  <SidePanelSection title="Employee overview">
-                    <DetailList>
-                      <DetailItem label="Employee">
-                        {selected.employee.employeeName}
-                      </DetailItem>
-                      <DetailItem label="Employee identifier">
-                        {selected.employee.employeeNumber}
-                      </DetailItem>
-                      <DetailItem label="Reconciliation status">
-                        {label(selected.employee.status)}
-                      </DetailItem>
-                    </DetailList>
-                    <AmountDetails amounts={selected.employee.amounts} />
-                  </SidePanelSection>
-                  <SidePanelSection title="Payout evidence">
-                    <DetailList>
-                      <DetailItem label="Batch">{data.batch?.id}</DetailItem>
-                      <DetailItem label="Payout record">
-                        {selected.employee.payoutId}
-                      </DetailItem>
-                      {selected.employee.attempt && (
-                        <>
-                          <DetailItem label="Simulator outcome">
-                            {label(selected.employee.attempt.outcome)}
+            {"employee" in selected ? (
+              <Tabs
+                value={employeeTab}
+                onValueChange={setEmployeeTab}
+                className="flex min-h-0 min-w-0 flex-1 flex-col"
+              >
+                <TabsList
+                  aria-label="Employee payment detail sections"
+                  variant="underline"
+                >
+                  <TabsTrigger value="overview" variant="underline">
+                    Overview
+                  </TabsTrigger>
+                  <TabsTrigger value="history" variant="underline">
+                    Payment History
+                  </TabsTrigger>
+                  <TabsTrigger value="exceptions" variant="underline">
+                    Exceptions
+                  </TabsTrigger>
+                </TabsList>
+                <SidePanelBody>
+                  <TabsContent
+                    value="overview"
+                    className="mt-0 gap-5 data-[state=active]:grid"
+                  >
+                    <SidePanelSection title="Payroll information">
+                      <DetailList>
+                        <DetailItem label="Employee">
+                          {selected.employee.employeeName}
+                        </DetailItem>
+                        <DetailItem label="Employee ID">
+                          {selected.employee.employeeNumber}
+                        </DetailItem>
+                        <DetailItem label="Payroll period">
+                          {data.period}
+                        </DetailItem>
+                        <DetailItem label="Payroll run">
+                          {data.runReference ?? runId}
+                        </DetailItem>
+                        <DetailItem label="Approved revision">
+                          {data.revision}
+                        </DetailItem>
+                        <DetailItem label="Approved net pay">
+                          {formatPayrollMoney(
+                            selected.employee.amounts.approved,
+                          )}
+                        </DetailItem>
+                      </DetailList>
+                    </SidePanelSection>
+                    <SidePanelSection title="Settlement summary">
+                      <AmountDetails
+                        amounts={selected.employee.amounts}
+                        keys={[
+                          "allocated",
+                          "realPaid",
+                          "providerConfirmed",
+                          "simulatedConfirmed",
+                          "unresolved",
+                        ]}
+                      />
+                    </SidePanelSection>
+                    <SidePanelSection title="Current payout">
+                      {selected.employee.attempt ? (
+                        <DetailList>
+                          <DetailItem label="Source">
+                            {selected.employee.attempt.source === "XENDIT_TEST"
+                              ? "Xendit"
+                              : selected.employee.attempt.source ===
+                                  "LOCAL_SIMULATOR"
+                                ? "Local simulator"
+                                : "Unknown"}
                           </DetailItem>
-                          <DetailItem label="Simulator attempt">
+                          <DetailItem label="Outcome">
+                            {attemptLabel(selected.employee.attempt)}
+                          </DetailItem>
+                          {selected.employee.attempt.providerStatus && (
+                            <DetailItem label="Provider status">
+                              {label(selected.employee.attempt.providerStatus)}
+                            </DetailItem>
+                          )}
+                          {selected.employee.attempt.providerId && (
+                            <DetailItem label="Provider payout reference">
+                              {selected.employee.attempt.providerId}
+                            </DetailItem>
+                          )}
+                          <DetailItem label="Attempt reference">
                             {selected.employee.attempt.id}
                           </DetailItem>
                           <DetailItem label="Recorded at">
                             {date(selected.employee.attempt.createdAt)}
                           </DetailItem>
-                        </>
+                        </DetailList>
+                      ) : (
+                        <EmptyState
+                          title="No payout attempt recorded"
+                          size="sm"
+                        />
                       )}
-                    </DetailList>
-                  </SidePanelSection>
-                  <SidePanelSection title="Current discrepancies">
+                      {selected.employee.attempt?.source === "XENDIT_TEST" && (
+                        <PayoutHistoryDetails
+                          path={path}
+                          payrollItemId={selected.employee.payrollItemId}
+                          summary
+                        />
+                      )}
+                    </SidePanelSection>
+                  </TabsContent>
+                  <TabsContent
+                    value="history"
+                    className="mt-0 gap-5 data-[state=active]:grid"
+                  >
+                    <PayoutHistoryDetails
+                      path={path}
+                      payrollItemId={selected.employee.payrollItemId}
+                    />
+                  </TabsContent>
+                  <TabsContent
+                    value="exceptions"
+                    className="mt-0 gap-5 data-[state=active]:grid"
+                  >
                     {selected.employee.discrepancies.length ? (
                       selected.employee.discrepancies.map((entry) => (
                         <SidePanelSection
@@ -1117,16 +1820,54 @@ function ReconciliationDashboard() {
                           title={label(entry.category)}
                         >
                           <ExceptionEvidence entry={entry} />
+                          <details>
+                            <summary className="cursor-pointer text-sm font-medium">
+                              Investigation details
+                            </summary>
+                            <ExceptionInvestigation
+                              entry={entry}
+                              path={path}
+                              manage={manage}
+                              onDecisionOpenChange={setDecisionOpen}
+                              onRefresh={() => {
+                                setDecisionOpen(false)
+                                resource.retry()
+                              }}
+                            />
+                          </details>
                         </SidePanelSection>
                       ))
                     ) : (
-                      <p className="m-0 text-xs">No current discrepancies.</p>
+                      <EmptyState
+                        title="No current reconciliation exceptions"
+                        size="sm"
+                      />
                     )}
-                  </SidePanelSection>
-                </>
-              ) : (
+                  </TabsContent>
+                </SidePanelBody>
+              </Tabs>
+            ) : (
+              <SidePanelBody>
+                <SidePanelSection title="Approved revision">
+                  <DetailList>
+                    <DetailItem label="Payroll period">
+                      {data.period}
+                    </DetailItem>
+                    <DetailItem label="Payroll run">
+                      {data?.runReference ?? runId}
+                    </DetailItem>
+                    <DetailItem label="Revision">{data.revision}</DetailItem>
+                    <DetailItem label="Approval event">
+                      {data.approval.id}
+                    </DetailItem>
+                  </DetailList>
+                </SidePanelSection>
                 <SidePanelSection title={label(selected.exception.category)}>
                   <ExceptionEvidence entry={selected.exception} />
+                  <PayoutHistoryDetails
+                    path={path}
+                    payrollItemId={selected.exception.payrollItemId}
+                  />
                   <ExceptionInvestigation
                     onDecisionOpenChange={setDecisionOpen}
                     entry={selected.exception}
@@ -1139,8 +1880,8 @@ function ReconciliationDashboard() {
                     }}
                   />
                 </SidePanelSection>
-              )}
-            </SidePanelBody>
+              </SidePanelBody>
+            )}
             <SidePanelFooter>
               <SidePanelButton
                 variant="secondary"

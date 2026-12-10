@@ -246,16 +246,34 @@ function payrollModuleGroup(visible: (account: Account) => boolean): NavGroup {
         label: "Disbursements",
       },
       {
-        href: "/module/payroll/reconciliation",
-        label: "Reconciliation",
-      },
-      {
         href: "/module/payroll/payslips",
         label: "Payslips & History",
       },
       { href: "/module/payroll/reports", label: "Reports" },
     ],
     subgroups: [
+      {
+        kind: "group",
+        label: "Reconciliation",
+        visible,
+        links: [
+          {
+            href: "/module/payroll/reconciliation",
+            label: "Overview",
+            ariaLabel: "Reconciliation Overview",
+          },
+          {
+            href: "/module/payroll/reconciliation/employees",
+            label: "Employees",
+            ariaLabel: "Reconciliation Employees",
+          },
+          {
+            href: "/module/payroll/reconciliation/exceptions",
+            label: "Exceptions",
+            ariaLabel: "Reconciliation Exceptions",
+          },
+        ],
+      },
       {
         kind: "group",
         label: "Settings",
@@ -265,6 +283,11 @@ function payrollModuleGroup(visible: (account: Account) => boolean): NavGroup {
             href: "/module/payroll/settings/schedule",
             label: "Schedule",
             ariaLabel: "Payroll settings Schedule",
+          },
+          {
+            href: "/module/payroll/settings/overtime-premium",
+            label: "Overtime & Premium Pay",
+            ariaLabel: "Payroll settings Overtime and Premium Pay",
           },
           {
             href: "/module/payroll/settings/payslips",
@@ -842,6 +865,19 @@ export function Sidebar({
     }
     if (policy.id === "module-payroll") {
       const group = payrollModuleGroup(policy.canAccess)
+      const selectedRun = pathname.startsWith("/module/payroll/reconciliation")
+        ? searchParams.get("run")
+        : null
+      if (selectedRun) {
+        const reconciliation = group.subgroups?.find(
+          (item) => item.label === "Reconciliation",
+        )
+        if (reconciliation)
+          reconciliation.links = reconciliation.links.map((link) => ({
+            ...link,
+            navigationHref: `${link.href}?${new URLSearchParams({ run: selectedRun })}`,
+          }))
+      }
       group.links = group.links.filter((link) =>
         canAccessRoute(account, link.href),
       )

@@ -306,7 +306,7 @@ export const routePolicies: readonly RoutePolicy[] = [
   },
   {
     id: "payroll-reconciliation",
-    match: { kind: "exact", path: "/module/payroll/reconciliation" },
+    match: { kind: "prefix", path: "/module/payroll/reconciliation" },
     moduleId: payrollWorkspaceModuleId,
     canAccess: canAccessPayroll,
   },
@@ -894,6 +894,8 @@ export const payrollWorkspacePages = [
 ]
 
 function pageGrant(pathname: string) {
+  if (pathname.startsWith("/module/payroll/reconciliation/"))
+    return "payroll-reconciliation"
   if (pathname.startsWith("/module/payroll/settings/"))
     return "payroll-settings"
   if (pathname === "/module/billing-finance" || pathname === "/billing-finance")

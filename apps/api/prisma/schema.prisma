@@ -978,6 +978,7 @@ model Team {
 }
 
 model Employee {
+  premiumEligibilityAssignments PayrollPremiumEligibilityAssignment[]
   payrollDestinations PayrollEmployeeDestination[]
   payrollDestinationEvents PayrollDestinationEvent[]
   payrollFinalPayInputs PayrollFinalPayInput[]
@@ -1033,6 +1034,63 @@ model Employee {
   @@index([status])
   @@index([employmentType])
   @@index([fullName])
+}
+
+model PayrollPremiumEligibilityProfile {
+  id String @id @default(cuid())
+  name String @db.VarChar(120)
+  eligibility String @db.VarChar(16)
+  legallyConfirmed Boolean @default(false)
+  legalReference String @db.VarChar(500)
+  policyId String?
+  policy PayrollPremiumPolicy? @relation(fields: [policyId], references: [id], onDelete: Restrict)
+  createdBy String
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  assignments PayrollPremiumEligibilityAssignment[]
+}
+
+model PayrollPremiumEligibilityAssignment {
+  id String @id @default(cuid())
+  employeeId String
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  profileId String
+  profile PayrollPremiumEligibilityProfile @relation(fields: [profileId], references: [id], onDelete: Restrict)
+  locationCode String @db.VarChar(80)
+  effectiveFrom DateTime @db.Date
+  reason String @db.VarChar(500)
+  createdBy String
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  @@unique([employeeId, effectiveFrom])
+  @@index([employeeId, effectiveFrom])
+}
+
+model PayrollHolidayRevision {
+  id String @id @default(cuid())
+  holidayId String
+  revision Int
+  name String @db.VarChar(120)
+  holidayDate DateTime @db.Date
+  classification String @db.VarChar(32)
+  description String @db.VarChar(1000)
+  scope String @db.VarChar(16)
+  locationCode String @db.VarChar(80)
+  source String @db.VarChar(500)
+  active Boolean @default(true)
+  reason String @db.VarChar(500)
+  createdBy String
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  @@unique([holidayId, revision])
+  @@index([holidayDate])
+}
+
+model PayrollHolidayCoverage {
+  id String @id @default(cuid())
+  year Int
+  locationCode String @db.VarChar(80)
+  source String @db.VarChar(500)
+  createdBy String
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  @@unique([year, locationCode])
 }
 
 model PayrollEmploymentPeriod {
@@ -1148,6 +1206,54 @@ model PayrollConfiguration {
 
   @@unique([effectiveFrom], map: "payroll_configuration_start_uq")
   @@index([effectiveFrom, effectiveTo], map: "payroll_configuration_effective_idx")
+}
+
+model PayrollPremiumPolicy {
+  eligibilityProfiles PayrollPremiumEligibilityProfile[]
+  id                 String   @id @default(cuid())
+  previousId         String?
+  previous           PayrollPremiumPolicy? @relation("PremiumPolicyHistory", fields: [previousId], references: [id], onDelete: Restrict)
+  successors         PayrollPremiumPolicy[] @relation("PremiumPolicyHistory")
+  name               String   @db.VarChar(120)
+  effectiveFrom      DateTime @db.Date
+  reason             String   @db.VarChar(500)
+  enabled            Boolean  @default(false)
+  eligibilityGroups  String[]
+  eligibilityNotes   String   @db.VarChar(1000)
+  coverageConfirmed  Boolean  @default(false)
+  policyReference    String   @db.VarChar(500)
+  monthlyAnnualDays  Decimal? @db.Decimal(8, 3)
+  monthlyNormalHours Decimal? @db.Decimal(5, 2)
+  dailyNormalHours   Decimal? @db.Decimal(5, 2)
+  monthlyOvertimeThresholdMinutes Int?
+  dailyOvertimeThresholdMinutes Int?
+  hourlyOvertimeThresholdMinutes Int?
+  nightEnabled       Boolean  @default(false)
+  nightPercent       Decimal? @db.Decimal(7, 3)
+  nightStart         String?  @db.VarChar(5)
+  nightEnd           String?  @db.VarChar(5)
+  status             String   @default("DRAFT") @db.VarChar(16)
+  createdBy          String
+  createdAt          DateTime @default(now()) @db.Timestamptz(3)
+  reviewedBy         String?
+  reviewedAt         DateTime? @db.Timestamptz(3)
+  activatedBy        String?
+  activatedAt        DateTime? @db.Timestamptz(3)
+  rules              PayrollPremiumRate[]
+
+  @@index([status, effectiveFrom])
+  @@index([createdAt])
+  @@index([previousId])
+}
+
+model PayrollPremiumRate {
+  policyId        String
+  policy          PayrollPremiumPolicy @relation(fields: [policyId], references: [id], onDelete: Restrict)
+  classification  String @db.VarChar(48)
+  firstHours      Decimal? @db.Decimal(8, 4)
+  overtime        Decimal? @db.Decimal(8, 4)
+
+  @@id([policyId, classification])
 }
 
 model PayrollPeriod {

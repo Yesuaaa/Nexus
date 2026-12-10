@@ -711,3 +711,24 @@ test("management overviews retain authorization and module context", () => {
   }
   assert.equal(canAccessRoute(account("USER"), "/services"), true)
 })
+
+test("reconciliation workspaces retain the existing role and permission boundary", () => {
+  for (const suffix of ["", "/employees", "/exceptions"]) {
+    const path = "/module/payroll/reconciliation" + suffix
+    assert.equal(canAccessRoute(account("ADMIN"), path), true)
+    assert.equal(canAccessRoute(account("SUPERADMIN"), path), true)
+    assert.equal(canAccessRoute(account("STAFF"), path), false)
+    assert.equal(canAccessRoute(account("USER"), path), false)
+    assert.equal(
+      canAccessRoute(
+        account("ADMIN", {
+          permissions: permissionsByRole.ADMIN.filter(
+            (permission) => permission !== Permissions.PAYROLL_READ,
+          ),
+        }),
+        path,
+      ),
+      false,
+    )
+  }
+})
