@@ -23,7 +23,7 @@ export const privacyPolicy: LegalDocument = {
       paragraphs: [
         "Converyn processes the information you provide when you create an account, update your profile, submit an inquiry, or work with our team. This may include your name, email address, contact number, organization details, and account credentials.",
         "Sensitive personal information is processed only where an applicable lawful ground permits such processing and appropriate safeguards are in place.",
-        "When you access Converyn, the platform may automatically collect technical and usage information, such as session information, browser details, authentication activity, and diagnostic logs, as applicable to the features you use. This information supports platform functionality, security, troubleshooting, and authorized operational auditing."
+        "When you access Converyn, the platform may automatically collect technical and usage information, such as session information, browser details, authentication activity, and diagnostic logs, as applicable to the features you use. This information supports platform functionality, security, troubleshooting, and authorized operational auditing.",
       ],
     },
     {
@@ -57,7 +57,7 @@ export const privacyPolicy: LegalDocument = {
         "Protect your sign-in details and sign out when using a shared device. No online service can guarantee complete security. If you suspect unauthorized access, contact the Converyn team promptly.",
         "Personal information is retained for defined periods according to its purpose, the applicable service or employment relationship, legal recordkeeping requirements, and legitimate dispute-resolution needs.",
         "When information is no longer required, it is securely deleted, anonymized, or otherwise disposed of in accordance with applicable retention procedures and legal obligations.",
-        "In the event of a suspected personal data breach, we will assess the incident and take appropriate measures to contain, investigate, and mitigate its effects. Affected individuals and relevant regulatory authorities will be notified where required by applicable laws and regulations."
+        "In the event of a suspected personal data breach, we will assess the incident and take appropriate measures to contain, investigate, and mitigate its effects. Affected individuals and relevant regulatory authorities will be notified where required by applicable laws and regulations.",
       ],
     },
     {
