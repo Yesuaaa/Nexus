@@ -129,7 +129,7 @@ export function BookedServicesTable({
                   {booking.service.name}
                 </p>
                 <p className="mt-1 mb-0 truncate text-[11px] text-[color:var(--portal-muted-foreground,#738096)]">
-                  {booking.id}
+                  {booking.referenceNumber || booking.id}
                 </p>
               </div>
               <div

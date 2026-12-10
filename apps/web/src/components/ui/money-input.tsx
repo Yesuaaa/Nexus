@@ -15,17 +15,22 @@ export function MoneyInput({
   value,
   onValueChange,
   requirePositive = false,
+  errorLabel,
 }: {
   id: string
   value: string
   onValueChange: (value: string) => void
   requirePositive?: boolean
+  /** What the error messages call this field; "Amount" unless given. */
+  errorLabel?: string
 }) {
   const ref = useRef<HTMLInputElement>(null)
   const formatted = formatMoneyInput(value)
   useLayoutEffect(() => {
-    ref.current?.setCustomValidity(moneyInputError(value, requirePositive))
-  }, [value, requirePositive])
+    ref.current?.setCustomValidity(
+      moneyInputError(value, requirePositive, errorLabel),
+    )
+  }, [value, requirePositive, errorLabel])
 
   function report(input: HTMLInputElement, message: string) {
     input.setCustomValidity(message)
@@ -80,7 +85,7 @@ export function MoneyInput({
         const validSyntax = /^\d*(?:\.\d{0,2})?$/.test(next)
         const invalidCommas =
           edit.data?.includes(",") && !isMoneyInputPaste(edit.data)
-        const error = moneyInputError(next, requirePositive)
+        const error = moneyInputError(next, requirePositive, errorLabel)
         if (!validSyntax || invalidCommas || next.split(".")[0].length > 10) {
           input.value = formatted
           const caret = Math.max(0, position - (edit.data?.length ?? 0))

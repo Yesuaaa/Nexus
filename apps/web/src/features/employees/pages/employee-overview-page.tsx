@@ -103,6 +103,8 @@ export function EmployeeOverviewPage() {
   const departments = [...departmentList.departments].sort(
     (a, b) => b.memberCount - a.memberCount || a.name.localeCompare(b.name),
   )
+  // Without Department Management access the API lists names but no headcounts.
+  const countsHidden = departments.some((d) => d.memberCount === undefined)
   const placed = departments.reduce((sum, d) => sum + d.memberCount, 0)
   const total = data?.total ?? 0
 
@@ -225,9 +227,17 @@ export function EmployeeOverviewPage() {
           )}
         </Section>
 
-        <Section title="By department" aside={`${placed} placed`}>
+        <Section
+          title="By department"
+          aside={countsHidden ? undefined : `${placed} placed`}
+        >
           {loading ? (
             <RowsSkeleton rows={5} />
+          ) : countsHidden ? (
+            <p className="m-0 py-6 text-xs text-[color:var(--portal-muted-foreground,#8a94a6)]">
+              Department headcounts are only shown to people with Department
+              Management access.
+            </p>
           ) : departments.length ? (
             <table className={tableClass}>
               <thead>

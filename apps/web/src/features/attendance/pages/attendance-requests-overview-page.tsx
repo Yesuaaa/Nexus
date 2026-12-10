@@ -37,6 +37,7 @@ import { ResourceStatus } from "../components/attendance-shared"
 function useRequestSummary<T>(
   load: (signal: AbortSignal) => Promise<T>,
   fallbackError: string,
+  enabled = true,
 ) {
   const resource = useAsyncResource(
     async (signal) => {
@@ -52,7 +53,7 @@ function useRequestSummary<T>(
       }
     },
     [],
-    { fallbackError },
+    { fallbackError, enabled },
   )
   const current = resource.loading || resource.error ? undefined : resource.data
   return { ...resource, data: current?.data, denial: current?.denial }
@@ -98,12 +99,21 @@ export function AttendanceRequestsOverviewPage() {
           scope,
         ])}
         scope={scope}
+        showLeave={
+          scope === "mine" || canUseAdminPage(account, "leave", "read")
+        }
       />
     </AttendanceShell>
   )
 }
 
-function RequestSummaries({ scope }: { scope: "mine" | "team" }) {
+function RequestSummaries({
+  scope,
+  showLeave,
+}: {
+  scope: "mine" | "team"
+  showLeave: boolean
+}) {
   const result = useRequestSummary(
     (signal) => attendanceRequestSummary(scope, signal),
     "Couldn't load request summaries.",
@@ -111,13 +121,14 @@ function RequestSummaries({ scope }: { scope: "mine" | "team" }) {
   const leaveResult = useRequestSummary(
     (signal) => leaveOverview(scope, signal),
     "Couldn't load leave request summaries.",
+    showLeave,
   )
   const denial = result.denial || leaveResult.denial
   const error = denial || result.error || leaveResult.error
   const loading = !error && (result.loading || leaveResult.loading)
   const data = denial ? undefined : result.data
   const leaveData = denial ? undefined : leaveResult.data
-  const complete = Boolean(data && leaveData)
+  const complete = Boolean(data && (leaveData || !showLeave))
   const groups = data?.groups ?? []
   const leaveGroups = leaveData?.groups ?? []
   const leaveCounts: Record<LeaveStatus, number> = {
@@ -156,6 +167,12 @@ function RequestSummaries({ scope }: { scope: "mine" | "team" }) {
     .filter(({ count }) => count > 0)
   const attention = [...awaiting, ...leaveAwaiting]
   const awaitingCount = attention.reduce((sum, group) => sum + group.count, 0)
+
+  const typeFigures = [
+    { label: "Total requests", value: complete ? String(total) : "—" },
+    { label: "Overtime", value: data ? String(overtimeCount) : "—" },
+    { label: "Corrections", value: data ? String(correctionCount) : "—" },
+  ] as const
 
   const categories = [
     {
@@ -288,21 +305,17 @@ function RequestSummaries({ scope }: { scope: "mine" | "team" }) {
               variant="tiles"
               columns={2}
               loading={loading}
-              items={[
-                {
-                  label: "Total requests",
-                  value: complete ? String(total) : "—",
-                },
-                {
-                  label: "Overtime",
-                  value: data ? String(overtimeCount) : "—",
-                },
-                {
-                  label: "Corrections",
-                  value: data ? String(correctionCount) : "—",
-                },
-                { label: "Leave", value: leaveData ? String(leaveCount) : "—" },
-              ]}
+              items={
+                showLeave
+                  ? [
+                      ...typeFigures,
+                      {
+                        label: "Leave",
+                        value: leaveData ? String(leaveCount) : "—",
+                      },
+                    ]
+                  : [...typeFigures]
+              }
             />
           </OverviewPanel>
         </div>
@@ -327,35 +340,37 @@ function RequestSummaries({ scope }: { scope: "mine" | "team" }) {
             </p>
           ) : (
             <ul className="m-0 grid list-none divide-y divide-border p-0">
-              {categories.map((category) => {
-                const pending = attention
-                  .filter((group) => group.type === category.type)
-                  .reduce((sum, group) => sum + group.count, 0)
-                return (
-                  <li
-                    key={category.type}
-                    className="grid min-w-0 items-center gap-2 py-3 sm:grid-cols-[minmax(6rem,0.8fr)_minmax(0,2fr)_auto_auto]"
-                  >
-                    <span className="text-xs font-medium">
-                      {category.label}
-                    </span>
-                    <span className="text-xs leading-5 text-muted-foreground">
-                      {category.description}
-                    </span>
-                    <Pill tone={pending ? "warning" : "neutral"}>
-                      {pending ? pending + " awaiting" : "None"}
-                    </Pill>
-                    <Button asChild variant="brandOutline" size="sm">
-                      <Link
-                        href={category.href}
-                        aria-label={"Review " + category.label}
-                      >
-                        Review
-                      </Link>
-                    </Button>
-                  </li>
-                )
-              })}
+              {categories
+                .filter((category) => showLeave || category.type !== "LEAVE")
+                .map((category) => {
+                  const pending = attention
+                    .filter((group) => group.type === category.type)
+                    .reduce((sum, group) => sum + group.count, 0)
+                  return (
+                    <li
+                      key={category.type}
+                      className="grid min-w-0 items-center gap-2 py-3 sm:grid-cols-[minmax(6rem,0.8fr)_minmax(0,2fr)_auto_auto]"
+                    >
+                      <span className="text-xs font-medium">
+                        {category.label}
+                      </span>
+                      <span className="text-xs leading-5 text-muted-foreground">
+                        {category.description}
+                      </span>
+                      <Pill tone={pending ? "warning" : "neutral"}>
+                        {pending ? pending + " awaiting" : "None"}
+                      </Pill>
+                      <Button asChild variant="brandOutline" size="sm">
+                        <Link
+                          href={category.href}
+                          aria-label={"Review " + category.label}
+                        >
+                          Review
+                        </Link>
+                      </Button>
+                    </li>
+                  )
+                })}
             </ul>
           )}
         </OverviewPanel>

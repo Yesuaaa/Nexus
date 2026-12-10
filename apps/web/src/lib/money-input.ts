@@ -21,9 +21,12 @@ export function moneyInputCaret(formatted: string, characters: number): number {
   return caret
 }
 
-export function moneyInputError(raw: string, requirePositive: boolean): string {
-  if (!raw)
-    return requirePositive ? "Base rate is required." : "Amount is required."
+export function moneyInputError(
+  raw: string,
+  requirePositive: boolean,
+  label = "Amount",
+): string {
+  if (!raw) return `${label} is required.`
   if (!/^\d*(?:\.\d*)?$/.test(raw) || raw === ".")
     return "Enter a valid amount."
   const [whole, fraction = ""] = raw.split(".")
@@ -31,7 +34,7 @@ export function moneyInputError(raw: string, requirePositive: boolean): string {
   // Decimal(12, 2), also enforced by the compensation API.
   if (whole.length > 10) return "Amount exceeds the allowed limit."
   if (requirePositive && !/[1-9]/.test(raw))
-    return "Base rate must be greater than zero."
+    return `${label} must be greater than zero.`
   return ""
 }
 

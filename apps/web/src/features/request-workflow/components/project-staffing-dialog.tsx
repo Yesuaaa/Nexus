@@ -23,6 +23,11 @@ import {
   draftSecondaryButton,
 } from "./workflow-draft-footer"
 
+type StaffMember = NonNullable<Workflow["internal"]>["staff"][number]
+
+const canJoin = (person: StaffMember) =>
+  person.status === "ACTIVE" && person.eligible !== false
+
 export function ProjectStaffingDialog({
   workflow,
   controls,
@@ -44,7 +49,7 @@ export function ProjectStaffingDialog({
   const staff = workflow.internal?.staff ?? []
   const [selection, setSelection] = useState(() =>
     staff
-      .filter((person) => person.assigned && person.status === "ACTIVE")
+      .filter((person) => person.assigned && canJoin(person))
       .map((person) => person.id),
   )
   const [search, setSearch] = useState("")
@@ -53,15 +58,14 @@ export function ProjectStaffingDialog({
   )
   const [actionError, setActionError] = useState("")
   const selected = staff.filter(
-    (person) => person.status === "ACTIVE" && selection.includes(person.id),
+    (person) => canJoin(person) && selection.includes(person.id),
   )
   const assigned = staff.filter((person) => person.assigned)
+  const unavailable = assigned.filter((person) => !canJoin(person))
   const approved =
     selected.length > 0 &&
     selected.length === assigned.length &&
-    assigned.every(
-      (person) => person.status === "ACTIVE" && selection.includes(person.id),
-    )
+    assigned.every((person) => canJoin(person) && selection.includes(person.id))
   const activation = mode === "activation"
   const mutable =
     workflow.permissions.manage &&
@@ -251,7 +255,7 @@ export function ProjectStaffingDialog({
             aria-label="Department employees"
           >
             {visible.map((person) => {
-              const active = person.status === "ACTIVE"
+              const active = canJoin(person)
               const checked = active && selection.includes(person.id)
               return (
                 <li
@@ -290,11 +294,13 @@ export function ProjectStaffingDialog({
                       secondaryText={
                         [
                           person.position?.trim() || null,
-                          !active
-                            ? humanizeEnum(person.status, {
-                                capitalize: false,
-                              })
-                            : null,
+                          active
+                            ? null
+                            : person.status === "ACTIVE"
+                              ? "no longer available"
+                              : humanizeEnum(person.status, {
+                                  capitalize: false,
+                                }),
                         ]
                           .filter(Boolean)
                           .join(" · ") || null
@@ -317,6 +323,12 @@ export function ProjectStaffingDialog({
                 : "No employees are assigned to this department."
             }
           />
+        )}
+        {!!unavailable.length && (
+          <Alert variant="text" className="mt-3">
+            {unavailable.map((person) => person.fullName).join(", ")} can no
+            longer work on this project. Approve the team again to continue.
+          </Alert>
         )}
         <p
           className={cn(

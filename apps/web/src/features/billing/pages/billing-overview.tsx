@@ -36,6 +36,7 @@ import {
 import { day, invoiceStatus, money } from "../model/format"
 import { usePortalAccount } from "@/features/auth/providers/account-context"
 import { canUseAdminPage } from "@/features/auth/model/permissions"
+import { canAccessRoute } from "@/features/workspaces/model/route-policy"
 import { formatPayrollMoney } from "@/features/payroll/model/money"
 import {
   calendarMonthRange,
@@ -150,6 +151,7 @@ function Navigation({
   children: React.ReactNode
   primary?: boolean
 }) {
+  if (!canAccessRoute(usePortalAccount(), href.split("?")[0])) return null
   return (
     <Button asChild variant={primary ? "brand" : "outline"} size="sm">
       <Link href={href}>{children}</Link>

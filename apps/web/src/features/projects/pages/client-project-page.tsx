@@ -225,8 +225,11 @@ export function ClientProjectPage({
   const deliverablesHref = `${projectHref}?tab=deliverables`
   const [projectTitle, ...subtitle] = project.name.split(" — ")
   const projectSubtitle = subtitle.join(" — ")
+  // Reviews close when a project is cancelled.
+  const reviewsClosed = project.status === "CANCELLED"
   const awaitingReview = deliverables.filter(
     (deliverable) =>
+      !reviewsClosed &&
       !deliverable.clientReviews.some(
         (review) => review.workflowFileId === deliverable.workflowFile.id,
       ),
@@ -767,7 +770,9 @@ export function ClientProjectPage({
                   ? review.status === "APPROVED"
                     ? "Approved"
                     : "Revision requested"
-                  : "Awaiting your review"
+                  : reviewsClosed
+                    ? "Not reviewed"
+                    : "Awaiting your review"
                 return (
                   <li
                     key={deliverable.id}
@@ -793,7 +798,9 @@ export function ClientProjectPage({
                           ? "success"
                           : review?.status === "REVISION_REQUESTED"
                             ? "danger"
-                            : "warning"
+                            : reviewsClosed
+                              ? "neutral"
+                              : "warning"
                       }
                       className="max-[767px]:col-start-1 max-[767px]:row-start-2"
                     >

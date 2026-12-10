@@ -45,20 +45,17 @@ export function InquiryThread({
   const lastTypingSent = useRef(0)
   const typingExpiry = useRef<ReturnType<typeof setTimeout> | null>(null)
   const refreshRef = useRef<() => void>(() => {})
-  const [replyTargetId, setReplyTargetId] = useState<string>()
   const thread = useConversationThread<InquiryHistory>({
     loadOlderPage: (cursor, signal) =>
       getInquiryHistory(selection, cursor, signal),
-    replyToId: replyTargetId,
-    pendingStorageKey: `nexus.inquiry.pending:${account.id}:${"serviceId" in selection ? selection.serviceId : selection.id}`,
-    restoreReply: setReplyTargetId,
+    draftKey: `${account.id}:inquiry:${"serviceId" in selection ? selection.serviceId : selection.id}`,
+    keepPendingOnReload: true,
     send: async (body, key, _thread, replyToId) =>
       (await sendInquiryMessage(selection, body, key, replyToId)).message,
     readConversationId: (history) => history.id,
     markRead: markInquiryRead,
     onConversationRead: onChanged,
     onSent: () => {
-      setReplyTargetId(undefined)
       reload()
       onChanged()
     },
@@ -74,6 +71,7 @@ export function InquiryThread({
     setError,
     revision,
     reload,
+    discardDraft,
     logRef,
     followLatestRef,
     refreshLoadedHistory,
@@ -85,8 +83,6 @@ export function InquiryThread({
     ...thread,
     accountId: account.id,
     canSend: Boolean(streamId && history?.canSend),
-    replyTargetId,
-    setReplyTargetId,
     changeMessage: (id, body) =>
       inquiryMessageActions.changeMessage(streamId!, id, body),
     onChanged: (message) => {
@@ -125,6 +121,7 @@ export function InquiryThread({
         if (isLostConversationAccess(reason)) {
           setAccessLost(true)
           setHistory(null)
+          discardDraft()
           onChanged()
         }
         setError(errorMessage(reason, "Couldn't load this inquiry."))
@@ -150,6 +147,7 @@ export function InquiryThread({
     revision,
     selectedId,
     serviceId,
+    discardDraft,
     refreshLoadedHistory,
     setError,
     setHistory,
@@ -164,6 +162,7 @@ export function InquiryThread({
       controller.abort()
       setAccessLost(true)
       setHistory(null)
+      discardDraft()
       onChanged()
     }
     async function connect() {
@@ -204,7 +203,7 @@ export function InquiryThread({
       clearTimeout(retry)
       if (typingExpiry.current) clearTimeout(typingExpiry.current)
     }
-  }, [accessLost, onChanged, reload, setHistory, streamId])
+  }, [accessLost, discardDraft, onChanged, reload, setHistory, streamId])
 
   useEffect(() => {
     if (followLatestRef.current && logRef.current)

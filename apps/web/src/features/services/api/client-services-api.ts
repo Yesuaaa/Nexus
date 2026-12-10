@@ -51,6 +51,7 @@ export interface ServiceRequestSummary {
   billingInterval: BillingInterval | null
   service: { id: string; name: string }
   package: { id: string; name: string } | null
+  project?: { id: string } | null
   preferredSpecialist: {
     id: string
     fullName: string

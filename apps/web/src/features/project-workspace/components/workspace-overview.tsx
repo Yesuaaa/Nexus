@@ -20,6 +20,7 @@ import type {
   ProjectWorkspaceDetail,
   ProjectWorkPlan,
 } from "../api/project-workspace-api"
+import { awaitsSubmission, isProjectEnded } from "../model/project-editing"
 import { taskStatusLabels, taskStatusTones } from "../model/task-status"
 import { TaskRowActions } from "./task-row-actions"
 
@@ -114,7 +115,10 @@ function PhaseTasks({
                 Assigned staff:{" "}
               </span>
               {stream.staff?.find((person) => person.id === task.employeeId)
-                ?.fullName || "Unassigned"}
+                ?.fullName ||
+                (task.employeeId
+                  ? "No longer assigned to project"
+                  : "Unassigned")}
             </ResponsiveDataTableCell>
             <ResponsiveDataTableCell className="@max-[540px]:col-span-2">
               <span className="mr-1 hidden font-medium text-[color:var(--portal-muted-foreground,#65718a)] @max-[540px]:inline">
@@ -144,6 +148,7 @@ function PhaseTasks({
                   task={task}
                   onUpdated={onUpdated}
                   disabled={busy}
+                  viewOnly={isProjectEnded(stream.status)}
                 />
               </ResponsiveDataTableCell>
             )}
@@ -177,12 +182,13 @@ export function WorkspaceOverview({
       phase.tasks.length > 0 &&
       phase.tasks.every((task) => task.status === "DONE"),
   ).length
-  const nextWorkstream = workspace.workstreams.find((stream) =>
-    stream.milestones?.some((item) => item.deliveryStatus !== "SENT_TO_CLIENT"),
+  const isPending = (item: NonNullable<Workstream["milestones"]>[number]) =>
+    item.deliveryStatus !== "SENT_TO_CLIENT" || awaitsSubmission(item)
+  const nextWorkstream = workspace.workstreams.find(
+    (stream) =>
+      !isProjectEnded(stream.status) && stream.milestones?.some(isPending),
   )
-  const milestone = nextWorkstream?.milestones?.find(
-    (item) => item.deliveryStatus !== "SENT_TO_CLIENT",
-  )
+  const milestone = nextWorkstream?.milestones?.find(isPending)
   return (
     <div className="grid min-w-0 gap-5">
       <StatStrip
@@ -229,7 +235,8 @@ export function WorkspaceOverview({
               : undefined
           }
           action={
-            !readOnly && (
+            !readOnly &&
+            !isProjectEnded(stream.status) && (
               <Button
                 variant="outline"
                 size="sm"

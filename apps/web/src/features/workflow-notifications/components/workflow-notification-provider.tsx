@@ -176,7 +176,12 @@ export function WorkflowNotificationProvider({
       }
     } catch {
       if (!signal?.aborted && request === revision.current) {
-        setSnapshot({ filter, result: null })
+        // A failed background refresh keeps the list and badge already shown.
+        setSnapshot((current) =>
+          current?.filter === filter && current.result
+            ? current
+            : { filter, result: null },
+        )
       }
     }
   }, [])

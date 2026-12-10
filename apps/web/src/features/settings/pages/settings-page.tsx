@@ -40,6 +40,21 @@ import {
   useDatePreferences,
 } from "../providers/preferences-provider"
 import { errorMessage } from "@/lib/error-message"
+import { ApiError } from "@/features/auth/api/auth-api"
+// Each tab saves and resets only its own settings.
+const tabFields = {
+  notifications: ["workflowNotifications"],
+  preferences: ["timeZone", "dateFormat", "timeFormat"],
+} as const satisfies Record<string, readonly (keyof Preferences)[]>
+type SettingsTab = keyof typeof tabFields
+
+function withTabFields(base: Preferences, from: Preferences, tab: SettingsTab) {
+  return {
+    ...base,
+    ...Object.fromEntries(tabFields[tab].map((field) => [field, from[field]])),
+  }
+}
+
 const inputClass =
   "min-h-11 w-full rounded-lg border border-[color:var(--portal-control-border,#d8e1ef)] bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--portal-ring,#294a9b)]"
 export function SettingsPage() {
@@ -101,14 +116,16 @@ export function SettingsPage() {
       })
     return () => controller.abort()
   }, [revision, update])
-  async function save(event: FormEvent) {
+  async function save(event: FormEvent, tab: SettingsTab) {
     event.preventDefault()
-    if (!draft) return
+    if (!draft || !original) return
     setSaving(true)
     setError("")
     try {
-      const result = await savePreferences(draft)
-      setDraft(result)
+      const result = await savePreferences(withTabFields(original, draft, tab))
+      setDraft((current) =>
+        current ? withTabFields(current, result, tab) : result,
+      )
       setOriginal(result)
       update(result)
       sileo.success({ title: "Settings saved" })
@@ -124,7 +141,12 @@ export function SettingsPage() {
     setSessionError("")
     try {
       if (target === "others") await revokeOtherSessions()
-      else await revokeSession(target.id)
+      else
+        await revokeSession(target.id).catch((reason: unknown) => {
+          // That session had already ended, which is what was asked for.
+          if (!(reason instanceof ApiError && reason.status === 404))
+            throw reason
+        })
       setSessions((current) =>
         current.filter((session) =>
           target === "others" ? session.current : session.id !== target.id,
@@ -138,7 +160,10 @@ export function SettingsPage() {
       setPending(false)
     }
   }
-  const dirty = JSON.stringify(draft) !== JSON.stringify(original)
+  const isDirty = (tab: SettingsTab) =>
+    tabFields[tab].some((field) => draft?.[field] !== original?.[field])
+  const dirty =
+    (tab === "notifications" || tab === "preferences") && isDirty(tab)
   return (
     <main className="mt-4 min-w-0 rounded-2xl border border-[color:var(--portal-border,#e1e6ee)] bg-background p-5 text-[color:var(--portal-foreground,#182235)] sm:p-8">
       <header className="mb-6">
@@ -309,7 +334,10 @@ export function SettingsPage() {
               </div>
             </TabsContent>
             <TabsContent value="notifications" className="m-0">
-              <Form onSubmit={save} className="grid gap-6">
+              <Form
+                onSubmit={(event) => save(event, "notifications")}
+                className="grid gap-6"
+              >
                 <SettingsSection
                   id="notification-settings"
                   tabIndex={-1}
@@ -350,7 +378,10 @@ export function SettingsPage() {
               </Form>
             </TabsContent>
             <TabsContent value="preferences" className="m-0 max-w-3xl">
-              <Form onSubmit={save} className="grid gap-6">
+              <Form
+                onSubmit={(event) => save(event, "preferences")}
+                className="grid gap-6"
+              >
                 <section className="grid gap-4">
                   <div>
                     <h2 className="m-0 text-base font-semibold">
@@ -446,7 +477,13 @@ export function SettingsPage() {
                     variant="outline"
                     className="min-h-11"
                     disabled={!dirty || saving}
-                    onClick={() => setDraft(original)}
+                    onClick={() =>
+                      setDraft((current) =>
+                        current && original
+                          ? withTabFields(current, original, "preferences")
+                          : current,
+                      )
+                    }
                   >
                     Cancel
                   </Button>

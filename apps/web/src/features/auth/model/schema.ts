@@ -1,7 +1,7 @@
 import {
+  CONTACT_PHONE_PATTERN,
   NAME_PATTERN,
   PASSWORD_MAX_BYTES,
-  PH_MOBILE_PATTERN,
   isValidEmail,
   normalizeName,
   passwordIssue,
@@ -41,6 +41,11 @@ export function visibleFieldAfterInteraction(
   if (interaction.type === "focus") return current
   if (interaction.invalid) return interaction.field
   return current === interaction.field ? null : current
+}
+
+/** A contact number as typed, without characters no phone number uses. */
+export function typedContactNumber(value: string): string {
+  return value.replace(/[^\d+\s-]/g, "")
 }
 
 export function newPasswordIssue(password: string, copy: AuthCopy) {
@@ -83,17 +88,12 @@ export function validateAuth(
       errors.lastName = copy.nameCombinedLength
 
     if (!contact) errors.contactNumber = copy.contactRequired
-    else if (!PH_MOBILE_PATTERN.test(contact))
+    else if (!CONTACT_PHONE_PATTERN.test(contact))
       errors.contactNumber = copy.contactInvalid
   }
 
   if (!email) errors.email = copy.emailRequired
-  else if (
-    mode === "register"
-      ? !isValidEmail(email)
-      : email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
-  )
-    errors.email = copy.emailInvalid
+  else if (!isValidEmail(email)) errors.email = copy.emailInvalid
 
   if (!values.password) errors.password = copy.passwordRequired
   else if (mode === "register") {

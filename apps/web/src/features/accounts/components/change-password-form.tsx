@@ -17,7 +17,9 @@ import { PasswordInput } from "@/components/ui/password-input"
 import { PasswordRequirements } from "@/components/ui/password-requirements"
 import { RequiredMark } from "@/components/ui/required-mark"
 import { ApiError, clearToken } from "@/features/auth/api/auth-api"
+import { loginPathForRole } from "@/features/auth/model/auth-portal"
 import type { Account } from "@/features/auth/model/types"
+import { usePortalAccount } from "@/features/auth/providers/account-context"
 import { changeAccountPassword } from "../api/accounts-api"
 import { passwordIssue } from "@/lib/validation"
 import { accountField } from "../styles/account-styles"
@@ -50,6 +52,7 @@ export function ChangePasswordForm({
   onClose: () => void
 }) {
   const router = useRouter()
+  const actor = usePortalAccount()
   const [values, setValues] = useState<Values>({
     newPassword: "",
     confirmation: "",
@@ -98,7 +101,7 @@ export function ChangePasswordForm({
     } catch (caught) {
       if (caught instanceof ApiError && caught.status === 401) {
         clearToken()
-        router.replace("/login")
+        router.replace(loginPathForRole(actor.role))
         return
       }
       const message = errorMessage(

@@ -198,7 +198,9 @@ function ConversationInbox({
   const [loading, setLoading] = useState(true)
   const [loadedView, setLoadedView] = useState(view)
   const loadedPages = useRef(1)
+  const loadedInternalPages = useRef(1)
   const listVersion = useRef(0)
+  const internalListVersion = useRef(0)
   const listSignal = useRef<AbortSignal | null>(null)
   const [conversationRailCollapsed, setConversationRail] = useConversationRail()
   const isClient = account.role === "USER"
@@ -353,23 +355,36 @@ function ConversationInbox({
   const refreshInternalConversations = useCallback(
     async (signal?: AbortSignal) => {
       if (!canUseInternalChat) return
-      setInternalLoading(true)
+      const version = ++internalListVersion.current
       try {
         const [next, contacts] = await Promise.all([
           listInternalConversations(undefined, signal),
           listInternalContacts(signal),
         ])
-        if (signal?.aborted) return
+        for (
+          let page = 1;
+          page < loadedInternalPages.current && next.nextCursor;
+          page++
+        ) {
+          const more = await listInternalConversations(next.nextCursor, signal)
+          next.conversations.push(...more.conversations)
+          next.nextCursor = more.nextCursor
+        }
+        next.conversations = [
+          ...new Map(next.conversations.map((row) => [row.id, row])).values(),
+        ]
+        if (signal?.aborted || version !== internalListVersion.current) return
         setInternalResult(next)
         setInternalContacts(contacts)
         setInternalError("")
       } catch (reason: unknown) {
-        if (signal?.aborted) return
+        if (signal?.aborted || version !== internalListVersion.current) return
         setInternalError(
           errorMessage(reason, "Couldn't load internal conversations."),
         )
       } finally {
-        if (!signal?.aborted) setInternalLoading(false)
+        if (!signal?.aborted && version === internalListVersion.current)
+          setInternalLoading(false)
       }
     },
     [canUseInternalChat],
@@ -471,9 +486,12 @@ function ConversationInbox({
 
   async function loadMoreInternal() {
     if (!internalResult?.nextCursor || internalLoadingMore) return
+    const version = ++internalListVersion.current
     setInternalLoadingMore(true)
     try {
       const next = await listInternalConversations(internalResult.nextCursor)
+      if (version !== internalListVersion.current) return
+      loadedInternalPages.current++
       setInternalResult((previous) =>
         previous
           ? {
@@ -625,8 +643,7 @@ function ConversationInbox({
   const searchEmpty =
     searching &&
     (mode === "internal"
-      ? !internalLoading &&
-        !internalError &&
+      ? internalResult !== null &&
         !visibleInternalConversations.length &&
         !visibleContacts.length
       : !conversationsLoading &&
@@ -825,7 +842,7 @@ function ConversationInbox({
           {mode === "requests" && conversationsLoading && (
             <ConversationListSkeleton railCollapsed={railCollapsed} />
           )}
-          {mode === "internal" && internalLoading && (
+          {mode === "internal" && internalLoading && !internalResult && (
             <ConversationListSkeleton internal railCollapsed={railCollapsed} />
           )}
           {mode === "requests" &&
@@ -950,7 +967,7 @@ function ConversationInbox({
                 )}
               </Button>
             )}
-          {mode === "internal" && !internalLoading && !internalError && (
+          {mode === "internal" && internalResult && (
             <>
               <div
                 className={cn(

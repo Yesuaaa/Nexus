@@ -149,7 +149,11 @@ function ProofAttachment({
 
 export default function BillingLogsPage() {
   const { formatDate } = useDatePreferences()
-  const { data: payments = null, error } = useAsyncResource(
+  const {
+    data: payments = null,
+    error,
+    retry,
+  } = useAsyncResource(
     (signal) =>
       apiRequest<BillingPayment[]>("/api/request-workflows/billing", {
         signal,
@@ -192,9 +196,14 @@ export default function BillingLogsPage() {
       </Suspense>
 
       {error ? (
-        <Alert variant="text" className="mt-6 text-sm">
-          {error}
-        </Alert>
+        <div className="mt-6">
+          <Alert variant="text" className="text-sm">
+            {error}
+          </Alert>
+          <Button variant="outline" size="sm" className="mt-2" onClick={retry}>
+            Try again
+          </Button>
+        </div>
       ) : payments === null ? (
         <div
           className="mt-6 space-y-6"
@@ -239,7 +248,10 @@ export default function BillingLogsPage() {
                 {due.map((payment) => (
                   <li key={payment.id} className={paymentRowClass}>
                     <div className="col-span-2 min-w-0 @min-[640px]:col-span-1">
-                      <p className="break-words font-semibold">
+                      <p
+                        id={"billing-due-" + payment.id}
+                        className="break-words font-semibold"
+                      >
                         {payment.serviceName}
                       </p>
                       <p className="mt-1 break-words text-[11px] text-[color:var(--portal-secondary-text,#52627a)]">
@@ -255,6 +267,7 @@ export default function BillingLogsPage() {
                     <Button
                       type="button"
                       variant="brand"
+                      aria-describedby={"billing-due-" + payment.id}
                       className="col-span-2 min-w-24 justify-self-end text-xs @min-[640px]:col-span-1"
                       onClick={() => {
                         setDownloadError("")
@@ -297,7 +310,7 @@ export default function BillingLogsPage() {
                       }
                       amount={formatAmount(payment)}
                       status={status}
-                      actionLabel={actionLabel}
+                      actionLabel={`${actionLabel} for ${payment.serviceName}`}
                       onOpen={() => {
                         setDownloadError("")
                         setSelected(payment)

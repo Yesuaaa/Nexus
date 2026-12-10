@@ -3,7 +3,7 @@ import { WorkspaceTeam } from "../components/workspace-team"
 import { WorkspaceActivity } from "../components/workspace-activity"
 import { WorkspaceDeliverables } from "../components/workspace-deliverables"
 
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import Link from "next/link"
 import { useSearchParams } from "next/navigation"
 import {
@@ -29,6 +29,7 @@ import { WorkspaceRequests } from "../components/workspace-requests"
 import { PlanEditor, emptyPlan } from "../components/plan-editor"
 import { Alert } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
+import { ConfirmationDialog } from "@/components/ui/confirmation-dialog"
 import { EmptyState } from "@/components/ui/empty-state"
 import { OverviewPanel, RowsSkeleton } from "@/components/ui/overview-panel"
 import { Pill } from "@/components/ui/pill"
@@ -50,6 +51,7 @@ import {
 import {
   notifyProjectWorkspaceListChanged,
   onProjectWorkspaceListChanged,
+  reloadAfterConflict,
   saveProjectPlan,
   updateProjectWorkspaceStatus,
   type ProjectWorkPlan,
@@ -58,6 +60,11 @@ import {
   getProjectWorkspace,
   type ProjectWorkspaceDetail,
 } from "../api/project-workspace-api"
+import {
+  completionBlocker,
+  isProjectEnded,
+  openClientItems,
+} from "../model/project-editing"
 import type { ProjectOverviewSection } from "../model/project-overview-summary"
 import { errorMessage } from "@/lib/error-message"
 import { useAsyncResource } from "@/lib/use-async-resource"
@@ -95,8 +102,20 @@ function readDetailTab(value: string | null): DetailTab {
 
 export function WorkspaceDetailPage({ id }: { id: string }) {
   const searchParams = useSearchParams()
+  const saved = useRef<{
+    id: string
+    workspace: ProjectWorkspaceDetail
+  } | null>(null)
   const project = useAsyncResource(
-    (signal) => getProjectWorkspace(id, signal),
+    async (signal) => {
+      const before = saved.current
+      const loaded = await getProjectWorkspace(id, signal)
+      // A save that finished meanwhile returned newer data than this request.
+      const latest = saved.current
+      return latest && latest !== before && latest.id === id
+        ? latest.workspace
+        : loaded
+    },
     [id],
     { fallbackError: "Couldn't load project" },
   )
@@ -112,6 +131,7 @@ export function WorkspaceDetailPage({ id }: { id: string }) {
   )
   useBreadcrumbLabel(id, workspace?.name)
   const setWorkspace = (updated: ProjectWorkspaceDetail) => {
+    saved.current = { id, workspace: updated }
     project.setData(updated)
   }
   function updateWorkspaceAndNotify(updated: ProjectWorkspaceDetail) {
@@ -136,10 +156,12 @@ export function WorkspaceDetailPage({ id }: { id: string }) {
   }
   const [busy, setBusy] = useState(false)
   const [statusBusy, setStatusBusy] = useState(false)
+  const [completing, setCompleting] = useState(false)
   const [editing, setEditing] = useState<{
     projectId: string
     name: string
     updatedAt: string
+    planVersion?: string
     plan: ProjectWorkPlan
   } | null>(null)
   async function savePlan() {
@@ -147,17 +169,31 @@ export function WorkspaceDetailPage({ id }: { id: string }) {
     setBusy(true)
     try {
       updateWorkspaceAndNotify(
-        await saveProjectPlan(
-          id,
-          editing.projectId,
-          editing.plan,
-          editing.updatedAt,
-        ),
+        await saveProjectPlan(id, editing.projectId, editing.plan, editing),
       )
       setEditing(null)
       setError("")
     } catch (reason) {
-      setError(errorMessage(reason, "Couldn't save plan"))
+      let message = errorMessage(reason, "Couldn't save plan")
+      const latest = await reloadAfterConflict(reason, id)
+      const stream = latest?.workstreams.find(
+        (item) => item.id === editing.projectId,
+      )
+      if (latest) setWorkspace(latest)
+      if (
+        stream &&
+        stream.planVersion !== editing.planVersion &&
+        !isProjectEnded(stream.status)
+      ) {
+        setEditing({
+          ...editing,
+          updatedAt: stream.updatedAt,
+          planVersion: stream.planVersion,
+        })
+        message =
+          "Someone else changed this plan while you were editing. Your changes are still here. Save again to replace the latest plan with yours, or discard them to see it."
+      }
+      setError(message)
     } finally {
       setBusy(false)
     }
@@ -170,6 +206,7 @@ export function WorkspaceDetailPage({ id }: { id: string }) {
     setError("")
     try {
       updateWorkspaceAndNotify(await updateProjectWorkspaceStatus(id, action))
+      setCompleting(false)
     } catch (reason) {
       setError(errorMessage(reason, "Couldn't update project status"))
     } finally {
@@ -177,50 +214,22 @@ export function WorkspaceDetailPage({ id }: { id: string }) {
     }
   }
   const workstreams = workspace?.workstreams ?? []
-  const tasks = workstreams.flatMap(
-    (stream) => stream.plan?.phases.flatMap((phase) => phase.tasks) ?? [],
-  )
-  const deliverables = workstreams.flatMap((stream) => stream.milestones ?? [])
   const chatWorkstreams = workstreams.filter(
     (stream) => stream.canUploadDeliverables && stream.startDate,
   )
   const terminal =
     workstreams.length > 0 &&
-    workstreams.every((stream) =>
-      ["COMPLETED", "CANCELLED"].includes(stream.status),
-    )
-  const canComplete =
-    workstreams.length > 0 &&
-    workstreams.every((stream) =>
-      ["IN_PROGRESS", "ON_HOLD", "COMPLETED"].includes(stream.status),
-    ) &&
-    workstreams.every((stream) => stream.plan != null) &&
-    tasks.every((task) => task.status === "DONE") &&
-    deliverables.every(
-      (deliverable) => deliverable.deliveryStatus === "SENT_TO_CLIENT",
-    ) &&
-    workstreams.some((stream) =>
-      ["IN_PROGRESS", "ON_HOLD"].includes(stream.status),
-    )
-  const completionBlockReason = workstreams.some(
-    (stream) => stream.status === "PLANNED",
-  )
-    ? "Start every service before completing the workspace."
-    : workstreams.some((stream) => stream.status === "CANCELLED")
-      ? "Resolve cancelled services before completing the workspace."
-      : workstreams.some(
-            (stream) =>
-              !stream.plan ||
-              stream.plan.phases.some((phase) =>
-                phase.tasks.some((task) => task.status !== "DONE"),
-              ),
-          )
-        ? "Finish every project task first."
-        : deliverables.some(
-              (deliverable) => deliverable.deliveryStatus !== "SENT_TO_CLIENT",
-            )
-          ? "Send every deliverable to the client first."
-          : "This workspace has no active services to complete."
+    workstreams.every((stream) => isProjectEnded(stream.status))
+  const completionBlockReason = completionBlocker(workstreams)
+  const openItems = openClientItems(workstreams)
+  const openWarnings = [
+    openItems.changes > 0 &&
+      `${openItems.changes} ${openItems.changes === 1 ? "change request" : "change requests"} waiting for your answer`,
+    openItems.cancellations > 0 &&
+      `${openItems.cancellations} ${openItems.cancellations === 1 ? "cancellation request" : "cancellation requests"} waiting for your answer`,
+    openItems.unreviewed > 0 &&
+      `${openItems.unreviewed} ${openItems.unreviewed === 1 ? "deliverable" : "deliverables"} the client has not reviewed`,
+  ].filter((warning) => warning !== false)
   const workViewSelector = (
     <Tabs value={workView} onValueChange={setWorkView}>
       <TabsList aria-label="Work view">
@@ -347,18 +356,19 @@ export function WorkspaceDetailPage({ id }: { id: string }) {
                           </DropdownMenuItem>
                         )}
                         <DropdownMenuItem
-                          disabled={statusBusy || !canComplete}
+                          disabled={statusBusy || !!completionBlockReason}
                           className={dropdownItemClass}
-                          onSelect={() =>
-                            void changeWorkspaceStatus("COMPLETE")
-                          }
+                          onSelect={() => {
+                            setError("")
+                            setCompleting(true)
+                          }}
                         >
                           <span className="flex items-center gap-2">
                             <CheckCircle2 size={14} aria-hidden="true" /> Mark
                             complete
                           </span>
                         </DropdownMenuItem>
-                        {!canComplete && (
+                        {completionBlockReason && (
                           <p className="m-0 px-2.5 py-2 text-[11px] leading-4 text-[color:var(--portal-muted-foreground,#65718a)]">
                             {completionBlockReason}
                           </p>
@@ -398,7 +408,10 @@ export function WorkspaceDetailPage({ id }: { id: string }) {
                     <Button
                       variant="outline"
                       disabled={busy}
-                      onClick={() => setEditing(null)}
+                      onClick={() => {
+                        setEditing(null)
+                        setError("")
+                      }}
                     >
                       Discard changes
                     </Button>
@@ -426,14 +439,16 @@ export function WorkspaceDetailPage({ id }: { id: string }) {
                     workspace={workspace}
                     busy={busy}
                     onUpdated={updateWorkspaceAndNotify}
-                    onEditPlan={(stream) =>
+                    onEditPlan={(stream) => {
+                      setError("")
                       setEditing({
                         projectId: stream.id,
                         name: stream.serviceName,
                         updatedAt: stream.updatedAt,
+                        planVersion: stream.planVersion,
                         plan: structuredClone(stream.plan ?? emptyPlan()),
                       })
-                    }
+                    }}
                   />
                 </>
               ))}
@@ -482,6 +497,38 @@ export function WorkspaceDetailPage({ id }: { id: string }) {
             )}
             {tab === "activity" && <WorkspaceActivity workspace={workspace} />}
           </div>
+          <ConfirmationDialog
+            open={completing}
+            title="Mark this workspace complete?"
+            subject={workspace.name}
+            description="Every active service, its booking and its project chat will close. You can't reopen a completed workspace."
+            confirmLabel="Mark complete"
+            pendingLabel="Completing…"
+            pending={statusBusy}
+            error={actionError}
+            onClose={() => {
+              setCompleting(false)
+              setError("")
+            }}
+            onConfirm={() => void changeWorkspaceStatus("COMPLETE")}
+          >
+            {openWarnings.length > 0 && (
+              <div className="mt-3 rounded-lg bg-[var(--portal-warning-surface,#fff3df)] px-3 py-2 text-xs leading-5 text-[color:var(--portal-warning,#805316)]">
+                <p className="m-0 font-medium">Still open with the client:</p>
+                <ul className="my-1 list-disc pl-4">
+                  {openWarnings.map((warning) => (
+                    <li key={warning}>{warning}</li>
+                  ))}
+                </ul>
+                {openItems.changes + openItems.cancellations > 0 && (
+                  <p className="m-0">
+                    Requests can&apos;t be answered after the workspace is
+                    complete. Answer them in Client requests first.
+                  </p>
+                )}
+              </div>
+            )}
+          </ConfirmationDialog>
         </>
       )}
     </main>

@@ -12,6 +12,8 @@ test("PG-050-T001 calculates independent project-visibility progress expectation
     [2, 3, 67],
     [3, 3, 100],
     [5, 4, 100],
+    [199, 200, 99],
+    [200, 200, 100],
   ]) {
     assert.equal(
       projectProgress({ completedTasks, taskCount }),

@@ -1,4 +1,7 @@
+import type { Metadata } from "next"
 import { PasswordRecoveryPage } from "@/features/auth/pages/password-recovery-page"
+
+export const metadata: Metadata = { title: "Reset your password | Converyn" }
 
 export default async function ForgotPasswordPage({
   searchParams,

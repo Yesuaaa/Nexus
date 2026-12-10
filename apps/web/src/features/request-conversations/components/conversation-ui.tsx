@@ -295,7 +295,8 @@ export function ConversationComposer({
       <label htmlFor={inputId} className="sr-only">
         {label}
       </label>
-      <div className="flex items-center gap-2">
+      {/* Admins have the Atlas button in this corner; keep Send clear of it. */}
+      <div className="flex items-center gap-2 in-data-[role=ADMIN]:pr-16 in-data-[role=SUPERADMIN]:pr-16">
         {tools}
         <div className="flex min-w-0 flex-1 items-end gap-2 rounded-2xl border border-[color:var(--portal-border,#e8e9eb)] bg-[var(--portal-elevated,#fafaf9)] p-2">
           <textarea

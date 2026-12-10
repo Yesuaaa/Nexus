@@ -10,6 +10,7 @@ import { EmptyState } from "@/components/ui/empty-state"
 import { Pill } from "@/components/ui/pill"
 import { ProgressMeter } from "@/components/ui/stat-strip"
 import { serviceRequestStatuses } from "../model/service-request-status"
+import { ApiError } from "@/features/auth/api/auth-api"
 import { usePortalAccount } from "@/features/auth/providers/account-context"
 import { contentClass, focusRing } from "@/components/layout/styles"
 import { PageHeader, PageHeaderButton } from "@/components/layout/page-header"
@@ -48,6 +49,8 @@ import {
 import { errorMessage } from "@/lib/error-message"
 
 const pageSize = 8
+const packageUnavailableNotice =
+  "Your package is no longer available. Choose another package; your project details are still here."
 
 const ServicePackagesStep = dynamic(() =>
   import("../components/service-packages-step").then(
@@ -90,6 +93,7 @@ export function ClientServicesPage({
     id: string
     error: string
   } | null>(null)
+  const [openingServiceId, setOpeningServiceId] = useState<string | null>(null)
   const detailRequest = useRef(0)
   const [packageService, setPackageService] = useState<ClientService | null>(
     null,
@@ -101,6 +105,7 @@ export function ClientServicesPage({
   >(null)
   const [submitting, setSubmitting] = useState(false)
   const [submissionError, setSubmissionError] = useState("")
+  const [alreadySubmitted, setAlreadySubmitted] = useState(false)
   const [submittedRequest, setSubmittedRequest] = useState<{
     receipt: ServiceRequestReceipt
     specialistName: string | null
@@ -190,9 +195,7 @@ export function ClientServicesPage({
                   description: "Your draft was restored from this browser tab.",
                 })
               } else {
-                setDraftNotice(
-                  "Your package is no longer available. Choose another package; your project details are still here.",
-                )
+                setDraftNotice(packageUnavailableNotice)
               }
               setPreferredSpecialistId(draft.specialistId)
             } else {
@@ -299,6 +302,7 @@ export function ClientServicesPage({
       setRequirementsSaved(false)
       setPreferredSpecialistId(null)
       setSubmissionError("")
+      setAlreadySubmitted(false)
       submissionKey.current = null
     }
     setPackageService(service)
@@ -321,6 +325,7 @@ export function ClientServicesPage({
   async function selectService(service: ClientService) {
     const request = ++detailRequest.current
     setDetailState(null)
+    setOpeningServiceId(service.id)
     try {
       const current = await getClientService(service.id)
       if (request !== detailRequest.current) return
@@ -332,7 +337,26 @@ export function ClientServicesPage({
         id: service.id,
         error: errorMessage(reason, "Could not load this service."),
       })
+    } finally {
+      if (request === detailRequest.current) setOpeningServiceId(null)
     }
+  }
+
+  /** Shows the current packages and prices after the API refused the old ones. */
+  async function refreshSelectedService(id: string) {
+    const current = await getClientService(id).catch(() => null)
+    if (!current) return
+    setPackageService(current)
+    if (
+      getServicePricingOptions(current).some(
+        (option) => option.id === selectedPackageId,
+      )
+    )
+      return
+    setSelectedPackageId(null)
+    setSubmissionError("")
+    setDraftNotice(packageUnavailableNotice)
+    setCurrentStep(2)
   }
 
   async function handleSubmitRequest(specialist: ServiceSpecialist | null) {
@@ -346,6 +370,7 @@ export function ClientServicesPage({
     submittingRef.current = true
     setSubmitting(true)
     setSubmissionError("")
+    setAlreadySubmitted(false)
     if (submissionErrorToast.current) {
       sileo.dismiss(submissionErrorToast.current)
       submissionErrorToast.current = null
@@ -376,15 +401,26 @@ export function ClientServicesPage({
       setDraftNotice("")
       sileo.success({ title: "Service request submitted for review" })
     } catch (error) {
-      const message = errorMessage(
-        error,
-        "We couldn’t submit your request. Please try again.",
-      )
+      // Without a clear answer the request may have been saved. The key is kept
+      // even when the details are edited next, so the API can tell a first
+      // arrival from a second one and never books both.
+      const answered = error instanceof ApiError
+      const uncertain = !answered || error.status >= 500
+      const received = answered && error.code === "REQUEST_ALREADY_SUBMITTED"
+      const message = answered
+        ? errorMessage(
+            error,
+            "We couldn’t submit your request. Please try again.",
+          )
+        : "We couldn’t confirm that your request was sent. Check your connection, then submit it again. It won’t be booked twice."
+      setAlreadySubmitted(received)
       setSubmissionError(message)
       submissionErrorToast.current = await sileo.error({
-        title: "Request not submitted",
+        title: uncertain ? "Request not confirmed" : "Request not submitted",
         description: message,
       })
+      if (answered && error.status === 409 && !received)
+        await refreshSelectedService(packageService.id)
     } finally {
       submittingRef.current = false
       setSubmitting(false)
@@ -588,14 +624,31 @@ export function ClientServicesPage({
           specialistId={preferredSpecialistId}
           submitting={submitting}
           submissionError={submissionError}
+          alreadySubmitted={alreadySubmitted}
+          onStartNewRequest={() => {
+            submissionKey.current = null
+            setAlreadySubmitted(false)
+            setSubmissionError("")
+            writeServiceDraft(sessionStorage, account.id, {
+              serviceId: packageService.id,
+              packageId: selectedPackageId,
+              step: currentStep,
+              requirements: requirementsDraft,
+              specialistId: preferredSpecialistId,
+              submissionKey: null,
+            })
+            setDraftNotice(
+              "Your earlier request is already with the department. Submitting now sends a separate, new request.",
+            )
+          }}
           onSpecialistChange={(id) => {
             setPreferredSpecialistId(id)
-            setSubmissionError("")
+            if (!alreadySubmitted) setSubmissionError("")
           }}
           onChange={(draft) => {
             setRequirementsDraft(draft)
             setRequirementsSaved(false)
-            setSubmissionError("")
+            if (!alreadySubmitted) setSubmissionError("")
           }}
           onSave={() => {
             if (!packageService) return
@@ -695,6 +748,7 @@ export function ClientServicesPage({
                       <ServiceCard
                         key={service.id}
                         service={service}
+                        busy={openingServiceId === service.id}
                         onSelect={() => void selectService(service)}
                       />
                     ))}

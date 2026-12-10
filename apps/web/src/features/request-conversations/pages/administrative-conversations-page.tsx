@@ -116,6 +116,7 @@ function ConversationList() {
         <SearchField
           label="Search business conversations"
           placeholder="Search clients or business references"
+          maxLength={100}
           value={search}
           onChange={(event) => {
             setSearch(event.target.value)

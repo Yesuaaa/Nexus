@@ -6,7 +6,7 @@ import {
   canManageBilling,
   canUseAdminPage,
 } from "@/features/auth/model/permissions"
-import { apiRequest } from "@/features/auth/api/auth-api"
+import { ApiError, apiRequest } from "@/features/auth/api/auth-api"
 import { useAsyncResource } from "@/lib/use-async-resource"
 import { errorMessage } from "@/lib/error-message"
 import { FormInput, FormTextarea } from "@/components/ui/form-input"
@@ -17,6 +17,7 @@ import { Form } from "@/components/ui/form"
 import { SettingsSection } from "@/components/ui/settings-section"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Skeleton } from "@/components/ui/skeleton"
+import { keepTyped, staleSaveMessage } from "../model/stale-save"
 
 type Configuration = {
   defaultTerms: string
@@ -44,23 +45,40 @@ function ReadOnlyNote() {
   )
 }
 
+const configurationValues = (config: Configuration) => ({
+  terms: config.defaultTerms,
+  days: String(config.defaultDueDays),
+  offset: config.reminderOffset == null ? "" : String(config.reminderOffset),
+  prefix: config.invoicePrefix,
+})
+
 function ConfigurationForm({
   title,
   config,
   canManage,
-  onSaved,
+  onReload,
 }: {
   title: string
   config: Configuration
   canManage: boolean
-  onSaved: () => void
+  onReload: () => void
 }) {
-  const [terms, setTerms] = useState(config.defaultTerms)
-  const [days, setDays] = useState(String(config.defaultDueDays))
-  const [offset, setOffset] = useState(
-    config.reminderOffset == null ? "" : String(config.reminderOffset),
-  )
-  const [prefix, setPrefix] = useState(config.invoicePrefix)
+  const [values, setValues] = useState(() => configurationValues(config))
+  const [opened, setOpened] = useState(config)
+  if (opened.version !== config.version) {
+    // A newer version loaded, so fields left alone must not save old values.
+    setOpened(config)
+    setValues(
+      keepTyped(
+        values,
+        configurationValues(opened),
+        configurationValues(config),
+      ),
+    )
+  }
+  const { terms, days, offset, prefix } = values
+  const change = (next: Partial<typeof values>) =>
+    setValues((current) => ({ ...current, ...next }))
   const [pending, setPending] = useState(false)
   const [error, setError] = useState("")
   const billingTerms = title === "Billing Configuration"
@@ -91,9 +109,12 @@ function ConfigurationForm({
           version: config.version,
         }),
       })
-      onSaved()
+      onReload()
     } catch (reason) {
-      setError(errorMessage(reason, "Could not save billing settings."))
+      if (reason instanceof ApiError && reason.status === 409) {
+        setError(staleSaveMessage("configuration"))
+        onReload()
+      } else setError(errorMessage(reason, "Could not save billing settings."))
     } finally {
       setPending(false)
     }
@@ -122,7 +143,7 @@ function ConfigurationForm({
                     id="billing-terms"
                     maxLength={2000}
                     value={terms}
-                    onChange={(event) => setTerms(event.target.value)}
+                    onChange={(event) => change({ terms: event.target.value })}
                   />
                 </div>
                 <div className="grid max-w-56 gap-1.5" data-validation-field>
@@ -137,7 +158,7 @@ function ConfigurationForm({
                     required
                     aria-describedby="billing-days-help"
                     value={days}
-                    onChange={(event) => setDays(event.target.value)}
+                    onChange={(event) => change({ days: event.target.value })}
                   />
                 </div>
                 <p
@@ -159,7 +180,7 @@ function ConfigurationForm({
                     step={1}
                     aria-describedby="reminder-help"
                     value={offset}
-                    onChange={(event) => setOffset(event.target.value)}
+                    onChange={(event) => change({ offset: event.target.value })}
                   />
                 </div>
                 <p id="reminder-help" className="text-xs text-muted-foreground">
@@ -180,7 +201,7 @@ function ConfigurationForm({
                   aria-describedby="billing-prefix-help"
                   value={prefix}
                   onChange={(event) =>
-                    setPrefix(event.target.value.toUpperCase())
+                    change({ prefix: event.target.value.toUpperCase() })
                   }
                 />
                 <p
@@ -248,8 +269,8 @@ function ConfigurationForm({
                 <dd className="mt-1 [overflow-wrap:anywhere]">
                   <span className="font-medium">{config.invoicePrefix}</span>
                   <p className="mt-3 text-xs leading-5 text-muted-foreground">
-                    The prefix applies to newly issued invoices. Existing
-                    numbers stay unchanged.
+                    The prefix applies to new invoice drafts. Existing numbers
+                    stay unchanged.
                   </p>
                 </dd>
               </div>
@@ -305,8 +326,8 @@ function ConfigurationForm({
                 : "Enter a valid prefix"}
             </p>
             <p className="mt-3 text-xs text-muted-foreground">
-              Illustrative format only. An invoice number is assigned when an
-              invoice is issued.
+              Illustrative format only. An invoice number is assigned when a
+              draft is created.
             </p>
           </SettingsSection>
         )}
@@ -509,17 +530,18 @@ export function BillingSettings() {
         <Skeleton className="h-32 w-full" />
       </div>
     )
-  if (result.error || !result.data)
-    return (
-      <div className="mt-5 grid max-w-lg justify-items-start gap-3">
-        <Alert>{result.error || "Could not load billing settings."}</Alert>
-        <Button variant="outline" size="sm" onClick={result.retry}>
-          Try again
-        </Button>
-      </div>
-    )
+  const loadError = (
+    <div className="grid max-w-lg justify-items-start gap-3">
+      <Alert>{result.error || "Could not load billing settings."}</Alert>
+      <Button variant="outline" size="sm" onClick={result.retry}>
+        Try again
+      </Button>
+    </div>
+  )
+  if (!result.data) return <div className="mt-5">{loadError}</div>
   return (
     <section className="mt-5 grid gap-4">
+      {result.error && loadError}
       {!canManage && !canCreate && !canDelete && <ReadOnlyNote />}
       <Tabs
         value={activeTab}
@@ -544,7 +566,7 @@ export function BillingSettings() {
             title="Billing Configuration"
             config={result.data.configuration}
             canManage={canManage}
-            onSaved={result.retry}
+            onReload={result.retry}
           />
         </TabsContent>
         <TabsContent
@@ -568,7 +590,7 @@ export function BillingSettings() {
             title="Invoice Numbering"
             config={result.data.configuration}
             canManage={canManage}
-            onSaved={result.retry}
+            onReload={result.retry}
           />
         </TabsContent>
       </Tabs>

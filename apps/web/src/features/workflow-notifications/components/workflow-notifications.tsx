@@ -1,5 +1,8 @@
 "use client"
-import { useDatePreferences } from "@/features/settings/providers/preferences-provider"
+import {
+  useDatePreferences,
+  usePreferences,
+} from "@/features/settings/providers/preferences-provider"
 
 import {
   useCallback,
@@ -42,6 +45,7 @@ export function WorkflowNotifications({
 }) {
   const { timeZone, formatDate, formatDateTime, formatTime } =
     useDatePreferences()
+  const { preferences } = usePreferences()
   const {
     result,
     error,
@@ -259,9 +263,11 @@ export function WorkflowNotifications({
                 ? "Couldn't load notifications."
                 : !result
                   ? "Loading notifications…"
-                  : filter === "unread"
-                    ? "No unread notifications."
-                    : "You're all caught up."}
+                  : !preferences.workflowNotifications
+                    ? "Notifications are muted. You can turn them on in Settings."
+                    : filter === "unread"
+                      ? "No unread notifications."
+                      : "You're all caught up."}
             </p>
           )}
           {result?.nextCursor && (

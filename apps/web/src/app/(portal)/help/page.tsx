@@ -10,7 +10,7 @@ import { SearchEmptyState } from "@/components/ui/search-empty-state"
 import { SearchField } from "@/components/ui/search-field"
 import { RequestStatus } from "@/features/services/components/client-requests-table"
 import { serviceRequestStatuses } from "@/features/services/model/service-request-status"
-import { supportEmail } from "@/lib/support-contact"
+import { contactPath } from "@/lib/support-contact"
 
 type Faq = {
   title: string
@@ -195,13 +195,13 @@ export default function HelpCenterPage() {
             <Link href="/messages">Open messages</Link>
           </Button>
           <p className="mt-2 text-[13px] text-[color:var(--portal-secondary-text,#475569)]">
-            Or email us at{" "}
-            <a
-              href={`mailto:${supportEmail}`}
-              className={`break-words rounded-sm text-[color:var(--portal-selected-text,#203f8c)] hover:underline ${focusRing}`}
+            No conversation yet?{" "}
+            <Link
+              href={contactPath}
+              className={`rounded-sm text-[color:var(--portal-selected-text,#203f8c)] hover:underline ${focusRing}`}
             >
-              {supportEmail}
-            </a>
+              Contact us
+            </Link>
           </p>
         </aside>
       </div>

@@ -1,6 +1,6 @@
 import { apiRequest } from "@/features/auth/api/auth-api"
 import type { InternalRole } from "@/features/auth/model/roles"
-import type { ManagedProjectDeliverable } from "@/features/project-management/model/project-contracts"
+import type { ProjectDeliverable } from "@/features/project-workspace/api/project-workspace-api"
 import type { RequestMessage } from "./request-conversations-api"
 import type { ProjectConversationDetails } from "../model/project-conversation"
 import { withUnreadCount } from "../model/unread-messages"
@@ -45,8 +45,13 @@ export type InternalConversationHistory = {
   project?: ProjectConversationDetails
   canSubmitDeliverables?: boolean
   deliverables?: Pick<
-    ManagedProjectDeliverable,
-    "id" | "title" | "description" | "expectedFileType" | "deliveryStatus"
+    ProjectDeliverable,
+    | "id"
+    | "title"
+    | "description"
+    | "expectedFileType"
+    | "deliveryStatus"
+    | "clientReview"
   >[]
   archived?: boolean
   canSend: boolean

@@ -36,8 +36,11 @@ import {
 } from "../api/profile-api"
 import { errorMessage } from "@/lib/error-message"
 import { useAsyncResource } from "@/lib/use-async-resource"
-import { PH_MOBILE_PATTERN, normalizeName } from "@/lib/validation"
-import { profileNameIssue } from "../model/personal-details"
+import { normalizeName } from "@/lib/validation"
+import {
+  profileContactIssue,
+  profileNameIssue,
+} from "../model/personal-details"
 
 function Field({
   label,
@@ -126,11 +129,7 @@ function validatePersonalField(input: HTMLInputElement) {
     // defaultValue is the saved name, which may be kept as it is.
     input.setCustomValidity(profileNameIssue(input.value, input.defaultValue))
   } else if (input.name === "contactNumber") {
-    input.setCustomValidity(
-      input.value && !PH_MOBILE_PATTERN.test(input.value)
-        ? "Enter exactly 11 digits starting with 09 or 08."
-        : "",
-    )
+    input.setCustomValidity(profileContactIssue(input.value))
   }
 }
 
@@ -231,9 +230,6 @@ function PersonalDetails({
               name="contactNumber"
               type="tel"
               autoComplete="tel"
-              inputMode="numeric"
-              minLength={11}
-              maxLength={11}
               autoFocus={contactOnly}
               onChange={(event) => validatePersonalField(event.currentTarget)}
               defaultValue={profile.user.contactNumber || ""}

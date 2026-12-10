@@ -116,7 +116,7 @@ export function ClientProjectsPage() {
     {
       label: "Shared deliverables",
       value: deliverableCount,
-      description: "Ready for your review",
+      description: "Files sent to you so far",
       icon: FileCheck2,
       iconClassName: "text-[color:var(--portal-selected-text,#2058d4)]",
     },

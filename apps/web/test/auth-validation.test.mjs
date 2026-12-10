@@ -1,7 +1,10 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import { getAuthCopy } from "../src/features/auth/content/auth-copy.ts"
-import { validateAuth } from "../src/features/auth/model/schema.ts"
+import {
+  typedContactNumber,
+  validateAuth,
+} from "../src/features/auth/model/schema.ts"
 
 const validValues = {
   firstName: "Jane",
@@ -80,10 +83,11 @@ for (const language of ["en", "fil"]) {
     assert.deepEqual(validateAuth("register", valid, copy), {})
     for (const [field, value] of [
       ["firstName", "Jane123"],
-      ["email", "jane..doe@example.com"],
+      ["email", "jane doe@example.com"],
       ["email", "jane@example"],
-      ["contactNumber", "+63 912 345 6789"],
-      ["contactNumber", "07123456789"],
+      ["contactNumber", "09abc"],
+      ["contactNumber", "123456"],
+      ["contactNumber", "1".repeat(21)],
       ["password", "strongpassword1!"],
       ["password", "StrongPassword!!"],
       ["password", "StrongPassword12"],
@@ -117,8 +121,33 @@ for (const language of ["en", "fil"]) {
       {},
       "any email domain is accepted",
     )
+    // Everything the API accepts must get past this form.
+    for (const [field, value] of [
+      ["firstName", "Anne-Marie"],
+      ["lastName", "O'Brien"],
+      ["lastName", "O’Brien"],
+      ["lastName", "Santos Jr."],
+      ["email", "john_@gmail.com"],
+      ["email", "o'brien@example.com"],
+      ["email", "jane..doe@example.com"],
+      ["contactNumber", "+63 912 345 6789"],
+      ["contactNumber", "+639123456789"],
+      ["contactNumber", "02-8123-4567"],
+    ]) {
+      assert.deepEqual(
+        validateAuth("register", { ...valid, [field]: value }, copy),
+        {},
+        `${field}: ${value}`,
+      )
+    }
   })
 }
+
+test("typed contact numbers keep the characters the API accepts", () => {
+  assert.equal(typedContactNumber("+639171234567"), "+639171234567")
+  assert.equal(typedContactNumber("+63 917-123 4567"), "+63 917-123 4567")
+  assert.equal(typedContactNumber("(0917) 123-4567x"), "0917 123-4567")
+})
 
 test("registration requires a lowercase letter without changing login requirements", () => {
   const password = "STRONGPASSWORD1!"

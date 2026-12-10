@@ -2,18 +2,16 @@
 
 import { DateInput } from "@/components/ui/date-input"
 import { useState } from "react"
-
-export function localDateTime(date: Date) {
-  return new Date(date.getTime() - date.getTimezoneOffset() * 60_000)
-    .toISOString()
-    .slice(0, 16)
-}
+import { meetingInputValue } from "@/features/request-conversations/model/meeting-time"
 
 export function QuotationDateTimePicker({
   value,
+  timeZone,
   onChange,
 }: {
+  /** Clock time in `timeZone`, as `YYYY-MM-DDTHH:mm`. */
   value: string
+  timeZone: string
   onChange: (value: string) => void
 }) {
   const [now] = useState(() => Date.now())
@@ -41,8 +39,9 @@ export function QuotationDateTimePicker({
         aria-label="Valid until"
         title={label}
         value={value}
-        min={localDateTime(new Date(now + 60_000))}
-        max={localDateTime(new Date(now + 366 * 86_400_000))}
+        min={meetingInputValue(new Date(now + 60_000), timeZone)}
+        max={meetingInputValue(new Date(now + 366 * 86_400_000), timeZone)}
+        timeZone={timeZone}
         onDateSelect={onChange}
       />
     </div>

@@ -131,6 +131,7 @@ export function DepartmentManagementPage() {
         <ManageMembersDrawer
           departmentId={selectedDeptIdForMembers}
           canManage={canManage}
+          canDelete={canDelete}
           onClose={() => setSelectedDeptIdForMembers(null)}
           onChanged={() => reload()}
         />

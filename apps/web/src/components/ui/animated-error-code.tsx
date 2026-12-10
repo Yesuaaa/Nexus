@@ -1,4 +1,4 @@
-export function AnimatedErrorCode({ code }: { code: 404 | 503 }) {
+export function AnimatedErrorCode({ code }: { code: 404 | 500 | 503 }) {
   return (
     <p className="text-[5rem] leading-none font-extrabold text-[color:var(--portal-selected-text,#294a9b)]">
       <span className="sr-only">{code}.</span>

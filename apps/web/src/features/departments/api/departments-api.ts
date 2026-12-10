@@ -261,6 +261,8 @@ export async function updateDepartment(
     code?: string | null
     description?: string | null
     headId?: string | null
+    /** The `updatedAt` this edit started from; a newer record is refused. */
+    expectedUpdatedAt?: string
   },
 ): Promise<Department> {
   const result = await apiRequest<{ department: Department }>(

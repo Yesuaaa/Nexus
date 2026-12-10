@@ -9,6 +9,7 @@ import {
   FilterSelect,
   filterBarClass,
 } from "@/components/ui/filter-select"
+import { useDatePreferences } from "@/features/settings/providers/preferences-provider"
 import type { ProjectWorkspaceDetail } from "../api/project-workspace-api"
 
 function category(type: string) {
@@ -22,6 +23,7 @@ export function WorkspaceActivity({
 }: {
   workspace: ProjectWorkspaceDetail
 }) {
+  const { formatDate, formatTime } = useDatePreferences()
   const [search, setSearch] = useState("")
   const [kind, setKind] = useState("all")
   const [actor, setActor] = useState("all")
@@ -47,11 +49,7 @@ export function WorkspaceActivity({
     )
   const groups = new Map<string, typeof visible>()
   for (const event of visible) {
-    const day = new Date(event.createdAt).toLocaleDateString(undefined, {
-      year: "numeric",
-      month: "short",
-      day: "numeric",
-    })
+    const day = formatDate(event.createdAt)
     groups.set(day, [...(groups.get(day) ?? []), event])
   }
   return (
@@ -148,10 +146,7 @@ export function WorkspaceActivity({
                         dateTime={event.createdAt}
                         className="shrink-0 text-[11px] text-[color:var(--portal-muted-foreground,#65718a)]"
                       >
-                        {new Date(event.createdAt).toLocaleTimeString(
-                          undefined,
-                          { hour: "numeric", minute: "2-digit" },
-                        )}
+                        {formatTime(event.createdAt)}
                       </time>
                     </li>
                   )
