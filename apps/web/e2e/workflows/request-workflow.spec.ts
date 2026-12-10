@@ -361,6 +361,9 @@ for (const width of [1440, 390]) {
       approvedAt: "2026-10-30T08:00:00.000Z",
     }
     workflow.internal = {
+      teams: [
+        { id: "design-team", name: "Design Team", employeeIds: ["employee-1"] },
+      ],
       staff: [
         {
           id: "employee-1",
@@ -370,6 +373,21 @@ for (const width of [1440, 390]) {
           skills: [],
           activeProjectCount: 0,
           assigned: false,
+        },
+        {
+          id: "employee-2",
+          fullName: "Jo Rivera",
+          position: "Coordinator",
+          status: "ACTIVE",
+          skills: [],
+          activeProjectCount: 2,
+          assigned: false,
+          availability: {
+            onFullDayLeave: false,
+            capacityHours: 20,
+            assignedHours: 24,
+            hasUnestimatedAssignments: false,
+          },
         },
       ],
       approvers: [],
@@ -384,8 +402,17 @@ for (const width of [1440, 390]) {
       async (route) => {
         const action = route.request().postDataJSON() as { type: string }
         actions.push(action.type)
-        if (action.type === "STAFF_PROJECT")
-          workflow.internal!.staff[0]!.assigned = true
+        if (action.type === "STAFF_PROJECT") {
+          expect(action).toMatchObject({
+            teamIds: ["design-team"],
+            employeeIds: ["employee-2"],
+            expectedEmployeeIds: expect.arrayContaining([
+              "employee-1",
+              "employee-2",
+            ]),
+          })
+          for (const person of workflow.internal!.staff) person.assigned = true
+        }
         if (action.type === "ACTIVATE_PROJECT")
           workflow.state = "ACTIVE_PROJECT"
         workflow.version++
@@ -405,7 +432,12 @@ for (const width of [1440, 390]) {
       exact: true,
     })
     await expect(sheet).toBeVisible()
-    await sheet.getByRole("checkbox", { name: "Dani Worker" }).check()
+    await sheet.getByRole("checkbox", { name: "Design Team 1 staff" }).check()
+    await expect(
+      sheet.getByRole("checkbox", { name: "Dani Worker" }),
+    ).toBeChecked()
+    await expect(sheet.getByText(/Over capacity/)).toBeVisible()
+    await sheet.getByRole("checkbox", { name: "Jo Rivera" }).check()
     await sheet.getByRole("button", { name: "Approve staffing" }).click()
     await sheet
       .getByRole("button", { name: "Activate project", exact: true })
@@ -414,6 +446,65 @@ for (const width of [1440, 390]) {
     expect(actions).toEqual(["STAFF_PROJECT", "ACTIVATE_PROJECT"])
   })
 }
+
+test("project activation accepts an approved roster above 30 staff", async ({
+  page,
+}) => {
+  const workflow = fixture()
+  workflow.state = "READY_FOR_ACTIVATION"
+  workflow.permissions.manage = true
+  workflow.permissions.isClient = false
+  workflow.approval = {
+    quotationId: "quote-1",
+    amount: "25000.00",
+    currency: "PHP",
+    approvedById: "client-1",
+    approvedAt: "2026-10-30T08:00:00.000Z",
+  }
+  workflow.internal = {
+    staff: Array.from({ length: 31 }, (_, index) => ({
+      id: `employee-${index}`,
+      fullName: `Staff Member ${index + 1}`,
+      position: "Designer",
+      status: "ACTIVE",
+      skills: [],
+      activeProjectCount: 0,
+      assigned: true,
+    })),
+    approvers: [],
+    quotationApproverId: null,
+    paymentVerifierId: null,
+    events: [],
+  }
+  await mock(page, workflow, true)
+  const actions: string[] = []
+  await page.route(
+    "**/api/request-workflows/request-1/actions",
+    async (route) => {
+      const action = route.request().postDataJSON() as { type: string }
+      actions.push(action.type)
+      workflow.state = "ACTIVE_PROJECT"
+      workflow.version++
+      await route.fulfill({ json: workflow })
+    },
+  )
+  await page.goto("/messages?request=request-1")
+  await page.getByRole("button", { name: "Open request actions" }).click()
+  await page.getByRole("menuitem", { name: "Project activation" }).click()
+  await chooseToolBooking(page)
+  const sheet = page.getByRole("region", {
+    name: "Activate project",
+    exact: true,
+  })
+  await expect(
+    sheet.getByRole("status").filter({ hasText: "31 selected" }),
+  ).toBeVisible()
+  await sheet
+    .getByRole("button", { name: "Activate project", exact: true })
+    .click()
+  await expect(sheet).toHaveCount(0)
+  expect(actions).toEqual(["ACTIVATE_PROJECT"])
+})
 
 test("workflow refreshes queue while a previous read is pending", async ({
   page,

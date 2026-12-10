@@ -18,10 +18,17 @@ export type InternalParticipant = {
   department: { id: string; name: string } | null
 }
 
+type InternalConversationGroup = {
+  kind: "DEPARTMENT_TEAM" | "PROJECT_STAFF"
+  name: string
+  archived: boolean
+}
+
 export type InternalConversationSummary = {
   id: string
   updatedAt: string
-  participant: InternalParticipant
+  participant: InternalParticipant | null
+  group?: InternalConversationGroup
   lastMessage: RequestMessage | null
   unreadCount: number
 }
@@ -33,6 +40,7 @@ export type InternalConversationList = {
 }
 
 export type InternalConversationHistory = {
+  group?: InternalConversationGroup
   conversation: Pick<
     InternalParticipant,
     "fullName" | "imageUrl" | "position" | "department"
@@ -71,8 +79,12 @@ export function listInternalContacts(signal?: AbortSignal) {
 export function listInternalConversations(
   before?: string,
   signal?: AbortSignal,
+  archived = false,
 ) {
-  const query = before ? `?before=${encodeURIComponent(before)}` : ""
+  const params = new URLSearchParams()
+  if (before) params.set("before", before)
+  if (archived) params.set("view", "archived")
+  const query = params.size ? `?${params}` : ""
   return withUnreadCount(
     "internal",
     () =>

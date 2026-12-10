@@ -12,7 +12,7 @@ export function CheckIcon({ className }: { className?: string }) {
       strokeLinejoin="round"
       aria-hidden="true"
     >
-      <path d="m2.75 7 2.75 2.75 5.75-5.5" />
+      <path d="m2.75 7 2.75 2.75 5.75-5.5" pathLength={1} />
     </svg>
   )
 }

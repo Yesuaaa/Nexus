@@ -45,9 +45,7 @@ test.describe("Admin access and permissions", () => {
       )
       await page.goto(feature.path)
       await expect(
-        page.getByText(
-          "We couldn’t load your account. Please refresh to try again.",
-        ),
+        page.getByRole("heading", { name: "We couldn’t load your account" }),
       ).toBeVisible()
       await expect(
         page.getByRole("heading", { name: feature.title }),

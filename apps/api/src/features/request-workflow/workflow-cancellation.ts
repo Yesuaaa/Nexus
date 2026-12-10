@@ -54,6 +54,8 @@ export async function requireCancellablePayments(
       isTest: true,
     },
   })
+  const testConfig = xenditConfig("test")
+  const liveConfig = xenditConfig("live")
   const checkouts = payments.flatMap((payment) => {
     if (
       payment.status === "VERIFIED" &&
@@ -63,21 +65,22 @@ export async function requireCancellablePayments(
     if (payment.amount.gt(0) && payment.status !== "PENDING")
       fail(409, "This booking has a recorded payment and cannot be cancelled.")
     const { xenditCheckoutId, isTest } = payment
-    if (!xenditCheckoutId || (isTest && process.env.NODE_ENV === "production"))
-      return []
-    return [{ xenditCheckoutId, isTest }]
-  })
-  if (!checkouts.length) return
-
-  const config = xenditConfig()
-  if (!config || checkouts.some(({ isTest }) => isTest !== config.isTest))
-    fail(
-      409,
-      "Checkout status is unavailable. Try again before cancelling this booking.",
+    if (
+      !xenditCheckoutId ||
+      (isTest && !testConfig && process.env.NODE_ENV === "production")
     )
+      return []
+    const config = isTest ? testConfig : liveConfig
+    if (!config)
+      fail(
+        409,
+        "Checkout status is unavailable. Try again before cancelling this booking.",
+      )
+    return [{ xenditCheckoutId, apiKey: config.apiKey }]
+  })
   const sessions = await Promise.all(
-    checkouts.map(({ xenditCheckoutId }) =>
-      xenditSession(config.apiKey, xenditCheckoutId),
+    checkouts.map(({ xenditCheckoutId, apiKey }) =>
+      xenditSession(apiKey, xenditCheckoutId),
     ),
   )
   if (

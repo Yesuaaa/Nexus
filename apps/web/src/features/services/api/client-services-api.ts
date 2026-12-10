@@ -68,6 +68,8 @@ export interface ClientRequestsResponse {
     total: number
     pending: number
     inProgress: number
+    underConsultation?: number
+    activated?: number
     completed: number
     cancelled: number
   }

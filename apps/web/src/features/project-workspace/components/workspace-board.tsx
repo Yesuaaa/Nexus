@@ -594,7 +594,7 @@ export function WorkspaceBoard({
                   )}
                 </h2>
                 {items.length === 0 && (
-                  <p className="rounded-lg border border-dashed border-[color:var(--portal-border,#d7dfea)] px-3 py-4 text-center text-xs text-[color:var(--portal-muted-foreground,#65718a)]">
+                  <p className="px-3 py-4 text-center text-xs text-[color:var(--portal-muted-foreground,#65718a)]">
                     {filtering ? "No matching tasks" : "No tasks"}
                   </p>
                 )}

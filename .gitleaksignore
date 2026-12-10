@@ -98,3 +98,32 @@ b961fc7a05524ca555f0d811005b88191674a20c:docs/qa/page-verification/phase-2/PG-06
 
 # Non-secret UUID used to deduplicate submissions in the Product Photography booking seed.
 c176578bdc3c33f9eb4356e8407e5a163a3db698:apps/api/prisma/seed/seed-product-photography.ts:generic-api-key:111
+
+# Invalid password and synthetic reset-token fixtures in the Phase 1 Postman CSV.
+5ab84d3b0350836581036ff0a2990807db2ea07f:qa-api/qa-api-phase-1.data.csv:generic-api-key:22
+5ab84d3b0350836581036ff0a2990807db2ea07f:qa-api/qa-api-phase-1.data.csv:generic-api-key:101
+5ab84d3b0350836581036ff0a2990807db2ea07f:qa-api/qa-api-phase-1.data.csv:generic-api-key:125
+5ab84d3b0350836581036ff0a2990807db2ea07f:qa-api/qa-api-phase-1.data.csv:generic-api-key:155
+5ab84d3b0350836581036ff0a2990807db2ea07f:qa-api/qa-api-phase-1.data.csv:generic-api-key:227
+
+# Repeated invalid HS256 token with a truncated signature in the Phase 1 Postman collection.
+5ab84d3b0350836581036ff0a2990807db2ea07f:qa-api/qa-negative-phase-1.json:jwt:31871
+5ab84d3b0350836581036ff0a2990807db2ea07f:qa-api/qa-negative-phase-1.json:jwt:32398
+5ab84d3b0350836581036ff0a2990807db2ea07f:qa-api/qa-negative-phase-1.json:jwt:32925
+5ab84d3b0350836581036ff0a2990807db2ea07f:qa-api/qa-negative-phase-1.json:jwt:33452
+5ab84d3b0350836581036ff0a2990807db2ea07f:qa-api/qa-negative-phase-1.json:jwt:33979
+5ab84d3b0350836581036ff0a2990807db2ea07f:qa-api/qa-negative-phase-1.json:jwt:34531
+5ab84d3b0350836581036ff0a2990807db2ea07f:qa-api/qa-negative-phase-1.json:jwt:35078
+5ab84d3b0350836581036ff0a2990807db2ea07f:qa-api/qa-negative-phase-1.json:jwt:35605
+5ab84d3b0350836581036ff0a2990807db2ea07f:qa-api/qa-negative-phase-1.json:jwt:36132
+5ab84d3b0350836581036ff0a2990807db2ea07f:qa-api/qa-negative-phase-1.json:jwt:36659
+5ab84d3b0350836581036ff0a2990807db2ea07f:qa-api/qa-negative-phase-1.json:jwt:37186
+5ab84d3b0350836581036ff0a2990807db2ea07f:qa-api/qa-negative-phase-1.json:jwt:37713
+5ab84d3b0350836581036ff0a2990807db2ea07f:qa-api/qa-negative-phase-1.json:jwt:38265
+5ab84d3b0350836581036ff0a2990807db2ea07f:qa-api/qa-negative-phase-1.json:jwt:38837
+5ab84d3b0350836581036ff0a2990807db2ea07f:qa-api/qa-negative-phase-1.json:jwt:39384
+5ab84d3b0350836581036ff0a2990807db2ea07f:qa-api/qa-negative-phase-1.json:jwt:39936
+5ab84d3b0350836581036ff0a2990807db2ea07f:qa-api/qa-negative-phase-1.json:jwt:40483
+5ab84d3b0350836581036ff0a2990807db2ea07f:qa-api/qa-negative-phase-1.json:jwt:41010
+5ab84d3b0350836581036ff0a2990807db2ea07f:qa-api/qa-negative-phase-1.json:jwt:41537
+5ab84d3b0350836581036ff0a2990807db2ea07f:qa-api/qa-negative-phase-1.json:jwt:42064

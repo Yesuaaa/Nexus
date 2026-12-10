@@ -1,5 +1,11 @@
 # Request messaging
 
+Internal Messages includes staff-only department team and booking project chats alongside direct messages. The database creates a team chat in the team creation transaction. Chat access requires eligible team membership and current placement in the team's department. Disbanding a team archives the chat for its final eligible roster. These rules also cover department deletion and writes from older API versions during a rollout.
+
+The database creates a project staff chat when a started booking has at least two eligible staff after an activation or staffing transaction. A one-for-one replacement on a single-staff booking leaves it below that threshold. Access requires a project assignment and current membership in the booking's department. A team transfer within that department preserves project access. A department transfer revokes it while leaving the stored project assignment available for review. The client uses the existing client-facing Project Messages thread. Completion or cancellation moves the staff chat to Archived conversations and makes it read-only. Group messages display the sender's name.
+
+The internal conversation list defaults to active chats and accepts `view=archived`. The migration initializes existing teams and qualifying active booking projects. API maintenance checks for eligible bookings with missing staff chats at startup and every 30 seconds. This also picks up staff reactivation. Busy projects are retried on a later pass.
+
 Open internal and project chats clear their history when the live stream reports that access was revoked. Project messages for staff trigger live refreshes only for authorized staff. Clients receive live refreshes for messages they can see. Polling remains available when the live connection is interrupted.
 
 Service, internal and project chats show a temporary typing bubble to other current participants. Typing signals use the private Realtime channel, are checked against current conversation access, expire after five seconds and do not affect message history or unread counts. Service typing starts after a conversation exists. Project chats use current project membership and archived projects cannot send typing signals.
@@ -72,8 +78,8 @@ Ordinary PostgreSQL and PGlite can apply the same migration without Supabase sch
 - `POST /api/request-conversations/:id/messages` accepts `{ body, clientMessageId, replyToId? }` in active chats. The server derives the sender and conversation and only accepts reply targets that are available in that conversation. Repeating a UUID with the same text and reply target returns the saved message while the chat is active. Archived chats and UUID reuse with different content return `409`.
 - `GET /api/request-conversations/:id/events` streams `connected`, `messages-changed`, `heartbeat`, `reconnecting` and `access-revoked` SSE events. No message text or credentials are included in events or URLs.
 - `GET /api/internal-conversations/contacts` lists active staff, Admin and Superadmin contacts for an authenticated internal account.
-- `GET /api/internal-conversations?before=<conversationId>` lists that account's direct internal threads with per-thread and total unread counts. `POST /api/internal-conversations` accepts `{ recipientId }` and reuses the existing pair thread when one already exists.
-- `GET /api/internal-conversations/:id?before=<messageId>` returns the other participant, `canSend`, chronological messages and `nextCursor`. `PATCH /api/internal-conversations/:id/read` updates that participant's read marker.
+- `GET /api/internal-conversations?view=active|archived&before=<conversationId>` lists accessible direct and group threads. Active chats contribute to the unread count. `POST /api/internal-conversations` accepts `{ recipientId }` and reuses the existing direct thread when one already exists.
+- `GET /api/internal-conversations/:id?before=<messageId>` returns the other participant or the group title, `canSend`, chronological messages and `nextCursor`. `PATCH /api/internal-conversations/:id/read` updates the viewer's read marker.
 - `POST /api/internal-conversations/:id/messages` accepts `{ body, clientMessageId }` and derives the sender and participants server-side. Internal message triggers publish the same empty private invalidation payload on `internal-conversation:<id>`.
 
 ## Verification

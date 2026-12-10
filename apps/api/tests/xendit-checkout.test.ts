@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import { test } from "node:test"
+import { test, type TestContext } from "node:test"
 import { randomUUID } from "node:crypto"
 import { manilaCalendarDay } from "../src/shared/calendar-date.js"
 import { billingOverview } from "../src/features/billing/billing-overview.js"
@@ -316,11 +316,18 @@ test("live checkout gates acceptance, records a real capture and rejects sandbox
   )
 })
 
-test("Xendit test checkout verifies the captured deposit once and keeps it out of invoice allocation", async (t) => {
+test("Xendit test checkout verifies the captured deposit once and keeps it out of invoice allocation", (t) =>
+  verifyTestCheckout(t, false))
+
+test("production demo bookings use Xendit test checkout alongside live checkout", (t) =>
+  verifyTestCheckout(t, true))
+
+async function verifyTestCheckout(t: TestContext, productionDemo: boolean) {
   const {
     prisma,
     client,
     otherClient,
+    anotherRequest,
     head,
     department,
     accept,
@@ -332,13 +339,21 @@ test("Xendit test checkout verifies the captured deposit once and keeps it out o
     send,
   } = await createWorkflowContext(t)
   const config = {
-    NODE_ENV: "test",
+    NODE_ENV: productionDemo ? "production" : "test",
     WORKFLOW_LOCAL_PAYMENT_SIMULATOR: "true",
+    WORKFLOW_SHOWCASE_PAYMENT_SIMULATOR: "false",
     WORKFLOW_XENDIT_TEST_ENABLED: "true",
+    WORKFLOW_XENDIT_DEMO_CLIENT_IDS: productionDemo ? client.id : "",
+    WORKFLOW_XENDIT_LIVE_ENABLED: productionDemo ? "true" : "false",
+    XENDIT_LIVE_SECRET_KEY: "xnd_production_fixture",
+    XENDIT_LIVE_WEBHOOK_TOKEN: "live-fixture-token",
+    XENDIT_LIVE_PUBLIC_API_ORIGIN: "https://billing-api.example",
     XENDIT_TEST_SECRET_KEY: "xnd_development_fixture",
     XENDIT_TEST_WEBHOOK_TOKEN: "fixture-webhook-token",
     XENDIT_TEST_PUBLIC_API_ORIGIN: "https://api-tunnel.example",
-    WEB_ORIGIN: "http://localhost:5173",
+    WEB_ORIGIN: productionDemo
+      ? "https://portal.example"
+      : "http://localhost:5173",
   }
   for (const [name, value] of Object.entries(config)) {
     const prior = process.env[name]
@@ -393,6 +408,33 @@ test("Xendit test checkout verifies the captured deposit once and keeps it out o
       requestId,
     )
   assert.equal(first.workflow.checkoutMode, "xendit-test")
+  if (productionDemo) {
+    assert.equal(
+      (await read(otherClient, anotherRequest.id)).checkoutMode,
+      "xendit-live",
+    )
+    assert.equal((await read(head, first.id)).checkoutMode, "xendit-test")
+    process.env.WORKFLOW_XENDIT_DEMO_CLIENT_IDS = "*"
+    assert.equal(
+      (await read(otherClient, anotherRequest.id)).checkoutMode,
+      "xendit-test",
+    )
+    process.env.WORKFLOW_XENDIT_TEST_ENABLED = "false"
+    assert.equal(
+      (await read(otherClient, anotherRequest.id)).checkoutMode,
+      null,
+    )
+    process.env.WORKFLOW_XENDIT_DEMO_CLIENT_IDS = ""
+    assert.equal(
+      (await read(otherClient, anotherRequest.id)).checkoutMode,
+      "xendit-live",
+    )
+    process.env.WORKFLOW_XENDIT_TEST_ENABLED = "true"
+    process.env.WORKFLOW_XENDIT_DEMO_CLIENT_IDS = "*"
+    process.env.WEB_ORIGIN = "http://localhost:5173"
+    assert.equal((await read(client, first.id)).checkoutMode, null)
+    process.env.WEB_ORIGIN = config.WEB_ORIGIN
+  }
   for (const [actor, command] of [
     [
       client,
@@ -514,14 +556,16 @@ test("Xendit test checkout verifies the captured deposit once and keeps it out o
       method: "POST",
       headers: actor.headers,
     })
-  const webhook = (data: Record<string, string>, valid = true) =>
-    fetch(`${origin}/api/webhooks/xendit`, {
+  const webhook = (
+    data: Record<string, string>,
+    token = config.XENDIT_TEST_WEBHOOK_TOKEN,
+    route = productionDemo ? "/test" : "",
+  ) =>
+    fetch(`${origin}/api/webhooks/xendit${route}`, {
       method: "POST",
       headers: {
         "content-type": "application/json",
-        "x-callback-token": valid
-          ? config.XENDIT_TEST_WEBHOOK_TOKEN
-          : "incorrect-token",
+        "x-callback-token": token,
       },
       body: JSON.stringify({
         event: "payment_session.completed",
@@ -557,14 +601,15 @@ test("Xendit test checkout verifies the captured deposit once and keeps it out o
   assert.equal(returned.status, 303)
   assert.equal(
     returned.headers.get("Location"),
-    `http://localhost:5173/messages?scope=service&request=${first.id}&xendit=success`,
+    `${config.WEB_ORIGIN}/messages?scope=service&request=${first.id}&xendit=success`,
   )
   assert.deepEqual(await (await post(first.id, "check")).json(), {
     verified: false,
   })
   assert.equal((await read(client, first.id)).payment?.status, "PENDING")
   assert.equal(
-    (await webhook({ payment_session_id: "ps-fixture1" }, false)).status,
+    (await webhook({ payment_session_id: "ps-fixture1" }, "incorrect-token"))
+      .status,
     401,
   )
   purchases.get("ps-fixture1")!.status = "COMPLETED"
@@ -586,6 +631,19 @@ test("Xendit test checkout verifies the captured deposit once and keeps it out o
     "AGREEMENT_PAYMENT_PENDING",
   )
   purchases.get("ps-fixture1")!.capturedAmount = 15000
+  if (productionDemo) {
+    const capture = { payment_session_id: "ps-fixture1" }
+    assert.equal((await webhook(capture, undefined, "")).status, 401)
+    assert.equal(
+      (await webhook(capture, config.XENDIT_LIVE_WEBHOOK_TOKEN)).status,
+      401,
+    )
+    assert.equal(
+      (await webhook(capture, config.XENDIT_LIVE_WEBHOOK_TOKEN, "")).status,
+      200,
+    )
+    assert.equal((await read(client, first.id)).payment?.status, "PENDING")
+  }
   assert.equal(
     (await cancel(first.id, first.workflow.version, head)).status,
     409,
@@ -681,4 +739,4 @@ test("Xendit test checkout verifies the captured deposit once and keeps it out o
   const reconciled = await read(client, legacy.id)
   assert.equal(reconciled.state, "CANCELLED")
   assert.equal(reconciled.payment?.status, "VERIFIED")
-})
+}

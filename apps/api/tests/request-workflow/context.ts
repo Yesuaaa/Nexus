@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
 import { issueSession } from "../../src/features/auth/auth.service.js"
 import type { Role } from "../../src/generated/prisma/client.js"
-import { startPgliteApp } from "../support/pglite-app.js"
+import { startPgliteApp, testImageStorage } from "../support/pglite-app.js"
 import type { TestContext } from "node:test"
 
 export type TestWorkflow = {
@@ -51,7 +51,9 @@ export async function createWorkflowContext(t: TestContext) {
     submittedFileId: "",
   }
 
-  const { prisma, db, origin } = await startPgliteApp(t)
+  const { prisma, db, origin } = await startPgliteApp(t, {
+    imageStorage: testImageStorage,
+  })
   const originalEnvironment = process.env.NODE_ENV
   const originalSimulator = process.env.WORKFLOW_LOCAL_PAYMENT_SIMULATOR
   const checkoutFixture = {

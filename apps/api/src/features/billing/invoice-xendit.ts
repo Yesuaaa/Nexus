@@ -27,7 +27,7 @@ type Config = NonNullable<ReturnType<typeof xenditConfig>>
 type Session = Awaited<ReturnType<typeof xenditSession>>
 
 export function invoiceXenditReturn(invoiceId: string) {
-  const config = xenditConfig()
+  const config = xenditConfig() ?? xenditConfig("test")
   if (!config) fail(403, "Xendit checkout is disabled")
   const destination = new URL("/billing-logs", config.webOrigin)
   destination.searchParams.set("invoice", invoiceId)

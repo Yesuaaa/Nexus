@@ -249,9 +249,7 @@ test("[PG-015-F001-A001-T003] account bootstrap gates direct records access", as
       }
       await page.goto(path)
       if (scenario.role)
-        await expect(
-          page.getByText("Loading your account…", { exact: true }),
-        ).toBeVisible()
+        await expect(page.locator('main[role="status"]')).toHaveText("Loading")
       expect(reads).toEqual([])
       pending.release()
       await expect(page).toHaveURL(new RegExp(scenario.target + "$"))

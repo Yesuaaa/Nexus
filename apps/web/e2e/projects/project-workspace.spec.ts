@@ -1815,9 +1815,7 @@ test("department heads see department project analytics and can open Management"
       await expect(
         page.getByRole("heading", { name: "Project Overview", exact: true }),
       ).toBeVisible()
-      await expect(
-        page.getByRole("status").filter({ hasText: "Loading your account" }),
-      ).toHaveCount(0)
+      await expect(page.locator('main[role="status"]')).toHaveCount(0)
       expect(overviewReads).toEqual([])
     } finally {
       release()

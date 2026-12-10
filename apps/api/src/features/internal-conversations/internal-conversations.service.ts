@@ -1,5 +1,7 @@
-import type { Prisma } from "../../generated/prisma/client.js"
+import { Prisma } from "../../generated/prisma/client.js"
 import { getPrisma } from "../../lib/db.js"
+import { readTransaction } from "../../lib/database-read.js"
+import { activeStaff } from "../../shared/query/accounts.js"
 import { ServiceRequestsError } from "../service-requests/service-requests.service.js"
 import { userImageUrl } from "../services/service-image-storage.js"
 import { lockRows } from "../../shared/db/locks.js"
@@ -52,8 +54,11 @@ export function isInternalRole(role: string): role is InternalRole {
   return (internalRoles as readonly string[]).includes(role)
 }
 
-async function getInternalUser(userId: string) {
-  const user = await getPrisma()!.user.findFirst({
+async function getInternalUser(
+  userId: string,
+  tx: Prisma.TransactionClient = getPrisma()!,
+) {
+  const user = await tx.user.findFirst({
     where: {
       id: userId,
       role: { in: [...internalRoles] },
@@ -87,33 +92,79 @@ function participantWhere(
   userId: string,
 ): Prisma.InternalConversationWhereInput {
   return {
-    OR: [{ participantOneId: userId }, { participantTwoId: userId }],
+    OR: [
+      { participantOneId: userId },
+      { participantTwoId: userId },
+      {
+        team: {
+          department: { employees: { some: { userId } } },
+          employees: {
+            some: { status: { not: "INACTIVE" }, user: activeStaff, userId },
+          },
+        },
+      },
+      {
+        kind: "DEPARTMENT_TEAM",
+        archivedName: { not: null },
+        participants: { some: { userId, user: activeStaff } },
+      },
+      {
+        project: {
+          clientId: { not: userId },
+          request: {
+            acceptedDepartment: { employees: { some: { userId } } },
+          },
+          staff: {
+            some: { employee: { status: "ACTIVE", user: activeStaff, userId } },
+          },
+        },
+      },
+    ],
   }
 }
 
 function otherParticipant(
   conversation: {
-    participantOne: InternalUser
-    participantTwo: InternalUser
+    participantOne: InternalUser | null
+    participantTwo: InternalUser | null
   },
   userId: string,
 ) {
-  return conversation.participantOne.id === userId
+  return conversation.participantOne?.id === userId
     ? conversation.participantTwo
     : conversation.participantOne
 }
 
-async function unreadCounts(userId: string) {
-  const rows = await getPrisma()!.$queryRaw<
+const archivedThreadWhere = {
+  OR: [
+    { archivedName: { not: null } },
+    { project: { status: { in: ["COMPLETED", "CANCELLED"] } } },
+  ],
+} satisfies Prisma.InternalConversationWhereInput
+
+async function unreadCounts(tx: Prisma.TransactionClient, userId: string) {
+  const visible = await tx.internalConversation.findMany({
+    where: {
+      AND: [
+        participantWhere(userId),
+        { NOT: archivedThreadWhere },
+        { messages: { some: { senderId: { not: userId } } } },
+      ],
+    },
+    select: { id: true },
+  })
+  if (!visible.length) return new Map<string, number>()
+  const rows = await tx.$queryRaw<
     { conversationId: string; unreadCount: number }[]
   >`
     SELECT message."conversationId" AS "conversationId",
       COUNT(message."id")::integer AS "unreadCount"
     FROM "InternalMessage" AS message
-    INNER JOIN "InternalConversationParticipant" AS participant
+    LEFT JOIN "InternalConversationParticipant" AS participant
       ON participant."conversationId" = message."conversationId"
       AND participant."userId" = ${userId}
     WHERE message."senderId" <> ${userId}
+      AND message."conversationId" IN (${Prisma.join(visible.map(({ id }) => id))})
       AND (
         participant."readAt" IS NULL OR
         (message."createdAt", message.id) > (participant."readAt", participant."readMessageId")
@@ -139,6 +190,79 @@ const participantSelect = {
   employee: { select: { profileImageUrl: true } },
   department: { select: { id: true, name: true } },
 } as const
+
+const threadSelect = {
+  id: true,
+  kind: true,
+  archivedName: true,
+  participantOne: { select: participantSelect },
+  participantTwo: { select: participantSelect },
+  team: { select: { id: true, name: true, departmentId: true } },
+  project: { select: { id: true, name: true, status: true, clientId: true } },
+} satisfies Prisma.InternalConversationSelect
+
+type InternalThread = Prisma.InternalConversationGetPayload<{
+  select: typeof threadSelect
+}>
+
+function groupDetails(thread: InternalThread) {
+  if (thread.kind === "DIRECT") return null
+  return {
+    kind: thread.kind,
+    name: thread.team?.name ?? thread.project?.name ?? thread.archivedName!,
+    archived:
+      thread.archivedName !== null ||
+      thread.project?.status === "COMPLETED" ||
+      thread.project?.status === "CANCELLED",
+  }
+}
+
+function contactCanReceive(user: InternalUser) {
+  return (
+    user.isActive && user.accountDeletedAt === null && isInternalRole(user.role)
+  )
+}
+
+async function visibleThread(
+  tx: Prisma.TransactionClient,
+  userId: string,
+  conversationId: string,
+) {
+  const thread = await tx.internalConversation.findFirst({
+    where: { id: conversationId, ...participantWhere(userId) },
+    select: threadSelect,
+  })
+  if (!thread) fail(404, "Internal conversation not found")
+  return thread
+}
+
+async function threadAccess(
+  tx: Prisma.TransactionClient,
+  userId: string,
+  conversationId: string,
+) {
+  const thread = await visibleThread(tx, userId, conversationId)
+  const group = groupDetails(thread)
+  if (!group) {
+    const participant = otherParticipant(thread, userId)!
+    return {
+      conversation: participantDto(participant),
+      canSend: contactCanReceive(participant),
+    }
+  }
+  return {
+    group,
+    conversation: {
+      fullName: group.name,
+      position:
+        group.kind === "DEPARTMENT_TEAM" ? "Department team" : "Project staff",
+      department: null,
+      imageUrl: null,
+    },
+    archived: group.archived,
+    canSend: !group.archived,
+  }
+}
 
 export async function listInternalContacts(userId: string) {
   await getInternalUser(userId)
@@ -206,105 +330,100 @@ export async function createInternalConversation(
 export async function listInternalConversations(
   userId: string,
   before?: string,
+  archived = false,
 ) {
-  await getInternalUser(userId)
-  const db = getPrisma()!
-  const scope = participantWhere(userId)
-  const boundary = before
-    ? await db.internalConversation.findFirst({
-        where: { ...scope, id: before },
-        select: { updatedAt: true, id: true },
-      })
-    : null
-  if (before && !boundary)
-    throw new ServiceRequestsError(400, "Invalid internal conversation cursor")
-  const rows = await db.internalConversation.findMany({
-    where: {
-      ...scope,
-      ...(boundary
-        ? {
-            AND: [
-              scope,
-              {
-                OR: [
-                  { updatedAt: { lt: boundary.updatedAt } },
-                  { updatedAt: boundary.updatedAt, id: { lt: boundary.id } },
-                ],
-              },
-            ],
-          }
-        : {}),
-    },
-    select: {
-      id: true,
-      updatedAt: true,
-      participantOne: { select: participantSelect },
-      participantTwo: { select: participantSelect },
-      messages: {
-        select: messageSelect,
-        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-        take: 1,
+  return readTransaction(async (tx) => {
+    await getInternalUser(userId, tx)
+    const scope = {
+      AND: [
+        participantWhere(userId),
+        archived ? archivedThreadWhere : { NOT: archivedThreadWhere },
+      ],
+    }
+    const boundary = before
+      ? await tx.internalConversation.findFirst({
+          where: { ...scope, id: before },
+          select: { updatedAt: true, id: true },
+        })
+      : null
+    if (before && !boundary)
+      throw new ServiceRequestsError(
+        400,
+        "Invalid internal conversation cursor",
+      )
+    const rows = await tx.internalConversation.findMany({
+      where: {
+        AND: [
+          scope,
+          ...(boundary
+            ? [
+                {
+                  OR: [
+                    { updatedAt: { lt: boundary.updatedAt } },
+                    { updatedAt: boundary.updatedAt, id: { lt: boundary.id } },
+                  ],
+                },
+              ]
+            : []),
+        ],
       },
-    },
-    orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
-    take: 31,
+      select: {
+        ...threadSelect,
+        updatedAt: true,
+        messages: {
+          select: messageSelect,
+          orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+          take: 1,
+        },
+      },
+      orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
+      take: 31,
+    })
+    const counts = await unreadCounts(tx, userId)
+    const conversations = rows.slice(0, 30).map(({ messages, ...row }) => {
+      const group = groupDetails(row)
+      return {
+        id: row.id,
+        updatedAt: row.updatedAt,
+        ...(group
+          ? { group, participant: null }
+          : { participant: participantDto(otherParticipant(row, userId)!) }),
+        lastMessage: messages[0] ?? null,
+        unreadCount: counts.get(row.id) ?? 0,
+      }
+    })
+    return {
+      conversations,
+      nextCursor: rows.length > 30 ? conversations.at(-1)!.id : null,
+      unreadCount: totalUnread(counts),
+    }
   })
-  const counts = await unreadCounts(userId)
-  const conversations = rows.slice(0, 30).map(({ messages, ...row }) => ({
-    id: row.id,
-    updatedAt: row.updatedAt,
-    participant: participantDto(otherParticipant(row, userId)),
-    lastMessage: messages[0] ?? null,
-    unreadCount: counts.get(row.id) ?? 0,
-  }))
-  return {
-    conversations,
-    nextCursor: rows.length > 30 ? conversations.at(-1)!.id : null,
-    unreadCount: totalUnread(counts),
-  }
 }
 
 export async function getInternalConversationAccess(
   userId: string,
   conversationId: string,
 ) {
-  await getInternalUser(userId)
-  const record = await getPrisma()!.internalConversation.findFirst({
-    where: { id: conversationId, ...participantWhere(userId) },
-    select: {
-      id: true,
-      participantOne: { select: participantSelect },
-      participantTwo: { select: participantSelect },
-    },
+  return readTransaction(async (tx) => {
+    await getInternalUser(userId, tx)
+    return threadAccess(tx, userId, conversationId)
   })
-  if (!record)
-    throw new ServiceRequestsError(404, "Internal conversation not found")
-  const participant = otherParticipant(record, userId)
-  return {
-    conversation: participantDto(participant),
-    canSend:
-      participant.isActive &&
-      participant.accountDeletedAt === null &&
-      isInternalRole(participant.role),
-  }
 }
 
-export async function listInternalMessages(
-  userId: string,
+async function listInternalMessages(
+  tx: Prisma.TransactionClient,
   conversationId: string,
   before?: string,
 ) {
-  await getInternalConversationAccess(userId, conversationId)
-  const db = getPrisma()!
   const boundary = before
-    ? await db.internalMessage.findFirst({
+    ? await tx.internalMessage.findFirst({
         where: { id: before, conversationId },
         select: { createdAt: true, id: true },
       })
     : null
   if (before && !boundary)
     throw new ServiceRequestsError(400, "Invalid internal message cursor")
-  const rows = await db.internalMessage.findMany({
+  const rows = await tx.internalMessage.findMany({
     where: {
       conversationId,
       ...(boundary
@@ -330,11 +449,12 @@ export async function getInternalConversation(
   conversationId: string,
   before?: string,
 ) {
-  const [access, history] = await Promise.all([
-    getInternalConversationAccess(userId, conversationId),
-    listInternalMessages(userId, conversationId, before),
-  ])
-  return { ...access, ...history }
+  return readTransaction(async (tx) => {
+    await getInternalUser(userId, tx)
+    const access = await threadAccess(tx, userId, conversationId)
+    const history = await listInternalMessages(tx, conversationId, before)
+    return { ...access, ...history }
+  })
 }
 
 export async function markInternalConversationRead(
@@ -342,30 +462,35 @@ export async function markInternalConversationRead(
   conversationId: string,
   messageId?: string,
 ) {
-  await getInternalConversationAccess(userId, conversationId)
-  const db = getPrisma()!
-  const message = await db.internalMessage.findFirst({
-    where: { conversationId, id: messageId },
-    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-    select: { id: true, createdAt: true },
-  })
-  if (!message && messageId)
-    throw new ServiceRequestsError(400, "Invalid read marker")
-  if (message)
-    await db.$executeRaw`
-      UPDATE "InternalConversationParticipant"
-      SET "readAt" = ${message.createdAt}, "readMessageId" = ${message.id}
-      WHERE "conversationId" = ${conversationId} AND "userId" = ${userId} AND (
-        "readAt" IS NULL OR
-        ("readAt", "readMessageId") < (${message.createdAt}, ${message.id})
-      )
+  return getPrisma()!.$transaction(async (tx) => {
+    await lockRows(tx, "User", userId, "keyShare")
+    await lockRows(tx, "InternalConversation", conversationId)
+    await getInternalUser(userId, tx)
+    await visibleThread(tx, userId, conversationId)
+    const message = await tx.internalMessage.findFirst({
+      where: { conversationId, id: messageId },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      select: { id: true, createdAt: true },
+    })
+    if (!message && messageId)
+      throw new ServiceRequestsError(400, "Invalid read marker")
+    if (message)
+      await tx.$executeRaw`
+      INSERT INTO "InternalConversationParticipant" ("conversationId", "userId", "readAt", "readMessageId")
+      VALUES (${conversationId}, ${userId}, ${message.createdAt}, ${message.id})
+      ON CONFLICT ("conversationId", "userId") DO UPDATE
+      SET "readAt" = EXCLUDED."readAt", "readMessageId" = EXCLUDED."readMessageId"
+      WHERE "InternalConversationParticipant"."readAt" IS NULL OR
+        ("InternalConversationParticipant"."readAt", "InternalConversationParticipant"."readMessageId") <
+        (EXCLUDED."readAt", EXCLUDED."readMessageId")
     `
-  const counts = await unreadCounts(userId)
-  return {
-    ok: true,
-    unreadCount: totalUnread(counts),
-    conversationUnreadCount: counts.get(conversationId) ?? 0,
-  }
+    const counts = await unreadCounts(tx, userId)
+    return {
+      ok: true,
+      unreadCount: totalUnread(counts),
+      conversationUnreadCount: counts.get(conversationId) ?? 0,
+    }
+  })
 }
 
 async function requireWritableThread(
@@ -373,56 +498,19 @@ async function requireWritableThread(
   userId: string,
   conversationId: string,
 ) {
+  const { project } = await visibleThread(tx, userId, conversationId)
+  // Completion takes the project write lock. Serialize the write with that transition.
+  await lockRows(tx, "Project", project?.id, "share")
+  await lockRows(tx, "User", userId, "keyShare")
   await lockRows(tx, "InternalConversation", conversationId)
-  const access = await tx.internalConversation.findFirst({
-    where: { id: conversationId, ...participantWhere(userId) },
-    select: {
-      id: true,
-      participantOne: {
-        select: {
-          id: true,
-          isActive: true,
-          accountDeletedAt: true,
-          role: true,
-        },
-      },
-      participantTwo: {
-        select: {
-          id: true,
-          isActive: true,
-          accountDeletedAt: true,
-          role: true,
-        },
-      },
-    },
-  })
-  if (!access)
-    throw new ServiceRequestsError(404, "Internal conversation not found")
-  const sender =
-    access.participantOne.id === userId
-      ? access.participantOne
-      : access.participantTwo
-  if (
-    !sender.isActive ||
-    sender.accountDeletedAt !== null ||
-    !isInternalRole(sender.role)
-  )
-    throw new ServiceRequestsError(
-      403,
-      "Only staff and administrators can use internal chat.",
-    )
-  const participant =
-    access.participantOne.id === userId
-      ? access.participantTwo
-      : access.participantOne
-  if (
-    !participant.isActive ||
-    participant.accountDeletedAt !== null ||
-    !isInternalRole(participant.role)
-  )
-    throw new ServiceRequestsError(
+  await getInternalUser(userId, tx)
+  const access = await threadAccess(tx, userId, conversationId)
+  if (!access.canSend)
+    fail(
       409,
-      "Messaging is unavailable for this account.",
+      "archived" in access && access.archived
+        ? "This conversation is archived and read-only."
+        : "Messaging is unavailable for this account.",
     )
 }
 
@@ -433,11 +521,8 @@ export async function refreshInternalMessages(
 ) {
   return getPrisma()!.$transaction(
     async (tx) => {
-      const conversation = await tx.internalConversation.findFirst({
-        where: { id: conversationId, ...participantWhere(userId) },
-        select: { id: true },
-      })
-      if (!conversation) fail(404, "Internal conversation not found.")
+      await getInternalUser(userId, tx)
+      await visibleThread(tx, userId, conversationId)
       return tx.internalMessage.findMany({
         where: { conversationId, id: { in: ids } },
         select: messageSelect,

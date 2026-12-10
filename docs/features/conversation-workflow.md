@@ -1,5 +1,11 @@
 # Conversation-centered service requests
 
+Department heads can approve staffing from existing teams in the responsible department, select individual staff, or combine both. Team selections expand to the current employee IDs at approval. Duplicate employees count once, and project assignments are stored independently of later department roster changes.
+
+Staffing approval and activation check current department, employee and login eligibility and approved full-day leave. The picker shows recorded weekly capacity and allocations as planning context. Over-capacity and unknown workload estimates are advisory.
+
+The activation dialog can activate a project with more than 30 eligible staff when those assignments already exist. The staffing approval action accepts up to 30 distinct employees.
+
 Developed: 2026-10-30
 
 After a department head accepts a request for consultation, its existing conversation becomes the workspace for requirements, consultation appointments, quotations, formal client decisions, agreements, payment evidence, and project activation. Booking submission, department routing, and ordinary messages retain their existing records and endpoints.
@@ -46,7 +52,7 @@ The current active head of the accepted department manages the workflow. Reassig
 
 Administrators do not gain conversation access from their role. When a booking requires internal quotation approval and has no eligible approver, the quotation editor asks the department head to assign one before drafting the quote. The head can replace the assigned approver on the pending quotation card in their conversation. Reassignment keeps the quotation version and legacy payment verifier. Assigned active Admin or Superadmin accounts use **Workflow Approvals** to review permitted quotation records.
 
-The notification bell links clients and heads to the affected conversation and assigned approvers to the dedicated approval workspace. Notifications are filtered using current record access.
+The notification bell groups updates by day in the account's time zone. Each update shows its originating feature, sender when available, subject when available, and time. Named senders appear with their profile photo or initials. Automated updates and updates with an unknown sender show an event icon. The All and Unread views start with up to six recent notifications. **See previous** loads up to six more updates in the selected view. The bell links clients and heads to the affected conversation and assigned approvers to the dedicated approval workspace. Notifications are filtered using current record access.
 
 ## Implementation and verification
 
@@ -58,6 +64,13 @@ Configured Xendit hosted checkout takes precedence over local booking and invoic
 2. In Xendit's Test Mode, create a secret API key starting with `xnd_development_`. Set the **Payment Session – Completed** webhook URL to `https://<your-tunnel-domain>/api/webhooks/xendit` and copy the webhook verification token. The public HTTPS tunnel forwards to the API on port 3001 by default. [Xendit integration setup](https://docs.xendit.co/docs/payments-integration-setup)
 3. In `apps/api/.env` when running the API directly (or the root `.env` when running the API in Docker), set `WORKFLOW_XENDIT_TEST_ENABLED=true`, `XENDIT_TEST_SECRET_KEY`, `XENDIT_TEST_WEBHOOK_TOKEN`, and `XENDIT_TEST_PUBLIC_API_ORIGIN` (the tunnel origin without a path). Set `WEB_ORIGIN` to the browser origin, such as `http://localhost:5173`. Restart the API in development or test mode. Xendit returns the browser through the tunnel to Messages on `WEB_ORIGIN`.
 4. Accept a quotation with an upfront amount on a test booking, choose **Pay with Xendit**, and use a [Xendit test card](https://docs.xendit.co/docs/cards-simulate-card-scenarios). The card updates once the webhook or **Check payment** verifies the capture. An abandoned checkout can resume while its session is active.
+
+### Xendit test checkout on the production site
+
+1. Create dedicated demo client accounts and use synthetic bookings and invoices. Test commencement payments can advance a demo booking to project activation. Test captures are labeled in the portal and excluded from invoice collections.
+2. Set `WORKFLOW_XENDIT_TEST_ENABLED=true` in the production API environment. Set `WORKFLOW_XENDIT_DEMO_CLIENT_IDS=*` to send every client to test checkout, including accounts created during the demo. To limit the demo to specific clients, supply their comma-separated user IDs. Test mode takes precedence for accounts in scope even when live checkout is enabled. To resume live checkout for everyone after an all-client demo, clear the wildcard and disable test mode in the same deployment.
+3. Add the Xendit Test Mode secret key with Money In write permission and the verification token as `XENDIT_TEST_SECRET_KEY` and `XENDIT_TEST_WEBHOOK_TOKEN` in the API host's secret store. Set `XENDIT_TEST_PUBLIC_API_ORIGIN` to the public HTTPS origin serving `/api/webhooks/xendit` and `WEB_ORIGIN` to the public HTTPS site origin. If the site proxies `/api` to the API, the same origin works for both. With production Compose, set the site origin in `PROD_WEB_ORIGIN`.
+4. In the Xendit Test Mode dashboard, point **Payment Session – Completed**, **Payment Session – Expired**, and **Unified Refunds – Refund Request Succeeded** to `https://<public-api-origin>/api/webhooks/xendit/test`. Sign in as a listed client, open a payable demo booking or issued invoice, and use a [Xendit test card](https://docs.xendit.co/docs/cards-simulate-card-scenarios) to verify checkout and the return to the portal.
 
 ### Xendit live checkout
 

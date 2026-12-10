@@ -10,7 +10,8 @@ import { createHash, randomUUID } from "node:crypto"
 import { writeServiceLog } from "../service-operation-logs/log-writer.js"
 import type { RequestWorkflowState } from "../../generated/prisma/client.js"
 import { getPrisma } from "../../lib/db.js"
-import { activeStaff } from "../../shared/query/accounts.js"
+import { lockRows } from "../../shared/db/locks.js"
+import { bookingTeams, requireBookingStaff } from "./workflow-staffing.js"
 import {
   appendEvent,
   lockRequest,
@@ -616,7 +617,7 @@ async function runAction(
             409,
           )
         requireXenditCardAmount(quote.paymentDue.toNumber(), 409)
-        const checkout = await workflowCheckoutMode(tx)
+        const checkout = await workflowCheckoutMode(tx, request.clientId)
         if (!checkout)
           fail(
             "Payment checkout is unavailable. Try again before accepting.",
@@ -921,26 +922,48 @@ async function runAction(
         "READY_FOR_ACTIVATION",
         "ACTIVE_PROJECT",
       )
+      const draft = await tx.project.findUnique({
+        where: { requestId },
+        select: { id: true },
+      })
+      await lockRows(tx, "Project", draft?.id)
       const project = await tx.project.findUnique({ where: { requestId } })
       if (!project || !["PLANNED", "IN_PROGRESS"].includes(project.status))
         fail("No planned or active project is available", 409)
-      const eligible = await tx.employee.findMany({
-        where: {
-          id: { in: command.employeeIds },
-          departmentId: request.acceptedDepartmentId,
-          status: "ACTIVE",
-          user: activeStaff,
-        },
-        select: { id: true, fullName: true },
-      })
-      if (eligible.length !== command.employeeIds.length)
-        fail("Select active staff from the responsible department", 409)
+      const teamIds = command.teamIds ?? []
+      const teams =
+        teamIds.length && request.acceptedDepartmentId
+          ? await bookingTeams(tx, request.acceptedDepartmentId, teamIds)
+          : []
+      if (
+        teams.length !== teamIds.length ||
+        teams.some((team) => !team.employees.length)
+      )
+        fail("Select nonempty teams from the responsible department", 409)
+      const selectedIds = new Set([
+        ...command.employeeIds,
+        ...teams.flatMap((team) => team.employees.map(({ id }) => id)),
+      ])
+      if (selectedIds.size > 30) fail("Select at most 30 department staff", 409)
+      if (
+        command.expectedEmployeeIds &&
+        (command.expectedEmployeeIds.length !== selectedIds.size ||
+          command.expectedEmployeeIds.some((id) => !selectedIds.has(id)))
+      )
+        fail(
+          "Team membership changed. Review the current staff and try again.",
+          409,
+        )
+      const eligible = await requireBookingStaff(
+        tx,
+        request.acceptedDepartmentId,
+        [...selectedIds],
+      )
       const previous = await tx.projectStaff.findMany({
         where: { projectId: project.id },
         select: { employeeId: true, employee: { select: { fullName: true } } },
       })
       const previousIds = new Set(previous.map(({ employeeId }) => employeeId))
-      const selectedIds = new Set(command.employeeIds)
       const added = eligible.filter(({ id }) => !previousIds.has(id))
       const removed = previous.filter(
         ({ employeeId }) => !selectedIds.has(employeeId),
@@ -984,14 +1007,17 @@ async function runAction(
         requestId,
         workflow.consultationRequired,
       )
+      const draft = await tx.project.findUnique({
+        where: { requestId },
+        select: { id: true },
+      })
+      await lockRows(tx, "Project", draft?.id)
       const [approval, payment, project] = await Promise.all([
         tx.workflowApproval.findUnique({ where: { requestId } }),
         tx.workflowPayment.findUnique({ where: { requestId } }),
         tx.project.findUnique({
           where: { requestId },
-          include: {
-            staff: { include: { employee: { include: { user: true } } } },
-          },
+          include: { staff: { select: { employeeId: true } } },
         }),
       ])
       if (!approval || !project || project.quotationId !== approval.quotationId)
@@ -1001,23 +1027,18 @@ async function runAction(
         )
       if (workflow.paymentRequired && !workflowPaymentSatisfied(payment))
         fail("The required commencement payment must be verified", 409)
-      if (
-        !project.staff.length ||
-        project.staff.some(
-          ({ employee }) =>
-            employee.status !== "ACTIVE" ||
-            employee.departmentId !== request.acceptedDepartmentId ||
-            employee.user?.role !== "STAFF" ||
-            !employee.user.isActive ||
-            employee.user.accountDeletedAt,
-        )
+      const now = new Date()
+      await requireBookingStaff(
+        tx,
+        request.acceptedDepartmentId,
+        project.staff.map(({ employeeId }) => employeeId),
+        now,
       )
-        fail("Approve eligible department staffing before activation", 409)
       const activated = await tx.project.updateMany({
         where: { id: project.id, status: "PLANNED" },
         data: {
           status: "IN_PROGRESS",
-          startDate: new Date(),
+          startDate: now,
           ...(command.projectName ? { name: command.projectName } : {}),
         },
       })
@@ -1099,7 +1120,7 @@ export async function actOnWorkflow(
       await lockRequest(tx, requestId)
       const { request } = await workflowAccess(tx, userId, requestId)
       if (command.type === "COMPLETE_SANDBOX_PAYMENT") {
-        const mode = await workflowCheckoutMode(tx)
+        const mode = await workflowCheckoutMode(tx, request.clientId)
         if (mode === "xendit-test" || mode === "xendit-live")
           fail("Use Xendit checkout for commencement payment.", 410)
         if (mode !== "local-simulator")

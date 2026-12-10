@@ -1252,14 +1252,12 @@ test("messages page handles an empty inbox and a failed conversation list", asyn
   state.listError = true
   await mock(page, state, "USER")
   await page.goto("/messages")
-  await expect(
-    page.getByText("Couldn't load conversations.", { exact: true }),
-  ).toBeVisible()
-  await expect(
-    page.getByRole("navigation", { name: "Conversations" }).getByRole("alert"),
-  ).toHaveCount(0)
+  const failure = page
+    .getByRole("navigation", { name: "Conversations" })
+    .getByRole("alert")
+  await expect(failure).toContainText("Couldn't load conversations.")
   state.listError = false
-  await page.reload()
+  await failure.getByRole("button", { name: "Try again" }).click()
   await expect(
     page.getByRole("heading", { name: "No conversations yet" }),
   ).toBeVisible()

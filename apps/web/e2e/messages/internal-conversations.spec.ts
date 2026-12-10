@@ -146,6 +146,101 @@ async function internalChat(
   return state
 }
 
+test("Internal Messages separates current groups from read-only archives", async ({
+  page,
+}) => {
+  await internalChat(page, "STAFF")
+  const groupMessage = {
+    id: "group-message",
+    clientMessageId: "group-message",
+    body: "The booking files are ready.",
+    sender: { id: "recipient-1", fullName: "Dani Colleague" },
+    createdAt: "2026-11-02T08:00:00Z",
+    editedAt: null,
+    deletedAt: null,
+    purgeAt: null,
+  } satisfies RequestMessage
+  await page.route("**/api/internal-conversations**", (route) => {
+    const { pathname, searchParams } = new URL(route.request().url())
+    const archived =
+      pathname.endsWith("/team-archive") ||
+      searchParams.get("view") === "archived"
+    const name = archived ? "Former Delivery Team" : "Launch Project"
+    const id = archived ? "team-archive" : "staff-project"
+    const group = {
+      name,
+      kind: archived ? "DEPARTMENT_TEAM" : "PROJECT_STAFF",
+      archived,
+    }
+    if (pathname === "/api/internal-conversations")
+      return route.fulfill({
+        json: {
+          conversations: [
+            {
+              id,
+              participant: null,
+              group,
+              updatedAt: "2026-11-02T08:00:00Z",
+              lastMessage: null,
+              unreadCount: 0,
+            },
+          ],
+          nextCursor: null,
+          unreadCount: 0,
+        },
+      })
+    if (pathname === `/api/internal-conversations/${id}`)
+      return route.fulfill({
+        json: {
+          group,
+          conversation: { fullName: name },
+          canSend: !archived,
+          archived,
+          messages: [groupMessage],
+          nextCursor: null,
+        },
+      })
+    if (pathname.endsWith("/read"))
+      return route.fulfill({
+        json: { ok: true, unreadCount: 0, conversationUnreadCount: 0 },
+      })
+    if (pathname.endsWith("/events"))
+      return route.fulfill({
+        contentType: "text/event-stream",
+        body: "event: connected\ndata: {}\n\n",
+      })
+    return route.fallback()
+  })
+  await page.goto("/messages?mode=internal")
+  await page.getByRole("link", { name: "Launch Project" }).click()
+  const message = page
+    .getByRole("article")
+    .filter({ hasText: groupMessage.body })
+  await expect(
+    message.getByText("Dani Colleague", { exact: true }),
+  ).toBeVisible()
+  await expect(
+    message.getByText("Dani Colleague", { exact: true }),
+  ).not.toHaveClass(/sr-only/)
+  await expect(
+    page.getByRole("textbox", { name: "Message Launch Project", exact: true }),
+  ).toBeVisible()
+  await page.getByRole("button", { name: "Archived conversations" }).click()
+  await expect(page.getByRole("link", { name: "Launch Project" })).toHaveCount(
+    0,
+  )
+  await page.getByRole("link", { name: "Former Delivery Team" }).click()
+  await expect(
+    message.getByText("Dani Colleague", { exact: true }),
+  ).not.toHaveClass(/sr-only/)
+  await expect(
+    page.getByText("This chat is archived and read-only."),
+  ).toBeVisible()
+  await expect(page.getByRole("form", { name: "Send a message" })).toHaveCount(
+    0,
+  )
+})
+
 for (const width of [1440, 390]) {
   test(`internal conversation search filters colleagues and retains the open thread at ${width}px`, async ({
     page,

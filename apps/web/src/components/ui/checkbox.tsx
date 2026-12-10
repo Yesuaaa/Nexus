@@ -25,7 +25,13 @@ export function Checkbox({ className, ...props }: CheckboxProps) {
           "peer-disabled:border-[color:var(--portal-control-disabled-border,#cbd3de)] peer-disabled:bg-[var(--portal-control-disabled,#eef1f5)] peer-disabled:opacity-70",
         )}
       />
-      <CheckIcon className="pointer-events-none absolute inset-0 z-[1] m-auto size-[11px] text-white opacity-0 transition-opacity peer-checked:opacity-100" />
+      <CheckIcon
+        className={cn(
+          "pointer-events-none absolute inset-0 z-[1] m-auto size-[11px] text-white opacity-0 peer-checked:opacity-100",
+          "[stroke-dasharray:1] [stroke-dashoffset:1] peer-checked:[stroke-dashoffset:0]",
+          "motion-safe:peer-checked:transition-[stroke-dashoffset] motion-safe:peer-checked:duration-200",
+        )}
+      />
     </span>
   )
 }

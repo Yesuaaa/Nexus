@@ -260,10 +260,12 @@ export function SegmentMeter({
   segments,
   label,
   size = "default",
+  className,
 }: {
   segments: { label: string; value: number; colorClass: string }[]
   label: string
   size?: "default" | "large"
+  className?: string
 }) {
   const total = segments.reduce((sum, segment) => sum + segment.value, 0)
   return (
@@ -273,6 +275,7 @@ export function SegmentMeter({
         size === "large"
           ? "h-7 gap-1 rounded-md"
           : "h-1.5 gap-0.5 rounded-full",
+        className,
       )}
       role="img"
       aria-label={`${label}: ${segments.map((segment) => `${segment.label} ${segment.value}`).join(", ")}`}

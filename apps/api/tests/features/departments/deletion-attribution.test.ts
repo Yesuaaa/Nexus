@@ -83,7 +83,11 @@ test(
         },
       })
       const team = await prisma.team.create({
-        data: { id: `team-${prefix}`, name: prefix, departmentId: prefix },
+        data: {
+          id: `team-${prefix}`,
+          name: prefix,
+          departmentId: prefix,
+        },
       })
       const emptyTeam = await prisma.team.create({
         data: { id: `empty-${prefix}`, name: "Empty", departmentId: prefix },
@@ -126,6 +130,12 @@ test(
           orderBy: { id: "asc" },
         }),
         teams: await prisma.team.findMany({ orderBy: { id: "asc" } }),
+        chats: await prisma.internalConversation.findMany({
+          orderBy: { id: "asc" },
+        }),
+        chatMembers: await prisma.internalConversationParticipant.findMany({
+          orderBy: [{ conversationId: "asc" }, { userId: "asc" }],
+        }),
         users: await prisma.user.findMany({ orderBy: { id: "asc" } }),
         employees: await prisma.employee.findMany({ orderBy: { id: "asc" } }),
         history: await events(),
@@ -224,6 +234,32 @@ test(
         await person("unrelated", outside.id, outsideTeam.id)
         await person("team-only", outside.id, team.id)
         await person("user-team-only", null, team.id, false)
+        await person("former-member", "populated", team.id)
+        const teamChat = await prisma.internalConversation.findUniqueOrThrow({
+          where: { teamId: team.id },
+        })
+        const chatUrl = `${base}/internal-conversations/${teamChat.id}`
+        assert.equal(teamChat.kind, "DEPARTMENT_TEAM")
+        for (const [actor, expectedStatus] of [
+          ["populated-lead", 200],
+          ["team-only", 404],
+        ] as const) {
+          const response = await fetch(chatUrl, {
+            headers: { authorization: `Bearer ${tokens.get(actor)}` },
+          })
+          assert.equal(response.status, expectedStatus)
+        }
+        await prisma.internalConversationParticipant.create({
+          data: { conversationId: teamChat.id, userId: "former-member" },
+        })
+        await prisma.employee.update({
+          where: { id: "hr-former-member" },
+          data: { teamId: null },
+        })
+        await prisma.user.update({
+          where: { id: "former-member" },
+          data: { teamId: null },
+        })
         await person("cross-sync", "populated", outsideTeam.id)
         await prisma.employee.update({
           where: { id: "hr-cross-sync" },
@@ -241,6 +277,16 @@ test(
         const before = await snapshot()
         const count = before.history.length
         await remove("populated", "root")
+        const archivedChat =
+          await prisma.internalConversation.findUniqueOrThrow({
+            where: { id: teamChat.id },
+            include: { participants: { select: { userId: true } } },
+          })
+        assert.equal(archivedChat.teamId, null)
+        assert.equal(archivedChat.archivedName, "populated")
+        assert.deepEqual(archivedChat.participants, [
+          { userId: "populated-lead" },
+        ])
         const rows = (await events()).slice(count)
         trusted(rows, "root")
         const deleted = rows.filter((row) => row.action === "DELETED")
