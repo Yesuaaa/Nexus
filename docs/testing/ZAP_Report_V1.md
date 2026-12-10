@@ -9,7 +9,7 @@ The 10 December 2026 automated scan recorded **0 high, 6 medium, 7 low, and 4 in
 | Alert                          | Evidence and disposition                                                                                                                                                                                                                                                   |
 | ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | CSP directive with no fallback | **Fixed and verified locally.** The original export flagged the Express HTML 404 for `GET /api/public`. The [API fallback](../../apps/api/src/app.ts#L202) now returns a JSON 404 with explicit `frame-ancestors 'none'` and `form-action 'none'`. See verification below. |
-| CSP allows `unsafe-eval`       | The localhost homepage permitted `'unsafe-eval'` in `script-src`. The [CSP builder](../../apps/web/src/lib/content-security-policy.ts) adds it in development only. Verify the header on a production build.                                                               |
+| CSP allows `unsafe-eval`       | **Closed as development-only.** The local homepage allowed `'unsafe-eval'` for development tooling. The production homepage response header supplied for verification omitted it from `script-src`. No code change was required.                                           |
 | CSP allows inline styles       | The localhost homepage permitted `'unsafe-inline'` in `style-src`. The production builder uses a nonce for `style-src` and allows inline style attributes through `style-src-attr`. Verify the deployed policy.                                                            |
 | HTTP Only Site                 | ZAP observed an HTTP response from the local development port. Verify the live host redirects HTTP to HTTPS and serves HSTS over HTTPS.                                                                                                                                    |
 | Cross-domain misconfiguration  | **Closed as expected behavior for this image.** Supabase returned `Access-Control-Allow-Origin: *` for a service catalog image confirmed to be intended for public viewing. This disposition applies to the flagged image. The scan did not assess private storage.        |
@@ -32,6 +32,6 @@ The 10 December 2026 automated scan recorded **0 high, 6 medium, 7 low, and 4 in
 
 ## Verification priorities
 
-1. Verify the production-build homepage CSP. Check that `script-src` omits `'unsafe-eval'`, then check the nonce-based `style-src` while reviewing the inline-style alert.
+1. Review the inline-style finding against the production homepage policy, which uses a nonce for `style-src` and permits inline style attributes through `style-src-attr`.
 2. Review the live site's HTTPS redirect, HSTS, CSP, and `X-Content-Type-Options` with passive observation. Capture a host-filtered report so the evidence can be compared with this baseline.
 3. Verify signed-in API authorization with role and record-access regression tests. This export provides one public API finding and does not establish coverage of protected endpoints.
