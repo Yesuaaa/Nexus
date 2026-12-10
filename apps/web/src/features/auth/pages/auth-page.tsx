@@ -3,7 +3,6 @@
 import { useEffect, useState, useSyncExternalStore } from "react"
 import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
-import { sileo } from "@/lib/toast"
 import { cn } from "@/lib/utils"
 import {
   ApiError,
@@ -168,15 +167,8 @@ function AuthFormPage({
   const language = selectedLanguage ?? storedLanguage
   const copy = getAuthCopy(language)
 
-  function onLoggedIn(nextMode: AuthMode, role: Role) {
+  function onLoggedIn(role: Role) {
     router.replace(authDestination(role, inquiryService))
-    sileo.success({
-      title:
-        nextMode === "register" ? copy.accountCreated : copy.welcomeBackToast,
-      description:
-        nextMode === "register" ? copy.welcomeToExp : copy.signedInToast,
-      position: "top-center",
-    })
   }
 
   function changeLanguage(next: AuthLanguage) {

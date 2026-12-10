@@ -2,7 +2,7 @@
  * The single HTTP error type for the API.
  *
  * Services throw `HttpError` (or call `fail`) and the app-level `handleError`
- * turns it into `{ error: message }` with `status`. Controllers should not
+ * turns it into `{ error: message }` with `status` and an optional public code. Controllers should not
  * catch it: Express 5 forwards rejected handlers to the error middleware.
  * 4xx HttpErrors are expected outcomes and are never logged as server errors.
  *
@@ -15,17 +15,19 @@ import { isPrismaCode } from "../lib/errors.js"
 export class HttpError extends Error {
   readonly status: number
   readonly details?: unknown
+  readonly code?: string
 
   constructor(
     status: number,
     message: string,
     details?: unknown,
-    options?: ErrorOptions,
+    options?: ErrorOptions & { code?: string },
   ) {
     super(message, options)
     this.name = "HttpError"
     this.status = status
     if (details !== undefined) this.details = details
+    if (options?.code !== undefined) this.code = options.code
   }
 }
 

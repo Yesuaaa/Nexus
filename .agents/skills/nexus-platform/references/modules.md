@@ -12,6 +12,7 @@ Implemented: account administration, JWT/session/refresh handling, fixed permiss
 
 - `SUPERADMIN` has account-management and global administrative grants. Current `ADMIN` permissions include people/departments/services and separate `clients:read` / `clients:create`, but no `accounts:*`. Feature-specific Employee/Client provisioning has separate authorization.
 - `STAFF` operations depend on current assignments/headship and feature conditions. Client maps to `USER`. Role changes, inactivity, and retirement are enforced on subsequent authenticated requests.
+- Sign-in returns `ACCOUNT_DEACTIVATED` after verifying the password for an inactive, unarchived account. Unknown accounts, incorrect passwords, and archived accounts return the generic credential error. The web portals localize the deactivation toast.
 - Administrative module access, organization read, management, and business-conversation inspection do not create assigned Staff, Head, Employee self-service, or owning Client identity. Explicit role/workflow checks still apply.
 - Preserve self-role/status restrictions, Superadmin-only password resets, session revocation, retirement/restoration/permanent-deletion rules, and history-linked deletion protections.
 

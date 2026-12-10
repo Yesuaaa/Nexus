@@ -161,7 +161,12 @@ test(
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email: "target@example.com", password }),
       })
-    assert.equal((await login()).status, 401)
+    const deniedLogin = await login()
+    assert.equal(deniedLogin.status, 403)
+    assert.deepEqual(await deniedLogin.json(), {
+      error: "This account has been deactivated",
+      code: "ACCOUNT_DEACTIVATED",
+    })
     assert.equal(
       (await fetch(`${base}/auth/me`, { headers: headers("target") })).status,
       401,

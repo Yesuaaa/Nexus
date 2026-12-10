@@ -25,17 +25,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     getServerToastSnapshot,
   )
   return (
-    <div className="contents">
-      <div
-        className={
-          pathname === "/login" || pathname === "/register"
-            ? "auth-toast-region"
-            : undefined
-        }
-      >
-        {showToasts && <ToastViewport />}
-      </div>
+    <>
+      {showToasts && (
+        <ToastViewport
+          portal={
+            pathname === "/internal/login"
+              ? "workforce"
+              : pathname === "/login" || pathname === "/register"
+                ? "client"
+                : undefined
+          }
+        />
+      )}
       {children}
-    </div>
+    </>
   )
 }

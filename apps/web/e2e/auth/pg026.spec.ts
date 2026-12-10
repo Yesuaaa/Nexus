@@ -70,6 +70,8 @@ test("PG-026-F004-A001-T004 validates and locks workforce submission", async ({
   } finally {
     release()
   }
+  const errorToast = page.locator('[data-toast="error"]')
+  await errorToast.hover()
   await expect(
     page.getByText(copy.badCredentials, { exact: true }),
   ).toBeVisible()
@@ -80,9 +82,11 @@ test("PG-026-F004-A001-T004 validates and locks workforce submission", async ({
     true,
   )
   await submit(page).click()
+  await errorToast.hover()
   await expect(page.getByText(copy.networkError, { exact: true })).toBeVisible()
   await expect(submit(page)).toBeEnabled()
   await submit(page).click()
+  await errorToast.hover()
   await expect(page.getByText(copy.rateLimited, { exact: true })).toBeVisible()
   await expect(submit(page)).toBeEnabled()
   expect(matchingBodies).toEqual([true, true, true])
@@ -201,6 +205,7 @@ test("PG-026-F008-A001-T008 wrong portal clears local credentials when logout fa
   })
   await fill(page)
   await submit(page).click()
+  await page.locator('[data-toast="error"]').hover()
   await expect
     .soft(page.getByText(copy.workforceAccountRequired, { exact: true }))
     .toBeVisible()

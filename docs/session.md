@@ -69,6 +69,8 @@ Authentication uses signed JWT access tokens with database-backed sessions and r
 
 Access JWTs use token type `at+jwt`, issuer `nexus-api`, audience `nexus-web`, and claims `sub`, `sid`, `iss`, `aud`, `iat`, `exp`, and `jti`. Verified expired tokens return HTTP 401 with code `ACCESS_TOKEN_EXPIRED`; the browser uses that code to initiate refresh.
 
+Login returns HTTP 403 with code `ACCOUNT_DEACTIVATED` only when the password matches an inactive, unarchived account. The browser shows a localized toast with reactivation guidance. Unknown accounts, incorrect passwords, and archived accounts receive the same HTTP 401 credential error.
+
 ## Database Records
 
 | Record                       | Purpose                                                                                                 |

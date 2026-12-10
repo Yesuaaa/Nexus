@@ -41,6 +41,7 @@ test.describe("Authentication and session regression", () => {
       .getByLabel("Password", { exact: true })
       .fill("RegressionPassword123!")
     await page.getByRole("button", { name: "Sign In", exact: true }).click()
+    await page.locator('[data-toast="error"]').hover()
     await expect(
       page.getByText("The server is having trouble. Please try again shortly."),
     ).toBeVisible()
@@ -570,8 +571,8 @@ test.describe("Authentication and session regression", () => {
     await page.getByLabel("Password", { exact: true }).fill("WrongPassword123!")
     await page.getByRole("button", { name: "Sign In", exact: true }).click()
 
-    // Sileo toast appears with error message
     await expect(page.getByText("Sign-in failed")).toBeVisible()
+    await page.locator('[data-toast="error"]').hover()
     await expect(
       page.getByText("Email or password is incorrect. Please try again."),
     ).toBeVisible()
@@ -614,7 +615,8 @@ test.describe("Authentication and session regression", () => {
     await mockApi(page, "USER")
     await page.goto("/register")
 
-    await page.getByLabel("Full name", { exact: true }).fill("Duplicate Person")
+    await page.getByLabel("First name", { exact: true }).fill("Duplicate")
+    await page.getByLabel("Last name", { exact: true }).fill("Person")
     await page.getByLabel("Contact number", { exact: true }).fill("09123456789")
     await page
       .getByLabel("Email address", { exact: true })
@@ -629,15 +631,16 @@ test.describe("Authentication and session regression", () => {
       .click()
 
     // Registration errors are reported through the shared notification UI.
-    await expect(
-      page.getByRole("button", { name: /Account unavailable/ }),
-    ).toBeVisible()
+    await page.getByRole("group", { name: "Account unavailable" }).hover()
     await expect(
       page.getByText("This email is already registered. Sign in instead."),
     ).toBeVisible()
     await expect(page).toHaveURL(/\/register$/)
-    await expect(page.getByLabel("Full name", { exact: true })).toHaveValue(
-      "Duplicate Person",
+    await expect(page.getByLabel("First name", { exact: true })).toHaveValue(
+      "Duplicate",
+    )
+    await expect(page.getByLabel("Last name", { exact: true })).toHaveValue(
+      "Person",
     )
     await expect(page.getByLabel("Email address", { exact: true })).toHaveValue(
       "duplicate@example.com",

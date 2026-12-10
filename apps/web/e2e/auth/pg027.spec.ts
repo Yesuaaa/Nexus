@@ -146,6 +146,7 @@ test("PG-027-F008-A001-T008 rejects new internal sign-ins and clears local crede
           } finally {
             release()
           }
+          await page.locator('[data-toast="error"]').hover()
           await expect
             .soft(page.getByText(copy.clientAccountRequired, { exact: true }))
             .toBeVisible()

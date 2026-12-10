@@ -157,6 +157,7 @@ export const devErrorInterceptor = (
 type ResolvedError = {
   status: number
   message: string
+  code?: string
   details?: unknown
   retryAfter?: string
 }
@@ -180,6 +181,7 @@ function resolveError(error: unknown): ResolvedError {
     return {
       status: error.status,
       message: error.message,
+      code: error.code,
       details: error.details,
     }
   }
@@ -276,7 +278,7 @@ export const handleError: ErrorRequestHandler = (
   ;(response.locals as Record<string, unknown>)._devErrorLogged = true
   const isDev = process.env.NODE_ENV === "development"
 
-  const { status, message, details, retryAfter } = resolveError(error)
+  const { status, message, code, details, retryAfter } = resolveError(error)
   if (status >= 500) {
     void recordServiceIncident(request, status, error)
     void recordProjectIncident(request, status, error)
@@ -309,6 +311,7 @@ export const handleError: ErrorRequestHandler = (
   if (retryAfter) response.setHeader("Retry-After", retryAfter)
   response.status(status).json({
     error: message,
+    ...(code ? { code } : {}),
     ...(isDev
       ? { location, ...(details !== undefined ? { details } : {}) }
       : {}),
