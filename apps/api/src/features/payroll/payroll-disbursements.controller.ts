@@ -29,8 +29,13 @@ import {
 import { manilaToday } from "./payroll.service.js"
 import { isPayrollSimulatorEnabled as simulatorEnabled } from "./payroll-simulator.js"
 import {
+  attemptRequestHash,
+  canRetryPayrollPayout,
   payrollPayoutRequestHash,
+  payrollPayoutInternalStatus,
   payrollXenditConfig,
+  refreshAttempt,
+  sendPayrollAttempt,
   submitSandboxPayrollPayout,
 } from "./payroll-xendit-payout.js"
 
@@ -55,6 +60,7 @@ const include = {
       payrollItem: { select: { employeeId: true, employeeNameSnapshot: true } },
       destination: { select: { id: true, kind: true, lastFour: true } },
       attempt: { select: { id: true, outcome: true, createdAt: true } },
+      xenditPayout: { select: { id: true } },
     },
     orderBy: { id: "asc" },
   },
@@ -86,7 +92,36 @@ const payoutItemInclude = {
   },
   destination: { select: { id: true, kind: true, lastFour: true } },
   attempt: { select: { id: true, outcome: true, createdAt: true } },
-  xenditPayout: { select: { providerId: true, status: true } },
+  xenditPayout: {
+    select: {
+      providerId: true,
+      status: true,
+      attempts: {
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        select: {
+          id: true,
+          providerId: true,
+          status: true,
+          failureCode: true,
+          destinationId: true,
+          amount: true,
+          currency: true,
+          requestedBy: true,
+          events: {
+            orderBy: { observedAt: "desc" },
+            select: {
+              id: true,
+              event: true,
+              providerUpdatedAt: true,
+              observedAt: true,
+            },
+          },
+          createdAt: true,
+          providerUpdatedAt: true,
+        },
+      },
+    },
+  },
 } satisfies Prisma.PayrollDisbursementItemInclude
 
 type Batch = Prisma.PayrollDisbursementBatchGetPayload<{
@@ -209,7 +244,12 @@ function payoutItemView(
       ? { kind: destination.kind, masked: "•••• " + destination.lastFour }
       : null,
     attempt,
-    xenditPayout,
+    xenditPayout: xenditPayout
+      ? {
+          ...xenditPayout,
+          internalStatus: payrollPayoutInternalStatus(xenditPayout.status),
+        }
+      : null,
     status: amount.isZero() ? "NO_PAYMENT" : (attempt?.outcome ?? "BLOCKED"),
     reason: amount.isZero()
       ? payrollItem.netAmount?.isZero()
@@ -569,6 +609,17 @@ for (const action of ["validate", "cancel"] as const) {
           )
           assertCurrentAllocation(batch.items, balances)
         }
+        if (action === "cancel" && batch.status !== "CANCELLED") {
+          const submitted = await tx.payrollXenditPayout.findFirst({
+            where: { item: { batchId: id } },
+            select: { id: true },
+          })
+          if (submitted)
+            fail(
+              409,
+              "A batch with provider payout activity cannot be cancelled.",
+            )
+        }
         const status = action === "cancel" ? "CANCELLED" : "BLOCKED"
         if (batch.status === status) return batch
         if (batch.status === "CANCELLED") fail(409, "The batch was cancelled")
@@ -616,18 +667,52 @@ disbursementsRouter.post(
     if (!config) fail(403, "Xendit sandbox payroll is disabled")
     const id = String(req.params.id)
     const itemId = String(req.params.itemId)
-    const { payout, amount } = await db().$transaction(async (tx) => {
+    if (req.body?.retry !== undefined && req.body.retry !== true)
+      fail(400, "Invalid payout retry request")
+    const result = await db().$transaction(async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(848228, hashtext(${id}))`
       const item = await tx.payrollDisbursementItem.findFirst({
         where: { id: itemId, batchId: id },
         include: {
-          xenditPayout: true,
+          xenditPayout: {
+            include: {
+              attempts: { orderBy: [{ createdAt: "desc" }, { id: "desc" }] },
+            },
+          },
+          payrollItem: { select: { employeeId: true } },
+          attempt: { select: { id: true } },
           batch: { include: { calculation: { select: { runId: true } } } },
         },
       })
       if (!item) fail(404, "Payout item not found")
-      if (item.xenditPayout?.providerId)
-        return { payout: item.xenditPayout, amount: item.amount }
+      if (item.attempt)
+        fail(409, "This payout already has local simulation history")
+      const previous = item.xenditPayout?.attempts[0]
+      if (item.xenditPayout && !previous) {
+        if (!item.xenditPayout.providerId)
+          fail(
+            409,
+            "The previous payout outcome is uncertain and needs provider investigation",
+          )
+        return {
+          kind: "legacy" as const,
+          payout: item.xenditPayout,
+          amount: item.amount,
+        }
+      }
+      if (previous && !req.body?.retry)
+        return { kind: "existing" as const, attempt: previous }
+      if (
+        previous &&
+        (!canRetryPayrollPayout(previous.status) ||
+          !previous.providerId ||
+          item.xenditPayout!.attempts.some(
+            (attempt) => !canRetryPayrollPayout(attempt.status),
+          ))
+      )
+        fail(409, "The previous payout is not eligible for a new attempt")
+      if (!previous && req.body?.retry)
+        fail(409, "There is no failed payout to retry")
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(848225, hashtext(${item.batch.calculation.runId}))`
       const { balances } = await payableBalances(
         tx,
@@ -648,18 +733,45 @@ disbursementsRouter.post(
         !item.amount.gt(0)
       )
         fail(409, "Validate the batch before a positive PHP sandbox payout")
-      if (item.xenditPayout)
-        return { payout: item.xenditPayout, amount: item.amount }
       const { revision } = await approvedRevision(
         tx,
         item.batch.calculation.runId,
       )
       if (revision.id !== item.batch.calculationId)
         fail(409, "Only the approved payroll revision can be sent to Xendit")
-      const payout = await tx.payrollXenditPayout.create({
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(848242, hashtext(${item.payrollItem.employeeId}))`
+      const destination = await tx.payrollEmployeeDestination.findFirst({
+        where: {
+          employeeId: item.payrollItem.employeeId,
+          status: "APPROVED",
+          channel: { in: ["PH_GCASH", "PH_BPI"] },
+        },
+      })
+      if (!destination)
+        fail(409, "An approved test payout destination is required")
+      const payout =
+        item.xenditPayout ??
+        (await tx.payrollXenditPayout.create({
+          data: {
+            itemId,
+            requestHash: payrollPayoutRequestHash(config, item.amount),
+          },
+        }))
+      const attempt = await tx.payrollXenditAttempt.create({
         data: {
-          itemId,
-          requestHash: payrollPayoutRequestHash(config, item.amount),
+          payoutId: payout.id,
+          destinationId: destination.id,
+          amount: item.amount,
+          requestedBy: req.auth!.user.id,
+          requestHash: attemptRequestHash(config, destination.id, item.amount),
+        },
+      })
+      await tx.payrollXenditPayout.update({
+        where: { id: payout.id },
+        data: {
+          status: "SUBMITTING",
+          providerId: null,
+          providerUpdatedAt: null,
         },
       })
       await writeWorkforceManagementChange(
@@ -678,11 +790,36 @@ disbursementsRouter.post(
           },
         },
       )
-      return { payout, amount: item.amount }
+      return { kind: "new" as const, attempt }
     })
-    res.json({
+    if (result.kind === "legacy")
+      return res.json({
+        id,
+        payout: await submitSandboxPayrollPayout(
+          config,
+          result.payout,
+          result.amount,
+        ),
+      })
+    if (result.kind === "existing")
+      return res.json({
+        id,
+        payout: result.attempt.providerId
+          ? await refreshAttempt(
+              config,
+              result.attempt.id,
+              result.attempt.providerId,
+            )
+          : {
+              id: result.attempt.id,
+              providerId: result.attempt.providerId,
+              status: result.attempt.status,
+              failureCode: result.attempt.failureCode,
+            },
+      })
+    return res.json({
       id,
-      payout: await submitSandboxPayrollPayout(config, payout, amount),
+      payout: await sendPayrollAttempt(config, result.attempt.id),
     })
   },
 )
@@ -745,7 +882,12 @@ for (const action of ["destination", "simulate"] as const) {
               fail(409, "The idempotency key belongs to a different simulation")
             return view(batch, true)
           }
-          if (batch.status === "CANCELLED" || item.attempt || !item.destination)
+          if (
+            batch.status === "CANCELLED" ||
+            item.attempt ||
+            item.xenditPayout ||
+            !item.destination
+          )
             fail(409, "This item cannot be simulated")
           await tx.payrollTransferAttempt.create({
             data: { itemId, idempotencyKey, outcome, createdBy: auth.user.id },

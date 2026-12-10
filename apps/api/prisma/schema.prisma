@@ -2828,6 +2828,38 @@ model PayrollXenditPayout {
   requestHash      String
   providerUpdatedAt DateTime?              @db.Timestamptz(3)
   createdAt        DateTime                @default(now()) @db.Timestamptz(3)
+  attempts         PayrollXenditAttempt[]
+}
+
+model PayrollXenditAttempt {
+  id                String                 @id @default(uuid()) @db.Uuid
+  payoutId          String                 @db.Uuid
+  payout            PayrollXenditPayout    @relation(fields: [payoutId], references: [id], onDelete: Restrict)
+  destinationId     String
+  destination       PayrollEmployeeDestination @relation(fields: [destinationId], references: [id], onDelete: Restrict)
+  amount            Decimal                @db.Decimal(14, 2)
+  currency          String                 @default("PHP")
+  requestedBy       String
+  providerId        String?                @unique
+  status            String                 @default("SUBMITTING")
+  requestHash       String
+  failureCode       String?
+  providerUpdatedAt DateTime?              @db.Timestamptz(3)
+  createdAt         DateTime               @default(now()) @db.Timestamptz(3)
+  events            PayrollXenditWebhookEvent[]
+
+  @@index([payoutId, createdAt, id])
+}
+
+model PayrollXenditWebhookEvent {
+  id                String @id
+  attemptId         String @db.Uuid
+  attempt           PayrollXenditAttempt @relation(fields: [attemptId], references: [id], onDelete: Restrict)
+  event             String
+  providerUpdatedAt DateTime @db.Timestamptz(3)
+  observedAt        DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([attemptId, observedAt])
 }
 
 model PayrollSandboxDestination {
@@ -2846,6 +2878,7 @@ model PayrollEmployeeDestination {
   employee     Employee @relation(fields: [employeeId], references: [id], onDelete: Restrict)
   events       PayrollDestinationEvent[]
   notifications WorkflowNotification[]
+  xenditAttempts PayrollXenditAttempt[]
   channel      String
   holderName   String
   masked       String

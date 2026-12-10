@@ -126,7 +126,18 @@ type Detail = Batch & {
     amount?: string
     destination: { kind: string; masked: string } | null
     attempt: { outcome: string } | null
-    xenditPayout?: { providerId: string | null; status: string } | null
+    xenditPayout?: {
+      providerId: string | null
+      status: string
+      attempts: {
+        id: string
+        status: string
+        providerId: string | null
+        failureCode: string | null
+        createdAt: string
+        events: { id: string; event: string; observedAt: string }[]
+      }[]
+    } | null
     reason: string
     status: string
   }[]
@@ -1059,11 +1070,25 @@ export default function DisbursementsPage() {
                                             {item.xenditPayout?.providerId
                                               ? "Check Xendit sandbox payout"
                                               : item.xenditPayout
-                                                ? "Retry Xendit sandbox payout"
+                                                ? "Check Xendit sandbox payout"
                                                 : "Send Xendit sandbox payout"}
                                           </RowActionLabel>
                                         ),
                                       },
+                                      ...(["FAILED", "REJECTED"].includes(
+                                        item.xenditPayout?.status ?? "",
+                                      ) && item.xenditPayout?.providerId
+                                        ? [
+                                            {
+                                              action: "xendit-retry" as const,
+                                              label: (
+                                                <RowActionLabel icon={Clock3}>
+                                                  Retry failed sandbox payout
+                                                </RowActionLabel>
+                                              ),
+                                            },
+                                          ]
+                                        : []),
                                     ]
                                   : simulatorActions
                                 return (
@@ -1119,12 +1144,52 @@ export default function DisbursementsPage() {
                                         {humanizeEnum(item.status)}
                                       </Pill>
                                       {item.xenditPayout && (
-                                        <span className="mt-1 block text-[10px]">
+                                        <div className="mt-1 text-[10px]">
                                           Xendit test ·{" "}
                                           {humanizeEnum(
                                             item.xenditPayout.status,
                                           )}
-                                        </span>
+                                          {item.xenditPayout.attempts?.length >
+                                            0 && (
+                                            <details>
+                                              <summary>
+                                                Attempt history (
+                                                {
+                                                  item.xenditPayout.attempts
+                                                    .length
+                                                }
+                                                )
+                                              </summary>
+                                              {item.xenditPayout.attempts.map(
+                                                (attempt) => (
+                                                  <div key={attempt.id}>
+                                                    {new Date(
+                                                      attempt.createdAt,
+                                                    ).toLocaleString()}{" "}
+                                                    ·{" "}
+                                                    {humanizeEnum(
+                                                      attempt.status,
+                                                    )}
+                                                    {attempt.failureCode
+                                                      ? ` · ${attempt.failureCode}`
+                                                      : ""}
+                                                    {attempt.events.map(
+                                                      (event) => (
+                                                        <div key={event.id}>
+                                                          Webhook: {event.event}{" "}
+                                                          ·{" "}
+                                                          {new Date(
+                                                            event.observedAt,
+                                                          ).toLocaleString()}
+                                                        </div>
+                                                      ),
+                                                    )}
+                                                  </div>
+                                                ),
+                                              )}
+                                            </details>
+                                          )}
+                                        </div>
                                       )}
                                     </ResponsiveDataTableCell>
                                     <ResponsiveDataTableCell className="flex justify-center">
@@ -1139,6 +1204,13 @@ export default function DisbursementsPage() {
                                             !xenditActionEnabled)
                                         }
                                         onAction={(action) => {
+                                          if (action === "xendit-retry") {
+                                            void mutate(
+                                              `/${batch.id}/items/${item.id}/xendit-test`,
+                                              { retry: true },
+                                            )
+                                            return
+                                          }
                                           if (action === "xendit-test") {
                                             void mutate(
                                               `/${batch.id}/items/${item.id}/xendit-test`,
