@@ -35,6 +35,7 @@ import { requireXenditCardAmount } from "./xendit-client.js"
 import { requireBookingCollectionCapacity } from "../billing/booking-collections.js"
 import { workflowPaymentSatisfied } from "./workflow-payment.js"
 import { requireCancellablePayments } from "./workflow-cancellation.js"
+import { bookedFixedPrice } from "./workflow-pricing.js"
 
 const consultationStates: readonly RequestWorkflowState[] = [
   "CONSULTATION",
@@ -450,14 +451,14 @@ async function runAction(
         requestId,
         workflow.consultationRequired,
       )
+      const fixedPrice = bookedFixedPrice(request)
       let input
       if (command.type === "FIXED_QUOTATION") {
-        if (request.pricingModel !== "FIXED" || request.agreedPrice === null)
+        if (!fixedPrice)
           fail(
             "Only a fixed-price booking with a captured price can use package pricing",
             409,
           )
-        const price = request.agreedPrice.toFixed(2)
         input = {
           scope:
             request.projectRequirements || request.description || request.title,
@@ -466,15 +467,15 @@ async function runAction(
             {
               description: request.packageName || request.title,
               quantity: 1,
-              unitPrice: price,
+              unitPrice: fixedPrice.amount,
             },
           ],
-          currency: request.currency || "PHP",
+          currency: fixedPrice.currency,
           timeline:
             request.expectedTimeline ||
             "To be coordinated after project activation",
           paymentTerms: "Full payment before project activation.",
-          paymentDue: workflow.paymentRequired ? price : "0.00",
+          paymentDue: workflow.paymentRequired ? fixedPrice.amount : "0.00",
           validUntil: new Date(Date.now() + 14 * 24 * 60 * 60 * 1000),
         }
       } else input = { ...command, validUntil: new Date(command.validUntil) }
@@ -489,6 +490,11 @@ async function runAction(
           0n,
         ),
       )
+      if (
+        fixedPrice &&
+        (total !== fixedPrice.amount || input.currency !== fixedPrice.currency)
+      )
+        fail("The quotation must match the booked fixed price and currency.")
       if (
         cents(input.paymentDue) > cents(total) ||
         (workflow.paymentRequired && cents(input.paymentDue) === 0n)

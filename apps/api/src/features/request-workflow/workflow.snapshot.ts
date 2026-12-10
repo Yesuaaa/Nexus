@@ -6,6 +6,7 @@ import { projectWorkspaceIdentity } from "../project-workspace/workspace-identit
 import { xenditCardLimits } from "./xendit-client.js"
 import { workflowCheckoutMode } from "./workflow-simulator.js"
 import { isSandboxWorkflowPayment } from "./workflow-payment.js"
+import { bookedFixedPrice } from "./workflow-pricing.js"
 import { bookingStaffAvailability, bookingTeams } from "./workflow-staffing.js"
 
 const eventSelect = {
@@ -85,6 +86,7 @@ export async function snapshot(
       serviceName: request.service.name,
       packageName: request.packageName,
       pricingModel: request.pricingModel,
+      fixedPrice: permissions.manage ? bookedFixedPrice(request) : null,
       goals: participant ? request.projectGoals : "",
       requirements: participant ? request.projectRequirements : "",
       expectedTimeline: request.expectedTimeline,

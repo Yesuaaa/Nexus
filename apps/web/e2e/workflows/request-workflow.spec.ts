@@ -10,6 +10,7 @@ function fixture(): Workflow {
       serviceName: "Website Development",
       packageName: "Business Website",
       pricingModel: "CUSTOM_QUOTE",
+      fixedPrice: null,
       goals: "Reach new customers",
       requirements: "Five accessible pages",
       expectedTimeline: "Six weeks",
@@ -540,6 +541,69 @@ test("workflow refreshes queue while a previous read is pending", async ({
     page.getByLabel("Quotation reference").getByRole("definition"),
   ).toHaveText("REQ-2026-1001")
   expect(maximumActive).toBe(1)
+})
+
+test("the quotation draft carries the booked package price and lets the head set the commencement payment", async ({
+  page,
+}) => {
+  const workflow = fixture()
+  workflow.state = "QUOTATION_PENDING"
+  workflow.quotations = []
+  workflow.events = []
+  workflow.paymentRequired = true
+  workflow.permissions.manage = true
+  workflow.permissions.isClient = false
+  workflow.request.pricingModel = "FIXED"
+  workflow.request.fixedPrice = { amount: "1000.00", currency: "PHP" }
+  const actions = await mock(page, workflow, true)
+  await page.goto("/messages?request=request-1")
+  await page
+    .getByRole("button", { name: "Open request actions", exact: true })
+    .click()
+  await page
+    .getByRole("menuitem", { name: "Create quotation", exact: true })
+    .click()
+  await chooseToolBooking(page)
+  const draft = page.getByRole("region", { name: "Prepare quotation" })
+  await draft
+    .getByLabel("Deliverables (one per line)")
+    .fill("One accessible website")
+  const next = draft.getByRole("button", { name: "Next", exact: true })
+  await next.click()
+  const pricing = draft.locator('[data-quotation-step="1"]')
+  await expect(pricing).toContainText("Business Website")
+  await expect(pricing).toContainText("₱1,000.00")
+  await expect(pricing.getByRole("textbox")).toHaveCount(0)
+  await next.click()
+  const due = draft.getByLabel("Amount due before commencement", {
+    exact: true,
+  })
+  await draft
+    .getByLabel("Payment terms", { exact: true })
+    .fill("25% up front, with the balance due on delivery.")
+  await due.fill("1000.01")
+  const review = draft.getByRole("button", { name: "Review", exact: true })
+  await review.click()
+  await expect(due).toHaveAccessibleDescription(
+    "The commencement payment cannot exceed the quotation total.",
+  )
+  await due.fill("250")
+  await review.click()
+  const summary = draft.getByRole("region", { name: "Quotation review" })
+  await expect(summary).toContainText("₱1,000.00")
+  await expect(summary).toContainText("₱250.00")
+  await draft
+    .getByRole("button", { name: "Send quotation", exact: true })
+    .click()
+  await expect.poll(() => actions.length).toBe(1)
+  expect(actions[0]).toMatchObject({
+    type: "CREATE_QUOTATION",
+    currency: "PHP",
+    lineItems: [
+      { description: "Business Website", quantity: 1, unitPrice: "1000.00" },
+    ],
+    paymentDue: "250.00",
+  })
 })
 
 for (const width of [1280, 390]) {
@@ -1174,8 +1238,8 @@ for (const width of [1280, 390]) {
       .click()
     await expect(details).toBeVisible()
     await expect(draft).toBeHidden()
-    await chat
-      .getByRole("button", { name: "Show messages", exact: true })
+    await page
+      .getByRole("button", { name: "Close message details", exact: true })
       .click()
     await expect(draft).toBeVisible()
     await expect(draft.getByLabel("Deliverables (one per line)")).toHaveValue(
@@ -1239,6 +1303,7 @@ for (const width of [1280, 390]) {
     })
     await amount.fill("1234.5")
     await expect(amount).toHaveValue("1,234.5")
+    await page.clock.fastForward(16 * 60_000)
     await draft.getByRole("button", { name: "Review", exact: true }).click()
     await expect(draft.getByRole("alert")).toContainText(
       "Choose a future validity date",
@@ -1259,7 +1324,7 @@ for (const width of [1280, 390]) {
     ).toBeLessThan(1)
     expect(Math.abs(timelineBox!.height - dateBox!.height)).toBeLessThan(1)
     expect(Math.abs(timelineBox!.width - dateBox!.width)).toBeLessThan(1)
-    await expect(validity).toHaveText("Select date & time")
+    await expect(validity).toHaveAttribute("title", /^Valid until /)
     expect(dateBox!.x).toBeGreaterThan(timelineBox!.x + timelineBox!.width)
     await validity.click()
     const picker = page.getByRole("dialog", {

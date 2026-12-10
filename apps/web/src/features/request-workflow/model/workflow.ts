@@ -74,6 +74,7 @@ export type Workflow = {
     serviceName: string
     packageName: string | null
     pricingModel: string | null
+    fixedPrice?: { amount: string; currency: string } | null
     goals: string
     requirements: string
     expectedTimeline: string

@@ -12,6 +12,9 @@ export async function fixedPriceAndNotifications(
     client,
     accept,
     act,
+    read,
+    send,
+    quote,
     head,
     employee,
     base,
@@ -20,6 +23,99 @@ export async function fixedPriceAndNotifications(
     otherClient,
   }: WorkflowContext,
 ) {
+  await t.test(
+    "the selected package price carries into quotations with adjustable commencement payments",
+    async () => {
+      const service = await prisma!.service.create({
+        data: {
+          name: "Fixed website package",
+          description: "A one-page website",
+          requiresConsultation: false,
+          requiresPayment: true,
+          departments: { connect: { id: department.id } },
+        },
+      })
+      const selectedPackage = await prisma!.servicePackage.create({
+        data: {
+          serviceId: service.id,
+          name: "Starter website",
+          description: "Design and launch one page",
+          pricingModel: "FIXED",
+          amount: "1000.00",
+        },
+      })
+      const response = await fetch(`${base}/service-requests`, {
+        method: "POST",
+        headers: { ...client.headers, "content-type": "application/json" },
+        body: JSON.stringify({
+          serviceId: service.id,
+          packageId: selectedPackage.id,
+          preferredSpecialistId: null,
+          goals: "Launch a website",
+          requirements: "One accessible page",
+          expectedTimeline: "Two weeks",
+          submissionKey: randomUUID(),
+        }),
+      })
+      assert.equal(response.status, 201, await response.clone().text())
+      const { serviceRequest } = (await response.json()) as {
+        serviceRequest: { id: string }
+      }
+      const id = serviceRequest.id
+      await prisma!.servicePackage.update({
+        where: { id: selectedPackage.id },
+        data: { amount: "1200.00" },
+      })
+      assert.equal((await accept(id)).status, 200)
+      const booking = await read(head, id)
+      assert.deepEqual(booking.request.fixedPrice, {
+        amount: "1000.00",
+        currency: "PHP",
+      })
+      assert.equal((await read(client, id)).request.fixedPrice, null)
+
+      const item = {
+        description: selectedPackage.name,
+        unitPrice: "1000.00",
+        quantity: 1,
+      }
+      const input = { ...quote(), lineItems: [item], paymentDue: "250.00" }
+      for (const changes of [
+        { lineItems: [{ ...item, unitPrice: "1200.00" }] },
+        { currency: "USD" },
+        { paymentDue: "1000.01" },
+      ]) {
+        const rejected = await send(
+          head,
+          { ...input, ...changes },
+          booking.version,
+          randomUUID(),
+          id,
+        )
+        assert.equal(rejected.status, 400, await rejected.text())
+      }
+      assert.equal((await read(head, id)).quotations.length, 0)
+      const partial = await act(head, input, id)
+      const quotation = partial.quotations.at(-1)!
+      assert.equal(Number(quotation.total), 1000)
+      assert.equal(Number(quotation.paymentDue), 250)
+
+      await act(
+        client,
+        {
+          type: "RESPOND_QUOTATION",
+          quotationId: quotation.id,
+          decision: "REVISE",
+          note: "I can pay in full upfront.",
+        },
+        id,
+      )
+      const revised = await act(head, { ...input, paymentDue: "1000.00" }, id)
+      assert.equal(Number(revised.quotations.at(-1)!.total), 1000)
+      assert.equal(Number(revised.quotations.at(-1)!.paymentDue), 1000)
+    },
+  )
+
   await t.test(
     "fixed-price requests skip negotiation but retain formal approval and authorized activation",
     async () => {

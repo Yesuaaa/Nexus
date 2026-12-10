@@ -202,8 +202,8 @@ export function ProjectStaffingDialog({
                 className={cn(
                   "flex items-center justify-center gap-1.5 text-[10px] font-semibold",
                   index <= (approved ? 1 : 0)
-                    ? "text-[#203f8c]"
-                    : "text-[#52627a]",
+                    ? "text-[color:var(--portal-selected-text,#203f8c)]"
+                    : "text-[color:var(--portal-secondary-text,#52627a)]",
                 )}
               >
                 <span
@@ -211,10 +211,10 @@ export function ProjectStaffingDialog({
                   className={cn(
                     "grid size-5 shrink-0 place-items-center rounded-full text-[10px]",
                     index === (approved ? 1 : 0)
-                      ? "bg-[#203f8c] text-white"
+                      ? "bg-[var(--portal-brand,#203f8c)] text-white"
                       : approved
-                        ? "bg-[#edf2fb] text-[#203f8c]"
-                        : "bg-[#f5f7fa] text-[#8791a2]",
+                        ? "bg-[var(--portal-selected,#edf2fb)] text-[color:var(--portal-selected-text,#203f8c)]"
+                        : "bg-[var(--portal-canvas,#f5f7fa)] text-[color:var(--portal-muted-foreground,#8791a2)]",
                   )}
                 >
                   {approved && index === 0 ? <Check size={12} /> : index + 1}
@@ -229,10 +229,10 @@ export function ProjectStaffingDialog({
             aria-valuemin={0}
             aria-valuemax={2}
             aria-valuenow={approved ? 2 : 1}
-            className="h-[3px] overflow-hidden rounded-full bg-[#e8edf5]"
+            className="h-[3px] overflow-hidden rounded-full bg-[var(--portal-skeleton,#e8edf5)]"
           >
             <div
-              className="h-full rounded-full bg-[#203f8c] transition-[width] duration-200 ease-out motion-reduce:transition-none"
+              className="h-full rounded-full bg-[var(--portal-brand,#203f8c)] transition-[width] duration-200 ease-out motion-reduce:transition-none"
               style={{ width: approved ? "100%" : "50%" }}
             />
           </div>
