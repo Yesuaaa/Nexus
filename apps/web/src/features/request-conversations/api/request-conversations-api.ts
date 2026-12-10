@@ -78,8 +78,13 @@ export type ConversationList = {
   unreadCount?: number
 }
 
-export function listConversations(before?: string, signal?: AbortSignal) {
+export function listConversations(
+  before?: string,
+  signal?: AbortSignal,
+  view: "active" | "archived" = "active",
+) {
   const query = new URLSearchParams()
+  if (view === "archived") query.set("view", view)
   if (before) query.set("before", before)
   return withUnreadCount(
     "requests",
@@ -111,7 +116,7 @@ export type ConversationHistory = {
   selectedBookingId: string | null
   conversation: {
     id: string
-    status: "ACTIVE"
+    status: "ACTIVE" | "ARCHIVED"
     department: { id: string; name: string }
     head: {
       id: string

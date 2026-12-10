@@ -139,6 +139,7 @@ export function ConversationMessage({
   actions,
   reply,
   highlighted = false,
+  cardClassName,
   children,
 }: {
   messageId: string
@@ -153,6 +154,7 @@ export function ConversationMessage({
   actions?: ReactNode
   reply?: ReactNode
   highlighted?: boolean
+  cardClassName?: string
   children: ReactNode
 }) {
   const { formatTime } = useDatePreferences()
@@ -176,7 +178,13 @@ export function ConversationMessage({
           )}
         />
       )}
-      <div className="min-w-0">
+      <div
+        className={cn(
+          "min-w-0",
+          cardClassName && "[&_section]:my-0",
+          cardClassName,
+        )}
+      >
         <p
           className={
             showSender && !own
@@ -193,7 +201,8 @@ export function ConversationMessage({
           {createdAt ? (
             <div
               className={cn(
-                "relative w-fit rounded-lg",
+                "relative min-w-0 rounded-lg",
+                cardClassName ? "w-full" : "w-fit",
                 highlighted &&
                   "ring-2 ring-[#9eafd5] ring-offset-2 ring-offset-background",
               )}

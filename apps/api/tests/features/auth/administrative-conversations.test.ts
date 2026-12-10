@@ -288,8 +288,15 @@ test(
           new Set(services.conversations.map((row) => row.department?.id)),
           new Set(departments.map((row) => row.id)),
         )
-        assert.ok(
-          services.conversations.every((row) => row.status === "ACTIVE"),
+        assert.equal(
+          services.conversations.find((row) => row.id === threads[0].id)
+            ?.status,
+          "ACTIVE",
+        )
+        assert.equal(
+          services.conversations.find((row) => row.id === threads[1].id)
+            ?.status,
+          "ARCHIVED",
         )
         assert.equal(
           services.conversations.find((row) => row.id === threads[0].id)

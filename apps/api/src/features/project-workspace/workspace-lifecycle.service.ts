@@ -4,8 +4,9 @@ import {
 } from "../project-management-logs/events.js"
 import { writeProjectLog } from "../project-management-logs/writer.js"
 import { finishLoggedRequest } from "../service-operation-logs/request-status-log.js"
-import type { ProjectStatus } from "../../generated/prisma/client.js"
+import type { Prisma, ProjectStatus } from "../../generated/prisma/client.js"
 import { getPrisma } from "../../lib/db.js"
+import { lockRows } from "../../shared/db/locks.js"
 import { activeStaff } from "../../shared/query/accounts.js"
 import { ServiceRequestsError } from "../service-requests/service-requests.service.js"
 import { readWorkPlan } from "./templates.js"
@@ -22,6 +23,22 @@ import {
   requireCancellablePayments,
   requireSettledInvoiceCheckouts,
 } from "../request-workflow/workflow-cancellation.js"
+
+async function lockServiceChats(
+  tx: Prisma.TransactionClient,
+  projects: readonly { requestId: string | null }[],
+) {
+  const requests = await tx.serviceRequest.findMany({
+    where: { id: { in: projects.flatMap(({ requestId }) => requestId ?? []) } },
+    select: { conversationId: true },
+  })
+  // Chat writes check for an active booking while holding the conversation lock.
+  await lockRows(
+    tx,
+    "RequestConversation",
+    requests.map(({ conversationId }) => conversationId),
+  )
+}
 
 export async function assignProjectTeamLead(
   userId: string,
@@ -167,6 +184,7 @@ export async function cancelProjectWorkspace(
           409,
           "The project changed while you were cancelling it. Refresh and try again.",
         )
+      await lockServiceChats(tx, cancellable)
       for (const project of cancellable) {
         await writeProjectLog(tx, userId, project.id, "WORKSPACE_CANCELLED", {
           Status: [
@@ -318,6 +336,7 @@ export async function updateProjectWorkspaceStatus(
         "The project changed while you were updating its status. Reload and try again.",
       )
 
+    if (status === "COMPLETED") await lockServiceChats(tx, affected)
     for (const project of affected) {
       await writeProjectLog(tx, userId, project.id, eventType, {
         Status: [

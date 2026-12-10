@@ -138,6 +138,33 @@ export function WorkflowCard({
   )
 }
 
+export function ConversationWorkflowCard({
+  title,
+  icon: Icon,
+  status,
+  children,
+}: {
+  title: string
+  icon: LucideIcon
+  status: ReactNode
+  children: ReactNode
+}) {
+  return (
+    <section className="my-3 w-full max-w-[400px] overflow-hidden rounded-2xl border border-[color:var(--portal-border,#dce3ee)] bg-[var(--portal-elevated,white)] shadow-[0_3px_12px_rgb(18_36_73_/_8%)]">
+      <header className="flex items-center justify-between gap-3 bg-[var(--portal-brand,#203f8c)] px-4 py-3 text-white">
+        <h3 className="m-0 flex items-center gap-2 text-xs font-semibold">
+          <Icon size={15} aria-hidden="true" />
+          {title}
+        </h3>
+        {status}
+      </header>
+      <div className="space-y-3 p-4 text-xs leading-5 text-[color:var(--portal-secondary-text,#52627a)]">
+        {children}
+      </div>
+    </section>
+  )
+}
+
 export function WorkflowProgress({
   workflow,
 }: {

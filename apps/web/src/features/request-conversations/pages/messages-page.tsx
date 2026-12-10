@@ -167,6 +167,8 @@ function ConversationInbox({
   projectOnly = false,
 }: MessagesPageProps) {
   const router = useRouter()
+  const pathname = usePathname()
+  const searchParams = useSearchParams()
   const account = usePortalAccount()
   const moduleId = useWorkspaceModuleId()
   const [result, setResult] = useState<ConversationList | null>(null)
@@ -194,8 +196,10 @@ function ConversationInbox({
   const [internalLoadingMore, setInternalLoadingMore] = useState(false)
   const [creatingInternal, setCreatingInternal] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
+  const [loadedView, setLoadedView] = useState(view)
   const loadedPages = useRef(1)
   const listVersion = useRef(0)
+  const listSignal = useRef<AbortSignal | null>(null)
   const [conversationRailCollapsed, setConversationRail] = useConversationRail()
   const isClient = account.role === "USER"
   const canUseInternalChat = !isClient
@@ -204,6 +208,10 @@ function ConversationInbox({
   const serviceHref = isClient ? "/messages" : messagesViewHref("service")
   const projectHref = messagesViewHref("project")
   const listHref = projectOnly ? projectHref : serviceHref
+  const visibleListHref =
+    view === "archived"
+      ? `${listHref}${listHref.includes("?") ? "&" : "?"}view=archived`
+      : listHref
   const projectChats = useProjectConversations(
     mode === "requests" && canUseProjectChat,
     view,
@@ -273,54 +281,74 @@ function ConversationInbox({
     [],
   )
 
-  const refreshConversations = useCallback(async (signal?: AbortSignal) => {
-    const version = ++listVersion.current
-    try {
-      const value = await listConversations(undefined, signal)
-      let nextCursor = value.nextCursor
-      for (let page = 1; page < loadedPages.current && nextCursor; page++) {
-        const next = await listConversations(nextCursor, signal)
-        value.conversations.push(...next.conversations)
-        nextCursor = next.nextCursor
-      }
-      value.nextCursor = nextCursor
-      value.conversations = [
-        ...new Map(value.conversations.map((row) => [row.id, row])).values(),
-      ]
-      if (signal?.aborted || version !== listVersion.current) return
-      setResult((previous) => {
-        if (!previous) return value
-        return {
-          ...value,
-          conversations: orderConversations([
-            ...value.conversations.map((row) => {
-              const old = previous.conversations.find(
-                (item) => item.id === row.id,
-              )
-              return old && old.updatedAt > row.updatedAt
-                ? {
-                    ...row,
-                    updatedAt: old.updatedAt,
-                    lastMessage: old.lastMessage,
-                  }
-                : row
-            }),
-          ]),
-          unreadCount:
-            value.unreadCount ??
-            (value.conversations.length === 0
-              ? 0
-              : (previous.unreadCount ?? 0)),
+  const refreshConversations = useCallback(
+    async (signal?: AbortSignal) => {
+      const version = ++listVersion.current
+      try {
+        const value = await listConversations(undefined, signal, view)
+        let nextCursor = value.nextCursor
+        for (let page = 1; page < loadedPages.current && nextCursor; page++) {
+          const next = await listConversations(nextCursor, signal, view)
+          value.conversations.push(...next.conversations)
+          nextCursor = next.nextCursor
         }
+        value.nextCursor = nextCursor
+        value.conversations = [
+          ...new Map(value.conversations.map((row) => [row.id, row])).values(),
+        ]
+        if (signal?.aborted || version !== listVersion.current) return
+        setResult((previous) => {
+          if (!previous) return value
+          return {
+            ...value,
+            conversations: orderConversations([
+              ...value.conversations.map((row) => {
+                const old = previous.conversations.find(
+                  (item) => item.id === row.id,
+                )
+                return old && old.updatedAt > row.updatedAt
+                  ? {
+                      ...row,
+                      updatedAt: old.updatedAt,
+                      lastMessage: old.lastMessage,
+                    }
+                  : row
+              }),
+            ]),
+            unreadCount:
+              value.unreadCount ??
+              (value.conversations.length === 0
+                ? 0
+                : (previous.unreadCount ?? 0)),
+          }
+        })
+        setError("")
+      } catch (reason: unknown) {
+        if (signal?.aborted || version !== listVersion.current) return
+        setError(errorMessage(reason, "Couldn't load conversations."))
+      } finally {
+        if (!signal?.aborted && version === listVersion.current) {
+          setLoadedView(view)
+          setLoading(false)
+        }
+      }
+    },
+    [view],
+  )
+
+  const syncConversationView = useCallback(
+    (status: "ACTIVE" | "ARCHIVED") => {
+      const archived = status === "ARCHIVED"
+      if (archived === (view === "archived")) return
+      const query = new URLSearchParams(searchParams)
+      if (archived) query.set("view", "archived")
+      else query.delete("view")
+      router.replace(`${pathname}?${query}${window.location.hash}`, {
+        scroll: false,
       })
-      setError("")
-    } catch (reason: unknown) {
-      if (signal?.aborted || version !== listVersion.current) return
-      setError(errorMessage(reason, "Couldn't load conversations."))
-    } finally {
-      if (!signal?.aborted && version === listVersion.current) setLoading(false)
-    }
-  }, [])
+    },
+    [pathname, router, searchParams, view],
+  )
 
   const refreshInternalConversations = useCallback(
     async (signal?: AbortSignal) => {
@@ -349,6 +377,8 @@ function ConversationInbox({
 
   useEffect(() => {
     const controller = new AbortController()
+    listSignal.current = controller.signal
+    loadedPages.current = 1
     const refreshVisible = () => {
       if (document.visibilityState !== "visible" || controller.signal.aborted)
         return
@@ -406,12 +436,14 @@ function ConversationInbox({
   )
 
   async function loadMore() {
-    if (!result?.nextCursor || loadingMore) return
+    if (!result?.nextCursor || loadingMore || loadedView !== view) return
+    const signal = listSignal.current
+    if (!signal || signal.aborted) return
     const version = ++listVersion.current
     setLoadingMore(true)
     try {
-      const next = await listConversations(result.nextCursor)
-      if (version !== listVersion.current) return
+      const next = await listConversations(result.nextCursor, signal, view)
+      if (signal.aborted || version !== listVersion.current) return
       loadedPages.current++
       setResult((previous) =>
         previous
@@ -430,7 +462,8 @@ function ConversationInbox({
       )
       setError("")
     } catch (reason) {
-      setError(errorMessage(reason, "Couldn't load more conversations."))
+      if (!signal.aborted && version === listVersion.current)
+        setError(errorMessage(reason, "Couldn't load more conversations."))
     } finally {
       setLoadingMore(false)
     }
@@ -540,7 +573,8 @@ function ConversationInbox({
       }),
     ),
   ])
-  const conversationsLoading = (!projectOnly && loading) || projectChats.loading
+  const conversationsLoading =
+    (!projectOnly && (loading || loadedView !== view)) || projectChats.loading
   const visibleConversations = sharedConversations.filter((entry) => {
     const conversation = entry.conversation
     return entry.kind === "request"
@@ -602,7 +636,8 @@ function ConversationInbox({
   const hasMore =
     mode === "internal"
       ? internalResult?.nextCursor
-      : result?.nextCursor || projectChats.result?.nextCursor
+      : (loadedView === view && result?.nextCursor) ||
+        projectChats.result?.nextCursor
   const moreConversationsLoading = loadingMore || projectChats.loadingMore
   const nextView = view === "active" ? "archived" : "active"
   const backLabel = "Back to dashboard"
@@ -722,7 +757,7 @@ function ConversationInbox({
           collapsed={railCollapsed}
           onExpand={() => setConversationRail(false)}
           trailingAction={
-            mode === "requests" && (isClient || canUseProjectChat) ? (
+            mode === "requests" && (isClient || account.role === "STAFF") ? (
               <Button
                 type="button"
                 variant="outline"
@@ -1131,20 +1166,17 @@ function ConversationInbox({
               transport={projectConversationTransport}
               onLatestMessage={projectChats.onMessage}
               onConversationRead={projectChats.onRead}
-              listHref={
-                view === "archived"
-                  ? `${listHref}${listHref.includes("?") ? "&" : "?"}view=archived`
-                  : listHref
-              }
+              listHref={visibleListHref}
             />
           ) : mode === "requests" && requestId ? (
             <RequestConversation
               requestId={requestId}
               clientName={selected?.client.fullName || undefined}
               requestTitle={selected?.title}
+              onConversationStatus={syncConversationView}
               onLatestMessage={updatePreview}
               onConversationRead={updateUnreadCounts}
-              listHref={listHref}
+              listHref={visibleListHref}
             />
           ) : mode === "internal" && internalId ? (
             <InternalConversation
