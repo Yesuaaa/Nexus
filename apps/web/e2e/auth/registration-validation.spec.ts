@@ -7,8 +7,12 @@ import {
 
 configureRegressionTest()
 
+const contactError =
+  "Enter a valid contact number, such as 09123456789 or +63 912 345 6789."
+
 const validRegistration = {
-  fullName: "Taylor Tester",
+  firstName: "Taylor",
+  lastName: "Tester",
   contactNumber: "09123456789",
   email: "taylor@example.com",
   password: "CorrectHorse123!",
@@ -23,8 +27,11 @@ async function fillRegistration(
 ) {
   const registration = { ...validRegistration, ...values }
   await page
-    .getByLabel("Full name", { exact: true })
-    .fill(registration.fullName)
+    .getByLabel("First name", { exact: true })
+    .fill(registration.firstName)
+  await page
+    .getByLabel("Last name", { exact: true })
+    .fill(registration.lastName)
   await page
     .getByLabel("Contact number", { exact: true })
     .fill(registration.contactNumber)
@@ -44,8 +51,8 @@ function createAccountButton(page: Page) {
 const invalidFields = [
   {
     field: "Contact number",
-    value: "0912345678",
-    error: "Enter 11 digits starting with 09 or 08.",
+    value: "091234",
+    error: contactError,
     password: "CorrectHorse123!",
     confirmation: "CorrectHorse123!",
   },
@@ -83,7 +90,8 @@ for (const scenario of invalidFields) {
     })
 
     await page.goto("/register")
-    await page.getByLabel("Full name", { exact: true }).fill("Taylor Tester")
+    await page.getByLabel("First name", { exact: true }).fill("Taylor")
+    await page.getByLabel("Last name", { exact: true }).fill("Tester")
     await page
       .getByLabel("Contact number", { exact: true })
       .fill(
@@ -176,7 +184,8 @@ test("empty and whitespace-only registration input focuses each required field w
     await route.fulfill({ status: 201, json: {} })
   })
   await page.goto("/register")
-  const fullName = page.getByLabel("Full name", { exact: true })
+  const firstName = page.getByLabel("First name", { exact: true })
+  const lastName = page.getByLabel("Last name", { exact: true })
   const contactNumber = page.getByLabel("Contact number", { exact: true })
   const email = page.getByLabel("Email address", { exact: true })
   const password = page.getByLabel("Password", { exact: true })
@@ -185,19 +194,26 @@ test("empty and whitespace-only registration input focuses each required field w
 
   await submit.click()
   await expect(
-    page.getByText("Enter your full name.", { exact: true }),
+    page.getByText("Enter your first name.", { exact: true }),
   ).toBeVisible()
-  await expect(fullName).toBeFocused()
-  await expect(fullName).toHaveAttribute("aria-invalid", "true")
+  await expect(firstName).toBeFocused()
+  await expect(firstName).toHaveAttribute("aria-invalid", "true")
 
-  await fullName.fill("   ")
+  await firstName.fill("   ")
   await submit.click()
   await expect(
-    page.getByText("Enter your full name.", { exact: true }),
+    page.getByText("Enter your first name.", { exact: true }),
   ).toBeVisible()
-  await expect(fullName).toBeFocused()
+  await expect(firstName).toBeFocused()
 
-  await fullName.fill("Taylor Tester")
+  await firstName.fill("Taylor")
+  await submit.click()
+  await expect(
+    page.getByText("Enter your last name.", { exact: true }),
+  ).toBeVisible()
+  await expect(lastName).toBeFocused()
+
+  await lastName.fill("Tester")
   await submit.click()
   await expect(
     page.getByText("Enter your contact number.", { exact: true }),
@@ -238,8 +254,10 @@ test("registration accepts the 100-character full-name boundary", async ({
   })
   await page.goto("/register")
 
-  const maximumName = "A".repeat(100)
-  await fillRegistration(page, { fullName: maximumName })
+  // The API checks the joined name, including the space between the two parts.
+  const maximumName = `${"A".repeat(49)} ${"B".repeat(50)}`
+  const [firstName, lastName] = maximumName.split(" ")
+  await fillRegistration(page, { firstName, lastName })
   const submitted = page.waitForRequest("**/api/auth/register")
   await createAccountButton(page).click()
   const request = await submitted
@@ -250,7 +268,7 @@ test("registration accepts the 100-character full-name boundary", async ({
   await expect(page).toHaveURL(/\/dashboard$/)
 })
 
-test("registration rejects unsupported name punctuation and accepts Unicode names", async ({
+test("registration rejects unsupported name characters and keeps the punctuation names use", async ({
   page,
 }) => {
   await mockApi(page, "USER")
@@ -261,28 +279,36 @@ test("registration rejects unsupported name punctuation and accepts Unicode name
   })
   await page.goto("/register")
 
-  await fillRegistration(page, { fullName: "Taylor_Tester" })
+  await fillRegistration(page, { firstName: "Taylor_1" })
   await createAccountButton(page).click()
   await expect(
-    page.getByText("Letters, spaces, hyphens, apostrophes and periods only.", {
-      exact: true,
-    }),
+    page.getByText(
+      "Use letters, spaces, periods, apostrophes or hyphens, starting with a letter.",
+      { exact: true },
+    ),
   ).toBeVisible()
   expect(registrationRequests).toBe(0)
 
-  await page.getByLabel("Full name", { exact: true }).fill("李明")
+  await page.getByLabel("First name", { exact: true }).fill("Anne-Marié")
+  await page.getByLabel("Last name", { exact: true }).fill("")
+  await page
+    .getByLabel("Last name", { exact: true })
+    .pressSequentially("O'Brien Jr.")
+  await expect(page.getByLabel("Last name", { exact: true })).toHaveValue(
+    "O'Brien Jr.",
+  )
   const submitted = page.waitForRequest("**/api/auth/register")
   await createAccountButton(page).click()
   expect(
     (await submitted).postDataJSON() as { fullName: string },
   ).toMatchObject({
-    fullName: "李明",
+    fullName: "Anne-Marié O'Brien Jr.",
   })
   expect(registrationRequests).toBe(1)
   await expect(page).toHaveURL(/\/dashboard$/)
 })
 
-test("registration enforces the contact prefix and email suffix rules", async ({
+test("registration accepts the contact numbers and emails the API accepts", async ({
   page,
 }) => {
   await mockApi(page, "USER")
@@ -293,16 +319,14 @@ test("registration enforces the contact prefix and email suffix rules", async ({
   })
   await page.goto("/register")
   await fillRegistration(page, {
-    contactNumber: "07123456789",
-    email: "member@example.c",
+    contactNumber: "1".repeat(21),
+    email: "member@example",
   })
   await createAccountButton(page).click()
-  await expect(
-    page.getByText("Enter 11 digits starting with 09 or 08.", { exact: true }),
-  ).toBeVisible()
+  await expect(page.getByText(contactError, { exact: true })).toBeVisible()
   expect(registrationRequests).toBe(0)
 
-  await page.getByLabel("Contact number", { exact: true }).fill("09123456789")
+  await page.getByLabel("Contact number", { exact: true }).fill("02-8123-4567")
   await createAccountButton(page).click()
   await expect(
     page.getByText("Enter a valid email address, such as name@example.com.", {
@@ -313,44 +337,45 @@ test("registration enforces the contact prefix and email suffix rules", async ({
 
   await page
     .getByLabel("Email address", { exact: true })
-    .fill("member@example.ph")
+    .fill("o'brien_@example.ph")
   const submitted = page.waitForRequest("**/api/auth/register")
   await createAccountButton(page).click()
   expect((await submitted).postDataJSON() as { email: string }).toMatchObject({
-    email: "member@example.ph",
+    contactNumber: "02-8123-4567",
+    email: "o'brien_@example.ph",
   })
   expect(registrationRequests).toBe(1)
   await expect(page).toHaveURL(/\/dashboard$/)
 })
 
-test("registration strips separators from a formatted contact number", async ({
+test("registration keeps an autofilled international contact number whole", async ({
   page,
 }) => {
   await mockApi(page, "USER")
   await page.goto("/register")
-  await fillRegistration(page, { contactNumber: "08-1234 56789" })
+  await fillRegistration(page, { contactNumber: "+639171234567" })
   const contactNumber = page.getByLabel("Contact number", { exact: true })
-  await expect(contactNumber).toHaveValue("08123456789")
+  await expect(contactNumber).toHaveValue("+639171234567")
 
   const submitted = page.waitForRequest("**/api/auth/register")
   await createAccountButton(page).click()
   expect((await submitted).postDataJSON()).toMatchObject({
-    contactNumber: "08123456789",
+    contactNumber: "+639171234567",
   })
   await expect(page).toHaveURL(/\/dashboard$/)
 })
 
-test("registration limits contact digits after removing formatting", async ({
+test("registration ignores characters no contact number uses", async ({
   page,
 }) => {
   await page.goto("/register")
   const contactNumber = page.getByLabel("Contact number", { exact: true })
-  await contactNumber.fill("09-1234 56789012")
-  await expect(contactNumber).toHaveValue("09123456789")
+  await contactNumber.fill("(0917) 123-4567")
+  await expect(contactNumber).toHaveValue("0917 123-4567")
 
   await contactNumber.fill("")
-  await contactNumber.pressSequentially("08-1234 56789012")
-  await expect(contactNumber).toHaveValue("08123456789")
+  await contactNumber.pressSequentially("+63 917 abc 1234567")
+  await expect(contactNumber).toHaveValue("+63 917  1234567")
 })
 
 test("registration accepts the 254-character email boundary", async ({
@@ -376,7 +401,8 @@ test("registration trims profile fields and preserves password whitespace", asyn
   await mockApi(page, "USER")
   await page.goto("/register")
   await fillRegistration(page, {
-    fullName: " 李明 ",
+    firstName: " 明 ",
+    lastName: " 李 ",
     contactNumber: "08123456789",
     email: " User@Example.PH ",
     password: " CorrectHorse123! ",
@@ -389,7 +415,7 @@ test("registration trims profile fields and preserves password whitespace", asyn
   expect(request.method()).toBe("POST")
   expect(await request.headerValue("authorization")).toBeNull()
   expect(request.postDataJSON()).toEqual({
-    fullName: "李明",
+    fullName: "明 李",
     contactNumber: "08123456789",
     email: "User@Example.PH",
     password: " CorrectHorse123! ",
@@ -538,7 +564,7 @@ test("registration handles HTTP 400 validation responses and permits a corrected
   expect(await storedTokens(page)).toEqual([null, null])
   await expect(page).toHaveURL(/\/register$/)
 
-  await page.getByLabel("Full name", { exact: true }).fill("Corrected Tester")
+  await page.getByLabel("First name", { exact: true }).fill("Corrected")
   const retry = page.waitForRequest("**/api/auth/register")
   await createAccountButton(page).click()
   await retry
@@ -595,10 +621,9 @@ test("registration rate limits keep the form open without creating a session", a
   await createAccountButton(page).click()
 
   await expect(
-    page.getByText(
-      "Too many sign-in attempts. Please wait 15 minutes and try again.",
-      { exact: true },
-    ),
+    page.getByText("Too many requests. Wait a minute and try again.", {
+      exact: true,
+    }),
   ).toBeVisible()
   await expect(page.getByLabel("Email address", { exact: true })).toHaveValue(
     validRegistration.email,
@@ -697,7 +722,7 @@ test("a malformed successful registration response cannot establish a session", 
         user: {
           id: "registration-user",
           email: validRegistration.email,
-          fullName: validRegistration.fullName,
+          fullName: "Taylor Tester",
           contactNumber: validRegistration.contactNumber,
           role: "USER",
           isActive: true,

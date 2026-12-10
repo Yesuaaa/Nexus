@@ -102,7 +102,8 @@ test("PG-056-T018 responsive and keyboard registration", async ({ page }) => {
         body: JSON.stringify({ width, rect }),
         contentType: "application/json",
       })
-      const name = form.getByLabel("Full name", { exact: true })
+      const name = form.getByLabel("First name", { exact: true })
+      const lastName = form.getByLabel("Last name", { exact: true })
       const phone = form.getByLabel("Contact number", { exact: true })
       const email = form.getByLabel("Email address", { exact: true })
       const password = form.getByLabel("Password", { exact: true })
@@ -111,7 +112,14 @@ test("PG-056-T018 responsive and keyboard registration", async ({ page }) => {
         name: "Create Account",
         exact: true,
       })
-      for (const field of [name, phone, email, password, confirmation])
+      for (const field of [
+        name,
+        lastName,
+        phone,
+        email,
+        password,
+        confirmation,
+      ])
         await expect(field).toBeVisible()
       const photo = page.getByRole("complementary", {
         name: "Converyn community",
@@ -121,7 +129,8 @@ test("PG-056-T018 responsive and keyboard registration", async ({ page }) => {
       else await expect(photo).toBeHidden()
       if (width === 390) {
         for (const [field, autocomplete] of [
-          [name, "name"],
+          [name, "given-name"],
+          [lastName, "family-name"],
           [phone, "tel"],
           [email, "email"],
           [password, "new-password"],
@@ -132,6 +141,8 @@ test("PG-056-T018 responsive and keyboard registration", async ({ page }) => {
         }
       }
       await name.focus()
+      await page.keyboard.press("Tab")
+      await expect(lastName).toBeFocused()
       await page.keyboard.press("Tab")
       await expect(phone).toBeFocused()
       await page.keyboard.press("Tab")
@@ -193,8 +204,8 @@ test("PG-056-T018 responsive and keyboard registration", async ({ page }) => {
         await expect(page).toHaveURL(/\/login$/)
         await test.info().attach("V052-geometry", {
           body: JSON.stringify({
-            visibleFields: 5,
-            requiredFields: 5,
+            visibleFields: 6,
+            requiredFields: 6,
             passwordTypeToggle: true,
             loginHandoff: true,
           }),
@@ -322,7 +333,8 @@ test("PG-056-T019 obsolete session and registration responses", async ({
     const form = page.locator("main form")
     const password = "Synthetic1!" + crypto.randomUUID()
     async function fill(address: string) {
-      await form.getByLabel("Full name", { exact: true }).fill("QA Session")
+      await form.getByLabel("First name", { exact: true }).fill("QA")
+      await form.getByLabel("Last name", { exact: true }).fill("Session")
       await form
         .getByLabel("Contact number", { exact: true })
         .fill("09123456789")

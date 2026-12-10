@@ -498,7 +498,8 @@ for (const kind of ["invalid form", "component cap"] as const) {
       await rate.fill("42000.10")
       const date = page.getByLabel("Effective from")
       const current = await date.inputValue()
-      await date.fill("2020-01-01")
+      // The day before this employee started.
+      await date.fill("2019-12-31")
       await review(page).click()
       await expect(date).toBeFocused()
       await expect(confirmation(page)).toHaveCount(0)

@@ -41,8 +41,8 @@ Authentication uses signed JWT access tokens with database-backed sessions and r
 - An expired access token triggers automatic refresh and one retry of the original request.
 - Concurrent expired requests in the same tab share one refresh operation.
 - Invalid signatures, wrong passwords, and authorization denials do not trigger refresh.
-- Logout and confirmed authentication failures clear both stored tokens.
-- Network errors, throttling, and temporary server failures preserve tokens for retry.
+- Logout and confirmed authentication failures clear both stored tokens. Logout clears them even when the API can't be reached, and then says that the server session may still be active.
+- During any other request, network errors, throttling, and temporary server failures preserve tokens for retry.
 - Session version checks prevent delayed requests, login replies, and refresh replies from restoring a signed-out session or affecting a replacement account.
 - After sign-in, clients (`USER`) land on `/dashboard`. Workforce accounts (`STAFF`, `ADMIN`, and `SUPERADMIN`) go directly to the workspace selector at `/module`. Signed-in users opening login or registration are sent to the same role-specific destination.
 

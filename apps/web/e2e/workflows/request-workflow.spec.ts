@@ -1148,10 +1148,7 @@ for (const width of [1280, 390]) {
     })
     await amount.fill("1234.5")
     await expect(amount).toHaveValue("1,234.5")
-    await draft.getByRole("button", { name: "Review", exact: true }).click()
-    await expect(draft.getByRole("alert")).toContainText(
-      "Choose a future validity date",
-    )
+    await amount.blur()
     await expect(amount).toHaveValue("1,234.50")
     const validity = draft.getByRole("button", {
       name: "Valid until",
@@ -1168,7 +1165,14 @@ for (const width of [1280, 390]) {
     ).toBeLessThan(1)
     expect(Math.abs(timelineBox!.height - dateBox!.height)).toBeLessThan(1)
     expect(Math.abs(timelineBox!.width - dateBox!.width)).toBeLessThan(1)
-    await expect(validity).toHaveText("Select date & time")
+    // A new quotation starts valid for 14 days, not minutes.
+    // The field shows the saved time zone, Asia/Manila in these fixtures.
+    const startingDate = Date.parse(
+      `${await draft.locator('input[name="validUntil"]').inputValue()}+08:00`,
+    )
+    const validForDays =
+      (startingDate - Date.parse("2026-11-06T08:00:00Z")) / 86_400_000
+    expect(Math.abs(validForDays - 14)).toBeLessThan(0.01)
     expect(dateBox!.x).toBeGreaterThan(timelineBox!.x + timelineBox!.width)
     await validity.click()
     const picker = page.getByRole("dialog", {

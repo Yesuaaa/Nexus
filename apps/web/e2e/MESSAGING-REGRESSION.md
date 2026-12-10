@@ -89,11 +89,11 @@ Passing a browser mock does not establish server authorization or hosted deliver
 
 ### Archives
 
-| ID     | Steps                                                                                   | Expected result                                                                                                            | Coverage      |
-| ------ | --------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- | ------------- |
-| MSG-20 | Close/cancel a request, refresh the active list and open its deep link.                 | Thread moves to Archived; history remains readable, sending is unavailable and active unread totals exclude it.            | Browser + API |
-| MSG-21 | Delete an archived thread for one participant: cancel, simulate failure, retry, reload. | Cancellation/failure preserves it; success hides it only for that account; booking and other participant's history remain. | Browser + API |
-| MSG-22 | Load multiple inbox pages, then archive/delete a previously loaded thread and refresh.  | Stale rows do not reappear; active threads cannot be deleted through the archive operation.                                | Browser + API |
+| ID     | Steps                                                                                                                                                   | Expected result                                                                                                                                                                   | Coverage      |
+| ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- |
+| MSG-20 | Close/cancel a request, refresh the active list and open its deep link.                                                                                 | Thread moves to Archived; history remains readable, sending is unavailable and active unread totals exclude it.                                                                   | Browser + API |
+| MSG-21 | Hide an archived thread for one participant with `DELETE /api/request-conversations/:id`, then accept a new booking for the same client and department. | The web offers no delete control. The API hides the thread only for that account; booking and other participant's history remain. The new booking shows the thread to both again. | API           |
+| MSG-22 | Load multiple inbox pages, then archive/delete a previously loaded thread and refresh.                                                                  | Stale rows do not reappear; active threads cannot be deleted through the archive operation.                                                                                       | Browser + API |
 
 ### Internal chats
 
@@ -118,15 +118,16 @@ Passing a browser mock does not establish server authorization or hosted deliver
    access while the replacement can open the correct history.
 4. Verify internal reply delivery within its polling interval, including after
    switching back from a hidden tab. Check inactive-recipient behavior.
-5. Delete an archived conversation for one test account; sign in again and verify
-   it remains hidden for that account and visible to the other participant.
+5. Hide an archived conversation for one test account through the API; sign in
+   again and verify it remains hidden for that account and visible to the other
+   participant.
 
 ## Known limits and release decision
 
 - Inbox decline/delete buttons currently call backend routes that are not
   implemented. Failed delete recovery is covered; do not mark successful
-  decline or booking deletion as passed. This is separate from working
-  archived-chat **Delete for me**. The restored native decline confirmation
+  decline or booking deletion as passed. This is separate from
+  hiding an archived chat, which only the API supports. The restored native decline confirmation
   also needs a dialog stacking/accessibility follow-up while the booking drawer
   is open.
 - Hosted Supabase delivery, real deployment session revocation and retention

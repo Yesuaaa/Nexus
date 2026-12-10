@@ -394,6 +394,9 @@ test("[NEX-009] assigned staff upload and department head review deliverables be
     .getByRole("button", { name: "View details for Brand guide" })
     .click()
   await expect(page.getByText("Please update the typography.")).toBeVisible()
+  await expect(
+    page.getByRole("button", { name: "Replace attachment" }),
+  ).toBeVisible()
   await page.getByRole("button", { name: "Close deliverable details" }).click()
   await page.getByRole("link", { name: "Messages", exact: true }).click()
   await page.getByRole("link", { name: "Website launch", exact: true }).click()

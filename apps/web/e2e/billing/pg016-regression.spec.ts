@@ -156,13 +156,13 @@ test("[PG-016-F001-A008-T002] delayed proof previews revoke stale and unmounted 
     await page.goto(route)
     const first = page.waitForRequest((r) => r.url().endsWith("/file-first"))
     await page
-      .getByRole("button", { name: "View proof", exact: true })
+      .getByRole("button", { name: /^View proof for / })
       .nth(0)
       .click()
     await first
     await close(page)
     await page
-      .getByRole("button", { name: "View proof", exact: true })
+      .getByRole("button", { name: /^View proof for / })
       .nth(1)
       .click()
     await expect(
@@ -186,7 +186,7 @@ test("[PG-016-F001-A008-T002] delayed proof previews revoke stale and unmounted 
     await close(page)
     await expect.poll(async () => (await urls()).revoked).toContain(src!)
     await page
-      .getByRole("button", { name: "View proof", exact: true })
+      .getByRole("button", { name: /^View proof for / })
       .nth(2)
       .click()
     await expect(
@@ -234,7 +234,7 @@ test("[PG-016-F001-A009-T002] download fences dismissal and duplicate clicks the
   )
   try {
     await page.goto(route)
-    await page.getByRole("button", { name: "View proof", exact: true }).click()
+    await page.getByRole("button", { name: /^View proof for / }).click()
     const dialog = page.getByRole("dialog", {
       name: "Payment proof",
       exact: true,
@@ -267,9 +267,7 @@ test("[PG-016-F001-A009-T002] download fences dismissal and duplicate clicks the
     await expect(dialog.getByRole("alert")).toHaveCount(0)
     await expect(downloadButton).toBeEnabled()
     await close(page)
-    await page
-      .getByRole("button", { name: "View payment", exact: true })
-      .click()
+    await page.getByRole("button", { name: /^View payment for / }).click()
     await expect(page.getByRole("dialog").getByRole("alert")).toHaveCount(0)
     expect(reads).toBe(2)
   } finally {
@@ -295,7 +293,7 @@ test("[PG-016-F001-A012-T001] direct proof actions and dialog focus work at supp
   for (const width of [390, 820, 1440]) {
     await page.setViewportSize({ width, height: 1000 })
     await page.goto(route)
-    const action = page.getByRole("button", { name: "View proof", exact: true })
+    const action = page.getByRole("button", { name: /^View proof for / })
     await action.focus()
     await page.keyboard.press("Shift+Tab")
     await page.keyboard.press("Tab")
@@ -457,10 +455,7 @@ for (const appearance of ["light", "dark"] as const) {
       "data-portal-appearance",
       appearance,
     )
-    const trigger = page.getByRole("button", {
-      name: "View proof",
-      exact: true,
-    })
+    const trigger = page.getByRole("button", { name: /^View proof for / })
     await trigger.focus()
     await trigger.press("Enter")
     const dialog = page.getByRole("dialog", {

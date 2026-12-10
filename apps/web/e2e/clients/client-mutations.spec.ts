@@ -47,11 +47,8 @@ test("client management deactivates, archives, restores and permanently deletes 
     const clientPath = `/api/clients/${client.id}`
     switch (`${request.method()} ${url.pathname}`) {
       case `PATCH ${clientPath}`:
-        expect(request.postDataJSON()).toEqual({
-          fullName: client.fullName,
-          email: client.email,
-          contactNumber: client.contactNumber,
-        })
+        // Nothing was edited, so nothing is sent.
+        expect(request.postDataJSON()).toEqual({})
         return route.fulfill({ json: { client } })
       case `POST /api/users/${client.id}/password`:
         expect(request.postDataJSON()).toEqual({

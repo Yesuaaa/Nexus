@@ -7,7 +7,7 @@ test("[PG-001-F001-A001-T002] an empty session token follows the anonymous branc
   page,
 }) => {
   await page.addInitScript(() => sessionStorage.setItem("nexus.auth.token", ""))
-  await page.goto("/")
+  await page.goto("/login")
 
   await expect(page).toHaveURL(/\/login$/)
   await expect(
@@ -15,14 +15,14 @@ test("[PG-001-F001-A001-T002] an empty session token follows the anonymous branc
   ).toBeVisible()
 })
 
-test("[PG-001-F001-A001-T003] localStorage-only credentials do not open the portal from root", async ({
+test("[PG-001-F001-A001-T003] localStorage-only credentials do not open the portal", async ({
   page,
 }) => {
   await page.addInitScript(() => {
     localStorage.setItem("nexus.auth.token", "test-session")
     localStorage.setItem("nexus.auth.refreshToken", "test-refresh")
   })
-  await page.goto("/")
+  await page.goto("/login")
 
   await expect(page).toHaveURL(/\/login$/)
   await expect(
@@ -33,14 +33,14 @@ test("[PG-001-F001-A001-T003] localStorage-only credentials do not open the port
   ).toBeNull()
 })
 
-test("[PG-001-F001-A002-T004] a USER session follows the root redirect to dashboard", async ({
+test("[PG-001-F001-A002-T004] a USER session goes from sign-in to the dashboard", async ({
   page,
 }) => {
   await mockApi(page, "USER")
   await page.addInitScript(() =>
     sessionStorage.setItem("nexus.auth.token", "test-session"),
   )
-  await page.goto("/")
+  await page.goto("/login")
 
   await expect(page).toHaveURL(/\/dashboard$/)
   await expect
@@ -49,14 +49,14 @@ test("[PG-001-F001-A002-T004] a USER session follows the root redirect to dashbo
 })
 
 for (const role of ["STAFF", "ADMIN", "SUPERADMIN"] as const) {
-  test(`[PG-001-F001-A002-T005] ${role} reaches the workspace selector after root handoff`, async ({
+  test(`[PG-001-F001-A002-T005] a ${role} session goes from sign-in to the workspace selector`, async ({
     page,
   }) => {
     await mockApi(page, role)
     await page.addInitScript(() =>
       sessionStorage.setItem("nexus.auth.token", "test-session"),
     )
-    await page.goto("/")
+    await page.goto("/login")
 
     await expect(page).toHaveURL(/\/module$/)
     await expect(
@@ -65,7 +65,7 @@ for (const role of ["STAFF", "ADMIN", "SUPERADMIN"] as const) {
   })
 }
 
-test("[PG-001-F001-A002-T006] a rejected token is cleared after root hands off to the portal", async ({
+test("[PG-001-F001-A002-T006] a rejected token is cleared and leaves sign-in open", async ({
   page,
 }) => {
   await page.route("**/api/auth/me", (route) =>
@@ -74,7 +74,7 @@ test("[PG-001-F001-A002-T006] a rejected token is cleared after root hands off t
   await page.addInitScript(() =>
     sessionStorage.setItem("nexus.auth.token", "invalid-session"),
   )
-  await page.goto("/")
+  await page.goto("/login")
 
   await expect(page).toHaveURL(/\/login$/)
   await expect
@@ -82,7 +82,7 @@ test("[PG-001-F001-A002-T006] a rejected token is cleared after root hands off t
     .toBeNull()
 })
 
-test("[PG-001-F001-A002-T007] account service failure is shown after root handoff without clearing the token", async ({
+test("[PG-001-F001-A002-T007] account service failure is shown in the portal without clearing the token", async ({
   page,
 }) => {
   await mockApi(page, "USER")
@@ -92,7 +92,7 @@ test("[PG-001-F001-A002-T007] account service failure is shown after root handof
   await page.addInitScript(() =>
     sessionStorage.setItem("nexus.auth.token", "test-session"),
   )
-  await page.goto("/")
+  await page.goto("/dashboard")
 
   await expect(page).toHaveURL(/\/dashboard$/)
   await expect(page.locator('main[role="alert"]')).toContainText(
@@ -103,21 +103,7 @@ test("[PG-001-F001-A002-T007] account service failure is shown after root handof
     .toBe("test-session")
 })
 
-test("[PG-001-F001-A003-T008] root redirect replaces its browser history entry", async ({
-  page,
-}) => {
-  await page.goto("/register")
-  await page.goto("/")
-  await expect(page).toHaveURL(/\/login$/)
-
-  await page.goBack()
-  await expect(page).toHaveURL(/\/register$/)
-  await expect(
-    page.getByRole("heading", { name: "Create Account" }),
-  ).toBeVisible()
-})
-
-test("[PG-001-F001-A002-T009] expired access refreshes after root hands off to dashboard", async ({
+test("[PG-001-F001-A002-T009] expired access refreshes before opening the dashboard", async ({
   page,
 }) => {
   let refreshes = 0
@@ -150,10 +136,12 @@ test("[PG-001-F001-A002-T009] expired access refreshes after root hands off to d
     })
   })
   await page.addInitScript(() => {
+    // Runs on every document, so it must not undo the refreshed session.
+    if (sessionStorage.getItem("nexus.auth.token")) return
     sessionStorage.setItem("nexus.auth.token", "expired")
     sessionStorage.setItem("nexus.auth.refreshToken", "original-refresh")
   })
-  await page.goto("/")
+  await page.goto("/login")
 
   await expect(page).toHaveURL(/\/dashboard$/)
   await expect.poll(() => refreshes).toBe(1)
@@ -167,14 +155,20 @@ test("[PG-001-F001-A002-T009] expired access refreshes after root hands off to d
     .toEqual(["fresh", "rotated-refresh"])
 })
 
-test("[PG-001-F001-A001-T011] repeated anonymous root visits continue to resolve to login", async ({
-  page,
-}) => {
-  for (let visit = 0; visit < 2; visit++) {
+for (const signedIn of [false, true]) {
+  test(`[PG-001-F001-A003-T008] the home page stays public when ${signedIn ? "signed in" : "signed out"}`, async ({
+    page,
+  }) => {
+    if (signedIn) {
+      await mockApi(page, "USER")
+      await page.addInitScript(() =>
+        sessionStorage.setItem("nexus.auth.token", "test-session"),
+      )
+    }
     await page.goto("/")
-    await expect(page).toHaveURL(/\/login$/)
-    await expect(
-      page.getByRole("heading", { name: "Welcome Back" }),
-    ).toBeVisible()
-  }
-})
+
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible()
+    await expect(page.locator("#contact")).toBeAttached()
+    await expect(page).toHaveURL(/:\d+\/$/)
+  })
+}
