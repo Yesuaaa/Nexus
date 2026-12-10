@@ -330,7 +330,7 @@ export function InquiryChatPage({
             className="flex-1"
           />
         ) : (
-          <div className="grid flex-1 place-content-center px-6 text-center text-[#52627a]">
+          <div className="grid flex-1 place-content-center px-6 text-center text-[color:var(--portal-secondary-text,#52627a)]">
             <MessageSquare
               size={36}
               aria-hidden="true"

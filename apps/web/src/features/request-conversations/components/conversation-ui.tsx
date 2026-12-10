@@ -204,7 +204,7 @@ export function ConversationMessage({
                 "relative min-w-0 rounded-lg",
                 cardClassName ? "w-full" : "w-fit",
                 highlighted &&
-                  "ring-2 ring-[#9eafd5] ring-offset-2 ring-offset-background",
+                  "ring-2 ring-[color:var(--portal-ring,#9eafd5)] ring-offset-2 ring-offset-background",
               )}
             >
               {children}
