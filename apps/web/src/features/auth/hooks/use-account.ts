@@ -12,7 +12,7 @@ import type { Account } from "../model/types"
 export function useAccount() {
   const router = useRouter()
   const [account, setAccount] = useState<Account | null>(null)
-  const [error, setError] = useState("")
+  const [hasLoadError, setHasLoadError] = useState(false)
   useEffect(() => {
     let active = true,
       inFlight = false,
@@ -42,7 +42,7 @@ export function useAccount() {
           setAccount((previous) =>
             JSON.stringify(previous) === JSON.stringify(user) ? previous : user,
           )
-          setError("")
+          setHasLoadError(false)
           if (!loaded) {
             loaded = true
           }
@@ -55,9 +55,7 @@ export function useAccount() {
         ) {
           revoke()
         } else if (!loaded) {
-          setError(
-            "We couldn’t load your account. Please refresh to try again.",
-          )
+          setHasLoadError(true)
         }
       } finally {
         inFlight = false
@@ -73,5 +71,5 @@ export function useAccount() {
       window.removeEventListener("nexus:account-updated", accountUpdated)
     }
   }, [router])
-  return { account, error }
+  return { account, hasLoadError }
 }

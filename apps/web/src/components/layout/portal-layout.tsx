@@ -4,6 +4,10 @@ import { useEffect, useLayoutEffect, type ReactNode } from "react"
 import { usePathname, useRouter } from "next/navigation"
 import { sileo } from "@/lib/toast"
 import { signOut } from "@/features/auth/api/auth-api"
+import {
+  PortalAccountError,
+  PortalAccountLoading,
+} from "@/features/auth/components/portal-account-state"
 import { useAccount } from "@/features/auth/hooks/use-account"
 import { loginPathForRole } from "@/features/auth/model/auth-portal"
 import { AccountContext } from "@/features/auth/providers/account-context"
@@ -21,9 +25,6 @@ import { RoleLayout } from "./role-layout"
 import { WorkspaceSelectorShell } from "@/features/workspaces/components/workspace-selector-shell"
 import { WorkspaceProvider } from "@/features/workspaces/providers/workspace-provider"
 import { AssistantLauncher } from "@/features/assistant/components/assistant-launcher"
-
-const stateClassName =
-  "grid min-h-dvh place-items-center bg-[var(--portal-canvas)] px-6 text-center text-[color:var(--portal-secondary-text,#5a6f95)]"
 
 function PortalAppearance({
   children,
@@ -55,7 +56,7 @@ function PortalAppearance({
 export function PortalLayout({ children }: { children: ReactNode }) {
   const router = useRouter()
   const pathname = usePathname()
-  const { account, error } = useAccount()
+  const { account, hasLoadError } = useAccount()
   const denied = !!account && isRouteDenied(account, pathname)
   const legacyInternalDashboard =
     account?.role !== "USER" && !!account && pathname === "/dashboard"
@@ -95,18 +96,8 @@ export function PortalLayout({ children }: { children: ReactNode }) {
     }
   }
 
-  if (error)
-    return (
-      <main className={stateClassName} role="alert">
-        {error}
-      </main>
-    )
-  if (!account)
-    return (
-      <main className={stateClassName} role="status">
-        Loading your account…
-      </main>
-    )
+  if (hasLoadError) return <PortalAccountError />
+  if (!account) return <PortalAccountLoading />
   if (denied || legacyInternalDashboard) return null
 
   const applicationShell = (

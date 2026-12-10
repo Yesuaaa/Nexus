@@ -46,7 +46,7 @@ The current active head of the accepted department manages the workflow. Reassig
 
 Administrators do not gain conversation access from their role. When a booking requires internal quotation approval and has no eligible approver, the quotation editor asks the department head to assign one before drafting the quote. The head can replace the assigned approver on the pending quotation card in their conversation. Reassignment keeps the quotation version and legacy payment verifier. Assigned active Admin or Superadmin accounts use **Workflow Approvals** to review permitted quotation records.
 
-The notification bell links clients and heads to the affected conversation and assigned approvers to the dedicated approval workspace. Notifications are filtered using current record access.
+The notification bell groups updates by day in the account's time zone. Each update shows its originating feature, sender when available, subject when available, and time. Named senders appear with their profile photo or initials. Automated updates and updates with an unknown sender show an event icon. The All and Unread views start with up to six recent notifications. **See previous** loads up to six more updates in the selected view. The bell links clients and heads to the affected conversation and assigned approvers to the dedicated approval workspace. Notifications are filtered using current record access.
 
 ## Implementation and verification
 

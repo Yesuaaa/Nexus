@@ -410,10 +410,9 @@ test("cached dark appearance styles the account loader before hydration", async 
   })
   await page.route("**/_next/static/**/*.js", (route) => route.abort())
   await page.goto("/service-requests", { waitUntil: "domcontentloaded" })
-  const loader = page
-    .getByRole("status")
-    .filter({ hasText: "Loading your account" })
+  const loader = page.locator('main[role="status"]')
   await expect(loader).toBeVisible()
+  await expect(loader).toHaveText("Loading")
   await expect(loader).toHaveCSS("background-color", "rgb(16, 21, 33)")
 })
 
@@ -503,10 +502,9 @@ test("appearance toggle shows unavailable cursor while saving and reload keeps d
 
   delayMe = true
   const reloadPromise = page.reload()
-  const loadingStatus = page.getByRole("status").filter({
-    hasText: "Loading your account…",
-  })
+  const loadingStatus = page.locator('main[role="status"]')
   await expect(loadingStatus).toBeVisible()
+  await expect(loadingStatus).toHaveText("Loading")
   await expect(page.locator("body")).toHaveAttribute(
     "data-portal-appearance",
     "dark",
