@@ -22,7 +22,8 @@ export const privacyPolicy: LegalDocument = {
       title: "Information you provide",
       paragraphs: [
         "Converyn processes the information you provide when you create an account, update your profile, submit an inquiry, or work with our team. This may include your name, email address, contact number, organization details, and account credentials.",
-        "Service requests and projects may also include messages, requirements, attachments, deliverables, and payment records. For workforce accounts, information may include employee details, assignments, attendance, and payroll records relevant to your work.",
+        "Sensitive personal information is processed only where an applicable lawful ground permits such processing and appropriate safeguards are in place.",
+        "When you access Converyn, the platform may automatically collect technical and usage information, such as session information, browser details, authentication activity, and diagnostic logs, as applicable to the features you use. This information supports platform functionality, security, troubleshooting, and authorized operational auditing.",
       ],
     },
     {
@@ -31,6 +32,8 @@ export const privacyPolicy: LegalDocument = {
       paragraphs: [
         "Information is used to provide account access, respond to inquiries, coordinate services, manage projects, process related records, and communicate about your work with Converyn.",
         "Account activity and session information support sign-in security, access controls, troubleshooting, and operational records. Language preferences help display the interface in your selected language.",
+        "Service requests and projects may also include messages, requirements, attachments, deliverables, and payment records. For workforce accounts, information may include employee details, assignments, attendance, and payroll records relevant to your work.",
+        "We process personal information where permitted by applicable law, including when necessary to provide requested services, perform contractual obligations, comply with legal requirements, pursue legitimate interests that do not override individual rights, or obtain consent where required.",
       ],
     },
     {
@@ -39,8 +42,11 @@ export const privacyPolicy: LegalDocument = {
       paragraphs: [
         "Access within Converyn depends on account roles, permissions, and assignments. Information relevant to a request or project may be available to the people responsible for coordinating or delivering that work.",
         "The platform uses infrastructure and storage providers to operate its services. Information needed for those services may be processed through that infrastructure. Avoid including unrelated personal or confidential information in messages and attachments.",
-        "When Xendit checkout is available, we send Xendit the payment amount, currency, and a transaction reference. You enter your card details on Xendit's checkout page. We receive payment and refund information to update the booking or invoice and keep a financial record.",
-        "If you use the AI assistant where it is enabled, we send your messages and relevant conversation context to the configured AI provider. Depending on your request and access permissions, that context can include information retrieved from Converyn records. OpenAI is the default provider. Share personal information with the assistant only when it is needed for your request.",
+        "When online payment is available, Converyn shares transaction information necessary to facilitate payment processing with Xendit, including payment amounts, currency, transaction references, and applicable customer details.",
+        "Payment credentials entered through Xendit's hosted checkout are processed by Xendit. Converyn receives relevant transaction, payment status, and refund information for booking, invoicing, reconciliation, and financial recordkeeping purposes.",
+        "Authorized users may have access to AI-assisted functionality. To provide responses, Converyn may transmit user instructions, relevant conversation history, tool definitions, and necessary information retrieved from authorized operational records to the configured AI service provider, which is OpenAI by default.",
+        "Information transmitted to the AI provider is limited according to the intended functionality and applicable access permissions. Users must avoid submitting unnecessary personal, confidential, or restricted information. AI-assisted functionality supports authorized operational tasks and does not independently make employment, compensation, staffing, or payroll decisions. Supported changes require user confirmation before execution.",
+        "Depending on the infrastructure and service providers used, personal information may be processed or stored within or outside the Philippines. Where such transfers occur, applicable data protection requirements and appropriate contractual and organizational safeguards shall be observed.",
       ],
     },
     {
@@ -49,6 +55,9 @@ export const privacyPolicy: LegalDocument = {
       paragraphs: [
         "We determine how long to keep inquiry and project records based on the status of the request or engagement and any need to resolve a dispute. Financial and workforce records may be kept after account closure to meet applicable accounting, tax, employment, or recordkeeping obligations.",
         "Protect your sign-in details and sign out when using a shared device. No online service can guarantee complete security. If you suspect unauthorized access, contact the Converyn team promptly.",
+        "Personal information is retained for defined periods according to its purpose, the applicable service or employment relationship, legal recordkeeping requirements, and legitimate dispute-resolution needs.",
+        "When information is no longer required, it is securely deleted, anonymized, or otherwise disposed of in accordance with applicable retention procedures and legal obligations.",
+        "In the event of a suspected personal data breach, we will assess the incident and take appropriate measures to contain, investigate, and mitigate its effects. Affected individuals and relevant regulatory authorities will be notified where required by applicable laws and regulations.",
       ],
     },
     {
@@ -134,6 +143,48 @@ export const termsOfUse: LegalDocument = {
       title: "Updates and questions",
       paragraphs: [
         "Review this page for updates to platform usage terms. Questions about these terms or your service agreement can be directed to the Converyn team through the website's contact options or your existing service contact.",
+      ],
+    },
+    {
+      id: "privacy-data-protection",
+      title: "Privacy and data protection",
+      paragraphs: [
+        "Personal information submitted to or collected through Converyn is handled in accordance with our Privacy Policy and applicable data protection laws. Users must not access, disclose, copy, or otherwise process confidential or personal information beyond their authorized responsibilities or lawful purposes. Suspected unauthorized disclosure, loss of information, or other security incidents should be reported promptly through the designated contact channels.",
+      ],
+    },
+    {
+      id: "third-party-services",
+      title: "Third-party services",
+      paragraphs: [
+        "Converyn may rely on third-party services to provide certain platform functionalities, including payment processing, infrastructure, and other integrations. These services may be subject to their own applicable terms and privacy policies. Interruptions, changes, or errors affecting third-party services may affect the availability of related Converyn features. Nothing in this section limits responsibilities or obligations imposed on the platform operator under applicable law.",
+      ],
+    },
+    {
+      id: "Disclaimer of warranties",
+      title: "Disclaimer of warranties",
+      paragraphs: [
+        "Converyn is intended to facilitate communication, service coordination, project management, and authorized business operations. While reasonable efforts are made to maintain the platform's functionality, accuracy, and availability, uninterrupted or error-free operation cannot be guaranteed. Users should report suspected errors and verify important operational information before relying on it for decisions or transactions. This provision does not exclude warranties, guarantees, or obligations that cannot lawfully be excluded.",
+      ],
+    },
+    {
+      id: "Limitation of liability",
+      title: "Limitation of liability",
+      paragraphs: [
+        "To the extent permitted by applicable law, the platform operator shall not be liable for indirect or consequential losses arising from the misuse of Converyn, unauthorized sharing of account credentials, or circumstances reasonably beyond its control. Nothing in these terms excludes or limits liability for fraud, willful misconduct, or other liability that cannot lawfully be excluded or restricted.  The rights and remedies of users under applicable consumer protection and data privacy laws remain unaffected.",
+      ],
+    },
+    {
+      id: "Artificial intelligence features",
+      title: "Artificial intelligence features",
+      paragraphs: [
+        "Certain authorized users may have access to AI-assisted features designed to support information retrieval and operational tasks. AI-generated responses and proposed actions may contain errors or incomplete information. Authorized users must review and verify proposed actions before confirming their execution. AI-assisted functionality does not replace professional judgment, required approvals, or existing authorization controls. Users must not submit confidential or restricted information except where expressly authorized for the intended purpose.",
+      ],
+    },
+    {
+      id: "Governing law and dispute resolution",
+      title: "Governing law and dispute resolution",
+      paragraphs: [
+        "These terms are governed by the applicable laws of the Republic of the Philippines. Users are encouraged to contact the platform operator through the designated support channels to resolve concerns or disputes. Nothing in these terms prevents users from seeking remedies before the appropriate courts or regulatory authorities in accordance with applicable law.",
       ],
     },
   ],
