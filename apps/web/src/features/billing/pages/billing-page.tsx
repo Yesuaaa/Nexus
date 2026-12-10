@@ -74,6 +74,9 @@ type InvoiceList = {
 function Invoices() {
   const account = usePortalAccount()
   const canViewTotals = canUseAdminPage(account, "billing-overview", "read")
+  const canCreate =
+    canManageBilling(account) &&
+    canUseAdminPage(account, "billing-invoices", "create")
   const [selected, setSelected] = useState<BillingInvoice | null>(null)
   const [draft, setDraft] = useState<BillingInvoice | "new" | null>(null)
   const [replacement, setReplacement] = useState(false)
@@ -166,8 +169,7 @@ function Invoices() {
         title="Invoices"
         description="Review invoices and their outstanding balances."
         actions={
-          canManageBilling(account) &&
-          canUseAdminPage(account, "billing-invoices", "create") ? (
+          canCreate ? (
             <PageHeaderButton
               onClick={() => {
                 setReplacement(false)
@@ -390,6 +392,7 @@ function Invoices() {
               canManageBilling(account) &&
               canUseAdminPage(account, "billing-invoices", "edit")
             }
+            canCreate={canCreate}
             onClose={() => setSelected(null)}
             onChanged={() => {
               result.retry()

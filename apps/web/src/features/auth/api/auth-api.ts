@@ -1,4 +1,7 @@
 import { apiUrl } from "../../../lib/api-url.ts"
+import { clearServiceDrafts } from "../../services/model/service-draft.ts"
+import { syncServerClock } from "../../../lib/server-clock.ts"
+import { clearConversationDrafts } from "../../request-conversations/model/conversation-drafts.ts"
 import { clearCachedAppearance } from "../../settings/model/appearance-storage.ts"
 import { canSignInToPortal } from "../model/auth-portal.ts"
 import type { Account, AuthPortal, RegistrationData } from "../model/types"
@@ -39,6 +42,11 @@ export function getToken(): string | null {
   }
 }
 
+function clearAccountData() {
+  clearCachedAppearance()
+  clearConversationDrafts()
+}
+
 export function clearToken() {
   sessionVersion += 1
   try {
@@ -47,7 +55,7 @@ export function clearToken() {
   } catch {
     // A blocked storage API cannot hold a session to clear.
   }
-  clearCachedAppearance()
+  clearAccountData()
 }
 
 function storeTokens(result: TokenResult) {
@@ -191,6 +199,7 @@ async function request<T>(
     cache: "no-store",
     headers,
   })
+  syncServerClock(response.headers.get("Date"))
   assertCurrentSession()
 
   if (!response.ok) {
@@ -246,7 +255,7 @@ export async function signIn(
   if (sessionVersion !== version)
     throw new ApiError("Session changed. Please try again.", 409)
   assertAuthResult(result)
-  clearCachedAppearance()
+  clearAccountData()
   storeTokens(result)
   return result.user
 }
@@ -260,13 +269,8 @@ export async function signInToPortal(
   if (canSignInToPortal(account.role, portal)) return account
 
   // The shared API authenticates credentials before the client knows the role.
-  // Revoke a session created through the wrong portal and always remove its
-  // local bearer tokens, even if the revocation request cannot reach the API.
-  try {
-    await signOut()
-  } catch {
-    clearToken()
-  }
+  // Revoke a session created through the wrong portal.
+  await signOut()
   throw new PortalAccessError(portal)
 }
 
@@ -298,7 +302,7 @@ export async function register(
     )
   }
   assertAuthResult(result)
-  clearCachedAppearance()
+  clearAccountData()
   storeTokens(result)
   return result.user
 }
@@ -324,15 +328,28 @@ export function getCurrentAccount(): Promise<{ user: Account }> {
   return request("/api/auth/me")
 }
 
-export async function signOut(): Promise<void> {
-  if (!getToken()) {
-    clearToken()
-    return
-  }
-  try {
-    await request<void>("/api/auth/logout", { method: "POST" })
-  } catch (error) {
-    if (!(error instanceof ApiError && error.status === 401)) throw error
+/**
+ * Always removes this tab's tokens, even when the API can't be reached.
+ * Returns false when the server session may still be active.
+ */
+export async function signOut(): Promise<boolean> {
+  let ended = true
+  if (getToken()) {
+    try {
+      await request<void>("/api/auth/logout", {
+        method: "POST",
+        signal: AbortSignal.timeout(10_000),
+      })
+    } catch (error) {
+      // Another request may see the ended session first and clear the tokens.
+      ended = (error instanceof ApiError && error.status === 401) || !getToken()
+    }
   }
   clearToken()
+  try {
+    clearServiceDrafts(sessionStorage)
+  } catch {
+    // A blocked storage API cannot hold a draft to clear.
+  }
+  return ended
 }

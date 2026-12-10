@@ -119,10 +119,10 @@ test("PG-021-F001-A007-T001 preset, manual color and pending edit", async ({
     await dialog.getByRole("button", { name: "Update Department" }).click()
     expect((await put).postDataJSON()).toEqual({
       name: "Updated department",
-      color: "teal",
       code: null,
       description: null,
       headId: null,
+      expectedUpdatedAt: department.updatedAt,
     })
     await expect(dialog.getByRole("button", { name: /Saving/ })).toBeDisabled()
     expect(updates).toBe(1)

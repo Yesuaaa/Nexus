@@ -102,7 +102,22 @@ export async function uploadProjectDeliverable(
       where: { id: deliverableId },
       select: { deliveryStatus: true, workflowFileId: true, title: true },
     })
-    if (!["NOT_SUBMITTED", "REJECTED"].includes(current.deliveryStatus))
+    // A client's revision request reopens the version that was sent to them.
+    const revisionRequested =
+      current.deliveryStatus === "SENT_TO_CLIENT" && current.workflowFileId
+        ? await tx.projectDeliverableClientReview.count({
+            where: {
+              milestoneId: deliverableId,
+              workflowFileId: current.workflowFileId,
+              clientId: project.clientId,
+              status: "REVISION_REQUESTED",
+            },
+          })
+        : 0
+    if (
+      !["NOT_SUBMITTED", "REJECTED"].includes(current.deliveryStatus) &&
+      !revisionRequested
+    )
       throw new ServiceRequestsError(
         409,
         "This deliverable is locked while it is being reviewed or after approval",

@@ -82,7 +82,12 @@ test("[NEX-018] client reviews billing due and history with proof preview and do
   ).toHaveAttribute("href", "/messages?request=request-1")
   await expect(dialog.getByText("BK-NEX018", { exact: true })).toBeVisible()
   await page.keyboard.press("Escape")
-  await page.getByRole("button", { name: "View proof", exact: true }).click()
+  await page
+    .getByRole("button", {
+      name: "View proof for Website Development",
+      exact: true,
+    })
+    .click()
   dialog = page.getByRole("dialog", { name: "Payment proof", exact: true })
   await expect(
     dialog.getByRole("button", { name: "Enlarge payment proof", exact: true }),
@@ -236,6 +241,71 @@ test("issued invoices appear alongside existing billing history", async ({
   await expect(invoices.getByText(/INV-001 · Due/)).toBeVisible()
   await expect(invoices.getByText("₱75.00")).toBeVisible()
   await expect(page.getByText("No payment history yet.")).toBeVisible()
+})
+
+test("returning from Xendit checks the payment instead of showing the invoice as unpaid", async ({
+  page,
+}) => {
+  await restoreSession(page, "USER")
+  await page.route("**/api/request-workflows/billing", (route) =>
+    route.fulfill({ json: [] }),
+  )
+  let paid = false
+  let checks = 0
+  const invoice = () => ({
+    id: "invoice-1",
+    invoiceNumber: "INV-001",
+    description: "Design",
+    total: "125000.00",
+    collected: paid ? "125000.00" : "0.00",
+    outstanding: paid ? "0.00" : "125000.00",
+    dueDate: "2099-01-01",
+    displayStatus: paid ? "PAID" : "ISSUED",
+  })
+  const path = "**/api/request-workflows/billing/invoices"
+  await page.route(path, (route) => route.fulfill({ json: [invoice()] }))
+  await page.route(path + "/invoice-1", (route) =>
+    route.fulfill({
+      json: {
+        ...invoice(),
+        clientName: "Example Client",
+        service: "Graphic Design",
+        request: "Brand refresh",
+        issueDate: "2026-11-01",
+        paymentTerms: "",
+        checkoutEnabled: true,
+        checkoutMode: "xendit-live",
+        checkouts: [
+          {
+            reference: "INVOICE-1",
+            amount: "125000.00",
+            status: paid ? "SUCCEEDED" : "PENDING",
+            exception: null,
+            hosted: true,
+            isTest: false,
+          },
+        ],
+        payments: [],
+      },
+    }),
+  )
+  await page.route(path + "/invoice-1/checkout", (route) => {
+    expect(route.request().postDataJSON()).toEqual({
+      action: "check",
+      reference: "INVOICE-1",
+    })
+    checks += 1
+    paid = true
+    return route.fulfill({ json: { status: "verified" } })
+  })
+  await page.goto("/billing-logs?invoice=invoice-1")
+  const panel = page.getByRole("dialog", { name: "INV-001" })
+  await expect(panel.getByText("Xendit confirmed your payment.")).toBeVisible()
+  await expect(
+    panel.getByRole("button", { name: "Return to Xendit" }),
+  ).toHaveCount(0)
+  await expect(panel.getByText("₱125,000.00").first()).toBeVisible()
+  expect(checks).toBeGreaterThan(0)
 })
 
 test("client opens invoice details, reviews payment history and downloads the PDF", async ({

@@ -320,7 +320,7 @@ test.describe("Authentication and session regression", () => {
     await page
       .getByRole("dialog")
       .getByRole("navigation", { name: "Service form progress" })
-      .getByRole("button", { name: "Pricing" })
+      .getByRole("button", { name: "Packages" })
       .click()
     await page
       .getByRole("dialog")
@@ -480,19 +480,18 @@ test.describe("Authentication and session regression", () => {
       page.getByRole("heading", { name: /find your next/i }),
     ).toBeVisible()
 
-    for (const path of [
-      "/dashboard",
-      "/accounts",
-      "/departments",
-      "/employees",
-      "/services",
-      "/clients",
-    ]) {
+    // Pages only staff can open ask for the team portal sign-in.
+    for (const [path, signIn, heading] of [
+      ["/dashboard", /[^l]\/login$/, "Welcome Back"],
+      ["/services", /[^l]\/login$/, "Welcome Back"],
+      ["/accounts", /\/internal\/login$/, "Staff sign in"],
+      ["/departments", /\/internal\/login$/, "Staff sign in"],
+      ["/employees", /\/internal\/login$/, "Staff sign in"],
+      ["/clients", /\/internal\/login$/, "Staff sign in"],
+    ] as const) {
       await page.goto(path)
-      await expect(page).toHaveURL(/\/login$/)
-      await expect(
-        page.getByRole("heading", { name: "Welcome Back" }),
-      ).toBeVisible()
+      await expect(page).toHaveURL(signIn)
+      await expect(page.getByRole("heading", { name: heading })).toBeVisible()
     }
   })
 
@@ -669,7 +668,7 @@ test.describe("Authentication and session regression", () => {
     await page.goto("/register")
 
     // Fill partial / invalid fields
-    await page.getByLabel("Full name", { exact: true }).fill("A")
+    await page.getByLabel("First name", { exact: true }).fill("A1")
     await page.getByLabel("Contact number", { exact: true }).fill("12345")
     await page.getByLabel("Email address", { exact: true }).fill("not-an-email")
     await page.getByLabel("Password", { exact: true }).fill("short")
@@ -681,7 +680,9 @@ test.describe("Authentication and session regression", () => {
 
     // Validation errors should be visible for invalid input
     await expect(
-      page.getByText("Name must be 2 to 100 characters."),
+      page.getByText(
+        "Use letters, spaces, periods, apostrophes or hyphens, starting with a letter.",
+      ),
     ).toBeVisible()
     await expect(page).toHaveURL(/\/register$/)
   })
@@ -744,7 +745,8 @@ test.describe("Authentication and session regression", () => {
             page.getByRole("link", { name: "Sign in", exact: true }),
           ).toHaveAttribute("href", "/login?service=service-1")
         }
-        await page.getByLabel("Full name", { exact: true }).fill("Test Person")
+        await page.getByLabel("First name", { exact: true }).fill("Test")
+        await page.getByLabel("Last name", { exact: true }).fill("Person")
         await page
           .getByLabel("Contact number", { exact: true })
           .fill("09123456789")

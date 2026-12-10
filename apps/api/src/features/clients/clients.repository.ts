@@ -47,18 +47,21 @@ export const clientsRepository = {
               select: clientSelect,
             })
         if (!creating && !before) return null
-        const duplicate = await tx.user.findFirst({
-          where: {
-            email: { equals: profile.email, mode: "insensitive" },
-            ...(creating ? {} : { id: { not: id! } }),
-          },
-          select: { id: true },
-        })
+        const duplicate =
+          profile.email &&
+          (await tx.user.findFirst({
+            where: {
+              email: { equals: profile.email, mode: "insensitive" },
+              ...(creating ? {} : { id: { not: id! } }),
+            },
+            select: { id: true },
+          }))
         if (duplicate) fail(409, "An account with this email already exists.")
         if (creating) {
           const created = await tx.user.create({
             data: {
               ...profile,
+              email: profile.email!,
               role: Role.USER,
               passwordHash: passwordHash!,
             },

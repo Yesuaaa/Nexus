@@ -7,6 +7,7 @@ import * as SelectPrimitive from "@radix-ui/react-select"
 import { ChevronDown, ChevronUp } from "lucide-react"
 
 import { CheckIcon } from "@/components/ui/check-icon"
+import { styleNonce } from "@/lib/style-nonce"
 import { cn } from "@/lib/utils"
 import { MenuMotion } from "./menu-motion"
 import { OptionLabelSize, optionLabelGrid } from "./option-label-size"
@@ -177,6 +178,7 @@ const SelectContent = React.forwardRef<
         <MenuMotion>
           <SelectScrollUpButton />
           <SelectPrimitive.Viewport
+            nonce={styleNonce()}
             className={cn("p-1", position === "popper" && "w-full min-w-0")}
           >
             {children}

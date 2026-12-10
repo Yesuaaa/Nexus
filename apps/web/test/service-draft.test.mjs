@@ -4,6 +4,7 @@ import {
   readServiceDraft,
   writeServiceDraft,
   clearServiceDraft,
+  clearServiceDrafts,
 } from "../src/features/services/model/service-draft.ts"
 
 test("service drafts survive reload and stay scoped to their account", () => {
@@ -42,6 +43,22 @@ test("service drafts survive reload and stay scoped to their account", () => {
   assert.equal(readServiceDraft(storage, "account-b"), null)
   clearServiceDraft(storage, "account-a")
   assert.equal(readServiceDraft(storage, "account-a"), null)
+})
+
+test("signing out clears every booking draft and nothing else", () => {
+  const values = new Map([
+    ["nexus.services.draft.account-a", "{}"],
+    ["nexus.other", "kept"],
+    ["nexus.services.draft.account-b", "{}"],
+  ])
+  clearServiceDrafts({
+    get length() {
+      return values.size
+    },
+    key: (index) => [...values.keys()][index] ?? null,
+    removeItem: (key) => values.delete(key),
+  })
+  assert.deepEqual([...values.keys()], ["nexus.other"])
 })
 
 test("malformed drafts and unavailable storage are handled without losing the form", () => {

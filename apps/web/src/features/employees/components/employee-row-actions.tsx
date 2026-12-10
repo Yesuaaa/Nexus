@@ -15,6 +15,7 @@ import {
   type RowActionMenuItem,
 } from "@/components/ui/row-actions-menu"
 import type { Employee } from "../api/employees-api"
+import { canEditEmployee } from "../model/employee-access"
 import type { EmployeeLoginAction } from "./employee-login-action-dialog"
 import { usePortalAccount } from "@/features/auth/providers/account-context"
 import {
@@ -72,7 +73,7 @@ export function EmployeeRowActions({
       action: "view",
       label: <RowActionLabel icon={Eye}>View Employee</RowActionLabel>,
     })
-    if (canManage)
+    if (canEditEmployee(actor, employee))
       items.push({
         action: "edit",
         label: <RowActionLabel icon={Pencil}>Edit</RowActionLabel>,
@@ -85,7 +86,21 @@ export function EmployeeRowActions({
         ),
         separatorBefore: true,
       })
-    else if (canManageLogin && employee.hasAccount)
+    // A record without a login has its own status; nothing else can change it.
+    if (canManage && employee.accountId === null)
+      items.push({
+        action: employee.status === "INACTIVE" ? "reactivate" : "deactivate",
+        label: (
+          <RowActionLabel
+            icon={employee.status === "INACTIVE" ? UserCheck : UserX}
+          >
+            {employee.status === "INACTIVE"
+              ? "Mark as active"
+              : "Mark as inactive"}
+          </RowActionLabel>
+        ),
+      })
+    if (canManageLogin && employee.hasAccount)
       items.push(
         employee.accountIsActive
           ? {

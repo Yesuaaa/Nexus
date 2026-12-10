@@ -16,6 +16,8 @@ import {
   panelIconButton,
 } from "@/components/ui/panel-styles"
 import { useAsyncResource } from "@/lib/use-async-resource"
+import { usePortalAccount } from "@/features/auth/providers/account-context"
+import { canUseAdminPage } from "@/features/auth/model/permissions"
 import { AttendancePagination, ResourceStatus } from "./attendance-shared"
 import {
   DetailItem,
@@ -213,6 +215,9 @@ function AttendancePolicyAssignments({
   onPendingChange: (pending: boolean) => void
   onReplace: (assignment: AttendancePolicyAssignment, page: number) => void
 }) {
+  const account = usePortalAccount()
+  const canReplace = canUseAdminPage(account, "workforce-policies", "create")
+  const canEnd = canUseAdminPage(account, "workforce-policies", "delete")
   const [page, setPage] = useState(initialPage)
   const [error, setError] = useState("")
   const endOpenerId = useRef<string | null>(null)
@@ -309,55 +314,63 @@ function AttendancePolicyAssignments({
                           >
                             {assignmentStatusLabels[assignment.status]}
                           </Pill>
-                          {(status === "CURRENT" || status === "SCHEDULED") && (
-                            <div className="flex shrink-0 items-center gap-2">
-                              {status === "CURRENT" && (
-                                <button
-                                  type="button"
-                                  className={`${panelIconButton} border-0 bg-transparent max-[560px]:size-11`}
-                                  aria-label="Replace policy"
-                                  disabled={pending}
-                                  onClick={() => onReplace(assignment, page)}
-                                >
-                                  <ArrowLeftRight
-                                    size={15}
-                                    aria-hidden="true"
-                                  />
-                                </button>
-                              )}
-                              <button
-                                ref={(button) => {
-                                  if (
-                                    button &&
-                                    endOpenerId.current === assignment.id
-                                  ) {
-                                    endOpenerId.current = null
-                                    button.focus()
-                                  }
-                                }}
-                                type="button"
-                                disabled={pending}
-                                className={`${panelDangerIcon} max-[560px]:size-11`}
-                                aria-label={
-                                  status === "SCHEDULED"
-                                    ? "Cancel scheduled assignment"
-                                    : "End assignment"
-                                }
-                                onClick={() => {
-                                  setError("")
-                                  endOpenerId.current =
-                                    status === "CURRENT" ? assignment.id : null
-                                  onSelect({ assignment, status })
-                                }}
-                              >
-                                {status === "SCHEDULED" ? (
-                                  <CalendarX size={15} aria-hidden="true" />
-                                ) : (
-                                  <CalendarMinus size={15} aria-hidden="true" />
+                          {(status === "CURRENT" || status === "SCHEDULED") &&
+                            (canReplace || canEnd) && (
+                              <div className="flex shrink-0 items-center gap-2">
+                                {status === "CURRENT" && canReplace && (
+                                  <button
+                                    type="button"
+                                    className={`${panelIconButton} border-0 bg-transparent max-[560px]:size-11`}
+                                    aria-label="Replace policy"
+                                    disabled={pending}
+                                    onClick={() => onReplace(assignment, page)}
+                                  >
+                                    <ArrowLeftRight
+                                      size={15}
+                                      aria-hidden="true"
+                                    />
+                                  </button>
                                 )}
-                              </button>
-                            </div>
-                          )}
+                                {canEnd && (
+                                  <button
+                                    ref={(button) => {
+                                      if (
+                                        button &&
+                                        endOpenerId.current === assignment.id
+                                      ) {
+                                        endOpenerId.current = null
+                                        button.focus()
+                                      }
+                                    }}
+                                    type="button"
+                                    disabled={pending}
+                                    className={`${panelDangerIcon} max-[560px]:size-11`}
+                                    aria-label={
+                                      status === "SCHEDULED"
+                                        ? "Cancel scheduled assignment"
+                                        : "End assignment"
+                                    }
+                                    onClick={() => {
+                                      setError("")
+                                      endOpenerId.current =
+                                        status === "CURRENT"
+                                          ? assignment.id
+                                          : null
+                                      onSelect({ assignment, status })
+                                    }}
+                                  >
+                                    {status === "SCHEDULED" ? (
+                                      <CalendarX size={15} aria-hidden="true" />
+                                    ) : (
+                                      <CalendarMinus
+                                        size={15}
+                                        aria-hidden="true"
+                                      />
+                                    )}
+                                  </button>
+                                )}
+                              </div>
+                            )}
                         </div>
                       </ConfirmSwap>
                     </li>

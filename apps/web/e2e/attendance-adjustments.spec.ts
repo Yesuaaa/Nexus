@@ -640,7 +640,7 @@ test("[PG-004-F001-A005-T006] loading, empty, error and retry states recover", a
     expect((await first).status()).toBe(200)
     await expect(
       page.getByText(
-        "No requests. Submit an attendance correction or an overtime request to get started.",
+        "No requests. Submit an attendance correction to get started. Overtime is submitted automatically at clock-out.",
       ),
     ).toBeVisible()
 

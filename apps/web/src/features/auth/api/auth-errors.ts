@@ -14,6 +14,8 @@ export function requestErrorMessage(
       return mode === "register"
         ? copy.emailActionRateLimited
         : copy.rateLimited
+    if (error.code === "REGISTRATION_UNAVAILABLE")
+      return copy.registrationUnavailable
     if (error.status >= 500) return copy.serverError
     return copy.unknownError
   }

@@ -234,9 +234,17 @@ export async function createService(input: ServiceInput): Promise<Service> {
   return result.service
 }
 
+export async function getService(id: string): Promise<Service> {
+  const result = await apiRequest<{ service: Service }>(
+    `/api/services/${encodeURIComponent(id)}`,
+  )
+  return result.service
+}
+
+/** Fields left out keep their saved value. A stale `updatedAt` is refused. */
 export async function updateService(
   id: string,
-  input: ServiceInput,
+  input: Partial<ServiceInput> & { updatedAt: string },
 ): Promise<Service> {
   const result = await apiRequest<{ service: Service }>(
     `/api/services/${encodeURIComponent(id)}`,

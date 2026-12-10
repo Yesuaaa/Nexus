@@ -60,17 +60,38 @@ import {
   type MeetingAction,
   type MeetingSchedule,
 } from "../api/request-conversations-api"
+import { meetingInputValue, meetingStart } from "../model/meeting-time"
 import { errorMessage } from "@/lib/error-message"
 
-function localTime(value: string | Date) {
-  const date = new Date(value)
-  return new Date(date.getTime() - date.getTimezoneOffset() * 60_000)
-    .toISOString()
-    .slice(0, 16)
+const skippedTime =
+  "The clocks change on that day and this time doesn't exist. Choose another time."
+
+/** Date and time in the person's saved time zone, as shown on the card. */
+function MeetingTimeInput({
+  defaultValue,
+  className,
+}: {
+  defaultValue?: string
+  className: string
+}) {
+  const { timeZone } = useDatePreferences()
+  return (
+    <DateInput
+      // The typed time would mean another moment if the saved zone changed.
+      key={timeZone}
+      name="startsAt"
+      type="datetime-local"
+      required
+      min={meetingInputValue(new Date(), timeZone)}
+      defaultValue={defaultValue && meetingInputValue(defaultValue, timeZone)}
+      timeZone={timeZone}
+      title={`Time zone: ${timeZone}`}
+      className={className}
+    />
+  )
 }
 
-function scheduleFrom(data: FormData): MeetingSchedule {
-  const startsAt = new Date(String(data.get("startsAt")))
+function scheduleFrom(data: FormData, startsAt: Date): MeetingSchedule {
   return {
     startsAt: startsAt.toISOString(),
     endsAt: new Date(
@@ -90,16 +111,8 @@ function ScheduleFields({ meeting }: { meeting?: ConversationMeeting }) {
     <>
       <div className="grid grid-cols-1 gap-3 @[360px]:grid-cols-2">
         <WorkflowField label="Date and time">
-          <DateInput
-            name="startsAt"
-            type="datetime-local"
-            required
-            min={localTime(new Date())}
-            defaultValue={
-              meeting
-                ? localTime(meeting.proposedStartsAt ?? meeting.startsAt)
-                : undefined
-            }
+          <MeetingTimeInput
+            defaultValue={meeting?.proposedStartsAt ?? meeting?.startsAt}
             className={`${workflowInput} h-10`}
           />
         </WorkflowField>
@@ -148,6 +161,7 @@ export function ScheduleConversationMeeting({
   onClose: () => void
   onSaved: (meeting: ConversationMeeting) => void
 }) {
+  const { timeZone } = useDatePreferences()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
   const [bookingIds, setBookingIds] = useState<string[]>([])
@@ -160,12 +174,14 @@ export function ScheduleConversationMeeting({
     event.preventDefault()
     if (inFlight.current || hasEndedBooking) return
     const data = new FormData(event.currentTarget)
+    const startsAt = meetingStart(String(data.get("startsAt")), timeZone)
+    if (!startsAt) return setError(skippedTime)
     inFlight.current = true
     setBusy(true)
     setError("")
     try {
       const input = {
-        ...scheduleFrom(data),
+        ...scheduleFrom(data, startsAt),
         notes: String(data.get("notes") || ""),
         bookingIds: [...bookingIds].sort(),
       }
@@ -305,10 +321,13 @@ export function ConversationMeetingCard({
   onSaved: (meeting: ConversationMeeting) => void
   onRefresh: () => void
 }) {
-  const { formatDate, formatDateTime, formatTime } = useDatePreferences()
+  const { formatDate, formatDateTime, formatTime, timeZone } =
+    useDatePreferences()
 
   const [form, setForm] = useState<"reschedule" | "request" | null>(null)
-  const [confirmComplete, setConfirmComplete] = useState(false)
+  const [confirming, setConfirming] = useState<"COMPLETE" | "CANCEL" | null>(
+    null,
+  )
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
   const inFlight = useRef(false)
@@ -342,7 +361,7 @@ export function ConversationMeetingCard({
       )
       onSaved(result.meeting)
       setForm(null)
-      setConfirmComplete(false)
+      setConfirming(null)
       sileo.success({ title: "Meeting updated" })
     } catch (reason) {
       const message = errorMessage(
@@ -507,7 +526,7 @@ export function ConversationMeetingCard({
                     disabled={
                       busy || new Date(meeting.startsAt).getTime() > now
                     }
-                    onClick={() => setConfirmComplete(true)}
+                    onClick={() => setConfirming("COMPLETE")}
                   >
                     <CheckCircle2 size={14} aria-hidden="true" />
                     Mark as done
@@ -527,7 +546,7 @@ export function ConversationMeetingCard({
                     variant="outline"
                     className="h-9 gap-1.5 border-[color:var(--portal-danger-border,#f0c5cd)] bg-[var(--portal-danger-hover,#fff2f4)] px-3 text-[11px] text-[color:var(--portal-danger,#a32940)] hover:bg-[var(--portal-danger-hover,#ffe2e7)] hover:text-[color:var(--portal-danger,#842034)]"
                     disabled={busy}
-                    onClick={() => void act({ type: "CANCEL" })}
+                    onClick={() => setConfirming("CANCEL")}
                   >
                     <CircleX size={14} aria-hidden="true" />
                     Cancel meeting
@@ -577,16 +596,19 @@ export function ConversationMeetingCard({
               onSubmit={(event) => {
                 event.preventDefault()
                 const data = new FormData(event.currentTarget)
+                const startsAt = meetingStart(
+                  String(data.get("startsAt")),
+                  timeZone,
+                )
+                if (!startsAt) return setError(skippedTime)
                 void act(
                   form === "request"
                     ? {
                         type: "REQUEST_RESCHEDULE",
-                        startsAt: new Date(
-                          String(data.get("startsAt")),
-                        ).toISOString(),
+                        startsAt: startsAt.toISOString(),
                         note: String(data.get("note")),
                       }
-                    : { type: "RESCHEDULE", ...scheduleFrom(data) },
+                    : { type: "RESCHEDULE", ...scheduleFrom(data, startsAt) },
                 )
               }}
             >
@@ -597,13 +619,7 @@ export function ConversationMeetingCard({
                 {form === "request" ? (
                   <>
                     <WorkflowField label="Requested date and time">
-                      <DateInput
-                        type="datetime-local"
-                        name="startsAt"
-                        required
-                        min={localTime(new Date())}
-                        className={workflowInput}
-                      />
+                      <MeetingTimeInput className={workflowInput} />
                     </WorkflowField>
                     <WorkflowField label="Reason for rescheduling">
                       <FormTextarea
@@ -643,22 +659,33 @@ export function ConversationMeetingCard({
             </Form>
           </DialogContent>
         </Dialog>
-        {confirmComplete && scheduled && isManager && canAct && (
+        {confirming && scheduled && isManager && canAct && (
           <ConfirmationDialog
-            title="Mark consultation as done?"
-            description="Confirm that the consultation has finished. Linked bookings can proceed to quotation once all required information is complete."
-            confirmLabel="Mark as done"
+            {...(confirming === "COMPLETE"
+              ? {
+                  title: "Mark consultation as done?",
+                  description:
+                    "Confirm that the consultation has finished. Linked bookings can proceed to quotation once all required information is complete.",
+                  confirmLabel: "Mark as done",
+                  destructive: false,
+                }
+              : {
+                  title: "Cancel this meeting?",
+                  description:
+                    "The client will see that it was cancelled. You can't undo this, but you can schedule a new meeting.",
+                  confirmLabel: "Cancel meeting",
+                  cancelLabel: "Keep meeting",
+                })}
             pendingLabel="Saving…"
-            destructive={false}
             pending={busy}
             error={error}
             onClose={() => {
-              if (!busy) setConfirmComplete(false)
+              if (!busy) setConfirming(null)
             }}
-            onConfirm={() => void act({ type: "COMPLETE" })}
+            onConfirm={() => void act({ type: confirming })}
           />
         )}
-        {error && !confirmComplete && <Alert variant="text">{error}</Alert>}
+        {error && !confirming && <Alert variant="text">{error}</Alert>}
       </div>
     </section>
   )

@@ -189,7 +189,7 @@ export function ClientProjectsSummary({
               />
             ) : deliverableCount > 0 ? (
               <p className="mt-2 mb-0 text-xs leading-4 text-muted-foreground">
-                Ready for your review
+                Files sent to you so far
               </p>
             ) : (
               <DataTableEmptyState

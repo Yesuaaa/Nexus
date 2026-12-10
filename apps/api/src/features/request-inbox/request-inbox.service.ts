@@ -385,7 +385,9 @@ export async function acceptInboxRequest(userId: string, id: string) {
         },
       },
       create: { clientId: request.clientId, departmentId: department.id },
-      update: { updatedAt: new Date() },
+      // A participant who hid the old thread must still see what follows once
+      // this booking ends and the thread is archived again.
+      update: { updatedAt: new Date(), deletions: { deleteMany: {} } },
       select: { id: true },
     })
     await tx.serviceRequest.update({

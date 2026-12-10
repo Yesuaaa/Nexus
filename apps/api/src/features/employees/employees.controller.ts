@@ -23,7 +23,11 @@ import {
   isStrongPassword,
 } from "../../shared/password-policy.js"
 import { parseQueryString } from "../../shared/query-helpers.js"
-import { parsePage } from "../../shared/query/pagination.js"
+import { PAGE_SIZE, parsePage } from "../../shared/query/pagination.js"
+import {
+  assertRecordUnchanged,
+  parseExpectedUpdatedAt,
+} from "../../shared/record-version.js"
 import { requireAuth, requirePermission } from "../auth/auth.middleware.js"
 import { hashPassword } from "../auth/auth.password.js"
 import { Permission } from "../auth/auth.permissions.js"
@@ -44,7 +48,7 @@ import {
   withoutEmployeeAccountDetails,
 } from "./employees.service.js"
 
-async function updateLinkedAdminRole(
+async function updateLinkedAccountRole(
   tx: Prisma.TransactionClient,
   accountId: string | null,
   role: unknown,
@@ -53,20 +57,24 @@ async function updateLinkedAdminRole(
   if (role === undefined) return
   if (role !== Role.ADMIN && role !== Role.STAFF && role !== Role.USER)
     throw new EmployeeError(400, "Invalid employee account role")
-  if (
-    !accountId ||
-    operation.actorRoleAtTime !== Role.SUPERADMIN ||
-    !canAssignRole(operation.actorRoleAtTime, Role.ADMIN, role)
-  )
+  if (!accountId || operation.actorRoleAtTime !== Role.SUPERADMIN)
     throw new EmployeeError(403, "You cannot change this account's role")
   assertNotSelf(
     operation.actorAccountId,
     accountId,
     "You cannot change your own role",
   )
+  const account = await tx.user.findUnique({
+    where: { id: accountId },
+    select: { role: true },
+  })
+  if (account?.role !== Role.ADMIN && account?.role !== Role.STAFF)
+    throw new EmployeeError(409, "Role changed; refresh and retry")
+  if (!canAssignRole(operation.actorRoleAtTime, account.role, role))
+    throw new EmployeeError(403, "You cannot change this account's role")
   await usersRepository.changeUserRoleWithSync(
     accountId,
-    Role.ADMIN,
+    account.role,
     role,
     syncEmployeeForUser,
     operation,
@@ -88,6 +96,10 @@ employeesRouter.get(
     const employmentType = parseQueryString(request.query.employmentType)
     const status = parseQueryString(request.query.status)
     const page = parsePage(request.query.page)
+    const pageSize =
+      request.query.pageSize === undefined
+        ? PAGE_SIZE
+        : parsePage(request.query.pageSize)
     const archived = parseQueryString(request.query.archived)
 
     if (
@@ -100,6 +112,8 @@ employeesRouter.get(
       search.length > 100 ||
       departmentId.length > 80 ||
       page === null ||
+      pageSize === null ||
+      pageSize > 100 ||
       (employmentType &&
         !Object.values(EmploymentType).includes(
           employmentType as EmploymentType,
@@ -117,6 +131,7 @@ employeesRouter.get(
         employmentType,
         status,
         page,
+        pageSize,
         archived: archived === "true",
       }),
     )
@@ -189,6 +204,21 @@ employeesRouter.post(
   },
 )
 
+// GET /api/employees/team-options?departmentId= - Team choices for the employee
+// form. Employee editors may not have department details access.
+employeesRouter.get(
+  "/team-options",
+  requirePermission(Permission.EMPLOYEES_READ),
+  async (request, response) => {
+    const departmentId = parseQueryString(request.query.departmentId)
+    if (!departmentId || departmentId.length > 80)
+      return response.status(400).json({ error: "Select a department" })
+    return response.json({
+      teams: await employeesRepository.listTeamOptions(departmentId),
+    })
+  },
+)
+
 // GET /api/employees/:id/status-options - Read department head handoff choices.
 employeesRouter.get(
   "/:id/status-options",
@@ -228,6 +258,7 @@ employeesRouter.post(
       return response
         .status(400)
         .json({ error: "This account already has login credentials" })
+    const expectedUpdatedAt = parseExpectedUpdatedAt(request.body)
     const operation = createManagementOperation(request.auth!)
     const employee = await getPrisma()!.$transaction(
       async (tx) => {
@@ -243,6 +274,7 @@ employeesRouter.post(
             fullName: true,
             contactNumber: true,
             isActive: true,
+            updatedAt: true,
             employee: { select: { id: true } },
           },
         })
@@ -252,6 +284,8 @@ employeesRouter.post(
             409,
             "This account already has employee details. Refresh and try again.",
           )
+        // The form also re-sends the account's name, email and phone number.
+        assertRecordUnchanged(user.updatedAt, expectedUpdatedAt)
         const status =
           parsed.value.status ??
           (user.isActive ? EmployeeStatus.ACTIVE : EmployeeStatus.INACTIVE)
@@ -266,7 +300,7 @@ employeesRouter.post(
           operation,
           "EXISTING_ACCOUNT_PROFILE",
         )
-        await updateLinkedAdminRole(
+        await updateLinkedAccountRole(
           tx,
           user.id,
           request.body?.accountRole,
@@ -296,15 +330,16 @@ employeesRouter.put(
       return response.status(400).json({
         error: "Create a login account using the separate account form.",
       })
+    const expectedUpdatedAt = parseExpectedUpdatedAt(request.body)
     const operation = createManagementOperation(request.auth!)
     const employee = await getPrisma()!.$transaction(async (tx) => {
       const saved = await updateEmployee(
         tx,
         String(request.params.id),
         parsed.value,
-        { operation },
+        { operation, expectedUpdatedAt },
       )
-      await updateLinkedAdminRole(
+      await updateLinkedAccountRole(
         tx,
         saved.userId,
         request.body?.accountRole,

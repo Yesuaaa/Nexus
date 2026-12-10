@@ -7,11 +7,13 @@ export function LegalFooter({
   className = "px-6 py-6",
   privacyLabel = "Privacy Policy",
   termsLabel = "Terms of Use",
+  rightsLabel = "All rights reserved.",
   showPolicyLinks = true,
 }: {
   className?: string
   privacyLabel?: string
   termsLabel?: string
+  rightsLabel?: string
   showPolicyLinks?: boolean
 }) {
   return (
@@ -32,7 +34,7 @@ export function LegalFooter({
             </Link>
           </nav>
         )}
-        <span>© 2026 Converyn. All rights reserved.</span>
+        <span>© 2026 Converyn. {rightsLabel}</span>
       </div>
     </footer>
   )

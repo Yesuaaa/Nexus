@@ -26,7 +26,11 @@ import {
 type StaffOption = NonNullable<Workflow["internal"]>["staff"][number]
 
 function canAssign(person: StaffOption) {
-  return person.status === "ACTIVE" && !person.availability?.onFullDayLeave
+  return (
+    person.status === "ACTIVE" &&
+    person.eligible !== false &&
+    !person.availability?.onFullDayLeave
+  )
 }
 
 function workloadText(person: StaffOption) {
@@ -102,6 +106,7 @@ export function ProjectStaffingDialog({
     )
   })
   const assigned = staff.filter((person) => person.assigned)
+  const unavailable = assigned.filter((person) => !canAssign(person))
   const approved =
     selected.length > 0 &&
     selected.length === assigned.length &&
@@ -405,7 +410,9 @@ export function ProjectStaffingDialog({
                             ? humanizeEnum(person.status, {
                                 capitalize: false,
                               })
-                            : null,
+                            : person.eligible === false
+                              ? "no longer available"
+                              : null,
                           workloadText(person),
                         ]
                           .filter(Boolean)
@@ -429,6 +436,13 @@ export function ProjectStaffingDialog({
                 : "No employees are assigned to this department."
             }
           />
+        )}
+        {!!unavailable.length && (
+          <Alert variant="text" className="mt-3">
+            Unavailable staff:{" "}
+            {unavailable.map((person) => person.fullName).join(", ")}. Update
+            staffing to continue.
+          </Alert>
         )}
         <p
           className={cn(

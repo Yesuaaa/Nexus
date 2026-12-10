@@ -12,6 +12,8 @@ export type AttendanceSession = {
   startedAt: string
   endedAt: string | null
   breaks: AttendanceBreak[]
+  /** Corrections still waiting for a decision. */
+  adjustments?: { id: string }[]
 }
 export type AttendanceWorkday = {
   canReconcile?: boolean
@@ -251,9 +253,11 @@ export function attendanceMonitoring(
   employeeId: string,
   departmentId: string,
   signal?: AbortSignal,
+  /** The largest page the API allows, for exports. */
+  size?: 200,
 ) {
   return apiRequest<Paging & { asOf: string; workdays: AttendanceWorkday[] }>(
-    `${root}/records?${new URLSearchParams({ from, to, page: String(page), employeeId, departmentId })}`,
+    `${root}/records?${new URLSearchParams({ from, to, page: String(page), employeeId, departmentId, ...(size && { size: String(size) }) })}`,
     { signal },
   )
 }

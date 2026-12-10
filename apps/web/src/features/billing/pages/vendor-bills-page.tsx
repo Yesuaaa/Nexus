@@ -57,6 +57,7 @@ import {
   readBillingSubmission,
   saveBillingSubmission,
 } from "../model/expense-submission"
+import { keepTyped, staleSaveMessage } from "../model/stale-save"
 import { money } from "../model/format"
 import { ExpenseProjectPicker, type ExpenseProject } from "./expenses-page"
 
@@ -133,24 +134,51 @@ async function upload(file: File): Promise<Upload> {
   }
 }
 
+/**
+ * The saved bill after a refused change, or undefined when it's still the one
+ * on screen (or can't be loaded), so the API's own message applies.
+ */
+async function changedBill(bill: Bill, reason: unknown) {
+  if (!(reason instanceof ApiError) || reason.status !== 409) return
+  const latest = await apiRequest<BillPage>(
+    path + "?" + new URLSearchParams({ id: bill.id }),
+  ).catch(() => undefined)
+  const row = latest?.rows[0]
+  return row && row.version !== bill.version ? row : undefined
+}
+
+const billValues = (bill?: Bill) => ({
+  vendor: bill?.vendorName ?? "",
+  reference: bill?.invoiceReference ?? "",
+  description: bill?.description ?? "",
+  category: bill?.category ?? "",
+  amount: bill?.amount ?? "",
+  billDate: bill?.billDate ?? today(),
+  dueDate: bill?.dueDate ?? "",
+  project: bill?.project ?? null,
+})
+
 function BillForm({
   bill,
   onClose,
   onSaved,
+  onLatest,
 }: {
   bill?: Bill
   onClose: () => void
   onSaved: (bill: Bill) => void
+  onLatest: (bill: Bill) => void
 }) {
   const prefix = useId()
-  const [vendor, setVendor] = useState(bill?.vendorName ?? "")
-  const [reference, setReference] = useState(bill?.invoiceReference ?? "")
-  const [description, setDescription] = useState(bill?.description ?? "")
-  const [category, setCategory] = useState(bill?.category ?? "")
-  const [amount, setAmount] = useState(bill?.amount ?? "")
-  const [billDate, setBillDate] = useState(bill?.billDate ?? today())
-  const [dueDate, setDueDate] = useState(bill?.dueDate ?? "")
-  const [project, setProject] = useState(bill?.project ?? null)
+  const [initial] = useState(() => billValues(bill))
+  const [vendor, setVendor] = useState(initial.vendor)
+  const [reference, setReference] = useState(initial.reference)
+  const [description, setDescription] = useState(initial.description)
+  const [category, setCategory] = useState(initial.category)
+  const [amount, setAmount] = useState(initial.amount)
+  const [billDate, setBillDate] = useState(initial.billDate)
+  const [dueDate, setDueDate] = useState(initial.dueDate)
+  const [project, setProject] = useState(initial.project)
   const [file, setFile] = useState<File | null>(null)
   const [removeDocument, setRemoveDocument] = useState(false)
   const [pending, setPending] = useState(false)
@@ -193,7 +221,41 @@ function BillForm({
       })
       onSaved(saved)
     } catch (error) {
-      setError(errorMessage(error, "Could not save the vendor bill."))
+      const latest = bill && (await changedBill(bill, error))
+      if (!latest) {
+        setError(errorMessage(error, "Could not save the vendor bill."))
+        return
+      }
+      onLatest(latest)
+      if (latest.state !== "DRAFT") {
+        setError(
+          "This bill is no longer a draft, so it can't be edited. What you typed is still here to copy.",
+        )
+        return
+      }
+      const next = keepTyped(
+        {
+          vendor,
+          reference,
+          description,
+          category,
+          amount,
+          billDate,
+          dueDate,
+          project,
+        },
+        billValues(bill),
+        billValues(latest),
+      )
+      setVendor(next.vendor)
+      setReference(next.reference)
+      setDescription(next.description)
+      setCategory(next.category)
+      setAmount(next.amount)
+      setBillDate(next.billDate)
+      setDueDate(next.dueDate)
+      setProject(next.project)
+      setError(staleSaveMessage("bill"))
     } finally {
       setPending(false)
     }
@@ -204,6 +266,7 @@ function BillForm({
       onOpenChange={(open) => {
         if (!open && !pending) onClose()
       }}
+      dismissible={false}
       busy={pending}
     >
       <SidePanelHeader
@@ -331,10 +394,12 @@ function PaymentForm({
   bill,
   onClose,
   onSaved,
+  onLatest,
 }: {
   bill: Bill
   onClose: () => void
   onSaved: (bill: Bill) => void
+  onLatest: (bill: Bill) => void
 }) {
   const prefix = useId()
   const account = usePortalAccount()
@@ -411,6 +476,11 @@ function PaymentForm({
           "Could not record the payment. Retry the saved submission.",
         ),
       )
+      const latest = await changedBill(bill, error)
+      if (latest) {
+        if (amount === bill.outstanding) setAmount(latest.outstanding)
+        onLatest(latest)
+      }
     } finally {
       submitting.current = false
       setPending(false)
@@ -422,6 +492,7 @@ function PaymentForm({
       onOpenChange={(open) => {
         if (!open && !pending) onClose()
       }}
+      dismissible={false}
       busy={pending}
     >
       <SidePanelHeader
@@ -544,6 +615,21 @@ type BillAction = {
   paymentId?: string
 }
 
+/** Same conditions as the buttons that start each action. */
+function actionAllowed(bill: Bill, { kind, paymentId }: BillAction) {
+  if (kind === "confirm") return bill.state === "DRAFT"
+  if (kind === "due-date")
+    return bill.state === "OPEN" && bill.status !== "Paid"
+  if (kind === "void")
+    return (
+      bill.state !== "VOIDED" &&
+      bill.payments.every((payment) => payment.reversal)
+    )
+  return bill.payments.some(
+    (payment) => payment.id === paymentId && !payment.reversal,
+  )
+}
+
 function BillDetails({
   bill,
   canEdit,
@@ -551,6 +637,7 @@ function BillDetails({
   onEdit,
   onPay,
   onSaved,
+  onLatest,
 }: {
   bill: Bill
   canEdit: boolean
@@ -558,6 +645,7 @@ function BillDetails({
   onEdit: () => void
   onPay: () => void
   onSaved: (bill: Bill) => void
+  onLatest: (bill: Bill) => void
 }) {
   const prefix = useId()
   const [action, setAction] = useState<BillAction | null>(null)
@@ -600,6 +688,21 @@ function BillDetails({
       onSaved(result)
     } catch (error) {
       setError(errorMessage(error, "Could not update the vendor bill."))
+      const latest = await changedBill(bill, error)
+      if (latest) {
+        if (dueDate === (bill.dueDate ?? "")) setDueDate(latest.dueDate ?? "")
+        onLatest(latest)
+        if (actionAllowed(latest, action))
+          setError(
+            "Someone else changed this bill. The panel now shows the latest details. Review them, then confirm again.",
+          )
+        else {
+          setAction(null)
+          setError(
+            "Someone else changed this bill, so this action no longer applies. The latest details are shown.",
+          )
+        }
+      }
     } finally {
       setPending(false)
     }
@@ -862,10 +965,13 @@ export function VendorBillsPage({ description }: { description: string }) {
     { fallbackError: "Could not load vendor bills." },
   )
   const data = result.data
-  function saved(bill: Bill) {
+  function showLatest(bill: Bill) {
     setSelected(bill)
-    setPanel("detail")
     result.retry()
+  }
+  function saved(bill: Bill) {
+    showLatest(bill)
+    setPanel("detail")
   }
   return (
     <>
@@ -1063,6 +1169,7 @@ export function VendorBillsPage({ description }: { description: string }) {
           bill={selected ?? undefined}
           onClose={() => setPanel(selected ? "detail" : null)}
           onSaved={saved}
+          onLatest={showLatest}
         />
       )}
       {panel === "detail" && selected && (
@@ -1073,6 +1180,7 @@ export function VendorBillsPage({ description }: { description: string }) {
           onEdit={() => setPanel("draft")}
           onPay={() => setPanel("payment")}
           onSaved={saved}
+          onLatest={showLatest}
         />
       )}
       {panel === "payment" && selected && (
@@ -1080,6 +1188,7 @@ export function VendorBillsPage({ description }: { description: string }) {
           bill={selected}
           onClose={() => setPanel("detail")}
           onSaved={saved}
+          onLatest={showLatest}
         />
       )}
     </>

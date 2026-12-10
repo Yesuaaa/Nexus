@@ -15,6 +15,7 @@ import {
   updateEmployee,
 } from "../employees/employees.service.js"
 import { insensitive, parsePage } from "../../shared/query/pagination.js"
+import { parseExpectedUpdatedAt } from "../../shared/record-version.js"
 import { isRecordId } from "../../shared/validation.js"
 import {
   departmentsRepository,
@@ -271,6 +272,7 @@ export const departmentsService = {
     }
 
     const { name, color, code, description, headId } = parsed.value
+    const expectedUpdatedAt = parseExpectedUpdatedAt(body)
 
     try {
       // A new head is checked against the leadership policy inside the write.
@@ -284,6 +286,7 @@ export const departmentsService = {
           headId,
         },
         operation,
+        expectedUpdatedAt,
       )
       return {
         department: {

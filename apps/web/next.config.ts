@@ -13,6 +13,9 @@ const nextConfig: NextConfig = {
   distDir: process.env.NEXUS_NEXT_DIST_DIR || ".next",
   experimental: {
     agentUpgrade: "security",
+    // Rewritten API requests are cut off at 10 MB by default. A showcase
+    // gallery can be larger, so match the API's own 15 MB limit.
+    proxyClientMaxBodySize: "15mb",
   },
   output: "standalone",
   poweredByHeader: false,

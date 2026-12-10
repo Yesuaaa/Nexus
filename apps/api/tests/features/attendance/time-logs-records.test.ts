@@ -84,6 +84,74 @@ test(
       assert.ok(!("user" in employee))
       assert.ok(!("email" in employee))
     }
+    // The export reads the same rows in larger pages.
+    const exported = await report(await read(url + "&size=200", f.admin.token))
+    assert.deepEqual([exported.total, exported.pageSize], [12, 200])
+    assert.deepEqual(exported.workdays, rows)
+    for (const size of ["0", "50", "201", "200&size=200"])
+      assert.equal(
+        (await read(url + "&size=" + size, f.admin.token)).status,
+        400,
+        size,
+      )
+  },
+)
+
+test(
+  "records and requests only offer actions the account's page access allows",
+  timeout,
+  async (t) => {
+    const { prisma, actor, setup, read } = await fixture(t)
+    const f = await setup()
+    const shift = await f.suspended()
+    const requested = await read("/adjustments", f.employeeUser.token, {
+      requestKey: "5f0d6cf4-59a5-4f1f-9d0b-0f8d4f9f4a11",
+      startedAt: "2026-11-12T09:00:00Z",
+      endedAt: "2026-11-12T12:00:00Z",
+      reason: "Forgot to clock in",
+    })
+    assert.equal(requested.status, 201, await requested.clone().text())
+    const limited = await actor("limited", "ADMIN")
+    const allow = (adminPageAccess: string[]) =>
+      prisma.user.update({
+        where: { id: limited.user.id },
+        data: { adminPageAccess },
+      })
+    async function offered() {
+      const { workdays } = await report(
+        await read("/records?" + range, limited.token),
+      )
+      const response = await read("/adjustments?scope=team", limited.token)
+      assert.equal(response.status, 200, await response.clone().text())
+      const { adjustments } = (await response.json()) as {
+        adjustments: { capabilities: Record<string, boolean> }[]
+      }
+      assert.equal(adjustments.length, 1)
+      return {
+        reconcile: workdays[0].canReconcile,
+        review: Object.values(adjustments[0].capabilities).some(Boolean),
+      }
+    }
+    const reconcile = () =>
+      read(reconcilePath(f.subject.employee.id, shift.id), limited.token, {
+        endedAt: end,
+        note,
+      })
+
+    await allow([
+      "workforce-logs:read",
+      "workforce-requests:read",
+      "workforce-requests:edit",
+    ])
+    assert.deepEqual(await offered(), { reconcile: false, review: true })
+    assert.equal((await reconcile()).status, 403)
+    await allow([
+      "workforce-logs:read",
+      "workforce-logs:edit",
+      "workforce-requests:read",
+    ])
+    assert.deepEqual(await offered(), { reconcile: true, review: false })
+    assert.equal((await reconcile()).status, 200)
   },
 )
 

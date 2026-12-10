@@ -27,17 +27,20 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { cn } from "@/lib/utils"
-import { getDepartment } from "@/features/departments/api/departments-api"
 import { useDepartments } from "@/features/departments/hooks/use-departments"
 import {
   createEmployee,
   createEmployeeProfile,
+  getEmployee,
+  listTeamOptions,
   updateEmployee,
   type Employee,
   type EmployeeAccountRole,
   type EmploymentType,
 } from "../api/employees-api"
 import {
+  employeeIdPrefix,
+  toEmployeeDraft,
   validateEmployeeDraft,
   visibleEmployeeError,
   type EmployeeDraft,
@@ -45,6 +48,8 @@ import {
 } from "../model/validation"
 import { employmentTypeOptions } from "../model/employment"
 import { errorMessage } from "@/lib/error-message"
+import { changedFields, rebaseDraft } from "@/lib/form-changes"
+import { isStaleRecordError, staleRecordMessage } from "@/lib/stale-record"
 import { useAsyncResource } from "@/lib/use-async-resource"
 
 const fieldClass = `${formFieldClass} content-start grid-rows-[16px_36px_minmax(16px,auto)]`
@@ -98,26 +103,11 @@ const employmentFields = [
   "teamId",
 ] as const
 
-function toDraft(employee?: Employee | null): EmployeeDraft {
-  return {
-    employeeId: employee?.employeeId
-      ? `EXP-${employee.employeeId.replace(/^[^-]+-/, "")}`
-      : "EXP-",
-    fullName: employee?.fullName ?? "",
-    email: employee?.email ?? "",
-    contactNumber: employee?.contactNumber ?? "",
-    position: employee?.position ?? "",
-    employmentType: employee?.employmentType ?? "",
-    startDate: employee?.startDate?.slice(0, 10) ?? "",
-    departmentId: employee?.departmentId ?? "",
-    teamId: employee ? (employee.teamId ?? "none") : "",
-    password: "",
-    passwordConfirmation: "",
-  }
-}
+/** Saved together: a team only makes sense inside its department. */
+const placementFields = ["departmentId", "teamId"] as const
 
 export function EmployeeFormPanel({
-  employee,
+  employee: openedEmployee,
   canCreateAdmin,
   onClose,
   onSaved,
@@ -128,21 +118,27 @@ export function EmployeeFormPanel({
   onSaved: (employee: Employee) => void
 }) {
   const actor = usePortalAccount()
+  // The copy being edited; replaced when a save finds a newer one.
+  const [employee, setEmployee] = useState(openedEmployee)
   const isEditing = Boolean(employee)
   const needsAccount = !isEditing
-  const [draft, setDraft] = useState(() => toDraft(employee))
+  const [draft, setDraft] = useState(() => toEmployeeDraft(employee))
   const [accountRole, setAccountRole] = useState<EmployeeAccountRole | "USER">(
     employee?.accountRole ?? "STAFF",
   )
   const [changingPassword, setChangingPassword] = useState(false)
-  const managedAdmin =
+  // A Superadmin manages the role and password of everyone else's login.
+  const managedAccount =
     canCreateAdmin &&
-    employee?.accountRole === "ADMIN" &&
+    employee?.hasAccount &&
+    employee.accountRole &&
     employee.accountId &&
     employee.accountId !== actor.id &&
     employee.email
       ? { id: employee.accountId, email: employee.email }
       : null
+  // The API refuses this change, also on the Admin's own record.
+  const emailLocked = !canCreateAdmin && employee?.accountRole === "ADMIN"
   const [error, setError] = useState("")
   const [touchedFields, setTouchedFields] = useState<
     Partial<Record<EmployeeField, boolean>>
@@ -158,7 +154,7 @@ export function EmployeeFormPanel({
     retry: retryDepartments,
   } = useDepartments()
   const teamList = useAsyncResource(
-    (signal) => getDepartment(draft.departmentId, signal),
+    (signal) => listTeamOptions(draft.departmentId, signal),
     [draft.departmentId],
     {
       enabled: Boolean(draft.departmentId),
@@ -167,19 +163,43 @@ export function EmployeeFormPanel({
   )
   const loadingTeams = teamList.loading
   const teamError = teamList.error
-  // Only show teams that belong to the selected department.
+
+  const initialDraft = toEmployeeDraft(employee)
+  const changed = new Set(changedFields(draft, initialDraft))
+  const placementChanged = placementFields.some((field) => changed.has(field))
+  if (placementChanged) for (const field of placementFields) changed.add(field)
+  const hasEmployeeRecord = employee
+    ? employee.hasEmployeeRecord !== false
+    : false
+  const roleChanged = Boolean(
+    managedAccount && accountRole !== employee?.accountRole,
+  )
+  const editingAccountOnly =
+    managedAccount &&
+    !hasEmployeeRecord &&
+    (employee?.accountRole === "ADMIN" || roleChanged) &&
+    employmentFields.every((field) => !changed.has(field))
+  // Until the lists load, the stored department and team stay selectable, so
+  // a slow or failed list never blocks a save that leaves the placement alone.
+  const departmentOptions =
+    employee?.department &&
+    !departments.some(({ id }) => id === employee.departmentId)
+      ? [employee.department, ...departments]
+      : departments
   const teams =
     !draft.departmentId || loadingTeams || teamError
-      ? []
-      : (teamList.data?.teams ?? [])
-
-  const initialDraft = toDraft(employee)
-  const editingAccountOnly =
-    managedAdmin &&
-    employee?.hasEmployeeRecord === false &&
-    employmentFields.every((field) => draft[field] === initialDraft[field])
-  const partialAdminUpdate =
-    managedAdmin && employee?.hasEmployeeRecord !== false
+      ? employee?.team && draft.departmentId === initialDraft.departmentId
+        ? [employee.team]
+        : []
+      : (teamList.data ?? [])
+  const placementUnavailable =
+    !editingAccountOnly &&
+    (!hasEmployeeRecord || placementChanged) &&
+    Boolean(
+      loadingDepartments ||
+      departmentError ||
+      (draft.departmentId && (loadingTeams || teamError)),
+    )
   const today = new Intl.DateTimeFormat("en-CA", {
     timeZone: "Asia/Manila",
     year: "numeric",
@@ -191,13 +211,15 @@ export function EmployeeFormPanel({
     needsAccount,
     needsAccount ? today : undefined,
   )
-  if (partialAdminUpdate || editingAccountOnly)
+  // Only changed values are saved, so stored ones from before a rule stay valid.
+  if (hasEmployeeRecord || editingAccountOnly)
     for (const field of Object.keys(errors) as EmployeeField[])
-      if (draft[field] === initialDraft[field]) delete errors[field]
+      if (!changed.has(field)) delete errors[field]
   if (editingAccountOnly) {
     for (const field of employmentFields) delete errors[field]
     if (!draft.contactNumber.trim()) delete errors.contactNumber
   }
+  if (emailLocked) delete errors.email
 
   function change<K extends keyof EmployeeDraft>(
     key: K,
@@ -238,13 +260,7 @@ export function EmployeeFormPanel({
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (
-      pending ||
-      loadingDepartments ||
-      departmentError ||
-      (draft.departmentId && (loadingTeams || teamError))
-    )
-      return
+    if (pending || placementUnavailable) return
     setSubmitted(true)
     const firstInvalid = (Object.keys(errors) as EmployeeField[]).find(
       (field) => errors[field],
@@ -255,64 +271,82 @@ export function EmployeeFormPanel({
         ?.focus()
       return
     }
-    const employeeId = draft.employeeId.trim()
-    const fullName = draft.fullName.trim()
-    const email = draft.email.trim()
-    const contactNumber = draft.contactNumber.trim()
-    const position = draft.position.trim()
+    if (isEditing && !changed.size && !roleChanged) {
+      panel.close()
+      return
+    }
+    const input = {
+      employeeId: draft.employeeId.trim(),
+      fullName: draft.fullName.trim(),
+      email: draft.email.trim(),
+      contactNumber: draft.contactNumber.trim(),
+      position: draft.position.trim(),
+      employmentType: draft.employmentType as EmploymentType,
+      startDate: `${draft.startDate}T00:00:00.000Z`,
+      departmentId: draft.departmentId,
+      teamId: draft.teamId === "none" ? null : draft.teamId,
+    }
+    const changes: Partial<typeof input> = { ...input }
+    for (const field of Object.keys(input) as (keyof typeof input)[])
+      if (!changed.has(field)) delete changes[field]
     setPending(true)
     setError("")
     try {
       if (editingAccountOnly && employee) {
-        await updateAccount(managedAdmin.id, {
-          fullName,
-          email,
-          contactNumber,
-          role: accountRole,
+        await updateAccount(managedAccount.id, {
+          ...changes,
+          ...(roleChanged ? { role: accountRole } : {}),
         })
         panel.close(() => onSaved(employee))
         return
       }
-      const input = {
-        employeeId,
-        fullName,
-        email,
-        contactNumber,
-        position,
-        employmentType: draft.employmentType as EmploymentType,
-        startDate: `${draft.startDate}T00:00:00.000Z`,
-        departmentId: draft.departmentId,
-        teamId: draft.teamId === "none" ? null : draft.teamId,
-      }
-      const changes = {
-        ...(partialAdminUpdate
-          ? Object.fromEntries(
-              (Object.keys(input) as (keyof typeof input)[])
-                .filter((field) => draft[field] !== initialDraft[field])
-                .map((field) => [field, input[field]]),
-            )
-          : input),
-        ...(managedAdmin && accountRole !== employee?.accountRole
-          ? { accountRole }
-          : {}),
-      }
-      const saved =
-        employee?.hasEmployeeRecord === false && employee.accountId
-          ? await createEmployeeProfile(employee.accountId, changes)
-          : employee
-            ? await updateEmployee(employee.id, changes)
-            : await createEmployee({
-                ...input,
-                password: draft.password,
-                ...(canCreateAdmin && accountRole !== "USER"
-                  ? { accountRole }
-                  : {}),
-              })
+      const role = roleChanged ? { accountRole } : {}
+      const saved = !employee
+        ? await createEmployee({
+            ...input,
+            password: draft.password,
+            ...(canCreateAdmin && accountRole !== "USER"
+              ? { accountRole }
+              : {}),
+          })
+        : !hasEmployeeRecord && employee.accountId
+          ? await createEmployeeProfile(employee.accountId, {
+              ...input,
+              ...role,
+              expectedUpdatedAt: employee.updatedAt,
+            })
+          : await updateEmployee(employee.id, {
+              ...changes,
+              ...role,
+              expectedUpdatedAt: employee.updatedAt,
+            })
       panel.close(() => onSaved(saved))
     } catch (reason: unknown) {
-      setError(errorMessage(reason, "Couldn't save this employee."))
+      if (employee && isStaleRecordError(reason))
+        await loadLatest(employee, reason)
+      else setError(errorMessage(reason, "Couldn't save this employee."))
     } finally {
       setPending(false)
+    }
+  }
+
+  /** Someone else saved first: keep what was typed on top of their version. */
+  async function loadLatest(opened: Employee, reason: unknown) {
+    try {
+      const latest = await getEmployee(opened.id)
+      setDraft((current) =>
+        rebaseDraft(
+          current,
+          toEmployeeDraft(opened),
+          toEmployeeDraft(latest),
+          placementFields,
+        ),
+      )
+      if (!roleChanged) setAccountRole(latest.accountRole ?? "STAFF")
+      setEmployee(latest)
+      setError(staleRecordMessage)
+    } catch {
+      setError(errorMessage(reason, "Couldn't save this employee."))
     }
   }
 
@@ -323,9 +357,9 @@ export function EmployeeFormPanel({
       dismissible={false}
       busy={pending}
     >
-      {managedAdmin && changingPassword ? (
+      {managedAccount && changingPassword ? (
         <ChangePasswordForm
-          account={managedAdmin}
+          account={managedAccount}
           onClose={() => setChangingPassword(false)}
         />
       ) : (
@@ -387,7 +421,9 @@ export function EmployeeFormPanel({
                 <RequiredFieldLabel>Employee ID</RequiredFieldLabel>
                 <div className="flex min-w-0">
                   <span className="flex h-9 items-center rounded-l-lg border border-r-0 border-[color:var(--portal-control-border,#d6dfec)] bg-[var(--portal-elevated,#eef1f8)] px-3 text-sm text-[color:var(--portal-secondary-text,#52627a)]">
-                    EXP-
+                    {changed.has("employeeId")
+                      ? "EXP-"
+                      : employeeIdPrefix(employee)}
                   </span>{" "}
                   <FormInput
                     id="employee-id"
@@ -453,18 +489,32 @@ export function EmployeeFormPanel({
                   autoComplete="email"
                   placeholder="name@example.com"
                   disabled={pending}
+                  readOnly={emailLocked}
                   onChange={(event) => change("email", event.target.value)}
                   onBlur={() => blur("email")}
                   aria-invalid={Boolean(fieldError("email"))}
                   aria-describedby={
-                    fieldError("email") ? "employee-email-error" : undefined
+                    emailLocked
+                      ? "employee-email-hint"
+                      : fieldError("email")
+                        ? "employee-email-error"
+                        : undefined
                   }
                   required
                 />
-                <FieldError
-                  id="employee-email-error"
-                  message={fieldError("email")}
-                />
+                {emailLocked ? (
+                  <p
+                    id="employee-email-hint"
+                    className="m-0 min-h-4 text-[11px] leading-4 font-normal text-[color:var(--portal-muted-foreground,#738096)]"
+                  >
+                    Only a Superadmin can change an Admin&apos;s email.
+                  </p>
+                ) : (
+                  <FieldError
+                    id="employee-email-error"
+                    message={fieldError("email")}
+                  />
+                )}
               </label>
               <label className={fieldClass}>
                 <RequiredFieldLabel>Contact Number</RequiredFieldLabel>
@@ -629,7 +679,7 @@ export function EmployeeFormPanel({
                     />
                   </SelectTrigger>
                   <SelectContent>
-                    {departments.map((department) => (
+                    {departmentOptions.map((department) => (
                       <SelectItem key={department.id} value={department.id}>
                         {department.name}
                       </SelectItem>
@@ -689,7 +739,7 @@ export function EmployeeFormPanel({
                 />
               </div>
             </SidePanelFieldset>
-            {managedAdmin && (
+            {managedAccount && (
               <SidePanelFieldset
                 title="Login account"
                 description="Access level and password."
@@ -829,12 +879,7 @@ export function EmployeeFormPanel({
             </SidePanelButton>
             <SidePanelButton
               type="submit"
-              disabled={
-                pending ||
-                loadingDepartments ||
-                Boolean(departmentError) ||
-                Boolean(draft.departmentId && (loadingTeams || teamError))
-              }
+              disabled={pending || placementUnavailable}
             >
               {pending
                 ? "Saving…"

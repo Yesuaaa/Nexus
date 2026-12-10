@@ -648,6 +648,35 @@ test(
       }),
       3,
     )
+
+    // 30 full items are over the default 16kb body limit.
+    const longest = await send("", "POST", {
+      ...payload,
+      items: Array.from({ length: 30 }, () => ({
+        description: "ñ".repeat(300),
+        quantity: 1,
+        unitPrice: "1.00",
+      })),
+    })
+    assert.equal(longest.status, 201, await longest.clone().text())
+
+    // The form reopens on these codes instead of offering to retry.
+    const refusal = async (body: object) => {
+      const response = await send("", "POST", { ...payload, ...body })
+      return [
+        response.status,
+        ((await response.json()) as { code?: string }).code,
+      ]
+    }
+    assert.deepEqual(await refusal({ replacesInvoiceId: stored.id }), [
+      409,
+      "REPLACEMENT_UNAVAILABLE",
+    ])
+    await prisma.serviceRequest.update({
+      where: { id: request.id },
+      data: { status: "CLOSED" },
+    })
+    assert.deepEqual(await refusal({}), [409, "REQUEST_CLOSED"])
   },
 )
 

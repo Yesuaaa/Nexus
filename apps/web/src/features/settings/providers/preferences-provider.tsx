@@ -174,9 +174,14 @@ export function PreferencesProvider({
   )
 }
 export const usePreferences = () => useContext(PreferencesContext)
+// One unreadable date must not take the whole page down.
+const isValidDate = (value: Date | string) =>
+  Number.isFinite(new Date(value).getTime())
+
 export function useDatePreferences() {
   const { preferences, formatters, initialized } = usePreferences()
   const date = (value: Date | string) => {
+    if (!isValidDate(value)) return "—"
     const parts = formatters.date.formatToParts(new Date(value))
     const part = (type: string) =>
       parts.find((item) => item.type === type)?.value || ""
@@ -205,13 +210,15 @@ export function useDatePreferences() {
         ? `${day}/${month}/${year}`
         : `${month}/${day}/${year}`
   }
-  const time = (value: Date | string) => formatters.time.format(new Date(value))
+  const time = (value: Date | string) =>
+    isValidDate(value) ? formatters.time.format(new Date(value)) : "—"
   return {
     preferencesLoaded: initialized,
     timeZone: preferences.timeZone,
     formatDate: date,
     formatDateOnly: dateOnly,
     formatTime: time,
-    formatDateTime: (value: Date | string) => date(value) + ", " + time(value),
+    formatDateTime: (value: Date | string) =>
+      isValidDate(value) ? date(value) + ", " + time(value) : "—",
   }
 }

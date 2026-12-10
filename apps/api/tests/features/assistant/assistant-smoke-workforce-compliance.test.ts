@@ -278,6 +278,7 @@ test(
           "update_attendance_policy",
           {
             policyId: fixedId,
+            currentName: "Weekday Fixed Shift",
             name: "Weekday Fixed Shift 8-5",
             timeZone: zone,
             scheduleMode: "FIXED",
@@ -455,6 +456,7 @@ test(
       const ended = await smoke.ok(
         "end_attendance_assignment",
         {
+          policyId: flexibleId,
           assignmentId: leaAssignment.id,
           employeeName: lea.fullName,
           expectedStatus: "CURRENT",
@@ -475,6 +477,7 @@ test(
       await smoke.ok(
         "end_attendance_assignment",
         {
+          policyId: flexibleId,
           assignmentId: adrianAssignment.id,
           employeeName: adrian.fullName,
           expectedStatus: "SCHEDULED",

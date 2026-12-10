@@ -41,6 +41,7 @@ export function ApprovedRunDetailsSidebar({
   runId,
   refreshKey,
   manage,
+  canPublish,
   busy,
   onClose,
   onAction,
@@ -50,6 +51,7 @@ export function ApprovedRunDetailsSidebar({
   runId: string
   refreshKey: number
   manage: boolean
+  canPublish: boolean
   busy: boolean
   onClose: () => void
   onAction: (action: "generate" | "publish", run: PayrollRun) => void
@@ -337,7 +339,7 @@ export function ApprovedRunDetailsSidebar({
         >
           Close
         </SidePanelButton>
-        {manage && run.data && (
+        {canPublish && run.data && (
           <div className="flex flex-wrap justify-end gap-2">
             <SidePanelButton
               variant="secondary"

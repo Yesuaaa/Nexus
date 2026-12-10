@@ -39,8 +39,13 @@ export function usePayrollDocuments({
     !staff &&
     canManagePayroll(account) &&
     canUseAdminPage(account, "payroll-payslips", "edit")
+  // Generating and publishing need the Create grant, not Edit.
+  const canPublish =
+    !staff &&
+    canManagePayroll(account) &&
+    canUseAdminPage(account, "payroll-payslips", "create")
   const preferences = useAsyncResource(getPayrollPreferences, [], {
-    enabled: manage,
+    enabled: canPublish,
   })
   const base = staff ? "/api/staff/my-payroll" : "/api/payroll"
   const [slipPage, setSlipPage] = useState(1)
@@ -387,6 +392,7 @@ export function usePayrollDocuments({
   return {
     account,
     manage,
+    canPublish,
     preferences,
     setSlipPage,
     setRequestPage,

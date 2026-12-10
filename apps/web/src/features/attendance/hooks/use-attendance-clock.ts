@@ -18,6 +18,7 @@ export function useAttendanceClock() {
   const anchor = useRef({ server: 0, local: 0 })
   const busy = useRef(false)
   const sequence = useRef(0)
+  const settled = useRef(0)
   const accept = useCallback((value: AttendanceState) => {
     anchor.current = {
       server: Date.parse(value.asOf),
@@ -31,11 +32,17 @@ export function useAttendanceClock() {
     async (signal?: AbortSignal) => {
       if (busy.current) return
       const revision = ++sequence.current
+      // Only a newer answer replaces this one, so slow responses still show.
+      const settles = () => {
+        if (signal?.aborted || revision <= settled.current) return false
+        settled.current = revision
+        return true
+      }
       try {
         const value = await currentAttendance(signal)
-        if (!signal?.aborted && revision === sequence.current) accept(value)
+        if (settles()) accept(value)
       } catch (reason) {
-        if (!signal?.aborted && revision === sequence.current)
+        if (settles())
           setError(errorMessage(reason, "Couldn't load attendance."))
       } finally {
         if (!signal?.aborted) setLoading(false)
@@ -65,7 +72,7 @@ export function useAttendanceClock() {
   async function act(input: AttendanceMutation) {
     if (busy.current) return
     busy.current = true
-    sequence.current++
+    settled.current = ++sequence.current
     setPending(true)
     try {
       const result = await mutateAttendance(input)

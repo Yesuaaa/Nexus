@@ -279,7 +279,7 @@ test("PG-025-F008-A001-T018 keeps Help controls reachable across lg", async ({
         .soft(main(page).getByRole("link", { name: "Open messages" }))
         .toBeVisible()
       await expect
-        .soft(main(page).getByRole("link", { name: "support@exp.test" }))
+        .soft(main(page).getByRole("link", { name: "Contact us" }))
         .toBeVisible()
     })
   }

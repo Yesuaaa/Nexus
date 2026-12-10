@@ -69,6 +69,7 @@ import {
   saveExpenseSubmission,
   type ExpenseSubmission,
 } from "../model/expense-submission"
+import { keepTyped, staleSaveMessage } from "../model/stale-save"
 import {
   DataTableEmptyRow,
   DataTableErrorRow,
@@ -317,8 +318,18 @@ function ExpenseReceiptPanel({
     </SidePanel>
   )
 }
+const expenseValues = (expense?: Expense) => ({
+  description: expense?.description ?? "",
+  category: expense?.category ?? "",
+  value: expense?.amount ?? "",
+  date: expense?.expenseDate.slice(0, 10) ?? "",
+  vendor: expense?.vendor ?? "",
+  reference: expense?.reference ?? "",
+  note: expense?.note ?? "",
+  project: expense?.project ?? null,
+})
 function ExpenseForm({
-  expense,
+  expense: openedExpense,
   accountId,
   recovered,
   onClose,
@@ -331,14 +342,17 @@ function ExpenseForm({
   onSaved: () => void
 }) {
   const panel = useSidePanel(onClose)
-  const [description, setDescription] = useState(expense?.description ?? "")
-  const [category, setCategory] = useState(expense?.category ?? "")
-  const [value, setValue] = useState(expense?.amount ?? "")
-  const [date, setDate] = useState(expense?.expenseDate.slice(0, 10) ?? "")
-  const [vendor, setVendor] = useState(expense?.vendor ?? "")
-  const [reference, setReference] = useState(expense?.reference ?? "")
-  const [note, setNote] = useState(expense?.note ?? "")
-  const [project, setProject] = useState(expense?.project ?? null)
+  // Replaced by the latest saved expense after a refused out-of-date edit.
+  const [expense, setExpense] = useState(openedExpense)
+  const [initial] = useState(() => expenseValues(expense))
+  const [description, setDescription] = useState(initial.description)
+  const [category, setCategory] = useState(initial.category)
+  const [value, setValue] = useState(initial.value)
+  const [date, setDate] = useState(initial.date)
+  const [vendor, setVendor] = useState(initial.vendor)
+  const [reference, setReference] = useState(initial.reference)
+  const [note, setNote] = useState(initial.note)
+  const [project, setProject] = useState(initial.project)
   const [receipt, setReceipt] = useState<File | null>(null)
   const [removeReceipt, setRemoveReceipt] = useState(false)
   const [pending, setPending] = useState(false)
@@ -346,6 +360,40 @@ function ExpenseForm({
   const [submission, setSubmission] = useState(recovered)
   const [discarding, setDiscarding] = useState(false)
   const submitting = useRef(false)
+  /** After a refused edit: loads the saved expense and keeps what was typed. */
+  async function reviewLatest(opened: Expense) {
+    const { rows } = await apiRequest<ExpensePage>(
+      `/api/billing/expenses?${new URLSearchParams({ id: opened.id })}`,
+    )
+    const latest = rows[0]
+    if (!latest)
+      return "This expense was deleted. What you typed is still here to copy."
+    if (latest.version === opened.version) return
+    const next = keepTyped(
+      {
+        description,
+        category,
+        value,
+        date,
+        vendor,
+        reference,
+        note,
+        project,
+      },
+      expenseValues(opened),
+      expenseValues(latest),
+    )
+    setDescription(next.description)
+    setCategory(next.category)
+    setValue(next.value)
+    setDate(next.date)
+    setVendor(next.vendor)
+    setReference(next.reference)
+    setNote(next.note)
+    setProject(next.project)
+    setExpense(latest)
+    return staleSaveMessage("expense")
+  }
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (submitting.current) return
@@ -415,7 +463,22 @@ function ExpenseForm({
       onSaved()
       panel.close()
     } catch (reason) {
-      setError(errorMessage(reason, "Could not save expense."))
+      const message = errorMessage(reason, "Could not save expense.")
+      setError(message)
+      if (
+        expense &&
+        reason instanceof ApiError &&
+        [404, 409].includes(reason.status)
+      ) {
+        try {
+          setError((await reviewLatest(expense)) ?? message)
+          onSaved()
+        } catch {
+          setError(
+            `${message} The latest details could not be loaded. Copy what you typed, then reopen this form.`,
+          )
+        }
+      }
       if (
         active &&
         reason instanceof ApiError &&
@@ -457,6 +520,7 @@ function ExpenseForm({
       <SidePanel
         open={panel.open}
         onOpenChange={panel.onOpenChange}
+        dismissible={false}
         busy={pending}
       >
         <SidePanelHeader

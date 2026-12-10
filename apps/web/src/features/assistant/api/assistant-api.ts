@@ -30,6 +30,10 @@ export type AssistantAction = {
   method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE"
   path: string
   body?: Record<string, unknown>
+  /** Real names behind ids in the body, looked up by the server. */
+  names?: Record<string, string>
+  /** Button and warning when "Confirm" or "Delete" would mislead. */
+  card?: { button?: string; note?: string }
 }
 
 export type AssistantReply = { reply: string; actions: AssistantAction[] }
@@ -98,7 +102,10 @@ export function runAssistantAction(action: AssistantAction): Promise<unknown> {
     action.path.startsWith("/api/assistant") ||
     action.method === "GET"
   )
-    return Promise.reject(new Error("This action can't be run from the app."))
+    // Nothing was sent, so this counts as refused, not as an unknown outcome.
+    return Promise.reject(
+      new ApiError("This action can't be run from the app.", 400),
+    )
   return apiRequest(action.path, {
     method: action.method,
     ...(action.body === undefined ? {} : { body: JSON.stringify(action.body) }),

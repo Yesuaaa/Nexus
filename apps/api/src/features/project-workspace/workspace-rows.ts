@@ -1,5 +1,5 @@
 import type { Prisma, ProjectStatus } from "../../generated/prisma/client.js"
-import { readWorkPlan } from "./templates.js"
+import { readWorkPlan, workPlanVersion } from "./templates.js"
 import {
   type StaffContext,
   terminalProjectStatuses,
@@ -66,6 +66,9 @@ export const projectInclude = {
           position: true,
           status: true,
           profileSpecialties: true,
+          user: {
+            select: { role: true, isActive: true, accountDeletedAt: true },
+          },
         },
       },
     },
@@ -84,8 +87,23 @@ function summarizeStatus(projects: WorkspaceProject[]): ProjectStatus {
     return "IN_PROGRESS"
   if (projects.some(({ status }) => status === "ON_HOLD")) return "ON_HOLD"
   if (projects.some(({ status }) => status === "PLANNED")) return "PLANNED"
-  if (projects.some(({ status }) => status === "CANCELLED")) return "CANCELLED"
-  return "COMPLETED"
+  // Cancelled services do not count once the others are finished.
+  if (projects.some(({ status }) => status === "COMPLETED")) return "COMPLETED"
+  return "CANCELLED"
+}
+
+// Matches the review rule in deliverable-access.ts: a lead who lost their
+// active staff login no longer holds back the Department Head.
+function isCurrentStaff({
+  status,
+  user,
+}: WorkspaceProject["staff"][number]["employee"]) {
+  return (
+    status === "ACTIVE" &&
+    user?.role === "STAFF" &&
+    user.isActive &&
+    !user.accountDeletedAt
+  )
 }
 
 function projectWorkstream(
@@ -112,6 +130,7 @@ function projectWorkstream(
     taskCount: tasks.length,
     completedTaskCount: tasks.filter(({ status }) => status === "DONE").length,
     plan: includePlan ? plan : undefined,
+    planVersion: includePlan ? workPlanVersion(project.workPlan) : undefined,
     milestones: project.milestones.map(({ workflowFile, ...milestone }) => {
       if (!workflowFile)
         return { ...milestone, workflowFile: null, clientReview: null }
@@ -138,11 +157,11 @@ function projectWorkstream(
     isTeamLead: project.staff.some(
       ({ employee, isTeamLead }) =>
         isTeamLead &&
-        employee.status === "ACTIVE" &&
+        isCurrentStaff(employee) &&
         employee.userId === context.id,
     ),
     hasTeamLead: project.staff.some(
-      ({ employee, isTeamLead }) => isTeamLead && employee.status === "ACTIVE",
+      ({ employee, isTeamLead }) => isTeamLead && isCurrentStaff(employee),
     ),
     isDepartmentHead: Boolean(
       project.request?.acceptedDepartmentId &&
@@ -152,7 +171,7 @@ function projectWorkstream(
       project.staff.some(
         ({ employee, isTeamLead }) =>
           isTeamLead &&
-          employee.status === "ACTIVE" &&
+          isCurrentStaff(employee) &&
           employee.userId === context.id,
       ) ||
       Boolean(
@@ -162,8 +181,9 @@ function projectWorkstream(
         ),
       ),
     staff: project.staff.map(({ employee, approvedAt, isTeamLead }) => {
-      const { userId: _userId, ...safeEmployee } = employee
+      const { userId: _userId, user: _user, ...safeEmployee } = employee
       void _userId
+      void _user
       return { ...safeEmployee, approvedAt, isTeamLead }
     }),
     canUploadDeliverables: project.staff.some(

@@ -4,6 +4,7 @@ import type {
   ProjectWorkspaceNote,
   ProjectWorkspaceWorkstream,
 } from "../api/project-workspace-api"
+import { isProjectEnded } from "./project-editing.ts"
 
 export type ProjectOverviewSection =
   "work" | "deliverables" | "notes" | "requests" | "team" | "activity"
@@ -47,6 +48,14 @@ function currentSubmission(deliverable: ProjectDeliverable) {
         right.version - left.version ||
         right.submittedAt.localeCompare(left.submittedAt),
     )[0]
+  )
+}
+
+/** The client sent back the version they have, and no replacement is in yet. */
+function isReturnedByClient(deliverable: ProjectDeliverable) {
+  return (
+    deliverable.deliveryStatus === "SENT_TO_CLIENT" &&
+    deliverable.clientReview?.status === "REVISION_REQUESTED"
   )
 }
 
@@ -106,7 +115,7 @@ export function summarizeProjectOverview(workspace: ProjectWorkspaceDetail) {
       revisionRequired: deliverables.filter((deliverable) => {
         const status =
           currentSubmission(deliverable)?.status ?? deliverable.deliveryStatus
-        return status === "REJECTED"
+        return status === "REJECTED" || isReturnedByClient(deliverable)
       }).length,
     },
     notes: {
@@ -154,7 +163,11 @@ export function getProjectOverviewAttention(
   items: ProjectOverviewAttentionItem[]
 } {
   const counts = summarizeProjectOverview(workspace)
-  const workstreams = workspace.workstreams
+  // Ended projects are read-only, so nothing in them can still be acted on.
+  const workstreams = workspace.workstreams.filter(
+    ({ status }) => !isProjectEnded(status),
+  )
+  const open = summarizeProjectOverview({ ...workspace, workstreams })
   const items: ProjectOverviewAttentionItem[] = []
   const add = (id: string, label: string, section: ProjectOverviewSection) => {
     if (!items.some((item) => item.id === id || item.label === label))
@@ -162,19 +175,19 @@ export function getProjectOverviewAttention(
   }
 
   if (role === "SUPERADMIN") {
-    if (counts.deliverables.available && counts.deliverables.pendingReview)
+    if (counts.deliverables.available && open.deliverables.pendingReview)
       add(
         "oversight-deliverable-reviews",
-        counts.deliverables.pendingReview +
+        open.deliverables.pendingReview +
           " internal deliverable " +
-          (counts.deliverables.pendingReview === 1 ? "review" : "reviews") +
+          (open.deliverables.pendingReview === 1 ? "review" : "reviews") +
           " pending",
         "deliverables",
       )
-    if (counts.notes.available && counts.notes.awaitingReview)
+    if (counts.notes.available && open.notes.awaitingReview)
       add(
         "oversight-note-reviews",
-        counts.notes.awaitingReview + " note reviews pending",
+        open.notes.awaitingReview + " note reviews pending",
         "notes",
       )
     const escalatedNotes = counts.notes.available
@@ -200,10 +213,10 @@ export function getProjectOverviewAttention(
         escalatedDeliverables + " escalated deliverables",
         "deliverables",
       )
-    if (counts.requests.available && counts.requests.pending)
+    if (counts.requests.available && open.requests.pending)
       add(
         "oversight-requests",
-        counts.requests.pending + " outstanding client requests",
+        open.requests.pending + " outstanding client requests",
         "requests",
       )
     if (!counts.notes.available)
@@ -235,6 +248,25 @@ export function getProjectOverviewAttention(
         return status === "ESCALATED"
       }),
     )
+    // Without a team lead, the Department Head reviews every submission.
+    const unledStreams = departmentStreams.filter(
+      (workstream) => !workstream.hasTeamLead,
+    )
+    const noteReviews = notesFor(unledStreams).filter((note) => {
+      const revision = latestRevision(note)
+      return revision?.status === "SUBMITTED" && revision.authorId !== actorId
+    })
+    const deliverableReviews = deliverablesFor(unledStreams).filter(
+      (deliverable) => {
+        const submission = currentSubmission(deliverable)
+        return (
+          submission?.status === "IN_REVIEW" &&
+          submission.submittedById !== actorId
+        )
+      },
+    )
+    const returnedDeliverables =
+      deliverablesFor(departmentStreams).filter(isReturnedByClient)
     const requests = uniqueById(
       departmentStreams.flatMap((workstream) =>
         (workstream.changeRequests ?? []).filter(
@@ -258,6 +290,33 @@ export function getProjectOverviewAttention(
         escalatedDeliverables.length +
           " escalated " +
           (escalatedDeliverables.length === 1 ? "deliverable" : "deliverables"),
+        "deliverables",
+      )
+    if (noteReviews.length)
+      add(
+        "department-note-reviews",
+        noteReviews.length +
+          " " +
+          (noteReviews.length === 1 ? "note" : "notes") +
+          " awaiting your review",
+        "notes",
+      )
+    if (deliverableReviews.length)
+      add(
+        "department-deliverable-reviews",
+        deliverableReviews.length +
+          " " +
+          (deliverableReviews.length === 1 ? "deliverable" : "deliverables") +
+          " awaiting your review",
+        "deliverables",
+      )
+    if (returnedDeliverables.length)
+      add(
+        "department-client-revisions",
+        "The client asked for a revision of " +
+          returnedDeliverables.length +
+          " " +
+          (returnedDeliverables.length === 1 ? "deliverable" : "deliverables"),
         "deliverables",
       )
     if (requests.length)
@@ -342,28 +401,20 @@ export function getProjectOverviewAttention(
 
   const notesNeedingRevision = notesFor(workstreams).filter((note) => {
     const revision = latestRevision(note)
+    // Rejected notes are final; only a request for changes can be answered.
     return (
-      revision?.authorId === actorId &&
-      (revision.status === "REVISION_REQUIRED" ||
-        revision.status === "REJECTED")
+      revision?.authorId === actorId && revision.status === "REVISION_REQUIRED"
     )
   })
   const deliverablesNeedingRevision = workstreams.flatMap((workstream) =>
     (workstream.milestones ?? []).filter((deliverable) => {
       const submission = currentSubmission(deliverable)
       return (
-        submission?.status === "REJECTED" &&
-        submission.submittedById === actorId
+        submission?.submittedById === actorId &&
+        (submission.status === "REJECTED" || isReturnedByClient(deliverable))
       )
     }),
   )
-  const assignedTaskTotal = counts.tasks.total
-  if (assignedTaskTotal)
-    add(
-      "staff-task-assignment-unavailable",
-      "Your task assignment can't be matched in this overview.",
-      "work",
-    )
   if (notesNeedingRevision.length)
     add(
       "staff-note-revision",

@@ -30,6 +30,7 @@ async function fixture(t: TestContext, prefix: string) {
           id: string
           service: object
           package: object | null
+          project: object | null
           preferredSpecialist: object | null
         }[]
         summary: object
@@ -98,6 +99,7 @@ test("PG-059-T008 explicit projection and empty owner", async (t) => {
       "preferredSpecialist",
       "preferredSpecialistName",
       "pricingModel",
+      "project",
       "projectGoals",
       "projectRequirements",
       "quotedPrice",
@@ -124,11 +126,13 @@ test("PG-059-T008 explicit projection and empty owner", async (t) => {
       service: object
       package: object | null
       preferredSpecialist: object | null
+      project: object | null
     }[]) {
       assert.deepEqual(Object.keys(row).sort(), keys)
       assert.deepEqual(Object.keys(row.service).sort(), ["id", "name"])
       if (row.package)
         assert.deepEqual(Object.keys(row.package).sort(), ["id", "name"])
+      if (row.project) assert.deepEqual(Object.keys(row.project).sort(), ["id"])
       if (row.preferredSpecialist)
         assert.deepEqual(Object.keys(row.preferredSpecialist).sort(), [
           "fullName",

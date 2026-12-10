@@ -1,6 +1,6 @@
 "use client"
 import { errorMessage } from "@/lib/error-message"
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { useSearchParams } from "next/navigation"
 import {
   SidePanel,
@@ -78,10 +78,13 @@ type InvoiceDetail = ClientInvoice & {
 
 function ClientInvoiceDetails({
   invoice,
+  fromLink,
   onClose,
   refreshInvoices,
 }: {
   invoice: ClientInvoice
+  /** Opened by a link, such as the return from Xendit. */
+  fromLink: boolean
   onClose: () => void
   refreshInvoices: () => void
 }) {
@@ -110,6 +113,31 @@ function ClientInvoiceDetails({
     underReview,
     refundedAmount,
   } = hostedCheckoutState(data?.checkouts, testMode)
+  const returnedCheckout =
+    fromLink && hosted ? (pending?.reference ?? null) : null
+  const { retry } = result
+  // Clients often get back before Xendit tells us about the payment, so ask
+  // once instead of showing a paid invoice as unpaid.
+  useEffect(() => {
+    if (!returnedCheckout) return
+    const controller = new AbortController()
+    void apiRequest<{ status: string }>(path + "/checkout", {
+      method: "POST",
+      body: JSON.stringify({ action: "check", reference: returnedCheckout }),
+      signal: controller.signal,
+    })
+      .then(({ status }) => {
+        if (controller.signal.aborted) return
+        setCheckoutMessage(hostedCheckoutMessage(status, testMode))
+        if (status === "checkout" || status === "confirming") return
+        refreshInvoices()
+        retry()
+      })
+      .catch(() => {
+        // "Check payment status" is still there to try again.
+      })
+    return () => controller.abort()
+  }, [path, refreshInvoices, retry, returnedCheckout, testMode])
   async function checkout(action: "start" | "succeed" | "fail" | "check") {
     setCheckoutBusy(true)
     setCheckoutError("")
@@ -270,9 +298,9 @@ function ClientInvoiceDetails({
                   ["Issued", day(data.issueDate)],
                   ["Due", day(data.dueDate)],
                   ["Status", invoiceStatus(data.displayStatus).label],
-                  ["Total", `₱${data.total}`],
-                  ["Paid", `₱${data.collected}`],
-                  ["Outstanding", `₱${data.outstanding}`],
+                  ["Total", money(data.total)],
+                  ["Paid", money(data.collected)],
+                  ["Outstanding", money(data.outstanding)],
                 ].map(([label, value]) => (
                   <DetailItem key={label} label={label}>
                     {value}
@@ -286,14 +314,14 @@ function ClientInvoiceDetails({
                 <SidePanelSection title="Invoice items">
                   {data.itemization.items.map((item, index) => (
                     <p key={index}>
-                      {item.description} · {item.quantity} × ₱{item.unitPrice} =
-                      ₱{item.lineTotal}
+                      {item.description} · {item.quantity} ×{" "}
+                      {money(item.unitPrice)} = {money(item.lineTotal)}
                     </p>
                   ))}
                   <p>
-                    Subtotal ₱{data.itemization.subtotal} · Discount ₱
-                    {data.itemization.discount} · Tax (
-                    {data.itemization.taxRate}%) ₱{data.itemization.tax}
+                    Subtotal {money(data.itemization.subtotal)} · Discount{" "}
+                    {money(data.itemization.discount)} · Tax (
+                    {data.itemization.taxRate}%) {money(data.itemization.tax)}
                   </p>
                 </SidePanelSection>
               )}
@@ -312,7 +340,7 @@ function ClientInvoiceDetails({
                         <div className="flex flex-wrap justify-between gap-2">
                           <span>{payment.source}</span>
                           <span className="tabular-nums">
-                            ₱{payment.amount}
+                            {money(payment.amount)}
                           </span>
                         </div>
                         <p className="text-xs text-muted-foreground break-words">
@@ -415,6 +443,7 @@ export function ClientInvoices() {
         <ClientInvoiceDetails
           key={visibleInvoice.id}
           invoice={visibleInvoice}
+          fromLink={!selected}
           refreshInvoices={invoices.retry}
           onClose={() => {
             setDismissedReturn(true)

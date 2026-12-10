@@ -130,7 +130,24 @@ function RequestActions({
             ),
             disabled: !chatAvailable,
           },
-          ...(!["CLOSED", "CANCELLED", "CONCLUDED"].includes(request.status)
+          ...(request.status === "ACTIVATED" && request.project
+            ? [
+                {
+                  // An active project is cancelled through a request to the
+                  // department, made from its page.
+                  action: "project" as const,
+                  label: (
+                    <RowActionLabel icon={XCircle}>
+                      Go to project to cancel
+                    </RowActionLabel>
+                  ),
+                  separatorBefore: true,
+                },
+              ]
+            : []),
+          ...(!["ACTIVATED", "CLOSED", "CANCELLED", "CONCLUDED"].includes(
+            request.status,
+          )
             ? [
                 {
                   action: "cancel" as const,
@@ -151,6 +168,8 @@ function RequestActions({
           if (action === "copy") void copyReference()
           if (action === "chat")
             router.push(`/messages?request=${encodeURIComponent(request.id)}`)
+          if (action === "project" && request.project)
+            router.push(`/projects/${encodeURIComponent(request.project.id)}`)
           if (action === "cancel") {
             setError("")
             setConfirming(true)

@@ -1,4 +1,4 @@
-import type { EmploymentType } from "../api/employees-api"
+import type { Employee, EmploymentType } from "../api/employees-api"
 import {
   JOB_TITLE_PATTERN,
   NAME_PATTERN,
@@ -42,8 +42,36 @@ type EmployeeFieldInteraction =
   | { type: "blur"; field: EmployeeField; invalid: boolean }
 
 const EMPLOYEE_ID_RE = /^EXP-[A-Za-z0-9_-]+$/
-const EMPLOYEE_EMAIL_DOMAIN_RE =
-  /^(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,63}$/
+const STORED_ID_PREFIX_RE = /^[^-]+-/
+
+/**
+ * The prefix shown before the ID. Older records may still use another one
+ * (EMP-), which stays until someone types a new ID.
+ */
+export function employeeIdPrefix(
+  employee?: Pick<Employee, "employeeId"> | null,
+): string {
+  return employee?.employeeId.match(STORED_ID_PREFIX_RE)?.[0] ?? "EXP-"
+}
+
+/** Form values of a directory row, or of a new employee. */
+export function toEmployeeDraft(employee?: Employee | null): EmployeeDraft {
+  return {
+    employeeId: employee?.employeeId
+      ? `EXP-${employee.employeeId.replace(STORED_ID_PREFIX_RE, "")}`
+      : "EXP-",
+    fullName: employee?.fullName ?? "",
+    email: employee?.email ?? "",
+    contactNumber: employee?.contactNumber ?? "",
+    position: employee?.position ?? "",
+    employmentType: employee?.employmentType ?? "",
+    startDate: employee?.startDate?.slice(0, 10) ?? "",
+    departmentId: employee?.departmentId ?? "",
+    teamId: employee ? (employee.teamId ?? "none") : "",
+    password: "",
+    passwordConfirmation: "",
+  }
+}
 
 function isValidDate(value: string) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
@@ -81,12 +109,7 @@ export function validateEmployeeDraft(
     errors.fullName = "Letters, spaces, hyphens, apostrophes and periods only."
 
   if (!email) errors.email = "Email is required."
-  else if (
-    !isValidEmail(email) ||
-    email.split("@")[0].length > 64 ||
-    !EMPLOYEE_EMAIL_DOMAIN_RE.test(email.split("@")[1] ?? "")
-  )
-    errors.email = "Enter a valid email address."
+  else if (!isValidEmail(email)) errors.email = "Enter a valid email address."
 
   if (!contactNumber) errors.contactNumber = "Contact number is required."
   else if (!PH_MOBILE_PATTERN.test(contactNumber))

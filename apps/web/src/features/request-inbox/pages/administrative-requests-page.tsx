@@ -81,6 +81,7 @@ export function AdministrativeRequestsPage() {
           label="Search service requests"
           placeholder="Search service requests"
           containerClassName="max-[560px]:h-11"
+          maxLength={100}
           value={search}
           onChange={(event) => {
             setSearch(event.target.value)

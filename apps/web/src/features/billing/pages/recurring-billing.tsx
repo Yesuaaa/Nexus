@@ -68,7 +68,6 @@ import {
 import { day, money } from "../model/format"
 
 type Schedule = RecurringTemplate & {
-  status: "ACTIVE" | "PAUSED" | "ENDED"
   nextDate: string | null
   lastError: string | null
 }
@@ -373,6 +372,14 @@ export function RecurringBillingPage({ description }: { description: string }) {
       ),
     [page, query, status, sort],
   )
+  // The last row of a page can leave the filter, which also hides the pager.
+  if (
+    page > 1 &&
+    !result.loading &&
+    !result.error &&
+    result.data?.rows.length === 0
+  )
+    setPage(page - 1)
   async function change(row: Schedule, action: Schedule["status"] | "retry") {
     setPending(true)
     setError("")

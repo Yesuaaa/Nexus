@@ -1356,7 +1356,7 @@ test("PG-051-T025 measures responsive detail and operates both actor dialogs by 
     const dialog = page.getByRole("dialog")
     await expect(dialog).toBeVisible()
     const footerDirection = await dialog
-      .getByRole("button", { name: "Keep project", exact: true })
+      .getByRole("button", { name: "Cancel", exact: true })
       .evaluate((node) => getComputedStyle(node.parentElement!).flexDirection)
     console.log("PG051 request footer", width, footerDirection)
     expect.soft(footerDirection).toBe(width < 640 ? "column-reverse" : "row")

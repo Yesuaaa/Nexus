@@ -11,6 +11,7 @@ import {
   type ClientOutstandingAction,
 } from "@/features/request-workflow/api/workflow-api"
 import {
+  calendarEventPlace,
   calendarTimeZone,
   calendarTimeLabel,
   type CalendarEvent,
@@ -73,6 +74,11 @@ import {
   requests as sampleRequests,
   type PreviewState,
 } from "../model/dashboard-preview"
+import {
+  actionLink,
+  nextActionExpiry,
+  validActionDestination,
+} from "../model/outstanding-actions"
 
 function deadlineTime(value?: string | null) {
   return value && Number.isFinite(Date.parse(value))
@@ -163,12 +169,17 @@ function validDashboardDate(value: unknown): value is string {
 }
 
 function resourceState(
-  resource: { loading: boolean; error: string | boolean; data?: unknown },
+  resource: {
+    loading: boolean
+    error: string | boolean
+    data?: unknown
+    stale?: boolean
+  },
   hasData: boolean,
 ): PreviewState {
   return resource.loading && resource.data === undefined
     ? "loading"
-    : resource.error
+    : resource.error && !resource.stale
       ? "error"
       : hasData
         ? "loaded"
@@ -335,11 +346,7 @@ export function DashboardPage({
           typeof item.reason === "string" &&
           (item.reference == null || typeof item.reference === "string") &&
           (item.deadline == null || validDashboardDate(item.deadline)) &&
-          (item.destination == null ||
-            (typeof item.destination === "string" &&
-              /^\/projects\/[\w%.~-]+\/deliverables\/[\w%.~-]+$/.test(
-                item.destination,
-              ))),
+          validActionDestination(item.destination),
       )
       if (
         !Number.isSafeInteger(result.total) ||
@@ -355,13 +362,8 @@ export function DashboardPage({
     { enabled },
   )
   const { retry: retryActions } = actionData
-  const nextDeadline = actionData.data?.actions.reduce(
-    (earliest, action) =>
-      action.deadline
-        ? Math.min(earliest, Date.parse(action.deadline))
-        : earliest,
-    Infinity,
-  )
+  const nextDeadline =
+    actionData.data && nextActionExpiry(actionData.data.actions)
   useEffect(() => {
     if (!enabled || !nextDeadline || !Number.isFinite(nextDeadline)) return
     const delay = nextDeadline - Date.now()
@@ -644,11 +646,16 @@ export function DashboardPage({
         {
           loading: Boolean(conversations?.loading && !conversations.data),
           error: conversations?.error ?? "",
+          stale: conversations?.stale,
         },
         messageRows.length > 0,
       )
+  // A consultation stays "next up" until it ends, so it can still be joined.
   const event = calendarData.data?.find(
-    (item) => Date.parse(item.startsAt) > now,
+    (item) =>
+      Date.parse(
+        validDashboardDate(item.endsAt) ? item.endsAt : item.startsAt,
+      ) > now,
   )
   const appointment = preview
     ? sampleAppointment
@@ -662,13 +669,7 @@ export function DashboardPage({
               : typeof event.context === "string"
                 ? event.context
                 : null,
-          location:
-            typeof event.location !== "string" ||
-            event.location.trim().toLowerCase() === "hh"
-              ? null
-              : event.location.includes("://")
-                ? "Online"
-                : event.location.trim(),
+          location: calendarEventPlace(event.location),
         }
       : null
   const startsAt = preview?.startsAt ?? event?.startsAt
@@ -724,7 +725,7 @@ export function DashboardPage({
   }
   if (calendarState === "loaded" && consultationDays !== null) {
     welcomeSummary =
-      consultationDays === 0
+      consultationDays <= 0
         ? "Your next consultation is today."
         : consultationDays === 1
           ? "Your next consultation is tomorrow."
@@ -740,7 +741,9 @@ export function DashboardPage({
           ? "Your quotation"
           : urgent.id.startsWith("payment:")
             ? "Your payment request"
-            : "A response"
+            : urgent.id.startsWith("invoice:")
+              ? "Your invoice"
+              : "A response"
       welcomeSummary =
         deadlineDays < 0
           ? subject + " is overdue and needs attention."
@@ -748,8 +751,13 @@ export function DashboardPage({
             (subject === "A response" ? " is due " : " needs attention by ") +
             requestDate(earliestDeadline) +
             "."
-    } else if (pageActions.some((action) => action.id.startsWith("payment:"))) {
-      welcomeSummary += " One is a payment request."
+    } else if (actionPages === 1) {
+      const payments = pageActions.filter((action) =>
+        action.id.startsWith("payment:"),
+      ).length
+      if (payments === 1) welcomeSummary += " One is a payment request."
+      else if (payments > 1)
+        welcomeSummary += ` ${payments} are payment requests.`
     }
   }
   if (initialLoading) welcomeSummary = ""
@@ -1225,7 +1233,10 @@ export function DashboardPage({
                                 <div className="flex items-center justify-between gap-3">
                                   <Pill tone={status.tone}>{status.label}</Pill>
                                   <Link
-                                    href="/service-requests"
+                                    href={
+                                      "/service-requests?request=" +
+                                      encodeURIComponent(request.id)
+                                    }
                                     className={textLink}
                                     aria-describedby={
                                       "dashboard-request-" + request.id
@@ -1329,7 +1340,8 @@ export function DashboardPage({
                     >
                       <ul className="grid gap-2 py-2">
                         {actions.map((action) => {
-                          const payment = action.id.startsWith("payment:")
+                          const payment = /^(payment|invoice):/.test(action.id)
+                          const link = actionLink(action)
                           return (
                             <li
                               key={action.id}
@@ -1377,20 +1389,12 @@ export function DashboardPage({
                                 size="actionPill"
                               >
                                 <Link
-                                  href={
-                                    action.destination ?? "/service-requests"
-                                  }
+                                  href={link.href}
                                   aria-describedby={
                                     "dashboard-action-" + action.id
                                   }
                                 >
-                                  {action.destination
-                                    ? "Open deliverable"
-                                    : action.id.startsWith("payment:")
-                                      ? "View payment request"
-                                      : action.id.startsWith("quotation:")
-                                        ? "View quote request"
-                                        : "View request"}{" "}
+                                  {link.label}{" "}
                                   <ChevronRight
                                     size={14}
                                     className="inline"

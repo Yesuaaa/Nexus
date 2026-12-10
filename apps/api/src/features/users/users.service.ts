@@ -359,13 +359,17 @@ export const usersService = {
     const allowed = ["fullName", "email", "contactNumber", "role"]
     if (Object.keys(input).some((key) => !allowed.includes(key)))
       throw new UsersError(400, "Unsupported account field")
+    // An omitted field keeps its stored value, so a form can send only what
+    // the person changed.
     const target = await findManageableAccount(auth.user.role, targetId)
     const email = normalizedEmail(input.email)
-    if (!email) throw new UsersError(400, "Provide a valid email")
+    if (input.email !== undefined && !email)
+      throw new UsersError(400, "Provide a valid email")
+    const fullName =
+      typeof input.fullName === "string" ? input.fullName.trim() : ""
     if (
-      typeof input.fullName !== "string" ||
-      input.fullName.trim().length < 2 ||
-      input.fullName.trim().length > 100
+      input.fullName !== undefined &&
+      (fullName.length < 2 || fullName.length > 100)
     )
       throw new UsersError(400, "Provide a full name of 2 to 100 characters")
     if (
@@ -391,12 +395,16 @@ export const usersService = {
         syncEmployeeForUser,
         createManagementOperation(auth),
         {
-          fullName: input.fullName.trim(),
-          email,
-          contactNumber:
-            typeof input.contactNumber === "string"
-              ? input.contactNumber.trim() || null
-              : null,
+          ...(input.fullName !== undefined ? { fullName } : {}),
+          ...(email ? { email } : {}),
+          ...(input.contactNumber !== undefined
+            ? {
+                contactNumber:
+                  typeof input.contactNumber === "string"
+                    ? input.contactNumber.trim() || null
+                    : null,
+              }
+            : {}),
         },
       )
       return { user: publicUser(user) }

@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto"
+import { createHash, randomUUID } from "node:crypto"
 
 export type ProjectTaskStatus = "NOT_STARTED" | "IN_PROGRESS" | "DONE"
 
@@ -242,6 +242,16 @@ export function makeWorkPlan(templateKey: string): ProjectWorkPlan {
       })),
     })),
   }
+}
+
+/**
+ * Identifies the stored plan itself. `Project.updatedAt` also moves with chat
+ * messages, uploads and reviews, which must not refuse a plan save.
+ */
+export function workPlanVersion(workPlan: unknown) {
+  return createHash("sha256")
+    .update(JSON.stringify(workPlan ?? null))
+    .digest("hex")
 }
 
 export function readWorkPlan(value: unknown): ProjectWorkPlan | null {

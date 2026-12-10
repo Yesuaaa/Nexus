@@ -50,9 +50,10 @@ import {
 import { SpecialistProfileDialog } from "@/features/services/components/specialist-profile-dialog"
 import { ClientProfileDialog } from "./client-profile-dialog"
 import { humanizeEnum } from "@/lib/format"
-import type {
-  Workflow,
-  WorkflowEvent,
+import {
+  isReturnedByApprover,
+  type Workflow,
+  type WorkflowEvent,
 } from "@/features/request-workflow/model/workflow"
 import { Avatar } from "@/components/ui/avatar"
 import {
@@ -191,7 +192,6 @@ function ConversationPanel({
   const { formatDate } = useDatePreferences()
   const account = usePortalAccount()
   const inputId = useId()
-  const [replyTargetId, setReplyTargetId] = useState<string>()
   const [contextPanelOpen, setContextPanelOpen] = useState(false)
   const [informationTab, setInformationTab] = useState("conversation")
   const [activeWorkflowDraft, setActiveWorkflowDraft] =
@@ -236,6 +236,9 @@ function ConversationPanel({
     reload,
     draft,
     setDraft,
+    discardDraft,
+    replyTargetId,
+    setReplyTargetId,
     sending,
     sendError,
     olderLoading,
@@ -247,7 +250,7 @@ function ConversationPanel({
   } = useConversationThread<ConversationHistory>({
     loadOlderPage: (cursor, signal) =>
       getConversation(requestId, cursor, signal),
-    replyToId: replyTargetId,
+    draftKey: `${account.id}:request:${requestId}`,
     send: (body, idempotencyKey, thread, replyToId) =>
       sendMessage(
         thread.conversation?.id ?? requestId,
@@ -259,10 +262,8 @@ function ConversationPanel({
       isParticipant && thread.conversation ? thread.conversation.id : null,
     markRead: markConversationRead,
     onConversationRead,
-    onSent: (message, thread) => {
-      setReplyTargetId(undefined)
-      onLatestMessage?.(thread.conversation?.id ?? requestId, message)
-    },
+    onSent: (message, thread) =>
+      onLatestMessage?.(thread.conversation?.id ?? requestId, message),
     onAccessLost: (message) => revokeWorkflow(message),
   })
   const messageActions = useMessageActions({
@@ -298,6 +299,7 @@ function ConversationPanel({
     requestId,
     Boolean(history?.canSend && history.conversation),
   )
+  const { showTyping } = typingIndicator
   const allBookings = history?.conversation?.bookings ?? []
   const showInformation = contextPanelOpen && Boolean(history?.conversation)
   const conversationBookings = visibleConversationBookings(allBookings)
@@ -373,12 +375,14 @@ function ConversationPanel({
     specialistProfileResolution?.key !== specialistProfileKey,
   )
 
+  const historyLoaded = history !== null
   useLayoutEffect(() => {
     const input = messageInputRef.current
     if (!input) return
     input.style.height = "auto"
     input.style.height = `${Math.min(input.scrollHeight, 128)}px`
-  }, [draft, messageInputRef])
+    // A kept draft is already filled in when the composer first appears.
+  }, [draft, historyLoaded, messageInputRef])
 
   useEffect(() => {
     if (
@@ -453,6 +457,7 @@ function ConversationPanel({
     function revoke(message: string) {
       accessRevoked.current = true
       setHistory(null)
+      discardDraft()
       setError(message)
       revokeWorkflow(message)
       controller.abort()
@@ -572,6 +577,7 @@ function ConversationPanel({
               void refreshWorkflowRef.current(controller.signal)
               setWorkflowRevision((value) => value + 1)
             }
+            if (event === "typing") showTyping()
             if (event === "access-revoked")
               revoke("You no longer have access to this conversation.")
           })
@@ -610,10 +616,12 @@ function ConversationPanel({
   }, [
     requestId,
     revision,
+    discardDraft,
     onLatestMessage,
     revokeWorkflow,
     setHistory,
     setError,
+    showTyping,
   ])
 
   useEffect(() => {
@@ -695,14 +703,20 @@ function ConversationPanel({
       const bookingWorkflow = bookingControl.workflow
       if (!bookingWorkflow) return []
       const latestQuotation = bookingWorkflow.quotations.at(-1)
+      // A quotation the approver is reviewing or returned has no client event.
       const pendingReview =
         bookingWorkflow.permissions.manage &&
-        latestQuotation?.status === "PENDING_INTERNAL"
-          ? bookingWorkflow.internal?.events.find(
-              (event) =>
-                event.type === "QUOTATION_INTERNAL_REVIEW" &&
-                event.entityId === latestQuotation.id,
-            )
+        latestQuotation &&
+        (latestQuotation.status === "PENDING_INTERNAL" ||
+          isReturnedByApprover(bookingWorkflow, latestQuotation))
+          ? bookingWorkflow.internal?.events
+              .filter(
+                (event) =>
+                  ["QUOTATION_INTERNAL_REVIEW", "QUOTATION_RETURNED"].includes(
+                    event.type,
+                  ) && event.entityId === latestQuotation.id,
+              )
+              .at(-1)
           : undefined
       const cardWorkflow = pendingReview
         ? {

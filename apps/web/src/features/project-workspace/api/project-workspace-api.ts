@@ -1,4 +1,8 @@
-import { apiRequest, apiStreamRequest } from "@/features/auth/api/auth-api"
+import {
+  ApiError,
+  apiRequest,
+  apiStreamRequest,
+} from "@/features/auth/api/auth-api"
 import type {
   ManagedProjectDeliverable,
   ProjectStatus,
@@ -61,6 +65,12 @@ export type ProjectTask = {
   status: ProjectTaskStatus
 }
 
+type ProjectDeliverableClientReview = {
+  status: "APPROVED" | "REVISION_REQUESTED"
+  note: string | null
+  createdAt: string
+}
+
 export type ProjectDeliverableSubmission = {
   id: string
   version: number
@@ -86,14 +96,12 @@ export type ProjectDeliverableSubmission = {
     size: number
     createdAt: string
   }
+  /** The client's answer to this version. */
+  clientReview?: ProjectDeliverableClientReview | null
 }
 
 export type ProjectDeliverable = ManagedProjectDeliverable & {
-  clientReview?: {
-    status: "APPROVED" | "REVISION_REQUESTED"
-    note: string | null
-    createdAt: string
-  } | null
+  clientReview?: ProjectDeliverableClientReview | null
   submissions?: ProjectDeliverableSubmission[]
 }
 
@@ -163,6 +171,8 @@ export type ProjectWorkspaceBooking = {
   workflowState: string
   conversationId: string | null
   client: { id: string; fullName: string | null }
+  /** Size of the plan staff already built; setup keeps it. */
+  existingPlan?: { phases: number; tasks: number }
 }
 
 export type ProjectWorkspaceWorkstream = {
@@ -181,6 +191,8 @@ export type ProjectWorkspaceWorkstream = {
   taskCount: number
   completedTaskCount: number
   plan?: ProjectWorkPlan | null
+  /** Changes only when the plan does, unlike `updatedAt`. */
+  planVersion?: string
   milestones?: ProjectDeliverable[]
   notes?: ProjectWorkspaceNote[]
   changeRequests?: ProjectWorkspaceChangeRequest[]
@@ -476,12 +488,28 @@ export const saveProjectPlan = (
   workspaceId: string,
   projectId: string,
   plan: ProjectWorkPlan,
-  expectedUpdatedAt: string,
+  expected: Pick<ProjectWorkspaceWorkstream, "updatedAt" | "planVersion">,
 ) =>
   apiRequest<ProjectWorkspaceDetail>(
     `/api/project-workspace/${encodeURIComponent(workspaceId)}/projects/${encodeURIComponent(projectId)}/plan`,
-    { method: "PUT", body: JSON.stringify({ plan, expectedUpdatedAt }) },
+    {
+      method: "PUT",
+      body: JSON.stringify({
+        plan,
+        expectedUpdatedAt: expected.updatedAt,
+        expectedPlanVersion: expected.planVersion,
+      }),
+    },
   )
+
+/** After a refused save, loads what is there now so nothing typed is lost. */
+export async function reloadAfterConflict(
+  reason: unknown,
+  workspaceId: string,
+) {
+  if (!(reason instanceof ApiError) || reason.status !== 409) return null
+  return getProjectWorkspace(workspaceId).catch(() => null)
+}
 
 export const addProjectTask = (
   workspaceId: string,

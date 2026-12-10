@@ -1,11 +1,13 @@
+import { cache } from "react"
 import type { PublicService } from "../model/types"
 
 /**
  * Reads a public service from the server. `forwardedFor` is the visitor's
  * X-Forwarded-For value, passed on as the /api proxy does so the API's
  * per-visitor rate limit does not count every visitor as this server.
+ * Cached per request, so the page and its title share one read.
  */
-export async function readPublicService(
+export const readPublicService = cache(async function readPublicService(
   id: string,
   forwardedFor?: string | null,
 ): Promise<
@@ -32,4 +34,4 @@ export async function readPublicService(
   } catch {
     return { status: "unavailable" }
   }
-}
+})

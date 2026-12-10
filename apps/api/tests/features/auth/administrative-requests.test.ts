@@ -267,6 +267,23 @@ test(
       )
     ).json()) as { serviceRequests: { id: string }[] }
     assert.equal(routed.serviceRequests[0].id, pending.id)
+    const total = async (query: string) =>
+      (
+        (await (await get(`/administrative-requests?${query}`)).json()) as {
+          total: number
+        }
+      ).total
+    assert.equal(
+      await total(`search=${encodeURIComponent("client@request-inspection")}`),
+      2,
+    )
+    // A declined request is stored as CLOSED and shown as "Cancelled".
+    assert.equal(await total("status=CANCELLED"), 11)
+    await prisma.serviceRequest.update({
+      where: { id: pending.id },
+      data: { status: "CLOSED" },
+    })
+    assert.equal(await total("status=CANCELLED"), 12)
     for (const query of [
       "page=0",
       "status=INVALID",

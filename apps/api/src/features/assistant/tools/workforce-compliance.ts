@@ -14,15 +14,18 @@ import { randomUUID } from "node:crypto"
 import {
   adminOnly,
   args,
+  attendanceEmployeeListing,
   boolean,
   bothRoles,
   choice,
   date,
   defined,
+  findListed,
   id,
   int,
   integer,
   label,
+  nameMismatch,
   nullable,
   object,
   oneOf,
@@ -446,6 +449,15 @@ async function checkAttendanceReview(
   if (result.status >= 400)
     return "Couldn't re-check the attendance request. Look it up again."
   const adjustment = rowOf(result.body, "adjustment")
+  const problem = nameMismatch(
+    "attendance request",
+    pick(adjustment.employee, ["fullName"]).fullName,
+    str(input, "employeeName"),
+    "list_attendance_requests",
+  )
+  if (problem) return problem
+  if (adjustment.type !== oneOf(input, "requestType", requestTypes))
+    return `That request's type is ${String(adjustment.type)}. Look it up again with list_attendance_requests.`
   const allowed = pick(rowOf(adjustment, "capabilities"), ["approve", "reject"])
   const verb = decision === "APPROVED" ? "approve" : "reject"
   return allowed[verb] === true
@@ -464,6 +476,23 @@ function checkLeave(capability: "approve" | "reject" | "reverse" | "cancel") {
     if (result.status >= 400)
       return "Couldn't re-check the leave request. Look it up again."
     const request = rowOf(result.body, "request")
+    if (capability !== "cancel") {
+      const problem = nameMismatch(
+        "leave request",
+        pick(request.employee, ["fullName"]).fullName,
+        str(input, "employeeName"),
+        "list_leave_requests",
+      )
+      if (problem) return problem
+    }
+    const [startDate, endDate] = [request.startDate, request.endDate].map(
+      dateOnly,
+    )
+    if (
+      startDate !== str(input, "startDate") ||
+      endDate !== str(input, "endDate")
+    )
+      return `That leave request is for ${String(startDate)} to ${String(endDate)}, not the dates given. Look it up again with list_leave_requests.`
     if (request.version !== expectedVersion(input))
       return `The leave request changed (now ${String(request.status)}, version ${String(request.version)}). Look it up again.`
     return pick(rowOf(request, "capabilities"), [capability])[capability] ===
@@ -1010,6 +1039,17 @@ const writes: AssistantTool[] = [
     },
     title: (value) =>
       `Reconcile ${label(value, "employeeName")}'s suspended shift: clock-out at ${when(field(value, "endedAt"))}`,
+    // The API itself refuses a session that isn't this employee's.
+    verify: async (value, read) => {
+      const input = args(value)
+      const employee = await findListed(
+        read,
+        attendanceEmployeeListing,
+        id(input, "employeeId"),
+        str(input, "employeeName"),
+      )
+      return typeof employee === "string" ? employee : null
+    },
     sample: {
       employeeId: "showcase-2026-employee-000",
       employeeName: "Mara Villanueva",

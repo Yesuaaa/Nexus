@@ -198,6 +198,23 @@ async function notificationScope(
     )
   }
 
+  // Staff see the hours allocated to them while they can open that project
+  // (the same rule as the project page).
+  if (!viewer || viewer.role === activeStaff.role)
+    visibility.push({
+      event: { type: "STAFFING_ALLOCATED" },
+      workflow: {
+        request: {
+          project: { staff: { some: { employee: { userId } } } },
+          acceptedDepartment: {
+            employees: {
+              some: { userId, status: "ACTIVE", user: activeStaff },
+            },
+          },
+        },
+      },
+    })
+
   if (
     !viewer ||
     (viewer.role === "ADMIN" &&
@@ -288,6 +305,15 @@ async function notificationScope(
 }
 
 const notificationPageSize = 6
+/** `?size=40`: one bigger page with a total, used by Atlas. */
+const largeNotificationPageSize = 40
+
+function notificationSize(value: unknown) {
+  if (value === undefined) return notificationPageSize
+  if (value !== String(largeNotificationPageSize))
+    fail("Invalid notification page size", 400)
+  return largeNotificationPageSize
+}
 
 function notificationCursor(value: unknown) {
   if (value === undefined) return null
@@ -308,8 +334,11 @@ export async function listWorkflowNotifications(
   userId: string,
   unreadOnly = false,
   cursorInput?: unknown,
+  sizeInput?: unknown,
 ) {
   const cursor = notificationCursor(cursorInput)
+  const pageSize = notificationSize(sizeInput)
+  const withTotal = pageSize !== notificationPageSize
   return getPrisma()!.$transaction(
     async (tx) => {
       const viewer = await tx.user.findUniqueOrThrow({
@@ -323,11 +352,16 @@ export async function listWorkflowNotifications(
         !Array.isArray(settings) &&
         settings.workflowNotifications === false
       )
-        return { notifications: [], unreadCount: 0, nextCursor: null }
+        return {
+          notifications: [],
+          unreadCount: 0,
+          nextCursor: null,
+          ...(withTotal ? { total: 0 } : {}),
+        }
       const where = await notificationScope(tx, userId, viewer)
       const unreadWhere = { ...where, readAt: null }
       const pageWhere = unreadOnly ? unreadWhere : where
-      const [notifications, unreadCount] = await Promise.all([
+      const [notifications, unreadCount, total] = await Promise.all([
         tx.workflowNotification.findMany({
           where: cursor
             ? {
@@ -344,19 +378,21 @@ export async function listWorkflowNotifications(
             : pageWhere,
           select: notificationSelect,
           orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-          take: notificationPageSize + 1,
+          take: pageSize + 1,
         }),
         tx.workflowNotification.count({ where: unreadWhere }),
+        withTotal ? tx.workflowNotification.count({ where: pageWhere }) : null,
       ])
-      const page = notifications.slice(0, notificationPageSize)
+      const page = notifications.slice(0, pageSize)
       const last = page.at(-1)
       return {
         notifications: page.map(serializeNotification),
         unreadCount,
         nextCursor:
-          last && notifications.length > notificationPageSize
+          last && notifications.length > pageSize
             ? `${last.createdAt.toISOString()}~${last.id}`
             : null,
+        ...(total === null ? {} : { total }),
       }
     },
     { isolationLevel: "RepeatableRead" },

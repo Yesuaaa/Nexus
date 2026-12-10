@@ -77,6 +77,35 @@ test(
     assert.ok(prior.access.includes("leave:edit"))
     assert.ok(!prior.access.includes("services:read"))
 
+    // Vendor Bills are refused until granted, so the editor must not list them
+    // as already on, and saving something else must not grant them.
+    const payroll = await actor("ADMIN", "Payroll")
+    await prisma.user.update({
+      where: { id: payroll.id },
+      data: { adminAccessRoles: { connect: { id: "PAYROLL" } } },
+    })
+    const vendorBills = () => request("/billing/vendor-bills", payroll.token)
+    assert.equal((await vendorBills()).status, 403)
+    const payrollEndpoint = "/users/" + payroll.id + "/access"
+    const { access: shown } = (await (
+      await request(payrollEndpoint, root.token)
+    ).json()) as { access: string[] }
+    assert.ok(shown.includes("billing-invoices:edit"))
+    assert.deepEqual(
+      shown.filter((key) => key.startsWith("billing-vendor-bills:")),
+      [],
+    )
+    const saved = await request(payrollEndpoint, root.token, "PATCH", {
+      access: shown.filter((key) => key !== "payroll-reports:create"),
+      previousAccess: shown,
+    })
+    assert.equal(saved.status, 200, await saved.clone().text())
+    assert.equal((await vendorBills()).status, 403)
+    assert.equal(
+      (await request("/billing/invoices", payroll.token)).status,
+      200,
+    )
+
     const save = (access: string[], previousAccess: string[] = []) =>
       request(endpoint, root.token, "PATCH", { access, previousAccess })
     assert.equal((await save(["services:delete"])).status, 400)

@@ -68,10 +68,10 @@ const copy = {
     resetCompleteTitle: "Password updated",
     resetLinkInvalidTitle: "Reset link unavailable",
     recoveryClientBody:
-      "Email us from the address on your account for help signing in.",
+      "Contact us for help signing in. Use the email address on your account.",
     recoveryWorkforceBody:
       "Ask a Superadmin to reset your password in Account Management.",
-    recoveryEmailSupport: "Email support",
+    recoveryContact: "Contact us",
     recoveryInstructions: "Enter your account email to get a reset link.",
     sendResetLink: "Send reset link",
     resetLinkSent:
@@ -95,6 +95,9 @@ const copy = {
       "This code is invalid or expired. Check the code or send a new one.",
     resendCode: "Send a new code",
     changeEmail: "Change email address",
+    codeAlreadySent: "We already sent a code to",
+    codeAlreadySentHelp:
+      "Complete this form to enter it, or use a different email address.",
     backToSignIn: "Back to sign in",
     showPassword: "Show",
     hidePassword: "Hide",
@@ -126,7 +129,8 @@ const copy = {
     nameInvalid:
       "Use letters, spaces, periods, apostrophes or hyphens, starting with a letter.",
     contactRequired: "Enter your contact number.",
-    contactInvalid: "Enter 11 digits starting with 09 or 08.",
+    contactInvalid:
+      "Enter a valid contact number, such as 09123456789 or +63 912 345 6789.",
     emailRequired: "Enter your email address.",
     emailInvalid: "Enter a valid email address, such as name@example.com.",
     passwordRequired: "Enter your password.",
@@ -140,6 +144,8 @@ const copy = {
     passwordMismatch: "Passwords do not match. Enter the same password.",
     badCredentials: "Email or password is incorrect. Please try again.",
     emailRegistered: "This email is already registered. Sign in instead.",
+    registrationUnavailable:
+      "New accounts can't be created right now. Contact us if you need one.",
     rateLimited:
       "Too many sign-in attempts. Please wait 15 minutes and try again.",
     serverError: "The server is having trouble. Please try again shortly.",
@@ -158,6 +164,11 @@ const copy = {
     welcomeBackToast: "Welcome back",
     signedInToast: "You're signed in to Converyn.",
     openingAccount: "Opening your account",
+    teamPortal: "Team Portal",
+    checkingSession: "Checking your session…",
+    sessionCheckFailed: "We couldn't check your session. Please try again.",
+    tryAgain: "Try again",
+    rightsReserved: "All rights reserved.",
   },
   fil: {
     language: "Wika",
@@ -210,10 +221,10 @@ const copy = {
     resetCompleteTitle: "Napalitan na ang password",
     resetLinkInvalidTitle: "Hindi magamit ang reset link",
     recoveryClientBody:
-      "Mag-email sa amin gamit ang email ng iyong account para matulungang makapag-sign in.",
+      "Makipag-ugnayan sa amin para matulungang makapag-sign in. Gamitin ang email ng iyong account.",
     recoveryWorkforceBody:
       "Hilingin sa isang Superadmin na i-reset ang iyong password sa Account Management.",
-    recoveryEmailSupport: "Mag-email sa support",
+    recoveryContact: "Makipag-ugnayan sa amin",
     recoveryInstructions:
       "Ilagay ang email ng iyong account para makatanggap ng reset link.",
     sendResetLink: "Magpadala ng reset link",
@@ -240,6 +251,9 @@ const copy = {
       "Hindi wasto o nag-expire na ang code. Suriin ang code o humiling ng bago.",
     resendCode: "Magpadala ng bagong code",
     changeEmail: "Palitan ang email address",
+    codeAlreadySent: "Nagpadala na kami ng code sa",
+    codeAlreadySentHelp:
+      "Kumpletuhin ang form na ito para ilagay ang code, o gumamit ng ibang email address.",
     backToSignIn: "Bumalik sa pag-sign in",
     showPassword: "Ipakita ang",
     hidePassword: "Itago ang",
@@ -271,7 +285,8 @@ const copy = {
     nameInvalid:
       "Mga letra, espasyo, tuldok, kudlit o gitling lamang, at nagsisimula sa letra.",
     contactRequired: "Ilagay ang numero ng iyong telepono.",
-    contactInvalid: "Maglagay ng 11 digit na nagsisimula sa 09 o 08.",
+    contactInvalid:
+      "Maglagay ng wastong numero ng telepono, gaya ng 09123456789 o +63 912 345 6789.",
     emailRequired: "Ilagay ang iyong email address.",
     emailInvalid:
       "Maglagay ng wastong email address, gaya ng name@example.com.",
@@ -287,6 +302,8 @@ const copy = {
     passwordMismatch: "Hindi magkapareho ang mga password. Subukan muli.",
     badCredentials: "Mali ang email o password. Subukan muli.",
     emailRegistered: "Nairehistro na ang email na ito. Mag-sign in na lang.",
+    registrationUnavailable:
+      "Hindi pa makakagawa ng bagong account sa ngayon. Makipag-ugnayan sa amin kung kailangan mo nito.",
     rateLimited:
       "Napakaraming pagtatangkang mag-sign in. Maghintay ng 15 minuto at subukan muli.",
     serverError: "May problema ang server. Subukan muli maya-maya.",
@@ -306,6 +323,11 @@ const copy = {
     welcomeBackToast: "Maligayang pagbabalik",
     signedInToast: "Naka-sign in ka na sa Converyn.",
     openingAccount: "Binubuksan ang iyong account",
+    teamPortal: "Portal ng Team",
+    checkingSession: "Sinusuri ang iyong session…",
+    sessionCheckFailed: "Hindi namin masuri ang iyong session. Subukan muli.",
+    tryAgain: "Subukan muli",
+    rightsReserved: "Nakalaan ang lahat ng karapatan.",
   },
 } as const
 
