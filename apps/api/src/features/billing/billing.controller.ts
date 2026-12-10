@@ -138,11 +138,14 @@ billingRouter.get("/payments/reconciliation", async (request, response) => {
 })
 
 billingRouter.get("/recurring", async (request, response) => {
+  const id = parseQueryString(request.query.id)
   const page = parsePage(request.query.page)
   const search = parseQueryString(request.query.search)
   const status = parseQueryString(request.query.status)
   const sort = parseQueryString(request.query.sort)
   if (
+    id === null ||
+    id.length > 200 ||
     page === null ||
     search === null ||
     search.length > 200 ||
@@ -154,7 +157,7 @@ billingRouter.get("/recurring", async (request, response) => {
     fail(400, "Invalid recurring schedule filters")
   }
   response.set("Cache-Control", "private, no-store")
-  response.json(await listRecurringSchedules(page, search, status, sort))
+  response.json(await listRecurringSchedules(page, search, status, sort, id))
 })
 billingRouter.get("/recurring/:id/cycles", async (request, response) => {
   const id = String(request.params.id)
@@ -194,9 +197,13 @@ billingRouter.post("/recurring/:id/:action", async (request, response) => {
   const version = request.body?.version
   if (!Number.isSafeInteger(version) || version < 0)
     fail(400, "Invalid schedule version")
-  return response.json({
-    invoice: await generateRecurringCycle(id, new Date(), version),
-  })
+  const invoice = await generateRecurringCycle(id, new Date(), version)
+  if (!invoice)
+    fail(
+      409,
+      "This cycle is no longer waiting to run. Review the latest schedule.",
+    )
+  return response.json({ invoice })
 })
 
 billingRouter.get("/requests", async (request, response) => {
@@ -416,7 +423,12 @@ const detailFilters: Record<string, Record<string, readonly string[]>> = {
     status: ["ISSUED", "PARTIALLY_PAID", "PAID", "OVERDUE"],
   },
   collections: {
-    source: ["Invoice payment", "Commencement"],
+    source: [
+      "Invoice payment",
+      "Invoice refund",
+      "Commencement",
+      "Commencement refund",
+    ],
     allocation: ["Allocated", "Unallocated"],
   },
   receivables: { clientId: [], status: ["CURRENT", "OVERDUE"] },
@@ -783,10 +795,13 @@ billingRouter.use("/vendor-bills", (request, response, next) => {
 })
 
 billingRouter.get("/vendor-bills", async (request, response) => {
+  const id = parseQueryString(request.query.id)
   const page = parsePage(request.query.page)
   const search = parseQueryString(request.query.search)
   const state = parseQueryString(request.query.state)
   if (
+    id === null ||
+    id.length > 200 ||
     page === null ||
     search === null ||
     search.length > 200 ||
@@ -796,7 +811,7 @@ billingRouter.get("/vendor-bills", async (request, response) => {
       state !== "VOIDED")
   )
     fail(400, "Invalid vendor bill filters")
-  response.json(await listVendorBills(page, search, state))
+  response.json(await listVendorBills(page, search, state, id))
 })
 billingRouter.get("/vendor-bills/vendors", async (request, response) => {
   const search = parseQueryString(request.query.search)
@@ -912,6 +927,7 @@ billingRouter.get("/expenses/:id/receipt", async (request, response) => {
 })
 
 billingRouter.get("/expenses", async (request, response) => {
+  const id = parseQueryString(request.query.id)
   const page = parsePage(request.query.page)
   const search = parseQueryString(request.query.search)
   const category = parseQueryString(request.query.category)
@@ -919,6 +935,8 @@ billingRouter.get("/expenses", async (request, response) => {
   const from = parseQueryString(request.query.from)
   const to = parseQueryString(request.query.to)
   if (
+    id === null ||
+    id.length > 200 ||
     page === null ||
     search === null ||
     category === null ||
@@ -931,7 +949,9 @@ billingRouter.get("/expenses", async (request, response) => {
   )
     fail(400, "Invalid expense filters")
   response.set("Cache-Control", "private, no-store")
-  response.json(await listExpenses(page, search, category, from, to, projectId))
+  response.json(
+    await listExpenses(page, search, category, from, to, projectId, id),
+  )
 })
 billingRouter.post("/expenses", async (request, response) => {
   if (!hasBillingCapability(request.auth!.user, BillingCapability.MANAGE))
@@ -1047,6 +1067,10 @@ billingRouter.get("/invoices", async (request, response) => {
           OR: [
             { invoiceNumber: { contains: search, mode: "insensitive" } },
             { description: { contains: search, mode: "insensitive" } },
+            {
+              client: { fullName: { contains: search, mode: "insensitive" } },
+            },
+            { client: { email: { contains: search, mode: "insensitive" } } },
           ],
         }
       : {}),

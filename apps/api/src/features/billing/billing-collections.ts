@@ -30,7 +30,7 @@ export async function listCollections(
     SELECT wp."id", 'COMMENCEMENT'::text AS "source", wp."amount", wp."refundedAmount", wp."currency", COALESCE(u."fullName", u."email") AS "clientName", i."id" AS "invoiceId", i."invoiceNumber", wp."verifiedAt" AS "paidAt", wp."reference", wp."status"::text AS "status", wp."verifiedById", wp."isTest"
     FROM "WorkflowPayment" wp JOIN "ServiceRequest" r ON r."id" = wp."requestId" JOIN "User" u ON u."id" = r."clientId" LEFT JOIN "Invoice" i ON i."workflowPaymentId" = wp."id"
     UNION ALL
-    SELECT p."id", 'INVOICE'::text AS "source", p."amount", 0::decimal AS "refundedAmount", i."currency", COALESCE(u."fullName", u."email") AS "clientName", i."id" AS "invoiceId", i."invoiceNumber", p."paidAt", p."reference", 'RECORDED'::text AS "status", NULL::text AS "verifiedById", false AS "isTest"
+    SELECT p."id", 'INVOICE'::text AS "source", p."amount", 0::decimal AS "refundedAmount", i."currency", COALESCE(u."fullName", u."email") AS "clientName", i."id" AS "invoiceId", i."invoiceNumber", p."paidAt", p."reference", CASE WHEN p."amount" < 0 THEN 'REFUNDED' ELSE 'RECORDED' END AS "status", NULL::text AS "verifiedById", false AS "isTest"
     FROM "InvoicePayment" p JOIN "Invoice" i ON i."id" = p."invoiceId" JOIN "User" u ON u."id" = i."clientId"
   `
   const displayStatus = Prisma.sql`

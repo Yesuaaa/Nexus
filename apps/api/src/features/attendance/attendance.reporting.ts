@@ -130,8 +130,9 @@ export async function attendanceReportPage(
   range: AttendanceHistoryQuery,
   scope: ReportScope,
   asOf: Date,
+  pageSize = PAGE_SIZE,
 ) {
-  const { skip, take } = pageWindow(range.page)
+  const { skip, take } = pageWindow(range.page, pageSize)
   const days = reportDays(range, scope)
   const keys = await tx.$queryRaw<(ReportKey & { total: number })[]>`
     SELECT "workdayId", "leaveDayId", count(*) OVER ()::int AS total FROM (${days}) report
@@ -151,7 +152,7 @@ export async function attendanceReportPage(
     rows: await loadReportDays(tx, keys, asOf),
     total,
     page: range.page,
-    pageSize: PAGE_SIZE,
+    pageSize,
   }
 }
 

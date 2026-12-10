@@ -202,10 +202,17 @@ export async function activationAndStaffing(
         404,
       )
       assert.equal((await patchMilestone(staff, true)).status, 404)
+      // The head still sees the person who left, marked as unavailable.
+      const teamMember = async () =>
+        (await read(head)).internal!.staff.find(({ id }) => id === employee.id)
+      const departed = await teamMember()
+      assert.equal(departed?.assigned, true)
+      assert.equal(departed?.eligible, false)
       await prisma!.employee.update({
         where: { id: employee.id },
         data: { departmentId: department.id },
       })
+      assert.equal((await teamMember())?.eligible, true)
     },
   )
 

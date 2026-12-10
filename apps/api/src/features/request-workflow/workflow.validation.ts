@@ -1,7 +1,9 @@
 import {
   isCalendarDateTime,
+  isMeetingLocation,
   isPlainObject,
   isUuidV4,
+  meetingLocationMessage,
 } from "../../shared/validation.js"
 import { ServiceRequestsError } from "../service-requests/service-requests.service.js"
 
@@ -67,6 +69,7 @@ export type WorkflowCommand =
       validUntil: string
     }
   | { type: "APPROVE_QUOTATION"; quotationId: string }
+  | { type: "RETURN_QUOTATION"; quotationId: string; note: string }
   | {
       type: "RESPOND_QUOTATION"
       quotationId: string
@@ -125,6 +128,12 @@ export function idField(value: unknown, name = "record ID"): string {
 export function uuid(value: unknown): string {
   const result = textField(value, "action ID", 36)
   if (!isUuidV4(result)) fail("A valid action ID is required")
+  return result
+}
+
+function location(value: unknown, optional = false): string {
+  const result = textField(value, "location", 1000, optional)
+  if (!isMeetingLocation(result)) fail(meetingLocationMessage)
   return result
 }
 
@@ -219,12 +228,7 @@ export function parseAction(input: unknown) {
         approve: bool(body.approve),
         startsAt: body.approve === true ? date(body.startsAt) : "",
         endsAt: body.approve === true ? date(body.endsAt) : "",
-        location: textField(
-          body.location,
-          "location",
-          1000,
-          body.approve !== true,
-        ),
+        location: location(body.location, body.approve !== true),
         note: note(),
       }
       break
@@ -233,7 +237,7 @@ export function parseAction(input: unknown) {
         type: body.type,
         startsAt: date(body.startsAt),
         endsAt: date(body.endsAt),
-        location: textField(body.location, "location", 1000),
+        location: location(body.location),
         notes: textField(body.notes, "notes", 2000, true),
       }
       break
@@ -309,6 +313,13 @@ export function parseAction(input: unknown) {
     }
     case "APPROVE_QUOTATION":
       command = { type: body.type, quotationId: id("quotationId") }
+      break
+    case "RETURN_QUOTATION":
+      command = {
+        type: body.type,
+        quotationId: id("quotationId"),
+        note: textField(body.note, "note", 2000),
+      }
       break
     case "RESPOND_QUOTATION":
       if (!["ACCEPT", "DECLINE", "REVISE"].includes(String(body.decision)))

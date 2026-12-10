@@ -27,7 +27,14 @@ export async function readDepartmentWorkload(
           },
         },
         include: {
-          project: { select: { id: true, name: true, status: true } },
+          project: {
+            select: {
+              id: true,
+              name: true,
+              status: true,
+              request: { select: { referenceNumber: true } },
+            },
+          },
         },
       },
     },

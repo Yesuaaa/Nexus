@@ -29,7 +29,7 @@ import {
   toolsForRole,
   type AssistantRole,
 } from "./assistant-tools.js"
-import type { AssistantTool, PlannedRequest } from "./tools/kit.js"
+import type { AssistantTool, CardWording, PlannedRequest } from "./tools/kit.js"
 import {
   createResponse,
   isFunctionCall,
@@ -47,6 +47,9 @@ export type PendingAction = PlannedRequest & {
   id: string
   tool: string
   title: string
+  /** Real names behind ids in the body, by body key (see ShowName). */
+  names?: Record<string, string>
+  card?: CardWording
 }
 
 const maxModelCalls = 6
@@ -63,7 +66,7 @@ function toInput(message: ChatMessage): InputItem {
 }
 
 function cardTitle(title: string) {
-  const clean = title.replace(/s+/g, " ").trim()
+  const clean = title.replace(/\s+/g, " ").trim()
   return clean.length > 200 ? `${clean.slice(0, 199)}…` : clean
 }
 
@@ -140,11 +143,16 @@ async function handleCall(
       request,
       tool.summarize,
     )
+  const names: Record<string, string> = {}
   if (tool.verify) {
     let problem: string | null
     try {
-      problem = await tool.verify(args, (path) =>
-        readAsAdmin(context.apiOrigin, context.authorization, path),
+      problem = await tool.verify(
+        args,
+        (path) => readAsAdmin(context.apiOrigin, context.authorization, path),
+        (bodyKey, name) => {
+          names[bodyKey] = name
+        },
       )
     } catch {
       problem = "couldn't re-check the record. Look it up again."
@@ -159,6 +167,8 @@ async function handleCall(
     tool: tool.name,
     // A card title must stay readable whatever the model sends.
     title: cardTitle(tool.title(args)),
+    ...(Object.keys(names).length ? { names } : {}),
+    ...(tool.card ? { card: tool.card } : {}),
   })
   return "Prepared as a confirmation card. NOT executed yet: the admin must press Confirm, and you will receive an Action result message afterwards."
 }

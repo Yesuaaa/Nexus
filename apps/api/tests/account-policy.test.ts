@@ -9,7 +9,7 @@ import { hashPassword } from "../src/features/auth/auth.password.js"
 import { issueSession } from "../src/features/auth/auth.service.js"
 import type { publicUser } from "../src/features/users/users.dto.js"
 import { PASSWORD_POLICY_MESSAGE } from "../src/shared/password-policy.js"
-import { safeHttpsUrl } from "../src/shared/validation.js"
+import { isMeetingLocation, safeHttpsUrl } from "../src/shared/validation.js"
 import {
   startPgliteApp,
   testImageStorage,
@@ -37,6 +37,23 @@ test("safeHttpsUrl only keeps credential-free HTTPS URLs", () => {
     "not a url",
   ])
     assert.equal(safeHttpsUrl(value), null, String(value))
+})
+
+test("a meeting location may be plain text but not an unsafe web link", () => {
+  for (const value of [
+    "https://meet.example.com/a",
+    "Office: 3rd floor",
+    "Cafe near http://example.com",
+    "+63 2 8123 4567",
+  ])
+    assert.equal(isMeetingLocation(value), true, value)
+  for (const value of [
+    "http://meet.example.com/a",
+    "HTTP://meet.example.com/a",
+    "https://user:secret@meet.example.com/a",
+    "https://meet.example.com@other.example.com/a",
+  ])
+    assert.equal(isMeetingLocation(value), false, value)
 })
 
 test(

@@ -187,6 +187,7 @@ requestWorkflowRouter.get("/notifications", async (request, response) => {
       request.auth!.user.id,
       request.query.unread === "true",
       request.query.cursor,
+      request.query.size,
     ),
   )
 })

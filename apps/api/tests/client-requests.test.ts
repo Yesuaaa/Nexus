@@ -494,14 +494,15 @@ test(
           where: { id: departmentB.id },
           data: { headId: users.get("STAFF")!.id },
         })
+        const edited = await request("/service-requests", "USER", "POST", {
+          ...input,
+          goals: "Different goals",
+        })
+        assert.equal(edited.status, 409)
+        // The booking form offers a new request only when it sees this code.
         assert.equal(
-          (
-            await request("/service-requests", "USER", "POST", {
-              ...input,
-              goals: "Different goals",
-            })
-          ).status,
-          409,
+          ((await edited.json()) as { code?: string }).code,
+          "REQUEST_ALREADY_SUBMITTED",
         )
         assert.equal(
           await prisma.serviceRequest.count({
@@ -691,8 +692,16 @@ test(
               cancelled: number
             }
           }
-          assert.equal(history.total, status === "SUBMITTED" ? 2 : 1)
-          assert.ok(history.requests.every((row) => row.status === status))
+          // Declined requests are stored as CLOSED but shown as "Cancelled".
+          const matching =
+            status === "CANCELLED" ? ["CANCELLED", "CLOSED"] : [status]
+          assert.equal(
+            history.total,
+            status === "SUBMITTED" ? 2 : matching.length,
+          )
+          assert.ok(
+            history.requests.every((row) => matching.includes(row.status)),
+          )
           assert.deepEqual(history.summary, {
             total: 9,
             pending: 2,

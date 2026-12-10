@@ -249,11 +249,20 @@ function policyInput(body: unknown) {
 }
 function requireWholeFlexibleHours(
   scheduleMode: AttendanceScheduleMode,
-  days: readonly { requiredMinutes: number }[],
+  days: readonly { weekday: number; requiredMinutes: number }[],
+  saved: readonly { weekday: number; requiredMinutes: number }[] = [],
 ) {
+  // Older policies can hold part hours; editing anything else must keep them.
+  const unchanged = new Map(
+    saved.map((day) => [day.weekday, day.requiredMinutes]),
+  )
   if (
     scheduleMode === "FLEXIBLE" &&
-    days.some((day) => day.requiredMinutes % 60 !== 0)
+    days.some(
+      (day) =>
+        day.requiredMinutes % 60 !== 0 &&
+        day.requiredMinutes !== unchanged.get(day.weekday),
+    )
   )
     fail(400, "Required work hours must be whole numbers")
 }
@@ -261,7 +270,7 @@ async function lockedPolicy(tx: Prisma.TransactionClient, policyId: string) {
   await tx.$queryRaw`SELECT id FROM "AttendancePolicy" WHERE id = ${policyId} FOR UPDATE`
   const policy = await tx.attendancePolicy.findUnique({
     where: { id: policyId },
-    include: { _count: { select: { assignments: true } } },
+    include: { days: true, _count: { select: { assignments: true } } },
   })
   if (!policy) fail(404, "Attendance policy not found")
   return policy
@@ -281,6 +290,18 @@ function sessionSnapshot(
       isPaid: pause.isPaid,
     })),
   }
+}
+/** Clocking out after requesting a correction leaves the request valid: approval replaces that clock-out. */
+function reviewedSnapshot(
+  session: Parameters<typeof sessionSnapshot>[0],
+  original: unknown,
+) {
+  const current = sessionSnapshot(session)
+  return isPlainObject(original) &&
+    original.endedAt === null &&
+    !session.suspendedAt
+    ? { ...current, endedAt: null }
+    : current
 }
 async function validateCorrection(
   tx: Prisma.TransactionClient,
@@ -328,7 +349,7 @@ async function validateCorrection(
   )
     fail(
       409,
-      "Resolve overtime requests for this workday before correcting attendance",
+      "Resolve overtime requests for this workday before correcting attendance. If the recorded times are wrong, a reviewer can reject the overtime first.",
     )
   if (await approvedLeaveForDate(tx, employeeId, workDate))
     fail(409, "Approved leave covers this attendance workday")
@@ -526,8 +547,14 @@ export function createAttendanceManagement(clock: () => Date) {
         "page",
         "employeeId",
         "departmentId",
-        ...(audit ? ["recordsOnly", "search"] : []),
+        ...(audit ? ["recordsOnly", "search"] : ["size"]),
       ])
+      if (
+        input.size !== undefined &&
+        input.size !== "10" &&
+        input.size !== "200"
+      )
+        fail(400, "Invalid attendance page size")
       if (input.recordsOnly !== undefined && input.recordsOnly !== "true")
         fail(400, "Invalid record audit filter")
       const search = audit ? parseQueryString(input.search) : ""
@@ -648,15 +675,20 @@ export function createAttendanceManagement(clock: () => Date) {
             range,
             { employeeId, departmentId },
             now,
+            input.size === "200" ? 200 : undefined,
           )
           const suspendedRows = rows.filter(({ day }) =>
             day.sessions.some(
               (session) => !session.endedAt && session.suspendedAt,
             ),
           )
+          const reviewer = suspendedRows.length
+            ? await actor(tx, userId)
+            : undefined
           const canManageReconciliation =
-            suspendedRows.length > 0 &&
-            hasPermission(await actor(tx, userId), Permission.WORKFORCE_MANAGE)
+            reviewer !== undefined &&
+            hasPermission(reviewer, Permission.WORKFORCE_MANAGE) &&
+            allowsAdminPage(reviewer, "workforce-logs", "edit")
           const reconcilableWorkdays = new Set(
             canManageReconciliation
               ? suspendedRows
@@ -986,7 +1018,7 @@ export function createAttendanceManagement(clock: () => Date) {
             409,
             "Choose a schedule type when editing a fixed attendance policy",
           )
-        requireWholeFlexibleHours(input.scheduleMode, days)
+        requireWholeFlexibleHours(input.scheduleMode, days, policy.days)
         if (policy.archivedAt)
           fail(409, "Restore the archived policy before editing it")
         const futureLeave = await tx.leaveRequestDay.findFirst({
@@ -1582,7 +1614,8 @@ export function createAttendanceManagement(clock: () => Date) {
                 hasPermission(user, Permission.WORKFORCE_READ),
                 query.scope === "team" &&
                   (user.role === "STAFF" ||
-                    hasPermission(user, Permission.WORKFORCE_MANAGE)),
+                    (hasPermission(user, Permission.WORKFORCE_MANAGE) &&
+                      allowsAdminPage(user, "workforce-requests", "edit"))),
                 user.role === "SUPERADMIN",
                 user.role === "ADMIN" && query.scope === "team",
               )
@@ -1826,7 +1859,7 @@ export function createAttendanceManagement(clock: () => Date) {
             if (
               session &&
               !isDeepStrictEqual(
-                sessionSnapshot(session),
+                reviewedSnapshot(session, request.originalSession),
                 request.originalSession,
               )
             )

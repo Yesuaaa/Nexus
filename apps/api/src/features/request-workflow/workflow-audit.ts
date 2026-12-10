@@ -302,6 +302,7 @@ export function workflowAuditChanges(
       )
       break
     case "APPROVE_QUOTATION":
+    case "RETURN_QUOTATION":
     case "RESPOND_QUOTATION":
       add(
         changes,

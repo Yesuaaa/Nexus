@@ -31,7 +31,11 @@ import {
 import { directoryLogin, employeeInclude } from "./employees.repository.js"
 import type { EmployeeInput } from "./employees.schema.js"
 import { HttpError as EmployeeError } from "../../shared/http-error.js"
-import { normalizePersonName } from "../../shared/validation.js"
+import {
+  normalizePersonName,
+  normalizedEmail,
+} from "../../shared/validation.js"
+import { assertRecordUnchanged } from "../../shared/record-version.js"
 import type { AuthContext } from "../auth/auth.middleware.js"
 import {
   createManagementOperation,
@@ -290,6 +294,7 @@ type EmployeeUpdateOptions = {
   placementOnly?: boolean
   expectedAccount?: Pick<User, "id" | "role" | "isActive">
   expectedStatus?: EmployeeStatus
+  expectedUpdatedAt?: Date
   accountOrigin?: AccountManagementOrigin
 }
 
@@ -302,6 +307,7 @@ async function writeEmployee(
     placementOnly,
     expectedAccount,
     expectedStatus,
+    expectedUpdatedAt,
     accountOrigin = "EMPLOYEE_MANAGEMENT",
   }: EmployeeUpdateOptions = {},
 ) {
@@ -352,6 +358,7 @@ async function writeEmployee(
   }
   const existing = id ? await tx.employee.findUnique({ where: { id } }) : null
   if (id && !existing) throw new EmployeeError(404, "Employee not found")
+  if (existing) assertRecordUnchanged(existing.updatedAt, expectedUpdatedAt)
   if (
     (input.status !== undefined || input.departmentId !== undefined) &&
     existing &&
@@ -539,11 +546,11 @@ async function writeEmployee(
       )
   }
 
-  let nextUser: { id: string; role: Role } | null = null
+  let nextUser: { id: string; role: Role; email: string } | null = null
   if (nextUserId) {
     nextUser = await tx.user.findUnique({
       where: { id: nextUserId },
-      select: { id: true, role: true },
+      select: { id: true, role: true, email: true },
     })
     if (!nextUser) throw new EmployeeError(400, "Employee account not found")
     if (nextUser.role === Role.SUPERADMIN) {
@@ -552,6 +559,19 @@ async function writeEmployee(
         "Superadmin accounts cannot have employee records",
       )
     }
+    // A new sign-in email locks the owner out: the old address stops working
+    // and a database trigger blocks password recovery for the account. Forms
+    // may re-send the current address; only a different one is refused.
+    if (
+      nextUser.role === Role.ADMIN &&
+      input.email !== undefined &&
+      input.email !== normalizedEmail(nextUser.email) &&
+      placementOperation?.actorRoleAtTime !== Role.SUPERADMIN
+    )
+      throw new EmployeeError(
+        403,
+        "Only a Superadmin can change an Admin's email",
+      )
   }
 
   if (nextUserId && nextUser) {
@@ -933,8 +953,10 @@ export async function clearFormerDepartmentHeadTitle(
 export async function createEmployee(
   tx: Prisma.TransactionClient,
   input: EmployeeWriteInput,
+  operation: ManagementOperation,
 ) {
-  return writeEmployee(tx, null, input)
+  // The caller records the creation; here the operation only says who acts.
+  return writeEmployee(tx, null, input, { operation, placementOnly: true })
 }
 
 export async function updateEmployee(

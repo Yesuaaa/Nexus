@@ -161,10 +161,20 @@ export async function cancelProjectWorkspace(
 
       // Active projects keep their payments, but every request cancelled here
       // must have no held capture or live checkout (rows locked above).
-      await requireSettledInvoiceCheckouts(
-        tx,
-        cancellable.flatMap(({ requestId }) => (requestId ? [requestId] : [])),
-      )
+      for (const { name, requestId } of cancellable) {
+        if (!requestId) continue
+        try {
+          await requireSettledInvoiceCheckouts(tx, [requestId])
+        } catch (error) {
+          // With several services, say which booking is holding this up.
+          if (cancellable.length > 1 && error instanceof ServiceRequestsError)
+            throw new ServiceRequestsError(
+              error.status,
+              `${name}: ${error.message}`,
+            )
+          throw error
+        }
+      }
       await requireCancellablePayments(
         tx,
         cancellable.flatMap(({ status, requestId }) =>
@@ -258,24 +268,48 @@ export async function updateProjectWorkspaceStatus(
       if (!affected.length)
         throw new ServiceRequestsError(409, "This project is not on hold")
     } else {
+      // A cancelled service has nothing left to finish, so it neither blocks
+      // the others nor becomes completed with them.
+      const remaining = workspace.projects.filter(
+        ({ status: currentStatus }) => currentStatus !== "CANCELLED",
+      )
+      if (!remaining.length)
+        throw new ServiceRequestsError(
+          409,
+          "Cancelled projects cannot be completed",
+        )
       if (
-        workspace.projects.some(
+        remaining.some(
           ({ status: currentStatus }) =>
             !["IN_PROGRESS", "ON_HOLD", "COMPLETED"].includes(currentStatus),
         )
       )
         throw new ServiceRequestsError(
           409,
-          "Start every service and resolve cancelled services before completing the workspace",
+          "Start every service before completing the workspace",
         )
 
       const projects = await tx.project.findMany({
-        where: { id: { in: workspace.projects.map(({ id }) => id) } },
+        where: { id: { in: remaining.map(({ id }) => id) } },
         select: {
           id: true,
           name: true,
+          status: true,
+          clientId: true,
           workPlan: true,
-          milestones: { select: { deliveryStatus: true } },
+          milestones: {
+            select: {
+              deliveryStatus: true,
+              workflowFile: {
+                select: {
+                  clientDeliverableReviews: {
+                    where: { status: "REVISION_REQUESTED" },
+                    select: { clientId: true },
+                  },
+                },
+              },
+            },
+          },
         },
       })
       const hasUnfinishedTasks = projects.some((project) => {
@@ -302,6 +336,22 @@ export async function updateProjectWorkspaceStatus(
         throw new ServiceRequestsError(
           409,
           "Send every deliverable to the client before completing the workspace",
+        )
+      // Completed services take no new uploads, so only open ones can block.
+      if (
+        projects.some(
+          (project) =>
+            project.status !== "COMPLETED" &&
+            project.milestones.some(({ workflowFile }) =>
+              workflowFile?.clientDeliverableReviews.some(
+                ({ clientId }) => clientId === project.clientId,
+              ),
+            ),
+        )
+      )
+        throw new ServiceRequestsError(
+          409,
+          "Send the client the revisions they asked for before completing the workspace",
         )
 
       affected = workspace.projects.filter(

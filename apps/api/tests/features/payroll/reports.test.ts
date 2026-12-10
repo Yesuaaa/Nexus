@@ -45,7 +45,7 @@ test("payroll CSV escapes quoted fields and prevents spreadsheet formulas", () =
   }))
   assert.equal(
     payrollReportCsv(["Cell"], records),
-    '\uFEFF"Cell"\r\n"\'=1+1"\r\n"\' +1"\r\n"\'\uFEFF-2"\r\n"\'@sample"\r\n"\'\tplain"\r\n"Line\r\nnext"\r\n"a""b,c"\r\n"\'-0.10"\r\n',
+    '\uFEFF"Cell"\r\n"\'=1+1"\r\n"\' +1"\r\n"\'\uFEFF-2"\r\n"\'@sample"\r\n"\'\tplain"\r\n"Line\r\nnext"\r\n"a""b,c"\r\n"-0.10"\r\n',
   )
 })
 

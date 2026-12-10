@@ -63,6 +63,7 @@ test(
       assert.equal(refused.status, 409)
       assert.deepEqual(await refused.json(), {
         error: "Closed or cancelled service requests cannot be invoiced",
+        code: "REQUEST_CLOSED",
       })
     }
     const picker = (await (await send("/requests", "GET")).json()) as {

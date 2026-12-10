@@ -13,6 +13,7 @@ import {
 import type {
   ServicePackageInput,
   ServicePersistenceInput,
+  ServiceUpdateInput,
 } from "./services.schema.js"
 
 export const departmentSelect = {
@@ -135,6 +136,48 @@ function packageData(item: ServicePackageInput) {
     isActive: item.isActive,
     displayOrder: item.displayOrder,
     isRecommended: item.isRecommended,
+  }
+}
+
+async function savePackages(
+  tx: Prisma.TransactionClient,
+  serviceId: string,
+  packages: ServicePackageInput[],
+  saved: { id: string; name: string }[],
+) {
+  await tx.servicePackage.deleteMany({
+    where: {
+      serviceId,
+      id: { notIn: packages.flatMap((item) => (item.id ? [item.id] : [])) },
+    },
+  })
+
+  if (packages.some((item) => item.isRecommended)) {
+    await tx.servicePackage.updateMany({
+      where: { serviceId },
+      data: { isRecommended: false },
+    })
+  }
+  // Names are unique per service: free the old ones first so packages can
+  // swap names.
+  for (const { id, name } of saved) {
+    if (packages.some((item) => item.id === id && item.name !== name))
+      await tx.servicePackage.update({
+        where: { id },
+        data: { name: `renaming:${id}` },
+      })
+  }
+  for (const item of packages) {
+    if (item.id) {
+      await tx.servicePackage.update({
+        where: { id: item.id },
+        data: packageData(item),
+      })
+    } else {
+      await tx.servicePackage.create({
+        data: { ...packageData(item), serviceId },
+      })
+    }
   }
 }
 
@@ -320,9 +363,16 @@ export const servicesRepository = {
     })
   },
 
-  async update(id: string, data: ServicePersistenceInput) {
+  /** Returns `null` when the service changed after `expectedUpdatedAt`. */
+  async update(id: string, data: ServiceUpdateInput, expectedUpdatedAt: Date) {
     const prisma = getPrisma()!
     return prisma.$transaction(async (tx) => {
+      // Also locks the row, so two saves of the same version can't both win.
+      const claimed = await tx.service.updateMany({
+        where: { id, updatedAt: expectedUpdatedAt },
+        data: { updatedAt: new Date() },
+      })
+      if (!claimed.count) return null
       const before = await tx.service.findUniqueOrThrow({
         where: { id },
         include: serviceInclude,
@@ -339,31 +389,7 @@ export const servicesRepository = {
         ? await tx.pricingTemplate.create({ data: pricingTemplate })
         : null
 
-      await tx.servicePackage.deleteMany({
-        where: {
-          serviceId: id,
-          id: { notIn: packages.flatMap((item) => (item.id ? [item.id] : [])) },
-        },
-      })
-
-      if (packages.some((item) => item.isRecommended)) {
-        await tx.servicePackage.updateMany({
-          where: { serviceId: id },
-          data: { isRecommended: false },
-        })
-      }
-      for (const item of packages) {
-        if (item.id) {
-          await tx.servicePackage.update({
-            where: { id: item.id },
-            data: packageData(item),
-          })
-        } else {
-          await tx.servicePackage.create({
-            data: { ...packageData(item), serviceId: id },
-          })
-        }
-      }
+      if (packages) await savePackages(tx, id, packages, before.packages)
 
       const result = await tx.service.update({
         where: { id },

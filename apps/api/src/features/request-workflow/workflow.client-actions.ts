@@ -4,6 +4,12 @@ import { readTransaction } from "../../lib/database-read.js"
 import { activeAccount, activeStaff } from "../../shared/query/accounts.js"
 import { PAGE_SIZE, pageWindow } from "../../shared/query/pagination.js"
 import {
+  invoiceSummary,
+  invoiceWorkflowPaymentSelect,
+} from "../billing/billing-summary.js"
+import { unbillableRequestStatuses } from "../billing/billing-writes.js"
+import { workflowCheckoutMode } from "./workflow-simulator.js"
+import {
   canSubmitAgreement,
   closedRequestStatuses,
   financialWorkflowStates,
@@ -127,6 +133,13 @@ export function listClientOutstandingActions(clientId: string, page: number) {
         },
       },
     })
+    const checkoutMode = await workflowCheckoutMode(tx)
+    const paymentReason =
+      checkoutMode === "xendit-live"
+        ? "Pay the outstanding balance through Xendit."
+        : checkoutMode === "xendit-test"
+          ? "Pay the outstanding balance through Xendit test checkout."
+          : "Pay the outstanding balance."
     const actions: Action[] = []
     for (const request of records) {
       const common = {
@@ -168,8 +181,7 @@ export function listClientOutstandingActions(clientId: string, page: number) {
           ...common,
           id: `quotation:${quote.id}`,
           title: "Review your quotation",
-          reason:
-            "Accept, decline, or request revisions to the latest quotation.",
+          reason: "Accept or request revisions to the latest quotation.",
           deadline: quote.validUntil,
         })
       }
@@ -196,10 +208,57 @@ export function listClientOutstandingActions(clientId: string, page: number) {
             ...common,
             id: `payment:${payment.id}`,
             title: "Complete your payment",
-            reason: "Pay the outstanding balance through Xendit test checkout.",
+            reason: paymentReason,
           })
         }
       }
+    }
+    // Unpaid invoices from Billing logs. Those of a closed or cancelled request
+    // can't be paid online, so they aren't something to do here.
+    const invoices = await tx.invoice.findMany({
+      where: {
+        clientId,
+        client: { ...activeAccount, role: "USER" },
+        status: "ISSUED",
+        request: {
+          clientId,
+          status: { notIn: [...unbillableRequestStatuses] },
+        },
+      },
+      orderBy: [{ dueDate: "asc" }, { id: "asc" }],
+      select: {
+        id: true,
+        invoiceNumber: true,
+        requestId: true,
+        status: true,
+        total: true,
+        currency: true,
+        dueDate: true,
+        request: { select: { service: { select: { name: true } } } },
+        payments: { select: { amount: true } },
+        workflowPayment: { select: invoiceWorkflowPaymentSelect },
+      },
+    })
+    for (const invoice of invoices) {
+      const { outstanding, displayStatus } = invoiceSummary(invoice, now)
+      if (Number(outstanding) <= 0) continue
+      const amount = new Intl.NumberFormat("en-PH", {
+        style: "currency",
+        currency: invoice.currency,
+      }).format(Number(outstanding))
+      actions.push({
+        id: `invoice:${invoice.id}`,
+        requestId: invoice.requestId,
+        reference: invoice.invoiceNumber,
+        service: invoice.request.service.name,
+        title:
+          displayStatus === "OVERDUE"
+            ? "Pay your overdue invoice"
+            : "Pay your invoice",
+        reason: `${amount} is still to be paid.`,
+        deadline: invoice.dueDate,
+        destination: `/billing-logs?invoice=${encodeURIComponent(invoice.id)}`,
+      })
     }
     const deliverables = await tx.projectMilestone.findMany({
       where: {

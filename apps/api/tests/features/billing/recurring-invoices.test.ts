@@ -459,3 +459,178 @@ test(
     assert.equal(await prisma.invoice.count(), 9)
   },
 )
+
+test(
+  "a first bill can move earlier, retried creation keeps one schedule, and blank terms use the defaults",
+  { timeout: 120_000 },
+  async (t) => {
+    const { prisma, base } = await startPgliteApp(t)
+    for (const [key, value] of [
+      ["NODE_ENV", "test"],
+      ["BILLING_LOCAL_RECURRING", "true"],
+    ]) {
+      const previous = process.env[key]
+      process.env[key] = value
+      t.after(() => {
+        if (previous === undefined) delete process.env[key]
+        else process.env[key] = previous
+      })
+    }
+    const user = (name: string, role: Role) =>
+      prisma.user.create({
+        data: {
+          email: name + "@example.test",
+          passwordHash: "test-only",
+          role,
+        },
+      })
+    const admin = await user("first-bill-admin", Role.ADMIN)
+    const client = await user("first-bill-client", Role.USER)
+    const service = await prisma.service.create({
+      data: { name: "Retainer", description: "Test" },
+    })
+    const request = await prisma.serviceRequest.create({
+      data: { clientId: client.id, serviceId: service.id, title: "Retainer" },
+    })
+    const input = {
+      requestId: request.id,
+      description: "Retainer",
+      startDate: "2026-12-20",
+      endDate: "",
+      billingDay: 15,
+      dueDays: 7,
+      paymentTerms: "",
+      items: [{ description: "Retainer", quantity: 1, unitPrice: "100.00" }],
+    }
+
+    // 08:00 in Manila on the given day.
+    const on = (day: string) => new Date(`${day}T00:00:00Z`)
+    const firstBill = async (changes: Partial<typeof input>, day: string) => {
+      const created = await saveRecurringSchedule(
+        admin.id,
+        input,
+        undefined,
+        on("2026-12-10"),
+      )
+      assert.equal(iso(created.nextDate), "2027-01-15")
+      const edited = await saveRecurringSchedule(
+        admin.id,
+        { ...input, ...changes, version: created.version },
+        created.id,
+        on(day),
+      )
+      return iso(edited.nextDate)
+    }
+    assert.equal(
+      await firstBill({ billingDay: 25 }, "2026-12-10"),
+      "2026-12-25",
+    )
+    assert.equal(
+      await firstBill({ startDate: "2026-12-12" }, "2026-12-10"),
+      "2026-12-15",
+    )
+    // Never before today, and never moved by an unrelated change.
+    assert.equal(
+      await firstBill({ startDate: "2026-12-01", billingDay: 5 }, "2026-12-10"),
+      "2027-01-05",
+    )
+    assert.equal(
+      await firstBill({ description: "Renamed" }, "2026-12-10"),
+      "2027-01-15",
+    )
+    // Already overdue: an earlier day keeps the date it should have run on.
+    assert.equal(
+      await firstBill({ billingDay: 10 }, "2027-01-20"),
+      "2027-01-15",
+    )
+
+    const headers = {
+      Authorization: "Bearer " + (await issueSession(admin)).token,
+      "Content-Type": "application/json",
+    }
+    const post = (suffix: string, body: object) =>
+      fetch(base + "/billing/recurring" + suffix, {
+        method: "POST",
+        headers,
+        body: JSON.stringify(body),
+      })
+    const before = await prisma.recurringInvoiceSchedule.count()
+    const submission = {
+      ...input,
+      idempotencyKey: "5b1c1a53-6a3f-4c0f-9c59-3c1f4d0c7f11",
+    }
+    const attempts = await Promise.all([
+      post("", submission),
+      post("", submission),
+    ])
+    attempts.push(await post("", submission))
+    const ids = new Set<string>()
+    for (const attempt of attempts) {
+      assert.equal(attempt.status, 201, await attempt.clone().text())
+      ids.add(((await attempt.json()) as { id: string }).id)
+    }
+    assert.equal(ids.size, 1)
+    assert.equal(await prisma.recurringInvoiceSchedule.count(), before + 1)
+    assert.equal(
+      (await post("", { ...submission, billingDay: 20 })).status,
+      409,
+    )
+    assert.equal(
+      (await post("", { ...submission, idempotencyKey: "not-a-key" })).status,
+      400,
+    )
+    // The same details under a new key are a second schedule on purpose.
+    const second = await post("", {
+      ...submission,
+      idempotencyKey: "e0a8d8a5-7b0e-4c55-8a5b-8a1f3b6f2d22",
+    })
+    assert.equal(second.status, 201)
+    assert.equal(await prisma.recurringInvoiceSchedule.count(), before + 2)
+
+    const schedule = (await second.json()) as { id: string; version: number }
+    const listed = await fetch(base + "/billing/recurring?id=" + schedule.id, {
+      headers,
+    })
+    assert.deepEqual(
+      ((await listed.json()) as { rows: { id: string }[] }).rows.map(
+        ({ id }) => id,
+      ),
+      [schedule.id],
+    )
+    // Retrying a cycle that isn't waiting is refused instead of doing nothing.
+    await prisma.recurringInvoiceSchedule.update({
+      where: { id: schedule.id },
+      data: { nextDate: on("2099-01-15") },
+    })
+    assert.equal(
+      (await post(`/${schedule.id}/retry`, { version: schedule.version }))
+        .status,
+      409,
+    )
+
+    await prisma.billingConfiguration.upsert({
+      where: { id: "global" },
+      update: { defaultTerms: "Net 30 by default" },
+      create: { id: "global", defaultTerms: "Net 30 by default" },
+    })
+    const draft = await generateRecurringCycle(schedule.id, on("2099-01-15"))
+    assert.ok(draft)
+    assert.equal(draft.recurringTerms, "")
+    const issue = await fetch(
+      base + "/billing/invoices/" + draft.id + "/issue",
+      {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ version: draft.version }),
+      },
+    )
+    assert.equal(issue.status, 200, await issue.clone().text())
+    const issued = await prisma.invoice.findUniqueOrThrow({
+      where: { id: draft.id },
+    })
+    assert.equal(
+      (issued.issuedSnapshot as { paymentTerms: string }).paymentTerms,
+      "Net 30 by default",
+    )
+  },
+)

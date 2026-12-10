@@ -37,7 +37,12 @@ export type TestWorkflow = {
   events: { type: string; summary: string; entityId: string | null }[]
   files: { id: string; name: string; size: number }[]
   internal?: {
-    staff: { id: string; assigned: boolean; activeProjectCount: number }[]
+    staff: {
+      id: string
+      assigned: boolean
+      eligible: boolean
+      activeProjectCount: number
+    }[]
     events: { type: string; summary: string }[]
   }
 }

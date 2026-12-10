@@ -10,6 +10,7 @@ import {
   AdministrativeCapability,
   hasAdministrativeCapability,
 } from "../auth/auth.capabilities.js"
+import { requestStatusFilter } from "../client-services/client-services.repository.js"
 import { requestSelect } from "./request-inbox.service.js"
 import { parseInboxFilters } from "./request-inbox.schema.js"
 import { administrativeWorkflowSnapshot } from "../request-workflow/administrative-workflow.service.js"
@@ -102,7 +103,7 @@ administrativeRequestsRouter.get("/", async (request, response) => {
   )
     fail(400, "Invalid administrative request filters")
   const where: Prisma.ServiceRequestWhereInput = {
-    ...(status ? { status: status as ServiceRequestStatus } : {}),
+    ...requestStatusFilter(status as ServiceRequestStatus | ""),
     ...insensitive<Prisma.ServiceRequestWhereInput>(filters.search, [
       "id",
       "title",
@@ -110,6 +111,7 @@ administrativeRequestsRouter.get("/", async (request, response) => {
       "packageName",
       (text) => ({ service: { name: text } }),
       (text) => ({ client: { fullName: text } }),
+      (text) => ({ client: { email: text } }),
     ]),
   }
   // AND keeps routing filters independent from the search helper's OR clauses.

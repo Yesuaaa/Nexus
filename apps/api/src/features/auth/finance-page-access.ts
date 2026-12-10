@@ -16,6 +16,9 @@ const billingPages: Record<string, string> = {
   "payment-methods": "settings",
 }
 
+const billingRead = (...pages: string[]): PageGrant[] =>
+  pages.map((page) => [`billing-${page}`, "read"])
+
 export function billingPageGrants(
   path: string,
   method: string,
@@ -25,6 +28,12 @@ export function billingPageGrants(
     ? billingPages[resource]
     : undefined
   if (!page) return []
+  // The invoice and schedule forms both pick a request and show the default
+  // terms and payment methods, so either page may read them.
+  if (method === "GET" && path === "/requests")
+    return billingRead("invoices", "recurring")
+  if (method === "GET" && path === "/settings")
+    return billingRead("settings", "invoices", "recurring")
   const action: AdminPageAction =
     method === "GET"
       ? "read"
@@ -62,6 +71,8 @@ export function payrollPageGrants(
   switch (resource) {
     case "overview":
       return [["payroll-overview", "read"]]
+    case "approvals":
+      return [["payroll-approvals", "read"]]
     case "reports":
       return [["payroll-reports", path.endsWith("/export") ? "create" : "read"]]
     case "periods":

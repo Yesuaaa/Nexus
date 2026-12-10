@@ -1247,6 +1247,8 @@ test(
         })
         assert.equal(retained.userId, null)
         assert.equal(retained.departmentId, employee.departmentId)
+        // HR can still open the record to edit it or create a new login.
+        assert.equal((await json(path)).employee.hasAccount, false)
         await json(path, "PUT", { fullName: "Profile Without Login" }, 200)
         await json(
           `${path}/account`,
@@ -1314,10 +1316,10 @@ test(
             },
           })
         const list = await json("/employees?search=directory")
-        assert.equal(list.total, 2)
+        assert.equal(list.total, 3)
         const rows = list.employees as unknown as {
           id: string
-          accountId: string
+          accountId: string | null
           hasEmployeeRecord: boolean
           employeeId: string
           employmentType: string | null
@@ -1325,6 +1327,13 @@ test(
           fullName: string
           accountIsActive: boolean
         }[]
+        // The record without a login is listed, and never matched by email.
+        assert.deepEqual(
+          rows
+            .filter((row) => row.accountId === null)
+            .map((row) => row.employeeId),
+          ["EXP-DIR-ORPHAN"],
+        )
         const missing = rows.find((row) => row.accountId === staffAccount.id)!
         assert.equal(missing.hasEmployeeRecord, false)
         assert.equal(missing.employeeId, "")

@@ -116,12 +116,12 @@ test(
     const before = await snapshot()
     for (const { token } of tokens) {
       for (const [filter, total] of [
-        ["", 5],
-        ["&status=ACTIVE", 3],
+        ["", 6],
+        ["&status=ACTIVE", 4],
         ["&status=ON_LEAVE", 1],
         ["&status=INACTIVE", 1],
         ["&archived=true", 1],
-        ["&employmentType=FULL_TIME", 1],
+        ["&employmentType=FULL_TIME", 2],
         ["&employmentType=PART_TIME", 1],
         ["&employmentType=CONTRACT", 1],
         ["&employmentType=INTERN", 1],

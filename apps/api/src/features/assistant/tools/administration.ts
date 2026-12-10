@@ -16,8 +16,10 @@ import {
   boolean,
   bothRoles,
   choice,
+  findListed,
   id,
   label,
+  nameMismatch,
   nullable,
   object,
   oneOf,
@@ -25,6 +27,7 @@ import {
   optOneOf,
   optStr,
   page,
+  personName,
   pick,
   rowsOf,
   search,
@@ -35,6 +38,7 @@ import {
   withQuery,
   type Args,
   type AssistantTool,
+  type Listing,
   type ReadAsAdmin,
   type Row,
 } from "./kit.js"
@@ -112,12 +116,35 @@ async function findAccount(
   return rowsOf(result.body, "users").find((row) => row.id === userId)
 }
 
+/** The problem when the account's id and the name on the card don't match. */
+const accountMismatch = (account: Row, input: Args) =>
+  nameMismatch(
+    "user account",
+    personName(account),
+    str(input, "userName"),
+    "list_user_accounts",
+  )
+
+const accountListing: Listing = {
+  what: "user account",
+  lookup: "list_user_accounts",
+  path: (search, page) =>
+    withQuery("/api/users", { search: search?.slice(0, 100), page }),
+  rows: "users",
+  name: "fullName",
+  // An account without a name is shown by its email.
+  alias: "email",
+  maxPages: 10,
+}
+
 const notFound =
   "Account not found. Look it up again with list_user_accounts (inTrash true for Trash)."
 
 /** The API refuses changes to your own role or status; say so before a card. */
 async function isSignedInUser(read: ReadAsAdmin, userId: string) {
   const me = await read("/api/auth/me")
+  if (me.status !== 200)
+    throw new Error(`own account lookup returned ${me.status}`)
   const user =
     typeof me.body === "object" && me.body !== null
       ? (me.body as Row).user
@@ -261,6 +288,16 @@ const writes: AssistantTool[] = [
       }
     },
     title: (value) => `Update ${owner(value)} account details`,
+    verify: async (value, read) => {
+      const input = args(value)
+      const account = await findListed(
+        read,
+        accountListing,
+        id(input, "userId"),
+        str(input, "userName"),
+      )
+      return typeof account === "string" ? account : null
+    },
   },
   {
     name: "change_user_account_role",
@@ -289,6 +326,8 @@ const writes: AssistantTool[] = [
       if (await isSignedInUser(read, id(input, "userId"))) return ownAccount
       const account = await findAccount(read, input, false)
       if (!account) return notFound
+      const problem = accountMismatch(account, input)
+      if (problem) return problem
       if (account.role === role)
         return `${label(value, "userName")} is already ${roleNames[role]}.`
       const headOf = pick(account.headOf, ["name"]).name
@@ -325,6 +364,8 @@ const writes: AssistantTool[] = [
       if (await isSignedInUser(read, id(input, "userId"))) return ownAccount
       const account = await findAccount(read, input, false)
       if (!account) return notFound
+      const problem = accountMismatch(account, input)
+      if (problem) return problem
       return account.isActive === isActive
         ? `${label(value, "userName")}'s account is already ${isActive ? "active" : "deactivated"}.`
         : null
@@ -340,9 +381,16 @@ const writes: AssistantTool[] = [
     parameters: object({ ...accountFields, userEmail }),
     build: (value) => ({ method: "DELETE", path: accountPath(args(value)) }),
     title: (value) => `Move ${owner(value)} account to Trash`,
+    card: {
+      button: "Move to Trash",
+      note: "The account can be restored from Trash.",
+    },
     verify: async (value, read) => {
-      const account = await findAccount(read, args(value), false)
+      const input = args(value)
+      const account = await findAccount(read, input, false)
       if (!account) return notFound
+      const problem = accountMismatch(account, input)
+      if (problem) return problem
       return account.isActive === false
         ? null
         : "Deactivate the account first with set_user_account_active, then move it to Trash."
@@ -361,10 +409,13 @@ const writes: AssistantTool[] = [
       path: accountPath(args(value), "/restore"),
     }),
     title: (value) => `Restore ${owner(value)} account from Trash`,
-    verify: async (value, read) =>
-      (await findAccount(read, args(value), true))
-        ? null
-        : "That account is not in Trash. Look it up again with list_user_accounts (inTrash true).",
+    verify: async (value, read) => {
+      const input = args(value)
+      const account = await findAccount(read, input, true)
+      return account
+        ? accountMismatch(account, input)
+        : "That account is not in Trash. Look it up again with list_user_accounts (inTrash true)."
+    },
   },
   {
     name: "delete_user_account_permanently",
@@ -380,10 +431,13 @@ const writes: AssistantTool[] = [
     }),
     title: (value) =>
       `Permanently delete ${owner(value)} account (cannot be undone)`,
-    verify: async (value, read) =>
-      (await findAccount(read, args(value), true))
-        ? null
-        : "Only accounts in Trash can be deleted permanently. Move it to Trash first, or look it up again with list_user_accounts (inTrash true).",
+    verify: async (value, read) => {
+      const input = args(value)
+      const account = await findAccount(read, input, true)
+      return account
+        ? accountMismatch(account, input)
+        : "Only accounts in Trash can be deleted permanently. Move it to Trash first, or look it up again with list_user_accounts (inTrash true)."
+    },
   },
 ]
 

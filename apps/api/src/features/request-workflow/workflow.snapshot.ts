@@ -32,7 +32,7 @@ export function nextAction(state: string) {
     QUOTATION_PENDING:
       "The department head is preparing the quotation or awaiting internal approval.",
     CLIENT_APPROVAL:
-      "The client must formally accept, decline, or request revisions to the latest valid quotation.",
+      "The client must formally accept or request revisions to the latest valid quotation.",
     REVISION_REQUESTED: "The department head will send a revised quotation.",
     AGREEMENT_PAYMENT_PENDING:
       "Complete the required payment before the department head assigns staff and activates the service workspace.",
@@ -299,9 +299,16 @@ export async function snapshot(
     const [staff, approvers, internalEvents] = await Promise.all([
       permissions.manage
         ? tx.employee.findMany({
+            // Team members who left the department or lost their login stay
+            // listed, so the head can see why activation needs a new approval.
             where: {
-              departmentId: request.acceptedDepartmentId!,
-              user: activeStaff,
+              OR: [
+                {
+                  departmentId: request.acceptedDepartmentId!,
+                  user: activeStaff,
+                },
+                { projectAssignments: { some: { project: { requestId } } } },
+              ],
             },
             orderBy: [{ status: "asc" }, { fullName: "asc" }],
             select: {
@@ -309,6 +316,10 @@ export async function snapshot(
               fullName: true,
               position: true,
               status: true,
+              departmentId: true,
+              user: {
+                select: { role: true, isActive: true, accountDeletedAt: true },
+              },
               profileSpecialties: true,
               projectAssignments: {
                 select: {
@@ -358,6 +369,12 @@ export async function snapshot(
         fullName: employee.fullName,
         position: employee.position,
         status: employee.status,
+        eligible:
+          employee.status === "ACTIVE" &&
+          employee.departmentId === request.acceptedDepartmentId &&
+          employee.user?.role === activeStaff.role &&
+          employee.user.isActive &&
+          !employee.user.accountDeletedAt,
         skills: employee.profileSpecialties,
         activeProjectCount: employee.projectAssignments.filter(
           (assignment) => assignment.project.status === "IN_PROGRESS",

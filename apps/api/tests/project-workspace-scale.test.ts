@@ -154,9 +154,10 @@ test(
       workspaceGroups: 1,
       projectsWithTasks: 40,
       projectsWithoutTasks: 120,
-      totalTasks: 2_000,
-      completedTasks: 800,
-      outstandingTasks: 1_200,
+      // The 13 cancelled projects' 50 tasks each are nobody's work any more.
+      totalTasks: 1_350,
+      completedTasks: 540,
+      outstandingTasks: 810,
       upcomingTasks: 0,
       overdueTasks: 0,
     })

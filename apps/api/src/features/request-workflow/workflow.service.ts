@@ -582,6 +582,37 @@ async function runAction(
       )
       break
     }
+    case "RETURN_QUOTATION": {
+      if (!permissions.approveQuotation)
+        fail(
+          "Only the explicitly assigned quotation approver can return this quotation",
+          403,
+        )
+      requireStage("QUOTATION_PENDING")
+      const latest = await tx.workflowQuotation.findFirst({
+        where: { requestId },
+        orderBy: { version: "desc" },
+      })
+      if (
+        !latest ||
+        latest.id !== command.quotationId ||
+        latest.status !== "PENDING_INTERNAL"
+      )
+        fail("Only the latest pending quotation can be returned", 409)
+      // The quotation was never published, so the client sees neither this
+      // version nor the note. The stage stays with the department head.
+      await tx.workflowQuotation.update({
+        where: { id: latest.id },
+        data: { status: "REVISION_REQUESTED", decisionNote: command.note },
+      })
+      await event(
+        "QUOTATION_RETURNED",
+        `Quotation v${latest.version} was returned by the approver. ${command.note}`,
+        latest.id,
+        true,
+      )
+      break
+    }
     case "RESPOND_QUOTATION": {
       requireClient()
       requireStage("CLIENT_APPROVAL")
@@ -704,9 +735,9 @@ async function runAction(
       await tx.serviceRequest.update({
         where: { id: requestId },
         data: {
-          quotedPrice: quote.total,
           agreedPrice: quote.total,
-          currency: quote.currency,
+          // The currency belongs to the price shown at submission, if there was one.
+          ...(request.quotedPrice === null ? { currency: quote.currency } : {}),
         },
       })
       await setState("AGREEMENT_PAYMENT_PENDING")
@@ -1059,7 +1090,7 @@ async function runAction(
       })
       await event(
         "WORKFLOW_RESUMED",
-        "The department head resumed this workflow.",
+        `The department head resumed this workflow.${command.note ? ` ${command.note}` : ""}`,
       )
       break
     case "CANCEL":
