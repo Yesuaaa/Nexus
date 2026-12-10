@@ -140,6 +140,7 @@ export type Workflow = {
   } | null
   events: WorkflowEvent[]
   internal?: {
+    teams?: { id: string; name: string; employeeIds: string[] }[]
     staff: {
       id: string
       fullName: string
@@ -148,6 +149,12 @@ export type Workflow = {
       skills: string[]
       activeProjectCount: number
       assigned: boolean
+      availability?: {
+        onFullDayLeave: boolean
+        capacityHours: number | null
+        assignedHours: number
+        hasUnestimatedAssignments: boolean
+      }
     }[]
     approvers: { id: string; fullName: string | null }[]
     quotationApproverId: string | null
@@ -230,7 +237,12 @@ export type WorkflowAction =
       quotationApproverId: string | null
       paymentVerifierId?: string | null
     }
-  | { type: "STAFF_PROJECT"; employeeIds: string[] }
+  | {
+      type: "STAFF_PROJECT"
+      employeeIds: string[]
+      teamIds?: string[]
+      expectedEmployeeIds?: string[]
+    }
   | { type: "ACTIVATE_PROJECT"; projectName?: string }
   | { type: "HOLD" | "RESUME" | "CANCEL"; note: string }
   | { type: "INTERNAL_NOTE"; note: string }

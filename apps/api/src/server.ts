@@ -10,6 +10,7 @@ import {
   authEmailEnabled,
 } from "./features/auth/auth.email.js"
 import { conversationRealtime } from "./features/request-conversations/request-conversations.realtime.js"
+import { reconcileProjectStaffChats } from "./features/internal-conversations/project-staff-chat-reconciliation.js"
 import {
   completeElapsedConversationMeetings,
   purgeExpiredConversationMessages,
@@ -135,6 +136,22 @@ export function startApi(): {
   const meetingCompletionTimer = setInterval(completeMeetings, 15_000)
   meetingCompletionTimer.unref()
 
+  let staffChatRun: Promise<void> | undefined
+  function reconcileStaffChats() {
+    if (isShuttingDown || staffChatRun) return
+    staffChatRun = canRunMaintenance()
+      .then(async (ready) => {
+        if (ready) await reconcileProjectStaffChats()
+      })
+      .catch(() => console.error("Unable to reconcile project staff chats"))
+      .finally(() => {
+        staffChatRun = undefined
+      })
+  }
+  const staffChatTimer = setInterval(reconcileStaffChats, 30_000)
+  staffChatTimer.unref()
+  reconcileStaffChats()
+
   let reminderRun: Promise<void> | undefined
   function captureReminders() {
     if (isShuttingDown || reminderRun) return
@@ -170,12 +187,13 @@ export function startApi(): {
       clearInterval(logPurgeTimer)
       clearInterval(reminderTimer)
       clearInterval(meetingCompletionTimer)
+      clearInterval(staffChatTimer)
     },
     cleanupResources: async () => {
       const results = await Promise.allSettled([
         Promise.resolve().then(() => conversationRealtime.shutdown?.()),
         Promise.resolve().then(async () => {
-          await reminderRun
+          await Promise.all([reminderRun, staffChatRun])
           await getPrisma()?.$disconnect()
         }),
       ])

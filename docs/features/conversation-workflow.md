@@ -1,5 +1,11 @@
 # Conversation-centered service requests
 
+Department heads can approve staffing from existing teams in the responsible department, select individual staff, or combine both. Team selections expand to the current employee IDs at approval. Duplicate employees count once, and project assignments are stored independently of later department roster changes.
+
+Staffing approval and activation check current department, employee and login eligibility and approved full-day leave. The picker shows recorded weekly capacity and allocations as planning context. Over-capacity and unknown workload estimates are advisory.
+
+The activation dialog can activate a project with more than 30 eligible staff when those assignments already exist. The staffing approval action accepts up to 30 distinct employees.
+
 Developed: 2026-10-30
 
 After a department head accepts a request for consultation, its existing conversation becomes the workspace for requirements, consultation appointments, quotations, formal client decisions, agreements, payment evidence, and project activation. Booking submission, department routing, and ordinary messages retain their existing records and endpoints.

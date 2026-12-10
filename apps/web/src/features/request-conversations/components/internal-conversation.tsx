@@ -384,7 +384,9 @@ function InternalConversationPanel({
                           }
                           grouped={grouped}
                           groupedWithNext={groupedWithNext}
-                          showSender={Boolean(history.participants)}
+                          showSender={Boolean(
+                            history.group || history.participants,
+                          )}
                           {...messageActions.forMessage(
                             message,
                             message.sender.fullName || "Participant",
@@ -440,7 +442,9 @@ function InternalConversationPanel({
                 ) : (
                   <p className="m-0 shrink-0 border-t border-[color:var(--portal-border,#cbd5e1)] px-5 py-4 text-xs text-[color:var(--portal-secondary-text,#52627a)]">
                     {history.archived
-                      ? "This project is complete or cancelled. The chat is archived and read-only."
+                      ? kind === "project"
+                        ? "This project is complete or cancelled. The chat is archived and read-only."
+                        : "This chat is archived and read-only."
                       : "Messaging is unavailable for this account."}
                   </p>
                 )}

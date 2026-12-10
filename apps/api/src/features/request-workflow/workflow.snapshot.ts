@@ -6,6 +6,7 @@ import { projectWorkspaceIdentity } from "../project-workspace/workspace-identit
 import { xenditCardLimits } from "./xendit-client.js"
 import { workflowCheckoutMode } from "./workflow-simulator.js"
 import { isSandboxWorkflowPayment } from "./workflow-payment.js"
+import { bookingStaffAvailability, bookingTeams } from "./workflow-staffing.js"
 
 const eventSelect = {
   id: true,
@@ -296,7 +297,7 @@ export async function snapshot(
   ])
   let internal
   if (!permissions.isClient) {
-    const [staff, approvers, internalEvents] = await Promise.all([
+    const [staff, teams, approvers, internalEvents] = await Promise.all([
       permissions.manage
         ? tx.employee.findMany({
             where: {
@@ -318,6 +319,9 @@ export async function snapshot(
               },
             },
           })
+        : [],
+      permissions.manage && request.acceptedDepartmentId
+        ? bookingTeams(tx, request.acceptedDepartmentId)
         : [],
       permissions.manage
         ? tx.user.findMany({
@@ -352,13 +356,25 @@ export async function snapshot(
         orderBy: [{ createdAt: "asc" }, { id: "asc" }],
       }),
     ])
+    const availability = staff.length
+      ? await bookingStaffAvailability(
+          tx,
+          staff.map(({ id }) => id),
+        )
+      : undefined
     internal = {
+      teams: teams.map(({ id, name, employees }) => ({
+        id,
+        name,
+        employeeIds: employees.map(({ id }) => id),
+      })),
       staff: staff.map((employee) => ({
         id: employee.id,
         fullName: employee.fullName,
         position: employee.position,
         status: employee.status,
         skills: employee.profileSpecialties,
+        availability: availability?.get(employee.id),
         activeProjectCount: employee.projectAssignments.filter(
           (assignment) => assignment.project.status === "IN_PROGRESS",
         ).length,
