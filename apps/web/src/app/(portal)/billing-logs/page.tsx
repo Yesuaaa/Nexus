@@ -10,6 +10,10 @@ import { contentClass, focusRing } from "@/components/layout/styles"
 import { PageHeader } from "@/components/layout/page-header"
 import { Alert } from "@/components/ui/alert"
 import {
+  DataTableEmptyState,
+  DataTableErrorState,
+} from "@/components/ui/responsive-data-table"
+import {
   Table,
   TableHeader,
   TableBody,
@@ -196,14 +200,7 @@ export default function BillingLogsPage() {
       </Suspense>
 
       {error ? (
-        <div className="mt-6">
-          <Alert variant="text" className="text-sm">
-            {error}
-          </Alert>
-          <Button variant="outline" size="sm" className="mt-2" onClick={retry}>
-            Try again
-          </Button>
-        </div>
+        <DataTableErrorState className="mt-6" message={error} onRetry={retry} />
       ) : payments === null ? (
         <div
           className="mt-6 space-y-6"
@@ -280,9 +277,7 @@ export default function BillingLogsPage() {
                 ))}
               </ul>
             ) : (
-              <p className="rounded-lg border border-[color:var(--portal-border,#e2e8f0)] px-4 py-3 text-xs text-[color:var(--portal-secondary-text,#52627a)]">
-                No payments due.
-              </p>
+              <DataTableEmptyState title="No payments due." />
             )}
           </section>
 
@@ -320,9 +315,7 @@ export default function BillingLogsPage() {
                 })}
               </ul>
             ) : (
-              <p className="rounded-lg border border-[color:var(--portal-border,#e2e8f0)] px-4 py-3 text-xs text-[color:var(--portal-secondary-text,#52627a)]">
-                No payment history yet.
-              </p>
+              <DataTableEmptyState title="No payment history yet." />
             )}
           </section>
         </div>

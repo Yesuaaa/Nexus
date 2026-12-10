@@ -90,6 +90,13 @@ test(
     for (const path of [runPath, runPath.replace("/runs/", "/RUNS/")])
       assert.equal((await call(runsOnly, path)).status, 200, path)
 
+    for (const path of ["/payroll/approvals", "/payroll/APPROVALS"]) {
+      const response = await call(runsOnly, path)
+      assert.equal(response.status, 403, path)
+      assert.deepEqual(await response.json(), denied, path)
+      assert.equal((await call(reviewer, path)).status, 200, path)
+    }
+
     for (const path of runOperations[0].paths)
       assert.equal((await call(reviewer, runPath + path)).status, 200, path)
     for (const { paths } of runOperations.slice(2))

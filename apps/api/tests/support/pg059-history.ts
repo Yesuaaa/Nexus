@@ -10,6 +10,8 @@ export const summaryA = {
   total: 12,
   pending: 3,
   inProgress: 4,
+  underConsultation: 3,
+  activated: 1,
   completed: 2,
   cancelled: 3,
 }
@@ -17,6 +19,8 @@ export const summaryB = {
   total: 2,
   pending: 1,
   inProgress: 0,
+  underConsultation: 0,
+  activated: 0,
   completed: 1,
   cancelled: 0,
 }
@@ -24,6 +28,8 @@ export const summaryEmpty = {
   total: 0,
   pending: 0,
   inProgress: 0,
+  underConsultation: 0,
+  activated: 0,
   completed: 0,
   cancelled: 0,
 }

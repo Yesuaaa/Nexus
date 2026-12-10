@@ -6,7 +6,10 @@ import { sileo } from "@/lib/toast"
 import { ArrowLeft, CheckCircle2 } from "lucide-react"
 import { ServicePagination } from "../components/service-pagination"
 import { ConfirmationDialog } from "@/components/ui/confirmation-dialog"
-import { EmptyState } from "@/components/ui/empty-state"
+import {
+  DataTableEmptyState,
+  DataTableErrorState,
+} from "@/components/ui/responsive-data-table"
 import { Pill } from "@/components/ui/pill"
 import { ProgressMeter } from "@/components/ui/stat-strip"
 import { serviceRequestStatuses } from "../model/service-request-status"
@@ -531,24 +534,14 @@ export function ClientServicesPage({
       </PageHeader>
 
       {detailState && (
-        <div
-          className="mt-4 flex flex-wrap items-center gap-3 rounded-lg border border-[color:var(--portal-border,#dce3ee)] p-3 text-xs text-[color:var(--portal-secondary-text,#52627a)]"
-          role="alert"
-        >
-          {detailState.error}
-          <Button
-            variant="outline"
-            className="h-8 text-xs"
-            onClick={() => {
-              const service = services.find(
-                (item) => item.id === detailState.id,
-              )
-              if (service) void selectService(service)
-            }}
-          >
-            Try again
-          </Button>
-        </div>
+        <DataTableErrorState
+          className="mt-4"
+          message={detailState.error}
+          onRetry={() => {
+            const service = services.find((item) => item.id === detailState.id)
+            if (service) void selectService(service)
+          }}
+        />
       )}
 
       {inquiryService &&
@@ -714,29 +707,14 @@ export function ClientServicesPage({
           </div>
 
           {error ? (
-            <EmptyState
-              role="alert"
-              className="mt-4 min-h-[360px] rounded-2xl"
-              action={
-                <button
-                  type="button"
-                  className={cn(
-                    "min-h-10 cursor-pointer rounded-lg border border-[color:var(--portal-ring,#294c96)] bg-background px-4 text-xs font-semibold text-[color:var(--portal-selected-text,#294c96)] hover:bg-[var(--portal-selected,#eef3ff)]",
-                    focusRing,
-                  )}
-                  onClick={() => {
-                    setLoading(true)
-                    setRevision((current) => current + 1)
-                  }}
-                >
-                  Try again
-                </button>
-              }
-            >
-              <p className="m-0 text-sm font-semibold text-[color:var(--portal-selected-text,#243c69)]">
-                {error}
-              </p>
-            </EmptyState>
+            <DataTableErrorState
+              className="mt-4"
+              message={error}
+              onRetry={() => {
+                setLoading(true)
+                setRevision((current) => current + 1)
+              }}
+            />
           ) : (
             <>
               <div className="mt-4 grid grid-cols-4 gap-3 max-[1200px]:grid-cols-3 max-[960px]:grid-cols-2 max-[560px]:grid-cols-1">
@@ -755,10 +733,11 @@ export function ClientServicesPage({
               </div>
 
               {!loading && filteredServices.length === 0 && (
-                <EmptyState
+                <DataTableEmptyState
                   title="No services found"
+                  headingLevel={3}
                   description="Try a different search or department."
-                  className="mt-4 min-h-[280px] rounded-2xl"
+                  className="mt-4"
                 />
               )}
 

@@ -7,6 +7,10 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import { Info } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { usePortalAccount } from "@/features/auth/providers/account-context"
+import {
+  DataTableEmptyState,
+  DataTableErrorState,
+} from "@/components/ui/responsive-data-table"
 import { focusRing } from "@/components/layout/styles"
 import { cn } from "@/lib/utils"
 import { Tabs } from "@/components/ui/tabs"
@@ -87,6 +91,7 @@ function InternalConversationPanel({
   const { formatDate } = useDatePreferences()
 
   const account = usePortalAccount()
+  const isClient = account.role === "USER"
   const [accessLost, setAccessLost] = useState(false)
   const accessRevoked = useRef(false)
   const {
@@ -297,6 +302,8 @@ function InternalConversationPanel({
               >
                 You no longer have access to this conversation.
               </p>
+            ) : !history && error && isClient ? (
+              <DataTableErrorState message={error} onRetry={reload} />
             ) : !history ? (
               <p className="p-4 text-xs text-[color:var(--portal-secondary-text,#52627a)]">
                 {error
@@ -325,10 +332,17 @@ function InternalConversationPanel({
                   onScroll={onLogScroll}
                   className="min-h-0 flex-1 overflow-y-auto px-7 py-5 focus-visible:outline-none max-[767px]:px-4"
                 >
-                  {!timeline.length && (
-                    <p className="my-3 text-center text-xs text-[color:var(--portal-secondary-text,#52627a)]">
-                      No messages yet. Start the conversation below.
-                    </p>
+                  {!timeline.length && isClient ? (
+                    <DataTableEmptyState
+                      title="No messages yet. Start the conversation below."
+                      announce={false}
+                    />
+                  ) : (
+                    !timeline.length && (
+                      <p className="my-3 text-center text-xs text-[color:var(--portal-secondary-text,#52627a)]">
+                        No messages yet. Start the conversation below.
+                      </p>
+                    )
                   )}
                   {timeline.map((message, index) => {
                     const own = message.sender.id === account.id

@@ -6,6 +6,11 @@ import {
 } from "@/components/ui/settings-section"
 
 import { Form } from "@/components/ui/form"
+import {
+  DataTableEmptyState,
+  DataTableErrorState,
+} from "@/components/ui/responsive-data-table"
+import { usePortalAccount } from "@/features/auth/providers/account-context"
 import { useEffect, useState, type FormEvent } from "react"
 import {
   Bell,
@@ -58,6 +63,7 @@ function withTabFields(base: Preferences, from: Preferences, tab: SettingsTab) {
 const inputClass =
   "min-h-11 w-full rounded-lg border border-[color:var(--portal-control-border,#d8e1ef)] bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--portal-ring,#294a9b)]"
 export function SettingsPage() {
+  const isClient = usePortalAccount().role === "USER"
   const { preferences, update } = usePreferences()
   const { formatDateTime } = useDatePreferences()
   const [draft, setDraft] = useState<Preferences | null>(null)
@@ -200,24 +206,35 @@ export function SettingsPage() {
             </TabsTrigger>
           ))}
         </TabsList>
-        {error && (
-          <div
-            role="alert"
-            className="mb-5 flex flex-wrap items-center gap-3 rounded-lg border border-[color:var(--portal-danger-border,#efc9cf)] p-4 text-sm text-[color:var(--portal-danger,#a42f40)]"
-          >
-            {error}
-            {!draft && (
-              <Button
-                variant="outline"
-                onClick={() => {
-                  setLoading(true)
-                  setRevision((value) => value + 1)
-                }}
-              >
-                Try again
-              </Button>
-            )}
-          </div>
+        {error && !draft && isClient ? (
+          <DataTableErrorState
+            message={error}
+            onRetry={() => {
+              setError("")
+              setLoading(true)
+              setRevision((value) => value + 1)
+            }}
+          />
+        ) : (
+          error && (
+            <div
+              role="alert"
+              className="mb-5 flex flex-wrap items-center gap-3 rounded-lg border border-[color:var(--portal-danger-border,#efc9cf)] p-4 text-sm text-[color:var(--portal-danger,#a42f40)]"
+            >
+              {error}
+              {!draft && (
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    setLoading(true)
+                    setRevision((value) => value + 1)
+                  }}
+                >
+                  Try again
+                </Button>
+              )}
+            </div>
+          )
         )}
         <div className="grid min-w-0 items-start gap-5 lg:grid-cols-[minmax(0,2.3fr)_minmax(250px,1fr)]">
           <div className="min-w-0">
@@ -307,6 +324,8 @@ export function SettingsPage() {
                         </li>
                       ))}
                     </ul>
+                  ) : isClient ? (
+                    <DataTableEmptyState title="No active sessions to display." />
                   ) : (
                     <p className="text-sm text-[color:var(--portal-muted-foreground,#738096)]">
                       No active sessions to display.

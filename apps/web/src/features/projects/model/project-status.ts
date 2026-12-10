@@ -15,6 +15,10 @@ export function statusLabel(status: string): string {
   return humanizeEnum(status)
 }
 
+export function isActiveProjectStatus(status: ProjectStatus): boolean {
+  return status === "IN_PROGRESS" || status === "ON_HOLD"
+}
+
 /** Pill tone for a project status; unknown statuses are neutral. */
 export function statusTone(status: string): PillTone {
   return Object.hasOwn(projectStatusTones, status)

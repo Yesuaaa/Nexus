@@ -71,8 +71,6 @@ export function payrollPageGrants(
   switch (resource) {
     case "overview":
       return [["payroll-overview", "read"]]
-    case "approvals":
-      return [["payroll-approvals", "read"]]
     case "reports":
       return [["payroll-reports", path.endsWith("/export") ? "create" : "read"]]
     case "periods":
@@ -91,6 +89,8 @@ export function payrollPageGrants(
           read ? "read" : path === "/disbursements" ? "create" : "edit",
         ],
       ]
+    case "approvals":
+      return read && path === "/approvals" ? payrollRead(["approvals"]) : []
     case "runs":
       if (operation === "reconciliation")
         return [["payroll-reconciliation", read ? "read" : "edit"]]

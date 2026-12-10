@@ -3,7 +3,6 @@
 import { useDatePreferences } from "@/features/settings/providers/preferences-provider"
 import Link from "next/link"
 import { useMemo, useState } from "react"
-import { CheckCircle2, FileCheck2, FolderKanban } from "lucide-react"
 import { contentClass } from "@/components/layout/styles"
 import {
   PageHeader,
@@ -11,7 +10,6 @@ import {
   PageHeaderPlusIcon,
 } from "@/components/layout/page-header"
 import { FilterSelect, filterBarClass } from "@/components/ui/filter-select"
-import { KpiCards } from "@/components/ui/kpi-cards"
 import { ClientTableSkeleton } from "@/components/ui/client-table-skeleton"
 import { SearchField } from "@/components/ui/search-field"
 import { TablePaginationFooter } from "@/components/ui/table-pagination-footer"
@@ -22,7 +20,9 @@ import {
   listClientProjects,
   type ClientProjectSummary,
 } from "../api/projects-api"
+import { ClientProjectsSummary } from "../components/client-projects-summary"
 import { ClientProjectsTable } from "../components/client-projects-table"
+import { isActiveProjectStatus } from "../model/project-status"
 
 type ProjectFilter = "ALL" | "ACTIVE" | "COMPLETED" | "CANCELLED"
 type ProjectSort = "NEWEST" | "OLDEST"
@@ -39,10 +39,6 @@ const sortOptions: { value: ProjectSort; label: string }[] = [
 ]
 const noProjects: ClientProjectSummary[] = []
 
-function isActive(status: string) {
-  return status === "IN_PROGRESS" || status === "ON_HOLD"
-}
-
 export function ClientProjectsPage() {
   const { formatDate } = useDatePreferences()
   const {
@@ -57,23 +53,13 @@ export function ClientProjectsPage() {
   const [filter, setFilter] = useState<ProjectFilter>("ALL")
   const [sort, setSort] = useState<ProjectSort>("NEWEST")
 
-  const activeCount = projects.filter((project) =>
-    isActive(project.status),
-  ).length
-  const completedCount = projects.filter(
-    (project) => project.status === "COMPLETED",
-  ).length
-  const deliverableCount = projects.reduce(
-    (total, project) => total + project.deliverableCount,
-    0,
-  )
   const normalized = query.trim().toLocaleLowerCase()
   const visibleProjects = useMemo(() => {
     return projects
       .filter((project) => {
         const matchesFilter =
           filter === "ALL" ||
-          (filter === "ACTIVE" && isActive(project.status)) ||
+          (filter === "ACTIVE" && isActiveProjectStatus(project.status)) ||
           project.status === filter
         const searchable = [
           project.name,
@@ -98,30 +84,6 @@ export function ClientProjectsPage() {
     search: query,
   })
 
-  const projectStats = [
-    {
-      label: "Active projects",
-      value: activeCount,
-      description: "Currently underway",
-      icon: FolderKanban,
-      iconClassName: "text-[color:var(--portal-selected-text,#2058d4)]",
-    },
-    {
-      label: "Completed",
-      value: completedCount,
-      description: "Finished projects",
-      icon: CheckCircle2,
-      iconClassName: "text-[color:var(--portal-success,#159447)]",
-    },
-    {
-      label: "Shared deliverables",
-      value: deliverableCount,
-      description: "Files sent to you so far",
-      icon: FileCheck2,
-      iconClassName: "text-[color:var(--portal-selected-text,#2058d4)]",
-    },
-  ]
-
   return (
     <main
       className={cn(contentClass, "p-[clamp(20px,2.1vw,32px)]")}
@@ -144,16 +106,10 @@ export function ClientProjectsPage() {
       />
 
       <div className="mt-4 space-y-5">
-        <KpiCards
-          metrics={projectStats}
-          label="Project summary"
+        <ClientProjectsSummary
+          projects={projects}
           pending={loading}
           unavailable={Boolean(error)}
-          showCharts={false}
-          showStripIcons
-          animateValues
-          variant="strip"
-          className="grid-cols-3 max-[900px]:grid-cols-2"
         />
 
         <section

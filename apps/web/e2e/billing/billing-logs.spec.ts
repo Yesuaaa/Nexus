@@ -152,7 +152,7 @@ test("[NEX-018] client reviews billing due and history with proof preview and do
   await expect(dueRows.nth(2)).toContainText("Later due")
 })
 
-test("[NEX-018] billing loading empty and error states recover on reload", async ({
+test("[NEX-018] billing loading empty and error states recover on retry", async ({
   page,
 }) => {
   await restoreSession(page, "USER")
@@ -184,12 +184,11 @@ test("[NEX-018] billing loading empty and error states recover on reload", async
   await page.waitForLoadState("networkidle")
   mode = "error"
   await page.reload()
-  await expect(page.getByRole("main").getByRole("alert")).toContainText(
-    "Billing temporarily unavailable",
-  )
+  const failure = page.getByRole("main").getByRole("alert")
+  await expect(failure).toContainText("Billing temporarily unavailable")
   await page.waitForLoadState("networkidle")
   mode = "empty"
-  await page.getByRole("button", { name: "Try again", exact: true }).click()
+  await failure.getByRole("button", { name: "Try again" }).click()
   await expect(
     page.getByText("No payments due.", { exact: true }),
   ).toBeVisible()

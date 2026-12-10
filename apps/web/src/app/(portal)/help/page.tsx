@@ -6,7 +6,7 @@ import { ChevronDown, MessageSquare } from "lucide-react"
 import { contentClass, focusRing } from "@/components/layout/styles"
 import { PageHeader } from "@/components/layout/page-header"
 import { Button } from "@/components/ui/button"
-import { SearchEmptyState } from "@/components/ui/search-empty-state"
+import { DataTableEmptyState } from "@/components/ui/responsive-data-table"
 import { SearchField } from "@/components/ui/search-field"
 import { RequestStatus } from "@/features/services/components/client-requests-table"
 import { serviceRequestStatuses } from "@/features/services/model/service-request-status"
@@ -170,9 +170,9 @@ export default function HelpCenterPage() {
               </section>
             ))
           ) : (
-            <div className="rounded-lg border border-[color:var(--portal-border,#e2e8f0)] px-4 py-6">
-              <SearchEmptyState query={search.trim()} />
-            </div>
+            <DataTableEmptyState
+              title={`No results for “${search.trim()}” found.`}
+            />
           )}
         </div>
 

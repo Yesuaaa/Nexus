@@ -14,6 +14,10 @@ import { contentClass, iconButtonClass } from "@/components/layout/styles"
 import { Button } from "@/components/ui/button"
 import { HoverTooltip } from "@/components/ui/hover-tooltip"
 import { usePortalAccount } from "@/features/auth/providers/account-context"
+import {
+  DataTableEmptyState,
+  DataTableErrorState,
+} from "@/components/ui/responsive-data-table"
 import { getWorkspaceModules } from "@/features/dashboard/model/workspace-modules"
 import { ConversationRow } from "@/features/request-conversations/components/conversation-list-item"
 import { ConversationListSkeleton } from "@/features/request-conversations/components/conversation-list-skeleton"
@@ -222,7 +226,13 @@ export function InquiryChatPage({
             collapsed && "px-2 max-[767px]:px-5",
           )}
         >
-          {error ? (
+          {error && isClient ? (
+            <DataTableErrorState
+              message={error}
+              onRetry={refresh}
+              className="min-h-0 px-2"
+            />
+          ) : error ? (
             <div className="space-y-2 px-2 py-4 text-center text-xs text-muted-foreground">
               <p role="status">{error}</p>
               <Button variant="outline" size="sm" onClick={refresh}>
@@ -270,17 +280,29 @@ export function InquiryChatPage({
                   ))}
                 </section>
               )}
-              {!rows.length && !browse.length && (
-                <p
-                  role="status"
-                  className="px-2 py-6 text-center text-xs text-muted-foreground"
-                >
-                  {query
-                    ? "No matches."
-                    : isClient
-                      ? "No services are currently available."
-                      : "No client inquiries yet."}
-                </p>
+              {!rows.length && !browse.length && isClient ? (
+                <DataTableEmptyState
+                  title={
+                    query
+                      ? "No matches."
+                      : "No services are currently available."
+                  }
+                  className="min-h-0 px-2"
+                />
+              ) : (
+                !rows.length &&
+                !browse.length && (
+                  <p
+                    role="status"
+                    className="px-2 py-6 text-center text-xs text-muted-foreground"
+                  >
+                    {query
+                      ? "No matches."
+                      : isClient
+                        ? "No services are currently available."
+                        : "No client inquiries yet."}
+                  </p>
+                )
               )}
             </>
           )}
@@ -299,6 +321,13 @@ export function InquiryChatPage({
             key={selectionKey}
             selection={selection}
             onChanged={refresh}
+          />
+        ) : isClient ? (
+          <DataTableEmptyState
+            title="Select a service"
+            headingLevel={2}
+            description="Choose a service to ask its team a question."
+            className="flex-1"
           />
         ) : (
           <div className="grid flex-1 place-content-center px-6 text-center text-[#52627a]">

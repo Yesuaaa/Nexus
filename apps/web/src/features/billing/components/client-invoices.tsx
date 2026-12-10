@@ -23,6 +23,10 @@ import {
   billingHistoryListClass,
 } from "./billing-history-row"
 import { Alert } from "@/components/ui/alert"
+import {
+  DataTableEmptyState,
+  DataTableErrorState,
+} from "@/components/ui/responsive-data-table"
 import { Button } from "@/components/ui/button"
 import {
   hostedCheckoutMessage,
@@ -177,12 +181,7 @@ function ClientInvoiceDetails({
         {result.loading ? (
           <p role="status">Loading invoice details…</p>
         ) : result.error ? (
-          <div>
-            <Alert>{result.error}</Alert>
-            <Button variant="outline" size="sm" onClick={result.retry}>
-              Try again
-            </Button>
-          </div>
+          <DataTableErrorState message={result.error} onRetry={result.retry} />
         ) : (
           data && (
             <>
@@ -359,7 +358,7 @@ function ClientInvoiceDetails({
                     ))}
                   </ul>
                 ) : (
-                  <p>No payments recorded for this invoice.</p>
+                  <DataTableEmptyState title="No payments recorded for this invoice." />
                 )}
               </SidePanelSection>
             </>
@@ -400,16 +399,12 @@ export function ClientInvoices() {
       {invoices.loading ? (
         <p role="status">Loading invoices…</p>
       ) : invoices.error ? (
-        <div>
-          <Alert>{invoices.error}</Alert>
-          <Button variant="outline" size="sm" onClick={invoices.retry}>
-            Try again
-          </Button>
-        </div>
+        <DataTableErrorState
+          message={invoices.error}
+          onRetry={invoices.retry}
+        />
       ) : !invoices.data?.length ? (
-        <p className="rounded-lg border border-[#e2e8f0] px-4 py-3 text-xs text-[#52627a]">
-          No issued invoices yet.
-        </p>
+        <DataTableEmptyState title="No issued invoices yet." />
       ) : (
         <ul aria-label="Issued invoices" className={billingHistoryListClass}>
           {invoices.data.map((invoice) => (

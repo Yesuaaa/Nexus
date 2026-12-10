@@ -1,9 +1,10 @@
 "use client"
 
 import { useEffect, useRef } from "react"
-import { ArrowRight, Check, MessagesSquare, Minus, Tag } from "lucide-react"
+import { ArrowRight, Check, MessagesSquare, Tag } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Pill } from "@/components/ui/pill"
+import { DataTableEmptyState } from "@/components/ui/responsive-data-table"
 import { cn } from "@/lib/utils"
 import {
   bookingUnavailableMessage,
@@ -240,24 +241,18 @@ export function ServicePackagesStep({
                     variant="comparison"
                     description=""
                     className={cn(
-                      "min-h-[320px] border border-dashed border-[color:var(--portal-border,#b8cbe6)] !bg-transparent last:rounded-r-2xl",
+                      "min-h-[320px] !bg-transparent last:rounded-r-2xl",
                       singleId &&
                         index === 0 &&
                         "@min-[540px]:-order-1 @min-[540px]:rounded-l-2xl",
                     )}
                   >
-                    <div className="flex flex-1 flex-col items-center justify-center gap-2 text-center text-sm text-[color:var(--portal-muted-foreground,#526686)]">
-                      <span className="grid size-9 place-items-center rounded-full bg-[var(--portal-selected,#e8eef9)] text-[color:var(--portal-selected-text,#294c96)]">
-                        <Minus size={16} aria-hidden="true" />
-                      </span>
-                      <p className="m-0 font-semibold text-[color:var(--portal-foreground,#101d35)]">
-                        Not offered
-                      </p>
-                      <p className="m-0">
-                        This service only offers {options.length}{" "}
-                        {options.length === 1 ? "package" : "packages"}.
-                      </p>
-                    </div>
+                    <DataTableEmptyState
+                      className="flex-1 px-0"
+                      announce={false}
+                      title="Not offered"
+                      description={`This service only offers ${options.length} ${options.length === 1 ? "package" : "packages"}.`}
+                    />
                   </ServicePackageCard>
                 ))}
             </div>

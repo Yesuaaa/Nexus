@@ -45,7 +45,10 @@ import {
 } from "@/components/layout/styles"
 import { Avatar } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
-import { EmptyState } from "@/components/ui/empty-state"
+import {
+  DataTableEmptyState,
+  DataTableErrorState,
+} from "@/components/ui/responsive-data-table"
 import { Pill } from "@/components/ui/pill"
 import { NumberedPagination } from "@/components/ui/numbered-pagination"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -196,28 +199,20 @@ function SectionContent({
   empty: string
   children: ReactNode
 }) {
-  if (state === "empty") return <EmptyState size="sm" title={empty} />
+  if (state === "empty")
+    return <DataTableEmptyState title={empty} headingLevel={3} />
   if (state === "error")
     return (
-      <EmptyState
-        size="sm"
-        role="alert"
-        title={retry ? "Could not load this section" : "Preview unavailable"}
-        action={
-          retry && (
-            <Button
-              variant="brandOutline"
-              size="sm"
-              onClick={() => {
+      <DataTableErrorState
+        message={retry ? "Could not load this section" : "Preview unavailable"}
+        onRetry={
+          retry
+            ? () => {
                 document.getElementById(headingId)?.focus()
                 retry()
-              }}
-            >
-              Try again
-            </Button>
-          )
+              }
+            : undefined
         }
-        description="This section could not be loaded."
       />
     )
   if (state === "loading") {
@@ -1617,15 +1612,24 @@ export function DashboardPage({
                         <Skeleton className="h-7 w-3/4" />
                         <Skeleton className="h-4 w-1/2" />
                       </div>
+                    ) : calendarState === "error" ? (
+                      <DataTableErrorState
+                        message="Could not load your schedule"
+                        className="min-h-0 px-0 text-blue-100 [&_button]:text-white"
+                        onRetry={
+                          preview
+                            ? undefined
+                            : () => {
+                                document.getElementById("next-up")?.focus()
+                                calendarData.retry()
+                              }
+                        }
+                      />
                     ) : (
-                      <p
-                        className="mt-2 text-lg font-bold uppercase"
-                        role={calendarState === "error" ? "alert" : undefined}
-                      >
-                        {calendarState === "empty"
-                          ? "No upcoming appointments"
-                          : "Could not load your schedule"}
-                      </p>
+                      <DataTableEmptyState
+                        title="No upcoming appointments"
+                        className="min-h-0 px-0 text-blue-100"
+                      />
                     )}
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
@@ -1657,19 +1661,6 @@ export function DashboardPage({
                         <ArrowRight size={15} aria-hidden="true" />
                       </Link>
                     </Button>
-                    {calendarState === "error" && !preview && (
-                      <Button
-                        variant="brandOutline"
-                        size="header"
-                        className="ml-2"
-                        onClick={() => {
-                          document.getElementById("next-up")?.focus()
-                          calendarData.retry()
-                        }}
-                      >
-                        Try again
-                      </Button>
-                    )}
                   </div>
                 </section>
               </div>

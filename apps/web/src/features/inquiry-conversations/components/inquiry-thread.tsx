@@ -18,6 +18,10 @@ import {
 import { readConversationEvents } from "@/features/request-conversations/model/conversation-events"
 import { useMessageActions } from "@/features/request-conversations/hooks/use-message-actions"
 import { errorMessage } from "@/lib/error-message"
+import {
+  DataTableEmptyState,
+  DataTableErrorState,
+} from "@/components/ui/responsive-data-table"
 import { watchVisibleRefresh } from "@/lib/visible-refresh"
 import {
   getInquiryHistory,
@@ -245,6 +249,8 @@ export function InquiryThread({
         <p role="status" className="p-4 text-sm text-muted-foreground">
           This inquiry is no longer available.
         </p>
+      ) : !history && error && isClient ? (
+        <DataTableErrorState message={error} onRetry={reload} />
       ) : !history ? (
         <p role="status" className="p-4 text-sm text-muted-foreground">
           {error ? (
@@ -277,10 +283,17 @@ export function InquiryThread({
             onScroll={thread.onLogScroll}
             className="min-h-0 flex-1 overflow-y-auto px-7 py-5 focus-visible:outline-none max-[767px]:px-4"
           >
-            {!history.messages.length && (
-              <p className="my-3 text-center text-xs text-muted-foreground">
-                Send a message to ask about this service.
-              </p>
+            {!history.messages.length && isClient ? (
+              <DataTableEmptyState
+                title="Send a message to ask about this service."
+                announce={false}
+              />
+            ) : (
+              !history.messages.length && (
+                <p className="my-3 text-center text-xs text-muted-foreground">
+                  Send a message to ask about this service.
+                </p>
+              )
             )}
             {history.messages.map((message, index, messages) => {
               const day = formatDate(message.createdAt)

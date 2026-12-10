@@ -183,6 +183,19 @@ test("[NEX-017] client filters and searches projects from page two and opens a p
   await projectFixture(page)
   await page.goto("/projects")
   const main = page.getByRole("main", { name: "My projects" })
+  const summary = main.getByRole("region", { name: "Project summary" })
+  const breakdown = summary.getByRole("img", {
+    name: "Projects by status: Active 10, Completed 1",
+  })
+  await expect(breakdown.locator("> div")).toHaveCount(2)
+  await expect(summary.getByText("10 Active", { exact: true })).toBeVisible()
+  await expect(summary.getByText("1 Completed", { exact: true })).toBeVisible()
+  await summary.getByRole("button", { name: "View deliverables" }).click()
+  const menu = page.getByRole("menu", { name: "View deliverables" })
+  await expect(
+    menu.getByRole("menuitem", { name: "Website launch" }),
+  ).toHaveAttribute("href", "/projects/nex017-project?tab=deliverables")
+  await page.keyboard.press("Escape")
   await expect(
     main.getByRole("button", {
       name: "More actions for Website launch",
@@ -203,6 +216,7 @@ test("[NEX-017] client filters and searches projects from page two and opens a p
     .getByRole("combobox", { name: "Filter projects by status" })
     .click()
   await page.getByRole("option", { name: "Completed", exact: true }).click()
+  await expect(breakdown).toBeVisible()
   await expect(
     main.getByRole("button", {
       name: "More actions for Project 11",
@@ -255,6 +269,30 @@ test("[NEX-017] client filters and searches projects from page two and opens a p
   await expect(
     page.getByRole("progressbar", { name: "Task progress", exact: true }),
   ).toHaveAttribute("aria-valuenow", "50")
+})
+
+test("My Projects links a single project to its empty deliverables tab", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 800 })
+  const state = await projectFixture(page)
+  state.rows.splice(1)
+  state.rows[0].deliverableCount = 0
+  state.project.deliverables = []
+  await page.goto("/projects")
+
+  const summary = page.getByRole("region", { name: "Project summary" })
+  await expect(summary.getByText("No deliverables shared yet")).toBeVisible()
+  await expect(
+    summary.getByRole("img", {
+      name: "Projects by status: Active 1, Completed 0",
+    }),
+  ).toBeVisible()
+  await summary.getByRole("link", { name: "View deliverables" }).click()
+  await expect(page).toHaveURL(/\/projects\/nex017-project\?tab=deliverables$/)
+  await expect(
+    page.getByText("No deliverables shared yet", { exact: true }),
+  ).toBeVisible()
 })
 
 test("[NEX-017] client edits brief and submits validated change and cancellation requests", async ({
@@ -467,6 +505,8 @@ test("[NEX-017] project list and deliverable routes expose loading empty and err
   await expect(
     page.getByRole("status", { name: /Loading your projects/i }),
   ).toBeVisible()
+  const summary = page.getByRole("region", { name: "Project summary" })
+  await expect(summary).toHaveAttribute("aria-busy", "true")
   state.listMode = "empty"
   release()
   await expect(
@@ -476,11 +516,18 @@ test("[NEX-017] project list and deliverable routes expose loading empty and err
       })
       .filter({ visible: true }),
   ).toBeVisible()
+  await expect(
+    summary.getByRole("img", {
+      name: "Projects by status: Active 0, Completed 0",
+    }),
+  ).toBeVisible()
   state.listMode = "error"
   await page.reload()
   await expect(page.getByRole("main").getByRole("alert")).toContainText(
     "Projects temporarily unavailable",
   )
+  await expect(summary.getByText("Project data unavailable")).toBeVisible()
+  await expect(summary.getByRole("img")).toHaveCount(0)
   state.listMode = "ready"
   await page.reload()
   await expect(

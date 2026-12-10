@@ -15,13 +15,14 @@ import {
   Eye,
   FileText,
   MessageSquare,
-  Info,
 } from "lucide-react"
 import { sileo } from "@/lib/toast"
-import { Alert } from "@/components/ui/alert"
 import { Avatar } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
-import { EmptyState } from "@/components/ui/empty-state"
+import {
+  DataTableEmptyState,
+  DataTableErrorState,
+} from "@/components/ui/responsive-data-table"
 import { OverviewPanel } from "@/components/ui/overview-panel"
 import { ProgressMeter, StatStrip } from "@/components/ui/stat-strip"
 import { ClientProjectSkeleton } from "../components/client-project-skeleton"
@@ -96,6 +97,7 @@ export function ClientProjectPage({
     data: project,
     error,
     loading,
+    retry,
     setData: setProject,
   } = useAsyncResource<ProjectWorkspace>(
     (signal) => getProject(projectId, signal),
@@ -208,9 +210,10 @@ export function ClientProjectPage({
   if (error || !project) {
     return (
       <main className={pageClass}>
-        <Alert as="div" className="rounded-xl p-5 text-sm">
-          {error || "This project could not be found."}
-        </Alert>
+        <DataTableErrorState
+          message={error || "This project could not be found."}
+          onRetry={retry}
+        />
         <Button variant="outline" className="mt-4" asChild>
           <Link href="/projects">
             <ArrowLeft size={16} />
@@ -253,40 +256,43 @@ export function ClientProjectPage({
     CANCELLED: null,
   }[project.status]
 
-  const teamSummary = (
-    <div>
-      {team && team.memberCount > 0 && (
-        <div className="mb-3 flex flex-wrap items-center gap-3 border-b border-border pb-3">
-          <ul
-            aria-hidden="true"
-            className="m-0 flex list-none -space-x-1.5 p-0"
-          >
-            {team.memberInitials.map((initials, index) => (
-              <li key={index} className="rounded-full ring-2 ring-card">
-                <Avatar name={null} initials={initials} size="sm" />
-              </li>
-            ))}
-            {team.memberCount > team.memberInitials.length && (
-              <li className="rounded-full ring-2 ring-card">
-                <Avatar
-                  name={null}
-                  initials={`+${team.memberCount - team.memberInitials.length}`}
-                  size="sm"
-                />
-              </li>
-            )}
-          </ul>
-          <span className="text-xs text-muted-foreground">
-            {team.memberCount} {team.memberCount === 1 ? "member" : "members"}
-          </span>
-        </div>
-      )}
-      <p className="m-0 text-xs font-medium">Team lead</p>
-      <p className="mt-1 mb-0 text-xs text-muted-foreground">
-        {team?.leadInitials || "No team lead assigned."}
-      </p>
-    </div>
-  )
+  const teamSummary =
+    !team?.memberCount && !team?.leadInitials ? (
+      <DataTableEmptyState title="No team lead assigned." />
+    ) : (
+      <div>
+        {team && team.memberCount > 0 && (
+          <div className="mb-3 flex flex-wrap items-center gap-3 border-b border-border pb-3">
+            <ul
+              aria-hidden="true"
+              className="m-0 flex list-none -space-x-1.5 p-0"
+            >
+              {team.memberInitials.map((initials, index) => (
+                <li key={index} className="rounded-full ring-2 ring-card">
+                  <Avatar name={null} initials={initials} size="sm" />
+                </li>
+              ))}
+              {team.memberCount > team.memberInitials.length && (
+                <li className="rounded-full ring-2 ring-card">
+                  <Avatar
+                    name={null}
+                    initials={`+${team.memberCount - team.memberInitials.length}`}
+                    size="sm"
+                  />
+                </li>
+              )}
+            </ul>
+            <span className="text-xs text-muted-foreground">
+              {team.memberCount} {team.memberCount === 1 ? "member" : "members"}
+            </span>
+          </div>
+        )}
+        <p className="m-0 text-xs font-medium">Team lead</p>
+        <p className="mt-1 mb-0 text-xs text-muted-foreground">
+          {team?.leadInitials || "No team lead assigned."}
+        </p>
+      </div>
+    )
 
   return (
     <main className={pageClass}>
@@ -575,10 +581,13 @@ export function ClientProjectPage({
                   )
                 }
               >
-                <p className="m-0 text-sm leading-relaxed whitespace-pre-wrap text-muted-foreground [overflow-wrap:anywhere]">
-                  {project.description ||
-                    "No project brief has been added yet."}
-                </p>
+                {project.description ? (
+                  <p className="m-0 text-sm leading-relaxed whitespace-pre-wrap text-muted-foreground [overflow-wrap:anywhere]">
+                    {project.description}
+                  </p>
+                ) : (
+                  <DataTableEmptyState title="No project brief has been added yet." />
+                )}
               </OverviewPanel>
             </div>
             <div className="grid min-w-0 gap-2">
@@ -605,14 +614,10 @@ export function ClientProjectPage({
                     </p>
                   </>
                 ) : (
-                  <>
-                    <p className="m-0 text-xs font-medium">
-                      Nothing shared yet
-                    </p>
-                    <p className="mt-1 mb-0 text-xs text-muted-foreground">
-                      No notes have been shared with you yet.
-                    </p>
-                  </>
+                  <DataTableEmptyState
+                    title="Nothing shared yet"
+                    description="No notes have been shared with you yet."
+                  />
                 )}
               </OverviewPanel>
               <OverviewPanel
@@ -670,23 +675,14 @@ export function ClientProjectPage({
                     ))}
                   </ul>
                 ) : (
-                  <div className="mt-4 flex items-start gap-3 rounded-lg bg-[var(--portal-elevated,#f7f9fc)] p-4">
-                    <Info
-                      size={17}
-                      className="mt-0.5 shrink-0 text-[color:var(--portal-muted-foreground,#58729e)]"
-                      aria-hidden="true"
-                    />
-                    <div>
-                      <p className="m-0 text-xs font-semibold">
-                        No project requests yet
-                      </p>
-                      <p className="mt-1 mb-0 text-xs text-[color:var(--portal-secondary-text,#52627a)]">
-                        {project.request
-                          ? "Scope changes and cancellation requests will appear here."
-                          : "Scope change requests will appear here."}
-                      </p>
-                    </div>
-                  </div>
+                  <DataTableEmptyState
+                    title="No project requests yet"
+                    description={
+                      project.request
+                        ? "Scope changes and cancellation requests will appear here."
+                        : "Scope change requests will appear here."
+                    }
+                  />
                 )}
               </OverviewPanel>
             </div>
@@ -720,11 +716,10 @@ export function ClientProjectPage({
                 ))}
               </div>
             ) : (
-              <EmptyState
-                icon={FileText}
+              <DataTableEmptyState
                 title="No notes shared yet"
                 description="Approved project notes will appear here when the team shares them with you."
-                size="md"
+                headingLevel={3}
               />
             )}
           </section>
@@ -824,13 +819,10 @@ export function ClientProjectPage({
               })}
             </ul>
           ) : (
-            <EmptyState
-              as="section"
-              size="lg"
-              icon={FileText}
+            <DataTableEmptyState
               title="No deliverables shared yet"
               description="When your project team shares a reviewed file, you can open it here and approve it or request a revision."
-              className="bg-white/60"
+              headingLevel={3}
             />
           )}
         </TabsContent>
