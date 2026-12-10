@@ -12,6 +12,7 @@ import { createApp } from "../../../src/app.js"
 import { issueSession } from "../../../src/features/auth/auth.service.js"
 import type { LeaveStatus, Role } from "../../../src/generated/prisma/client.js"
 import { getPrisma } from "../../../src/lib/db.js"
+import { readAllNotificationPages } from "../../support/notification-inbox.js"
 import {
   closeServer,
   listen,
@@ -507,15 +508,12 @@ test(
       return ((await detail.json()) as { request: Review }).request.capabilities
     }
     async function visible(user: string, id: string) {
-      const response = await call(user, inbox)
-      const { notifications } = (await response.json()) as {
-        notifications: {
-          id: string
-          entityId: string
-          type: string
-          readAt: string | null
-        }[]
-      }
+      const { notifications } = await readAllNotificationPages<{
+        id: string
+        entityId: string
+        type: string
+        readAt: string | null
+      }>((query) => call(user, `${inbox}${query}`))
       return notifications.filter(
         (item) => item.entityId === id && item.type === pendingType,
       )

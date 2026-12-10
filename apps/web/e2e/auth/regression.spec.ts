@@ -376,9 +376,7 @@ test.describe("Authentication and session regression", () => {
     })
   }
 
-  test("auth pages render server HTML and unknown routes return 404", async ({
-    request,
-  }) => {
+  test("auth pages render server HTML", async ({ request }) => {
     for (const [path, title] of [
       ["/login", "Welcome Back"],
       ["/register", "Create Account"],
@@ -388,9 +386,88 @@ test.describe("Authentication and session regression", () => {
       expect(response.status()).toBe(200)
       expect(await response.text()).toContain(title)
     }
-    const missing = await request.get("/missing-page")
-    expect(missing.status()).toBe(404)
-    expect(await missing.text()).toContain("Page not found")
+  })
+
+  test("unknown routes return 404 with animated digits", async ({ page }) => {
+    await page.emulateMedia({
+      colorScheme: "dark",
+      reducedMotion: "no-preference",
+    })
+    const missing = await page.goto("/missing-page")
+    expect(missing?.status()).toBe(404)
+    await expect(
+      page.getByRole("heading", { name: "Page not found" }),
+    ).toBeVisible()
+    const main = page.getByRole("main")
+    await expect(main).toHaveCSS("background-color", "rgb(16, 21, 33)")
+    await expect(page.getByRole("link", { name: "Go home" })).toHaveCSS(
+      "background-color",
+      "rgb(49, 89, 216)",
+    )
+    const digits = main.locator('[aria-hidden="true"] > span')
+    await expect(digits).toHaveText(["4", "0", "4"])
+    await expect(digits.first()).toHaveCSS(
+      "animation-name",
+      "error-code-bounce",
+    )
+    await expect(digits.nth(1)).toHaveCSS("animation-delay", "0.12s")
+    await expect(digits.last()).toHaveCSS("animation-delay", "0.24s")
+    await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" })
+    await expect(digits.first()).toHaveCSS("animation-name", "none")
+    await expect(main).toHaveCSS("background-color", "rgb(235, 240, 246)")
+    await page.getByRole("link", { name: "Go home" }).click()
+    await expect(page).toHaveURL(/\/$/)
+  })
+
+  for (const [role, path, name] of [
+    ["USER", "/dashboard", "Client dashboard"],
+    ["STAFF", "/module", "Workspace selector"],
+  ] as const) {
+    test(`404 Go home opens the ${name} for ${role}`, async ({ page }) => {
+      await restoreSession(page, role)
+      await page.goto("/missing-page")
+      await page.getByRole("link", { name: "Go home" }).click()
+
+      await expect(page).toHaveURL(new RegExp(`${path}$`))
+      await expect(page.getByRole("main", { name, exact: true })).toBeVisible()
+    })
+  }
+
+  test("404 Go home opens the public homepage after a rejected session", async ({
+    page,
+  }) => {
+    await restoreSession(page, "USER")
+    await page.route("**/api/auth/me", (route) =>
+      route.fulfill({ status: 401, json: { error: "Unauthorized" } }),
+    )
+    await page.goto("/missing-page")
+    await page.getByRole("link", { name: "Go home" }).click()
+
+    await expect(page).toHaveURL(/\/$/)
+    await expect.poll(() => storedTokens(page)).toEqual([null, null])
+  })
+
+  test("404 uses the saved portal appearance before hydration", async ({
+    page,
+  }) => {
+    await page.emulateMedia({ colorScheme: "light" })
+    await page.addInitScript(() => {
+      sessionStorage.setItem("nexus.auth.token", "test-client")
+      sessionStorage.setItem("nexus.portal.appearance", "dark")
+    })
+    await page.route("**/_next/static/**/*.js", (route) => route.abort())
+    const missing = await page.goto("/missing-page", {
+      waitUntil: "domcontentloaded",
+    })
+    expect(missing?.status()).toBe(404)
+    await expect(page.getByRole("main")).toHaveCSS(
+      "background-color",
+      "rgb(16, 21, 33)",
+    )
+    await expect(page.locator("body")).not.toHaveAttribute(
+      "data-portal-appearance",
+      "dark",
+    )
   })
 
   test("anonymous landing stays public and protected deep links redirect to login", async ({

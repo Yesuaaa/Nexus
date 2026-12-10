@@ -182,7 +182,13 @@ requestWorkflowRouter.post(
   },
 )
 requestWorkflowRouter.get("/notifications", async (request, response) => {
-  response.json(await listWorkflowNotifications(request.auth!.user.id))
+  response.json(
+    await listWorkflowNotifications(
+      request.auth!.user.id,
+      request.query.unread === "true",
+      request.query.cursor,
+    ),
+  )
 })
 requestWorkflowRouter.patch(
   "/notifications/read-all",

@@ -298,13 +298,13 @@ test("PG-030-F019-A001-T019 account failure, retry and obsolete account response
   try {
     await page.goto("/module")
     await started
-    await expect(page.getByRole("status")).toContainText("Loading your account")
+    await expect(page.locator('main[role="status"]')).toHaveText("Loading")
     await expect(selector(page)).toHaveCount(0)
     release()
     await expect(
       page
         .getByRole("alert")
-        .filter({ hasText: "Please refresh to try again." }),
+        .filter({ hasText: "We couldn’t load your account" }),
     ).toBeVisible()
     await expect(selector(page)).toHaveCount(0)
     phase = "ready"

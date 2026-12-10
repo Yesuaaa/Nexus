@@ -12,7 +12,12 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { dropdownMenuClass } from "@/components/ui/dropdown-styles"
+import {
+  accountDropdownWidth,
+  dropdownMenuClass,
+  topbarDropdownMaxWidthClass,
+  topbarDropdownViewportPadding,
+} from "@/components/ui/dropdown-styles"
 import { AnimatedDropdownContent } from "@/components/ui/animated-dropdown-content"
 import { usePortalAccount } from "../providers/account-context"
 
@@ -63,8 +68,9 @@ export function AccountMenu({ onSignOut }: { onSignOut: () => void }) {
         open={open}
         align="end"
         sideOffset={8}
-        collisionPadding={12}
-        className={`${dropdownMenuClass} w-72 max-w-[calc(100vw-24px)] text-xs`}
+        collisionPadding={topbarDropdownViewportPadding}
+        className={`${dropdownMenuClass} ${topbarDropdownMaxWidthClass} text-xs`}
+        style={{ width: accountDropdownWidth }}
       >
         <DropdownMenuLabel className="px-3 py-2 font-normal">
           <p className="break-words text-xs leading-5 font-semibold text-foreground">
