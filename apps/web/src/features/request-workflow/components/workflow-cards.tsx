@@ -79,7 +79,6 @@ import { Button } from "@/components/ui/button"
 import { Pill } from "@/components/ui/pill"
 import { humanizeEnum } from "@/lib/format"
 import { buttonTones } from "@/components/ui/button-variants"
-import { ConfirmationDialog } from "@/components/ui/confirmation-dialog"
 import { usePortalAccount } from "@/features/auth/providers/account-context"
 import { cn } from "@/lib/utils"
 import { downloadWorkflowFile } from "../api/workflow-api"
@@ -92,6 +91,7 @@ import type {
   WorkflowRequirement,
 } from "../model/workflow"
 import {
+  ConversationWorkflowCard,
   WorkflowCard,
   WorkflowField,
   QuotationApproverField,
@@ -830,7 +830,6 @@ export function QuotationProposalCard({
   const { formatDateTime } = useDatePreferences()
 
   const now = useCurrentTime()
-  const [declineNote, setDeclineNote] = useState<string | null>(null)
   const [confirmed, setConfirmed] = useState(false)
   const [changingApprover, setChangingApprover] = useState(false)
   const latest = quotation.id === workflow.quotations.at(-1)?.id
@@ -995,10 +994,6 @@ export function QuotationProposalCard({
               const button = (event.nativeEvent as SubmitEvent).submitter
               const decision =
                 button instanceof HTMLButtonElement ? button.value : ""
-              if (decision === "DECLINE") {
-                setDeclineNote(String(data.get("note") || ""))
-                return
-              }
               if (decision === "ACCEPT" && acceptanceError) return
               if (decision === "ACCEPT" || decision === "REVISE")
                 await controls.act({
@@ -1030,11 +1025,11 @@ export function QuotationProposalCard({
                 {acceptanceError}
               </p>
             )}
-            <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
+            <div className="grid gap-2">
               <Button
                 value="ACCEPT"
                 variant="brand"
-                className={`${workflowButton} col-span-2 w-full gap-2`}
+                className={`${workflowButton} gap-2`}
                 disabled={
                   controls.busy || !confirmed || Boolean(acceptanceError)
                 }
@@ -1050,38 +1045,9 @@ export function QuotationProposalCard({
               >
                 Request revision
               </Button>
-              <Button
-                value="DECLINE"
-                variant="ghost"
-                className={workflowButton}
-                disabled={controls.busy || !confirmed}
-              >
-                Decline quotation
-              </Button>
             </div>
           </Form>
         )}
-        <ConfirmationDialog
-          open={!readOnly && declineNote !== null}
-          title="Decline quotation?"
-          description={`This will reject quotation version ${quotation.version} and end this request workflow. Review your decision before continuing.`}
-          confirmLabel="Confirm decline"
-          pendingLabel="Declining…"
-          pending={controls.busy}
-          onClose={() => setDeclineNote(null)}
-          onConfirm={async () => {
-            if (declineNote === null) return
-            if (
-              await controls.act({
-                type: "RESPOND_QUOTATION",
-                quotationId: quotation.id,
-                decision: "DECLINE",
-                note: declineNote,
-              })
-            )
-              setDeclineNote(null)
-          }}
-        />
         {!readOnly &&
           workflow.permissions.approveQuotation &&
           quotation.status === "PENDING_INTERNAL" &&
@@ -1395,94 +1361,89 @@ export function PaymentVerificationCard({
   const pending = payment.status !== "VERIFIED"
   const refundLabel = paymentRefundLabel(payment)
   return (
-    <section className="my-3 w-full max-w-[400px] overflow-hidden rounded-2xl border border-[color:var(--portal-border,#dce3ee)] bg-[var(--portal-elevated,white)] shadow-[0_3px_12px_rgb(18_36_73_/_8%)]">
-      <header className="flex items-center justify-between gap-3 bg-[var(--portal-brand,#203f8c)] px-4 py-3 text-white">
-        <h3 className="m-0 flex items-center gap-2 text-xs font-semibold">
-          <CreditCard size={15} aria-hidden="true" />
-          Payment requirement
-        </h3>
+    <ConversationWorkflowCard
+      title="Payment requirement"
+      icon={CreditCard}
+      status={
         <Pill tone={refundLabel || pending ? "warning" : "success"}>
           {refundLabel ?? (pending ? "Pending" : "Paid")}
         </Pill>
-      </header>
-      <div className="space-y-3 p-4 text-xs leading-5 text-[color:var(--portal-secondary-text,#52627a)]">
-        <BookingReference
-          serviceName={workflow.request.serviceName}
-          reference={workflow.request.referenceNumber || workflow.request.id}
-        />
-        <div className="rounded-xl bg-[var(--portal-selected,#edf2fb)] p-3">
-          <p className="m-0 flex items-center justify-between gap-3 font-semibold text-[color:var(--portal-selected-text,#203f8c)]">
-            <span>Amount</span>
-            <span>{workflowMoney(payment.amount, payment.currency)}</span>
-          </p>
-        </div>
-        {!payment.mandatory && (
-          <p className="m-0">
-            No mandatory commencement payment for this service.
-          </p>
-        )}
-        {!pending && payment.reference && (
-          <p className="m-0">Reference: {payment.reference}</p>
-        )}
-        {refundLabel && (
-          <p role="status" className="m-0">
-            Refunded{" "}
-            {workflowMoney(payment.refundedAmount ?? "0.00", payment.currency)}.
-            {writable && " Contact your account manager about the booking."}
-          </p>
-        )}
-        {!pending && !refundLabel && payment.sandbox && (
-          <p
-            role="status"
-            className="m-0 rounded-lg bg-[var(--portal-success-surface,#ecfdf3)] p-3 text-xs text-[color:var(--portal-success,#067647)]"
-          >
-            Test payment completed.
-          </p>
-        )}
-        {workflow.permissions.isClient &&
-          writable &&
-          payment.mandatory &&
-          pending &&
-          (canCheckout ? (
-            <Suspense>
-              <XenditCheckout
-                requestId={workflow.request.id}
-                controls={controls}
-                isTest={workflow.checkoutMode === "xendit-test"}
-              />
-            </Suspense>
-          ) : workflow.checkoutMode === "local-simulator" &&
-            payment.status === "PENDING" &&
-            payment.currency === "PHP" &&
-            Number(payment.amount) > 0 ? (
-            <div>
-              <p className="m-0">
-                Local test payment. No money will be charged.
-              </p>
-              <Button
-                type="button"
-                variant="brand"
-                className={workflowButton}
-                disabled={controls.busy}
-                onClick={() =>
-                  void controls.act({ type: "COMPLETE_SANDBOX_PAYMENT" })
-                }
-              >
-                {controls.busy ? "Processing payment." : "Simulate payment"}
-              </Button>
-              {controls.error && <p role="alert">{controls.error}</p>}
-            </div>
-          ) : (
-            <p role="status" className="m-0">
-              {payment.currency !== "PHP"
-                ? "This payment requires a PHP quotation. Contact your account manager."
-                : hostedCheckout
-                  ? "This deposit is outside the card payment limits. Contact your account manager."
-                  : "Payment checkout is currently unavailable."}
-            </p>
-          ))}
+      }
+    >
+      <BookingReference
+        serviceName={workflow.request.serviceName}
+        reference={workflow.request.referenceNumber || workflow.request.id}
+      />
+      <div className="rounded-xl bg-[var(--portal-selected,#edf2fb)] p-3">
+        <p className="m-0 flex items-center justify-between gap-3 font-semibold text-[color:var(--portal-selected-text,#203f8c)]">
+          <span>Amount</span>
+          <span>{workflowMoney(payment.amount, payment.currency)}</span>
+        </p>
       </div>
-    </section>
+      {!payment.mandatory && (
+        <p className="m-0">
+          No mandatory commencement payment for this service.
+        </p>
+      )}
+      {!pending && payment.reference && (
+        <p className="m-0">Reference: {payment.reference}</p>
+      )}
+      {refundLabel && (
+        <p role="status" className="m-0">
+          Refunded{" "}
+          {workflowMoney(payment.refundedAmount ?? "0.00", payment.currency)}.
+          {writable && " Contact your account manager about the booking."}
+        </p>
+      )}
+      {!pending && !refundLabel && payment.sandbox && (
+        <p
+          role="status"
+          className="m-0 rounded-lg bg-[var(--portal-success-surface,#ecfdf3)] p-3 text-xs text-[color:var(--portal-success,#067647)]"
+        >
+          Test payment completed.
+        </p>
+      )}
+      {workflow.permissions.isClient &&
+        writable &&
+        payment.mandatory &&
+        pending &&
+        (canCheckout ? (
+          <Suspense>
+            <XenditCheckout
+              requestId={workflow.request.id}
+              controls={controls}
+              isTest={workflow.checkoutMode === "xendit-test"}
+            />
+          </Suspense>
+        ) : workflow.checkoutMode === "local-simulator" &&
+          payment.status === "PENDING" &&
+          payment.currency === "PHP" &&
+          Number(payment.amount) > 0 ? (
+          <div>
+            <p className="m-0">Local test payment. No money will be charged.</p>
+            <Button
+              type="button"
+              variant="brand"
+              className={workflowButton}
+              disabled={controls.busy}
+              onClick={() =>
+                void controls.act({ type: "COMPLETE_SANDBOX_PAYMENT" })
+              }
+            >
+              {controls.busy ? "Processing payment." : "Simulate payment"}
+            </Button>
+            {controls.error && <p role="alert">{controls.error}</p>}
+          </div>
+        ) : (
+          <p role="status" className="m-0">
+            {payment.currency !== "PHP"
+              ? "This payment requires a PHP quotation. Contact your account manager."
+              : hostedCheckout
+                ? "This deposit is outside the card payment limits. Contact your account manager."
+                : "Payment checkout is currently unavailable."}
+          </p>
+        ))}
+    </ConversationWorkflowCard>
   )
 }
 
@@ -1494,25 +1455,22 @@ export function ProjectActivationCard({ workflow }: { workflow: Workflow }) {
         workflow.project.workspaceId ?? workflow.project.id,
       )}`
   return (
-    <WorkflowCard
+    <ConversationWorkflowCard
       title="Your project is active"
-      status="ACTIVE_PROJECT"
       icon={Rocket}
+      status={<Pill tone="success">Active</Pill>}
     >
       <BookingReference
         serviceName={workflow.request.serviceName}
         reference={workflow.request.referenceNumber || workflow.request.id}
-        className="mx-0 px-0 pr-[72px]"
       />
-      <p className="m-0">{workflow.project.name}</p>
-      <p className="m-0">
-        Your consultation history and approved documents remain available in
-        this conversation.
+      <p className="m-0 font-semibold [overflow-wrap:anywhere] text-[color:var(--portal-foreground,#182235)]">
+        {workflow.project.name}
       </p>
-      <Button asChild variant="brand" className={workflowButton}>
+      <Button asChild variant="brand" className={`${workflowButton} w-full`}>
         <Link href={projectHref}>View Project</Link>
       </Button>
-    </WorkflowCard>
+    </ConversationWorkflowCard>
   )
 }
 
@@ -1573,14 +1531,10 @@ export function WorkflowEventCard({
   event,
   workflow,
   controls,
-  fileClassName,
   onPrepareQuotation,
-  currentUserId,
   readOnly = false,
 }: CardProps & {
   event: WorkflowEvent
-  fileClassName?: string
-  currentUserId: string
 }) {
   if (event.type === "WORKFLOW_CANCELLED")
     return <SystemStatusUpdate event={event} booking={workflow.request} />
@@ -1597,27 +1551,12 @@ export function WorkflowEventCard({
   )
   if (requirement)
     return (
-      <>
-        <div
-          className={cn(
-            "w-full max-w-[390px]",
-            workflow.events.find(
-              (item) =>
-                item.entityId === requirement.id &&
-                item.type === "REQUIREMENT_REQUESTED",
-            )?.actor?.id === currentUserId
-              ? "ml-auto"
-              : "mr-auto",
-          )}
-        >
-          <RequirementRequestCard
-            requirement={requirement}
-            workflow={workflow}
-            controls={controls}
-            readOnly={historical}
-          />
-        </div>
-      </>
+      <RequirementRequestCard
+        requirement={requirement}
+        workflow={workflow}
+        controls={controls}
+        readOnly={historical}
+      />
     )
   const file = workflow.files.find((item) => item.id === event.entityId)
   if (file)
@@ -1626,7 +1565,6 @@ export function WorkflowEventCard({
         <FileSubmissionCard
           file={file}
           requestId={workflow.request.id}
-          className={fileClassName}
           booking={workflow.request}
         />
       </>
@@ -1636,53 +1574,29 @@ export function WorkflowEventCard({
   )
   if (consultation)
     return (
-      <>
-        <div
-          className={cn(
-            "w-full max-w-[520px]",
-            workflow.events.find(
-              (item) =>
-                item.entityId === consultation.id &&
-                item.type === "CONSULTATION_SCHEDULED",
-            )?.actor?.id === currentUserId
-              ? "ml-auto"
-              : "mr-auto",
-          )}
-        >
-          <ConsultationSchedulingCard
-            consultation={consultation}
-            workflow={workflow}
-            controls={controls}
-            readOnly={historical}
-          />
-        </div>
-      </>
+      <ConsultationSchedulingCard
+        consultation={consultation}
+        workflow={workflow}
+        controls={controls}
+        readOnly={historical}
+      />
     )
   const quotation = workflow.quotations.find(
     (item) => item.id === event.entityId,
   )
   if (quotation)
     return (
-      <>
-        <div
-          className={cn(
-            "w-full max-w-[400px]",
-            quotation.createdById === currentUserId ? "ml-auto" : "mr-auto",
-          )}
-        >
-          <QuotationProposalCard
-            onPrepareQuotation={onPrepareQuotation}
-            quotation={quotation}
-            workflow={workflow}
-            controls={controls}
-            readOnly={historical}
-          />
-        </div>
-      </>
+      <QuotationProposalCard
+        onPrepareQuotation={onPrepareQuotation}
+        quotation={quotation}
+        workflow={workflow}
+        controls={controls}
+        readOnly={historical}
+      />
     )
   if (workflow.agreement?.id === event.entityId)
     return (
-      <>
+      <div className="space-y-3">
         {(workflow.agreement.status !== "APPROVED" || !workflow.approval) && (
           <AgreementCard
             workflow={workflow}
@@ -1699,7 +1613,7 @@ export function WorkflowEventCard({
             />
           </div>
         )}
-      </>
+      </div>
     )
   if (workflow.payment?.id === event.entityId)
     return (

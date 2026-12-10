@@ -50,7 +50,10 @@ import {
 import { SpecialistProfileDialog } from "@/features/services/components/specialist-profile-dialog"
 import { ClientProfileDialog } from "./client-profile-dialog"
 import { humanizeEnum } from "@/lib/format"
-import type { Workflow } from "@/features/request-workflow/model/workflow"
+import type {
+  Workflow,
+  WorkflowEvent,
+} from "@/features/request-workflow/model/workflow"
 import { Avatar } from "@/components/ui/avatar"
 import {
   ConversationSurface,
@@ -97,6 +100,31 @@ function normalizeSpecialistName(name: string) {
   return name.trim().replace(/\s+/g, " ").toLocaleLowerCase()
 }
 
+const workflowCardOriginTypes = new Set([
+  "REQUIREMENT_REQUESTED",
+  "CONSULTATION_SCHEDULED",
+  "QUOTATION_SENT",
+  "PROJECT_ACTIVATED",
+])
+
+function workflowCardSender(event: WorkflowEvent, workflow: Workflow) {
+  const { entityId } = event
+  const quote = workflow.quotations.find(({ id }) => id === entityId)
+  if (quote?.createdById)
+    return {
+      id: quote.createdById,
+      fullName: workflow.events.find(
+        ({ actor }) => actor?.id === quote.createdById,
+      )?.actor?.fullName,
+    }
+
+  const origin = workflow.events.find(
+    (item) =>
+      item.entityId === entityId && workflowCardOriginTypes.has(item.type),
+  )
+  return origin ? origin.actor : event.actor
+}
+
 const workflowPositions: Record<Workflow["state"], number> = {
   PENDING_REVIEW: 0,
   CONSULTATION: 0,
@@ -124,6 +152,7 @@ type RequestConversationProps = {
   clientName?: string
   requestTitle?: string
   listHref?: string
+  onConversationStatus?: (status: "ACTIVE" | "ARCHIVED") => void
   onLatestMessage?: (requestId: string, message: RequestMessage) => void
   onConversationRead?: (
     requestId: string,
@@ -150,6 +179,7 @@ function ConversationPanel({
   requestId,
   clientName,
   requestTitle,
+  onConversationStatus,
   onLatestMessage,
   onConversationRead,
   listHref = "/messages",
@@ -250,6 +280,11 @@ function ConversationPanel({
     reload,
   })
   const { messageInputRef, replyUnavailable } = messageActions
+  const conversationStatus = history?.conversation?.status
+  const archived = conversationStatus === "ARCHIVED"
+  useEffect(() => {
+    if (conversationStatus) onConversationStatus?.(conversationStatus)
+  }, [conversationStatus, onConversationStatus])
   const historyRef = useRef(history)
   useLayoutEffect(() => {
     historyRef.current = history
@@ -625,6 +660,20 @@ function ConversationPanel({
     ? history?.conversation?.head?.imageUrl
     : history?.conversation?.client?.imageUrl
 
+  function cardSender(id: string | null | undefined, name?: string | null) {
+    const peer = isClient
+      ? history?.conversation?.head
+      : history?.conversation?.client
+    return {
+      own: id === account.id,
+      name:
+        id && peer?.id === id
+          ? participantName
+          : name || (id ? "Participant" : "System"),
+      imageUrl: id && peer?.id === id ? peer.imageUrl : undefined,
+    }
+  }
+
   const timeline = [
     ...(history?.meetings ?? []).map((meeting) => ({
       kind: "meeting" as const,
@@ -784,6 +833,7 @@ function ConversationPanel({
         >
           <ConversationHeader
             listHref={listHref}
+            archived={archived}
             name={participantName}
             imageUrl={
               isClient
@@ -924,13 +974,13 @@ function ConversationPanel({
                           id={`meeting-${entry.id}`}
                         >
                           {daySeparator}
-                          <div
-                            className={cn(
-                              "w-full max-w-[390px]",
-                              entry.meeting.senderId === account.id
-                                ? "ml-auto"
-                                : "mr-auto",
-                            )}
+                          <ConversationMessage
+                            messageId={`meeting-${entry.id}`}
+                            {...cardSender(entry.meeting.senderId)}
+                            createdAt={entry.createdAt}
+                            grouped={false}
+                            groupedWithNext={false}
+                            cardClassName="w-[390px]"
                           >
                             <ConversationMeetingCard
                               meeting={entry.meeting}
@@ -945,7 +995,7 @@ function ConversationPanel({
                               onSaved={applyMeetingUpdate}
                               onRefresh={reload}
                             />
-                          </div>
+                          </ConversationMessage>
                         </div>
                       )
                     if (entry.kind === "event") {
@@ -1029,6 +1079,34 @@ function ConversationPanel({
                           </div>
                         )
                       }
+                      const card = (
+                        <WorkflowEventCard
+                          onPrepareQuotation={() => {
+                            setSchedulingMeeting(false)
+                            setSelectedBookingId(eventWorkflow.request.id)
+                            setActiveWorkflowDraft("quotation")
+                          }}
+                          event={entry.event}
+                          workflow={eventWorkflow}
+                          readOnly={
+                            !currentBookingIds.has(eventWorkflow.request.id)
+                          }
+                          controls={entry.controls}
+                        />
+                      )
+                      const sender = workflowCardSender(
+                        entry.event,
+                        eventWorkflow,
+                      )
+                      const cardWidth = eventWorkflow.consultations.some(
+                        ({ id }) => id === entry.event.entityId,
+                      )
+                        ? "w-[520px]"
+                        : eventWorkflow.requirements.some(
+                              ({ id }) => id === entry.event.entityId,
+                            )
+                          ? "w-[390px]"
+                          : "w-[400px]"
                       return (
                         <div
                           id={eventId}
@@ -1037,27 +1115,20 @@ function ConversationPanel({
                           className="scroll-mt-4"
                         >
                           {daySeparator}
-                          <WorkflowEventCard
-                            onPrepareQuotation={() => {
-                              setSchedulingMeeting(false)
-                              setSelectedBookingId(eventWorkflow.request.id)
-                              setActiveWorkflowDraft("quotation")
-                            }}
-                            event={entry.event}
-                            workflow={eventWorkflow}
-                            readOnly={
-                              !currentBookingIds.has(eventWorkflow.request.id)
-                            }
-                            controls={entry.controls}
-                            currentUserId={account.id}
-                            fileClassName={
-                              eventWorkflow.files.find(
-                                (file) => file.id === entry.event.entityId,
-                              )?.uploaderId === account.id
-                                ? "ml-auto"
-                                : undefined
-                            }
-                          />
+                          {entry.event.type === "WORKFLOW_CANCELLED" ? (
+                            card
+                          ) : (
+                            <ConversationMessage
+                              messageId={`event-${entry.id}`}
+                              {...cardSender(sender?.id, sender?.fullName)}
+                              createdAt={entry.createdAt}
+                              grouped={false}
+                              groupedWithNext={false}
+                              cardClassName={cardWidth}
+                            >
+                              {card}
+                            </ConversationMessage>
+                          )}
                         </div>
                       )
                     }
@@ -1158,10 +1229,13 @@ function ConversationPanel({
                   </AnimatePresence>
                   {!history.canSend && (
                     <div className="mx-4 my-3 flex flex-wrap items-center justify-between gap-2">
-                      <p className="m-0 min-w-0 flex-1 basis-48 text-xs leading-5 text-[color:var(--portal-secondary-text,#52627a)]">
-                        Messaging is paused while this conversation has no
-                        active department head. Your message history is still
-                        available.
+                      <p
+                        role="status"
+                        className="m-0 min-w-0 flex-1 basis-48 text-xs leading-5 text-[color:var(--portal-secondary-text,#52627a)]"
+                      >
+                        {archived
+                          ? "This chat is closed because there are no active bookings. You can still view the conversation history."
+                          : "Messaging is paused while this conversation has no active department head. Your message history is still available."}
                       </p>
                     </div>
                   )}
@@ -1560,7 +1634,7 @@ function ConversationPanel({
             }
           />
         )}
-      {messageActions.confirmation}
+      {history?.canSend && messageActions.confirmation}
       {isClient &&
         specialistProfileOpenFor === specialistProfileKey &&
         specialistProfileTarget && (
