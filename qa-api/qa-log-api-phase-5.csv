@@ -1,0 +1,295 @@
+﻿ID,Problem,Result,Fix
+NEG-API-P5-001,GET /api/attendance/departments with missing Authorization header. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P5-002,GET /api/attendance/departments with malformed bearer credential. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P5-003,GET /api/attendance/records with missing Authorization header. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P5-004,GET /api/attendance/records with malformed bearer credential. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P5-005,GET /api/attendance/audit with missing Authorization header. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P5-006,GET /api/attendance/audit with malformed bearer credential. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P5-007,GET /api/attendance/employees with missing Authorization header. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P5-008,GET /api/attendance/employees with malformed bearer credential. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P5-009,GET /api/attendance/overview with missing Authorization header. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P5-010,GET /api/attendance/overview with malformed bearer credential. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P5-011,GET /api/attendance/policies with missing Authorization header. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P5-012,GET /api/attendance/policies with malformed bearer credential. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P5-013,POST /api/attendance/policies with missing Authorization header. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P5-014,POST /api/attendance/policies with malformed bearer credential. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P5-015,POST /api/attendance/policies with malformed JSON document. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P5-016,POST /api/attendance/policies with empty string as the entire JSON body. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P5-017,POST /api/attendance/policies with whitespace string as the entire JSON body. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P5-018,POST /api/attendance/policies with number as the entire JSON body. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P5-019,POST /api/attendance/policies with name empty. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-020,POST /api/attendance/policies with name whitespace only. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-021,POST /api/attendance/policies with name sent as an object. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-022,POST /api/attendance/policies with name omitted. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-023,POST /api/attendance/policies with name over maximum length. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-024,PATCH /api/attendance/policies/:policyId with missing Authorization header. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P5-025,PATCH /api/attendance/policies/:policyId with malformed bearer credential. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P5-026,PATCH /api/attendance/policies/:policyId with malformed JSON document. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P5-027,PATCH /api/attendance/policies/:policyId with empty string as the entire JSON body. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P5-028,PATCH /api/attendance/policies/:policyId with whitespace string as the entire JSON body. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P5-029,PATCH /api/attendance/policies/:policyId with number as the entire JSON body. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P5-030,PATCH /api/attendance/policies/:policyId with policyId path parameter containing whitespace-only. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-031,PATCH /api/attendance/policies/:policyId with policyId path parameter containing reserved punctuation. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-032,PATCH /api/attendance/policies/:policyId with policyId path parameter containing overlong value. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-033,PATCH /api/attendance/policies/:policyId with name empty. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-034,PATCH /api/attendance/policies/:policyId with name whitespace only. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-035,PATCH /api/attendance/policies/:policyId with name sent as an object. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-036,PATCH /api/attendance/policies/:policyId with name over maximum length. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-037,GET /api/attendance/policies/:policyId/assignments with missing Authorization header. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P5-038,GET /api/attendance/policies/:policyId/assignments with malformed bearer credential. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P5-039,GET /api/attendance/policies/:policyId/assignments with policyId path parameter containing whitespace-only. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-040,GET /api/attendance/policies/:policyId/assignments with policyId path parameter containing reserved punctuation. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-041,GET /api/attendance/policies/:policyId/assignments with policyId path parameter containing overlong value. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-042,POST /api/attendance/policies/:policyId/archive with missing Authorization header. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P5-043,POST /api/attendance/policies/:policyId/archive with malformed bearer credential. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P5-044,POST /api/attendance/policies/:policyId/archive with policyId path parameter containing whitespace-only. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-045,POST /api/attendance/policies/:policyId/archive with policyId path parameter containing reserved punctuation. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-046,POST /api/attendance/policies/:policyId/archive with policyId path parameter containing overlong value. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-047,POST /api/attendance/policies/:policyId/restore with missing Authorization header. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P5-048,POST /api/attendance/policies/:policyId/restore with malformed bearer credential. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P5-049,POST /api/attendance/policies/:policyId/restore with policyId path parameter containing whitespace-only. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-050,POST /api/attendance/policies/:policyId/restore with policyId path parameter containing reserved punctuation. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-051,POST /api/attendance/policies/:policyId/restore with policyId path parameter containing overlong value. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-052,DELETE /api/attendance/policies/:policyId with missing Authorization header. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P5-053,DELETE /api/attendance/policies/:policyId with malformed bearer credential. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P5-054,DELETE /api/attendance/policies/:policyId with policyId path parameter containing whitespace-only. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-055,DELETE /api/attendance/policies/:policyId with policyId path parameter containing reserved punctuation. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-056,DELETE /api/attendance/policies/:policyId with policyId path parameter containing overlong value. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-057,POST /api/attendance/assignments with missing Authorization header. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P5-058,POST /api/attendance/assignments with malformed bearer credential. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P5-059,POST /api/attendance/assignments with malformed JSON document. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P5-060,POST /api/attendance/assignments with empty string as the entire JSON body. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P5-061,POST /api/attendance/assignments with whitespace string as the entire JSON body. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P5-062,POST /api/attendance/assignments with number as the entire JSON body. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P5-063,POST /api/attendance/assignments with effectiveFrom empty. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-064,POST /api/attendance/assignments with effectiveFrom whitespace only. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-065,POST /api/attendance/assignments with effectiveFrom sent as an object. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-066,POST /api/attendance/assignments with effectiveFrom impossible calendar date. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-067,POST /api/attendance/assignments/:assignmentId/unassign with missing Authorization header. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P5-068,POST /api/attendance/assignments/:assignmentId/unassign with malformed bearer credential. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P5-069,POST /api/attendance/assignments/:assignmentId/unassign with malformed JSON document. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P5-070,POST /api/attendance/assignments/:assignmentId/unassign with empty string as the entire JSON body. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P5-071,POST /api/attendance/assignments/:assignmentId/unassign with whitespace string as the entire JSON body. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P5-072,POST /api/attendance/assignments/:assignmentId/unassign with number as the entire JSON body. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P5-073,POST /api/attendance/assignments/:assignmentId/unassign with assignmentId path parameter containing whitespace-only. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-074,POST /api/attendance/assignments/:assignmentId/unassign with assignmentId path parameter containing reserved punctuation. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-075,POST /api/attendance/assignments/:assignmentId/unassign with assignmentId path parameter containing overlong value. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-076,GET /api/attendance/adjustments/overview with missing Authorization header. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P5-077,GET /api/attendance/adjustments/overview with malformed bearer credential. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P5-078,GET /api/attendance/adjustments/:adjustmentId with missing Authorization header. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P5-079,GET /api/attendance/adjustments/:adjustmentId with malformed bearer credential. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P5-080,GET /api/attendance/adjustments/:adjustmentId with adjustmentId path parameter containing whitespace-only. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-081,GET /api/attendance/adjustments/:adjustmentId with adjustmentId path parameter containing reserved punctuation. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-082,GET /api/attendance/adjustments/:adjustmentId with adjustmentId path parameter containing overlong value. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-083,GET /api/attendance/adjustments with missing Authorization header. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P5-084,GET /api/attendance/adjustments with malformed bearer credential. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P5-085,POST /api/attendance/adjustments with missing Authorization header. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P5-086,POST /api/attendance/adjustments with malformed bearer credential. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P5-087,POST /api/attendance/adjustments with malformed JSON document. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P5-088,POST /api/attendance/adjustments with empty string as the entire JSON body. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P5-089,POST /api/attendance/adjustments with whitespace string as the entire JSON body. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P5-090,POST /api/attendance/adjustments with number as the entire JSON body. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P5-091,POST /api/attendance/adjustments with requestKey empty. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-092,POST /api/attendance/adjustments with requestKey whitespace only. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-093,POST /api/attendance/adjustments with requestKey sent as an object. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-094,POST /api/attendance/adjustments with requestKey omitted. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-095,POST /api/attendance/adjustments with requestKey containing reserved punctuation. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-096,POST /api/attendance/adjustments/:adjustmentId/review with missing Authorization header. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P5-097,POST /api/attendance/adjustments/:adjustmentId/review with malformed bearer credential. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P5-098,POST /api/attendance/adjustments/:adjustmentId/review with malformed JSON document. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P5-099,POST /api/attendance/adjustments/:adjustmentId/review with empty string as the entire JSON body. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P5-100,POST /api/attendance/adjustments/:adjustmentId/review with whitespace string as the entire JSON body. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P5-101,POST /api/attendance/adjustments/:adjustmentId/review with number as the entire JSON body. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P5-102,POST /api/attendance/adjustments/:adjustmentId/review with adjustmentId path parameter containing whitespace-only. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-103,POST /api/attendance/adjustments/:adjustmentId/review with adjustmentId path parameter containing reserved punctuation. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-104,POST /api/attendance/adjustments/:adjustmentId/review with adjustmentId path parameter containing overlong value. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-105,POST /api/attendance/adjustments/:adjustmentId/review with decision empty. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-106,POST /api/attendance/adjustments/:adjustmentId/review with decision whitespace only. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-107,POST /api/attendance/adjustments/:adjustmentId/review with decision sent as an object. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-108,POST /api/attendance/adjustments/:adjustmentId/review with decision omitted. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-109,POST /api/attendance/adjustments/:adjustmentId/review with decision containing reserved punctuation. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-110,POST /api/attendance/employees/:employeeId/sessions/:sessionId/reconcile with missing Authorization header. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P5-111,POST /api/attendance/employees/:employeeId/sessions/:sessionId/reconcile with malformed bearer credential. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P5-112,POST /api/attendance/employees/:employeeId/sessions/:sessionId/reconcile with malformed JSON document. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P5-113,POST /api/attendance/employees/:employeeId/sessions/:sessionId/reconcile with empty string as the entire JSON body. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P5-114,POST /api/attendance/employees/:employeeId/sessions/:sessionId/reconcile with whitespace string as the entire JSON body. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P5-115,POST /api/attendance/employees/:employeeId/sessions/:sessionId/reconcile with number as the entire JSON body. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P5-116,POST /api/attendance/employees/:employeeId/sessions/:sessionId/reconcile with employeeId path parameter containing whitespace-only. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-117,POST /api/attendance/employees/:employeeId/sessions/:sessionId/reconcile with employeeId path parameter containing reserved punctuation. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-118,POST /api/attendance/employees/:employeeId/sessions/:sessionId/reconcile with employeeId path parameter containing overlong value. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-119,POST /api/attendance/employees/:employeeId/sessions/:sessionId/reconcile with sessionId path parameter containing whitespace-only. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-120,POST /api/attendance/employees/:employeeId/sessions/:sessionId/reconcile with sessionId path parameter containing reserved punctuation. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-121,POST /api/attendance/employees/:employeeId/sessions/:sessionId/reconcile with sessionId path parameter containing overlong value. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-122,GET /api/attendance/me/overview with missing Authorization header. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P5-123,GET /api/attendance/me/overview with malformed bearer credential. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P5-124,GET /api/attendance/me/current with missing Authorization header. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P5-125,GET /api/attendance/me/current with malformed bearer credential. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P5-126,GET /api/attendance/me/history with missing Authorization header. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P5-127,GET /api/attendance/me/history with malformed bearer credential. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P5-128,GET /api/attendance/me/history with page query set to 0. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-129,GET /api/attendance/me/history with page query set to -1. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-130,GET /api/attendance/me/history with page query set to 1.5. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-131,GET /api/attendance/me/history with page query set to word. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-132,GET /api/attendance/me/history with repeated page query producing an array. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-133,POST /api/attendance/me/clock-in with missing Authorization header. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P5-134,POST /api/attendance/me/clock-in with malformed bearer credential. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P5-135,POST /api/attendance/me/clock-in with malformed JSON document. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P5-136,POST /api/attendance/me/clock-in with empty string as the entire JSON body. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P5-137,POST /api/attendance/me/clock-in with whitespace string as the entire JSON body. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P5-138,POST /api/attendance/me/clock-in with number as the entire JSON body. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P5-139,POST /api/attendance/me/clock-in with workdayId empty. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-140,POST /api/attendance/me/clock-in with workdayId whitespace only. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-141,POST /api/attendance/me/clock-in with workdayId sent as a number. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-142,POST /api/attendance/me/clock-in with workdayId longer than 80 characters. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-143,POST /api/attendance/me/clock-in with workdayId containing reserved punctuation. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-144,POST /api/attendance/me/clock-out with missing Authorization header. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P5-145,POST /api/attendance/me/clock-out with malformed bearer credential. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P5-146,POST /api/attendance/me/clock-out with malformed JSON document. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P5-147,POST /api/attendance/me/clock-out with empty string as the entire JSON body. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P5-148,POST /api/attendance/me/clock-out with whitespace string as the entire JSON body. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P5-149,POST /api/attendance/me/clock-out with number as the entire JSON body. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P5-150,POST /api/attendance/me/clock-out with sessionId omitted. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-151,POST /api/attendance/me/clock-out with sessionId empty. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-152,POST /api/attendance/me/clock-out with sessionId whitespace only. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-153,POST /api/attendance/me/clock-out with sessionId sent as a number. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-154,POST /api/attendance/me/clock-out with sessionId longer than 80 characters. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-155,POST /api/attendance/me/clock-out with sessionId containing reserved punctuation. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-156,POST /api/attendance/me/breaks/start with missing Authorization header. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P5-157,POST /api/attendance/me/breaks/start with malformed bearer credential. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P5-158,POST /api/attendance/me/breaks/start with malformed JSON document. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P5-159,POST /api/attendance/me/breaks/start with empty string as the entire JSON body. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P5-160,POST /api/attendance/me/breaks/start with whitespace string as the entire JSON body. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P5-161,POST /api/attendance/me/breaks/start with number as the entire JSON body. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P5-162,POST /api/attendance/me/breaks/start with sessionId omitted. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-163,POST /api/attendance/me/breaks/start with sessionId empty. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-164,POST /api/attendance/me/breaks/start with sessionId whitespace only. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-165,POST /api/attendance/me/breaks/start with sessionId sent as a number. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-166,POST /api/attendance/me/breaks/start with sessionId longer than 80 characters. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-167,POST /api/attendance/me/breaks/start with sessionId containing reserved punctuation. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-168,POST /api/attendance/me/breaks/end with missing Authorization header. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P5-169,POST /api/attendance/me/breaks/end with malformed bearer credential. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P5-170,POST /api/attendance/me/breaks/end with malformed JSON document. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P5-171,POST /api/attendance/me/breaks/end with empty string as the entire JSON body. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P5-172,POST /api/attendance/me/breaks/end with whitespace string as the entire JSON body. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P5-173,POST /api/attendance/me/breaks/end with number as the entire JSON body. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P5-174,POST /api/attendance/me/breaks/end with sessionId omitted. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-175,POST /api/attendance/me/breaks/end with sessionId empty. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-176,POST /api/attendance/me/breaks/end with sessionId whitespace only. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-177,POST /api/attendance/me/breaks/end with sessionId sent as a number. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-178,POST /api/attendance/me/breaks/end with sessionId longer than 80 characters. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-179,POST /api/attendance/me/breaks/end with sessionId containing reserved punctuation. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-180,GET /api/attendance/employees/:employeeId/history with missing Authorization header. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P5-181,GET /api/attendance/employees/:employeeId/history with malformed bearer credential. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P5-182,GET /api/attendance/employees/:employeeId/history with employeeId path parameter containing whitespace-only. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-183,GET /api/attendance/employees/:employeeId/history with employeeId path parameter containing reserved punctuation. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-184,GET /api/attendance/employees/:employeeId/history with employeeId path parameter containing overlong value. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-185,GET /api/attendance/employees/:employeeId/history with page query set to 0. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-186,GET /api/attendance/employees/:employeeId/history with page query set to -1. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-187,GET /api/attendance/employees/:employeeId/history with page query set to 1.5. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-188,GET /api/attendance/employees/:employeeId/history with page query set to word. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-189,GET /api/attendance/employees/:employeeId/history with repeated page query producing an array. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-190,POST /api/leave/preview with missing Authorization header. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P5-191,POST /api/leave/preview with malformed bearer credential. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P5-192,POST /api/leave/preview with malformed JSON document. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P5-193,POST /api/leave/preview with empty string as the entire JSON body. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P5-194,POST /api/leave/preview with whitespace string as the entire JSON body. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P5-195,POST /api/leave/preview with number as the entire JSON body. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P5-196,POST /api/leave/preview with startDate omitted. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-197,POST /api/leave/preview with startDate empty. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-198,POST /api/leave/preview with startDate whitespace only. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-199,POST /api/leave/preview with startDate sent as a number. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-200,POST /api/leave/preview with startDate impossible calendar day. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-201,POST /api/leave/preview with startDate later than endDate. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-202,POST /api/leave/preview with startDate containing punctuation. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-203,GET /api/leave/requests with missing Authorization header. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P5-204,GET /api/leave/requests with malformed bearer credential. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P5-205,GET /api/leave/overview with missing Authorization header. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P5-206,GET /api/leave/overview with malformed bearer credential. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P5-207,GET /api/leave/requests/:requestId with missing Authorization header. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P5-208,GET /api/leave/requests/:requestId with malformed bearer credential. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P5-209,GET /api/leave/requests/:requestId with requestId path parameter containing whitespace-only. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-210,GET /api/leave/requests/:requestId with requestId path parameter containing reserved punctuation. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-211,GET /api/leave/requests/:requestId with requestId path parameter containing overlong value. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-212,POST /api/leave/requests with missing Authorization header. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P5-213,POST /api/leave/requests with malformed bearer credential. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P5-214,POST /api/leave/requests with malformed JSON document. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P5-215,POST /api/leave/requests with empty string as the entire JSON body. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P5-216,POST /api/leave/requests with whitespace string as the entire JSON body. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P5-217,POST /api/leave/requests with number as the entire JSON body. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P5-218,POST /api/leave/requests with startDate omitted. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-219,POST /api/leave/requests with startDate empty. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-220,POST /api/leave/requests with startDate whitespace only. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-221,POST /api/leave/requests with startDate sent as a number. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-222,POST /api/leave/requests with startDate impossible calendar day. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-223,POST /api/leave/requests with startDate later than endDate. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-224,POST /api/leave/requests with startDate containing punctuation. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-225,POST /api/leave/requests/:requestId/verify with missing Authorization header. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P5-226,POST /api/leave/requests/:requestId/verify with malformed bearer credential. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P5-227,POST /api/leave/requests/:requestId/verify with malformed JSON document. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P5-228,POST /api/leave/requests/:requestId/verify with empty string as the entire JSON body. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P5-229,POST /api/leave/requests/:requestId/verify with whitespace string as the entire JSON body. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P5-230,POST /api/leave/requests/:requestId/verify with number as the entire JSON body. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P5-231,POST /api/leave/requests/:requestId/verify with requestId path parameter containing whitespace-only. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-232,POST /api/leave/requests/:requestId/verify with requestId path parameter containing reserved punctuation. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-233,POST /api/leave/requests/:requestId/verify with requestId path parameter containing overlong value. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-234,POST /api/leave/requests/:requestId/verify with actionId empty. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-235,POST /api/leave/requests/:requestId/verify with actionId whitespace only. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-236,POST /api/leave/requests/:requestId/verify with actionId sent as an object. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-237,POST /api/leave/requests/:requestId/verify with actionId omitted. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-238,POST /api/leave/requests/:requestId/verify with actionId containing reserved punctuation. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-239,POST /api/leave/requests/:requestId/approve with missing Authorization header. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P5-240,POST /api/leave/requests/:requestId/approve with malformed bearer credential. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P5-241,POST /api/leave/requests/:requestId/approve with malformed JSON document. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P5-242,POST /api/leave/requests/:requestId/approve with empty string as the entire JSON body. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P5-243,POST /api/leave/requests/:requestId/approve with whitespace string as the entire JSON body. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P5-244,POST /api/leave/requests/:requestId/approve with number as the entire JSON body. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P5-245,POST /api/leave/requests/:requestId/approve with requestId path parameter containing whitespace-only. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-246,POST /api/leave/requests/:requestId/approve with requestId path parameter containing reserved punctuation. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-247,POST /api/leave/requests/:requestId/approve with requestId path parameter containing overlong value. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-248,POST /api/leave/requests/:requestId/approve with actionId empty. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-249,POST /api/leave/requests/:requestId/approve with actionId whitespace only. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-250,POST /api/leave/requests/:requestId/approve with actionId sent as an object. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-251,POST /api/leave/requests/:requestId/approve with actionId omitted. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-252,POST /api/leave/requests/:requestId/approve with actionId containing reserved punctuation. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-253,POST /api/leave/requests/:requestId/reject with missing Authorization header. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P5-254,POST /api/leave/requests/:requestId/reject with malformed bearer credential. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P5-255,POST /api/leave/requests/:requestId/reject with malformed JSON document. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P5-256,POST /api/leave/requests/:requestId/reject with empty string as the entire JSON body. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P5-257,POST /api/leave/requests/:requestId/reject with whitespace string as the entire JSON body. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P5-258,POST /api/leave/requests/:requestId/reject with number as the entire JSON body. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P5-259,POST /api/leave/requests/:requestId/reject with requestId path parameter containing whitespace-only. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-260,POST /api/leave/requests/:requestId/reject with requestId path parameter containing reserved punctuation. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-261,POST /api/leave/requests/:requestId/reject with requestId path parameter containing overlong value. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-262,POST /api/leave/requests/:requestId/reject with actionId empty. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-263,POST /api/leave/requests/:requestId/reject with actionId whitespace only. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-264,POST /api/leave/requests/:requestId/reject with actionId sent as an object. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-265,POST /api/leave/requests/:requestId/reject with actionId omitted. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-266,POST /api/leave/requests/:requestId/reject with actionId containing reserved punctuation. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-267,POST /api/leave/requests/:requestId/cancel with missing Authorization header. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P5-268,POST /api/leave/requests/:requestId/cancel with malformed bearer credential. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P5-269,POST /api/leave/requests/:requestId/cancel with malformed JSON document. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P5-270,POST /api/leave/requests/:requestId/cancel with empty string as the entire JSON body. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P5-271,POST /api/leave/requests/:requestId/cancel with whitespace string as the entire JSON body. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P5-272,POST /api/leave/requests/:requestId/cancel with number as the entire JSON body. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P5-273,POST /api/leave/requests/:requestId/cancel with requestId path parameter containing whitespace-only. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-274,POST /api/leave/requests/:requestId/cancel with requestId path parameter containing reserved punctuation. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-275,POST /api/leave/requests/:requestId/cancel with requestId path parameter containing overlong value. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-276,POST /api/leave/requests/:requestId/cancel with actionId empty. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-277,POST /api/leave/requests/:requestId/cancel with actionId whitespace only. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-278,POST /api/leave/requests/:requestId/cancel with actionId sent as an object. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-279,POST /api/leave/requests/:requestId/cancel with actionId omitted. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-280,POST /api/leave/requests/:requestId/cancel with actionId containing reserved punctuation. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-281,POST /api/leave/requests/:requestId/reverse with missing Authorization header. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P5-282,POST /api/leave/requests/:requestId/reverse with malformed bearer credential. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P5-283,POST /api/leave/requests/:requestId/reverse with malformed JSON document. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P5-284,POST /api/leave/requests/:requestId/reverse with empty string as the entire JSON body. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P5-285,POST /api/leave/requests/:requestId/reverse with whitespace string as the entire JSON body. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P5-286,POST /api/leave/requests/:requestId/reverse with number as the entire JSON body. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P5-287,POST /api/leave/requests/:requestId/reverse with requestId path parameter containing whitespace-only. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-288,POST /api/leave/requests/:requestId/reverse with requestId path parameter containing reserved punctuation. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-289,POST /api/leave/requests/:requestId/reverse with requestId path parameter containing overlong value. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-290,POST /api/leave/requests/:requestId/reverse with actionId empty. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-291,POST /api/leave/requests/:requestId/reverse with actionId whitespace only. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-292,POST /api/leave/requests/:requestId/reverse with actionId sent as an object. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-293,POST /api/leave/requests/:requestId/reverse with actionId omitted. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P5-294,POST /api/leave/requests/:requestId/reverse with actionId containing reserved punctuation. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
