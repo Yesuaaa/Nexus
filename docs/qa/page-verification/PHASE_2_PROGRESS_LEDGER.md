@@ -1690,3 +1690,11 @@ Native T024, T025 and T026 passed with observed production transactions, lock an
 ## PG-063 Phase 2.2 completed with retained limitations
 
 PG-063 completes the final registered Phase 2 page cycle. Unique implementable cases: 23 PASS, two FAIL (T020/T022), and one PARTIAL (T021). The 29 primary selections retain 25 passes and four failures, including the request-inbox parent historical sibling failures. Mandatory assertions: 93 verified, three partial and two failed. Required variant rows: 152 verified, one partial and 25 failed. Concrete iterations: 182 verified, seven partial and 25 failed across 214 distinct iterations. Independent browser supporting evidence, genuine rewrite and all three native results are retained. The authoritative registry contains each of the 63 page IDs exactly once, and each has a final verification record. Completed cycles: 63/63 (100%). PG-063-C001 through C004, gate limitations and all historical findings remain retained. PG-028 remains OPEN. Phase 3 remains NOT STARTED and requires separate authorization.
+
+### Expanded Phase 2 registry activation
+
+PG-064?PG-095 activated. Original completion 63/63 (100%); cumulative completion 63/95 (66.32%). Current production identities 94. 32 additional cycles and 18 separate supplements outstanding. PG-002 historical completion retained. PG-028 OPEN. Phase 3 NOT STARTED.
+
+### PG-064 Phase 2.1 ? About Us
+
+Static design at 0e97522d60481266ee8dfb5c1b7a150b227e7b01. 14 unique cases, 12 implementable and two deferred; 12 new Chromium declarations and selections; 57 mandatory primary and two deferred assertions; 67 concrete runtime variants/iterations and two deferred variants. Zero retained, additive, supporting, nested, alternate-layer selections or unscored aliases. 69 edge rows, ten coverage rows and six adversarial hypotheses. Eight reports; implementation awaits authorization. Completed cycles remain 63/95.
