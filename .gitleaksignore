@@ -127,3 +127,8 @@ c176578bdc3c33f9eb4356e8407e5a163a3db698:apps/api/prisma/seed/seed-product-photo
 5ab84d3b0350836581036ff0a2990807db2ea07f:qa-api/qa-negative-phase-1.json:jwt:41010
 5ab84d3b0350836581036ff0a2990807db2ea07f:qa-api/qa-negative-phase-1.json:jwt:41537
 5ab84d3b0350836581036ff0a2990807db2ea07f:qa-api/qa-negative-phase-1.json:jwt:42064
+
+# Non-secret idempotency keys in billing read and recurring invoice tests.
+18d3d2d162346cf5132098494693a9b36c2d3214:apps/api/tests/features/billing/billing-read.test.ts:generic-api-key:548
+18d3d2d162346cf5132098494693a9b36c2d3214:apps/api/tests/features/billing/recurring-invoices.test.ts:generic-api-key:560
+18d3d2d162346cf5132098494693a9b36c2d3214:apps/api/tests/features/billing/recurring-invoices.test.ts:generic-api-key:585
