@@ -687,6 +687,8 @@ test(
               total: number
               pending: number
               inProgress: number
+              underConsultation: number
+              activated: number
               completed: number
               cancelled: number
             }
@@ -697,6 +699,8 @@ test(
             total: 9,
             pending: 2,
             inProgress: 4,
+            underConsultation: 3,
+            activated: 1,
             completed: 1,
             cancelled: 2,
           })

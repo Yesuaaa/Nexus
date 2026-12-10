@@ -721,7 +721,7 @@ export function ProfilePage() {
     retry,
     setData: setProfile,
   } = useAsyncResource((signal) => getProfile(signal), [], {
-    fallbackError: "Your changes could not be saved. Try again.",
+    fallbackError: "Couldn't load your profile.",
   })
   const [uploadingImage, setUploadingImage] = useState(false)
   const [saving, setSaving] = useState(false)

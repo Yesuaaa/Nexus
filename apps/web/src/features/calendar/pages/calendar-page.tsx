@@ -20,6 +20,10 @@ import { Button } from "@/components/ui/button"
 import { Calendar, calendarDate } from "@/components/ui/calendar"
 import { KpiCards, type KpiMetric } from "@/components/ui/kpi-cards"
 import { pillToneClass, type PillTone } from "@/components/ui/pill"
+import {
+  DataTableEmptyState,
+  DataTableErrorState,
+} from "@/components/ui/responsive-data-table"
 import { apiRequest } from "@/features/auth/api/auth-api"
 import { usePortalAccount } from "@/features/auth/providers/account-context"
 import {
@@ -328,6 +332,10 @@ export function CalendarPage() {
   const hasFilters = [eventType, projectId, departmentId, staffId].some(
     (value) => value !== "all",
   )
+  function retry() {
+    setLoading(true)
+    setRevision((value) => value + 1)
+  }
 
   return (
     <main
@@ -357,22 +365,22 @@ export function CalendarPage() {
           ) : undefined
         }
       />
-      {error && (
-        <Alert variant="text" className="mt-4 text-sm">
-          {error}
-          <Button
-            variant="outline"
-            size="sm"
-            className="ml-3"
-            onClick={() => {
-              setLoading(true)
-              setRevision((value) => value + 1)
-            }}
-          >
-            Try again
-          </Button>
-        </Alert>
-      )}
+      {error &&
+        (isClient ? (
+          <DataTableErrorState message={error} onRetry={retry} />
+        ) : (
+          <Alert variant="text" className="mt-4 text-sm">
+            {error}
+            <Button
+              variant="outline"
+              size="sm"
+              className="ml-3"
+              onClick={retry}
+            >
+              Try again
+            </Button>
+          </Alert>
+        ))}
       {!isClient && (
         <section className="mt-6 space-y-4" aria-label="Calendar filters">
           <div className={filterGridClass}>
@@ -578,10 +586,21 @@ export function CalendarPage() {
                   )
                 })}
               </ul>
+            ) : isClient && error && !loading ? (
+              <DataTableErrorState
+                message="Calendar unavailable."
+                announce={false}
+              />
             ) : emptyMessage ? (
               <p className={cn(mutedText, "mt-4 mb-0")}>{emptyMessage}</p>
+            ) : isClient ? (
+              <DataTableEmptyState
+                title="No events on this day"
+                description="Select a date in the calendar to see its schedule."
+                headingLevel={3}
+              />
             ) : (
-              <div className="mt-4 rounded-xl border border-dashed border-[color:var(--portal-border,#e3e7ed)] px-4 py-7 text-center">
+              <div className="mt-4 px-4 py-7 text-center">
                 <h3 className="m-0 text-sm font-medium text-[color:var(--portal-secondary-text,#3b4658)]">
                   No events on this day
                 </h3>
@@ -651,6 +670,13 @@ export function CalendarPage() {
                   )
                 })}
               </ul>
+            ) : isClient && error && !loading ? (
+              <DataTableErrorState
+                message="Calendar unavailable."
+                announce={false}
+              />
+            ) : isClient && !emptyMessage ? (
+              <DataTableEmptyState title="No other upcoming events." />
             ) : (
               <p className={cn(mutedText, "mt-3 mb-0")}>
                 {emptyMessage ?? "No other upcoming events."}

@@ -23,6 +23,10 @@ import {
 import { PanelIcon } from "@/components/layout/icons"
 import { Alert } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
+import {
+  DataTableEmptyState,
+  DataTableErrorState,
+} from "@/components/ui/responsive-data-table"
 import { HoverTooltip } from "@/components/ui/hover-tooltip"
 import { usePortalAccount } from "@/features/auth/providers/account-context"
 import { cn } from "@/lib/utils"
@@ -170,6 +174,7 @@ function ConversationInbox({
   const pathname = usePathname()
   const searchParams = useSearchParams()
   const account = usePortalAccount()
+  const isClient = account.role === "USER"
   const moduleId = useWorkspaceModuleId()
   const [result, setResult] = useState<ConversationList | null>(null)
   const [internalResult, setInternalResult] =
@@ -181,9 +186,9 @@ function ConversationInbox({
   const [internalError, setInternalError] = useState("")
   const [search, setSearch] = useState("")
   useEffect(() => {
-    if (error)
+    if (error && !isClient)
       sileo.error({ title: "Couldn't load conversations", description: error })
-  }, [error])
+  }, [error, isClient])
   useEffect(() => {
     if (internalError)
       sileo.error({
@@ -201,7 +206,6 @@ function ConversationInbox({
   const listVersion = useRef(0)
   const listSignal = useRef<AbortSignal | null>(null)
   const [conversationRailCollapsed, setConversationRail] = useConversationRail()
-  const isClient = account.role === "USER"
   const canUseInternalChat = !isClient
   const canUseProjectChat =
     !serviceOnly && (isClient || account.role === "STAFF")
@@ -800,16 +804,26 @@ function ConversationInbox({
             railCollapsed && "px-2 max-[767px]:px-5",
           )}
         >
-          {searchEmpty && (
-            <p
-              role="status"
+          {searchEmpty && isClient ? (
+            <DataTableEmptyState
+              title="No conversations found."
               className={cn(
-                "px-3 py-6 text-center text-xs text-muted-foreground",
-                railCollapsed && "hidden max-[767px]:block",
+                "min-h-0",
+                railCollapsed && "hidden max-[767px]:grid",
               )}
-            >
-              No conversations found.
-            </p>
+            />
+          ) : (
+            searchEmpty && (
+              <p
+                role="status"
+                className={cn(
+                  "px-3 py-6 text-center text-xs text-muted-foreground",
+                  railCollapsed && "hidden max-[767px]:block",
+                )}
+              >
+                No conversations found.
+              </p>
+            )
           )}
           {searching && hasMore && (
             <p
@@ -833,7 +847,27 @@ function ConversationInbox({
             !error &&
             !projectChats.error &&
             !searching &&
-            !sharedConversations.length && (
+            !sharedConversations.length &&
+            (isClient ? (
+              <DataTableEmptyState
+                headingLevel={2}
+                title={
+                  view === "archived"
+                    ? "No archived conversations"
+                    : "No conversations yet"
+                }
+                description={
+                  view === "archived"
+                    ? projectOnly
+                      ? "Completed project chats will appear here."
+                      : "Archived service chats will appear here."
+                    : projectOnly
+                      ? "Your project chats will appear here when your projects start."
+                      : "Your service chats will appear here when your bookings are accepted."
+                }
+                className={cn(railCollapsed && "hidden max-[767px]:grid")}
+              />
+            ) : (
               <div
                 className={cn(
                   "py-10 text-center text-[color:var(--portal-secondary-text,#52627a)]",
@@ -877,7 +911,7 @@ function ConversationInbox({
                           : "Conversations appear here when a service request is accepted or an assigned project starts."}
                 </p>
               </div>
-            )}
+            ))}
           {mode === "requests" &&
             visibleConversations.map((entry) =>
               entry.kind === "request" ? (
@@ -903,11 +937,34 @@ function ConversationInbox({
                 />
               ),
             )}
-          {mode === "requests" && projectChats.error && (
-            <Alert variant="text" className="p-3">
-              {projectChats.error}
-            </Alert>
+          {mode === "requests" && isClient && error && !projectOnly && (
+            <DataTableErrorState
+              message={error}
+              onRetry={() =>
+                void refreshConversations(listSignal.current ?? undefined)
+              }
+              className={cn(
+                "min-h-0 px-2 [overflow-wrap:anywhere]",
+                railCollapsed && "px-0",
+              )}
+            />
           )}
+          {mode === "requests" &&
+            projectChats.error &&
+            (isClient ? (
+              <DataTableErrorState
+                message={projectChats.error}
+                onRetry={projectChats.retry}
+                className={cn(
+                  "min-h-0 px-2 [overflow-wrap:anywhere]",
+                  railCollapsed && "px-0",
+                )}
+              />
+            ) : (
+              <Alert variant="text" className="p-3">
+                {projectChats.error}
+              </Alert>
+            ))}
           {mode === "requests" &&
             !conversationsLoading &&
             (result?.nextCursor || projectChats.result?.nextCursor) && (
@@ -1187,6 +1244,13 @@ function ConversationInbox({
               onLatestMessage={updateInternalPreview}
               onConversationRead={updateInternalUnreadCounts}
               listHref="/messages?mode=internal"
+            />
+          ) : isClient ? (
+            <DataTableEmptyState
+              headingLevel={2}
+              title="Select a conversation"
+              description="Choose a conversation to discuss your bookings or projects."
+              className="flex-1"
             />
           ) : (
             <div className="grid flex-1 place-content-center px-6 text-center text-[color:var(--portal-secondary-text,#52627a)]">

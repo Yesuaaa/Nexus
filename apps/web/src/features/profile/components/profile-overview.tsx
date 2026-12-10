@@ -21,6 +21,10 @@ import {
   DialogTitle,
   DialogDescription,
 } from "@/components/ui/dialog"
+import {
+  DataTableEmptyState,
+  DataTableErrorState,
+} from "@/components/ui/responsive-data-table"
 import { contentClass, focusRing } from "@/components/layout/styles"
 import { roleLabels } from "@/features/auth/model/roles"
 import type { Account } from "@/features/auth/model/types"
@@ -251,7 +255,13 @@ export function ProfileOverview({
           </div>
         </div>
       </section>
-      {error ? (
+      {error && user.role === "USER" ? (
+        <DataTableErrorState
+          message={error}
+          onRetry={onRetry}
+          className="portal-content-card rounded-xl border border-[color:var(--portal-border,#e1e6ee)]"
+        />
+      ) : error ? (
         <div
           role="alert"
           className="portal-content-card grid gap-4 rounded-xl border border-[color:var(--portal-border,#e1e6ee)] p-6"
@@ -279,13 +289,17 @@ export function ProfileOverview({
         <div className="grid min-w-0 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_280px]">
           <div className="grid min-w-0 gap-5">
             <Card title="About" onEdit={onEditAbout}>
-              <p className="m-0 text-sm leading-7 whitespace-pre-wrap text-[color:var(--portal-secondary-text,#52627a)] [overflow-wrap:anywhere]">
-                {profile.about ||
-                  specialist?.bio ||
-                  (user.role === "STAFF"
-                    ? "Introduce yourself, your experience, and how you help clients."
-                    : "Manage your contact details and account information from your profile.")}
-              </p>
+              {user.role === "USER" && !profile.about && !specialist?.bio ? (
+                <DataTableEmptyState title="No profile description yet." />
+              ) : (
+                <p className="m-0 text-sm leading-7 whitespace-pre-wrap text-[color:var(--portal-secondary-text,#52627a)] [overflow-wrap:anywhere]">
+                  {profile.about ||
+                    specialist?.bio ||
+                    (user.role === "STAFF"
+                      ? "Introduce yourself, your experience, and how you help clients."
+                      : "Manage your contact details and account information from your profile.")}
+                </p>
+              )}
             </Card>
             {user.role === "STAFF" && (
               <>

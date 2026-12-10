@@ -1,7 +1,7 @@
 import * as React from "react"
-import { focusRing } from "@/components/layout/styles"
 import {
   DataTableEmptyState,
+  DataTableErrorState,
   dataTableFrame,
   dataTableHeading,
 } from "./responsive-data-table"
@@ -115,30 +115,22 @@ function TableErrorRow({
   onRetry,
   colSpan,
   className,
+  stateClassName,
 }: {
   message: React.ReactNode
-  onRetry: () => void
+  onRetry?: () => void
   colSpan: number
   className?: string
+  stateClassName?: string
 }) {
   return (
     <TableRow>
       <TableCell colSpan={colSpan} className={cn("p-0", className)}>
-        <div className="grid min-h-[150px] place-content-center gap-3 p-6 text-center text-xs text-[color:var(--portal-muted-foreground,#65718a)]">
-          <div role="alert" className="grid justify-items-center gap-3">
-            <p className="m-0">{message}</p>
-            <button
-              type="button"
-              className={cn(
-                "cursor-pointer rounded border-0 bg-transparent p-0 font-bold text-[color:var(--portal-selected-text,#244993)]",
-                focusRing,
-              )}
-              onClick={onRetry}
-            >
-              Try again
-            </button>
-          </div>
-        </div>
+        <DataTableErrorState
+          message={message}
+          onRetry={onRetry}
+          className={stateClassName}
+        />
       </TableCell>
     </TableRow>
   )
