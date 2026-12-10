@@ -5,6 +5,21 @@ import {
   validateMemberPosition,
   validateTeamDraft,
 } from "../src/features/departments/model/department-validation.ts"
+import { validateEmployeeDraft } from "../src/features/employees/model/validation.ts"
+
+const employeeDraft = {
+  employeeId: "EXP-1042",
+  fullName: "Maria Santos",
+  email: "maria@example.com",
+  contactNumber: "09123456789",
+  position: "Designer",
+  employmentType: "FULL_TIME",
+  startDate: "2026-10-26",
+  departmentId: "department-1",
+  teamId: "team-1",
+  password: "",
+  passwordConfirmation: "",
+}
 
 test("validateDepartmentDraft accepts valid letters and basic description punctuation", () => {
   assert.deepEqual(
@@ -71,19 +86,89 @@ test("validateDepartmentDraft enforces required and length boundaries", () => {
   )
 })
 
-test("validateMemberPosition rejects numbers, symbols, short values, and reserved head titles", () => {
+test("an unchanged legacy description does not block editing a department or team", () => {
+  // Stored before the letters-only rule; the edit forms re-send it on rename.
+  assert.deepEqual(
+    validateDepartmentDraft(
+      { name: "Growth", code: "GRW", description: " Handles Q3 campaigns " },
+      "Handles Q3 campaigns",
+    ),
+    {},
+  )
+  assert.deepEqual(
+    validateTeamDraft(
+      { name: "Campaign Squad", description: "Handles Q3 campaigns" },
+      "  Handles Q3 campaigns",
+    ),
+    {},
+  )
+
+  // A changed description still follows the rule.
+  assert.match(
+    validateDepartmentDraft(
+      { name: "Growth", code: "GRW", description: "Handles Q4 campaigns" },
+      "Handles Q3 campaigns",
+    ).description ?? "",
+    /cannot contain numbers or symbols/i,
+  )
+  assert.match(
+    validateTeamDraft(
+      { name: "Campaign Squad", description: "Handles Q4 campaigns" },
+      "Handles Q3 campaigns",
+    ).description ?? "",
+    /cannot contain numbers or symbols/i,
+  )
+  // Creating, or editing a team with no stored description, checks the text.
+  assert.ok(
+    validateTeamDraft({ name: "Squad", description: "Handles Q3 campaigns" })
+      .description,
+  )
+  assert.ok(
+    validateTeamDraft(
+      { name: "Squad", description: "Handles Q3 campaigns" },
+      null,
+    ).description,
+  )
+})
+
+test("validateMemberPosition follows the employee job-title rule", () => {
   assert.equal(validateMemberPosition(""), undefined)
   assert.equal(validateMemberPosition("   "), undefined)
-  assert.equal(validateMemberPosition("Senior Analyst"), undefined)
+  // Positions saved in Employee Management, which the member drawer resends.
+  for (const position of [
+    "Senior Analyst",
+    "Engineer 2",
+    "QA/Lead",
+    "UI/UX Designer",
+    "C++ Developer",
+    "R&D Lead",
+    "Sr. Software Engineer (Backend)",
+    "Engineer II – Platform",
+    "Engineer — Platform",
+    "Engineer: Platform",
+    "QA_Lead",
+    "Engineer Ⅱ",
+    "O’Brien's Assistant",
+  ]) {
+    assert.equal(validateMemberPosition(position), undefined, position)
+    assert.equal(
+      validateEmployeeDraft({ ...employeeDraft, position }).position,
+      undefined,
+      position,
+    )
+  }
 
-  assert.match(
-    validateMemberPosition("Engineer 2") ?? "",
-    /letters and spaces only/i,
-  )
-  assert.match(
-    validateMemberPosition("QA/Lead") ?? "",
-    /letters and spaces only/i,
-  )
+  for (const position of ["123", "--", "Ⅱ Ⅲ", "Engineer 2!", "Dev@Ops"]) {
+    assert.equal(
+      validateMemberPosition(position),
+      "Position must include a letter and use only letters, numbers, spaces, and standard punctuation",
+      position,
+    )
+    assert.ok(
+      validateEmployeeDraft({ ...employeeDraft, position }).position,
+      position,
+    )
+  }
   assert.match(validateMemberPosition("A") ?? "", /between 2 and 100/i)
   assert.match(
     validateMemberPosition("Department Head") ?? "",
@@ -91,14 +176,22 @@ test("validateMemberPosition rejects numbers, symbols, short values, and reserve
   )
 })
 
-test("validateTeamDraft rejects numbers and symbols in team name and enforces description length", () => {
+test("validateTeamDraft validates new descriptions and accepts an unchanged legacy description", () => {
+  const name = "Platform Engineering"
   assert.deepEqual(
     validateTeamDraft({
-      name: "Platform Engineering",
-      description: "Builds core platform services, APIs, and 24/7 tooling.",
+      name,
+      description: "Builds core platform services, APIs, and tooling.",
     }),
     {},
   )
+
+  const description = "Builds core platform services, APIs, and 24/7 tooling."
+  assert.match(
+    validateTeamDraft({ name, description }).description ?? "",
+    /cannot contain numbers or symbols/i,
+  )
+  assert.deepEqual(validateTeamDraft({ name, description }, description), {})
 
   const errors = validateTeamDraft({
     name: "Team #1",

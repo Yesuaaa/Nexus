@@ -66,13 +66,12 @@ export function xenditConfig() {
   }
 }
 
-export async function requestXendit(
+async function fetchXendit(
   apiKey: string,
   path: string,
   body?: object,
   headers?: Record<string, string>,
-) {
-  let payload: unknown
+): Promise<unknown> {
   try {
     const response = await fetch(`https://api.xendit.co${path}`, {
       method: body ? "POST" : "GET",
@@ -90,10 +89,19 @@ export async function requestXendit(
       signal: AbortSignal.timeout(6_000),
     })
     if (!response.ok) fail("Xendit checkout is unavailable. Try again.", 502)
-    payload = await response.json()
+    return (await response.json()) as unknown
   } catch {
     fail("Xendit checkout is unavailable. Try again.", 502)
   }
+}
+
+export async function requestXendit(
+  apiKey: string,
+  path: string,
+  body?: object,
+  headers?: Record<string, string>,
+) {
+  const payload = await fetchXendit(apiKey, path, body, headers)
   if (!isPlainObject(payload)) fail("Xendit returned an invalid response.", 502)
   return payload
 }
@@ -145,6 +153,11 @@ export async function capturedXenditPayment(
   if (session.status !== "COMPLETED") return null
   const id = session.payment_id
   if (!isRecordId(id) || !id.startsWith("py-")) return null
+  return xenditPayment(apiKey, id)
+}
+
+/** A V3 payment as Xendit reports it now; null unless it has succeeded. */
+export async function xenditPayment(apiKey: string, id: string) {
   const payment = await requestXendit(
     apiKey,
     `/v3/payments/${encodeURIComponent(id)}`,
@@ -248,4 +261,51 @@ export async function getXenditRefund(
   )
     fail("Xendit returned invalid refund details.", 502)
   return { currency: refund.currency, amount: refund.amount, refundedAt }
+}
+
+/**
+ * Every refund Xendit holds for a V3 payment, in any status (PENDING,
+ * SUCCEEDED or FAILED), including refunds whose webhooks never arrived.
+ */
+export async function listXenditRefunds(apiKey: string, paymentId: string) {
+  const payload = await fetchXendit(
+    apiKey,
+    `/v3/refunds?${new URLSearchParams({ payment_id: paymentId })}`,
+  )
+  // Documented as a bare array; a paged { data } envelope is accepted only
+  // when it is complete.
+  const entries: unknown[] | null = Array.isArray(payload)
+    ? payload
+    : isPlainObject(payload) &&
+        Array.isArray(payload.data) &&
+        payload.has_more !== true
+      ? payload.data
+      : null
+  if (!entries) fail("Xendit returned an invalid response.", 502)
+  return entries.map((refund) => {
+    if (
+      !isPlainObject(refund) ||
+      !isRecordId(refund.refund_id) ||
+      !refund.refund_id.startsWith("rfd-") ||
+      refund.payment_id !== paymentId
+    )
+      fail("Xendit returned a different refund.", 502)
+    const refundedAt = new Date(
+      typeof refund.updated === "string" ? refund.updated : "",
+    )
+    if (
+      typeof refund.status !== "string" ||
+      typeof refund.amount !== "number" ||
+      !Number.isFinite(refund.amount) ||
+      (refund.status === "SUCCEEDED" && !Number.isFinite(refundedAt.valueOf()))
+    )
+      fail("Xendit returned invalid refund details.", 502)
+    return {
+      id: refund.refund_id,
+      status: refund.status,
+      currency: refund.currency,
+      amount: refund.amount,
+      refundedAt,
+    }
+  })
 }

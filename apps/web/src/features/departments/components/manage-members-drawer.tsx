@@ -259,10 +259,11 @@ export function ManageMembersDrawer({
     name: newTeamName,
     description: newTeamDesc,
   })
-  const editTeamErrors = validateTeamDraft({
-    name: editTeamName,
-    description: editTeamDesc,
-  })
+  // A legacy description the admin leaves as is does not block a rename.
+  const editTeamErrors = validateTeamDraft(
+    { name: editTeamName, description: editTeamDesc },
+    editingTeam?.description ?? null,
+  )
 
   const candidateRequestKey = `${debouncedAssignSearch}\u0000${candidatePage}\u0000${candidateRetry}\u0000${revision}`
   const candidateResultIsCurrent = candidateResult?.key === candidateRequestKey

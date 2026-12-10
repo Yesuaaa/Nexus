@@ -229,7 +229,7 @@ test("PG-056-T007 server profile validation", async (t) => {
     ["a".repeat(101), f.profile.contactNumber, false],
     ["A", f.profile.contactNumber, false],
     [" José Ñ ", f.profile.contactNumber, true],
-    [" QA # Name ", f.profile.contactNumber, true],
+    [" QA # Name ", f.profile.contactNumber, false],
     [f.profile.fullName, " +63 912 345 6789 ", true],
     [f.profile.fullName, "09abc", false],
     [null, f.profile.contactNumber, false],

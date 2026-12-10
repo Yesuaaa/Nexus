@@ -460,6 +460,7 @@ export function RequirementRequestCard({
           writable && (
             <RequirementResponseForm
               requirement={requirement}
+              workflowFiles={workflow.files}
               controls={controls}
             />
           )}

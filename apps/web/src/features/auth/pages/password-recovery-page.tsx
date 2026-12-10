@@ -1,7 +1,14 @@
 "use client"
 
-import { useState, useSyncExternalStore, type FormEvent } from "react"
+import {
+  useState,
+  useSyncExternalStore,
+  type FormEvent,
+  type ReactNode,
+} from "react"
+import Image from "next/image"
 import Link from "next/link"
+import { ArrowLeft } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Form } from "@/components/ui/form"
 import { supportEmail } from "@/lib/support-contact"
@@ -19,6 +26,9 @@ import {
 import { newPasswordIssue } from "../model/schema"
 import type { AuthLanguage, AuthPortal } from "../model/types"
 import { focusOutline } from "../styles/auth-styles"
+
+const recoveryFormClass = "mt-5 grid gap-3 [&_[data-slot=form-input]]:bg-white"
+const recoveryButtonClass = "h-11 w-full rounded-lg font-semibold"
 
 function subscribeLanguage(onChange: () => void) {
   window.addEventListener("storage", onChange)
@@ -57,34 +67,93 @@ export function PasswordRecoveryPage({
             setLanguage(next)
             storeAuthLanguage(next)
           }}
-          workforce={workforce}
+          variant={workforce ? "workforce-recovery" : "client"}
         />
       }
       footer={
-        <footer className="px-6 pb-5 text-left text-xs text-[#8a9dbb] sm:px-8">
+        <footer
+          className={`flex shrink-0 items-end px-6 pb-5 text-left text-xs text-[#52688d] sm:px-8 ${workforce ? "min-h-[73px]" : "min-h-14 sm:min-h-16"}`}
+        >
           © 2026 Converyn Inc. All rights reserved.
         </footer>
       }
     >
-      <div className="auth-form-enter w-full max-w-[480px] rounded-2xl border border-[#dce4ee] bg-card px-14 pt-14 pb-12 shadow-[0_12px_40px_rgba(24,48,78,0.06)] max-[420px]:px-8">
-        <h1 className="text-center text-[25px] leading-[1.1] font-bold tracking-[-0.03em] text-foreground">
-          {copy.recoveryTitle}
-        </h1>
-        {reset ? (
-          <ResetForm copy={copy} portal={portal} />
-        ) : (
-          <RequestForm copy={copy} portal={portal} />
-        )}
-        <p className="mt-6 text-center text-sm">
-          <Link
-            href={workforce ? "/internal/login" : "/login"}
-            className={`font-semibold text-[#253f8c] underline-offset-2 hover:underline ${focusOutline}`}
-          >
-            {copy.backToSignIn}
-          </Link>
-        </p>
+      <div className="grid w-full max-w-[720px] grid-cols-1 items-center justify-center gap-5 md:grid-cols-[minmax(0,360px)_minmax(0,280px)] md:gap-16 lg:gap-20">
+        <div className="auth-form-enter mx-auto w-full max-w-[360px]">
+          {reset ? (
+            <ResetForm copy={copy} portal={portal} />
+          ) : (
+            <RequestForm copy={copy} portal={portal} />
+          )}
+        </div>
+        <div className="relative order-first mx-auto aspect-[4/5] w-22 overflow-hidden md:order-none md:w-full">
+          <Image
+            src="/auth/password-recovery.webp"
+            alt=""
+            width={966}
+            height={994}
+            sizes="(width < 768px) 132px, 420px"
+            loading="eager"
+            data-password-recovery-illustration
+            className="absolute top-1/2 left-1/2 h-auto w-[150%] max-w-none -translate-x-1/2 -translate-y-1/2 brightness-[1.1] mix-blend-multiply"
+          />
+        </div>
       </div>
     </AuthLayout>
+  )
+}
+
+function RecoveryStep({
+  copy,
+  portal,
+  title,
+  description,
+  announce = false,
+  primarySignIn = false,
+  children,
+}: {
+  copy: AuthCopy
+  portal: AuthPortal
+  title: string
+  description?: string
+  announce?: boolean
+  primarySignIn?: boolean
+  children?: ReactNode
+}) {
+  const signInHref = portal === "workforce" ? "/internal/login" : "/login"
+
+  return (
+    <>
+      <h1 className="text-3xl leading-tight font-bold tracking-tight text-[#101c3a]">
+        {title}
+      </h1>
+      {description && (
+        <p
+          className="mt-2 text-sm leading-relaxed text-[#52688d]"
+          role={announce ? "status" : undefined}
+        >
+          {description}
+        </p>
+      )}
+      {children}
+      {primarySignIn ? (
+        <Button
+          asChild
+          variant="brand"
+          className={`mt-5 ${recoveryButtonClass}`}
+        >
+          <Link href={signInHref}>{copy.signInHere}</Link>
+        </Button>
+      ) : (
+        <Link
+          href={signInHref}
+          className={`mt-6 inline-flex items-center gap-2 rounded-sm text-sm font-semibold text-[#253f8c] underline-offset-2 hover:underline ${focusOutline}`}
+        >
+          <ArrowLeft aria-hidden="true" size={16} />
+          {copy.backToSignIn}
+        </Link>
+      )}
+    </>
   )
 }
 
@@ -124,53 +193,73 @@ function RequestForm({ copy, portal }: { copy: AuthCopy; portal: AuthPortal }) {
 
   if (sent)
     return (
-      <>
-        <p className="mt-4 text-sm leading-6 text-[#5b709e]" role="status">
-          {copy.resetLinkSent}
-        </p>
-        <p className="mt-2 text-sm leading-6 text-[#5b709e]">
-          {portal === "workforce"
-            ? copy.recoveryWorkforceHelp
-            : copy.recoveryClientHelp}
-        </p>
-        {portal === "client" && (
-          <Button asChild variant="link" className="px-0">
-            <a href={`mailto:${supportEmail}`}>{copy.recoveryEmailSupport}</a>
-          </Button>
-        )}
+      <RecoveryStep
+        copy={copy}
+        portal={portal}
+        title={copy.checkEmailTitle}
+        description={copy.resetLinkSent}
+        announce
+      >
         <Button
           type="button"
-          variant="outline"
-          className="mt-3 w-full"
+          variant="brand"
+          className={`mt-5 ${recoveryButtonClass}`}
           onClick={() => setSent(false)}
         >
           {copy.requestNewLink}
         </Button>
-      </>
+        <p className="mt-4 text-sm leading-relaxed text-[#52688d]">
+          {portal === "workforce" ? (
+            copy.recoveryWorkforceHelp
+          ) : (
+            <>
+              {copy.recoveryClientHelp}{" "}
+              <a
+                href={`mailto:${supportEmail}`}
+                className={`rounded-sm font-semibold text-[#253f8c] underline-offset-2 hover:underline ${focusOutline}`}
+              >
+                {copy.recoveryEmailSupport}
+              </a>
+            </>
+          )}
+        </p>
+      </RecoveryStep>
     )
   if (unavailable)
     return (
-      <>
-        <p className="mt-4 text-sm leading-6 text-[#5b709e]" role="status">
-          {portal === "workforce"
+      <RecoveryStep
+        copy={copy}
+        portal={portal}
+        title={copy.recoveryUnavailableTitle}
+        description={
+          portal === "workforce"
             ? copy.recoveryWorkforceBody
-            : copy.recoveryClientBody}
-        </p>
+            : copy.recoveryClientBody
+        }
+        announce
+        primarySignIn={portal === "workforce"}
+      >
         {portal === "client" && (
-          <Button asChild variant="brand" className="mt-6 h-[46px] w-full">
+          <Button
+            asChild
+            variant="brand"
+            className={`mt-5 ${recoveryButtonClass}`}
+          >
             <a href={`mailto:${supportEmail}`}>{copy.recoveryEmailSupport}</a>
           </Button>
         )}
-      </>
+      </RecoveryStep>
     )
 
   return (
-    <>
-      <p className="mt-4 text-sm leading-6 text-[#5b709e]">
-        {copy.recoveryInstructions}
-      </p>
+    <RecoveryStep
+      copy={copy}
+      portal={portal}
+      title={copy.recoveryTitle}
+      description={copy.recoveryInstructions}
+    >
       <Form
-        className="mt-5 grid gap-3"
+        className={recoveryFormClass}
         noValidate
         onSubmit={(event) => void submit(event)}
         aria-busy={pending}
@@ -178,6 +267,7 @@ function RequestForm({ copy, portal }: { copy: AuthCopy; portal: AuthPortal }) {
         <TextField
           id="recovery-email"
           label={copy.emailAddress}
+          compact
           type="email"
           value={email}
           onChange={(value) => {
@@ -192,13 +282,13 @@ function RequestForm({ copy, portal }: { copy: AuthCopy; portal: AuthPortal }) {
         <Button
           type="submit"
           variant="brand"
-          className="h-[46px]"
+          className={recoveryButtonClass}
           disabled={pending}
         >
           {pending ? copy.emailActionPending : copy.sendResetLink}
         </Button>
       </Form>
-    </>
+    </RecoveryStep>
   )
 }
 
@@ -267,21 +357,39 @@ function ResetForm({ copy, portal }: { copy: AuthCopy; portal: AuthPortal }) {
 
   if (complete)
     return (
-      <p className="mt-4 text-sm leading-6 text-[#5b709e]" role="status">
-        {copy.resetComplete}
-      </p>
+      <RecoveryStep
+        copy={copy}
+        portal={portal}
+        title={copy.resetCompleteTitle}
+        description={copy.resetComplete}
+        announce
+        primarySignIn
+      />
     )
   if (token === null)
     return (
-      <p className="mt-4 text-sm text-[#5b709e]" role="status">
-        {copy.emailActionPending}
-      </p>
+      <RecoveryStep
+        copy={copy}
+        portal={portal}
+        title={copy.newPasswordTitle}
+        description={copy.emailActionPending}
+        announce
+      />
     )
   if (invalidLink || !/^[A-Za-z0-9_-]{43}$/.test(token)) {
     return (
-      <div className="mt-4 text-center text-sm leading-6 text-[#5b709e]">
-        <p role="status">{copy.resetLinkInvalid}</p>
-        <Button asChild variant="brand" className="mt-5 h-[46px] w-full">
+      <RecoveryStep
+        copy={copy}
+        portal={portal}
+        title={copy.resetLinkInvalidTitle}
+        description={copy.resetLinkInvalid}
+        announce
+      >
+        <Button
+          asChild
+          variant="brand"
+          className={`mt-5 ${recoveryButtonClass}`}
+        >
           <Link
             href={
               portal === "workforce"
@@ -292,51 +400,55 @@ function ResetForm({ copy, portal }: { copy: AuthCopy; portal: AuthPortal }) {
             {copy.requestNewLink}
           </Link>
         </Button>
-      </div>
+      </RecoveryStep>
     )
   }
 
   return (
-    <Form
-      className="mt-5 grid gap-3"
-      noValidate
-      onSubmit={(event) => void submit(event)}
-      aria-busy={pending}
-    >
-      <PasswordField
-        id="reset-password"
-        label={copy.newPassword}
-        value={password}
-        onChange={(value) => {
-          setPassword(value)
-          setPasswordError("")
-        }}
-        autoComplete="new-password"
-        helperText={copy.passwordHint}
-        error={passwordError}
-        copy={copy}
-      />
-      <PasswordField
-        id="confirm-reset-password"
-        label={copy.confirmPassword}
-        value={confirmation}
-        onChange={(value) => {
-          setConfirmation(value)
-          setConfirmationError("")
-        }}
-        autoComplete="new-password"
-        error={confirmationError}
-        copy={copy}
-      />
-      <FieldError id="reset-password-form" message={submitError} />
-      <Button
-        type="submit"
-        variant="brand"
-        className="h-[46px]"
-        disabled={pending}
+    <RecoveryStep copy={copy} portal={portal} title={copy.newPasswordTitle}>
+      <Form
+        className={recoveryFormClass}
+        noValidate
+        onSubmit={(event) => void submit(event)}
+        aria-busy={pending}
       >
-        {pending ? copy.emailActionPending : copy.resetPasswordButton}
-      </Button>
-    </Form>
+        <PasswordField
+          id="reset-password"
+          label={copy.newPassword}
+          compact
+          value={password}
+          onChange={(value) => {
+            setPassword(value)
+            setPasswordError("")
+          }}
+          autoComplete="new-password"
+          helperText={copy.passwordHint}
+          error={passwordError}
+          copy={copy}
+        />
+        <PasswordField
+          id="confirm-reset-password"
+          label={copy.confirmPassword}
+          compact
+          value={confirmation}
+          onChange={(value) => {
+            setConfirmation(value)
+            setConfirmationError("")
+          }}
+          autoComplete="new-password"
+          error={confirmationError}
+          copy={copy}
+        />
+        <FieldError id="reset-password-form" message={submitError} />
+        <Button
+          type="submit"
+          variant="brand"
+          className={recoveryButtonClass}
+          disabled={pending}
+        >
+          {pending ? copy.emailActionPending : copy.resetPasswordButton}
+        </Button>
+      </Form>
+    </RecoveryStep>
   )
 }

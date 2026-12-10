@@ -24,6 +24,11 @@ import {
 } from "./billing-history-row"
 import { Alert } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
+import {
+  hostedCheckoutMessage,
+  hostedCheckoutState,
+  type InvoiceCheckoutAttempt,
+} from "../model/hosted-checkout"
 
 type ClientInvoice = {
   id: string
@@ -57,14 +62,7 @@ type InvoiceDetail = ClientInvoice & {
   paymentTerms: string
   checkoutEnabled?: boolean
   checkoutMode?: "xendit-test" | "xendit-live" | "local-simulator" | null
-  checkouts?: {
-    reference: string
-    amount: string
-    status: string
-    exception: string | null
-    hosted?: boolean
-    isTest?: boolean
-  }[]
+  checkouts?: InvoiceCheckoutAttempt[]
   payments: {
     amount: string
     paidAt: string
@@ -102,11 +100,12 @@ function ClientInvoiceDetails({
       Boolean(attempt.hosted) === hosted &&
       (!hosted || attempt.isTest === (data?.checkoutMode === "xendit-test")),
   )
-  const lastHosted = data?.checkouts?.find(
-    (attempt) =>
-      attempt.hosted &&
-      attempt.isTest === (data.checkoutMode === "xendit-test"),
-  )
+  const testMode = data?.checkoutMode === "xendit-test"
+  const {
+    latest: lastHosted,
+    underReview,
+    refundedAmount,
+  } = hostedCheckoutState(data?.checkouts, testMode)
   async function checkout(action: "start" | "succeed" | "fail" | "check") {
     setCheckoutBusy(true)
     setCheckoutError("")
@@ -129,18 +128,7 @@ function ClientInvoiceDetails({
         return
       }
       if (hosted) {
-        const messages: Record<string, string> = {
-          checkout: "Xendit is still waiting for payment.",
-          confirming:
-            "Xendit is confirming the payment. Check again in a moment.",
-          verified:
-            data?.checkoutMode === "xendit-test"
-              ? "Xendit confirmed your test payment."
-              : "Xendit confirmed your payment.",
-          review: "Your payment is under review.",
-          expired: "This checkout has expired.",
-        }
-        setCheckoutMessage(messages[outcome.status] ?? "")
+        setCheckoutMessage(hostedCheckoutMessage(outcome.status, testMode))
         refreshInvoices()
       }
       result.retry()
@@ -180,8 +168,11 @@ function ClientInvoiceDetails({
                   )}
                   {checkoutError && <Alert>{checkoutError}</Alert>}
                   {checkoutMessage && <p role="status">{checkoutMessage}</p>}
-                  {lastHosted?.status === "EXCEPTION" && (
-                    <Alert>Your payment is under review.</Alert>
+                  {underReview && <Alert>Your payment is under review.</Alert>}
+                  {refundedAmount && (
+                    <p>
+                      Your card payment of {money(refundedAmount)} was refunded.
+                    </p>
                   )}
                   {data.checkoutMode === "xendit-test" &&
                     lastHosted?.status === "SUCCEEDED" && (
@@ -189,7 +180,7 @@ function ClientInvoiceDetails({
                     )}
                   <div className="flex flex-wrap gap-2">
                     {Number(data.outstanding) > 0 &&
-                      lastHosted?.status !== "EXCEPTION" &&
+                      !underReview &&
                       !(
                         data.checkoutMode === "xendit-test" &&
                         lastHosted?.status === "SUCCEEDED"

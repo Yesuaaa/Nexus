@@ -6,11 +6,30 @@
  * use the `@/` path alias.
  */
 
-/** Letters (any script), spaces, periods, apostrophes, and hyphens. */
-export const NAME_PATTERN = /^\p{L}[\p{L} .'’-]*$/u
+/**
+ * Person names: a letter (any script), then letters, combining marks (an
+ * accent typed separately, Devanagari or Thai vowel signs), spaces, periods,
+ * apostrophes, and hyphens. Test the `normalizeName` form. Matches the API's
+ * `personNamePattern`.
+ */
+export const NAME_PATTERN = /^\p{L}[\p{L}\p{M} .'’-]*$/u
+
+/** Trimmed NFC form of a typed name, as the API validates and stores it. */
+export function normalizeName(value: string): string {
+  return value.normalize("NFC").trim()
+}
 
 /** Names limited to Unicode letters, combining marks, and spaces. */
 export const LETTERS_ONLY_NAME_PATTERN = /^\p{L}[\p{L}\p{M} ]*$/u
+
+/**
+ * Job titles: at least one letter, plus letters, combining marks, any Unicode
+ * number (e.g. 2, Ⅱ), spaces, and common title punctuation
+ * (. , : ' ’ & / ( ) + # _ - – —), e.g. "UI/UX Designer", "C++ Developer",
+ * "Engineer II – Platform", "QA_Lead". Matches the API's `jobTitlePattern`.
+ */
+export const JOB_TITLE_PATTERN =
+  /^(?=.*\p{L})[\p{L}\p{M}\p{N} .,:'’&/()+#_–—-]+$/u
 
 /** A conventional address with any domain, e.g. name@example.org. */
 export const EMAIL_PATTERN =

@@ -7,6 +7,7 @@ import {
   generateRecurringCycle,
   generateDueRecurringDrafts,
   monthlyBillingDate,
+  saveRecurringSchedule,
 } from "../../../src/features/billing/recurring-invoices.js"
 import { startPgliteApp } from "../../support/pglite-app.js"
 
@@ -231,5 +232,230 @@ test(
       ).status,
       200,
     )
+  },
+)
+
+test(
+  "changing the billing day bills the month after the last billed cycle exactly once",
+  { timeout: 120_000 },
+  async (t) => {
+    const { prisma } = await startPgliteApp(t)
+    for (const [key, value] of [
+      ["NODE_ENV", "test"],
+      ["BILLING_LOCAL_RECURRING", "true"],
+    ]) {
+      const previous = process.env[key]
+      process.env[key] = value
+      t.after(() => {
+        if (previous === undefined) delete process.env[key]
+        else process.env[key] = previous
+      })
+    }
+    const user = (name: string, role: Role) =>
+      prisma.user.create({
+        data: {
+          email: name + "@example.test",
+          passwordHash: "test-only",
+          role,
+        },
+      })
+    const admin = await user("billing-day-admin", Role.ADMIN)
+    const client = await user("billing-day-client", Role.USER)
+    const service = await prisma.service.create({
+      data: { name: "Retainer", description: "Test" },
+    })
+    const januaryBilled = async (description: string) => {
+      const request = await prisma.serviceRequest.create({
+        data: {
+          clientId: client.id,
+          serviceId: service.id,
+          title: description,
+        },
+      })
+      const input = {
+        requestId: request.id,
+        description,
+        startDate: "2028-01-01",
+        endDate: "",
+        billingDay: 5,
+        dueDays: 7,
+        paymentTerms: "Net 7",
+        items: [{ description: "Retainer", quantity: 1, unitPrice: "100.00" }],
+      }
+      const created = await saveRecurringSchedule(
+        admin.id,
+        input,
+        undefined,
+        new Date("2027-12-20T00:00:00Z"),
+      )
+      assert.equal(iso(created.nextDate), "2028-01-05")
+      await generateRecurringCycle(created.id, new Date("2028-01-05T00:00:00Z"))
+      const billed = await prisma.recurringInvoiceSchedule.findUniqueOrThrow({
+        where: { id: created.id },
+      })
+      assert.equal(iso(billed.nextDate), "2028-02-05")
+      return { input, schedule: billed }
+    }
+    const changeDay = (
+      { input, schedule }: Awaited<ReturnType<typeof januaryBilled>>,
+      billingDay: number,
+    ) =>
+      saveRecurringSchedule(
+        admin.id,
+        { ...input, billingDay, version: schedule.version },
+        schedule.id,
+        new Date("2028-01-20T00:00:00Z"),
+      )
+    const billedDates = async (scheduleId: string) =>
+      (
+        await prisma.recurringInvoiceCycle.findMany({
+          where: { scheduleId },
+          orderBy: { month: "asc" },
+        })
+      ).map((cycle) => iso(cycle.billingDate))
+
+    // QA reproduction: day 5 -> 1 on 20 January used to skip February.
+    const earlier = await januaryBilled("Earlier billing day")
+    assert.equal(iso((await changeDay(earlier, 1)).nextDate), "2028-02-01")
+    const later = await januaryBilled("Later billing day")
+    assert.equal(iso((await changeDay(later, 25)).nextDate), "2028-02-25")
+
+    await generateDueRecurringDrafts(new Date("2028-03-31T00:00:00Z"))
+    assert.deepEqual(await billedDates(earlier.schedule.id), [
+      "2028-01-05",
+      "2028-02-01",
+      "2028-03-01",
+    ])
+    assert.deepEqual(await billedDates(later.schedule.id), [
+      "2028-01-05",
+      "2028-02-25",
+      "2028-03-25",
+    ])
+    assert.equal(await prisma.invoice.count(), 6)
+  },
+)
+
+test(
+  "moving the billing day earlier never backdates the pending cycle",
+  { timeout: 120_000 },
+  async (t) => {
+    const { prisma } = await startPgliteApp(t)
+    for (const [key, value] of [
+      ["NODE_ENV", "test"],
+      ["BILLING_LOCAL_RECURRING", "true"],
+    ]) {
+      const previous = process.env[key]
+      process.env[key] = value
+      t.after(() => {
+        if (previous === undefined) delete process.env[key]
+        else process.env[key] = previous
+      })
+    }
+    const user = (name: string, role: Role) =>
+      prisma.user.create({
+        data: {
+          email: name + "@example.test",
+          passwordHash: "test-only",
+          role,
+        },
+      })
+    const admin = await user("backdate-admin", Role.ADMIN)
+    const client = await user("backdate-client", Role.USER)
+    const service = await prisma.service.create({
+      data: { name: "Retainer", description: "Test" },
+    })
+    // Billing day 25 with January already billed; February pends on the 25th.
+    const januaryBilled = async (description: string) => {
+      const request = await prisma.serviceRequest.create({
+        data: {
+          clientId: client.id,
+          serviceId: service.id,
+          title: description,
+        },
+      })
+      const input = {
+        requestId: request.id,
+        description,
+        startDate: "2028-01-01",
+        endDate: "",
+        billingDay: 25,
+        dueDays: 7,
+        paymentTerms: "Net 7",
+        items: [{ description: "Retainer", quantity: 1, unitPrice: "100.00" }],
+      }
+      const created = await saveRecurringSchedule(
+        admin.id,
+        input,
+        undefined,
+        new Date("2027-12-20T00:00:00Z"),
+      )
+      await generateRecurringCycle(created.id, new Date("2028-01-25T00:00:00Z"))
+      const schedule = await prisma.recurringInvoiceSchedule.findUniqueOrThrow({
+        where: { id: created.id },
+      })
+      assert.equal(iso(schedule.nextDate), "2028-02-25")
+      return { input, schedule }
+    }
+    const changeDay = async (
+      { input, schedule }: Awaited<ReturnType<typeof januaryBilled>>,
+      billingDay: number,
+      on: string,
+    ) =>
+      iso(
+        (
+          await saveRecurringSchedule(
+            admin.id,
+            { ...input, billingDay, version: schedule.version },
+            schedule.id,
+            // 08:00 in Manila on the given day.
+            new Date(`${on}T00:00:00Z`),
+          )
+        ).nextDate,
+      )
+    const cycles = async (scheduleId: string) =>
+      (
+        await prisma.recurringInvoiceCycle.findMany({
+          where: { scheduleId },
+          orderBy: { month: "asc" },
+          include: { invoice: true },
+        })
+      ).map(({ billingDate, invoice }) => [
+        iso(billingDate),
+        iso(invoice.issueDate),
+        iso(invoice.dueDate),
+      ])
+
+    // QA reproduction: on 20 February the day moves from 25 to 10. February
+    // is billed today (due in 7 days), not on 10 February (already past due).
+    const reproduction = await januaryBilled("Day moved after it passed")
+    assert.equal(await changeDay(reproduction, 10, "2028-02-20"), "2028-02-20")
+    // Moved before the new day passes: the new day applies as chosen.
+    const ahead = await januaryBilled("Day moved before it passes")
+    assert.equal(await changeDay(ahead, 10, "2028-02-05"), "2028-02-10")
+    // An already overdue cycle keeps its date rather than moving earlier.
+    const overdue = await januaryBilled("Day moved while overdue")
+    assert.equal(await changeDay(overdue, 10, "2028-02-27"), "2028-02-25")
+
+    await generateDueRecurringDrafts(new Date("2028-02-20T00:00:00Z"))
+    await generateDueRecurringDrafts(new Date("2028-02-20T00:00:00Z"))
+    assert.deepEqual(await cycles(reproduction.schedule.id), [
+      ["2028-01-25", "2028-01-25", "2028-02-01"],
+      ["2028-02-20", "2028-02-20", "2028-02-27"],
+    ])
+    await generateDueRecurringDrafts(new Date("2028-03-31T00:00:00Z"))
+    assert.deepEqual(await cycles(reproduction.schedule.id), [
+      ["2028-01-25", "2028-01-25", "2028-02-01"],
+      ["2028-02-20", "2028-02-20", "2028-02-27"],
+      ["2028-03-10", "2028-03-10", "2028-03-17"],
+    ])
+    assert.deepEqual(
+      (await cycles(ahead.schedule.id)).map(([date]) => date),
+      ["2028-01-25", "2028-02-10", "2028-03-10"],
+    )
+    assert.deepEqual(
+      (await cycles(overdue.schedule.id)).map(([date]) => date),
+      ["2028-01-25", "2028-02-25", "2028-03-10"],
+    )
+    assert.equal(await prisma.invoice.count(), 9)
   },
 )

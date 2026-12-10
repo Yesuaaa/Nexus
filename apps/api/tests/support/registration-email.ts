@@ -38,7 +38,7 @@ export function mockRegistrationEmail(t: TestContext) {
         to: string[]
         text: string
       }
-      const code = text.match(/\b\d{8}\b/)?.[0]
+      const code = text.match(/\b\d{6}\b/)?.[0]
       assert.ok(to[0] && code)
       codes.set(to[0], code)
       return Response.json({ id: "offline-registration-message" })

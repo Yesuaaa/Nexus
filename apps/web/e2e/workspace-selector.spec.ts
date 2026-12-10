@@ -280,12 +280,14 @@ for (const width of [390, 768, 1440]) {
       })
       await page.goto(role === "USER" ? "/login" : "/internal/login")
       await page
-        .getByLabel("Email address", { exact: true })
+        .getByLabel(role === "USER" ? "Email address" : "Email", {
+          exact: true,
+        })
         .fill(testAccounts[role].email)
       await page
         .getByLabel("Password", { exact: true })
         .fill("CorrectHorse123!")
-      await page.getByRole("button", { name: "Sign In", exact: true }).click()
+      await page.getByRole("button", { name: /^sign in$/i }).click()
       await expect(page).toHaveURL(
         role === "USER" ? /\/dashboard$/ : /\/module$/,
       )

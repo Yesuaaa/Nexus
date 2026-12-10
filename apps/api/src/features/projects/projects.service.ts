@@ -13,7 +13,8 @@ import {
 import { writeProjectLog } from "../project-management-logs/writer.js"
 import { finishLoggedRequest } from "../service-operation-logs/request-status-log.js"
 import { ServiceRequestsError } from "../service-requests/service-requests.service.js"
-import { lockRows } from "../../shared/db/locks.js"
+import { requireSettledInvoiceCheckouts } from "../request-workflow/workflow-cancellation.js"
+import { lockRows, lockServiceRequest } from "../../shared/db/locks.js"
 
 export const clientProjectScope = (
   userId: string,
@@ -679,6 +680,13 @@ export async function reviewProjectCancellationRequest(
       "Response must be 2,000 characters or fewer",
     )
   await getPrisma()!.$transaction(async (tx) => {
+    // The booking is locked before its project, as in the workspace and
+    // billing paths, so its invoice checkouts cannot change under the check.
+    const initial = await tx.project.findUnique({
+      where: { id: projectId },
+      select: { requestId: true },
+    })
+    await lockServiceRequest(tx, initial?.requestId)
     await lockRows(tx, "Project", projectId)
     const project = await tx.project.findFirst({
       where: {
@@ -693,6 +701,11 @@ export async function reviewProjectCancellationRequest(
       throw new ServiceRequestsError(
         403,
         "Only the responsible Department Head can review this request",
+      )
+    if (project.requestId !== (initial?.requestId ?? null))
+      throw new ServiceRequestsError(
+        409,
+        "This project changed. Refresh and try again.",
       )
     if (
       decision === "ACCEPTED" &&
@@ -723,6 +736,10 @@ export async function reviewProjectCancellationRequest(
       )
     let declinedChanges = 0
     if (decision === "ACCEPTED") {
+      // The project keeps its payments, but a held capture can no longer be
+      // applied once the request is cancelled.
+      if (project.requestId)
+        await requireSettledInvoiceCheckouts(tx, [project.requestId])
       await tx.project.update({
         where: { id: projectId },
         data: { status: "CANCELLED", updatedAt: new Date() },

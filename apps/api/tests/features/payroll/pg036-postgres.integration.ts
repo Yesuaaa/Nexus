@@ -880,7 +880,7 @@ test(
       const row = await seedConcern(
         prisma,
         source.items[0]!.employeeId,
-        first.user.id,
+        second.user.id,
         "pg036window-" + String(index).padStart(2, "0"),
         { createdAt: new Date(Date.UTC(2071, 1, 1, index)) },
       )

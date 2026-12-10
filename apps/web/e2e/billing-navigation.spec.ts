@@ -353,7 +353,10 @@ test("Admin records an invoice payment from the detail panel", async ({
       if (body.reference === "duplicate-fixture-receipt")
         return route.fulfill({
           status: 409,
-          json: { error: "This receipt is already recorded." },
+          json: {
+            error:
+              "This receipt reference is already recorded. If one transfer pays several invoices, record each part with its own reference suffix (for example BDO-555-A and BDO-555-B).",
+          },
         })
       saved = true
       return route.fulfill({ status: 201, json: { created: true } })
@@ -448,7 +451,9 @@ test("Admin records an invoice payment from the detail panel", async ({
   await page.getByRole("button", { name: "Save payment" }).click()
   await expect(
     page.getByRole("dialog", { name: "INV-001" }).getByRole("alert"),
-  ).toContainText("This receipt is already recorded.")
+  ).toContainText(
+    "This receipt reference is already recorded. If one transfer pays several invoices, record each part with its own reference suffix",
+  )
   expect(saved).toBe(false)
   await page.getByLabel("Reference (optional)").fill("unused-fixture-receipt")
   await page.getByRole("button", { name: "Save payment" }).click()

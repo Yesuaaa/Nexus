@@ -76,7 +76,7 @@ test("PG-056-T020 genuine Chromium registration rewrite", async ({
             )
           }
           const code = pending.registrationCodes[email]
-          expect(code).toMatch(/^\d{8}$/)
+          expect(code).toMatch(/^\d{6}$/)
           const confirmation = page.waitForResponse(
             (reply) => new URL(reply.url()).pathname === "/api/auth/register",
           )

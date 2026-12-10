@@ -18,7 +18,10 @@ import {
 } from "./workspace-access.js"
 import { getProjectWorkspace } from "./workspace-details.service.js"
 import { writeWorkspaceEvent } from "./workspace-activity.js"
-import { requireCancellablePayments } from "../request-workflow/workflow-cancellation.js"
+import {
+  requireCancellablePayments,
+  requireSettledInvoiceCheckouts,
+} from "../request-workflow/workflow-cancellation.js"
 
 export async function assignProjectTeamLead(
   userId: string,
@@ -139,6 +142,12 @@ export async function cancelProjectWorkspace(
       if (!cancellable.length)
         throw new ServiceRequestsError(409, "This project is already archived")
 
+      // Active projects keep their payments, but every request cancelled here
+      // must have no held capture or live checkout (rows locked above).
+      await requireSettledInvoiceCheckouts(
+        tx,
+        cancellable.flatMap(({ requestId }) => (requestId ? [requestId] : [])),
+      )
       await requireCancellablePayments(
         tx,
         cancellable.flatMap(({ status, requestId }) =>

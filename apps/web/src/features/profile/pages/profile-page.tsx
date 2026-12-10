@@ -36,7 +36,8 @@ import {
 } from "../api/profile-api"
 import { errorMessage } from "@/lib/error-message"
 import { useAsyncResource } from "@/lib/use-async-resource"
-import { PH_MOBILE_PATTERN, LETTERS_ONLY_NAME_PATTERN } from "@/lib/validation"
+import { PH_MOBILE_PATTERN, normalizeName } from "@/lib/validation"
+import { profileNameIssue } from "../model/personal-details"
 
 function Field({
   label,
@@ -122,14 +123,8 @@ function ErrorMessage({ message }: { message: string }) {
 
 function validatePersonalField(input: HTMLInputElement) {
   if (input.name === "fullName") {
-    const value = input.value.trim()
-    input.setCustomValidity(
-      value.length < 2
-        ? "Enter at least 2 characters."
-        : !LETTERS_ONLY_NAME_PATTERN.test(value)
-          ? "Use letters and spaces only; numbers and symbols are not allowed."
-          : "",
-    )
+    // defaultValue is the saved name, which may be kept as it is.
+    input.setCustomValidity(profileNameIssue(input.value, input.defaultValue))
   } else if (input.name === "contactNumber") {
     input.setCustomValidity(
       input.value && !PH_MOBILE_PATTERN.test(input.value)
@@ -162,7 +157,7 @@ function PersonalDetails({
     if (busy) return
     const data = new FormData(event.currentTarget)
     const fullName = editsName
-      ? String(data.get("fullName") || "").trim()
+      ? normalizeName(String(data.get("fullName") || ""))
       : profile.user.fullName || ""
     setError("")
     setPending({

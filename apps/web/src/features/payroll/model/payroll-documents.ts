@@ -46,6 +46,11 @@ export type Request = {
   employee: { fullName: string; employeeId: string }
   payslip: { id: string; reference: string } | null
   messages: { id: string; isAdmin: boolean; body: string; createdAt: string }[]
+  /**
+   * Admin reads only: the viewer raised this concern or it concerns their
+   * own employee record, so the API refuses their review.
+   */
+  viewerIsSubject?: boolean
   activity?: {
     id: string
     action: string
@@ -111,6 +116,27 @@ export const relatedPayslipTypes = new Set([
   "PAYROLL_DISCREPANCY",
   "MISSING_SALARY_PAYMENT",
 ])
+
+// No promise of a My Payroll reply: that needs the Admin to still be linked
+// to the concern's employee record.
+export const ownConcernNotice =
+  "This is your own concern. Another payroll administrator must review it."
+
+/**
+ * Whether the viewer may answer this open request here: staff in My Payroll,
+ * or a payroll manager on someone else's concern. Like payroll approvals, the
+ * API refuses a review of one's own concern.
+ */
+export function requestResponseAccess(
+  request: Pick<Request, "status" | "viewerIsSubject"> | null | undefined,
+  { staff, manage }: { staff: boolean; manage: boolean },
+): "respond" | "own-concern" | "none" {
+  if (request?.status !== "OPEN" && request?.status !== "IN_REVIEW")
+    return "none"
+  if (staff) return "respond"
+  if (!manage) return "none"
+  return request.viewerIsSubject ? "own-concern" : "respond"
+}
 
 export const requestStatuses = ["OPEN", "IN_REVIEW", "RESOLVED", "CLOSED"].map(
   (value) => ({ value, label: humanizeEnum(value) }),

@@ -1,8 +1,9 @@
 import {
-  LETTERS_ONLY_NAME_PATTERN,
+  NAME_PATTERN,
   PASSWORD_MAX_BYTES,
   PH_MOBILE_PATTERN,
   isValidEmail,
+  normalizeName,
   passwordIssue,
 } from "../../../lib/validation.ts"
 import type { AuthCopy } from "../content/auth-copy"
@@ -17,6 +18,8 @@ export type Field =
   | "confirmPassword"
 export type AuthFormValues = Record<Field, string>
 type FieldErrors = Partial<Record<Field, string>>
+
+export const registrationCodeLength = 6
 
 export const fieldIds: Record<Field, string> = {
   firstName: "first-name",
@@ -60,16 +63,17 @@ export function validateAuth(
   const email = values.email.trim()
 
   if (mode === "register") {
-    const firstName = values.firstName.trim()
-    const lastName = values.lastName.trim()
+    // Each part follows the shared person-name rule (as the API checks the
+    // joined full name), tested in the NFC form the API stores.
+    const firstName = normalizeName(values.firstName)
+    const lastName = normalizeName(values.lastName)
     const contact = values.contactNumber.trim()
     for (const [field, name, requiredMessage] of [
       ["firstName", firstName, copy.firstNameRequired],
       ["lastName", lastName, copy.lastNameRequired],
     ] as const) {
       if (!name) errors[field] = requiredMessage
-      else if (!LETTERS_ONLY_NAME_PATTERN.test(name))
-        errors[field] = copy.nameInvalid
+      else if (!NAME_PATTERN.test(name)) errors[field] = copy.nameInvalid
     }
     if (
       !errors.firstName &&

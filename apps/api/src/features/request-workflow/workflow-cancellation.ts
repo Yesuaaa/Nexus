@@ -1,8 +1,29 @@
 import type { Prisma } from "../../generated/prisma/client.js"
 import { fail } from "../../shared/http-error.js"
-import { requireNoLiveInvoiceCheckout } from "../billing/billing-writes.js"
+import {
+  requireNoHeldInvoiceCapture,
+  requireNoLiveInvoiceCheckout,
+} from "../billing/billing-writes.js"
 import { remainingCapturedAmount } from "./workflow-payment.js"
 import { xenditConfig, xenditSession } from "./xendit-client.js"
+
+/**
+ * Every path that cancels or closes a request calls this in its transaction
+ * while holding the ServiceRequest row locks, even when the request may keep
+ * its payments (an active project): a held capture can no longer be applied
+ * once its request is closed or cancelled, and a pending checkout may still
+ * capture into one.
+ */
+export async function requireSettledInvoiceCheckouts(
+  tx: Prisma.TransactionClient,
+  requestIds: string[],
+) {
+  if (!requestIds.length) return
+  const invoices = { invoice: { requestId: { in: requestIds } } }
+  // A held capture first, for its booking-specific message.
+  await requireNoHeldInvoiceCapture(tx, invoices)
+  await requireNoLiveInvoiceCheckout(tx, invoices)
+}
 
 /** Call in the cancellation transaction while holding every ServiceRequest row lock. */
 export async function requireCancellablePayments(
@@ -10,9 +31,9 @@ export async function requireCancellablePayments(
   requestIds: string[],
 ) {
   if (!requestIds.length) return
-  await requireNoLiveInvoiceCheckout(tx, {
-    invoice: { requestId: { in: requestIds } },
-  })
+  // A held capture must be refunded here, since applying it would leave the
+  // booking with a payment.
+  await requireSettledInvoiceCheckouts(tx, requestIds)
   const paidInvoice = await tx.invoice.findFirst({
     where: {
       requestId: { in: requestIds },

@@ -4,6 +4,7 @@ import { existsSync } from "node:fs"
 import { dirname, resolve } from "node:path"
 import { test } from "node:test"
 import { pathToFileURL } from "node:url"
+import { registrationProof } from "../../../src/features/auth/auth.email.js"
 import { hashPassword } from "../../../src/features/auth/auth.password.js"
 import {
   issueSession,
@@ -207,7 +208,7 @@ test(
     const { challengeId } = (await requested.json()) as { challengeId: string }
     const verificationMail = mails[0]
     assert.deepEqual(verificationMail.to, [registration.email])
-    const code = verificationMail.text.match(/\b\d{8}\b/)?.[0]
+    const code = verificationMail.text.match(/\b\d{6}\b/)?.[0]
     assert.ok(code)
     assert.equal(await prisma.user.count(), 0)
     assert.equal(await prisma.session.count(), 0)
@@ -232,6 +233,16 @@ test(
       challengeId,
       verificationCode: code,
     }
+    for (const malformedCode of [
+      code.slice(1),
+      `${code}0`,
+      `a${code.slice(1)}`,
+    ]) {
+      assert.throws(
+        () => registrationProof(registration.email, challengeId, malformedCode),
+        { status: 400, message: "Enter a valid verification code" },
+      )
+    }
     assert.equal(
       (
         await post("register", {
@@ -245,7 +256,7 @@ test(
       (
         await post("register", {
           ...confirmation,
-          verificationCode: code === "00000000" ? "11111111" : "00000000",
+          verificationCode: code === "000000" ? "111111" : "000000",
         })
       ).status,
       400,
@@ -273,7 +284,7 @@ test(
     const resent = await post("register", registration)
     assert.equal(resent.status, 202)
     const replacement = (await resent.json()) as { challengeId: string }
-    const replacementCode = mails[1].text.match(/\b\d{8}\b/)?.[0]
+    const replacementCode = mails[1].text.match(/\b\d{6}\b/)?.[0]
     assert.ok(replacementCode)
     assert.equal((await post("register", confirmation)).status, 400)
 
