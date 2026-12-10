@@ -12,6 +12,8 @@ The browser calls the API over HTTP. Prisma and database credentials exist only 
 
 Feature development records and their dates live in [docs/features](docs/features/README.md). See [Employee Management (Admin)](docs/features/employee-management.md) for the feature's access rules, validation, and department integration.
 
+See [Performance benchmarks](docs/performance-benchmarks.md) for the k6 readiness, workflow, mixed-traffic, capacity, and stability runs.
+
 ## Requirements
 
 - Node.js 22.12+ or 24+

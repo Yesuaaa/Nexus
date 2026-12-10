@@ -176,7 +176,8 @@ for (const width of [1440, 390]) {
     })
     state.requests.push({ ...fixture(12), status: "CANCELLED" })
     await page.goto("/request-inbox")
-    await chooseRequestAction(page, "booking-1", "Go to chat")
+    await chooseRequestAction(page, "booking-3", "Go to chat")
+    await page.locator('[data-toast="error"]').hover()
     await expect(
       page.getByText(
         "Accept this request for your department before opening its conversation.",

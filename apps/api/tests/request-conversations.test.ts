@@ -951,7 +951,7 @@ test(
     )
 
     await t.test(
-      "the conversation remains available after every attached booking ends",
+      "the conversation archives when its last booking ends and reopens on acceptance",
       async () => {
         await prisma!.serviceRequest.update({
           where: { id: bookingA.id },
@@ -967,26 +967,97 @@ test(
         )
         await prisma!.serviceRequest.update({
           where: { id: bookingB.id },
-          data: { status: "CANCELLED" },
+          data: { status: "CONCLUDED" },
         })
-        const active = (await (await list()).json()) as {
-          conversations: { id: string; status: string }[]
+        const id = designConversation.id
+        for (const actor of [client, head]) {
+          for (const view of ["active", "archived"]) {
+            const response = await list(actor, `?view=${view}`)
+            assert.equal(response.status, 200)
+            const inbox = (await response.json()) as {
+              conversations: { id: string; status: string }[]
+            }
+            assert.equal(
+              inbox.conversations.find((row) => row.id === id)?.status,
+              view === "archived" ? "ARCHIVED" : undefined,
+            )
+          }
+          const response = await history(id, actor)
+          assert.equal(response.status, 200)
+          const sharedHistory = (await response.json()) as {
+            archived: boolean
+            canSend: boolean
+            conversation: { status: string }
+            messages: unknown[]
+          }
+          assert.equal(sharedHistory.archived, true)
+          assert.equal(sharedHistory.canSend, false)
+          assert.equal(sharedHistory.conversation.status, "ARCHIVED")
+          assert.equal(sharedHistory.messages.length, 2)
+          const sent = await send(id, actor, "This chat is closed")
+          assert.equal(sent.status, 409)
+          assert.match(await sent.text(), /there are no active bookings/)
         }
-        assert.equal(
-          active.conversations.find((row) => row.id === designConversation.id)
-            ?.status,
-          "ACTIVE",
+        assert.equal((await history(id, foreignClient)).status, 404)
+        const savedMessage =
+          await prisma.serviceRequestMessage.findFirstOrThrow({
+            where: { conversationId: id, senderId: client.id },
+          })
+        for (const method of ["PATCH", "DELETE"]) {
+          const response = await fetch(
+            `${base}/request-conversations/${id}/messages/${savedMessage.id}`,
+            {
+              method,
+              headers: {
+                ...client.headers,
+                "content-type": "application/json",
+              },
+              body:
+                method === "PATCH"
+                  ? JSON.stringify({ body: "Edited" })
+                  : undefined,
+            },
+          )
+          assert.equal(response.status, 409)
+          assert.match(await response.text(), /there are no active bookings/)
+        }
+        const meeting = await fetch(
+          `${base}/request-conversations/${id}/meetings`,
+          {
+            method: "POST",
+            headers: { ...head.headers, "content-type": "application/json" },
+            body: JSON.stringify({
+              startsAt: new Date(Date.now() + 60_000).toISOString(),
+              endsAt: new Date(Date.now() + 1_860_000).toISOString(),
+              location: "Office",
+              notes: "General meeting",
+              bookingIds: [],
+              clientActionId: randomUUID(),
+            }),
+          },
         )
-        const sharedHistory = (await (
-          await history(designConversation.id, head)
-        ).json()) as {
+        assert.equal(meeting.status, 409)
+
+        const newBooking = await prisma.serviceRequest.create({
+          data: {
+            clientId: client.id,
+            serviceId: service.id,
+            title: "A new booking",
+          },
+        })
+        assert.equal((await accept(newBooking.id)).status, 200)
+        const response = await history(newBooking.id)
+        assert.equal(response.status, 200)
+        const reopened = (await response.json()) as {
           archived: boolean
           canSend: boolean
+          conversation: { id: string }
           messages: unknown[]
         }
-        assert.equal(sharedHistory.archived, false)
-        assert.equal(sharedHistory.canSend, true)
-        assert.equal(sharedHistory.messages.length, 2)
+        assert.equal(reopened.conversation.id, id)
+        assert.equal(reopened.archived, false)
+        assert.equal(reopened.canSend, true)
+        assert.equal(reopened.messages.length, 2)
       },
     )
 

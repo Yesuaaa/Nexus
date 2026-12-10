@@ -95,7 +95,7 @@ test(
       },
     )
     await t.test(
-      "returns the same failure for unknown and inactive accounts",
+      "returns the same failure for an unknown account and a wrong password on an inactive account",
       async () => {
         await prisma.user.create({
           data: {
@@ -112,7 +112,7 @@ test(
         })
         const inactive = await post("login", {
           email: "inactive-login@example.org",
-          password,
+          password: "Wrong synthetic password",
         })
         assert.equal(unknown.status, 401)
         assert.equal(inactive.status, 401)

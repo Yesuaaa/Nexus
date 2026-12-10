@@ -222,7 +222,16 @@ async function mock(page: Page, workflow: Workflow, manager = false) {
     if (url.pathname === "/api/request-workflows/request-1/actions") {
       const body = request.postDataJSON() as Record<string, unknown>
       actions.push(body)
-      if (body.type === "RESPOND_QUOTATION") {
+      if (body.type === "RESPOND_QUOTATION" && body.decision === "REVISE") {
+        workflow.version++
+        workflow.state = "REVISION_REQUESTED"
+        workflow.quotations[0]!.status = "REVISION_REQUESTED"
+        workflow.quotations[0]!.decisionNote =
+          typeof body.note === "string" ? body.note : null
+      } else if (
+        body.type === "RESPOND_QUOTATION" &&
+        body.decision === "ACCEPT"
+      ) {
         workflow.version++
         workflow.state = "AGREEMENT_PAYMENT_PENDING"
         workflow.nextAction = "Complete payment before activation."
@@ -504,7 +513,7 @@ test("the conversation records formal quotation approval through a structured ac
       .getByRole("complementary", { name: "Request context" })
       .getByRole("button", { name: /Website Development REQ-2026-1001/ }),
   ).toBeVisible()
-  await page.getByRole("button", { name: "Show messages" }).click()
+  await page.getByRole("button", { name: "Close message details" }).click()
   await page
     .getByRole("checkbox", { name: /I have reviewed this quotation/ })
     .check()
@@ -1320,31 +1329,42 @@ for (const width of [1280, 390]) {
   })
 }
 
-test("declining a quotation requires confirmation and cancel preserves it", async ({
+test("clients can only accept or request a revision to a quotation", async ({
   page,
 }) => {
   const actions = await mock(page, fixture())
   await page.goto("/messages?request=request-1")
+  const accept = page.getByRole("button", {
+    name: "Accept quotation",
+    exact: true,
+  })
+  const revise = page.getByRole("button", {
+    name: "Request revision",
+    exact: true,
+  })
+  await expect(accept).toBeDisabled()
+  await expect(revise).toBeDisabled()
   await page
     .getByRole("checkbox", { name: /I have reviewed this quotation/ })
     .check()
-  await page
-    .getByRole("button", { name: "Decline quotation", exact: true })
-    .click()
-  const dialog = page.getByRole("dialog", { name: "Decline quotation?" })
-  await expect(dialog).toBeVisible()
-  expect(actions).toHaveLength(0)
-  await dialog.getByRole("button", { name: "Cancel", exact: true }).click()
-  await expect(dialog).toHaveCount(0)
-  expect(actions).toHaveLength(0)
-  await page
-    .getByRole("button", { name: "Decline quotation", exact: true })
-    .click()
-  await dialog
-    .getByRole("button", { name: "Confirm decline", exact: true })
-    .click()
+  await expect(accept).toBeEnabled()
+  await expect(revise).toBeEnabled()
+  await expect(
+    page.getByRole("button", { name: "Decline quotation", exact: true }),
+  ).toHaveCount(0)
+  const note = "Please include managed hosting."
+  await page.getByLabel("Decision note or requested revisions").fill(note)
+  await revise.click()
+  await expect(
+    page.getByText(/Your revision request is awaiting/),
+  ).toBeVisible()
   await expect.poll(() => actions.length).toBe(1)
-  expect(actions[0]).toMatchObject({ decision: "DECLINE" })
+  expect(actions[0]).toMatchObject({
+    type: "RESPOND_QUOTATION",
+    quotationId: "quote-1",
+    decision: "REVISE",
+    note,
+  })
 })
 
 test("department heads can see historical payments without manual verification controls", async ({
@@ -1627,8 +1647,28 @@ for (const width of [1440, 390]) {
         type: "ACTIVATE_PROJECT",
         projectName: "Website launch",
       })
+      const timeline = page.getByRole("log", { name: "Conversation messages" })
+      const activationCard = timeline.locator("section").filter({
+        has: page.getByRole("heading", {
+          name: "Your project is active",
+          exact: true,
+        }),
+      })
+      const paymentCard = timeline.locator("section").filter({
+        has: page.getByRole("heading", {
+          name: "Payment requirement",
+          exact: true,
+        }),
+      })
       await expect(
-        page.getByRole("link", { name: "View Project", exact: true }),
+        activationCard.getByText("Website launch", { exact: true }),
+      ).toBeVisible()
+      await expect(activationCard).toHaveCSS(
+        "max-width",
+        await paymentCard.evaluate((card) => getComputedStyle(card).maxWidth),
+      )
+      await expect(
+        activationCard.getByRole("link", { name: "View Project", exact: true }),
       ).toHaveAttribute(
         "href",
         "/project-workspace/ungrouped-project%3Aproject-1",
@@ -1778,9 +1818,24 @@ test("mobile chat switches between booking information and the project link in t
   await expect(
     context.getByRole("definition").filter({ hasText: "REQ-2026-1001" }),
   ).toBeVisible()
-  await page.getByRole("button", { name: "Show messages" }).click()
+  await page.getByRole("button", { name: "Close message details" }).click()
+  const activationCard = page
+    .getByRole("log", { name: "Conversation messages" })
+    .locator("section")
+    .filter({
+      has: page.getByRole("heading", {
+        name: "Your project is active",
+        exact: true,
+      }),
+    })
+  await expect(activationCard.getByLabel("Booking reference")).toContainText(
+    "REQ-2026-1001",
+  )
   await expect(
-    page.getByRole("link", { name: "View Project", exact: true }),
+    activationCard.getByText("Active", { exact: true }),
+  ).toBeVisible()
+  await expect(
+    activationCard.getByRole("link", { name: "View Project", exact: true }),
   ).toHaveAttribute("href", "/projects/project-1")
   expect(
     await page.evaluate(

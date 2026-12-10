@@ -226,12 +226,13 @@ test.describe("live test accounts", () => {
         sessionStorage.removeItem("nexus.auth.refreshToken")
       })
     }
-    expect(response.status()).toBe(401)
+    expect(response.status()).toBe(403)
+    expect(payload.code).toBe("ACCOUNT_DEACTIVATED")
     expect(payload).not.toHaveProperty("token")
     expect(payload).not.toHaveProperty("refreshToken")
     await expect(page).toHaveURL(/\/login$/)
     await expect(
-      page.getByText("Sign-in failed", { exact: true }),
+      page.getByText("Account deactivated", { exact: true }),
     ).toBeVisible()
     expect(
       await page.evaluate(() => sessionStorage.getItem("nexus.auth.token")),

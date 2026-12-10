@@ -1,6 +1,10 @@
 import type { ReactNode } from "react"
 import { cn } from "@/lib/utils"
-import { staffLoginCanvasClass } from "../styles/auth-styles"
+import {
+  clientAuthColumns,
+  staffAuthColumns,
+  staffLoginCanvasClass,
+} from "../styles/auth-styles"
 
 type AuthLayoutProps = {
   language: string
@@ -25,7 +29,7 @@ export function AuthLayout({
         className={cn("flex min-h-svh text-foreground", staffLoginCanvasClass)}
         lang={language}
       >
-        <div className="mx-auto grid w-full max-w-[1600px] min-[850px]:grid-cols-[minmax(0,0.94fr)_minmax(0,1.06fr)]">
+        <div className={cn("grid", staffAuthColumns)}>
           <div className="flex min-w-0 flex-col">
             <div className="px-6 pt-2 sm:px-10 sm:pt-5">{header}</div>
             <section className="flex flex-1 items-center justify-center px-6 py-9 sm:px-10 sm:py-14">
@@ -60,7 +64,10 @@ export function AuthLayout({
   }
   return (
     <main
-      className="min-h-svh bg-background text-foreground min-[850px]:grid min-[850px]:grid-cols-[minmax(0,52fr)_minmax(400px,48fr)] min-[1100px]:grid-cols-[minmax(0,57fr)_minmax(440px,43fr)]"
+      className={cn(
+        "min-h-svh bg-background text-foreground min-[850px]:grid",
+        clientAuthColumns,
+      )}
       lang={language}
     >
       {visual}

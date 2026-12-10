@@ -23,7 +23,12 @@ import {
   visibleFieldAfterInteraction,
   type Field,
 } from "../model/schema"
-import type { AuthMode, AuthPortal, RegistrationData } from "../model/types"
+import type {
+  Account,
+  AuthMode,
+  AuthPortal,
+  RegistrationData,
+} from "../model/types"
 import type { Role } from "../model/roles"
 import { withInquiryService } from "@/features/public-services/model/service-inquiry-link"
 
@@ -41,7 +46,7 @@ export function AuthContent({
   portal: AuthPortal
   copy: AuthCopy
   inquiryService?: string
-  onLoggedIn: (mode: AuthMode, role: Role) => void
+  onLoggedIn: (role: Role) => void
 }) {
   const formRef = useRef<HTMLFormElement>(null)
   const submissionInFlight = useRef(false)
@@ -121,10 +126,19 @@ export function AuthContent({
     submissionInFlight.current = true
     setPending(true)
     setCodeError("")
+    const toastId = sileo.loading({
+      title:
+        mode === "login"
+          ? copy.signingIn
+          : challenge && !resend
+            ? copy.creatingAccount
+            : copy.sendingVerificationCode,
+      dismissLabel: copy.dismissToast,
+    })
     try {
+      let account: Account
       if (mode === "login") {
-        const account = await signInToPortal(email.trim(), password, portal)
-        onLoggedIn("login", account.role)
+        account = await signInToPortal(email.trim(), password, portal)
       } else {
         const registration = challenge?.registration ?? {
           fullName: `${firstName.trim()} ${lastName.trim()}`,
@@ -141,23 +155,35 @@ export function AuthContent({
         if ("challengeId" in result) {
           setChallenge({ id: result.challengeId, registration })
           setVerificationCode("")
-        } else {
-          onLoggedIn("register", result.role)
+          sileo.resolve(toastId, "success", {
+            title: copy.verificationCodeSent,
+          })
+          return
         }
+        account = result
       }
+      sileo.resolve(toastId, "success", {
+        title:
+          mode === "register" ? copy.accountCreated : copy.welcomeBackToast,
+        description:
+          mode === "register" ? copy.welcomeToExp : copy.signedInToast,
+      })
+      onLoggedIn(account.role)
     } catch (caught) {
       if (challenge && caught instanceof ApiError) {
         if (!resend && caught.status === 400) {
           setCodeError(copy.verificationCodeInvalid)
+          sileo.resolve(toastId, "error", { title: copy.accountUnavailable })
           return
         }
         if (caught.status === 429) {
           setCodeError(copy.emailActionRateLimited)
+          sileo.resolve(toastId, "error", { title: copy.accountUnavailable })
           return
         }
       }
       if (caught instanceof PortalAccessError) {
-        sileo.error({
+        sileo.resolve(toastId, "error", {
           title: copy.signInFailed,
           description:
             portal === "workforce"
@@ -166,10 +192,25 @@ export function AuthContent({
         })
         return
       }
+      if (
+        mode === "login" &&
+        caught instanceof ApiError &&
+        caught.status === 403 &&
+        caught.code === "ACCOUNT_DEACTIVATED"
+      ) {
+        sileo.resolve(toastId, "error", {
+          title: copy.accountDeactivated,
+          description:
+            portal === "workforce"
+              ? copy.workforceReactivationHelp
+              : copy.clientReactivationHelp,
+        })
+        return
+      }
       const message = requestErrorMessage(caught, mode, copy)
       // Submission failures belong in a toast; field validation stays beside
       // the relevant input so users can correct it in place.
-      sileo.error({
+      sileo.resolve(toastId, "error", {
         title:
           mode === "login"
             ? caught instanceof ApiError && caught.status === 401

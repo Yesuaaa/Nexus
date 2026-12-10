@@ -13,10 +13,12 @@ let sessionVersion = 0
 
 export class ApiError extends Error {
   readonly status: number
+  readonly code?: string
 
-  constructor(message: string, status: number) {
+  constructor(message: string, status: number, code?: string) {
     super(message)
     this.status = status
+    this.code = code
   }
 }
 
@@ -104,7 +106,7 @@ async function responseError(response: Response) {
       : "Something went wrong. Please try again."
   const code =
     "code" in body && typeof body.code === "string" ? body.code : undefined
-  return { error: new ApiError(message, response.status), code }
+  return new ApiError(message, response.status, code)
 }
 
 async function refreshSession(version: number) {
@@ -124,7 +126,7 @@ async function refreshSession(version: number) {
     if (sessionVersion !== version)
       throw new ApiError("Session changed. Please try again.", 409)
     if (!response.ok) {
-      const { error } = await responseError(response)
+      const error = await responseError(response)
       if (sessionVersion !== version)
         throw new ApiError("Session changed. Please try again.", 409)
       if (
@@ -192,10 +194,10 @@ async function request<T>(
   assertCurrentSession()
 
   if (!response.ok) {
-    const { error, code } = await responseError(response)
+    const error = await responseError(response)
     assertCurrentSession()
     if (response.status === 401 && managedToken && token) {
-      if (!retried && code === "ACCESS_TOKEN_EXPIRED") {
+      if (!retried && error.code === "ACCESS_TOKEN_EXPIRED") {
         if (getToken() === token) await refreshSession(version)
         if (sessionVersion !== version)
           throw new ApiError("Session changed. Please try again.", 409)

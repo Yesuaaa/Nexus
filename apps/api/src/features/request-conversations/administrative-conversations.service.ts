@@ -7,6 +7,7 @@ import {
   PAGE_SIZE,
 } from "../../shared/query/pagination.js"
 import { archivedStatuses as archivedProjectStatuses } from "../project-conversations/project-conversations.service.js"
+import { activeConversationBooking } from "./request-conversations.service.js"
 
 export type BusinessConversationKind = "service" | "project"
 export type ConversationFilters = {
@@ -38,6 +39,7 @@ const serviceSelection = {
   createdAt: true,
   updatedAt: true,
   _count: { select: { bookings: true } },
+  bookings: { where: activeConversationBooking, select: { id: true }, take: 1 },
   messages: {
     where: { deletedAt: null },
     select: { createdAt: true },
@@ -89,8 +91,7 @@ function serviceSummary(
     id: row.id,
     kind: "service" as const,
     name: `${row.client.fullName || "Client"} · ${row.department.name}`,
-    // Shared client–department threads currently remain active independently of bookings.
-    status: "ACTIVE" as const,
+    status: row.bookings.length ? ("ACTIVE" as const) : ("ARCHIVED" as const),
     businessStatus: null,
     client: row.client,
     department: row.department,
