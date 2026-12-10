@@ -613,6 +613,8 @@ export function leaveTests() {
         capabilities: { requiresReverification: false },
       },
     })
+    await reviewer.unrouteAll({ behavior: "ignoreErrors" })
+    await reviewer.close()
   })
 
   test("stale HR approval refreshes leave after Superadmin rejection", async ({

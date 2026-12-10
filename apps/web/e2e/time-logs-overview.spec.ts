@@ -125,9 +125,7 @@ test("[PG-014-F001-A001-T001] direct entry stays gated pending account and redir
       }
       await page.goto(path)
       if (scenario.role)
-        await expect(
-          page.getByRole("status").filter({ hasText: "Loading your account" }),
-        ).toBeVisible()
+        await expect(page.locator('main[role="status"]')).toHaveText("Loading")
       expect(attendanceReads).toEqual([])
       pending.release()
       await expect(page).toHaveURL(new RegExp(scenario.target + "$"))

@@ -526,12 +526,12 @@ test("PG-055-T018 account teardown and reauthentication", async ({
   })
   await page.goto("/internal/login")
   await page
-    .getByLabel("Email address", { exact: true })
+    .getByLabel("Email", { exact: true })
     .fill("pg055-first@example.test")
   await page
     .getByLabel("Password", { exact: true })
     .fill("Synthetic-Password-12!")
-  await page.getByRole("button", { name: "Sign In", exact: true }).click()
+  await page.getByRole("button", { name: "Sign in", exact: true }).click()
   await expect(page.getByRole("button", { name: "Account menu" })).toBeVisible()
   await page.goto(route)
   await expect(
@@ -545,12 +545,12 @@ test("PG-055-T018 account teardown and reauthentication", async ({
   ).toBeNull()
   await expect(details(page)).toHaveCount(0)
   await page
-    .getByLabel("Email address", { exact: true })
+    .getByLabel("Email", { exact: true })
     .fill("pg055-second@example.test")
   await page
     .getByLabel("Password", { exact: true })
     .fill("Synthetic-Password-12!")
-  await page.getByRole("button", { name: "Sign In", exact: true }).click()
+  await page.getByRole("button", { name: "Sign in", exact: true }).click()
   await expect(page.getByRole("button", { name: "Account menu" })).toBeVisible()
   await page.goto(route)
   await expect(

@@ -1,11 +1,9 @@
 import { Form } from "@/components/ui/form"
-import { ArrowUpRight } from "lucide-react"
 import { useRef, useState, type FormEvent } from "react"
 import Link from "next/link"
 import { sileo } from "@/lib/toast"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
-import { FormInput } from "@/components/ui/form-input"
 import { Label } from "@/components/ui/label"
 import {
   ApiError,
@@ -16,16 +14,26 @@ import {
 import type { AuthCopy } from "../content/auth-copy"
 import { requestErrorMessage } from "../api/auth-errors"
 import { FieldError, PasswordField, TextField } from "./auth-fields"
-import { fieldClass, focusOutline, labelClass } from "../styles/auth-styles"
+import { RegistrationCodeInput } from "./registration-code-input"
+import { fieldClass, focusOutline } from "../styles/auth-styles"
 import {
   fieldIds,
+  registrationCodeLength,
   validateAuth,
   visibleFieldAfterInteraction,
   type Field,
 } from "../model/schema"
-import type { AuthMode, AuthPortal, RegistrationData } from "../model/types"
+import type {
+  Account,
+  AuthMode,
+  AuthPortal,
+  RegistrationData,
+} from "../model/types"
 import type { Role } from "../model/roles"
 import { withInquiryService } from "@/features/public-services/model/service-inquiry-link"
+
+const formTitleClass =
+  "text-3xl leading-tight font-bold tracking-tight text-[#101c3a]"
 
 export function AuthContent({
   mode,
@@ -38,7 +46,7 @@ export function AuthContent({
   portal: AuthPortal
   copy: AuthCopy
   inquiryService?: string
-  onLoggedIn: (mode: AuthMode, role: Role) => void
+  onLoggedIn: (role: Role) => void
 }) {
   const formRef = useRef<HTMLFormElement>(null)
   const submissionInFlight = useRef(false)
@@ -90,8 +98,11 @@ export function AuthContent({
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (challenge) {
-      if (!/^\d{8}$/.test(verificationCode)) {
+      if (verificationCode.length !== registrationCodeLength) {
         setCodeError(copy.verificationCodeRequired)
+        event.currentTarget
+          .querySelector<HTMLInputElement>("#verification-code")
+          ?.focus()
         return
       }
       void submit()
@@ -115,10 +126,19 @@ export function AuthContent({
     submissionInFlight.current = true
     setPending(true)
     setCodeError("")
+    const toastId = sileo.loading({
+      title:
+        mode === "login"
+          ? copy.signingIn
+          : challenge && !resend
+            ? copy.creatingAccount
+            : copy.sendingVerificationCode,
+      dismissLabel: copy.dismissToast,
+    })
     try {
+      let account: Account
       if (mode === "login") {
-        const account = await signInToPortal(email.trim(), password, portal)
-        onLoggedIn("login", account.role)
+        account = await signInToPortal(email.trim(), password, portal)
       } else {
         const registration = challenge?.registration ?? {
           fullName: `${firstName.trim()} ${lastName.trim()}`,
@@ -135,23 +155,35 @@ export function AuthContent({
         if ("challengeId" in result) {
           setChallenge({ id: result.challengeId, registration })
           setVerificationCode("")
-        } else {
-          onLoggedIn("register", result.role)
+          sileo.resolve(toastId, "success", {
+            title: copy.verificationCodeSent,
+          })
+          return
         }
+        account = result
       }
+      sileo.resolve(toastId, "success", {
+        title:
+          mode === "register" ? copy.accountCreated : copy.welcomeBackToast,
+        description:
+          mode === "register" ? copy.welcomeToExp : copy.signedInToast,
+      })
+      onLoggedIn(account.role)
     } catch (caught) {
       if (challenge && caught instanceof ApiError) {
         if (!resend && caught.status === 400) {
           setCodeError(copy.verificationCodeInvalid)
+          sileo.resolve(toastId, "error", { title: copy.accountUnavailable })
           return
         }
         if (caught.status === 429) {
           setCodeError(copy.emailActionRateLimited)
+          sileo.resolve(toastId, "error", { title: copy.accountUnavailable })
           return
         }
       }
       if (caught instanceof PortalAccessError) {
-        sileo.error({
+        sileo.resolve(toastId, "error", {
           title: copy.signInFailed,
           description:
             portal === "workforce"
@@ -160,10 +192,25 @@ export function AuthContent({
         })
         return
       }
+      if (
+        mode === "login" &&
+        caught instanceof ApiError &&
+        caught.status === 403 &&
+        caught.code === "ACCOUNT_DEACTIVATED"
+      ) {
+        sileo.resolve(toastId, "error", {
+          title: copy.accountDeactivated,
+          description:
+            portal === "workforce"
+              ? copy.workforceReactivationHelp
+              : copy.clientReactivationHelp,
+        })
+        return
+      }
       const message = requestErrorMessage(caught, mode, copy)
       // Submission failures belong in a toast; field validation stays beside
       // the relevant input so users can correct it in place.
-      sileo.error({
+      sileo.resolve(toastId, "error", {
         title:
           mode === "login"
             ? caught instanceof ApiError && caught.status === 401
@@ -181,12 +228,10 @@ export function AuthContent({
   if (challenge) {
     return (
       <div className="flex flex-1 justify-center px-6 sm:px-9">
-        <div className="auth-form-enter my-auto w-full max-w-[400px] py-8">
-          <h1 className="text-[clamp(32px,3vw,44px)] leading-tight font-extrabold tracking-tight text-[#203f8c]">
-            {copy.verifyEmail}
-          </h1>
+        <div className="auth-form-enter my-auto w-full max-w-[360px] py-6">
+          <h1 className={formTitleClass}>{copy.verifyEmail}</h1>
           <p
-            className="mt-3 text-sm leading-6 text-[#56637a]"
+            className="mt-2 text-sm leading-relaxed text-[#56637a]"
             role="status"
             key={challenge.id}
           >
@@ -202,34 +247,29 @@ export function AuthContent({
             onSubmit={handleSubmit}
             aria-busy={pending}
           >
-            <div className={fieldClass}>
-              <Label htmlFor="verification-code" className={labelClass}>
+            <div className={cn(fieldClass, "gap-1")}>
+              <Label
+                htmlFor="verification-code"
+                className="text-xs font-semibold"
+              >
                 {copy.verificationCode}
               </Label>
-              <FormInput
+              <RegistrationCodeInput
+                key={challenge.id}
                 id="verification-code"
-                className="h-12"
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                maxLength={8}
-                autoFocus
-                required
                 value={verificationCode}
-                onChange={(event) => {
-                  setVerificationCode(
-                    event.target.value.replace(/\D/g, "").slice(0, 8),
-                  )
+                onValueChange={(value) => {
+                  setVerificationCode(value)
                   setCodeError("")
                 }}
-                aria-invalid={Boolean(codeError)}
-                aria-describedby="verification-code-error"
+                invalid={Boolean(codeError)}
               />
               <FieldError id="verification-code" message={codeError} />
             </div>
             <Button
               variant="brand"
               type="submit"
-              className="h-11"
+              className="h-11 rounded-lg font-bold"
               disabled={pending}
             >
               {pending ? copy.emailActionPending : copy.createAccountButton}
@@ -267,67 +307,45 @@ export function AuthContent({
   return (
     <div
       className={
-        workforce
-          ? "w-full max-w-[464px]"
-          : "flex flex-1 justify-center px-6 sm:px-9"
+        workforce ? "w-full" : "flex flex-1 justify-center px-6 sm:px-9"
       }
     >
       <div
         className={
           workforce
-            ? "auth-form-enter w-full rounded-[24px] border border-border bg-card px-6 py-9 sm:px-9"
-            : "auth-form-enter my-auto w-full max-w-[400px] min-w-0 py-8 min-[850px]:py-3"
+            ? "auth-form-enter w-full"
+            : "auth-form-enter my-auto w-full max-w-[360px] min-w-0 py-6"
         }
       >
-        <div>
-          <p
-            className={cn(
-              "text-[11px] font-bold tracking-[0.14em] text-[#203f8c] uppercase",
-              workforce ? "mb-4" : "mb-2.5",
-            )}
-          >
-            {workforce ? copy.workforceLoginEyebrow : copy.clientEyebrow}
+        <h1 className={formTitleClass}>
+          {registering
+            ? copy.registerTitle
+            : workforce
+              ? copy.workforceLoginTitle
+              : copy.loginTitle}
+        </h1>
+        {(registering || workforce) && (
+          <p className="mt-2 text-sm leading-[1.5] text-[#56637a]">
+            {registering ? copy.registerSubtitle : copy.workforceLoginSubtitle}
           </p>
-          <h1 className="text-[clamp(32px,3vw,44px)] leading-[1.02] font-extrabold tracking-[-0.055em] text-[#10131a]">
-            {registering ? (
-              <>
-                <span className="block">{copy.registerLead}</span>{" "}
-                <span className="block text-[#203f8c]">
-                  {copy.registerTitle}
-                </span>
-              </>
-            ) : workforce ? (
-              copy.workforceLoginTitle
-            ) : (
-              copy.loginTitle
-            )}
-          </h1>
-          <p className="mt-3 text-sm leading-[1.5] text-[#56637a]">
-            {registering
-              ? copy.registerSubtitle
-              : workforce
-                ? copy.workforceLoginSubtitle
-                : copy.loginSubtitle}
-          </p>
-        </div>
+        )}
 
         <Form
           ref={formRef}
           className={cn(
-            "grid",
-            workforce
-              ? "mt-9 gap-3"
-              : "mt-5 gap-3.5 min-[850px]:mt-4 min-[850px]:gap-3 [&_[data-slot=form-input]]:bg-white [&_label]:text-xs [&_label]:normal-case",
+            "grid [&_[data-slot=form-input]]:bg-white",
+            workforce ? "mt-6 gap-4" : "mt-5 gap-3",
           )}
           noValidate
           onSubmit={(event) => void handleSubmit(event)}
         >
           {mode === "register" && (
             <>
-              <div className="grid grid-cols-2 items-start gap-3 max-[420px]:grid-cols-1">
+              <div className="grid items-start gap-3 min-[360px]:grid-cols-2">
                 <TextField
                   id="first-name"
                   label={copy.firstName}
+                  compact
                   type="text"
                   value={firstName}
                   onChange={(value) =>
@@ -347,6 +365,7 @@ export function AuthContent({
                 <TextField
                   id="last-name"
                   label={copy.lastName}
+                  compact
                   type="text"
                   value={lastName}
                   onChange={(value) =>
@@ -367,6 +386,7 @@ export function AuthContent({
               <TextField
                 id="contact-number"
                 label={copy.contactNumber}
+                compact
                 type="tel"
                 value={contactNumber}
                 onChange={(value) =>
@@ -385,7 +405,8 @@ export function AuthContent({
           )}
           <TextField
             id="email"
-            label={copy.emailAddress}
+            label={workforce ? copy.workforceEmailLabel : copy.emailAddress}
+            compact
             type="email"
             value={email}
             onChange={(value) => changeValue(setEmail, value)}
@@ -408,6 +429,7 @@ export function AuthContent({
               onFocus={() => handleFieldFocus("password")}
               autoComplete="current-password"
               error={visibleError("password")}
+              compact
               recoveryHref={
                 portal === "workforce"
                   ? "/forgot-password?portal=workforce"
@@ -420,6 +442,7 @@ export function AuthContent({
               <PasswordField
                 id="password"
                 label={copy.password}
+                compact
                 value={password}
                 onChange={(value) => changeValue(setPassword, value)}
                 onBlur={() => markTouched("password")}
@@ -437,6 +460,7 @@ export function AuthContent({
               <PasswordField
                 id="confirm-password"
                 label={copy.confirmPassword}
+                compact
                 value={confirmPassword}
                 onChange={(value) => changeValue(setConfirmPassword, value)}
                 onBlur={() => markTouched("confirmPassword")}
@@ -451,8 +475,9 @@ export function AuthContent({
           <Button
             variant="brand"
             className={cn(
-              "mt-1 flex h-11 w-full items-center border-0 bg-[#253f8c] text-sm font-bold text-white hover:bg-[#1a3276] disabled:cursor-wait disabled:opacity-70 motion-reduce:transition-none",
-              "group justify-center rounded-md transition-[background,transform] duration-150 hover:enabled:-translate-y-px",
+              "mt-1 h-11 w-full rounded-lg bg-[#253f8c] font-bold hover:bg-[#1a3276] disabled:cursor-wait disabled:opacity-70 motion-reduce:transition-none",
+              workforce &&
+                "transition-[background,transform] duration-150 hover:enabled:-translate-y-px",
               focusOutline,
             )}
             type="submit"
@@ -463,37 +488,32 @@ export function AuthContent({
                 ? copy.signingIn
                 : copy.creatingAccount
               : mode === "login"
-                ? copy.signInButton
+                ? workforce
+                  ? copy.workforceSignInButton
+                  : copy.signInButton
                 : copy.createAccountButton}
-            <ArrowUpRight
-              aria-hidden="true"
-              size={15}
-              className="motion-safe:transition-transform motion-safe:duration-150 motion-safe:group-hover:translate-x-0.5 motion-safe:group-hover:-translate-y-0.5"
-            />
           </Button>
         </Form>
 
         {workforce && mode === "login" && (
-          <p className="mt-6 text-center text-xs text-[#66738a]">
+          <p className="mt-10 text-xs text-[#56637a]">
             {copy.workforceAccessHelp}
           </p>
         )}
 
         {portal === "client" && (
-          <div className="mt-6 border-t border-[#e0e7ef] pt-4 text-sm leading-[1.4] text-[#52688d] min-[850px]:mt-5 min-[850px]:pt-3">
-            <p>
-              {mode === "login" ? copy.noAccountYet : copy.haveAccountYet}{" "}
-              <Link
-                href={withInquiryService(
-                  mode === "login" ? "/register" : "/login",
-                  inquiryService,
-                )}
-                className={`font-semibold text-[#253f8c] underline-offset-2 hover:underline ${focusOutline}`}
-              >
-                {mode === "login" ? copy.createOne : copy.signInHere}
-              </Link>
-            </p>
-          </div>
+          <p className="mt-4 text-center text-sm leading-relaxed text-[#52688d]">
+            {registering ? copy.haveAccountYet : copy.noAccountYet}{" "}
+            <Link
+              href={withInquiryService(
+                registering ? "/login" : "/register",
+                inquiryService,
+              )}
+              className={`font-semibold text-[#253f8c] underline-offset-2 hover:underline ${focusOutline}`}
+            >
+              {registering ? copy.signInHere : copy.createOne}
+            </Link>
+          </p>
         )}
       </div>
     </div>

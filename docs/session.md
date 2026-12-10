@@ -69,6 +69,8 @@ Authentication uses signed JWT access tokens with database-backed sessions and r
 
 Access JWTs use token type `at+jwt`, issuer `nexus-api`, audience `nexus-web`, and claims `sub`, `sid`, `iss`, `aud`, `iat`, `exp`, and `jti`. Verified expired tokens return HTTP 401 with code `ACCESS_TOKEN_EXPIRED`; the browser uses that code to initiate refresh.
 
+Login returns HTTP 403 with code `ACCOUNT_DEACTIVATED` only when the password matches an inactive, unarchived account. The browser shows a localized toast with reactivation guidance. Unknown accounts, incorrect passwords, and archived accounts receive the same HTTP 401 credential error.
+
 ## Database Records
 
 | Record                       | Purpose                                                                                                 |
@@ -109,7 +111,7 @@ Apply migration `20261209000000_auth_email_challenges` before deploying the API 
 
 Migration `20261209010000_auth_email_runtime_policies` enables row-level security on both challenge tables and grants challenge access to the database role used by the Express API. The approved release obtains that role from its verified `DATABASE_URL` connection. Supabase client roles have no access to the challenge tables. The release sets the role input inside the migration transaction so both direct PostgreSQL and Supabase session pooler connections can run it. After checking the policies and privileges, it records the checked-in migration through Prisma. Apply it through the database release workflow and deploy the API from the same release commit so its readiness check matches the database's migration history.
 
-Registration codes expire after 15 minutes and allow up to five attempts per code. A new code replaces the previous one. Reset links expire after 30 minutes and can be used once. Requests for a new code or reset email have a one-minute cooldown per address or account in addition to the API's per-source limits. Successful registration or password recovery records verification of the current email address. Changing the address clears that record. Changing email, password, role, or account lifecycle status invalidates pending reset links.
+Six-digit registration codes expire after 15 minutes and allow up to five attempts per code. A new code replaces the previous one. Reset links expire after 30 minutes and can be used once. Requests for a new code or reset email have a one-minute cooldown per address or account in addition to the API's per-source limits. Successful registration or password recovery records verification of the current email address. Changing the address clears that record. Changing email, password, role, or account lifecycle status invalidates pending reset links.
 
 Existing active clients and workforce accounts can request a reset at the address on their account. Changing that address switches the account to assisted recovery so an editor cannot gain password-reset access by assigning a new address. The recovery page directs clients to support and workforce users to a Superadmin if the link does not arrive. Reset delivery runs asynchronously in the API process, and provider failures are logged without recipient addresses or secrets. A user can request another email after the cooldown if delivery fails or the API restarts during delivery.
 

@@ -19,6 +19,8 @@ export type Field =
 export type AuthFormValues = Record<Field, string>
 type FieldErrors = Partial<Record<Field, string>>
 
+export const registrationCodeLength = 6
+
 export const fieldIds: Record<Field, string> = {
   firstName: "first-name",
   lastName: "last-name",

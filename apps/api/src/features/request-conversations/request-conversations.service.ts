@@ -1,4 +1,7 @@
-import { Prisma } from "../../generated/prisma/client.js"
+import {
+  Prisma,
+  type ServiceRequestStatus,
+} from "../../generated/prisma/client.js"
 import { createHash } from "node:crypto"
 import { getPrisma } from "../../lib/db.js"
 import { readDatabase, readTransaction } from "../../lib/database-read.js"
@@ -17,7 +20,14 @@ import {
 import { lockRows } from "../../shared/db/locks.js"
 import { afterReadMarker } from "../../shared/query/conversation-read.js"
 
-const archivedStatuses = ["CLOSED", "CANCELLED", "CONCLUDED"] as const
+const archivedStatuses: ServiceRequestStatus[] = [
+  "CLOSED",
+  "CANCELLED",
+  "CONCLUDED",
+]
+export const activeConversationBooking = {
+  status: { notIn: archivedStatuses },
+} satisfies Prisma.ServiceRequestWhereInput
 const MESSAGE_RETENTION_MS = 30 * 24 * 60 * 60 * 1000
 
 function participantScope(
@@ -40,7 +50,7 @@ function visibleScope(userId: string): Prisma.RequestConversationWhereInput {
       {
         OR: [
           { deletions: { none: { userId } } },
-          { bookings: { some: { status: { notIn: [...archivedStatuses] } } } },
+          { bookings: { some: activeConversationBooking } },
         ],
       },
     ],
@@ -184,13 +194,12 @@ async function resolveConversation(
   return conversation
 }
 
-function isArchived(bookings: readonly { status: string }[]) {
-  return !bookings.some(
-    (booking) =>
-      !archivedStatuses.includes(
-        booking.status as (typeof archivedStatuses)[number],
-      ),
-  )
+function isArchived(bookings: readonly { status: ServiceRequestStatus }[]) {
+  return !bookings.some(isActiveBooking)
+}
+
+function isActiveBooking(booking: { status: ServiceRequestStatus }) {
+  return !archivedStatuses.includes(booking.status)
 }
 
 async function unreadCount(
@@ -211,7 +220,10 @@ async function unreadCount(
 
 async function totalActiveUnread(userId: string) {
   const rows = await getPrisma()!.requestConversation.findMany({
-    where: { ...visibleScope(userId) },
+    where: {
+      ...visibleScope(userId),
+      bookings: { some: activeConversationBooking },
+    },
     select: {
       id: true,
       clientId: true,
@@ -236,9 +248,14 @@ async function totalActiveUnread(userId: string) {
   return counts.reduce((total, count) => total + count, 0)
 }
 
-export async function listConversations(userId: string, before?: string) {
+export async function listConversations(
+  userId: string,
+  before?: string,
+  view: "active" | "archived" = "active",
+) {
   const db = getPrisma()!
   const scope = visibleScope(userId)
+  const archived = view === "archived"
   const boundary = before
     ? await db.requestConversation.findFirst({
         where: { ...scope, id: before },
@@ -250,16 +267,14 @@ export async function listConversations(userId: string, before?: string) {
   const rows = await db.requestConversation.findMany({
     where: {
       ...scope,
+      bookings: archived
+        ? { none: activeConversationBooking }
+        : { some: activeConversationBooking },
       ...(boundary
         ? {
-            AND: [
-              scope,
-              {
-                OR: [
-                  { updatedAt: { lt: boundary.updatedAt } },
-                  { updatedAt: boundary.updatedAt, id: { lt: boundary.id } },
-                ],
-              },
+            OR: [
+              { updatedAt: { lt: boundary.updatedAt } },
+              { updatedAt: boundary.updatedAt, id: { lt: boundary.id } },
             ],
           }
         : {}),
@@ -297,7 +312,7 @@ export async function listConversations(userId: string, before?: string) {
   const conversations = await Promise.all(
     rows.slice(0, 30).map(async ({ messages, ...row }) => ({
       id: row.id,
-      status: "ACTIVE",
+      status: archived ? "ARCHIVED" : "ACTIVE",
       title:
         row.bookings.length === 1
           ? row.bookings[0]!.title
@@ -446,7 +461,7 @@ export async function getWaitingConversation(userId: string, id: string) {
       client: { ...activeAccount, role: "USER" },
       conversationId: null,
       acceptedDepartmentId: null,
-      status: { notIn: [...archivedStatuses] },
+      ...activeConversationBooking,
     },
     select: { id: true },
   })
@@ -490,17 +505,12 @@ export async function getConversationAccess(
   const head = record.department.head
   const activeHead =
     head?.role === "STAFF" && head.isActive && !head.accountDeletedAt
-  const archived = false
+  const archived = isArchived(record.bookings)
   const aliasBooking = record.bookings.find((booking) => booking.id === id)?.id
   const selectedBookingId =
     record.bookings.find((booking) => booking.id === requestedBookingId)?.id ??
     aliasBooking ??
-    record.bookings.find(
-      (booking) =>
-        !archivedStatuses.includes(
-          booking.status as (typeof archivedStatuses)[number],
-        ),
-    )?.id ??
+    record.bookings.find(isActiveBooking)?.id ??
     record.bookings[0]?.id ??
     null
   return {
@@ -532,7 +542,7 @@ export async function getConversationAccess(
             },
           }),
     },
-    canSend: Boolean(activeHead),
+    canSend: !archived && Boolean(activeHead),
   }
 }
 
@@ -606,8 +616,15 @@ async function lockWritableConversation(
   tx: Prisma.TransactionClient,
   userId: string,
   id: string,
+  bookingId?: string | null,
 ) {
   const conversation = await resolveConversation(tx, userId, id)
+  // Booking closure takes the booking lock before the conversation lock.
+  if (
+    bookingId &&
+    conversation.bookings.some((booking) => booking.id === bookingId)
+  )
+    await lockRows(tx, "ServiceRequest", bookingId, "share")
   await lockRows(tx, "RequestConversation", conversation.id)
   const writable = await tx.requestConversation.findFirst({
     where: {
@@ -615,12 +632,23 @@ async function lockWritableConversation(
       ...participantScope(userId),
       department: { head: activeStaff },
     },
-    select: { id: true },
+    select: {
+      bookings: {
+        where: activeConversationBooking,
+        select: { id: true },
+        take: 1,
+      },
+    },
   })
   if (!writable)
     throw new ServiceRequestsError(
       409,
       "Messaging is unavailable without an active department manager.",
+    )
+  if (!writable.bookings.length)
+    throw new ServiceRequestsError(
+      409,
+      "This chat is closed because there are no active bookings.",
     )
   return conversation.id
 }
@@ -723,7 +751,7 @@ export async function scheduleConversationMeeting(
         where: {
           id: { in: bookingIds },
           conversationId,
-          status: { notIn: [...archivedStatuses] },
+          ...activeConversationBooking,
         },
       })) !== bookingIds.length
     )
@@ -887,13 +915,18 @@ export async function sendConversationMessage(
   replyToId?: string | null,
 ) {
   return getPrisma()!.$transaction(async (tx) => {
-    const conversationId = await lockWritableConversation(tx, userId, id)
+    const conversationId = await lockWritableConversation(
+      tx,
+      userId,
+      id,
+      bookingId,
+    )
     if (bookingId) {
       const attached = await tx.serviceRequest.count({
         where: {
           id: bookingId,
           conversationId,
-          status: { notIn: [...archivedStatuses] },
+          ...activeConversationBooking,
         },
       })
       if (!attached)

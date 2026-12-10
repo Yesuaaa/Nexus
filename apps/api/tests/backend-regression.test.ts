@@ -537,6 +537,20 @@ test(
           ).status,
           403,
         )
+        for (const path of [
+          "/users/STAFF/status",
+          "/employees/account:STAFF/account/status",
+        ]) {
+          const response = await request(path, "STAFF", "PATCH", {
+            isActive: false,
+          })
+          assert.equal(response.status, 403, path)
+        }
+        const staff = await prisma.user.findUniqueOrThrow({
+          where: { id: "STAFF" },
+        })
+        assert.equal(staff.isActive, true)
+        assert.equal((await request("/auth/me", "STAFF")).status, 200)
         for (const role of ["ADMIN", "STAFF", "USER"] as const)
           assert.equal(
             (
@@ -574,15 +588,15 @@ test(
           200,
         )
         assert.equal((await request("/auth/me", "STAFF")).status, 401)
-        assert.equal(
-          (
-            await request("/auth/login", undefined, "POST", {
-              email: "staff@example.com",
-              password,
-            })
-          ).status,
-          401,
-        )
+        const deniedLogin = await request("/auth/login", undefined, "POST", {
+          email: "staff@example.com",
+          password,
+        })
+        assert.equal(deniedLogin.status, 403)
+        assert.deepEqual(await deniedLogin.json(), {
+          error: "This account has been deactivated",
+          code: "ACCOUNT_DEACTIVATED",
+        })
       },
     )
     await t.test(

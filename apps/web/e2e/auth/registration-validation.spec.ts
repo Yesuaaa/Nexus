@@ -118,20 +118,24 @@ test("registration renders required fields, password controls, and Login navigat
 
   await expect(
     page.getByRole("heading", {
-      name: "Start a project. Create account.",
+      name: "Create account",
       exact: true,
     }),
   ).toBeVisible()
-  const fullName = page.getByLabel("Full name", { exact: true })
+  const firstName = page.getByLabel("First name", { exact: true })
+  const lastName = page.getByLabel("Last name", { exact: true })
   const contactNumber = page.getByLabel("Contact number", { exact: true })
   const email = page.getByLabel("Email address", { exact: true })
   const password = page.getByLabel("Password", { exact: true })
   const confirmation = page.getByLabel("Confirm Password", { exact: true })
 
-  await expect(fullName).toHaveAttribute("autocomplete", "name")
-  await expect(fullName).toHaveJSProperty("required", true)
-  await expect(fullName).toHaveAttribute("minlength", "2")
-  await expect(fullName).toHaveAttribute("maxlength", "100")
+  await expect(firstName).toHaveAttribute("autocomplete", "given-name")
+  await expect(lastName).toHaveAttribute("autocomplete", "family-name")
+  for (const name of [firstName, lastName]) {
+    await expect(name).toHaveJSProperty("required", true)
+    await expect(name).toHaveAttribute("minlength", "1")
+    await expect(name).toHaveAttribute("maxlength", "100")
+  }
   await expect(contactNumber).toHaveAttribute("type", "tel")
   await expect(contactNumber).toHaveAttribute("autocomplete", "tel")
   await expect(contactNumber).not.toHaveAttribute("maxlength")

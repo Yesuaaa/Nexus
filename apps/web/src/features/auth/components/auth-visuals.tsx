@@ -1,80 +1,32 @@
-import { MessageSquareText } from "lucide-react"
-import { useEffect, useId, useState } from "react"
+import { useEffect, useState } from "react"
 import { cn } from "@/lib/utils"
 import type { AuthCopy } from "../content/auth-copy"
-import type { AuthLanguage } from "../model/types"
+import type { AuthMode } from "../model/types"
+import { focusOutline } from "../styles/auth-styles"
 
-const workflow = {
-  en: {
-    label: "Client workflow",
-    steps: [
-      {
-        word: "Discuss.",
-        title: "All project discussions",
-        accent: "in one focused thread.",
-        description:
-          "Keep requirements, feedback, and service requests organized directly inside chat.",
-      },
-      {
-        word: "Quote.",
-        title: "Instant quotations",
-        accent: "built inside your chat.",
-        description:
-          "Review itemized pricing, scope breakdowns, and timelines without leaving the conversation.",
-      },
-      {
-        word: "Approve.",
-        title: "Real-time updates",
-        accent: "and clear accountability.",
-        description:
-          "Track active deliverables, assigned squad members, and milestone logs in real time.",
-      },
-    ],
-  },
-  fil: {
-    label: "Proseso ng kliyente",
-    steps: [
-      {
-        word: "Talakayin.",
-        title: "Lahat ng usapan sa proyekto",
-        accent: "sa iisang thread.",
-        description:
-          "Panatilihing organisado ang mga kinakailangan, feedback, at kahilingan sa chat.",
-      },
-      {
-        word: "Presyo.",
-        title: "Mabilis na quotation",
-        accent: "sa loob ng iyong chat.",
-        description:
-          "Suriin ang presyo, saklaw, at timeline nang hindi umaalis sa usapan.",
-      },
-      {
-        word: "Aprubahan.",
-        title: "Mga real-time na update",
-        accent: "at malinaw na pananagutan.",
-        description:
-          "Subaybayan ang mga deliverable, miyembro ng team, at milestone sa real time.",
-      },
-    ],
-  },
-} as const
+const photos = [
+  "/auth/client-desk.webp",
+  "/auth/client-camera.webp",
+  "/auth/client-laptop.webp",
+] as const
+const desktopMedia = "(min-width: 850px)"
+const transparentPixel =
+  "data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs="
 
-export function ClientWorkflowPanel({
+export function ClientPhotoPanel({
   copy,
-  language,
+  mode,
 }: {
   copy: AuthCopy
-  language: AuthLanguage
+  mode: AuthMode
 }) {
   const [active, setActive] = useState(0)
   const [interacted, setInteracted] = useState(false)
-  const detailsId = useId()
-  const { label, steps } = workflow[language]
-  const step = steps[active]
+  const { title, description } = copy.clientPhotoHero[mode]
 
   useEffect(() => {
     if (interacted) return
-    const desktop = window.matchMedia("(min-width: 850px)")
+    const desktop = window.matchMedia(desktopMedia)
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)")
     let timer: ReturnType<typeof setInterval> | undefined
 
@@ -83,7 +35,7 @@ export function ClientWorkflowPanel({
       if (!desktop.matches || reduced.matches) return
       timer = setInterval(() => {
         if (document.visibilityState === "visible") {
-          setActive((index) => (index + 1) % steps.length)
+          setActive((index) => (index + 1) % photos.length)
         }
       }, 6000)
     }
@@ -96,68 +48,82 @@ export function ClientWorkflowPanel({
       desktop.removeEventListener("change", update)
       reduced.removeEventListener("change", update)
     }
-  }, [interacted, steps.length])
+  }, [interacted])
 
   return (
     <aside
-      className="m-3 flex min-w-0 flex-col rounded-[24px] bg-[#29498e] px-[clamp(20px,2vw,36px)] py-[clamp(28px,2.6vw,48px)] text-white max-[850px]:hidden lg:m-4"
+      className="sticky top-0 isolate hidden h-svh min-h-80 min-w-0 flex-col justify-center self-start overflow-hidden rounded-r-[26px] bg-[#12234d] text-white min-[850px]:flex"
       aria-label={copy.community}
       onPointerEnter={() => setInteracted(true)}
       onFocus={() => setInteracted(true)}
     >
-      <div className="flex items-center justify-between gap-4">
-        <p className="text-[11px] font-bold tracking-[0.14em] uppercase">
-          {label}
-        </p>
-        <span className="grid size-9 shrink-0 place-items-center rounded-lg border border-white/20 bg-white/5 text-[#e6edff]">
-          <MessageSquareText aria-hidden="true" size={17} />
-        </span>
-      </div>
+      {photos.map((src, index) => (
+        <picture
+          key={src}
+          className={cn(
+            "absolute inset-0 -z-20 transition-opacity duration-700 motion-reduce:transition-none",
+            index === active ? "opacity-100" : "opacity-0",
+          )}
+        >
+          <source media={desktopMedia} srcSet={src} />
+          <img
+            alt=""
+            src={transparentPixel}
+            className="size-full object-cover object-center"
+            fetchPriority={index === 0 ? "high" : "low"}
+          />
+        </picture>
+      ))}
+      <div
+        data-client-photo-overlay
+        aria-hidden="true"
+        className="absolute inset-0 -z-10 bg-linear-110 from-[#12234d]/90 via-[#203f8c]/75 to-[#2f63ad]/50"
+      />
 
-      <div className="flex flex-1 items-center py-10">
-        <div className="w-full space-y-px" role="group" aria-label={label}>
-          {steps.map((item, index) => {
-            const selected = active === index
-            return (
-              <button
-                key={item.word}
-                type="button"
-                aria-current={selected ? "step" : undefined}
-                aria-controls={detailsId}
-                onClick={() => {
-                  setInteracted(true)
-                  setActive(index)
-                }}
-                className={cn(
-                  "relative flex min-h-[clamp(60px,5.75vw,88px)] w-full cursor-pointer items-center gap-[clamp(10px,1.3vw,21px)] px-[clamp(14px,1.6vw,24px)] py-2.5 text-left first:rounded-t-2xl last:rounded-b-2xl focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-offset-[-3px] focus-visible:outline-[#8cc3ff] motion-safe:transition-colors",
-                  selected
-                    ? "bg-white text-[#203f8c]"
-                    : "bg-white/10 text-white hover:bg-white/20",
-                )}
-              >
-                <span
-                  aria-hidden="true"
-                  className="text-[11px] font-bold tabular-nums"
-                >
-                  {String(index + 1).padStart(2, "0")}
-                </span>
-                <span className="min-w-0 text-[clamp(28px,3.15vw,54px)] leading-none font-bold tracking-[-0.055em] [overflow-wrap:anywhere]">
-                  {item.word}
-                </span>
-              </button>
-            )
-          })}
-        </div>
-      </div>
-
-      <div id={detailsId} className="min-h-28">
-        <h2 className="text-[clamp(19px,1.6vw,27px)] leading-tight font-bold tracking-[-0.035em]">
-          {step.title}
-          <span className="block text-[#d6e2ff]">{step.accent}</span>
+      <div className="px-[clamp(36px,6vw,94px)] py-16">
+        <h2 className="text-[clamp(32px,3.8vw,64px)] leading-[1.02] font-bold tracking-[-0.05em]">
+          {title.map((line, index) => (
+            <span
+              key={line}
+              className={cn("block", index === 1 && "text-[#a7e1ff]")}
+            >
+              {line}
+            </span>
+          ))}
         </h2>
-        <p className="mt-3 max-w-[42ch] text-sm leading-snug text-[#e6edff]">
-          {step.description}
+        <p className="mt-5 max-w-[44ch] text-sm leading-relaxed text-[#edf4ff] lg:text-base">
+          {description}
         </p>
+      </div>
+      <div
+        className="absolute right-7 bottom-7 flex"
+        role="group"
+        aria-label={copy.choosePhoto}
+      >
+        {photos.map((src, index) => (
+          <button
+            key={src}
+            type="button"
+            className={cn(
+              "grid size-8 cursor-pointer place-items-center rounded-full",
+              focusOutline,
+            )}
+            aria-label={copy.showPhoto + " " + (index + 1)}
+            aria-current={index === active ? "true" : undefined}
+            onClick={() => {
+              setInteracted(true)
+              setActive(index)
+            }}
+          >
+            <span
+              aria-hidden="true"
+              className={cn(
+                "size-2.5 rounded-full",
+                index === active ? "bg-white" : "bg-white/60",
+              )}
+            />
+          </button>
+        ))}
       </div>
     </aside>
   )

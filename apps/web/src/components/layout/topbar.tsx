@@ -1,5 +1,6 @@
 "use client"
 
+import { useRef } from "react"
 import { AccountMenu } from "@/features/auth/components/account-menu"
 import { Breadcrumbs } from "./breadcrumbs"
 import { MenuIcon } from "./icons"
@@ -20,6 +21,8 @@ export function Topbar({
   showNavigationMenu?: boolean
   minimal?: boolean
 }) {
+  const controlsRef = useRef<HTMLDivElement>(null)
+
   return (
     <header
       data-portal-topbar
@@ -49,13 +52,14 @@ export function Topbar({
         </>
       )}
       <div
+        ref={controlsRef}
         className="ml-auto flex min-w-0 shrink-0 items-center gap-2 pl-2"
         {...(minimal
           ? { role: "group", "aria-label": "Account controls" }
           : {})}
       >
         <AppearanceToggle />
-        <WorkflowNotifications />
+        <WorkflowNotifications alignTo={controlsRef} />
         <AccountMenu onSignOut={onSignOut} />
       </div>
     </header>

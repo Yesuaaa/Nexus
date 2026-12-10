@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto"
 import { test } from "node:test"
 import type { Role } from "../../../src/generated/prisma/client.js"
 import { issueSession } from "../../../src/features/auth/auth.service.js"
+import { readAllNotificationPages } from "../../support/notification-inbox.js"
 import { startPgliteApp } from "../../support/pglite-app.js"
 
 test(
@@ -130,12 +131,10 @@ test(
       })
     }
     async function pendingInbox(actor: Actor, id: string) {
-      const response = await call(actor, inboxPath)
-      await expectStatus(response, 200)
-      const { notifications, unreadCount } = (await response.json()) as {
-        notifications: Notice[]
-        unreadCount: number
-      }
+      const { notifications, unreadCount } =
+        await readAllNotificationPages<Notice>((query) =>
+          call(actor, `${inboxPath}${query}`),
+        )
       assert.equal(
         unreadCount,
         notifications.filter((item) => item.readAt === null).length,

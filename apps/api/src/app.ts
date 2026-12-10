@@ -199,6 +199,13 @@ export function createApp(
     "/api/inquiry-conversations",
     createInquiryConversationsRouter(options.conversationRealtime),
   )
+  app.use("/api", (_request, response) => {
+    response.setHeader(
+      "Content-Security-Policy",
+      "default-src 'none'; frame-ancestors 'none'; form-action 'none'",
+    )
+    response.status(404).json({ error: "Route not found" })
+  })
   app.use(handleError)
   return app
 }

@@ -64,6 +64,14 @@ function stateFixture(accepted = true) {
   }
 }
 
+function isArchived(conversation: ConversationSummary) {
+  return conversation.bookings
+    ? conversation.bookings.every((booking) =>
+        ["CLOSED", "CANCELLED", "CONCLUDED"].includes(booking.status),
+      )
+    : conversation.status === "ARCHIVED"
+}
+
 async function mock(
   page: Page,
   state: ReturnType<typeof stateFixture>,
@@ -140,9 +148,15 @@ async function mock(
           status: 503,
           json: { error: "Couldn't load conversations." },
         })
-      const isVisible = (conversation: ConversationSummary) =>
-        !state.deletedConversations.has(conversation.id)
-      const more = state.moreConversations.filter(isVisible)
+      const archived = url.searchParams.get("view") === "archived"
+      const inView = (conversation: ConversationSummary) =>
+        isArchived(conversation) === archived &&
+        (!archived || !state.deletedConversations.has(conversation.id))
+      const withStatus = (conversation: ConversationSummary) => ({
+        ...conversation,
+        status: isArchived(conversation) ? "ARCHIVED" : "ACTIVE",
+      })
+      const more = state.moreConversations.filter(inView).map(withStatus)
       return route.fulfill({
         json: {
           conversations: url.searchParams.has("before")
@@ -173,15 +187,16 @@ async function mock(
                       },
                     ]
                   : [])
-              ).filter(isVisible),
+              )
+                .filter(inView)
+                .map(withStatus),
           nextCursor:
             !url.searchParams.has("before") && more.length
               ? "older-services"
               : null,
-          unreadCount: state.conversations?.reduce(
-            (total, row) => total + (row.unreadCount ?? 0),
-            0,
-          ),
+          unreadCount: state.conversations
+            ?.filter((row) => !isArchived(row))
+            .reduce((total, row) => total + (row.unreadCount ?? 0), 0),
         },
       })
     }
@@ -436,7 +451,7 @@ async function mock(
         url.pathname.startsWith(`/api/request-conversations/${row.id}/`),
     )
     if (thread) {
-      const archived = thread.status === "ARCHIVED"
+      const archived = isArchived(thread)
       if (
         request.method() === "DELETE" &&
         url.pathname === `/api/request-conversations/${thread.id}`
@@ -486,7 +501,7 @@ async function mock(
             selectedBookingId: thread.bookings?.[0]?.id ?? null,
             conversation: {
               id: thread.id,
-              status: "ACTIVE",
+              status: archived ? "ARCHIVED" : "ACTIVE",
               department: thread.acceptedDepartment,
               head: thread.acceptedDepartment?.head,
               client: {
@@ -1847,19 +1862,28 @@ for (const role of ["STAFF", "USER"] as const) {
     await mock(page, state, role)
     await page.goto("/messages?request=shared-design")
     const log = page.getByRole("log", { name: "Conversation messages" })
-    const card = log.locator("#meeting-aligned-meeting section")
+    const row = log.locator(
+      '[data-conversation-message-id="meeting-aligned-meeting"]',
+    )
+    const card = row.locator("section")
     await expect(card).toBeVisible()
-    const [logBox, cardBox] = await Promise.all([
-      log.boundingBox(),
+    const [messageBox, cardBox] = await Promise.all([
+      log
+        .getByText("Let us discuss all our services here.", { exact: true })
+        .boundingBox(),
       card.boundingBox(),
     ])
-    expect(logBox).not.toBeNull()
+    expect(messageBox).not.toBeNull()
     expect(cardBox).not.toBeNull()
-    if (role === "STAFF")
-      expect(
-        logBox!.x + logBox!.width - (cardBox!.x + cardBox!.width),
-      ).toBeLessThan(40)
-    else expect(cardBox!.x - logBox!.x).toBeLessThan(40)
+    if (role === "STAFF") {
+      expect(cardBox!.x + cardBox!.width).toBeCloseTo(
+        messageBox!.x + messageBox!.width,
+        0,
+      )
+    } else {
+      await expect(row.getByText("DH", { exact: true })).toBeVisible()
+      expect(cardBox!.x).toBeCloseTo(messageBox!.x, 0)
+    }
   })
 }
 
@@ -2622,6 +2646,10 @@ for (const width of [1440, 390]) {
   }) => {
     await page.setViewportSize({ width, height: 920 })
     const state = sharedFixture()
+    state.threadMessages.get("shared-design")![0]!.sender = {
+      id: "client-1",
+      fullName: "Mara Client",
+    }
     await mock(page, state, "STAFF")
     const seo: Workflow = {
       request: {
@@ -2702,7 +2730,7 @@ for (const width of [1440, 390]) {
           summary: "Payment was verified.",
           entityId: "seo-payment",
           createdAt: "2026-10-30T10:15:00Z",
-          actor: null,
+          actor: { id: "client-1", fullName: "Mara Client" },
         },
       ],
     }
@@ -2712,7 +2740,7 @@ for (const width of [1440, 390]) {
     await page.goto("/messages?request=shared-design")
     const chat = page.getByRole("region", { name: "Request conversation" })
     const log = chat.getByRole("log", { name: "Conversation messages" })
-    await expect(log.getByRole("article")).toHaveCount(5)
+    await expect(log.getByRole("article")).toHaveCount(6)
     const fileMessage = log.locator(
       '[data-conversation-message-id="file-seo-file"]',
     )
@@ -2739,11 +2767,22 @@ for (const width of [1440, 390]) {
       .getByLabel("Message", { exact: true })
       .fill("A shared reply stays here")
     await expect(log.getByText("Paid", { exact: true })).toBeVisible()
+    const paymentRow = log.locator(
+      '[data-conversation-message-id="event-seo-payment-event"]',
+    )
+    await expect(paymentRow.getByText("MC", { exact: true })).toBeVisible()
+    const [paymentBox, messageBox] = await Promise.all([
+      paymentRow.locator("section").boundingBox(),
+      log
+        .getByText("Let us discuss all our services here.", { exact: true })
+        .boundingBox(),
+    ])
+    expect(paymentBox!.x).toBeCloseTo(messageBox!.x, 0)
     const panel = await showBookingInfo(page)
     await expect(panel.locator('button[aria-pressed="true"]')).toContainText(
       "SR-101",
     )
-    await chat.getByRole("button", { name: "Show messages" }).click()
+    await page.getByRole("button", { name: "Close message details" }).click()
     const before = await log
       .locator('[data-booking-event="seo"]')
       .allTextContents()
@@ -2780,7 +2819,7 @@ for (const width of [1440, 390]) {
     await expect(panel.locator('button[aria-pressed="true"]')).toContainText(
       "SR-102",
     )
-    await chat.getByRole("button", { name: "Show messages" }).click()
+    await page.getByRole("button", { name: "Close message details" }).click()
     expect(
       await log.locator('[data-booking-event="seo"]').allTextContents(),
     ).toEqual(before)
@@ -2871,7 +2910,9 @@ test("department heads keep clients with identical names in separate conversatio
     ...state.conversations![0]!,
     id: "other-client",
     client: { id: "client-2", fullName: "Mara Client" },
-    bookings: [],
+    bookings: [
+      { ...state.conversations![0]!.bookings![0]!, id: "other-client-booking" },
+    ],
   })
   await mock(page, state, "STAFF")
   await page.goto("/messages")
@@ -2881,7 +2922,7 @@ test("department heads keep clients with identical names in separate conversatio
   })
   const clients = nav.getByRole("link", { name: /^Mara Client, Design:/ })
   await expect(clients).toHaveCount(2)
-  await clients.filter({ hasText: "0 bookings" }).click()
+  await clients.filter({ hasText: "1 booking" }).click()
   await expect(page).toHaveURL(/request=other-client$/)
   await expect(nav.locator('[aria-current="page"]')).toHaveAttribute(
     "href",
@@ -2890,7 +2931,7 @@ test("department heads keep clients with identical names in separate conversatio
 })
 for (const role of ["USER", "STAFF"] as const) {
   for (const width of [1440, 390]) {
-    test(`${role} can message in a service thread after every booking ends at ${width}px`, async ({
+    test(`${role} views a closed service thread in Archived conversations at ${width}px`, async ({
       page,
     }) => {
       await page.setViewportSize({ width, height: 920 })
@@ -2901,13 +2942,34 @@ for (const role of ["USER", "STAFF"] as const) {
       ] of state.conversations![0]!.bookings!.entries())
         booking.status = index % 2 ? "CANCELLED" : "CLOSED"
       await mock(page, state, role)
-      await page.goto("/messages?request=shared-design")
+      await page.goto(
+        role === "STAFF" ? "/messages?scope=service" : "/messages",
+      )
+      const nav = page.getByRole("navigation", { name: "Conversations" })
+      const row = nav.locator('[data-conversation-id="shared-design"]')
+      await expect(row).toHaveCount(0)
+      await nav.getByRole("button", { name: "Archived conversations" }).click()
+      await row.getByRole("link").click()
+      await expect(page).toHaveURL(/view=archived/)
       const chat = page.getByRole("region", { name: "Request conversation" })
       const history = chat.getByRole("log", { name: "Conversation messages" })
       await expect(
         history.getByText("SEO discussion for SR-102", { exact: true }),
       ).toBeVisible()
-      await expect(chat.getByLabel("Message", { exact: true })).toBeEditable()
+      await expect(
+        chat.getByText("Archived · Read-only", { exact: true }),
+      ).toBeVisible()
+      await expect(
+        chat.getByText(
+          /This chat is closed because there are no active bookings/,
+        ),
+      ).toBeVisible()
+      await expect(
+        chat.getByRole("form", { name: "Send a message" }),
+      ).toHaveCount(0)
+      await expect(
+        chat.getByRole("button", { name: /Actions for .*message/ }),
+      ).toHaveCount(0)
       await expect(
         chat.getByRole("button", { name: "Delete conversation for me" }),
       ).toHaveCount(0)
@@ -2918,7 +2980,9 @@ for (const role of ["USER", "STAFF"] as const) {
       await expect(
         history.getByText("SEO discussion for SR-102", { exact: true }),
       ).toBeVisible()
-      await expect(chat.getByLabel("Message", { exact: true })).toBeEditable()
+      await expect(
+        chat.getByRole("form", { name: "Send a message" }),
+      ).toHaveCount(0)
       expect(state.deletedConversations.size).toBe(0)
     })
   }
@@ -2938,6 +3002,10 @@ for (const role of ["USER", "STAFF"] as const) {
           booking.status = index % 2 ? "CANCELLED" : "CLOSED"
         if (scenario === "none") state.conversations![0]!.bookings = []
         await mock(page, state, role)
+        await page.route(
+          "**/api/request-conversations/shared-design/events",
+          (route) => route.continue({ url: `${streamOrigin}/events` }),
+        )
         const workflowReads: string[] = []
         await page.route("**/api/request-workflows/*", async (route) => {
           const id = new URL(route.request().url()).pathname.split("/").at(-1)!
@@ -2952,9 +3020,8 @@ for (const role of ["USER", "STAFF"] as const) {
             exact: true,
           }),
         ).toBeVisible()
-        await chat
-          .getByRole("textbox", { name: "Message", exact: true })
-          .fill("Our conversation stays available.")
+        await expect(page).toHaveURL(/view=archived/)
+        await expect.poll(() => connections.size).toBeGreaterThan(0)
         const panel = await showBookingInfo(page)
         await expect(
           panel.getByText("No current booked services.", { exact: true }),
@@ -2982,7 +3049,8 @@ for (const role of ["USER", "STAFF"] as const) {
         }
         state.conversations![0]!.bookings = bookings
         bookings[0]!.status = "UNDER_REVIEW"
-        await page.clock.fastForward(16_000)
+        emit()
+        await expect(page).toHaveURL(/request=shared-design$/)
         await expect(
           panel.getByRole("button", { name: /SR-101/ }),
         ).toBeVisible()
@@ -2990,21 +3058,26 @@ for (const role of ["USER", "STAFF"] as const) {
           panel.getByText("Service details", { exact: true }),
         ).toBeVisible()
         bookings[0]!.status = "CLOSED"
-        await page.clock.fastForward(16_000)
+        emit()
+        await expect(page).toHaveURL(/view=archived/)
         await expect(
           panel.getByText("No current booked services.", { exact: true }),
         ).toBeVisible()
         await expect(
           panel.getByText("Service details", { exact: true }),
         ).toHaveCount(0)
-        await chat.getByRole("tab", { name: "Conversation info" }).click()
+        await page.getByRole("tab", { name: "Conversation info" }).click()
         await expect(
           panel.getByText("Conversation info", { exact: true }),
         ).toBeVisible()
-        await chat.getByRole("button", { name: "Show messages" }).click()
+        await page
+          .getByRole("button", { name: "Close message details" })
+          .click()
         await expect(
-          chat.getByRole("textbox", { name: "Message", exact: true }),
-        ).toHaveValue("Our conversation stays available.")
+          chat.getByText(
+            /This chat is closed because there are no active bookings/,
+          ),
+        ).toBeVisible()
       })
     }
   }
@@ -3025,24 +3098,10 @@ for (const role of ["USER", "STAFF"] as const) {
     await expect(panel.getByRole("button", { name: /SR-101/ })).toHaveCount(0)
     await expect(panel.getByRole("button", { name: /SR-102/ })).toHaveCount(0)
     await expect(panel.getByRole("button", { name: /SR-103/ })).toBeVisible()
-    await chat.getByRole("button", { name: "Show messages" }).click()
+    await page.getByRole("button", { name: "Close message details" }).click()
     await expect(
       chat.getByRole("textbox", { name: "Message", exact: true }),
     ).toBeVisible()
-    if (role === "STAFF") {
-      await expect(
-        page.getByRole("button", {
-          name: "Archived conversations",
-          exact: true,
-        }),
-      ).toHaveCount(0)
-      await expect(
-        page
-          .getByRole("navigation", { name: "Conversations", exact: true })
-          .locator('[data-conversation-id="shared-design"]'),
-      ).toHaveCount(1)
-      return
-    }
     await page
       .getByRole("button", { name: "Archived conversations", exact: true })
       .click()
@@ -3168,6 +3227,17 @@ for (const width of [1440, 390]) {
 test("attached file messages show sender avatar and vertical margin", async ({
   page,
 }) => {
+  const imageUrl =
+    "https://profile-test.supabase.co/storage/v1/object/public/service-images/profile.png"
+  await page.route(imageUrl, (route) =>
+    route.fulfill({
+      contentType: "image/png",
+      body: Buffer.from(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/lY4AAAAASUVORK5CYII=",
+        "base64",
+      ),
+    }),
+  )
   const state = stateFixture()
   const headFile: Workflow["files"][number] = {
     id: "head-file",
@@ -3221,7 +3291,7 @@ test("attached file messages show sender avatar and vertical margin", async ({
   await expect(secondFile).toBeVisible()
   await expect(secondFile.locator("img").first()).toHaveAttribute(
     "src",
-    "https://profile-test.supabase.co/storage/v1/object/public/service-images/profile.png",
+    imageUrl,
   )
   const margins = await Promise.all([
     firstFile.evaluate((node) =>
