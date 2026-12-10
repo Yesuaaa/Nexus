@@ -13,7 +13,7 @@ The 10 December 2026 automated scan recorded **0 high, 6 medium, 7 low, and 4 in
 | CSP allows inline styles       | The localhost homepage permitted `'unsafe-inline'` in `style-src`. The production builder uses a nonce for `style-src` and allows inline style attributes through `style-src-attr`. Verify the deployed policy.                                                            |
 | HTTP Only Site                 | ZAP observed an HTTP response from the local development port. Verify the live host redirects HTTP to HTTPS and serves HSTS over HTTPS.                                                                                                                                    |
 | Cross-domain misconfiguration  | **Closed as expected behavior for this image.** Supabase returned `Access-Control-Allow-Origin: *` for a service catalog image confirmed to be intended for public viewing. This disposition applies to the flagged image. The scan did not assess private storage.        |
-| Missing Subresource Integrity  | The service page contained a preload for a Supabase WebP image. Close this instance as an image preload. The evidence does not show an external script or stylesheet.                                                                                                      |
+| Missing Subresource Integrity  | **Closed for the observed image preloads.** ZAP flagged two public WebP catalog images that the browser was asked to download early. No code change required.                                                                                                              |
 
 ## Verification of the API fallback fix
 
