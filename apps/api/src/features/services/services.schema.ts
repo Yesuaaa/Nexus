@@ -76,6 +76,11 @@ export type ServicePersistenceInput = Omit<
   imagePath: string | null
 }
 
+/** An edit that leaves `packages` out keeps the saved packages untouched. */
+export type ServiceUpdateInput = Omit<ServicePersistenceInput, "packages"> & {
+  packages?: ServicePackageInput[]
+}
+
 export type ValidationResult =
   { value: ServiceInput; error?: never } | { value?: never; error: string }
 
@@ -242,10 +247,25 @@ function validateImage(input: Record<string, unknown>) {
   return { imageDataUrl, imageAltText, removeImage: false }
 }
 
-function validatePackages(value: unknown) {
+type StoredPackage = { id: string; includedFeatures: string[] }
+
+/** True when the list only holds packages the service already has. */
+function addsNoPackages(value: unknown[], stored: StoredPackage[]) {
+  const remaining = new Set(stored.map(({ id }) => id))
+  return value.every((item) =>
+    remaining.delete((item as { id?: string } | null)?.id ?? ""),
+  )
+}
+
+/**
+ * Older services may hold more than 3 packages, or packages without features.
+ * Those stay as they are; the limits apply to anything being added.
+ */
+function validatePackages(value: unknown, stored: StoredPackage[]) {
   if (value === undefined) return { packages: [] as ServicePackageInput[] }
   if (!Array.isArray(value)) return { error: "Service packages must be a list" }
-  if (value.length > 3) return { error: "A service can have up to 3 packages" }
+  if (value.length > 3 && !addsNoPackages(value, stored))
+    return { error: "A service can have up to 3 packages" }
 
   const packages: ServicePackageInput[] = []
   const names = new Set<string>()
@@ -275,9 +295,12 @@ function validatePackages(value: unknown) {
         error: `${subject} description must be between 2 and 500 characters`,
       }
     }
+    const storedWithoutFeatures = stored.some(
+      (entry) => entry.id === id && entry.includedFeatures.length === 0,
+    )
     if (
       !Array.isArray(item.includedFeatures) ||
-      item.includedFeatures.length === 0 ||
+      (item.includedFeatures.length === 0 && !storedWithoutFeatures) ||
       item.includedFeatures.length > 30
     ) {
       return { error: `${subject} must include between 1 and 30 features` }
@@ -372,7 +395,10 @@ function validateKeyBenefits(value: unknown) {
   return { keyBenefits }
 }
 
-export function validateServiceInput(body: unknown): ValidationResult {
+export function validateServiceInput(
+  body: unknown,
+  storedPackages: StoredPackage[] = [],
+): ValidationResult {
   if (!body || typeof body !== "object") {
     return { error: "Service information is required" }
   }
@@ -481,7 +507,7 @@ export function validateServiceInput(body: unknown): ValidationResult {
     pricingTemplate = parsedPricing.value
   }
 
-  const packageResult = validatePackages(input.packages)
+  const packageResult = validatePackages(input.packages, storedPackages)
   if ("error" in packageResult) {
     return { error: packageResult.error ?? "Service packages are invalid" }
   }

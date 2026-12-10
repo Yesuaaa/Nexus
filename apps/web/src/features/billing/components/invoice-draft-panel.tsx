@@ -16,7 +16,7 @@ import { DateInput } from "@/components/ui/date-input"
 import { FormInput, FormTextarea } from "@/components/ui/form-input"
 import { FilterSelect } from "@/components/ui/filter-select"
 import { SearchField } from "@/components/ui/search-field"
-import { apiRequest } from "@/features/auth/api/auth-api"
+import { ApiError, apiRequest } from "@/features/auth/api/auth-api"
 import { ConfirmationDialog } from "@/components/ui/confirmation-dialog"
 import { useAsyncResource } from "@/lib/use-async-resource"
 import { errorMessage } from "@/lib/error-message"
@@ -25,7 +25,9 @@ import {
   clearBillingSubmission,
   readBillingSubmission,
   saveBillingSubmission,
+  submissionRefused,
 } from "../model/expense-submission"
+import { keepTyped, staleSaveMessage } from "../model/stale-save"
 
 type BillingRequest = {
   id: string
@@ -41,6 +43,7 @@ export type RecurringTemplate = {
   request: Omit<BillingRequest, "workflow">
   client: BillingRequest["client"]
   description: string
+  status: "ACTIVE" | "PAUSED" | "ENDED"
   template: {
     items: { description: string; quantity: number; unitPrice: string }[]
     discount: string
@@ -53,12 +56,85 @@ export type RecurringTemplate = {
   paymentTerms: string
 }
 type RequestPage = { rows: BillingRequest[]; total: number; pageSize: number }
-type InvoiceSubmission = Record<string, unknown> & {
+type InvoiceSubmission = {
   idempotencyKey: string
   description: string
+  requestId?: string
+  projectId: string | null
+  quotationId: string | null
+  total?: string
+  items?: { description: string; quantity: number; unitPrice: string }[]
+  discount?: string
+  taxRate?: string
+  issueDate?: string
+  dueDate?: string
+  replacesInvoiceId?: string
+  /** The chosen request, so the form can be refilled. Never sent. */
+  request?: BillingRequest | null
 }
+
+const formItems = (
+  items: { description: string; quantity: number; unitPrice: string }[],
+) =>
+  items.map(({ description, quantity, unitPrice }) => ({
+    description,
+    quantity: String(quantity),
+    unitPrice,
+  }))
+
+/** Form values of the saved record (or of a blank form). */
+function savedValues(
+  invoice?: BillingInvoice,
+  replacement = false,
+  schedule?: RecurringTemplate,
+) {
+  const itemization = schedule?.template ?? invoice?.itemization
+  return {
+    projectId: invoice?.projectId ?? "",
+    description: schedule?.description ?? invoice?.description ?? "",
+    total: invoice?.total ?? "",
+    items: itemization
+      ? formItems(itemization.items)
+      : invoice && !replacement
+        ? []
+        : [
+            {
+              description: invoice?.description ?? "",
+              quantity: "1",
+              unitPrice: invoice?.total ?? "",
+            },
+          ],
+    discount: itemization?.discount ?? "0",
+    taxRate: itemization?.taxRate ?? "0",
+    issueDate:
+      schedule?.startDate.slice(0, 10) ?? invoice?.issueDate.slice(0, 10) ?? "",
+    dueDate:
+      schedule?.endDate?.slice(0, 10) ?? invoice?.dueDate.slice(0, 10) ?? "",
+    billingDay: String(schedule?.billingDay ?? 1),
+    dueDays: String(schedule?.dueDays ?? 30),
+    paymentTerms: schedule?.paymentTerms ?? "",
+  }
+}
+
+function savedRequest(
+  invoice?: BillingInvoice,
+  schedule?: RecurringTemplate,
+): BillingRequest | null {
+  if (schedule)
+    return { ...schedule.request, client: schedule.client, workflow: null }
+  if (!invoice) return null
+  return {
+    id: invoice.requestId,
+    title: invoice.request.title,
+    referenceNumber: invoice.request.referenceNumber,
+    client: invoice.client,
+    project: invoice.request.project,
+    workflow: null,
+  }
+}
+
 export function InvoiceDraftPanel({
-  invoice,
+  invoice: openedInvoice,
   replacement = false,
   recurring,
   accountId,
@@ -73,58 +149,34 @@ export function InvoiceDraftPanel({
   onSaved: () => void
 }) {
   const panel = useSidePanel(onClose)
-  const schedule = recurring?.schedule
-  const [billingDay, setBillingDay] = useState(
-    String(schedule?.billingDay ?? 1),
-  )
-  const [dueDays, setDueDays] = useState(String(schedule?.dueDays ?? 30))
-  const [paymentTerms, setPaymentTerms] = useState(schedule?.paymentTerms ?? "")
+  // Replaced by the latest saved record after a refused out-of-date edit.
+  const [reloaded, setReloaded] = useState<{
+    invoice?: BillingInvoice
+    schedule?: RecurringTemplate
+  }>({})
+  const invoice = reloaded.invoice ?? openedInvoice
+  const schedule = reloaded.schedule ?? recurring?.schedule
+  const [initial] = useState(() => savedValues(invoice, replacement, schedule))
+  const [billingDay, setBillingDay] = useState(initial.billingDay)
+  const [dueDays, setDueDays] = useState(initial.dueDays)
+  const [paymentTerms, setPaymentTerms] = useState(initial.paymentTerms)
   const [search, setSearch] = useState("")
   const [page, setPage] = useState(1)
-  const [selected, setSelected] = useState<BillingRequest | null>(() =>
-    schedule
-      ? { ...schedule.request, client: schedule.client, workflow: null }
-      : invoice
-        ? {
-            id: invoice.requestId,
-            title: invoice.request.title,
-            referenceNumber: invoice.request.referenceNumber,
-            client: invoice.client,
-            project: invoice.request.project,
-            workflow: null,
-          }
-        : null,
+  const [selected, setSelected] = useState(() =>
+    savedRequest(invoice, schedule),
   )
-  const [projectId, setProjectId] = useState(invoice?.projectId ?? "")
-  const [description, setDescription] = useState(
-    schedule?.description ?? invoice?.description ?? "",
-  )
-  const [total, setTotal] = useState(invoice?.total ?? "")
-  const [items, setItems] = useState(
-    () =>
-      (schedule?.template ?? invoice?.itemization)?.items.map(
-        ({ description, quantity, unitPrice }) => ({
-          description,
-          quantity: String(quantity),
-          unitPrice,
-        }),
-      ) ??
-      (invoice && !replacement
-        ? []
-        : [
-            {
-              description: invoice?.description ?? "",
-              quantity: "1",
-              unitPrice: invoice?.total ?? "",
-            },
-          ]),
-  )
-  const [discount, setDiscount] = useState(
-    schedule?.template.discount ?? invoice?.itemization?.discount ?? "0",
-  )
-  const [taxRate, setTaxRate] = useState(
-    schedule?.template.taxRate ?? invoice?.itemization?.taxRate ?? "0",
-  )
+  const [projectId, setProjectId] = useState(initial.projectId)
+  const [description, setDescription] = useState(initial.description)
+  const [total, setTotal] = useState(initial.total)
+  const [items, setItems] = useState(initial.items)
+  const [discount, setDiscount] = useState(initial.discount)
+  const [taxRate, setTaxRate] = useState(initial.taxRate)
+  // What the new invoice follows from; a recovered submission brings its own.
+  const [source, setSource] = useState({
+    requestId: invoice?.requestId,
+    quotationId: invoice?.quotationId ?? null,
+    replacesInvoiceId: invoice && replacement ? invoice.id : undefined,
+  })
   const cents = (value: string) => {
     if (!/^\d+(?:\.\d{1,2})?$/.test(value)) return null
     const [whole, fraction = ""] = value.split(".")
@@ -163,18 +215,17 @@ export function InvoiceDraftPanel({
           }
         })()
       : null
-  const [issueDate, setIssueDate] = useState(
-    schedule?.startDate.slice(0, 10) ?? invoice?.issueDate.slice(0, 10) ?? "",
-  )
-  const [dueDate, setDueDate] = useState(
-    schedule?.endDate?.slice(0, 10) ?? invoice?.dueDate.slice(0, 10) ?? "",
-  )
+  const [issueDate, setIssueDate] = useState(initial.issueDate)
+  const [dueDate, setDueDate] = useState(initial.dueDate)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState("")
+  const [notice, setNotice] = useState("")
   const [submission, setSubmission] = useState<InvoiceSubmission | null>()
   const [discarding, setDiscarding] = useState(false)
   const submitting = useRef(false)
   const isCreate = !recurring && (!invoice || replacement)
+  // Reused on every retry, so the API never creates the schedule twice.
+  const [scheduleKey] = useState(() => crypto.randomUUID())
   const storageKey = `invoice:${accountId}`
   const saved = useAsyncResource(
     async () => ({
@@ -219,15 +270,117 @@ export function InvoiceDraftPanel({
           .toISOString()
           .slice(0, 10)
       : ""
+  function fill(values: ReturnType<typeof savedValues>) {
+    setProjectId(values.projectId)
+    setDescription(values.description)
+    setTotal(values.total)
+    setItems(values.items)
+    setDiscount(values.discount)
+    setTaxRate(values.taxRate)
+    setIssueDate(values.issueDate)
+    setDueDate(values.dueDate)
+    setBillingDay(values.billingDay)
+    setDueDays(values.dueDays)
+    setPaymentTerms(values.paymentTerms)
+  }
+  /** Drops the saved submission and puts its values back in the form. */
+  async function reopen(saved: InvoiceSubmission) {
+    await clearBillingSubmission(storageKey, saved.idempotencyKey)
+    fill({
+      ...savedValues(),
+      projectId: saved.projectId ?? "",
+      description: saved.description,
+      total: saved.total ?? "",
+      items: formItems(saved.items ?? []),
+      discount: saved.discount ?? "0",
+      taxRate: saved.taxRate ?? "0",
+      issueDate: saved.issueDate ?? "",
+      dueDate: saved.dueDate ?? "",
+    })
+    setSource({
+      requestId: saved.requestId,
+      quotationId: saved.quotationId,
+      replacesInvoiceId: saved.replacesInvoiceId,
+    })
+    // Submissions saved before the request was kept need it chosen again.
+    setSelected(
+      saved.request ?? (selected?.id === saved.requestId ? selected : null),
+    )
+    setSubmission(null)
+  }
+  /**
+   * After a refused edit: loads the saved record, keeps what was typed, and
+   * returns what to tell the person (nothing if the record didn't change).
+   */
+  async function reviewLatest() {
+    const load = async <T,>(endpoint: string, id: string) => {
+      const { rows } = await apiRequest<{ rows: T[] }>(
+        `/api/billing/${endpoint}?${new URLSearchParams({ id })}`,
+      )
+      return rows[0]
+    }
+    const latest = schedule
+      ? { schedule: await load<RecurringTemplate>("recurring", schedule.id) }
+      : { invoice: await load<BillingInvoice>("invoices", invoice!.id) }
+    if (schedule && latest.schedule?.status === "ENDED")
+      return "This schedule has ended, so it can't be edited. What you typed is still here to copy."
+    if (!schedule && latest.invoice?.status !== "DRAFT")
+      return "This invoice is no longer a draft, so it can't be edited. What you typed is still here to copy."
+    const record = latest.schedule ?? latest.invoice
+    if (!record || record.version === (schedule ?? invoice)!.version) return
+    fill(
+      keepTyped(
+        {
+          projectId,
+          description,
+          total,
+          items,
+          discount,
+          taxRate,
+          issueDate,
+          dueDate,
+          billingDay,
+          dueDays,
+          paymentTerms,
+        },
+        savedValues(invoice, false, schedule),
+        savedValues(latest.invoice, false, latest.schedule),
+      ),
+    )
+    if (selected?.id === savedRequest(invoice, schedule)?.id)
+      setSelected(savedRequest(latest.invoice, latest.schedule))
+    if (latest.invoice)
+      setSource({
+        requestId: latest.invoice.requestId,
+        quotationId: latest.invoice.quotationId,
+        replacesInvoiceId: undefined,
+      })
+    setReloaded(latest)
+    return staleSaveMessage(schedule ? "schedule" : "draft")
+  }
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (submitting.current || !ready) return
     const requestId = selected?.id
-    if (!active && !requestId) {
-      setError("Select a service request.")
-      return
+    if (!active) {
+      const problem = !requestId
+        ? "Select a service request."
+        : !description.trim()
+          ? "Enter a description."
+          : items.some((item) => !item.description.trim())
+            ? "Enter a description for every item."
+            : subtotal !== null &&
+                discountCents !== null &&
+                discountCents > subtotal
+              ? "The discount can't be more than the subtotal."
+              : ""
+      if (problem) {
+        setError(problem)
+        return
+      }
     }
     setError("")
+    setNotice("")
     submitting.current = true
     setPending(true)
     let submitted = active
@@ -237,9 +390,7 @@ export function InvoiceDraftPanel({
           requestId,
           projectId: projectId || null,
           quotationId:
-            invoice && requestId === invoice.requestId
-              ? invoice.quotationId
-              : null,
+            requestId === source.requestId ? source.quotationId : null,
           description,
           ...(!items.length ? { total } : {}),
           ...(items.length
@@ -260,16 +411,22 @@ export function InvoiceDraftPanel({
                 dueDays: Number(dueDays),
                 paymentTerms,
                 version: schedule?.version,
+                ...(schedule ? {} : { idempotencyKey: scheduleKey }),
               }
             : { issueDate, dueDate: dueDate || suggestedDue }),
           ...(invoice && !replacement ? { version: invoice.version } : {}),
-          ...(invoice && replacement ? { replacesInvoiceId: invoice.id } : {}),
         }
         if (isCreate) {
-          const next = { ...fields, idempotencyKey: crypto.randomUUID() }
+          const next: InvoiceSubmission = {
+            ...fields,
+            replacesInvoiceId: source.replacesInvoiceId,
+            idempotencyKey: crypto.randomUUID(),
+            request: selected,
+          }
           try {
             await saveBillingSubmission(storageKey, next)
           } catch {
+            setSubmission(undefined)
             saved.retry()
             throw new Error(
               "Could not save this invoice for retry. Reopen the form to review it.",
@@ -294,14 +451,63 @@ export function InvoiceDraftPanel({
       if (submitted) {
         await apiRequest("/api/billing/invoices", {
           method: "POST",
-          body: JSON.stringify(submitted),
+          body: JSON.stringify({ ...submitted, request: undefined }),
         })
         await clearBillingSubmission(storageKey, submitted.idempotencyKey)
       }
       onSaved()
       panel.close()
     } catch (reason) {
-      setError(errorMessage(reason, "Could not save the invoice."))
+      let message = errorMessage(
+        reason,
+        recurring
+          ? "Could not save the schedule."
+          : "Could not save the invoice.",
+      )
+      const refused = submissionRefused(reason, !active)
+      try {
+        if (submitted) {
+          if (refused) await reopen(submitted)
+          else onSaved()
+        } else if (recurring && !schedule) {
+          if (!refused) {
+            onSaved()
+            if (!(reason instanceof ApiError) || reason.status >= 500)
+              message +=
+                " The schedule may already be saved. Saving again won't create a second one."
+          }
+        } else if (
+          !isCreate &&
+          reason instanceof ApiError &&
+          reason.status === 409
+        ) {
+          message = (await reviewLatest()) ?? message
+          onSaved()
+        }
+      } catch {
+        message = submitted
+          ? "Could not clear the saved submission. Reopen the form to review it."
+          : `${message} The latest details could not be loaded. Copy what you typed, then reopen this form.`
+      }
+      setError(message)
+    } finally {
+      submitting.current = false
+      setPending(false)
+    }
+  }
+  async function editSubmission() {
+    if (!active || submitting.current) return
+    submitting.current = true
+    setPending(true)
+    setError("")
+    try {
+      await reopen(active)
+      setNotice(
+        "An earlier attempt may already have created this invoice. Check the invoice list before saving again.",
+      )
+      onSaved()
+    } catch {
+      setError("Could not reopen the saved invoice.")
     } finally {
       submitting.current = false
       setPending(false)
@@ -330,6 +536,7 @@ export function InvoiceDraftPanel({
       <SidePanel
         open={panel.open}
         onOpenChange={panel.onOpenChange}
+        dismissible={false}
         busy={pending}
       >
         <SidePanelHeader
@@ -339,10 +546,10 @@ export function InvoiceDraftPanel({
               ? schedule
                 ? "Edit recurring schedule"
                 : "Create recurring schedule"
-              : replacement
-                ? "Create replacement invoice"
-                : invoice
-                  ? "Edit draft"
+              : !isCreate
+                ? "Edit draft"
+                : source.replacesInvoiceId
+                  ? "Create replacement invoice"
                   : "Create invoice"
           }
           description={
@@ -361,9 +568,20 @@ export function InvoiceDraftPanel({
                   Retry this saved submission to recover the original invoice if
                   it was created.
                 </p>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="justify-self-start"
+                  disabled={pending}
+                  onClick={() => void editSubmission()}
+                >
+                  Edit saved details
+                </Button>
               </div>
             ) : (
               <>
+                {notice && <Alert variant="info">{notice}</Alert>}
                 {!schedule && (
                   <>
                     <SearchField
@@ -481,6 +699,7 @@ export function InvoiceDraftPanel({
                         <FormInput
                           id={`item-description-${index}`}
                           required
+                          maxLength={300}
                           value={item.description}
                           onChange={(event) =>
                             setItems(
@@ -572,6 +791,7 @@ export function InvoiceDraftPanel({
                         min="0"
                         max="100"
                         step="0.01"
+                        required
                         value={taxRate}
                         onChange={(event) => setTaxRate(event.target.value)}
                       />
@@ -613,6 +833,7 @@ export function InvoiceDraftPanel({
                 <DateInput
                   id="draft-due"
                   required={!recurring}
+                  min={issueDate || undefined}
                   value={recurring ? dueDate : dueDate || suggestedDue}
                   onChange={(event) => setDueDate(event.target.value)}
                 />
@@ -643,10 +864,17 @@ export function InvoiceDraftPanel({
                     <label htmlFor="recurring-terms">Payment terms</label>
                     <FormTextarea
                       id="recurring-terms"
+                      aria-describedby="recurring-terms-hint"
                       maxLength={2000}
                       value={paymentTerms}
                       onChange={(event) => setPaymentTerms(event.target.value)}
                     />
+                    <p
+                      id="recurring-terms-hint"
+                      className="text-xs text-muted-foreground"
+                    >
+                      Leave blank to use the default terms.
+                    </p>
                   </>
                 )}
               </>

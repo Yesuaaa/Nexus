@@ -102,9 +102,69 @@ export async function quotations(
         ).status,
         403,
       )
+      const returnAction = {
+        type: "RETURN_QUOTATION",
+        quotationId,
+        note: "Lower the design hours",
+      }
+      for (const actor of [head, paymentAdmin])
+        assert.equal(
+          (await send(actor, returnAction, current.version)).status,
+          403,
+        )
+      assert.equal(
+        (
+          await send(
+            admin,
+            { ...returnAction, quotationId: unpublishedQuotationId },
+            current.version,
+          )
+        ).status,
+        409,
+      )
+      assert.equal(
+        (await send(admin, { ...returnAction, note: " " }, current.version))
+          .status,
+        400,
+      )
+      const returned = await act(admin, returnAction)
+      assert.equal(returned.state, "QUOTATION_PENDING")
+      assert.equal(returned.quotations.at(-1)!.status, "REVISION_REQUESTED")
+      assert.equal(
+        (
+          await send(
+            admin,
+            { type: "APPROVE_QUOTATION", quotationId },
+            returned.version,
+          )
+        ).status,
+        409,
+      )
+      const headView = await read(head)
+      assert.ok(
+        headView.internal!.events.some(
+          (event) =>
+            event.type === "QUOTATION_RETURNED" &&
+            event.summary.includes("Lower the design hours"),
+        ),
+      )
+      assert.equal(
+        await prisma!.workflowNotification.count({
+          where: {
+            requestId: request.id,
+            userId: head.id,
+            event: { type: "QUOTATION_RETURNED" },
+          },
+        }),
+        1,
+      )
+      const returnedClientView = JSON.stringify(await read())
+      assert.ok(!returnedClientView.includes(quotationId))
+      assert.ok(!returnedClientView.includes("Lower the design hours"))
+      const resubmitted = await act(head, quote("Fewer design hours"))
       const approved = await act(admin, {
         type: "APPROVE_QUOTATION",
-        quotationId,
+        quotationId: resubmitted.quotations.at(-1)!.id,
       })
       assert.equal(approved.state, "CLIENT_APPROVAL")
       assert.equal((await read()).quotations.at(-1)!.status, "SENT")
@@ -261,6 +321,10 @@ export async function quotations(
       )
       assert.equal(message.status, 201)
       assert.equal((await read()).approval, null)
+      await prisma!.serviceRequest.update({
+        where: { id: request.id },
+        data: { quotedPrice: "10000.00" },
+      })
       const actionId = randomUUID()
       const responseAction = {
         type: "RESPOND_QUOTATION",
@@ -282,6 +346,12 @@ export async function quotations(
       assert.equal(acceptedBody.approval!.approvedById, client.id)
       assert.ok(acceptedBody.approval!.approvedAt)
       state.acceptedQuotationId = latest.id
+      // "Pricing at submission" stays what the client saw when booking.
+      const priced = await prisma!.serviceRequest.findUniqueOrThrow({
+        where: { id: request.id },
+      })
+      assert.equal(Number(priced.quotedPrice), 10000)
+      assert.equal(Number(priced.agreedPrice), 30000)
       assert.equal(
         (await send(client, responseAction, current.version, actionId)).status,
         200,

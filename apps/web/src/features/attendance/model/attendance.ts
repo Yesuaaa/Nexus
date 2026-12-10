@@ -62,6 +62,22 @@ export function isSuspendedSession(session: AttendanceSession) {
   return !session.endedAt && Boolean(session.suspendedAt)
 }
 
+/** An open session past its workday, and past its scheduled shift if it has one. */
+export function mayHaveMissedClockOut(
+  day: Pick<
+    AttendanceWorkday,
+    "activeSessionId" | "workDate" | "timeZone" | "schedule"
+  >,
+  now: number,
+) {
+  if (!day.activeSessionId) return false
+  if (day.schedule && now <= Date.parse(day.schedule.endsAt)) return false
+  const today = new Intl.DateTimeFormat("sv-SE", {
+    timeZone: day.timeZone,
+  }).format(now)
+  return today > day.workDate
+}
+
 export function elapsedWork(day: AttendanceWorkday, asOf: number): number {
   return day.sessions.reduce((total, session) => {
     const start = Date.parse(session.startedAt)

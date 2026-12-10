@@ -109,7 +109,7 @@ test("Billing Logs lets clients download a linked sandbox receipt", async ({
       }),
   )
   await page.goto("/billing-logs")
-  await page.getByRole("button", { name: "View receipt", exact: true }).click()
+  await page.getByRole("button", { name: /^View receipt for / }).click()
   const dialog = page.getByRole("dialog", {
     name: "Sandbox receipt",
     exact: true,

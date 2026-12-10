@@ -105,6 +105,11 @@ export function WorkloadDetailsDrawer({
                     <p className="m-0 text-xs font-medium break-words text-foreground">
                       {assignment.project.name}
                     </p>
+                    {assignment.project.request?.referenceNumber && (
+                      <p className="mt-1 mb-0 text-[11px] break-all text-[color:var(--portal-muted-foreground,#738096)]">
+                        {assignment.project.request.referenceNumber}
+                      </p>
+                    )}
                     <p className="mt-1 mb-0 text-[11px] text-[color:var(--portal-muted-foreground,#738096)]">
                       {assignment.weeklyHours === null
                         ? "Hours not recorded"

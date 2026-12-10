@@ -81,6 +81,7 @@ The calculator is conservative and policy-backed:
 | Mid-period monthly change/start or semi-monthly allocation of monthly compensation | Unsupported proration/allocation is flagged rather than invented.                                                       |
 | Overtime without a configured payroll rate                                         | Recorded for review, not silently priced.                                                                               |
 | Undefined leave-pay treatment                                                      | Unsupported; an ON_LEAVE employee receives the existing blocker.                                                        |
+| Inactive employee with no attendance or approved leave in the period               | Left out of the run and listed in its summary. One with either stays blocked until it is resolved.                      |
 | Deductions exceeding known gross or amounts outside supported precision/range      | Blocks final financial amounts for review.                                                                              |
 
 Currency inputs are exact decimal strings. Review displayed warnings even where known amounts exist. Do not treat a partial known total as the amount owed for all employees.

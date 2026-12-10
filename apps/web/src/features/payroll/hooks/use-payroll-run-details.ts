@@ -69,7 +69,10 @@ export function usePayrollRunDetails({
   }, [selectedItem])
   const [confirmRecalculate, setConfirmRecalculate] = useState(false)
   const [pending, setPending] = useState(false)
-  const [actionError, setActionError] = useState("")
+  // Keyed by run, so a late failure can't show on the next run opened.
+  const [failure, setFailure] = useState({ runId, message: "" })
+  const actionError = failure.runId === runId ? failure.message : ""
+  const setActionError = (message: string) => setFailure({ runId, message })
   const run = useAsyncResource(
     (signal) => getPayrollRun(runId ?? "", signal),
     [runId, refreshKey],
@@ -223,6 +226,7 @@ export function usePayrollRunDetails({
     setSelectedCalculationId("")
     setSelectedItem(null)
     setItemSearch("")
+    setActionError("")
     items.setPage(1)
   }
 

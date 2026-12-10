@@ -40,17 +40,21 @@ import {
   adminOnly,
   args,
   arrayArg,
+  attendanceEmployeeListing,
   bool,
   boolean,
   bothRoles,
   choice,
   defined,
+  findListed,
   id,
   ids,
   int,
   integer,
   label,
   list,
+  namedDepartment,
+  namedEmployee,
   nameMismatch,
   nullable,
   object,
@@ -60,10 +64,15 @@ import {
   optOneOf,
   optStr,
   page,
+  personName,
   pick,
+  readRecord,
   rowsOf,
   search,
   segment,
+  showDepartments,
+  showRename,
+  showTeam,
   str,
   strings,
   text,
@@ -71,8 +80,10 @@ import {
   type Args,
   type AssistantRole,
   type AssistantTool,
+  type Listing,
   type ReadAsAdmin,
   type Row,
+  type ShowName,
   type Workspace,
   workspaces,
 } from "./tools/kit.js"
@@ -793,58 +804,11 @@ const samplePolicy = {
 
 /* ---------- re-checks: the id and the name on a card are one record ---------- */
 
-const asRow = (value: unknown): Row | null =>
-  typeof value === "object" && value !== null && !Array.isArray(value)
-    ? (value as Row)
-    : null
-
-/** One record from a detail route (`{ [key]: record }`), or the problem. */
-async function readRecord(
-  read: ReadAsAdmin,
-  path: string,
-  key: string,
-  what: string,
-  lookup: string,
-): Promise<Row | string> {
-  const result = await read(path)
-  if (result.status === 404)
-    return `That ${what} no longer exists. Look it up again with ${lookup}.`
-  const record = asRow(pick(result.body, [key])[key])
-  return result.status === 200 && record
-    ? record
-    : `Couldn't re-check the ${what}. Look it up again with ${lookup}.`
-}
-
-const departmentPath = (input: Args) =>
-  `/api/departments/${segment(id(input, "departmentId"))}`
-
-/** The department, if it still exists under the name on the card. */
-async function namedDepartment(
-  read: ReadAsAdmin,
-  input: Args,
-): Promise<Row | string> {
-  const department = await readRecord(
-    read,
-    departmentPath(input),
-    "department",
-    "department",
-    "list_departments",
-  )
-  if (typeof department === "string") return department
-  return (
-    nameMismatch(
-      "department",
-      department.name,
-      str(input, "departmentName"),
-      "list_departments",
-    ) ?? department
-  )
-}
-
 /** The service, if it still exists under the name on the card. */
 async function namedService(
   read: ReadAsAdmin,
   input: Args,
+  name = str(input, "serviceName"),
 ): Promise<Row | string> {
   const service = await readRecord(
     read,
@@ -854,61 +818,7 @@ async function namedService(
     "list_services",
   )
   if (typeof service === "string") return service
-  return (
-    nameMismatch(
-      "service",
-      service.name,
-      str(input, "serviceName"),
-      "list_services",
-    ) ?? service
-  )
-}
-
-/** A paginated list route for records that have no detail route. */
-type Listing = {
-  what: string
-  lookup: string
-  path: (search: string | undefined, page: number) => string
-  rows: string
-  name: string
-  maxPages: number
-}
-
-/**
- * Finds a record by id in a list: first among rows matching the name on the
- * card, then on the first pages, so a wrong name is reported with the real
- * one. Returns the record when its name matches, otherwise the problem.
- */
-async function findListed(
-  read: ReadAsAdmin,
-  listing: Listing,
-  recordId: string,
-  name: string,
-): Promise<Row | string> {
-  const { what, lookup } = listing
-  let complete = false
-  for (const search of [name, undefined])
-    for (let page = 1; page <= listing.maxPages; page++) {
-      const result = await read(listing.path(search, page))
-      if (result.status !== 200)
-        return `Couldn't re-check the ${what}. Look it up again with ${lookup}.`
-      const row = rowsOf(result.body, listing.rows).find(
-        (candidate) => candidate.id === recordId,
-      )
-      if (row) return nameMismatch(what, row[listing.name], name, lookup) ?? row
-      const { total, pageSize } = pick(result.body, ["total", "pageSize"])
-      if (
-        typeof total !== "number" ||
-        typeof pageSize !== "number" ||
-        page * pageSize >= total
-      ) {
-        complete = search === undefined
-        break
-      }
-    }
-  return complete
-    ? `That ${what} no longer exists. Look it up again with ${lookup}.`
-    : `No ${what} with that id is listed as "${name}": it was deleted, or that name belongs to another ${what}. Look it up again with ${lookup} and use the id and name of the same ${what}.`
+  return nameMismatch("service", service.name, name, "list_services") ?? service
 }
 
 const expenseListing: Listing = {
@@ -936,13 +846,89 @@ const policyListing: Listing = {
   maxPages: 5,
 }
 
-const namedPolicy = (read: ReadAsAdmin, input: Args) =>
-  findListed(
-    read,
-    policyListing,
-    id(input, "policyId"),
-    str(input, "policyName"),
+const namedPolicy = (
+  read: ReadAsAdmin,
+  input: Args,
+  name = str(input, "policyName"),
+) => findListed(read, policyListing, id(input, "policyId"), name)
+
+const inquiryListing: Listing = {
+  what: "inquiry",
+  lookup: "list_inquiries",
+  path: (search, page) =>
+    withQuery("/api/service-inquiries", { q: search?.slice(0, 120), page }),
+  rows: "inquiries",
+  name: "fullName",
+  maxPages: 10,
+}
+
+const requestListing: Listing = {
+  what: "billable request",
+  lookup: "list_billable_requests",
+  path: (search, page) =>
+    withQuery("/api/billing/requests", { search: search?.slice(0, 200), page }),
+  rows: "rows",
+  name: "title",
+  alias: "referenceNumber",
+  maxPages: 10,
+}
+
+/**
+ * The project and quotation of an invoice must be the request's own; shows
+ * their names on the card. Returns the problem or null.
+ */
+function showInvoiceLinks(
+  input: Args,
+  request: Row,
+  show: ShowName | undefined,
+): string | null {
+  const projectId = optStr(input, "projectId")
+  if (projectId) {
+    const project = pick(request.project, ["id", "name"])
+    if (project.id !== projectId)
+      return "That project doesn't belong to this request. Look it up again with list_billable_requests."
+    show?.("projectId", String(project.name))
+  }
+  const quotationId = optStr(input, "quotationId")
+  if (quotationId) {
+    const quotation = rowsOf(request.workflow, "quotations").find(
+      (row) => row.id === quotationId,
+    )
+    if (!quotation)
+      return "That is not this request's accepted quotation. Look it up again with list_billable_requests."
+    show?.(
+      "quotationId",
+      `Accepted quotation, ${String(quotation.currency)} ${String(quotation.total)}`,
+    )
+  }
+  show?.("requestId", String(request.title))
+  return null
+}
+
+/** The invoice by id, if it still has the number on the card. */
+async function namedInvoice(
+  read: ReadAsAdmin,
+  input: Args,
+): Promise<Row | string> {
+  const invoiceId = id(input, "invoiceId")
+  const result = await read(
+    withQuery("/api/billing/invoices", { id: invoiceId }),
   )
+  if (result.status !== 200)
+    return "Couldn't re-check the invoice. Look it up again with list_invoices."
+  const invoice = rowsOf(result.body, "rows").find(
+    (row) => row.id === invoiceId,
+  )
+  if (!invoice) return "Invoice not found. Look it up again."
+  return (
+    nameMismatch(
+      "invoice",
+      invoice.invoiceNumber,
+      str(input, "invoiceNumber"),
+      "list_invoices",
+    ) ?? invoice
+  )
+}
 
 const writes: LegacyTool[] = [
   {
@@ -1022,6 +1008,35 @@ const writes: LegacyTool[] = [
       }
     },
     title: (value) => `Update department "${label(value, "departmentName")}"`,
+    verify: async (value, read, show) => {
+      const input = args(value)
+      const department = await namedDepartment(read, input)
+      if (typeof department === "string") return department
+      if (bool(input, "removeHead")) {
+        show?.("headId", "None")
+        return null
+      }
+      const headId = optStr(input, "headUserId")
+      if (!headId) return null
+      // Most heads are already members; others come from the eligible list.
+      let head = rowsOf(department, "members").find(
+        (row) => row.userId === headId,
+      )
+      if (!head) {
+        const eligible = await read(
+          withQuery("/api/departments/eligible-heads", {
+            departmentId: id(input, "departmentId"),
+          }),
+        )
+        if (eligible.status !== 200)
+          return "Couldn't re-check the new head. Look them up again with list_eligible_heads."
+        head = rowsOf(eligible.body, "users").find((row) => row.id === headId)
+      }
+      if (!head)
+        return "That user can't head this department. Look them up again with list_eligible_heads and use their USER id."
+      show?.("headId", personName(head))
+      return null
+    },
   },
   {
     name: "add_department_members",
@@ -1042,6 +1057,36 @@ const writes: LegacyTool[] = [
       }
     },
     title: (value) => `Add members to "${label(value, "departmentName")}"`,
+    verify: async (value, read, show) => {
+      const input = args(value)
+      const department = await namedDepartment(read, input)
+      if (typeof department === "string") return department
+      // The card lists who is added by their real names, not by their ids.
+      const names = new Map<unknown, unknown>()
+      const options = await read("/api/departments/employee-options")
+      if (options.status !== 200)
+        return "Couldn't re-check the new members. Look them up again with list_assignable_staff."
+      for (const row of rowsOf(options.body, "employees"))
+        names.set(row.id, row.fullName)
+      const userIds = ids(input, "userIds")
+      for (const userId of userIds) {
+        if (names.has(userId)) continue
+        const employee = await readRecord(
+          read,
+          `/api/employees/${segment(`account:${userId}`)}`,
+          "employee",
+          "new member",
+          "list_assignable_staff",
+        )
+        if (typeof employee === "string") return employee
+        names.set(userId, employee.fullName)
+      }
+      show?.(
+        "userIds",
+        userIds.map((userId) => String(names.get(userId))).join(", "),
+      )
+      return null
+    },
   },
   {
     name: "remove_department_member",
@@ -1063,6 +1108,7 @@ const writes: LegacyTool[] = [
     },
     title: (value) =>
       `Remove ${label(value, "memberName")} from "${label(value, "departmentName")}"`,
+    card: { button: "Remove", note: "They can be added back later." },
     verify: async (value, read) => {
       const input = args(value)
       const department = await namedDepartment(read, input)
@@ -1154,6 +1200,32 @@ const writes: LegacyTool[] = [
       }
     },
     title: (value) => `Update employee ${label(value, "employeeName")}`,
+    verify: async (value, read, show) => {
+      const input = args(value)
+      const employee = await namedEmployee(
+        read,
+        id(input, "employeeId"),
+        str(input, "employeeName"),
+      )
+      if (typeof employee === "string") return employee
+      if (bool(input, "removeTeam")) show?.("teamId", "None")
+      const newDepartment = optStr(input, "departmentId")
+      const teamId = optStr(input, "teamId")
+      if (!newDepartment && !teamId) return null
+      const departmentId = newDepartment ?? employee.departmentId
+      if (typeof departmentId !== "string")
+        return `${String(employee.fullName)} isn't in a department, so they can't join a team. Set departmentId too.`
+      const department = await readRecord(
+        read,
+        `/api/departments/${segment(departmentId)}`,
+        "department",
+        "department",
+        "list_departments",
+      )
+      if (typeof department === "string") return department
+      if (newDepartment) show?.("departmentId", String(department.name))
+      return showTeam(department, teamId, show)
+    },
     sample: {
       employeeId: "atlas-catalog-missing-id",
       employeeName: "Catalog Check",
@@ -1202,6 +1274,8 @@ const writes: LegacyTool[] = [
       }
     },
     title: (value) => `Create service "${label(value, "name")}"`,
+    verify: (value, read, show) =>
+      showDepartments(read, ids(args(value), "departmentIds", 20), show),
   },
   {
     name: "update_service",
@@ -1210,6 +1284,9 @@ const writes: LegacyTool[] = [
       "Edit a service's name, description, departments, availability and flags. Read it first with get_service_details and resend the current name, description, departmentIds and isActive with your changes. Packages are left as they are.",
     parameters: object({
       serviceId: text("Service id."),
+      currentName: nullable(
+        text("The service's current name when renaming it, otherwise null."),
+      ),
       name: text("Service name (current or new)."),
       description: text("Description (current or new)."),
       departmentIds: list(text("Department id."), "Full list of departments."),
@@ -1238,6 +1315,18 @@ const writes: LegacyTool[] = [
         "isActive" in value &&
         value.isActive === false
       return `Update service "${label(value, "name")}"${pauses ? " and make it unavailable for booking" : ""}`
+    },
+    verify: async (value, read, show) => {
+      const input = args(value)
+      const service = await namedService(
+        read,
+        input,
+        optStr(input, "currentName") ?? str(input, "name"),
+      )
+      if (typeof service === "string")
+        return `${service} When renaming a service, put its current name in currentName.`
+      showRename(show, service.name, str(input, "name"))
+      return showDepartments(read, ids(input, "departmentIds", 20), show)
     },
   },
   {
@@ -1314,6 +1403,16 @@ const writes: LegacyTool[] = [
       }
     },
     title: (value) => `Update inquiry from ${label(value, "inquirerName")}`,
+    verify: async (value, read) => {
+      const input = args(value)
+      const inquiry = await findListed(
+        read,
+        inquiryListing,
+        id(input, "inquiryId"),
+        str(input, "inquirerName"),
+      )
+      return typeof inquiry === "string" ? inquiry : null
+    },
   },
   {
     name: "create_expense",
@@ -1335,6 +1434,11 @@ const writes: LegacyTool[] = [
       "Edit an expense. This replaces the whole record: resend every current value you are not changing, including vendor, reference and note.",
     parameters: object({
       expenseId: text("Expense id."),
+      currentDescription: nullable(
+        text(
+          "The expense's current description when changing it, otherwise null.",
+        ),
+      ),
       version: integer("Current version from list_expenses."),
       ...expenseFields,
     }),
@@ -1347,6 +1451,24 @@ const writes: LegacyTool[] = [
       }
     },
     title: (value) => `Update expense "${label(value, "description")}"`,
+    verify: async (value, read, show) => {
+      const input = args(value)
+      const expense = await findListed(
+        read,
+        expenseListing,
+        id(input, "expenseId"),
+        optStr(input, "currentDescription") ?? str(input, "description"),
+      )
+      if (typeof expense === "string")
+        return `${expense} When changing the description, put the current one in currentDescription.`
+      showRename(
+        show,
+        expense.description,
+        str(input, "description"),
+        "description",
+      )
+      return null
+    },
   },
   {
     name: "delete_expense",
@@ -1403,6 +1525,7 @@ const writes: LegacyTool[] = [
       path: `/api/billing/payment-methods/${segment(id(args(value), "methodId"))}`,
     }),
     title: (value) => `Remove payment method "${label(value, "label")}"`,
+    card: { button: "Remove", note: "You can add it again later." },
     verify: async (value, read) => {
       const input = args(value)
       const methodId = id(input, "methodId")
@@ -1436,10 +1559,23 @@ const writes: LegacyTool[] = [
     build: (value) => ({
       method: "POST",
       path: "/api/billing/invoices",
-      body: invoiceBody(args(value)),
+      // The key makes a retry after a lost response return the same invoice.
+      body: { ...invoiceBody(args(value)), idempotencyKey: randomUUID() },
     }),
     title: (value) =>
       `Create draft invoice for "${label(value, "requestLabel")}" (₱${invoiceBody(args(value)).total})`,
+    verify: async (value, read, show) => {
+      const input = args(value)
+      const request = await findListed(
+        read,
+        requestListing,
+        id(input, "requestId"),
+        str(input, "requestLabel"),
+      )
+      return typeof request === "string"
+        ? request
+        : showInvoiceLinks(input, request, show)
+    },
   },
   {
     name: "update_invoice_draft",
@@ -1463,6 +1599,37 @@ const writes: LegacyTool[] = [
       }
     },
     title: (value) => `Update draft invoice ${label(value, "invoiceNumber")}`,
+    verify: async (value, read, show) => {
+      const input = args(value)
+      const invoice = await namedInvoice(read, input)
+      if (typeof invoice === "string") return invoice
+      if (invoice.status !== "DRAFT")
+        return "Only DRAFT invoices can be edited."
+      const current = pick(invoice.request, ["id", "title", "referenceNumber"])
+      if (current.id !== id(input, "requestId"))
+        return "That invoice belongs to another request. Use the requestId shown with it in list_invoices."
+      const quotationId = optStr(input, "quotationId")
+      const projectId = optStr(input, "projectId")
+      const sameLinks =
+        (!projectId || projectId === invoice.projectId) &&
+        (!quotationId || quotationId === invoice.quotationId)
+      if (!sameLinks) {
+        const request = await findListed(
+          read,
+          requestListing,
+          id(input, "requestId"),
+          String(current.title),
+        )
+        return typeof request === "string"
+          ? request
+          : showInvoiceLinks(input, request, show)
+      }
+      show?.("requestId", String(current.title))
+      if (projectId)
+        show?.("projectId", String(pick(invoice.project, ["name"]).name))
+      if (quotationId) show?.("quotationId", "Unchanged")
+      return null
+    },
   },
   {
     name: "cancel_invoice_draft",
@@ -1480,29 +1647,14 @@ const writes: LegacyTool[] = [
       body: { version: int(args(value), "version") },
     }),
     title: (value) => `Cancel draft invoice ${label(value, "invoiceNumber")}`,
+    card: {
+      button: "Cancel invoice",
+      note: "A cancelled invoice can't be reopened.",
+    },
     verify: async (value, read) => {
       const input = args(value)
-      const invoiceId = id(input, "invoiceId")
-      const result = await read(
-        withQuery("/api/billing/invoices", {
-          search: str(input, "invoiceNumber"),
-        }),
-      )
-      const rows =
-        typeof result.body === "object" &&
-        result.body !== null &&
-        "rows" in result.body &&
-        Array.isArray(result.body.rows)
-          ? (result.body.rows as unknown[])
-          : []
-      const invoice = rows.find(
-        (row): row is { id: string; status?: unknown; version?: unknown } =>
-          typeof row === "object" &&
-          row !== null &&
-          "id" in row &&
-          row.id === invoiceId,
-      )
-      if (!invoice) return "Invoice not found. Look it up again."
+      const invoice = await namedInvoice(read, input)
+      if (typeof invoice === "string") return invoice
       if (invoice.status !== "DRAFT")
         return "Only DRAFT invoices can be cancelled by the assistant. Cancel issued invoices from the invoice page."
       return invoice.version === int(input, "version")
@@ -1529,7 +1681,13 @@ const writes: LegacyTool[] = [
     kind: "write",
     description:
       "Edit an attendance policy. This replaces the whole policy, including all 7 days and the schedule mode. The time zone can't change while staff are assigned.",
-    parameters: object({ policyId: text("Policy id."), ...policyFields }),
+    parameters: object({
+      policyId: text("Policy id."),
+      currentName: nullable(
+        text("The policy's current name when renaming it, otherwise null."),
+      ),
+      ...policyFields,
+    }),
     build: (value) => {
       const input = args(value)
       return {
@@ -1539,7 +1697,23 @@ const writes: LegacyTool[] = [
       }
     },
     title: (value) => `Update attendance policy "${label(value, "name")}"`,
-    sample: { policyId: "atlas-catalog-missing-id", ...samplePolicy },
+    verify: async (value, read, show) => {
+      const input = args(value)
+      const policy = await namedPolicy(
+        read,
+        input,
+        optStr(input, "currentName") ?? str(input, "name"),
+      )
+      if (typeof policy === "string")
+        return `${policy} When renaming a policy, put its current name in currentName.`
+      showRename(show, policy.name, str(input, "name"))
+      return null
+    },
+    sample: {
+      policyId: "atlas-catalog-missing-id",
+      currentName: null,
+      ...samplePolicy,
+    },
   },
   {
     name: "set_attendance_policy_archived",
@@ -1621,6 +1795,21 @@ const writes: LegacyTool[] = [
     },
     title: (value) =>
       `Assign "${label(value, "policyName")}" to ${label(value, "employeeName")}`,
+    verify: async (value, read, show) => {
+      const input = args(value)
+      const policy = await namedPolicy(read, input)
+      if (typeof policy === "string") return policy
+      const employee = await findListed(
+        read,
+        attendanceEmployeeListing,
+        id(input, "employeeId"),
+        str(input, "employeeName"),
+      )
+      if (typeof employee === "string") return employee
+      show?.("employeeId", String(employee.fullName))
+      show?.("policyId", String(policy.name))
+      return null
+    },
   },
   {
     name: "end_attendance_assignment",
@@ -1628,6 +1817,7 @@ const writes: LegacyTool[] = [
     description:
       "End a CURRENT assignment (from tomorrow) or cancel a SCHEDULED one.",
     parameters: object({
+      policyId: text("Id of the assigned policy."),
       assignmentId: text("Assignment id from list_policy_assignments."),
       employeeName: text("Employee name, for the confirmation."),
       expectedStatus: choice(
@@ -1650,6 +1840,39 @@ const writes: LegacyTool[] = [
     },
     title: (value) =>
       `End attendance assignment for ${label(value, "employeeName")}`,
+    verify: async (value, read) => {
+      const input = args(value)
+      const policyId = id(input, "policyId")
+      const assignmentId = id(input, "assignmentId")
+      for (let page = 1; page <= 20; page++) {
+        const result = await read(
+          withQuery(
+            `/api/attendance/policies/${segment(policyId)}/assignments`,
+            { page },
+          ),
+        )
+        if (result.status !== 200)
+          return "Couldn't re-check the assignment. Look it up again with list_policy_assignments."
+        const assignment = rowsOf(result.body, "assignments").find(
+          (row) => row.id === assignmentId,
+        )
+        if (assignment)
+          return nameMismatch(
+            "assignment",
+            pick(assignment.employee, ["fullName"]).fullName,
+            str(input, "employeeName"),
+            "list_policy_assignments",
+          )
+        const { total, pageSize } = pick(result.body, ["total", "pageSize"])
+        if (
+          typeof total !== "number" ||
+          typeof pageSize !== "number" ||
+          page * pageSize >= total
+        )
+          break
+      }
+      return "That assignment was not found under this policy. Look it up again with list_policy_assignments."
+    },
   },
 ]
 

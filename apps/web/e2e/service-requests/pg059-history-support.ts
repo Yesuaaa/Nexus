@@ -154,7 +154,10 @@ export async function verifyPg059Cancellation(page: Page) {
       json: payload([
         current,
         row("accepted", { acceptedDepartmentId: "d", status: "UNDER_REVIEW" }),
-        row("activated", { status: "ACTIVATED" }),
+        row("activated", {
+          status: "ACTIVATED",
+          project: { id: "activated-project" },
+        }),
       ]),
     }),
   )
@@ -199,13 +202,16 @@ export async function verifyPg059Cancellation(page: Page) {
     await expect(dialog).toHaveCount(0)
     await expect(findRow(page, "cancel")).toContainText("Cancelled")
     expect(attempts).toBe(2)
-    for (const id of ["accepted", "activated"]) {
+    // An activated request is cancelled from its project instead.
+    for (const [id, shown, hidden] of [
+      ["accepted", "Cancel request", "Go to project to cancel"],
+      ["activated", "Go to project to cancel", "Cancel request"],
+    ]) {
       await findRow(page, id)
         .getByRole("button", { name: /More actions for/ })
         .click()
-      await expect(
-        page.getByRole("menuitem", { name: "Cancel request" }),
-      ).toBeVisible()
+      await expect(page.getByRole("menuitem", { name: shown })).toBeVisible()
+      await expect(page.getByRole("menuitem", { name: hidden })).toHaveCount(0)
       await page.keyboard.press("Escape")
     }
   } finally {

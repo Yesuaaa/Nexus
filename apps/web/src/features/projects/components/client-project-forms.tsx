@@ -243,7 +243,7 @@ export function RequestProjectDialog({
               disabled={busy}
               onClick={() => onOpenChange(false)}
             >
-              Keep project
+              {isCancellation ? "Keep project" : "Cancel"}
             </Button>
             <Button
               type="submit"

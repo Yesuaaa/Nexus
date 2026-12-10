@@ -102,13 +102,15 @@ for (const width of [1440, 390]) {
     await expect(password).toHaveAttribute("type", "text")
     await expectBaseStyle(password, false, "48px")
     await page.goto("/register")
-    const fullName = page.getByLabel("Full name", { exact: true })
+    const firstName = page.getByLabel("First name", { exact: true })
+    const lastName = page.getByLabel("Last name", { exact: true })
     const contactNumber = page.getByLabel("Contact number", { exact: true })
     const registrationEmail = page.getByLabel("Email address", { exact: true })
     const registrationPassword = page.getByLabel("Password", { exact: true })
     const confirmation = page.getByLabel("Confirm Password", { exact: true })
     for (const field of [
-      fullName,
+      firstName,
+      lastName,
       contactNumber,
       registrationEmail,
       registrationPassword,

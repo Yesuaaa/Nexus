@@ -120,6 +120,10 @@ export function ServiceSpecialistPreference({
               placeholder="Search by name or role"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
+              // Enter would otherwise submit the booking form around this search.
+              onKeyDown={(event) => {
+                if (event.key === "Enter") event.preventDefault()
+              }}
               fullWidth
               containerClassName="mb-3 bg-[var(--portal-canvas,#f5f8fb)]"
             />

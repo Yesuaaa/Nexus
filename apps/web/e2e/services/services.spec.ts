@@ -296,19 +296,89 @@ test.describe("Service management", () => {
         new URL(request.url()).pathname === "/api/services/service-1",
     )
     await dialog.getByRole("button", { name: "Save Changes" }).click()
-    expect((await updated).postDataJSON()).toMatchObject({
+    // Only what changed is sent, so nothing else can be overwritten.
+    expect((await updated).postDataJSON()).toEqual({
       requiresConsultation: false,
       consultationNotes: null,
-      pricingTemplateId: null,
-      pricingTemplate: null,
-      packages: [
-        expect.objectContaining({
-          name: "Monthly support",
-          billingInterval: "MONTHLY",
-        }),
-      ],
+      updatedAt: "2026-01-01T00:00:00.000Z",
     })
     await expect(dialog).toHaveCount(0)
+  })
+
+  test("a stale service edit loads the latest version and keeps what was typed", async ({
+    page,
+  }) => {
+    await restoreSession(page, "ADMIN")
+    const saves: unknown[] = []
+    const latest = {
+      id: "service-1",
+      name: "Test Service",
+      description: "Changed by another admin.",
+      iconKey: "sparkles",
+      imageUrl: null,
+      imageAltText: null,
+      clientRequirements: [],
+      requiresConsultation: false,
+      consultationNotes: null,
+      keyBenefits: [],
+      isActive: false,
+      pricingTemplateId: null,
+      pricingTemplate: null,
+      packages: [],
+      departments: [
+        { id: "dept-1", name: "Engineering", code: "ENG", color: "teal" },
+      ],
+      createdAt: "2026-01-01T00:00:00.000Z",
+      updatedAt: "2026-02-01T00:00:00.000Z",
+    }
+    await page.route("**/api/services/service-1", async (route) => {
+      if (route.request().method() === "GET")
+        return route.fulfill({ json: { service: latest } })
+      saves.push(route.request().postDataJSON())
+      return saves.length === 1
+        ? route.fulfill({
+            status: 409,
+            json: {
+              error:
+                "Someone else changed this service. Review the latest version and save again.",
+              code: "SERVICE_CHANGED",
+            },
+          })
+        : route.fulfill({
+            json: { service: { ...latest, name: "Renamed Service" } },
+          })
+    })
+    await page.goto("/services")
+    await chooseServiceAction(page, "Test Service", "Edit")
+    const dialog = page.getByRole("dialog")
+    const selectStep = (name: string) =>
+      dialog
+        .getByRole("navigation", { name: "Service form progress" })
+        .getByRole("button", { name })
+        .click()
+    await dialog.getByLabel("Service Name").fill("Renamed Service")
+    await selectStep("Packages")
+    await dialog.getByRole("button", { name: "Save Changes" }).click()
+    await expect(dialog.getByRole("alert")).toContainText(
+      "Someone else changed this service.",
+    )
+    await selectStep("Details")
+    await expect(dialog.getByLabel("Service Name")).toHaveValue(
+      "Renamed Service",
+    )
+    await expect(dialog.getByLabel("Description")).toHaveValue(
+      "Changed by another admin.",
+    )
+    await selectStep("Packages")
+    await dialog.getByRole("button", { name: "Save Changes" }).click()
+    await expect(dialog).toHaveCount(0)
+    expect(saves).toEqual([
+      { name: "Renamed Service", updatedAt: "2026-01-01T00:00:00.000Z" },
+      { name: "Renamed Service", updatedAt: "2026-02-01T00:00:00.000Z" },
+    ])
+    await expect(
+      page.getByRole("row").filter({ hasText: "Renamed Service" }),
+    ).toContainText("Inactive")
   })
 
   test("service packages can be added and reduced to one during editing", async ({
@@ -700,6 +770,7 @@ test.describe("Service management", () => {
         "Updated Consulting",
       )
       await dialog.getByRole("button", { name: "Close dialog" }).click()
+      await page.getByRole("button", { name: "Discard changes" }).click()
       await expect(
         page.getByRole("rowheader", { name: "Consulting", exact: true }),
       ).toBeVisible()

@@ -112,6 +112,16 @@ function uniqueConflict() {
   )
 }
 
+/** The code tells the form this 409 apart from a duplicate name. */
+function serviceChanged() {
+  return new ServicesError(
+    409,
+    "Someone else changed this service. Review the latest version and save again.",
+    undefined,
+    { code: "SERVICE_CHANGED" },
+  )
+}
+
 function pricingRangeError(error: unknown) {
   if (isPrismaCode(error, "P2020"))
     throw new ServicesError(
@@ -275,12 +285,23 @@ export const servicesService = {
       body && typeof body === "object"
         ? (body as Record<string, unknown>)
         : null
+    if (
+      bodyRecord?.updatedAt !== undefined &&
+      bodyRecord.updatedAt !== current.updatedAt.toISOString()
+    )
+      throw serviceChanged()
     const keepsExistingPricing =
       bodyRecord !== null &&
       !Object.hasOwn(bodyRecord, "pricingTemplateId") &&
       !Object.hasOwn(bodyRecord, "pricingTemplate")
+    const keepsPackages =
+      bodyRecord !== null && !Object.hasOwn(bodyRecord, "packages")
     const compatibleBody = bodyRecord
       ? {
+          name: current.name,
+          description: current.description,
+          departmentIds: current.departments.map((department) => department.id),
+          isActive: current.isActive,
           imageDataUrl: null,
           iconKey: current.iconKey,
           imageAltText: current.imageAltText,
@@ -299,27 +320,10 @@ export const servicesService = {
             ? current.pricingTemplateId
             : null,
           pricingTemplate: null,
-          packages: current.packages.map((servicePackage) => ({
-            id: servicePackage.id,
-            name: servicePackage.name,
-            description: servicePackage.description,
-            includedFeatures: servicePackage.includedFeatures,
-            pricingModel: servicePackage.pricingModel,
-            currency: servicePackage.currency,
-            amount:
-              servicePackage.amount === null
-                ? null
-                : Number(servicePackage.amount),
-            billingInterval: servicePackage.billingInterval,
-            isPricingPublic: servicePackage.isPricingPublic,
-            isActive: servicePackage.isActive,
-            displayOrder: servicePackage.displayOrder,
-            isRecommended: servicePackage.isRecommended,
-          })),
           ...bodyRecord,
         }
       : body
-    const parsed = validateServiceInput(compatibleBody)
+    const parsed = validateServiceInput(compatibleBody, current.packages)
     if (!parsed.value) {
       throw new ServicesError(400, parsed.error)
     }
@@ -375,10 +379,13 @@ export const servicesService = {
         uploadedPath = await uploadImage(parsed.value.imageDataUrl)
         nextPath = uploadedPath
       }
+      const data = persistenceInput(parsed.value, nextPath)
       const saved = await servicesRepository.update(
         id,
-        persistenceInput(parsed.value, nextPath),
+        keepsPackages ? { ...data, packages: undefined } : data,
+        current.updatedAt,
       )
+      if (!saved) throw serviceChanged()
       if (current.imagePath && current.imagePath !== nextPath) {
         await removeImageBestEffort(current.imagePath)
       }

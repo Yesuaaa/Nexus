@@ -1,6 +1,5 @@
 "use client"
 
-import { formatPayrollMoney } from "@/features/payroll/model/money"
 import { humanizeEnum } from "@/lib/format"
 import {
   SidePanel,
@@ -14,7 +13,7 @@ import {
   useSidePanel,
 } from "@/components/ui/side-panel"
 import { Pill } from "@/components/ui/pill"
-import { day } from "../model/format"
+import { day, money } from "../model/format"
 
 export type Collection = {
   id: string
@@ -31,6 +30,9 @@ export type Collection = {
 }
 export const paymentDay = ({ paidAt, source }: Collection) =>
   paidAt ? day(paidAt, source === "COMMENCEMENT" ? "Asia/Manila" : "UTC") : "—"
+/** Xendit invoice refunds are stored as negative invoice payments. */
+export const invoicePaymentLabel = ({ amount }: Collection) =>
+  Number(amount) < 0 ? "Invoice refund" : "Invoice payment"
 export function PaymentDetails({
   payment,
   onClose,
@@ -40,14 +42,14 @@ export function PaymentDetails({
 }) {
   const panel = useSidePanel(onClose)
   const fields = [
-    ...(Number(payment.refundedAmount ?? 0) > 0
-      ? [["Refunded", formatPayrollMoney(payment.refundedAmount)]]
+    ...(payment.refundedAmount && Number(payment.refundedAmount) > 0
+      ? [["Refunded", money(payment.refundedAmount)]]
       : []),
     [
       "Source",
       payment.source === "COMMENCEMENT"
         ? "Commencement payment"
-        : "Invoice payment",
+        : invoicePaymentLabel(payment),
     ],
     ["Invoice", payment.invoiceNumber ?? "Unallocated"],
   ]
@@ -67,7 +69,7 @@ export function PaymentDetails({
       <SidePanelBody density="compact">
         <DetailList layout="summary">
           <DetailItem label="Amount" emphasis>
-            {formatPayrollMoney(payment.amount)}
+            {money(payment.amount)}
           </DetailItem>
           <DetailItem label="Date">{paymentDay(payment)}</DetailItem>
         </DetailList>

@@ -84,10 +84,8 @@ for (const width of [1440, 390]) {
       }
       if (path === "/api/departments")
         return route.fulfill({ json: { departments: [department] } })
-      if (path === "/api/departments/dept-1")
-        return route.fulfill({
-          json: { department: { ...department, teams: [], members: [] } },
-        })
+      if (path === "/api/employees/team-options")
+        return route.fulfill({ json: { teams: [] } })
       if (path === "/api/employees" && request.method() === "GET") {
         const archive =
           new URL(request.url()).searchParams.get("archived") === "true"

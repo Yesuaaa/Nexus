@@ -87,8 +87,10 @@ Requests are separate records until reviewed. Approval updates the existing sess
 - Department Head access outside the currently headed department.
 - Self-review, including a Department Head or Admin's own request.
 - Repeated decisions and reused request keys with different payloads.
-- Approval after the original session or breaks changed.
+- Approval after the original session or breaks changed. Clocking out of a session that was still open when the correction was requested does not count as a change.
 - Overlapping sessions, future times, or a correction that excludes recorded breaks.
+
+An employee who forgot to clock out requests a correction with the real end time, then clocks out. The clock-out closes the session so the next workday can start, and automatic overtime waits while the correction is pending. The recorded end changes only when a reviewer approves the correction. Nexus does not clock employees out automatically.
 
 Existing-session corrections retain their starting local date and original workday association. Recorded break timestamps are preserved; editing break timestamps or moving a session between attendance dates is outside this workflow. Audit history retains original values and the submitting/reviewing account.
 
@@ -139,7 +141,7 @@ These complement the [self-service attendance API](attendance-backend.md):
 
 Overview queries are limited to 10,000 records and policy listings to the latest 200 versions. Time Logs Overview groups sessions as clocked in, on unpaid break, suspended, or clocked out. Once reconciled, a session with a confirmed end is clocked out.
 
-Time Logs exports the currently displayed page as CSV with daily totals once per workday. The export includes session statuses and separate clock-in, suspension, and confirmed clock-out timestamps in session order. A missing timestamp leaves its position empty. A reconciled session keeps its recorded suspension timestamp alongside its confirmed clock-out.
+Time Logs exports every workday that matches the current filters as CSV with daily totals once per workday. The web client reads `/api/attendance/records` in pages of 200 (`size=200`) for the export; the default page size stays 10. The export includes session statuses and separate clock-in, suspension, and confirmed clock-out timestamps in session order. A missing timestamp leaves its position empty. A reconciled session keeps its recorded suspension timestamp alongside its confirmed clock-out.
 
 Attendance history and Time Logs Records include approved leave on working dates, even when the employee has no clock records. Leave and recorded work share the same filters and pagination. Leave rows use the saved policy snapshot for the date, and the CSV includes approved leave hours. Personal and management overviews count approved leave days separately from recorded workdays and check-ins. Only current approvals contribute leave hours, so reversals remove the projected leave from the next report.
 

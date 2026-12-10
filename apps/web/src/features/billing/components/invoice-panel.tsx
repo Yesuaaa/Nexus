@@ -66,6 +66,8 @@ export type BillingInvoice = {
     status: ServiceRequestStatus
     project: { id: string; name: string } | null
   }
+  /** Set (even if blank) on drafts a recurring schedule generated. */
+  recurringTerms?: string | null
   projectId: string | null
   projectName?: string | null
   total: string
@@ -113,6 +115,7 @@ const heldCaptureStatus: Record<HeldCapture["status"], string> = {
 export function InvoicePanel({
   invoice: openedInvoice,
   canManage,
+  canCreate = false,
   onClose,
   onChanged,
   onEdit,
@@ -120,6 +123,8 @@ export function InvoicePanel({
 }: {
   invoice: BillingInvoice
   canManage: boolean
+  /** A replacement is a new invoice, so it needs the create permission. */
+  canCreate?: boolean
   onClose: () => void
   onChanged: () => void
   onEdit: (invoice: BillingInvoice) => void
@@ -143,6 +148,8 @@ export function InvoicePanel({
   const requestOpen =
     invoice.request.status !== "CLOSED" &&
     invoice.request.status !== "CANCELLED"
+  // A recurring draft must stay linked to its original request.
+  const canMoveDraft = invoice.recurringTerms == null
   // The API refuses to apply a held capture once its request is closed or
   // cancelled, or while another live checkout may still capture.
   const canApplyHeld =
@@ -165,9 +172,11 @@ export function InvoicePanel({
     },
   )
   const [showPayment, setShowPayment] = useState(false)
+  // The API refuses other payments and cancellation in both cases.
+  const cardPaymentOpen = captureHeld || Boolean(invoice.checkoutPending)
   const canRecordPayment =
     canManage &&
-    !captureHeld &&
+    !cardPaymentOpen &&
     invoice.status === "ISSUED" &&
     invoice.outstanding !== "0.00" &&
     requestOpen
@@ -203,17 +212,18 @@ export function InvoicePanel({
       panel.close()
     } catch (reason) {
       setError(errorMessage(reason, "Couldn't update this invoice."))
-      if (
-        (action === "cancel" || action.startsWith("checkouts/")) &&
-        reason instanceof ApiError &&
-        reason.status === 409
-      ) {
+      if (reason instanceof ApiError && reason.status === 409) {
         onChanged()
+        eligible.retry()
         try {
           const { rows } = await apiRequest<{ rows: BillingInvoice[] }>(
             "/api/billing/invoices?" + new URLSearchParams({ id: invoice.id }),
           )
           if (rows[0]) {
+            if (rows[0].version !== invoice.version)
+              setError(
+                "Invoice changed by someone else. The latest details are shown. Review them, then try again.",
+              )
             setRefreshedInvoice(rows[0])
             setConfirmation(null)
           }
@@ -273,7 +283,8 @@ export function InvoicePanel({
           />
         </SidePanelSection>
       )}
-      {canManage &&
+      {canCreate &&
+        requestOpen &&
         invoice.status === "CANCELLED" &&
         invoice.payments.length === 0 &&
         !invoice.workflowPayment && (
@@ -292,16 +303,17 @@ export function InvoicePanel({
         <SidePanelSection title="Invoice items">
           {invoice.itemization.items.map((item, index) => (
             <p key={index}>
-              {item.description} · {item.quantity} × ₱{item.unitPrice} = ₱
-              {item.lineTotal}
+              {item.description} · {item.quantity} × {money(item.unitPrice)} ={" "}
+              {money(item.lineTotal)}
             </p>
           ))}
           <p>
-            Subtotal: ₱{invoice.itemization.subtotal} · Discount: ₱
-            {invoice.itemization.discount}
+            Subtotal: {money(invoice.itemization.subtotal)} · Discount:{" "}
+            {money(invoice.itemization.discount)}
           </p>
           <p>
-            Tax ({invoice.itemization.taxRate}%): ₱{invoice.itemization.tax}
+            Tax ({invoice.itemization.taxRate}%):{" "}
+            {money(invoice.itemization.tax)}
           </p>
         </SidePanelSection>
       )}
@@ -367,17 +379,25 @@ export function InvoicePanel({
                     {day(refund.refundedAt, "Asia/Manila")} · {refund.id}
                   </p>
                 ))}
-                {canApplyHeld && capture.status === "EXCEPTION" && (
-                  <Button
-                    variant="outline"
-                    onClick={() => {
-                      setApplyTarget(capture)
-                      setConfirmation("apply")
-                    }}
-                  >
-                    Apply {money(capture.remaining)} to invoice
-                  </Button>
-                )}
+                {canApplyHeld &&
+                  capture.status === "EXCEPTION" &&
+                  (Number(capture.remaining) > Number(invoice.outstanding) ? (
+                    <p className="text-xs">
+                      This is more than the {money(invoice.outstanding)}{" "}
+                      outstanding, so it can&apos;t be applied as it is. Refund
+                      the extra amount in Xendit first.
+                    </p>
+                  ) : (
+                    <Button
+                      variant="outline"
+                      onClick={() => {
+                        setApplyTarget(capture)
+                        setConfirmation("apply")
+                      }}
+                    >
+                      Apply {money(capture.remaining)} to invoice
+                    </Button>
+                  ))}
               </li>
             ))}
           </ul>
@@ -386,18 +406,22 @@ export function InvoicePanel({
       <SidePanelSection title="Payment history">
         {invoice.workflowPayment && (
           <p>
-            Commencement payment: ₱{invoice.workflowPayment.amount}{" "}
+            Commencement payment: {money(invoice.workflowPayment.amount)}{" "}
             {invoice.workflowPayment.reference}
           </p>
         )}
         {Number(invoice.workflowPayment?.refundedAmount ?? 0) > 0 && (
-          <p>Commencement refund: ₱{invoice.workflowPayment?.refundedAmount}</p>
+          <p>
+            Commencement refund:{" "}
+            {money(invoice.workflowPayment?.refundedAmount ?? "0")}
+          </p>
         )}
         {invoice.payments.length ? (
           <ul>
             {invoice.payments.map((payment) => (
               <li key={payment.id}>
-                ₱{payment.amount} · {payment.paidAt.slice(0, 10)}{" "}
+                {Number(payment.amount) < 0 && "Refund "}
+                {money(payment.amount)} · {payment.paidAt.slice(0, 10)}{" "}
                 {payment.reference} {payment.methodLabel} {payment.note}
               </li>
             ))}
@@ -410,26 +434,44 @@ export function InvoicePanel({
           )
         )}
       </SidePanelSection>
-      {canManage && invoice.status === "DRAFT" && (
-        <Button
-          variant="outline"
-          onClick={() => panel.close(() => onEdit(invoice))}
-        >
-          Edit draft
-        </Button>
+      {canManage && invoice.status === "DRAFT" && !requestOpen && (
+        <p className="text-sm text-muted-foreground">
+          {canMoveDraft
+            ? "The service request is closed or cancelled, so this draft can't be issued. Edit it to choose another request, or cancel it."
+            : "The service request is closed or cancelled, so this draft can't be edited or issued. You can cancel it."}
+        </p>
       )}
-      {canManage && invoice.status === "DRAFT" && (
+      {canManage &&
+        invoice.status === "DRAFT" &&
+        (requestOpen || canMoveDraft) && (
+          <Button
+            variant="outline"
+            onClick={() => panel.close(() => onEdit(invoice))}
+          >
+            Edit draft
+          </Button>
+        )}
+      {canManage && invoice.status === "DRAFT" && requestOpen && (
         <Button variant="brand" onClick={() => setConfirmation("issue")}>
           Issue invoice
         </Button>
       )}
+      {canManage &&
+        invoice.status === "ISSUED" &&
+        invoice.checkoutPending &&
+        !captureHeld && (
+          <p className="text-sm text-muted-foreground">
+            A card checkout on this invoice is still in progress. You can record
+            other payments or cancel the invoice once it finishes.
+          </p>
+        )}
       {canRecordPayment && (
         <Button variant="brand" onClick={() => setShowPayment(true)}>
           Record payment
         </Button>
       )}
       {canManage &&
-        !captureHeld &&
+        !cardPaymentOpen &&
         invoice.status !== "CANCELLED" &&
         (!invoice.workflowPayment ||
           Number(invoice.workflowPayment.refundedAmount ?? 0) >=
@@ -500,12 +542,12 @@ export function InvoicePanel({
           </Button>
         </form>
       )}
-      {canManage && eligible.data?.payment && (
+      {canManage && !cardPaymentOpen && eligible.data?.payment && (
         <Button
           variant="outline"
           onClick={() => setConfirmation("commencement")}
         >
-          Apply commencement payment (₱{eligible.data.payment.amount})
+          Apply commencement payment ({money(eligible.data.payment.amount)})
         </Button>
       )}
       {eligible.error && <Alert>{eligible.error}</Alert>}

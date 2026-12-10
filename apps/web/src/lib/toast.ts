@@ -12,6 +12,7 @@ export type Toast = ToastOptions & {
 }
 
 let currentToast: Toast | null = null
+let dismissedLoading: Toast | null = null
 let requested = false
 let nextId = 0
 const listeners = new Set<() => void>()
@@ -43,10 +44,19 @@ export const sileo = {
   error: (options: ToastOptions) => Promise.resolve(show("error", options)),
   loading: (options: ToastOptions) => show("loading", options),
   resolve(id: string, state: ToastResult, options: ToastOptions) {
+    // Closing the loading message must not hide how the request ended.
+    if (!currentToast && dismissedLoading?.id === id) {
+      const { dismissLabel } = dismissedLoading
+      dismissedLoading = null
+      show(state, { dismissLabel, ...options })
+      return
+    }
     if (currentToast?.id !== id || currentToast.state !== "loading") return
     publish({ dismissLabel: currentToast.dismissLabel, ...options, id, state })
   },
   dismiss(id: string) {
-    if (currentToast?.id === id) publish(null)
+    if (currentToast?.id !== id) return
+    if (currentToast.state === "loading") dismissedLoading = currentToast
+    publish(null)
   },
 }

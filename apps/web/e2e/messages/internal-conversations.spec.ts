@@ -160,6 +160,7 @@ test("Internal Messages separates current groups from read-only archives", async
     deletedAt: null,
     purgeAt: null,
   } satisfies RequestMessage
+  let archivedPageRequests = 0
   await page.route("**/api/internal-conversations**", (route) => {
     const { pathname, searchParams } = new URL(route.request().url())
     const archived =
@@ -172,23 +173,35 @@ test("Internal Messages separates current groups from read-only archives", async
       kind: archived ? "DEPARTMENT_TEAM" : "PROJECT_STAFF",
       archived,
     }
-    if (pathname === "/api/internal-conversations")
+    if (pathname === "/api/internal-conversations") {
+      const secondPage = searchParams.get("before") === "archive-cursor"
+      if (archived && secondPage) archivedPageRequests++
       return route.fulfill({
         json: {
           conversations: [
             {
-              id,
+              id: archived && secondPage ? "older-team-archive" : id,
               participant: null,
-              group,
+              group:
+                archived && secondPage
+                  ? {
+                      ...group,
+                      name:
+                        archivedPageRequests > 1
+                          ? "Renamed Archived Team"
+                          : "Older Archived Team",
+                    }
+                  : group,
               updatedAt: "2026-11-02T08:00:00Z",
               lastMessage: null,
               unreadCount: 0,
             },
           ],
-          nextCursor: null,
+          nextCursor: archived && !secondPage ? "archive-cursor" : null,
           unreadCount: 0,
         },
       })
+    }
     if (pathname === `/api/internal-conversations/${id}`)
       return route.fulfill({
         json: {
@@ -226,6 +239,17 @@ test("Internal Messages separates current groups from read-only archives", async
     page.getByRole("textbox", { name: "Message Launch Project", exact: true }),
   ).toBeVisible()
   await page.getByRole("button", { name: "Archived conversations" }).click()
+  await expect(page.getByRole("link", { name: "Launch Project" })).toHaveCount(
+    0,
+  )
+  await page.getByRole("button", { name: "Load more chats" }).click()
+  await expect(
+    page.getByRole("link", { name: "Older Archived Team" }),
+  ).toBeVisible()
+  await page.evaluate(() => window.dispatchEvent(new Event("online")))
+  await expect(
+    page.getByRole("link", { name: "Renamed Archived Team" }),
+  ).toBeVisible()
   await expect(page.getByRole("link", { name: "Launch Project" })).toHaveCount(
     0,
   )

@@ -2,6 +2,7 @@ import Image from "next/image"
 import Link from "next/link"
 import { ArrowUpRight } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { contactPath } from "@/lib/support-contact"
 import { LegalFooter, legalLinkClass } from "../components/legal-footer"
 import type { LegalDocument } from "../content/legal-content"
 
@@ -110,7 +111,7 @@ export function LegalPage({ document }: { document: LegalDocument }) {
             ))}
             <div className="border-t border-[#e8edf3] py-6">
               <Link
-                href="/#contact"
+                href={contactPath}
                 className={`inline-flex items-center gap-2 text-sm font-semibold text-[#203f8c] ${legalLinkClass}`}
               >
                 Contact Converyn

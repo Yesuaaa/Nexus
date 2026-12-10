@@ -257,6 +257,8 @@ export async function billingDashboard(
     })
   let rows: {
     id: string
+    /** Payment to open when the row itself is not one (a refund). */
+    paymentId?: string
     cells: string[]
     status?: string
     clientId?: string
@@ -345,21 +347,26 @@ export async function billingDashboard(
       "Status",
     ]
     rows = [
-      ...manual.map((row) => ({
-        id: `manual-${row.id}`,
-        date: row.paidAt,
-        status: "Received",
-        cells: [
-          row.reference || "—",
-          name(row.invoice.client),
-          "Invoice payment",
-          row.invoice.invoiceNumber,
-          row.amount.toFixed(2),
-          "Allocated",
-          row.paidAt.toISOString().slice(0, 10),
-          "Received",
-        ],
-      })),
+      ...manual.map((row) => {
+        // Xendit invoice refunds are stored as negative payments.
+        const refund = row.amount.isNegative()
+        const status = refund ? "Refunded" : "Received"
+        return {
+          id: `manual-${row.id}`,
+          date: row.paidAt,
+          status,
+          cells: [
+            row.reference || "—",
+            name(row.invoice.client),
+            refund ? "Invoice refund" : "Invoice payment",
+            row.invoice.invoiceNumber,
+            row.amount.toFixed(2),
+            "Allocated",
+            row.paidAt.toISOString().slice(0, 10),
+            status,
+          ],
+        }
+      }),
       ...validWorkflow.map((row) => ({
         id: `workflow-${row.id}`,
         date: row.verifiedAt,
@@ -381,6 +388,7 @@ export async function billingDashboard(
       })),
       ...refunds.map((row) => ({
         id: row.id,
+        paymentId: `workflow-${row.paymentId}`,
         date: row.refundedAt,
         status: "Refunded",
         cells: [
@@ -600,7 +608,12 @@ export async function billingDashboard(
     rows: (page === undefined
       ? matching
       : matching.slice(skip, skip + take)
-    ).map(({ id, cells, status }) => ({ id, cells, status })),
+    ).map(({ id, paymentId, cells, status }) => ({
+      id,
+      paymentId,
+      cells,
+      status,
+    })),
     breakdown: [...groups.values()]
       .sort((a, b) => b.value.comparedTo(a.value))
       .map((group) => ({

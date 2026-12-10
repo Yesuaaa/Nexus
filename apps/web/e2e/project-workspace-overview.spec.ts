@@ -424,7 +424,7 @@ test("Staff overview follows the portal overview layout and links to existing se
   ).toBeVisible()
   await expect(
     page.getByText("Your task assignment can't be matched in this overview."),
-  ).toBeVisible()
+  ).toHaveCount(0)
   await expect(
     page.getByText("Your note needs revision", { exact: true }),
   ).toBeVisible()

@@ -131,6 +131,40 @@ test("an unchanged legacy description does not block editing a department or tea
   )
 })
 
+test("an unchanged older name or code does not block editing a department or team", () => {
+  const stored = { name: "R&D", code: "HR-01" }
+  assert.deepEqual(
+    validateDepartmentDraft(
+      { name: " R&D ", code: "hr-01", description: "New note" },
+      null,
+      stored,
+    ),
+    {},
+  )
+  assert.deepEqual(
+    validateTeamDraft({ name: "Team 1", description: "" }, null, "Team 1"),
+    {},
+  )
+
+  // A changed value still follows the rule, and a name stays required.
+  const changed = validateDepartmentDraft(
+    { name: "R&D 2", code: "HR-02", description: "" },
+    null,
+    stored,
+  )
+  assert.match(changed.name ?? "", /letters and spaces only/i)
+  assert.match(changed.code ?? "", /letters only/i)
+  assert.ok(
+    validateDepartmentDraft({ name: "", code: "", description: "" }, null, {
+      name: "",
+      code: null,
+    }).name,
+  )
+  assert.ok(
+    validateTeamDraft({ name: "Team 2", description: "" }, null, "Team 1").name,
+  )
+})
+
 test("validateMemberPosition follows the employee job-title rule", () => {
   assert.equal(validateMemberPosition(""), undefined)
   assert.equal(validateMemberPosition("   "), undefined)

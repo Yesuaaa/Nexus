@@ -278,7 +278,11 @@ export const usersRepository = {
       operation: ManagementOperation,
     ) => Promise<unknown>,
     operation: ManagementOperation,
-    profile?: { fullName: string; email: string; contactNumber: string | null },
+    profile?: {
+      fullName?: string
+      email?: string
+      contactNumber?: string | null
+    },
     transaction?: Prisma.TransactionClient,
   ) {
     const changeRole = async (tx: Prisma.TransactionClient) => {
@@ -374,7 +378,10 @@ export const usersRepository = {
       if (profile) {
         const changedFields = (
           ["fullName", "email", "contactNumber"] as const
-        ).filter((field) => before[field] !== profile[field])
+        ).filter(
+          (field) =>
+            profile[field] !== undefined && before[field] !== profile[field],
+        )
         if (changedFields.length)
           await writeAccountManagementChange(tx, operation, {
             subjectAccountId: targetId,

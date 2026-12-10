@@ -1,3 +1,4 @@
+import { cache } from "react"
 import type { ShowcaseCard, ShowcaseProject } from "../model/showcase-projects"
 
 async function fetchShowcase<T>(path = ""): Promise<T | "missing" | null> {
@@ -24,9 +25,10 @@ export async function listPublicProjects(homepage = false) {
   return body && body !== "missing" ? body.projects : null
 }
 
-export async function readPublicProject(slug: string) {
+/** Cached per request, so the page and its title share one read. */
+export const readPublicProject = cache(async (slug: string) => {
   const body = await fetchShowcase<{ project: ShowcaseProject }>(
     "/" + encodeURIComponent(slug),
   )
   return body && body !== "missing" ? body.project : body
-}
+})

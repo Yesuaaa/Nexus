@@ -171,7 +171,7 @@ export function AttendanceAdjustmentTable({
         ) : !items.length ? (
           <AttendanceTableEmpty
             colSpan={7}
-            message="No requests. Submit an attendance correction or an overtime request to get started."
+            message="No requests. Submit an attendance correction to get started. Overtime is submitted automatically at clock-out."
           />
         ) : (
           items.map((item) => (

@@ -147,6 +147,8 @@ export type Workflow = {
       fullName: string
       position: string | null
       status: string
+      /** False when an assigned person left the department or lost their login. */
+      eligible?: boolean
       skills: string[]
       activeProjectCount: number
       assigned: boolean
@@ -223,6 +225,7 @@ export type WorkflowAction =
     }
   | { type: "FIXED_QUOTATION" }
   | { type: "APPROVE_QUOTATION"; quotationId: string }
+  | { type: "RETURN_QUOTATION"; quotationId: string; note: string }
   | {
       type: "RESPOND_QUOTATION"
       quotationId: string
@@ -255,6 +258,26 @@ export function paymentRefundLabel(payment: {
   const refunded = Number(payment.refundedAmount ?? 0)
   if (refunded <= 0) return null
   return refunded >= Number(payment.amount) ? "Refunded" : "Partially refunded"
+}
+
+/**
+ * True when the assigned approver, not the client, asked for the changes. Only
+ * staff receive the internal event that tells the two apart.
+ */
+export function isReturnedByApprover(
+  workflow: Pick<Workflow, "internal">,
+  quotation: Pick<WorkflowQuotation, "id" | "status">,
+) {
+  return (
+    quotation.status === "REVISION_REQUESTED" &&
+    Boolean(
+      workflow.internal?.events.some(
+        (event) =>
+          event.type === "QUOTATION_RETURNED" &&
+          event.entityId === quotation.id,
+      ),
+    )
+  )
 }
 
 export function canRespondToQuotation(

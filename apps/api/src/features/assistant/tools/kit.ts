@@ -55,6 +55,15 @@ export type ReadAsAdmin = (
 
 export type Args = Record<string, unknown>
 
+/**
+ * Records the real name behind an id in the request body, e.g.
+ * show("headId", "Ana Cruz"), so the card shows the name instead of the id.
+ */
+export type ShowName = (bodyKey: string, name: string) => void
+
+/** Card wording for a change that can't be undone, or a DELETE that can. */
+export type CardWording = { button?: string; note?: string }
+
 export type AssistantTool = {
   name: string
   description: string
@@ -67,7 +76,13 @@ export type AssistantTool = {
   /** Status line while a lookup runs, e.g. "Looking up payroll runs". */
   activity?: string
   /** Re-checks a change before its card is shown; returns a problem or null. */
-  verify?: (args: unknown, read: ReadAsAdmin) => Promise<string | null>
+  verify?: (
+    args: unknown,
+    read: ReadAsAdmin,
+    show?: ShowName,
+  ) => Promise<string | null>
+  /** Confirm button and warning, when "Confirm" or "Delete" would mislead. */
+  card?: CardWording
   /** Trims a big lookup result so the model stays fast and cheap. */
   summarize?: (body: unknown) => unknown
   /** Example arguments; the catalog test sends these to the real API. */
@@ -321,4 +336,193 @@ export function nameMismatch(
   return real && real.toLowerCase() === given.toLowerCase()
     ? null
     : `That ${what} is "${real}", not "${given}": the id and name don't match. Look it up again with ${lookup} and use the id and name of the same ${what}.`
+}
+
+const asRow = (value: unknown): Row | null =>
+  typeof value === "object" && value !== null && !Array.isArray(value)
+    ? (value as Row)
+    : null
+
+/** One record from a detail route (`{ [key]: record }`), or the problem. */
+export async function readRecord(
+  read: ReadAsAdmin,
+  path: string,
+  key: string,
+  what: string,
+  lookup: string,
+): Promise<Row | string> {
+  const result = await read(path)
+  if (result.status === 404)
+    return `That ${what} no longer exists. Look it up again with ${lookup}.`
+  const record = asRow(pick(result.body, [key])[key])
+  return result.status === 200 && record
+    ? record
+    : `Couldn't re-check the ${what}. Look it up again with ${lookup}.`
+}
+
+/** A paginated list route for records that have no detail route. */
+export type Listing = {
+  what: string
+  lookup: string
+  path: (search: string | undefined, page: number) => string
+  rows: string
+  name: string
+  /** Another field the card may show instead of the name, e.g. a reference. */
+  alias?: string
+  /** True when the route can't search, so only the first pages are read. */
+  unsearchable?: true
+  maxPages: number
+}
+
+/**
+ * Finds a record by id in a list: first among rows matching the name on the
+ * card, then on the first pages, so a wrong name is reported with the real
+ * one. Returns the record when its name matches, otherwise the problem.
+ */
+export async function findListed(
+  read: ReadAsAdmin,
+  listing: Listing,
+  recordId: string,
+  name: string,
+): Promise<Row | string> {
+  const { what, lookup } = listing
+  let complete = false
+  for (const search of listing.unsearchable ? [undefined] : [name, undefined])
+    for (let page = 1; page <= listing.maxPages; page++) {
+      const result = await read(listing.path(search, page))
+      if (result.status !== 200)
+        return `Couldn't re-check the ${what}. Look it up again with ${lookup}.`
+      const row = rowsOf(result.body, listing.rows).find(
+        (candidate) => candidate.id === recordId,
+      )
+      if (row) {
+        const alias = listing.alias && row[listing.alias]
+        return alias && !nameMismatch(what, alias, name, lookup)
+          ? row
+          : (nameMismatch(what, row[listing.name], name, lookup) ?? row)
+      }
+      const { total, pageSize } = pick(result.body, ["total", "pageSize"])
+      if (
+        typeof total !== "number" ||
+        typeof pageSize !== "number" ||
+        page * pageSize >= total
+      ) {
+        complete = search === undefined
+        break
+      }
+    }
+  return complete
+    ? `That ${what} no longer exists. Look it up again with ${lookup}.`
+    : `No ${what} with that id is listed as "${name}": it was deleted, or that name belongs to another ${what}. Look it up again with ${lookup} and use the id and name of the same ${what}.`
+}
+
+/** The department, if it still exists under the name on the card. */
+export async function namedDepartment(
+  read: ReadAsAdmin,
+  input: Args,
+): Promise<Row | string> {
+  const department = await readRecord(
+    read,
+    `/api/departments/${segment(id(input, "departmentId"))}`,
+    "department",
+    "department",
+    "list_departments",
+  )
+  if (typeof department === "string") return department
+  return (
+    nameMismatch(
+      "department",
+      department.name,
+      str(input, "departmentName"),
+      "list_departments",
+    ) ?? department
+  )
+}
+
+/** The employee, if they still exist under the name on the card. */
+export async function namedEmployee(
+  read: ReadAsAdmin,
+  employeeId: string,
+  name: string,
+): Promise<Row | string> {
+  const employee = await readRecord(
+    read,
+    `/api/employees/${segment(employeeId)}`,
+    "employee",
+    "employee",
+    "list_employees",
+  )
+  if (typeof employee === "string") return employee
+  return (
+    nameMismatch("employee", employee.fullName, name, "list_employees") ??
+    employee
+  )
+}
+
+/** A person's name as the lookups show it; accounts without one show the email. */
+export function personName(person: unknown): string {
+  const { fullName, email } = pick(person, ["fullName", "email"])
+  return typeof fullName === "string" && fullName.trim()
+    ? fullName.trim()
+    : String(email ?? "")
+}
+
+/** On a rename, shows the current name next to the new one on the card. */
+export function showRename(
+  show: ShowName | undefined,
+  currentName: unknown,
+  newName: string,
+  bodyKey = "name",
+) {
+  const current = String(currentName).trim()
+  if (current !== newName) show?.(bodyKey, `${newName} (now: ${current})`)
+}
+
+/** Employees as the attendance pages name them. */
+export const attendanceEmployeeListing: Listing = {
+  what: "employee",
+  lookup: "list_attendance_employees",
+  path: (search, page) =>
+    withQuery("/api/attendance/employees", {
+      search: search?.slice(0, 100),
+      page,
+    }),
+  rows: "employees",
+  name: "fullName",
+  maxPages: 10,
+}
+
+/** Shows the departments' names on the card; returns the problem or null. */
+export async function showDepartments(
+  read: ReadAsAdmin,
+  departmentIds: readonly string[],
+  show: ShowName | undefined,
+): Promise<string | null> {
+  const result = await read("/api/departments")
+  if (result.status !== 200)
+    return "Couldn't re-check the departments. Look them up again with list_departments."
+  const departments = rowsOf(result.body, "departments")
+  const names: string[] = []
+  for (const departmentId of departmentIds) {
+    const department = departments.find((row) => row.id === departmentId)
+    if (!department)
+      return `No department has the id ${departmentId}. Look it up again with list_departments.`
+    names.push(String(department.name))
+  }
+  show?.("departmentIds", names.join(", "))
+  return null
+}
+
+/** Shows the name of a department's new team; returns the problem or null. */
+export function showTeam(
+  department: Row,
+  teamId: string | undefined,
+  show: ShowName | undefined,
+): string | null {
+  if (!teamId) return null
+  const team = rowsOf(department, "teams").find((row) => row.id === teamId)
+  if (!team)
+    return `That team is not in "${String(department.name)}". Look it up again with get_department.`
+  show?.("teamId", String(team.name))
+  return null
 }

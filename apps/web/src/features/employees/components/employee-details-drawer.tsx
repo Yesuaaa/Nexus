@@ -26,7 +26,7 @@ import {
 } from "../model/employment"
 import { useAsyncResource } from "@/lib/use-async-resource"
 import { usePortalAccount } from "@/features/auth/providers/account-context"
-import { hasPermission, Permissions } from "@/features/auth/model/permissions"
+import { canEditEmployee } from "../model/employee-access"
 
 function DetailsSkeleton() {
   return (
@@ -62,10 +62,7 @@ export function EmployeeDetailsDrawer({
   onEdit: (employee: Employee) => void
   onManageDepartment?: (departmentId: string) => void
 }) {
-  const canManage = hasPermission(
-    usePortalAccount(),
-    Permissions.EMPLOYEES_MANAGE,
-  )
+  const actor = usePortalAccount()
   const panel = useSidePanel(onClose)
   const resource = useAsyncResource(
     (signal) => getEmployee(employeeId, signal),
@@ -192,7 +189,7 @@ export function EmployeeDetailsDrawer({
         )}
       </SidePanelBody>
       <SidePanelFooter className="justify-between">
-        {canManage && (
+        {canEditEmployee(actor, employee ?? {}) && (
           <SidePanelButton
             variant="secondary"
             disabled={!employee || loading}

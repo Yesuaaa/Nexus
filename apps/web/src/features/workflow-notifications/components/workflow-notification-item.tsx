@@ -9,7 +9,9 @@ import {
 } from "lucide-react"
 import { Avatar } from "@/components/ui/avatar"
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu"
+import { usePortalAccount } from "@/features/auth/providers/account-context"
 import { cn } from "@/lib/utils"
+import { approvalNotificationHref } from "../model/notification-href"
 import type { WorkflowNotification } from "./workflow-notification-provider"
 
 function notificationHref({ entityId, requestId, type }: WorkflowNotification) {
@@ -28,6 +30,10 @@ function notificationHref({ entityId, requestId, type }: WorkflowNotification) {
       "PROJECT_CANCELLATION_REQUESTED",
       "PROJECT_CANCELLATION_APPROVED",
       "PROJECT_CANCELLATION_DECLINED",
+      "PROJECT_CHANGE_REQUESTED",
+      "PROJECT_DELIVERABLE_CLIENT_APPROVED",
+      "PROJECT_DELIVERABLE_REVISION_REQUESTED",
+      "STAFFING_ALLOCATED",
     ].includes(type)
   )
     return `/projects/${encodeURIComponent(entityId)}`
@@ -56,6 +62,7 @@ export function WorkflowNotificationItem({
   timestamp: string
   onRead: (id: string) => void
 }) {
+  const account = usePortalAccount()
   const sender =
     typeof item.senderName === "string" ? item.senderName.trim() : ""
   const imageUrl =
@@ -77,7 +84,9 @@ export function WorkflowNotificationItem({
       )}
     >
       <Link
-        href={notificationHref(item)}
+        href={
+          approvalNotificationHref(item, account.role) ?? notificationHref(item)
+        }
         onClick={() => {
           if (unread) onRead(item.id)
         }}

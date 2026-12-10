@@ -20,7 +20,7 @@ type PriceInput = {
   isPublic: boolean
 }
 
-const intervalLabels: Record<BillingInterval, string> = {
+export const billingIntervalLabels: Record<BillingInterval, string> = {
   WEEKLY: "/ week",
   MONTHLY: "/ month",
   QUARTERLY: "/ quarter",
@@ -55,7 +55,7 @@ export function formatServicePrice(pricing: PriceInput | null) {
       pricing.pricingModel === "HOURLY"
         ? "/ hour"
         : pricing.pricingModel === "RECURRING" && pricing.billingInterval
-          ? intervalLabels[pricing.billingInterval]
+          ? billingIntervalLabels[pricing.billingInterval]
           : pricing.pricingModel === "FIXED"
             ? "one-time"
             : "",

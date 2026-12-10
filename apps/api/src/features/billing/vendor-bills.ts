@@ -91,8 +91,10 @@ export async function listVendorBills(
   page: number,
   search: string,
   state: "" | "DRAFT" | "OPEN" | "VOIDED",
+  id = "",
 ) {
   const where: Prisma.VendorBillWhereInput = {
+    ...(id ? { id } : {}),
     ...(state ? { state } : {}),
     ...(search
       ? {

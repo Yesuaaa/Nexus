@@ -74,7 +74,11 @@ administrativeWorkloadRouter.get("/", async (request, response) => {
               weeklyHours: assignment.weeklyHours,
               allocationStart: assignment.allocationStart,
               allocationEnd: assignment.allocationEnd,
-              project: assignment.project,
+              project: {
+                id: assignment.project.id,
+                name: assignment.project.name,
+                status: assignment.project.status,
+              },
             })),
             planning: {
               ...planning,

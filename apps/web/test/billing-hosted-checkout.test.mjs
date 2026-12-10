@@ -4,6 +4,7 @@ import {
   hostedCheckoutMessage,
   hostedCheckoutState,
 } from "../src/features/billing/model/hosted-checkout.ts"
+import { money } from "../src/features/billing/model/format.ts"
 
 const attempt = (status, amount = "120.00", isTest = false) => ({
   reference: `INVOICE-${status}-${amount}`,
@@ -29,6 +30,12 @@ test("a held card payment keeps the invoice under review even behind a newer che
       .underReview,
     false,
   )
+})
+
+test("invoice amounts have separators and a leading minus for refunds", () => {
+  assert.equal(money("125000.00"), "₱125,000.00")
+  assert.equal(money("-500.00"), "-₱500.00")
+  assert.equal(money("0.00"), "₱0.00")
 })
 
 test("a fully refunded card payment is reported as refunded, not expired", () => {

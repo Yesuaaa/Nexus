@@ -251,7 +251,7 @@ export function reconciliationTests() {
       await page.getByRole("button", { name: "Export", exact: true }).click()
       const download = await ready
       expect(download.suggestedFilename()).toBe(
-        `attendance-${date}-${date}-page-1.csv`,
+        `attendance-${date}-${date}.csv`,
       )
       const chunks: Buffer[] = []
       for await (const chunk of await download.createReadStream())
@@ -259,6 +259,7 @@ export function reconciliationTests() {
       // These fixture fields contain no embedded quotes or line breaks.
       const [headers, ...rows] = Buffer.concat(chunks)
         .toString("utf8")
+        .replace(/^\uFEFF/, "")
         .split("\r\n")
         .map((line) => line.slice(1, -1).split('","'))
       expect
