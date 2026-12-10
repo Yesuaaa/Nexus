@@ -17,7 +17,7 @@ function sectionBreadcrumbs(
 
 const payrollLabels: Record<string, string> = {
   runs: "Payroll Runs",
-  compensation: "Compensation Runs",
+  compensation: "Compensation",
   approvals: "Approvals",
   disbursements: "Disbursements",
   reconciliation: "Reconciliation",
@@ -197,6 +197,23 @@ export function getNavigationBreadcrumbs(
     if (pathname === "/attendance/audit") return [{ label: "Audit Trail" }]
     if (pathname === "/module/payroll") {
       return sectionBreadcrumbs("Payroll", "/module/payroll", "Overview")
+    }
+    const settingsPage = pathname.match(
+      /^\/module\/payroll\/settings\/(schedule|payslips|disbursements|readiness|audit-history)$/,
+    )?.[1]
+    if (settingsPage) {
+      const labels: Record<string, string> = {
+        schedule: "Schedule",
+        payslips: "Payslips",
+        disbursements: "Disbursements",
+        readiness: "Readiness",
+        "audit-history": "Audit History",
+      }
+      return [
+        { label: "Payroll", href: "/module/payroll" },
+        { label: "Settings", href: "/module/payroll/settings/schedule" },
+        { label: labels[settingsPage] },
+      ]
     }
     const payrollTab = pathname.match(/^\/module\/payroll\/([^/]+)$/)?.[1]
     if (payrollTab && payrollLabels[payrollTab]) {

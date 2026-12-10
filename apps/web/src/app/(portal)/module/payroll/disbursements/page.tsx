@@ -74,6 +74,7 @@ import { useAsyncResource } from "@/lib/use-async-resource"
 import { getPayrollPreferences } from "@/features/payroll/api/payroll-api"
 import { formatPayrollMoney } from "@/features/payroll/model/money"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { PayrollDestinations } from "@/features/payroll/components/payroll-destinations"
 import {
   Select,
   SelectContent,
@@ -434,6 +435,9 @@ export default function DisbursementsPage() {
           )
         }
       />
+      <section className="mt-5" aria-label="Payout destination management">
+        <PayrollDestinations admin canManage={manage} />
+      </section>
       <section
         className="@container mt-[18px] min-w-0 max-[767px]:mt-[14px]"
         aria-label="Disbursement batches"

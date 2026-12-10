@@ -27,6 +27,7 @@ import {
   type Payslip,
 } from "../model/payroll-documents"
 import { staffPayrollNavigation } from "../model/staff-payroll-navigation"
+import { PayrollDestinations } from "../components/payroll-destinations"
 
 const pageHeaders = {
   overview: {
@@ -230,6 +231,7 @@ export function StaffPayrollPage({
         )}
         {view === "overview" && (
           <>
+            {overview.data?.linked && <PayrollDestinations />}
             {overview.loading ? (
               <OverviewPanel title="Latest payslip">
                 <RowsSkeleton rows={3} />

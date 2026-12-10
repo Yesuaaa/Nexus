@@ -28,10 +28,12 @@ import {
 import { Permission } from "../auth/auth.permissions.js"
 import { renderPayslipPdf } from "./payslip-pdf.js"
 import { readPayrollPreferences } from "./payroll-preferences.js"
+import { staffDestinationsRouter } from "./payroll-destinations.controller.js"
 
 export const payrollDocumentsRouter = Router()
 export const staffPayrollRouter = Router()
 staffPayrollRouter.use(requireAuth, requireRole(Role.STAFF, Role.ADMIN))
+staffPayrollRouter.use(staffDestinationsRouter)
 function payrollActivity(
   tx: Prisma.TransactionClient,
   auth: AuthContext,

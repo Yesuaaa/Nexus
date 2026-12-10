@@ -24,6 +24,7 @@ import {
   readExceptionDecisions,
 } from "./payroll-reconciliation.service.js"
 import { disbursementsRouter } from "./payroll-disbursements.controller.js"
+import { adminDestinationsRouter } from "./payroll-destinations.controller.js"
 import { Router } from "express"
 import {
   PayrollFrequency,
@@ -89,7 +90,11 @@ import {
 
 export const payrollRouter = Router()
 payrollRouter.use(requireAuth, guardAdminPages(payrollPageGrants))
-payrollRouter.use(payrollDocumentsRouter, disbursementsRouter)
+payrollRouter.use(
+  payrollDocumentsRouter,
+  adminDestinationsRouter,
+  disbursementsRouter,
+)
 
 payrollRouter.get(
   "/reports",

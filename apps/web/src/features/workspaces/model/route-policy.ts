@@ -354,7 +354,7 @@ export const routePolicies: readonly RoutePolicy[] = [
   },
   {
     id: "payroll-settings",
-    match: { kind: "exact", path: "/module/payroll/settings" },
+    match: { kind: "prefix", path: "/module/payroll/settings" },
     moduleId: payrollWorkspaceModuleId,
     canAccess: canAccessPayroll,
   },
@@ -894,6 +894,8 @@ export const payrollWorkspacePages = [
 ]
 
 function pageGrant(pathname: string) {
+  if (pathname.startsWith("/module/payroll/settings/"))
+    return "payroll-settings"
   if (pathname === "/module/billing-finance" || pathname === "/billing-finance")
     return "billing-overview"
   if (Object.hasOwn(billingWorkspacePages, pathname))

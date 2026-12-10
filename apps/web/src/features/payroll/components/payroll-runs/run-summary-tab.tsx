@@ -23,7 +23,7 @@ import type { PayrollRun } from "../../api/payroll-runs-api"
 import type { PayrollRunDetailsState } from "../../hooks/use-payroll-run-details"
 import {
   calculationStatusLabel,
-  formatMoney,
+  formatCalculatedTotal,
 } from "../../model/payroll-run-view"
 
 /** Calculated totals, recalculation and revision history. */
@@ -64,13 +64,13 @@ export function RunSummaryTab({
             </Alert>
             <DetailList>
               <DetailItem label="Known gross">
-                {formatMoney(summary.grossTotal)}
+                {formatCalculatedTotal(summary, "grossTotal")}
               </DetailItem>
               <DetailItem label="Known deductions">
-                {formatMoney(summary.deductionsTotal)}
+                {formatCalculatedTotal(summary, "deductionsTotal")}
               </DetailItem>
               <DetailItem label="Known net">
-                {formatMoney(summary.netTotal)}
+                {formatCalculatedTotal(summary, "netTotal")}
               </DetailItem>
               <DetailItem label="Fully calculated">
                 {summary.calculatedItemCount}

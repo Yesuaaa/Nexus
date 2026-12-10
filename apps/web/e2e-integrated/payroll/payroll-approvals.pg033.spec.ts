@@ -195,7 +195,9 @@ test("PG-033-F007-A002-T020 real rewrite and scoped approval", async ({
     page.getByText("Payroll approved", { exact: true }),
   ).toBeVisible()
   await expect(
-    panel.getByText("Revision 1 Approved", { exact: true }),
+    panel
+      .getByRole("region", { name: "Approval history" })
+      .getByText("Approved", { exact: true }),
   ).toBeVisible()
 })
 

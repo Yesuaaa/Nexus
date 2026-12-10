@@ -93,11 +93,12 @@ async function configureCompensation(
   await expect(
     panel.getByRole("heading", { name: employeeName, exact: true }),
   ).toBeVisible()
+  await panel.getByRole("tab", { name: "Revisions" }).click()
   await panel
     .getByRole("button", { name: "Configure compensation", exact: true })
     .click()
   await expect(
-    panel.getByRole("heading", { name: "New compensation version" }),
+    panel.getByRole("heading", { name: "New compensation revision" }),
   ).toBeVisible()
   await panel.getByRole("combobox", { name: "Rate basis" }).click()
   await page.getByRole("option", { name: "Monthly", exact: true }).click()

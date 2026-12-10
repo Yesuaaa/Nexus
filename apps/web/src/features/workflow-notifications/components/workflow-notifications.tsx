@@ -100,19 +100,21 @@ export function WorkflowNotifications() {
             <DropdownMenuItem key={item.id} asChild>
               <Link
                 href={
-                  item.entityId && item.type.startsWith("ATTENDANCE_")
-                    ? `/attendance/requests/${item.type.startsWith("ATTENDANCE_OVERTIME_") ? "overtime" : "corrections"}?request=${encodeURIComponent(item.entityId)}`
-                    : item.entityId && item.type.startsWith("LEAVE_")
-                      ? `/attendance/requests/leave?request=${encodeURIComponent(item.entityId)}`
-                      : item.entityId &&
-                          [
-                            "PROJECT_ACTIVATED",
-                            "PROJECT_CANCELLATION_REQUESTED",
-                            "PROJECT_CANCELLATION_APPROVED",
-                            "PROJECT_CANCELLATION_DECLINED",
-                          ].includes(item.type)
-                        ? `/projects/${encodeURIComponent(item.entityId)}`
-                        : `/messages?request=${encodeURIComponent(item.requestId ?? "")}`
+                  item.type === "PAYROLL_DESTINATION_DECIDED"
+                    ? "/my-payroll"
+                    : item.entityId && item.type.startsWith("ATTENDANCE_")
+                      ? `/attendance/requests/${item.type.startsWith("ATTENDANCE_OVERTIME_") ? "overtime" : "corrections"}?request=${encodeURIComponent(item.entityId)}`
+                      : item.entityId && item.type.startsWith("LEAVE_")
+                        ? `/attendance/requests/leave?request=${encodeURIComponent(item.entityId)}`
+                        : item.entityId &&
+                            [
+                              "PROJECT_ACTIVATED",
+                              "PROJECT_CANCELLATION_REQUESTED",
+                              "PROJECT_CANCELLATION_APPROVED",
+                              "PROJECT_CANCELLATION_DECLINED",
+                            ].includes(item.type)
+                          ? `/projects/${encodeURIComponent(item.entityId)}`
+                          : `/messages?request=${encodeURIComponent(item.requestId ?? "")}`
                 }
                 onClick={() => {
                   if (!item.readAt) void read(item.id)

@@ -583,6 +583,30 @@ test("An Admin's page grants limit navigation within a module", () => {
   assert.equal(canAccessRoute(admin, "/attendance/check-ins"), true)
 })
 
+test("Payroll settings subpages use the existing Settings read grant", () => {
+  const allowed = {
+    ...account("ADMIN"),
+    adminPageAccess: ["payroll-settings:read"],
+  }
+  const denied = { ...account("ADMIN"), adminPageAccess: ["payroll-runs:read"] }
+  for (const section of [
+    "schedule",
+    "payslips",
+    "disbursements",
+    "readiness",
+    "audit-history",
+  ]) {
+    const path = "/module/payroll/settings/" + section
+    assert.equal(canAccessRoute(allowed, path), true, path)
+    assert.equal(canAccessRoute(denied, path), false, path)
+    assert.equal(
+      getActiveWorkspaceModuleId(allowed, path),
+      getActiveWorkspaceModuleId(allowed, "/module/payroll/settings"),
+      path,
+    )
+  }
+})
+
 test("project navigation remains active on current dynamic project routes", () => {
   const client = account("USER")
   const projectsPolicy = getNavigationPolicies(client, "main").find(

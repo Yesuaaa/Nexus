@@ -1,6 +1,8 @@
-import { formatPayrollDate } from "./period-format"
+import { formatPayrollDate } from "./period-format.ts"
 import type {
   PayrollCalculationStatus,
+  PayrollCalculationIssue,
+  PayrollCalculationSummary,
   PayrollFrequency,
   PayrollRun,
   PayrollRunItem,
@@ -76,6 +78,34 @@ export function formatMoney(value: string | null | undefined) {
   const sign = whole.startsWith("-") ? "−" : ""
   const absolute = whole.replace(/^-/, "")
   return `₱${sign}${absolute.replace(/\B(?=(\d{3})+(?!\d))/g, ",")}.${fraction.padEnd(2, "0")}`
+}
+
+export function formatCalculatedTotal(
+  summary: PayrollCalculationSummary | null,
+  field: "grossTotal" | "deductionsTotal" | "netTotal",
+) {
+  // The API sums only fully calculated items and serializes an empty sum as zero.
+  return formatMoney(
+    summary && summary.calculatedItemCount > 0 ? summary[field] : null,
+  )
+}
+
+export function groupCalculationIssues(issues: PayrollCalculationIssue[]) {
+  const groups = new Map<string, { message: string; references: Set<string> }>()
+  for (const { code, message, reference } of issues) {
+    const key = JSON.stringify([code, message])
+    let group = groups.get(key)
+    if (!group) {
+      group = { message, references: new Set() }
+      groups.set(key, group)
+    }
+    if (reference) group.references.add(reference)
+  }
+  return [...groups].map(([key, { message, references }]) => ({
+    key,
+    message,
+    references: [...references],
+  }))
 }
 
 export function frequencyLabel(value: PayrollFrequency) {

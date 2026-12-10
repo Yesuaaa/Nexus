@@ -1,12 +1,10 @@
 ﻿"use client"
 
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { CalendarRange, Eye, Plus } from "lucide-react"
 import { PageHeader, PageHeaderButton } from "@/components/layout/page-header"
 import { contentClass } from "@/components/layout/styles"
 import { Button } from "@/components/ui/button"
-import { Form } from "@/components/ui/form"
-import { FormInput } from "@/components/ui/form-input"
 import {
   ClearFiltersButton,
   FilterSelect,
@@ -38,11 +36,7 @@ import {
 import { usePortalAccount } from "@/features/auth/providers/account-context"
 import { sileo } from "@/lib/toast"
 import { formatPayrollDate } from "../model/period-format"
-import {
-  createDecemberBenefitRelease,
-  listPayrollRuns,
-  type PayrollRun,
-} from "../api/payroll-runs-api"
+import { listPayrollRuns, type PayrollRun } from "../api/payroll-runs-api"
 import {
   type RunFilter,
   type FrequencyFilter,
@@ -58,9 +52,11 @@ import {
   runStatusLabel,
   calculationTone,
   calculationStatusLabel,
+  formatCalculatedTotal,
   formatMoney,
 } from "../model/payroll-run-view"
 import { PayrollActionPanel } from "../components/payroll-runs/payroll-action-panel"
+import { DecemberBenefitReleasePanel } from "../components/payroll-runs/december-benefit-release-panel"
 import { PayrollRunDetailsPanel } from "../components/payroll-runs/payroll-run-details-panel"
 
 const runStatusTones = {
@@ -105,7 +101,6 @@ export function PayrollRunsPage({
   )
   const [refreshKey, setRefreshKey] = useState(0)
   const [releaseOpen, setReleaseOpen] = useState(false)
-  const [releaseSaving, setReleaseSaving] = useState(false)
   const query = search.trim()
   const list = usePaginatedList({
     params: { search: query, status, frequency },
@@ -123,6 +118,10 @@ export function PayrollRunsPage({
     initial: { rows: [], total: 0, page: 1, pageSize: 10 },
     fallbackError: "Couldn't load payroll runs.",
   })
+  const { onRowsSettled } = list
+  useEffect(() => {
+    if (!approvals) onRowsSettled()
+  }, [approvals, onRowsSettled])
 
   const hasFilters = Boolean(query || status || frequency)
   const approvalPage =
@@ -177,7 +176,7 @@ export function PayrollRunsPage({
             <>
               <PageHeaderButton
                 type="button"
-                onClick={() => setReleaseOpen((open) => !open)}
+                onClick={() => setReleaseOpen(true)}
               >
                 December benefit release
               </PageHeaderButton>
@@ -209,40 +208,6 @@ export function PayrollRunsPage({
           ) : null
         }
       />
-
-      {releaseOpen && canCreate && !approvals && (
-        <Form
-          onSubmit={async (event) => {
-            event.preventDefault()
-            if (releaseSaving) return
-            const verifiedThrough = String(
-              new FormData(event.currentTarget).get("verifiedThrough") ?? "",
-            )
-            setReleaseSaving(true)
-            try {
-              onRunCreated(await createDecemberBenefitRelease(verifiedThrough))
-              setReleaseOpen(false)
-            } catch (error) {
-              sileo.error({
-                title:
-                  error instanceof Error
-                    ? error.message
-                    : "Could not create the December release.",
-              })
-            } finally {
-              setReleaseSaving(false)
-            }
-          }}
-        >
-          <label>
-            Verified December earnings through
-            <FormInput name="verifiedThrough" type="date" required />
-          </label>
-          <Button type="submit" disabled={releaseSaving}>
-            Create benefit release
-          </Button>
-        </Form>
-      )}
 
       <section
         aria-label={approvals ? "Payroll approval queue" : "Payroll run list"}
@@ -309,7 +274,7 @@ export function PayrollRunsPage({
               {approvals ? "Submission" : "Frequency"}
             </ResponsiveDataTableColumnHeader>
             <ResponsiveDataTableColumnHeader>
-              Status
+              {approvals ? "Status" : "Run status"}
             </ResponsiveDataTableColumnHeader>
             <ResponsiveDataTableColumnHeader
               className={
@@ -416,7 +381,13 @@ export function PayrollRunsPage({
                         : frequencyLabel(run.period.frequency)}
                     </ResponsiveDataTableCell>
                     <ResponsiveDataTableCell>
-                      <Pill tone={runStatusTones[run.status]}>
+                      <Pill
+                        tone={
+                          !approvals && run.status === "CALCULATED"
+                            ? "brand"
+                            : runStatusTones[run.status]
+                        }
+                      >
                         {runStatusLabel(run.status)}
                       </Pill>
                     </ResponsiveDataTableCell>
@@ -431,7 +402,7 @@ export function PayrollRunsPage({
                             {calculationStatusLabel(calculation.status)}
                           </Pill>
                           <span className="text-[10px] text-[color:var(--portal-muted-foreground,#738096)]">
-                            {calculation.reviewItemCount} review Â·{" "}
+                            {calculation.reviewItemCount} review{" · "}
                             {calculation.blockedItemCount} blocked
                           </span>
                         </div>
@@ -444,11 +415,9 @@ export function PayrollRunsPage({
                     <ResponsiveDataTableCell
                       className={`text-right tabular-nums ${approvals ? "whitespace-nowrap" : ""} ${wideColumn}`}
                     >
-                      {formatMoney(
-                        approvals
-                          ? calculation?.netTotal
-                          : calculation?.grossTotal,
-                      )}
+                      {approvals
+                        ? formatMoney(calculation?.netTotal)
+                        : formatCalculatedTotal(calculation, "grossTotal")}
                     </ResponsiveDataTableCell>
                     <ResponsiveDataTableCell
                       className={`text-right tabular-nums ${wideColumn}`}
@@ -531,6 +500,12 @@ export function PayrollRunsPage({
         ) : null}
       </section>
 
+      {releaseOpen && canCreate && !approvals && (
+        <DecemberBenefitReleasePanel
+          onClose={() => setReleaseOpen(false)}
+          onCreated={onRunCreated}
+        />
+      )}
       <PayrollActionPanel
         key={panelMode ?? "closed"}
         mode={panelMode}

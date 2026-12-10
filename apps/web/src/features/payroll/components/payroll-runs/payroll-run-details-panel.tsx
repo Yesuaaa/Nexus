@@ -60,6 +60,7 @@ export function PayrollRunDetailsPanel({
     runBodyRef,
     summary,
     returnToRunRef,
+    selectedItem,
     setSelectedItem,
     reviewIsCurrent,
     pending,
@@ -73,6 +74,12 @@ export function PayrollRunDetailsPanel({
       <SidePanel
         open={Boolean(runId)}
         onOpenChange={(open) => !open && closePanel()}
+        onEscapeKeyDown={(event) => {
+          if (!approvals && selectedItem) {
+            event.preventDefault()
+            setSelectedItem(null)
+          }
+        }}
       >
         {runId && (
           <>

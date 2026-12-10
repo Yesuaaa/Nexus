@@ -421,6 +421,9 @@ enum WorkflowConsultationStatus {
 }
 
 model User {
+  submittedPayrollDestinations PayrollEmployeeDestination[] @relation("PayrollDestinationSubmitter")
+  reviewedPayrollDestinations PayrollEmployeeDestination[] @relation("PayrollDestinationReviewer")
+  payrollDestinationEvents PayrollDestinationEvent[]
   payrollFinalPayInputs PayrollFinalPayInput[]
   payrollBenefitInputs PayrollBenefitInput[]
   recurringBillingClients RecurringInvoiceSchedule[] @relation("RecurringBillingClient")
@@ -975,6 +978,8 @@ model Team {
 }
 
 model Employee {
+  payrollDestinations PayrollEmployeeDestination[]
+  payrollDestinationEvents PayrollDestinationEvent[]
   payrollFinalPayInputs PayrollFinalPayInput[]
   payrollFinalPayClaims PayrollFinalPayClaim[]
   payrollBenefitInputs PayrollBenefitInput[]
@@ -2189,6 +2194,8 @@ model WorkflowNotification {
   leaveRequestId         String?
   leaveRequest           LeaveRequest?         @relation(fields: [leaveRequestId], references: [id], onDelete: Restrict)
   leaveVersion           Int                   @default(0)
+  payrollDestinationId   String?
+  payrollDestination     PayrollEmployeeDestination? @relation(fields: [payrollDestinationId], references: [id], onDelete: Restrict)
   type                   String?
   summary                String?
   readAt                 DateTime?
@@ -2197,6 +2204,7 @@ model WorkflowNotification {
   @@unique([userId, eventId])
   @@unique([userId, attendanceAdjustmentId, type])
   @@unique([userId, leaveRequestId, type, leaveVersion], map: "WorkflowNotification_leave_version_key")
+  @@unique([userId, payrollDestinationId, type], map: "payroll_destination_notification_uq")
   @@index([userId, readAt, createdAt])
 }
 
@@ -2830,6 +2838,48 @@ model PayrollSandboxDestination {
   lastFour  String                        @db.Char(4)
   createdAt DateTime                      @default(now()) @db.Timestamptz(3)
   createdBy String
+}
+
+model PayrollEmployeeDestination {
+  id           String   @id
+  employeeId   String
+  employee     Employee @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  events       PayrollDestinationEvent[]
+  notifications WorkflowNotification[]
+  channel      String
+  holderName   String
+  masked       String
+  ciphertext   String
+  nonce        String
+  tag          String
+  keyVersion   Int      @default(1)
+  status       String   @default("DRAFT")
+  submittedBy  String
+  submitter    User @relation("PayrollDestinationSubmitter", fields: [submittedBy], references: [id], onDelete: Restrict)
+  reviewedBy   String?
+  reviewer     User? @relation("PayrollDestinationReviewer", fields: [reviewedBy], references: [id], onDelete: Restrict)
+  reviewedAt   DateTime? @db.Timestamptz(3)
+  reason       String?
+  createdAt    DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime @default(now()) @updatedAt @db.Timestamptz(3)
+
+  @@index([employeeId, createdAt])
+  @@index([status, createdAt])
+}
+
+model PayrollDestinationEvent {
+  id            String   @id @default(cuid())
+  destinationId String
+  destination  PayrollEmployeeDestination @relation(fields: [destinationId], references: [id], onDelete: Restrict)
+  employeeId    String
+  employee      Employee @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  actorId       String
+  actor         User @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  action        String
+  reason        String?
+  createdAt     DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([destinationId, createdAt])
 }
 
 enum PayrollSandboxDestinationKind {

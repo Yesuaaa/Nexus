@@ -2,6 +2,7 @@
 
 import { Alert } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
+import { Pill, type PillTone } from "@/components/ui/pill"
 import {
   DetailItem,
   DetailList,
@@ -11,6 +12,13 @@ import { formatPayrollDate } from "../../model/period-format"
 import type { PayrollRun } from "../../api/payroll-runs-api"
 import type { PayrollRunDetailsState } from "../../hooks/use-payroll-run-details"
 import { approvalTimestamp, formatMoney } from "../../model/payroll-run-view"
+
+const approvalEventTones: Readonly<Partial<Record<string, PillTone>>> = {
+  PAYROLL_SUBMITTED: "info",
+  PAYROLL_RESUBMITTED: "info",
+  PAYROLL_APPROVED: "success",
+  PAYROLL_REJECTED: "danger",
+}
 
 /** Submission, approval review and approval history. */
 export function RunApprovalTab({
@@ -60,7 +68,7 @@ export function RunApprovalTab({
                 <p className="m-0 text-[10px] font-semibold tracking-[0.08em] text-[color:var(--portal-muted-foreground,#738096)] uppercase">
                   Net pay for approval
                 </p>
-                <p className="m-0 mt-1 text-2xl leading-tight font-semibold tabular-nums">
+                <p className="m-0 mt-1 text-2xl leading-tight font-medium tabular-nums">
                   {formatMoney(selectedRevision.netTotal)}
                 </p>
               </div>
@@ -132,29 +140,39 @@ export function RunApprovalTab({
         (revision) => revision.approvalEvents?.length,
       ) && (
         <SidePanelSection title="Approval history">
-          <DetailList>
-            {displayedHistoryEvents.map(({ revision, event }) => {
-              const action = event.action
-                .replace(/^PAYROLL_/, "")
-                .replaceAll("_", " ")
-                .toLowerCase()
-              const actionLabel = approvals
-                ? action.replace(/^./, (character) => character.toUpperCase())
-                : action
-              return (
+          {approvals ? (
+            displayedHistoryEvents.map(({ revision, event }) => (
+              <DetailList key={event.id}>
+                <DetailItem label="Revision">{revision.revision}</DetailItem>
+                <DetailItem label="Status">
+                  <Pill tone={approvalEventTones[event.action] ?? "neutral"}>
+                    {approvalActionLabel(event.action).replace(
+                      /^./,
+                      (character) => character.toUpperCase(),
+                    )}
+                  </Pill>
+                </DetailItem>
+                <DetailItem label="Created by">
+                  {event.actorName ?? event.actorId}
+                </DetailItem>
+                <DetailItem label="Date">
+                  {approvalTimestamp.format(new Date(event.createdAt))}
+                </DetailItem>
+                {event.reason && (
+                  <DetailItem label="Reason">{event.reason}</DetailItem>
+                )}
+              </DetailList>
+            ))
+          ) : (
+            <DetailList>
+              {displayedHistoryEvents.map(({ revision, event }) => (
                 <DetailItem
                   key={event.id}
-                  label={
-                    approvals
-                      ? `Revision ${revision.revision} ${actionLabel}`
-                      : `Revision ${revision.revision} · ${action}`
-                  }
+                  label={`Revision ${revision.revision} · ${approvalActionLabel(event.action)}`}
                 >
                   <span>
                     {event.actorName ?? event.actorId} ·{" "}
-                    {approvals
-                      ? approvalTimestamp.format(new Date(event.createdAt))
-                      : formatPayrollDate(event.createdAt)}
+                    {formatPayrollDate(event.createdAt)}
                   </span>
                   {event.reason && (
                     <p className="m-0 mt-1 text-left text-[11px] font-normal text-[color:var(--portal-secondary-text,#52627a)]">
@@ -162,11 +180,18 @@ export function RunApprovalTab({
                     </p>
                   )}
                 </DetailItem>
-              )
-            })}
-          </DetailList>
+              ))}
+            </DetailList>
+          )}
         </SidePanelSection>
       )}
     </>
   )
+}
+
+function approvalActionLabel(action: string) {
+  return action
+    .replace(/^PAYROLL_/, "")
+    .replaceAll("_", " ")
+    .toLowerCase()
 }

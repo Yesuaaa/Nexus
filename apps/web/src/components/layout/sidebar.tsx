@@ -254,7 +254,40 @@ function payrollModuleGroup(visible: (account: Account) => boolean): NavGroup {
         label: "Payslips & History",
       },
       { href: "/module/payroll/reports", label: "Reports" },
-      { href: "/module/payroll/settings", label: "Settings" },
+    ],
+    subgroups: [
+      {
+        kind: "group",
+        label: "Settings",
+        visible,
+        links: [
+          {
+            href: "/module/payroll/settings/schedule",
+            label: "Schedule",
+            ariaLabel: "Payroll settings Schedule",
+          },
+          {
+            href: "/module/payroll/settings/payslips",
+            label: "Payslips",
+            ariaLabel: "Payroll settings Payslips",
+          },
+          {
+            href: "/module/payroll/settings/disbursements",
+            label: "Disbursements",
+            ariaLabel: "Payroll settings Disbursements",
+          },
+          {
+            href: "/module/payroll/settings/readiness",
+            label: "Readiness",
+            ariaLabel: "Payroll settings Readiness",
+          },
+          {
+            href: "/module/payroll/settings/audit-history",
+            label: "Audit History",
+            ariaLabel: "Payroll settings Audit History",
+          },
+        ],
+      },
     ],
   }
 }
@@ -812,6 +845,14 @@ export function Sidebar({
       group.links = group.links.filter((link) =>
         canAccessRoute(account, link.href),
       )
+      group.subgroups = group.subgroups
+        ?.map((subgroup) => ({
+          ...subgroup,
+          links: subgroup.links.filter((link) =>
+            canAccessRoute(account, link.href),
+          ),
+        }))
+        .filter((subgroup) => subgroup.links.length)
       return groupLinks(group).length ? renderGroup(group) : null
     }
 

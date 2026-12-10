@@ -96,7 +96,7 @@ export function SidePanel({
   overlayClassName?: string
   children: ReactNode
 }) {
-  const restoreFocus = useRestoreFocus(fallbackFocus)
+  const restoreFocus = useRestoreFocus(fallbackFocus, open)
 
   return (
     <Sheet

@@ -1,6 +1,6 @@
 "use client"
 
-import { ChevronRight, Eye } from "lucide-react"
+import { ArrowLeft, ChevronRight, Eye } from "lucide-react"
 import { useState } from "react"
 import { FilterSelect } from "@/components/ui/filter-select"
 import { listPayrollCompensation } from "../../api/payroll-api"
@@ -19,7 +19,7 @@ import {
 } from "@/components/ui/responsive-data-table"
 import { DataTableSkeletonRows } from "@/components/ui/data-table-skeleton"
 import { SearchField } from "@/components/ui/search-field"
-import { SidePanelButton, SidePanelSection } from "@/components/ui/side-panel"
+import { SidePanelSection } from "@/components/ui/side-panel"
 import { TablePaginationFooter } from "@/components/ui/table-pagination-footer"
 import type { PayrollRunDetailsState } from "../../hooks/use-payroll-run-details"
 import { PayrollItemBreakdown } from "./payroll-item-breakdown"
@@ -115,12 +115,15 @@ export function RunEmployeesTab({
       {selectedItem && (
         <>
           <div>
-            <SidePanelButton
-              variant="secondary"
+            <Button
+              type="button"
+              variant="link"
+              className="-ml-4"
               onClick={() => setSelectedItem(null)}
             >
+              <ArrowLeft size={14} aria-hidden="true" />
               Back to employees
-            </SidePanelButton>
+            </Button>
           </div>
           <div
             ref={breakdownRef}
@@ -132,7 +135,7 @@ export function RunEmployeesTab({
             {details.runId &&
               details.run.data?.status === "APPROVED" &&
               selectedItem.components.some(
-                ({ metadata }) => metadata.taxMethod === "TERMINATION",
+                ({ metadata }) => metadata?.taxMethod === "TERMINATION",
               ) && (
                 <PayrollForm2316Review
                   key={selectedItem.id}
@@ -152,14 +155,14 @@ export function RunEmployeesTab({
                 <>
                   {!details.run.data.period.isBenefitRelease && (
                     <PayrollFinalPayForm
-                      key={selectedItem.employeeId}
+                      key={`final-pay-${selectedItem.employeeId}`}
                       runId={details.runId}
                       employeeId={selectedItem.employeeId}
                       endDate={details.run.data.period.endDate}
                     />
                   )}
                   <PayrollBenefitForm
-                    key={selectedItem.employeeId}
+                    key={`benefit-${selectedItem.employeeId}`}
                     runId={details.runId}
                     employeeId={selectedItem.employeeId}
                     year={details.run.data.period.startDate.slice(0, 4)}
@@ -219,7 +222,7 @@ export function RunEmployeesTab({
               ) : (
                 <>
                   <ResponsiveDataTableColumnHeader>
-                    Result
+                    Review
                   </ResponsiveDataTableColumnHeader>
                   <ResponsiveDataTableColumnHeader
                     className={`text-right ${itemNetColumn}`}
@@ -229,7 +232,7 @@ export function RunEmployeesTab({
                   <ResponsiveDataTableColumnHeader
                     className={`text-right ${itemGrossColumn}`}
                   >
-                    Gross
+                    Known gross
                   </ResponsiveDataTableColumnHeader>
                 </>
               )}
@@ -282,13 +285,7 @@ export function RunEmployeesTab({
                     className={`${employeeColumns} min-h-[48px] border-b border-[color:var(--portal-border,#eceef1)] py-2 text-[11px] last:border-0`}
                   >
                     <ResponsiveDataTableCell className="min-w-0">
-                      <span
-                        className={
-                          approvals
-                            ? "block font-semibold [overflow-wrap:anywhere]"
-                            : "block truncate font-semibold"
-                        }
-                      >
+                      <span className="block font-semibold [overflow-wrap:anywhere]">
                         {item.employeeName}
                       </span>
                       <span
