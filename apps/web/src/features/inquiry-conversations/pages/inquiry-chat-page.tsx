@@ -190,7 +190,7 @@ export function InquiryChatPage({
               collapsed && "hidden max-[767px]:block",
             )}
           >
-            Inquiry Chat
+            Inquiry
           </h1>
           <button
             type="button"
@@ -287,7 +287,7 @@ export function InquiryChatPage({
         </div>
       </nav>
       <main
-        aria-label="Inquiry Chat"
+        aria-label="Inquiry"
         className={cn(
           contentClass,
           "flex h-[calc(100dvh-84px)] min-w-0 flex-col overflow-hidden max-[767px]:h-[calc(100dvh-76px)]",

@@ -25,9 +25,9 @@ Department and team assignments are validated together. Profile edits mirror nam
 The form shows an error after a field loses focus or when submission focuses the first invalid field. A reserved message line keeps the layout steady. The API enforces the same rules:
 
 - Employee ID is required, starts with EXP-, and is limited to 40 characters using letters, numbers, hyphens, and underscores. The form fixes the prefix and allows editing the suffix. Automatically provisioned employees also receive EXP- IDs. Existing records are not bulk-renumbered.
-- Full name is required, 2 to 100 characters, and accepts Unicode letters, spaces, hyphens, apostrophes, and periods.
+- Full name is required, 2 to 100 characters, starts with a letter, and accepts Unicode letters, combining marks (an accent typed separately, Devanagari or Thai vowel signs), spaces, hyphens, apostrophes, and periods, the same rule as registration and the profile page. Names are saved in Unicode NFC form, so "José" typed with a separate accent is stored like the precomposed spelling.
 - Email is required, must be valid, and must end in `.com` or `.ph`; contact number is required, must have 11 digits, and start with `08` or `09`.
-- Position and start date are required. Position is limited to 100 characters and the start date must be a real calendar date. New employees must have a start date on or after the current date in Asia/Manila.
+- Position and start date are required. Position is 2 to 100 characters, must include a letter, and accepts letters, any Unicode number (such as 2 or Ⅱ), spaces, and `. , : ' & / ( ) + # _ - – —`, for example "UI/UX Designer", "C++ Developer", "R&D Lead", "Engineer II – Platform", or "QA_Lead". Department Management uses the same rule for member positions. The start date must be a real calendar date. New employees must have a start date on or after the current date in Asia/Manila.
 - Employment type and department are required. Team requires an explicit team selection or the `No team` option.
 - Adding an employee or creating a login through the separate modal requires a password and confirmation. Both password fields have Show/Hide buttons. Passwords require at least 12 characters with uppercase, lowercase, number, and special character.
 
@@ -43,13 +43,13 @@ The detail sheet follows Department Management's overlay, focus restoration, scr
 
 ## Update — 2026-12-05: Directory status and archive restoration
 
-Employee Full Name and Position accept letters and spaces only, including accented Unicode letters, with the existing required and 2–100 character limits enforced by the form and API. Numbers and punctuation are rejected. Employee ID validation retains its original rules.
+Correction (2026-12-08): the letters-and-spaces-only rule for Full Name and Position was reverted because it rejected real names and job titles and existing records. Full Name again follows the registration rule, and Position accepts the job-title characters listed under the form rules above. Employee ID validation retains its original rules.
 
 The directory badge, status filter, and status sort treat a deactivated login as Inactive, even when its HR status remains Active or On leave. An active account without an HR profile displays Active. The details drawer shows employment status and account status separately. Type and status sorting use their displayed labels alphabetically. Repeated clicks alternate ascending and descending order, including the employee-name order within matching values, while missing values stay last.
 
 Archive offers Restore account for another Staff account to actors with `employees:manage`. `PATCH /api/employees/:id/account/restore` accepts an inactive archived Staff account, including an account without an HR profile. It clears only the archive timestamp and revokes sessions; the account stays inactive with its existing credentials and employee assignments. Restoration and its `RESTORED` account history event share a transaction under `EMPLOYEE_MANAGEMENT`. Self-restoration and Admin credentials remain outside this action.
 
-Team creation and editing accept free text descriptions, including hyphens, semicolons, numbers, and other symbols, up to 500 characters. Department description rules are unchanged.
+Correction (2026-12-08): team descriptions follow the department description rule again: letters, spaces, periods, and commas, up to 500 characters, in the form, the API, and Atlas. The free-text change was reverted.
 
 Implementation verification for this update is deferred at the user's request. CI, typechecking, and regression suites have not been run for these changes.
 

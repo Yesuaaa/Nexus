@@ -153,13 +153,15 @@ export function ClientServiceRequestsPage({
           </PageHeaderButton>
         }
       />
-      <div className="mt-[clamp(30px,4vw,52px)]">
+      <div className="mt-4">
         <KpiCards
           metrics={metrics}
           label="Your request overview"
           pending={!list.hasLoaded}
           unavailable={Boolean(list.error)}
           showCharts={false}
+          showStripIcons
+          animateValues
           variant="strip"
           className="grid-cols-4 max-[900px]:grid-cols-2"
         />
@@ -171,7 +173,7 @@ export function ClientServiceRequestsPage({
         <div className={`${filterBarClass} p-4`}>
           <SearchField
             label="Search service requests"
-            containerClassName="flex-1 rounded-full bg-[var(--portal-canvas,#f4f7f9)]"
+            containerClassName="flex-1 rounded-md bg-[var(--portal-canvas,#f4f7f9)]"
             placeholder="Search reference, service or package…"
             value={search}
             maxLength={100}

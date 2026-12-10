@@ -60,7 +60,11 @@ const changeFields: Record<ServiceLogEvent, ReadonlySet<string>> = {
   INVOICE_DELIVERY_CAPTURED: new Set(["Delivery outcome"]),
   INVOICE_CHECKOUT_STARTED: new Set([]),
   INVOICE_CHECKOUT_FINISHED: new Set(["Sandbox checkout status"]),
-  INVOICE_PAYMENT_RECORDED: new Set(["Amount"]),
+  INVOICE_PAYMENT_RECORDED: new Set([
+    "Amount",
+    "Held card payment",
+    "Checkout reference",
+  ]),
   INVOICE_PAYMENT_ALLOCATED: new Set(["Amount"]),
   INVOICE_CANCELLED: new Set(["Status"]),
   INVOICE_ISSUED: new Set(["Status"]),

@@ -12,12 +12,19 @@ import {
   migrationNames,
   readMigration,
 } from "../../support/pglite-app.js"
+import { postgresOnly } from "../../support/postgres-only.js"
 
 const target = process.env.BILLING_TEST_DATABASE_URL
 
 test(
   "PostgreSQL serializes billing financial races",
-  { timeout: 120_000, skip: !target },
+  {
+    timeout: 120_000,
+    skip: postgresOnly(
+      "BILLING_TEST_DATABASE_URL",
+      "an empty database at postgresql://postgres:<password>@127.0.0.1:<port>/billing_test[_<suffix>] (the test applies the migrations)",
+    ),
+  },
   async (t) => {
     const parsed = new URL(target!)
     assert.equal(parsed.hostname, "127.0.0.1")

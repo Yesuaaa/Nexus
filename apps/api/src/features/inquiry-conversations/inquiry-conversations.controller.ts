@@ -43,7 +43,7 @@ export function createInquiryConversationsRouter(
   router.use((request, _response, next) => {
     const user = request.auth!.user
     if (user.role !== "USER" && user.role !== "STAFF")
-      fail(403, "Inquiry Chat is available to clients and department heads.")
+      fail(403, "Inquiry is available to clients and department heads.")
     next()
   })
   router.param("id", recordIdParam("Invalid inquiry conversation ID."))
@@ -67,7 +67,7 @@ export function createInquiryConversationsRouter(
           },
           select: { id: true },
         })
-        if (!account) fail(403, "Inquiry Chat is unavailable.")
+        if (!account) fail(403, "Inquiry is unavailable.")
         return account
       },
       realtime,

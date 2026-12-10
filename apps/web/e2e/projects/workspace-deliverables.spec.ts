@@ -371,18 +371,11 @@ test("[NEX-009] assigned staff upload and department head review deliverables be
     page.getByRole("link", { name: "View Brand guide" }),
   ).toBeVisible()
   await page.getByRole("link", { name: "Messages", exact: true }).click()
-  await expect(page).toHaveURL(
-    "/messages?project=project-1&workspace=project-1",
-  )
-  await expect(
-    page.getByRole("main", { name: "Project messages" }),
-  ).toBeVisible()
+  await expect(page).toHaveURL("/messages?scope=project&project=project-1")
+  await expect(page.getByRole("main", { name: "Messages" })).toBeVisible()
   await expect(
     page.getByRole("navigation", { name: "Conversations" }),
-  ).toHaveCount(0)
-  await expect(
-    page.getByRole("link", { name: "Deliverables", exact: true }),
-  ).toHaveAttribute("href", "/projects/project-1?tab=deliverables")
+  ).toBeVisible()
 
   actor = "STAFF"
   await page.goto("/project-workspace/workspace-1?tab=deliverables")

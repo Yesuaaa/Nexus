@@ -4,7 +4,8 @@ import { getAuthCopy } from "../src/features/auth/content/auth-copy.ts"
 import { validateAuth } from "../src/features/auth/model/schema.ts"
 
 const validValues = {
-  fullName: "Jane Doe",
+  firstName: "Jane",
+  lastName: "Doe",
   contactNumber: "09123456789",
   email: "jane@example.com",
   password: "Correct horse battery staple1!",
@@ -17,7 +18,7 @@ test("login validates credentials without requiring registration fields", () => 
   assert.deepEqual(
     validateAuth(
       "login",
-      { ...validValues, fullName: "", contactNumber: "" },
+      { ...validValues, firstName: "", lastName: "", contactNumber: "" },
       copy,
     ),
     {},
@@ -37,7 +38,7 @@ test("registration reports field-specific errors and accepts valid input", () =>
       "register",
       {
         ...validValues,
-        fullName: "J",
+        firstName: "J1",
         contactNumber: "not a number",
         email: "invalid",
         password: "too short",
@@ -46,7 +47,7 @@ test("registration reports field-specific errors and accepts valid input", () =>
       copy,
     ),
     {
-      fullName: copy.nameLength,
+      firstName: copy.nameInvalid,
       contactNumber: copy.contactInvalid,
       email: copy.emailInvalid,
       password: copy.passwordShort,
@@ -78,7 +79,7 @@ for (const language of ["en", "fil"]) {
     }
     assert.deepEqual(validateAuth("register", valid, copy), {})
     for (const [field, value] of [
-      ["fullName", "Jane123"],
+      ["firstName", "Jane123"],
       ["email", "jane..doe@example.com"],
       ["email", "jane@example"],
       ["contactNumber", "+63 912 345 6789"],
@@ -102,7 +103,8 @@ for (const language of ["en", "fil"]) {
         "register",
         {
           ...valid,
-          fullName: "María O’Neil-Santos Jr.",
+          firstName: "María",
+          lastName: "De Leon",
           contactNumber: "08123456789",
           email: "jane.doe@example.com.ph",
         },

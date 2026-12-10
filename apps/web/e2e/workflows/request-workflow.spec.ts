@@ -822,6 +822,89 @@ for (const viewport of [
       ).toBeVisible()
   })
 
+test("clients replace a wrong file in a rejected five-file requirement response", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1600, height: 900 })
+  const workflow = requestedRequirementFixture()
+  workflow.files = Array.from({ length: 5 }, (_, index) => ({
+    id: `rejected-${index + 1}`,
+    name: `rejected-${index + 1}.txt`,
+    mimeType: "text/plain",
+    size: 5,
+    uploaderId: "client-1",
+    createdAt: "2026-10-30T08:01:00.000Z",
+  }))
+  Object.assign(workflow.requirements[0]!, {
+    submission: "All brand files",
+    fileId: "rejected-1",
+    fileIds: workflow.files.map(({ id }) => id),
+    reviewNote: "rejected-5.txt is the wrong file",
+  })
+  const actions = await mock(page, workflow)
+  await page.route(
+    "**/api/request-workflows/request-1/files",
+    async (route) => {
+      const body = route.request().postDataJSON() as { name: string }
+      const file = {
+        id: `uploaded-${body.name}`,
+        name: body.name,
+        mimeType: "text/plain",
+        size: 5,
+        uploaderId: "client-1",
+        createdAt: new Date().toISOString(),
+      }
+      workflow.files.push(file)
+      workflow.version++
+      return route.fulfill({ status: 201, json: { file } })
+    },
+  )
+  await page.goto("/messages?request=request-1")
+  const uploadButton = page
+    .getByRole("button", { name: "Upload documents", exact: true })
+    .and(page.locator("button"))
+  await expect(page.getByText(/5\/5 files total/)).toBeVisible()
+  await expect(uploadButton).toBeDisabled()
+  // Skipping a file only leaves it out of this response; it is not deleted.
+  await expect(
+    page.getByText(
+      "Earlier files stay in this request's file history, even if you don't resubmit them.",
+    ),
+  ).toBeVisible()
+  await page
+    .getByRole("button", {
+      name: "Don't resubmit rejected-5.txt",
+      exact: true,
+    })
+    .click()
+  await expect(page.getByText(/4\/5 files total/)).toBeVisible()
+  await expect(
+    page.getByRole("button", { name: "Resubmit 1 skipped file", exact: true }),
+  ).toBeVisible()
+  await expect(uploadButton).toBeEnabled()
+  await page.getByLabel("Upload documents", { exact: true }).setInputFiles({
+    name: "corrected.txt",
+    mimeType: "text/plain",
+    buffer: Buffer.from("brief"),
+  })
+  await expect(page.getByText(/5\/5 files total/)).toBeVisible()
+  await page
+    .getByRole("button", { name: "Submit requirement", exact: true })
+    .click()
+  await expect.poll(() => actions.length).toBe(1)
+  expect(actions[0]).toMatchObject({
+    type: "SUBMIT_REQUIREMENT",
+    requirementId: "requirement-1",
+    fileIds: [
+      "rejected-1",
+      "rejected-2",
+      "rejected-3",
+      "rejected-4",
+      "uploaded-corrected.txt",
+    ],
+  })
+})
+
 test("quotation acceptance removes the separate agreement from the commencement checklist", async ({
   page,
 }) => {

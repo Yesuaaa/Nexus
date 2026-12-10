@@ -949,11 +949,14 @@ for (const width of [1440, 390]) {
   })
 }
 
-test("service scope does not split the unified client Messages experience", async ({
+test("client service links select Service in the shared Messages inbox", async ({
   page,
 }) => {
   await mock(page, sharedFixture(), "USER")
   await page.goto("/messages?scope=service&request=shared-design")
+  await expect(
+    page.getByRole("button", { name: "Service chats", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true")
   await expect(
     page.getByRole("heading", { name: "Messages", exact: true }),
   ).toBeVisible()

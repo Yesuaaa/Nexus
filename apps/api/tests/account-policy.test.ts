@@ -4,6 +4,7 @@ import {
   registrationState,
 } from "./support/pg056-registration-state.js"
 import { test } from "node:test"
+import { mockRegistrationEmail } from "./support/registration-email.js"
 import { hashPassword } from "../src/features/auth/auth.password.js"
 import { issueSession } from "../src/features/auth/auth.service.js"
 import type { publicUser } from "../src/features/users/users.dto.js"
@@ -101,8 +102,9 @@ test(
     })
 
     await t.test(
-      "registration rejects weak passwords with the shared policy message",
-      async () => {
+      "registration enforces the password policy and waits for email verification",
+      async (registrationTest) => {
+        const codes = mockRegistrationEmail(registrationTest)
         const initial = await registrationState(db)
         const registration = {
           email: "new.client@policy.example",
@@ -125,16 +127,29 @@ test(
         t.diagnostic(
           "V006 original weak-password requests left all observed state unchanged",
         )
-        const created = await api("/auth/register", {
+        process.env.AUTH_EMAIL_ENABLED = "false"
+        const unavailable = await api("/auth/register", {
           method: "POST",
           body: { ...registration, password: strongPassword },
         })
-        assert.equal(created.status, 201)
-        t.diagnostic("V007 original valid-password request returned 201")
+        assert.equal(unavailable.status, 503)
+        assert.equal(
+          await errorOf(unavailable),
+          "Account email is temporarily unavailable",
+        )
+        assertRegistrationState(initial, await registrationState(db))
+        assert.equal(codes.size, 0)
+
+        process.env.AUTH_EMAIL_ENABLED = "true"
+        const requested = await api("/auth/register", {
+          method: "POST",
+          body: { ...registration, password: strongPassword },
+        })
+        assert.equal(requested.status, 202)
+        assert.ok(codes.get(registration.email))
+        t.diagnostic("V007 valid-password request started email verification")
         assertRegistrationState(initial, await registrationState(db), [
-          "User",
-          "Session",
-          "RefreshToken",
+          "RegistrationEmailChallenge",
         ])
         const boundary =
           strongPassword +
@@ -142,7 +157,7 @@ test(
           (strongPassword.length % 2 ? "a" : "")
         for (const [variant, password, status] of [
           ["V008", null, 400],
-          ["V009", boundary, 201],
+          ["V009", boundary, 202],
           ["V010", boundary + "a", 400],
         ] as const) {
           const before = await registrationState(db)
@@ -164,7 +179,7 @@ test(
           assertRegistrationState(
             before,
             await registrationState(db),
-            status === 201 ? ["User", "Session", "RefreshToken"] : [],
+            status === 202 ? ["RegistrationEmailChallenge"] : [],
           )
           t.diagnostic(
             `${variant} registration status ${status} and protected state verified`,

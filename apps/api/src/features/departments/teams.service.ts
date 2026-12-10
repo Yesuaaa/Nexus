@@ -177,15 +177,16 @@ export const teamsService = {
     body: unknown,
     operation: ManagementOperation,
   ) {
-    const parsed = validateTeamUpdateInput(body)
-    if (!parsed.value) {
-      throw new TeamError(400, parsed.error)
-    }
-
     const prisma = getPrisma()!
     const existing = await prisma.team.findFirst({
       where: { id: teamId, departmentId },
     })
+    // An unchanged stored description is kept, not validated again.
+    const parsed = validateTeamUpdateInput(body, existing)
+    if (!parsed.value) {
+      throw new TeamError(400, parsed.error)
+    }
+
     if (!existing) {
       throw new TeamError(404, "Team not found")
     }

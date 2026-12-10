@@ -176,6 +176,8 @@ Admin reviews concerns through **Payroll Requests**, adds responses and moves th
 - Open → In review or Closed.
 - In review → Resolved or Closed.
 
+Like run approvals, a concern is never reviewed by its own subject. An Admin cannot reply to, move or flag a concern they raised or one about their own employee record (`PATCH /api/payroll/requests/:id` returns 403). The admin request reads return `viewerIsSubject` so Payroll Requests shows a note instead of the response form, and Atlas refuses before preparing a card. Neither promises a reply from My Payroll: the Admin can reply there only while still linked to the concern's employee record. A company with a single payroll Admin cannot get that Admin's own concerns reviewed.
+
 Closed/resolved concerns are not generally editable through the update workflow. A concern marked resolved records administrative handling; it does not certify a transfer occurred or a payroll adjustment was executed. Correction/discrepancy concerns can flag a need for financial correction without changing the approved snapshot.
 
 ## 9. Reconcile and investigate exceptions

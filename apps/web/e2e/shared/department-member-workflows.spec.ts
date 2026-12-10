@@ -825,7 +825,7 @@ test("department drawer validates member position, team creation, and team editi
   await page.getByRole("button", { name: "Save details" }).click()
   await expect(
     page.getByText(
-      "Position must contain letters and spaces only (no numbers or symbols)",
+      "Position must include a letter and use only letters, numbers, spaces, and standard punctuation",
       { exact: true },
     ),
   ).toBeVisible()

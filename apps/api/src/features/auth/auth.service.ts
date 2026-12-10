@@ -1,17 +1,26 @@
-import { createHash, randomBytes } from "node:crypto"
-import { Role } from "../../generated/prisma/client.js"
+import { randomBytes } from "node:crypto"
 import { isUniqueConflict } from "../../lib/errors.js"
 import {
   assertStrongPassword,
   withinPasswordByteLimit,
 } from "../../shared/password-policy.js"
-import { normalizedEmail } from "../../shared/validation.js"
+import {
+  isPersonName,
+  normalizePersonName,
+  normalizedEmail,
+} from "../../shared/validation.js"
 import { publicUser } from "../users/users.dto.js"
 import { clearFailures, loginAllowed, recordFailure } from "./auth.limiter.js"
 import { hashPassword, verifyPassword } from "./auth.password.js"
 import { authRepository } from "./auth.repository.js"
 import { validRegistrationProfile } from "./auth.schema.js"
 import { signAccessToken, jwtKey } from "./auth.jwt.js"
+import {
+  authEmailEnabled,
+  registrationProof,
+  sendRegistrationCode,
+} from "./auth.email.js"
+import { tokenHash } from "./auth.tokens.js"
 
 import { approximateSessionLocation } from "./session-location.js"
 import { HttpError as AuthError } from "../../shared/http-error.js"
@@ -22,9 +31,7 @@ const DUMMY_PASSWORD_HASH = await hashPassword(randomBytes(32).toString("hex"))
 /** Feature-named alias of the shared `HttpError`. */
 export { AuthError }
 
-export function tokenHash(token: string): string {
-  return createHash("sha256").update(token).digest("hex")
-}
+export { tokenHash }
 
 export async function issueSession(
   user: Parameters<typeof publicUser>[0],
@@ -38,8 +45,10 @@ export async function issueSession(
     userAgent: userAgent?.slice(0, 512),
     approximateLocation: await approximateSessionLocation(ip),
     userId: user.id,
+    passwordHash: user.passwordHash,
     expiresAt: new Date(Date.now() + SESSION_DAYS * 24 * 60 * 60 * 1000),
   })
+  if (!session) throw new AuthError(401, "Invalid email or password")
   return {
     ...(await signAccessToken(user.id, session.id, session.expiresAt)),
     refreshToken,
@@ -75,20 +84,29 @@ export const authService = {
     password?: unknown
     fullName?: unknown
     contactNumber?: unknown
+    challengeId?: unknown
+    verificationCode?: unknown
   }) {
     if (!authRepository.isDatabaseAvailable()) {
       throw new AuthError(503, "Database unavailable")
     }
     const cleanEmail = normalizedEmail(input.email)
     const password = input.password
-    const fullName = input.fullName
+    const fullName =
+      typeof input.fullName === "string"
+        ? normalizePersonName(input.fullName)
+        : input.fullName
     const contactNumber = input.contactNumber
 
     if (!cleanEmail) {
       throw new AuthError(400, "Provide a valid email address")
     }
     assertStrongPassword(password, (message) => new AuthError(400, message))
-    if (!validRegistrationProfile(fullName, contactNumber)) {
+    if (
+      !validRegistrationProfile(fullName, contactNumber) ||
+      // The registration form's name rule, as in Employee Management.
+      !isPersonName(fullName)
+    ) {
       throw new AuthError(400, "Provide a valid name and contact number")
     }
 
@@ -97,14 +115,33 @@ export const authService = {
       throw new AuthError(409, "Email is already registered")
     }
 
+    if (!authEmailEnabled()) {
+      throw new AuthError(503, "Account email is temporarily unavailable")
+    }
+    if (
+      input.challengeId === undefined &&
+      input.verificationCode === undefined
+    ) {
+      return sendRegistrationCode(cleanEmail)
+    }
+    const proof = registrationProof(
+      cleanEmail,
+      input.challengeId,
+      input.verificationCode,
+    )
+
     try {
-      const user = await authRepository.createUser({
-        email: cleanEmail,
-        fullName: (fullName as string).trim(),
-        contactNumber: (contactNumber as string).trim(),
-        passwordHash: await hashPassword(password),
-        role: Role.USER,
-      })
+      const user = await authRepository.createVerifiedClient(
+        {
+          email: cleanEmail,
+          fullName,
+          contactNumber: (contactNumber as string).trim(),
+          passwordHash: await hashPassword(password),
+        },
+        proof,
+      )
+      if (!user)
+        throw new AuthError(400, "Verification code is invalid or expired")
       return await issueSession(user, input.userAgent, input.ip)
     } catch (error) {
       if (isUniqueConflict(error)) {
@@ -179,6 +216,12 @@ export const authService = {
       throw new AuthError(400, "Current password is incorrect")
     }
     const newPasswordHash = await hashPassword(newPassword)
-    await authRepository.updatePassword(input.userId, newPasswordHash)
+    const updated = await authRepository.updatePassword(
+      input.userId,
+      input.currentPasswordHash,
+      newPasswordHash,
+    )
+    if (!updated.count)
+      throw new AuthError(409, "Password changed. Please try again")
   },
 }

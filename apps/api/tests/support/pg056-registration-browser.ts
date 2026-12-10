@@ -6,6 +6,7 @@ import express from "express"
 import { createApp } from "../../src/app.js"
 import { closeServer, startPgliteDatabase } from "./pglite-app.js"
 import { registrationState } from "./pg056-registration-state.js"
+import { mockRegistrationEmail } from "./registration-email.js"
 
 const key = process.env.PG056_OBSERVER_KEY ?? ""
 assert.match(key, /^[a-f0-9]{32}$/)
@@ -18,6 +19,7 @@ test(
   "PG-056 owned Express rewrite fixture",
   { timeout: 300_000 },
   async (t) => {
+    const registrationCodes = mockRegistrationEmail(t)
     const { db, prisma, beforeShutdown } = await startPgliteDatabase(t)
     const app = express()
     const receipts: unknown[] = []
@@ -68,7 +70,13 @@ test(
             .sort(),
         ]),
       )
-      response.json({ receipts, changed, users, rowSignatures })
+      response.json({
+        receipts,
+        changed,
+        users,
+        rowSignatures,
+        registrationCodes: Object.fromEntries(registrationCodes),
+      })
     })
     app.post("/__pg056/shutdown", (_request, response) => {
       response.once("finish", finish)

@@ -7,10 +7,17 @@ import { createApp } from "../../src/app.js"
 import { issueSession } from "../../src/features/auth/auth.service.js"
 import { getPrisma } from "../../src/lib/db.js"
 import { closeServer, listen } from "../support/pglite-app.js"
+import { postgresOnly } from "../support/postgres-only.js"
 
 test(
   "PG-028-F025-A001-T025 concurrent service replay converges under PostgreSQL row locking",
-  { timeout: 120_000, skip: !process.env.PG028_POSTGRES_URL },
+  {
+    timeout: 120_000,
+    skip: postgresOnly(
+      "PG028_POSTGRES_URL",
+      "a migrated, empty database at postgresql://<user>:<password>@127.0.0.1:<port>/nexus_pg028_replay",
+    ),
+  },
   async (t) => {
     const databaseUrl = process.env.PG028_POSTGRES_URL
     if (!databaseUrl) {

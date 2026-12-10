@@ -169,7 +169,12 @@ async function request<T>(
     "/api/auth/register",
     "/api/auth/refresh",
   ].includes(path)
-  const managedToken = !credentialRequest && !headers.has("Authorization")
+  const accountRecoveryRequest =
+    path === "/api/auth/forgot-password" || path === "/api/auth/reset-password"
+  const managedToken =
+    !credentialRequest &&
+    !accountRecoveryRequest &&
+    !headers.has("Authorization")
   const assertCurrentSession = () => {
     if ((managedToken || credentialRequest) && sessionVersion !== version) {
       throw new ApiError("Session changed. Please try again.", 409)
@@ -263,18 +268,54 @@ export async function signInToPortal(
   throw new PortalAccessError(portal)
 }
 
-export async function register(data: RegistrationData): Promise<Account> {
+export async function register(
+  data: RegistrationData & { challengeId?: string; verificationCode?: string },
+): Promise<Account | { challengeId: string }> {
   const version = ++sessionVersion
-  const result = await request<unknown>("/api/auth/register", {
-    method: "POST",
-    body: JSON.stringify(data),
-  })
+  const response = await request<Response>(
+    "/api/auth/register",
+    { method: "POST", body: JSON.stringify(data) },
+    false,
+    true,
+  )
+  const result: unknown = await response.json()
   if (sessionVersion !== version)
     throw new ApiError("Session changed. Please try again.", 409)
+  if (response.status === 202) {
+    if (
+      result &&
+      typeof result === "object" &&
+      "challengeId" in result &&
+      typeof result.challengeId === "string" &&
+      result.challengeId
+    )
+      return { challengeId: result.challengeId }
+    throw new ApiError(
+      "Invalid authentication response. Please try again.",
+      502,
+    )
+  }
   assertAuthResult(result)
   clearCachedAppearance()
   storeTokens(result)
   return result.user
+}
+
+export function requestPasswordReset(email: string): Promise<void> {
+  return request("/api/auth/forgot-password", {
+    method: "POST",
+    body: JSON.stringify({ email }),
+  })
+}
+
+export function resetPassword(
+  token: string,
+  newPassword: string,
+): Promise<void> {
+  return request("/api/auth/reset-password", {
+    method: "POST",
+    body: JSON.stringify({ token, newPassword }),
+  })
 }
 
 export function getCurrentAccount(): Promise<{ user: Account }> {

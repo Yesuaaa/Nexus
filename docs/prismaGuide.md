@@ -72,7 +72,7 @@ This initializes a new database from migration history or applies pending migrat
 
 Generating the client updates TypeScript code; it does not update database tables. Prisma 7 requires explicit client generation and seeding after migrations. Nexus's API `dev`, `build`, `typecheck`, and `test` scripts already generate the client. See the [Prisma 7 CLI reference](https://www.prisma.io/docs/orm/v7/reference/prisma-cli-reference).
 
-The seed script creates the standard company departments and 15 default services. Service seeds are idempotent: rerunning the script refreshes their descriptions and department assignments while preserving any active or inactive status selected in Service Management.
+The seed script creates the standard company departments and the five catalog services (Brand Identity Design, Customer Onboarding, Landing Page Optimization, Marketing Analytics & Reporting, and Technical SEO Audit) with their packages, key benefits, cover image paths, and department assignments. It matches the catalog published by migration `20261207100000_replace_legacy_service_catalog` and never recreates the 15 retired listings. The seed creates the catalog only on a database that has never had one: no services, and no Service Management change still in the 30-day operation log. Once any service exists, rerunning the seed never creates, recreates, or changes a service, so services an admin deleted or renamed are not added back, and every existing service keeps its description, availability, departments, packages, prices, and key benefits.
 
 To seed only the prerequisite departments and services without processing account bootstrap variables, run:
 
@@ -80,7 +80,7 @@ To seed only the prerequisite departments and services without processing accoun
 pnpm --filter @nexus/api db:seed:services
 ```
 
-To seed the five additional services and their departments, run the separate catalog command.
+`db:seed:services:additional` seeds the same catalog but only the departments it uses.
 
 ```sh
 pnpm --filter @nexus/api db:seed:services:additional
@@ -182,7 +182,8 @@ The seed uses the runtime connection from `getPrisma()` and runs these steps in 
 
 1. Create a Superadmin if none exists. An existing Superadmin causes this step to be skipped, even if inactive. Otherwise, valid bootstrap credentials and an unused email are required.
 2. Create the optional Admin if both Admin variables are supplied. An existing Admin with that email is skipped; another role using the email causes an error.
-3. Upsert Executive, Administration, Advertising, Marketing, Customer Success, SEO, and Information Technology departments. Existing departments with those names have their code and description updated.
+3. Create the Executive, Administration, Advertising, Marketing, Customer Success, SEO, and Information Technology departments that do not exist yet. A department that already uses one of those names or codes (`EXEC`, `ADMIN`, `ADV`, `MKT`, `CS`, `SEO`, `IT`), including one an admin renamed, is left unchanged.
+4. Create the five catalog services if the database has never had a service catalog. Existing services are not changed.
 
 The seed does not reset existing account passwords or reactivate accounts. If an earlier step fails, later steps do not run. Remove bootstrap passwords from the environment after setup.
 

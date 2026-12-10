@@ -1,8 +1,10 @@
 import type { EmploymentType } from "../api/employees-api"
 import {
-  LETTERS_ONLY_NAME_PATTERN,
+  JOB_TITLE_PATTERN,
+  NAME_PATTERN,
   PH_MOBILE_PATTERN,
   isValidEmail,
+  normalizeName,
   passwordIssue,
 } from "../../../lib/validation.ts"
 
@@ -59,7 +61,7 @@ export function validateEmployeeDraft(
 ): EmployeeFieldErrors {
   const errors: EmployeeFieldErrors = {}
   const employeeId = draft.employeeId.trim()
-  const fullName = draft.fullName.trim()
+  const fullName = normalizeName(draft.fullName)
   const email = draft.email.trim()
   const contactNumber = draft.contactNumber.trim()
   const position = draft.position.trim()
@@ -74,8 +76,9 @@ export function validateEmployeeDraft(
   if (!fullName) errors.fullName = "Full name is required."
   else if (fullName.length < 2 || fullName.length > 100)
     errors.fullName = "Full name must be between 2 and 100 characters."
-  else if (!LETTERS_ONLY_NAME_PATTERN.test(fullName))
-    errors.fullName = "Full name must contain letters and spaces only."
+  // Same rule as registration (auth/model/schema.ts) and the API.
+  else if (!NAME_PATTERN.test(fullName))
+    errors.fullName = "Letters, spaces, hyphens, apostrophes and periods only."
 
   if (!email) errors.email = "Email is required."
   else if (
@@ -94,8 +97,9 @@ export function validateEmployeeDraft(
     errors.position = "Position must be at least 2 characters."
   else if (position.length > 100)
     errors.position = "Position must be 100 characters or fewer."
-  else if (!LETTERS_ONLY_NAME_PATTERN.test(position))
-    errors.position = "Position must contain letters and spaces only."
+  else if (!JOB_TITLE_PATTERN.test(position))
+    errors.position =
+      "Enter a job title using letters, numbers, and standard punctuation."
 
   if (!draft.employmentType)
     errors.employmentType = "Select an employment type."

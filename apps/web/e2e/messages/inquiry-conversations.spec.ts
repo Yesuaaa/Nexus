@@ -296,11 +296,11 @@ for (const width of [1440, 390]) {
       menu.getByRole("group", { name: "Projects & Schedule" }),
     ).toContainText("My Projects")
     await expect(menu.getByRole("group", { name: "Messages" })).toContainText(
-      "Inquiry Chat",
+      "Inquiry",
     )
     await page
       .getByRole("navigation", { name: "Main menu" })
-      .getByRole("link", { name: "Inquiry Chat", exact: true })
+      .getByRole("link", { name: "Inquiry", exact: true })
       .click()
     const search = page.getByRole("searchbox", { name: "Search services" })
     await search.fill("website")
@@ -577,7 +577,7 @@ test("a department head replies in a shared client inquiry", async ({
   await expect(
     page
       .getByRole("navigation", { name: "Main menu" })
-      .getByRole("link", { name: "Inquiry Chat", exact: true }),
+      .getByRole("link", { name: "Inquiry", exact: true }),
   ).toHaveCount(0)
   await page.goto("/messages?mode=inquiry")
   await expect(
@@ -585,11 +585,11 @@ test("a department head replies in a shared client inquiry", async ({
   ).toHaveAttribute("href", "/request-inbox/overview")
   await page.goto("/request-inbox")
   await expect(
-    page.getByRole("link", { name: "Inquiry Chat", exact: true }),
+    page.getByRole("link", { name: "Inquiry", exact: true }),
   ).toHaveAccessibleDescription("1 unread message")
   await page
     .getByRole("navigation", { name: "Main menu" })
-    .getByRole("link", { name: "Inquiry Chat", exact: true })
+    .getByRole("link", { name: "Inquiry", exact: true })
     .click()
   await expect(page).toHaveURL(/\/messages\?mode=inquiry/)
   await expect(

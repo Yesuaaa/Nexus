@@ -9,6 +9,7 @@ import {
   Archive,
   ArrowLeft,
   ChevronDown,
+  FolderKanban,
   List,
   LoaderCircle,
   MessageSquare,
@@ -55,7 +56,9 @@ import { errorMessage } from "@/lib/error-message"
 import { watchVisibleRefresh } from "@/lib/visible-refresh"
 import { useWorkspaceModuleId } from "@/features/workspaces/providers/workspace-provider"
 import { getWorkspaceModules } from "@/features/dashboard/model/workspace-modules"
-import { getMessagesView } from "../model/messages-view"
+import { getMessagesView, messagesViewHref } from "../model/messages-view"
+import { ManagementViewToggle } from "@/components/layout/management-view-toggle"
+import { ModuleTransition } from "@/components/layout/module-transition"
 import { canInspectBusinessConversations } from "@/features/auth/model/permissions"
 import {
   canUseInquiryChat,
@@ -145,7 +148,7 @@ export function MessagesPage(props: MessagesPageProps) {
   }
   return (
     <ConversationInbox
-      key={`${mode}:${serviceOnly}:${projectOnly}`}
+      key={mode}
       {...props}
       mode={mode}
       serviceOnly={serviceOnly}
@@ -198,11 +201,9 @@ function ConversationInbox({
   const canUseInternalChat = !isClient
   const canUseProjectChat =
     !serviceOnly && (isClient || account.role === "STAFF")
-  const listHref = serviceOnly
-    ? "/messages?scope=service"
-    : projectOnly
-      ? "/messages?scope=project"
-      : "/messages"
+  const serviceHref = isClient ? "/messages" : messagesViewHref("service")
+  const projectHref = messagesViewHref("project")
+  const listHref = projectOnly ? projectHref : serviceHref
   const projectChats = useProjectConversations(
     mode === "requests" && canUseProjectChat,
     view,
@@ -519,7 +520,7 @@ function ConversationInbox({
       ? (internalResult?.unreadCount ?? 0)
       : (result?.unreadCount ?? 0) + (projectChats.result?.unreadCount ?? 0)
   const sharedConversations = orderConversations([
-    ...(result?.conversations ?? [])
+    ...(projectOnly ? [] : (result?.conversations ?? []))
       .filter(
         (conversation) =>
           (conversation.status === "ARCHIVED") === (view === "archived"),
@@ -530,12 +531,14 @@ function ConversationInbox({
         updatedAt: conversation.updatedAt,
         conversation,
       })),
-    ...(projectChats.result?.conversations ?? []).map((conversation) => ({
-      kind: "project" as const,
-      id: conversation.id,
-      updatedAt: conversation.updatedAt,
-      conversation,
-    })),
+    ...(serviceOnly ? [] : (projectChats.result?.conversations ?? [])).map(
+      (conversation) => ({
+        kind: "project" as const,
+        id: conversation.id,
+        updatedAt: conversation.updatedAt,
+        conversation,
+      }),
+    ),
   ])
   const conversationsLoading = (!projectOnly && loading) || projectChats.loading
   const visibleConversations = sharedConversations.filter((entry) => {
@@ -638,11 +641,13 @@ function ConversationInbox({
               railCollapsed && "hidden max-[767px]:block",
             )}
           >
-            {serviceOnly
-              ? "Service Messages"
-              : projectOnly
-                ? "Project Messages"
-                : "Messages"}
+            {isClient
+              ? "Messages"
+              : serviceOnly
+                ? "Service Messages"
+                : projectOnly
+                  ? "Project Messages"
+                  : "Messages"}
           </h1>
           {mode === "requests" && Boolean(unreadCount) && (
             <span
@@ -678,6 +683,31 @@ function ConversationInbox({
             </button>
           )}
         </header>
+        {isClient && (
+          <ManagementViewToggle
+            ariaLabel="Chat type"
+            active={projectOnly ? "project" : "service"}
+            views={[
+              { value: "service", label: "Service chats", icon: MessageSquare },
+              { value: "project", label: "Project chats", icon: FolderKanban },
+            ]}
+            compact={railCollapsed}
+            className={cn(
+              "mx-5 mb-3",
+              railCollapsed &&
+                "mx-2 flex-col max-[767px]:mx-5 max-[767px]:flex-row",
+            )}
+            onChange={(scope) => {
+              const href = scope === "project" ? projectHref : serviceHref
+              router.push(
+                view === "archived"
+                  ? `${href}${href.includes("?") ? "&" : "?"}view=archived`
+                  : href,
+                { scroll: false },
+              )
+            }}
+          />
+        )}
         {canInspectBusinessConversations(account) && (
           <Link
             href="/messages/oversight"
@@ -692,7 +722,7 @@ function ConversationInbox({
           collapsed={railCollapsed}
           onExpand={() => setConversationRail(false)}
           trailingAction={
-            mode === "requests" && canUseProjectChat ? (
+            mode === "requests" && (isClient || canUseProjectChat) ? (
               <Button
                 type="button"
                 variant="outline"
@@ -798,12 +828,18 @@ function ConversationInbox({
                   )}
                 >
                   {view === "archived"
-                    ? "Completed project chats will appear here."
-                    : serviceOnly
-                      ? "Client conversations appear here when a service request is accepted by your department. Bookings with the same client share one conversation."
-                      : projectOnly
-                        ? "Conversations appear here when your assigned projects start."
-                        : "Conversations appear here when a service request is accepted or an assigned project starts."}
+                    ? projectOnly
+                      ? "Completed project chats will appear here."
+                      : "Archived service chats will appear here."
+                    : isClient
+                      ? projectOnly
+                        ? "Your project chats will appear here when your projects start."
+                        : "Your service chats will appear here when your bookings are accepted."
+                      : serviceOnly
+                        ? "Client conversations appear here when a service request is accepted by your department. Bookings with the same client share one conversation."
+                        : projectOnly
+                          ? "Conversations appear here when your assigned projects start."
+                          : "Conversations appear here when a service request is accepted or an assigned project starts."}
                 </p>
               </div>
             )}
@@ -824,6 +860,7 @@ function ConversationInbox({
                   key={`project:${entry.id}`}
                   conversation={entry.conversation}
                   accountId={account.id}
+                  isClient={isClient}
                   projectId={projectId}
                   view={view}
                   railCollapsed={railCollapsed}
@@ -1084,61 +1121,65 @@ function ConversationInbox({
           !hasSelection && "max-[767px]:hidden",
         )}
       >
-        {mode === "requests" && projectId ? (
-          <InternalConversation
-            conversationId={projectId}
-            kind="project"
-            transport={projectConversationTransport}
-            onLatestMessage={projectChats.onMessage}
-            onConversationRead={projectChats.onRead}
-            listHref={
-              view === "archived"
-                ? `${listHref}${listHref.includes("?") ? "&" : "?"}view=archived`
-                : listHref
-            }
-          />
-        ) : mode === "requests" && requestId ? (
-          <RequestConversation
-            requestId={requestId}
-            clientName={selected?.client.fullName || undefined}
-            requestTitle={selected?.title}
-            onLatestMessage={updatePreview}
-            onConversationRead={updateUnreadCounts}
-            listHref={listHref}
-          />
-        ) : mode === "internal" && internalId ? (
-          <InternalConversation
-            conversationId={internalId}
-            participantName={
-              selectedInternal?.participant.fullName || undefined
-            }
-            onLatestMessage={updateInternalPreview}
-            onConversationRead={updateInternalUnreadCounts}
-            listHref="/messages?mode=internal"
-          />
-        ) : (
-          <div className="grid flex-1 place-content-center px-6 text-center text-[color:var(--portal-secondary-text,#52627a)]">
-            <MessageSquare
-              size={36}
-              aria-hidden="true"
-              className="mx-auto mb-3"
+        <ModuleTransition
+          key={`${mode}:${projectId ?? requestId ?? internalId ?? "empty"}`}
+        >
+          {mode === "requests" && projectId ? (
+            <InternalConversation
+              conversationId={projectId}
+              kind="project"
+              transport={projectConversationTransport}
+              onLatestMessage={projectChats.onMessage}
+              onConversationRead={projectChats.onRead}
+              listHref={
+                view === "archived"
+                  ? `${listHref}${listHref.includes("?") ? "&" : "?"}view=archived`
+                  : listHref
+              }
             />
-            <h2 className="text-base font-semibold text-foreground">
-              Select a conversation
-            </h2>
-            <p className="text-xs leading-6">
-              {mode === "internal"
-                ? "Choose a staff member or administrator to start a private chat."
-                : isClient
-                  ? "Choose a conversation to discuss your bookings or projects."
-                  : serviceOnly
-                    ? "Choose a client conversation to discuss their service bookings."
-                    : projectOnly
-                      ? "Choose an assigned project to message its client and project participants."
-                      : "Choose a client or project team conversation."}
-            </p>
-          </div>
-        )}
+          ) : mode === "requests" && requestId ? (
+            <RequestConversation
+              requestId={requestId}
+              clientName={selected?.client.fullName || undefined}
+              requestTitle={selected?.title}
+              onLatestMessage={updatePreview}
+              onConversationRead={updateUnreadCounts}
+              listHref={listHref}
+            />
+          ) : mode === "internal" && internalId ? (
+            <InternalConversation
+              conversationId={internalId}
+              participantName={
+                selectedInternal?.participant.fullName || undefined
+              }
+              onLatestMessage={updateInternalPreview}
+              onConversationRead={updateInternalUnreadCounts}
+              listHref="/messages?mode=internal"
+            />
+          ) : (
+            <div className="grid flex-1 place-content-center px-6 text-center text-[color:var(--portal-secondary-text,#52627a)]">
+              <MessageSquare
+                size={36}
+                aria-hidden="true"
+                className="mx-auto mb-3"
+              />
+              <h2 className="text-base font-semibold text-foreground">
+                Select a conversation
+              </h2>
+              <p className="text-xs leading-6">
+                {mode === "internal"
+                  ? "Choose a staff member or administrator to start a private chat."
+                  : isClient
+                    ? "Choose a conversation to discuss your bookings or projects."
+                    : serviceOnly
+                      ? "Choose a client conversation to discuss their service bookings."
+                      : projectOnly
+                        ? "Choose an assigned project to message its client and project participants."
+                        : "Choose a client or project team conversation."}
+              </p>
+            </div>
+          )}
+        </ModuleTransition>
       </main>
     </>
   )

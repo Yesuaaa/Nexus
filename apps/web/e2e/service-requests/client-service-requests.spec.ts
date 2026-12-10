@@ -401,6 +401,22 @@ test("request history refreshes explicitly and keeps details status aligned with
   if (process.env.PG059_MODE === "mock") await verifyPg059Refresh(page)
 })
 
+test("cached dark appearance styles the account loader before hydration", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    sessionStorage.setItem("nexus.auth.token", "test-client")
+    sessionStorage.setItem("nexus.portal.appearance", "dark")
+  })
+  await page.route("**/_next/static/**/*.js", (route) => route.abort())
+  await page.goto("/service-requests", { waitUntil: "domcontentloaded" })
+  const loader = page
+    .getByRole("status")
+    .filter({ hasText: "Loading your account" })
+  await expect(loader).toBeVisible()
+  await expect(loader).toHaveCSS("background-color", "rgb(16, 21, 33)")
+})
+
 test("appearance toggle shows unavailable cursor while saving and reload keeps dark loading screen", async ({
   page,
 }) => {
@@ -495,6 +511,7 @@ test("appearance toggle shows unavailable cursor while saving and reload keeps d
     "data-portal-appearance",
     "dark",
   )
+  await expect(loadingStatus).toHaveCSS("background-color", "rgb(16, 21, 33)")
   releaseMe?.()
   await reloadPromise
   await expect(page.locator("body")).toHaveAttribute(

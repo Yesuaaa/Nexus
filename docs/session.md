@@ -6,7 +6,7 @@ Authentication uses signed JWT access tokens with database-backed sessions and r
 
 ### JWT Access Tokens
 
-- Login and registration issue an HS256-signed JWT using `jose`.
+- Login and completed registration issue an HS256-signed JWT using `jose`.
 - Access tokens last 15 minutes and cannot outlive their database session.
 - Verification checks the signature, algorithm, token type, issuer, audience, user identifier, session identifier, issued-at time, maximum age, and expiry.
 - Unsigned, malformed, tampered, future-issued, and expired tokens are rejected. Bearer tokens are limited to 4096 characters.
@@ -31,7 +31,7 @@ Authentication uses signed JWT access tokens with database-backed sessions and r
 ### Immediate Session Revocation
 
 - Logout revokes the current session.
-- Password changes revoke all sessions for the account.
+- Email password resets and Superadmin password resets revoke all sessions for the account.
 - Account deactivation, archival, and permanent deletion prevent further access.
 - Deleting a session also deletes its refresh-token history through a database cascade.
 
@@ -56,23 +56,27 @@ Authentication uses signed JWT access tokens with database-backed sessions and r
 
 ## API Contract
 
-| Endpoint                         | Behavior                                                                                         |
-| -------------------------------- | ------------------------------------------------------------------------------------------------ |
-| `POST /api/auth/register`        | Creates an account and returns `token`, `refreshToken`, `expiresIn`, and `user`                  |
-| `POST /api/auth/login`           | Authenticates credentials and returns `token`, `refreshToken`, `expiresIn`, and `user`           |
-| `POST /api/auth/refresh`         | Accepts `{ "refreshToken": "..." }` and returns rotated `token`, `refreshToken`, and `expiresIn` |
-| `GET /api/auth/me`               | Returns the current account after JWT and database validation                                    |
-| `POST /api/auth/logout`          | Revokes the authenticated session                                                                |
-| `POST /api/auth/change-password` | Changes the password and revokes all account sessions                                            |
+| Endpoint                         | Behavior                                                                                                                                                                                                                                       |
+| -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST /api/auth/register`        | Sends a code and returns `202` with a `challengeId`. Submit the registration details with that ID and a valid `verificationCode` to create the account and receive `201` with the session. If account email is disabled, signup returns `503`. |
+| `POST /api/auth/forgot-password` | Accepts `{ "email": "..." }` and returns `204` for every valid address when enabled. Eligible accounts receive a reset link.                                                                                                                   |
+| `POST /api/auth/reset-password`  | Accepts `{ "token": "...", "newPassword": "..." }`, consumes the link, changes the password, and revokes existing sessions in one transaction. Returns `204`.                                                                                  |
+| `POST /api/auth/login`           | Authenticates credentials and returns `token`, `refreshToken`, `expiresIn`, and `user`                                                                                                                                                         |
+| `POST /api/auth/refresh`         | Accepts `{ "refreshToken": "..." }` and returns rotated `token`, `refreshToken`, and `expiresIn`                                                                                                                                               |
+| `GET /api/auth/me`               | Returns the current account after JWT and database validation                                                                                                                                                                                  |
+| `POST /api/auth/logout`          | Revokes the authenticated session                                                                                                                                                                                                              |
+| `POST /api/auth/change-password` | Changes the password after checking the current password.                                                                                                                                                                                      |
 
 Access JWTs use token type `at+jwt`, issuer `nexus-api`, audience `nexus-web`, and claims `sub`, `sid`, `iss`, `aud`, `iat`, `exp`, and `jti`. Verified expired tokens return HTTP 401 with code `ACCESS_TOKEN_EXPIRED`; the browser uses that code to initiate refresh.
 
 ## Database Records
 
-| Record         | Purpose                                                                                               |
-| -------------- | ----------------------------------------------------------------------------------------------------- |
-| `Session`      | Links the user to the absolute expiry and current refresh-token hash in `tokenHash`                   |
-| `RefreshToken` | Stores issued refresh-token hashes, their session, creation time, and optional `consumedAt` timestamp |
+| Record                       | Purpose                                                                                                 |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `Session`                    | Links the user to the absolute expiry and current refresh-token hash in `tokenHash`                     |
+| `RefreshToken`               | Stores issued refresh-token hashes, their session, creation time, and optional `consumedAt` timestamp   |
+| `RegistrationEmailChallenge` | Stores a keyed hash of the registration code, expiry, and the remaining attempts for one email address. |
+| `PasswordResetChallenge`     | Stores the current reset-link hash and expiry for an account.                                           |
 
 Migration `20261030180000_jwt_sessions` creates refresh-token persistence and invalidates legacy opaque-token sessions. Business records are preserved. The migration was tested offline and has not been applied to the live database as part of this implementation.
 
@@ -87,6 +91,27 @@ node -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'
 ```
 
 Store the value in the API secret configuration, `apps/api/.env` for direct development, or the root `.env` for Docker Compose. Never commit it or expose it through a public environment variable. API replicas must use the same key.
+
+### Resend account emails
+
+Verify a sending domain in Resend and create a sending API key. Keep click tracking disabled for the account email domain so reset links go directly to Converyn. [Resend domain setup](https://resend.com/docs/dashboard/domains/introduction)
+
+Set the following on the API. For direct development and development Compose, use `apps/api/.env.local`. For production Compose, pass the variables to Compose and use `PROD_WEB_ORIGIN` for the public web address.
+
+| Variable             | Value                                                                                                                                       |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `AUTH_EMAIL_ENABLED` | `true` enables public client signup and self-service password resets. Signup requires an emailed verification code. The default is `false`. |
+| `AUTH_EMAIL_FROM`    | A sender on the verified domain, such as `Converyn <accounts@auth.example.com>`.                                                            |
+| `RESEND_API_KEY`     | Server-only Resend sending key.                                                                                                             |
+| `WEB_ORIGIN`         | The public HTTPS web origin used in reset links. Loopback HTTP is supported for local development.                                          |
+
+Apply migration `20261209000000_auth_email_challenges` before deploying the API and web changes together. Hosted Supabase migrations require the approved production release workflow. Enable the setting on all API replicas together.
+
+Migration `20261209010000_auth_email_runtime_policies` enables row-level security on both challenge tables and grants challenge access to the database role used by the Express API. The approved release obtains that role from its verified `DATABASE_URL` connection. Supabase client roles have no access to the challenge tables. The release sets the role input inside the migration transaction so both direct PostgreSQL and Supabase session pooler connections can run it. After checking the policies and privileges, it records the checked-in migration through Prisma. Apply it through the database release workflow and deploy the API from the same release commit so its readiness check matches the database's migration history.
+
+Registration codes expire after 15 minutes and allow up to five attempts per code. A new code replaces the previous one. Reset links expire after 30 minutes and can be used once. Requests for a new code or reset email have a one-minute cooldown per address or account in addition to the API's per-source limits. Successful registration or password recovery records verification of the current email address. Changing the address clears that record. Changing email, password, role, or account lifecycle status invalidates pending reset links.
+
+Existing active clients and workforce accounts can request a reset at the address on their account. Changing that address switches the account to assisted recovery so an editor cannot gain password-reset access by assigning a new address. The recovery page directs clients to support and workforce users to a Superadmin if the link does not arrive. Reset delivery runs asynchronously in the API process, and provider failures are logged without recipient addresses or secrets. A user can request another email after the cooldown if delivery fails or the API restarts during delivery.
 
 The database migration and coordinated API/web rebuild are required before enabling this implementation in a deployed environment. The migration signs existing sessions out. Production requires HTTPS and the intended `WEB_ORIGIN`. The production runtime image does not include migration tooling; migrations run from the source checkout or a dedicated migration job.
 

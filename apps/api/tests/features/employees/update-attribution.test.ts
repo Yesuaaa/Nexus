@@ -286,6 +286,82 @@ test(
     )
 
     await t.test(
+      "a stored name re-sent in another Unicode form is not a name change",
+      async () => {
+        const first = await prisma.department.create({
+          data: { name: "Name kept" },
+        })
+        const second = await prisma.department.create({
+          data: { name: "Name moved" },
+        })
+        await member("decomposed", first.id)
+        // A legacy name stored with a separately typed accent.
+        const stored = "José Rizal".normalize("NFD")
+        assert.notEqual(stored, stored.normalize("NFC"))
+        await prisma.employee.update({
+          where: { id: "hr-decomposed" },
+          data: { fullName: stored },
+        })
+        await prisma.user.update({
+          where: { id: "decomposed" },
+          data: { fullName: stored },
+        })
+        const names = async () => [
+          (
+            await prisma.employee.findUniqueOrThrow({
+              where: { id: "hr-decomposed" },
+            })
+          ).fullName,
+          (
+            await prisma.user.findUniqueOrThrow({
+              where: { id: "decomposed" },
+            })
+          ).fullName,
+        ]
+
+        // The form re-sends every field; only the department changes.
+        for (const fullName of [stored, stored.normalize("NFC")]) {
+          const before = (await events()).length
+          await update("hr-decomposed", {
+            fullName,
+            email: "decomposed@update-attribution.test",
+            contactNumber: "09123456789",
+            position: "Private Job Sentinel",
+            employmentType: "FULL_TIME",
+            startDate: "2026-01-01",
+            departmentId: fullName === stored ? second.id : first.id,
+            teamId: null,
+          })
+          const rows = await operationAfter(before, "admin")
+          assert.equal(
+            rows.some((r) => r.action === "PROFILE_UPDATED"),
+            false,
+            JSON.stringify(rows),
+          )
+          assert.ok(
+            rows.some(
+              (r) =>
+                r.subjectType === "EMPLOYEE" &&
+                r.action === "ASSIGNMENT_CHANGED",
+            ),
+          )
+          assert.deepEqual(await names(), [stored, stored])
+        }
+
+        // An actual rename is still saved, normalized, to both records.
+        const before = (await events()).length
+        await update("hr-decomposed", { fullName: "José Rizal Cruz" })
+        const renamed = await operationAfter(before, "admin")
+        assert.deepEqual(
+          renamed.find((r) => r.action === "PROFILE_UPDATED")?.changedFields,
+          ["fullName"],
+        )
+        const expected = "José Rizal Cruz".normalize("NFC")
+        assert.deepEqual(await names(), [expected, expected])
+      },
+    )
+
+    await t.test(
       "default and selected Head handoffs attribute department and replacement membership effects",
       async () => {
         const { team } = await fixture("handoff", true)

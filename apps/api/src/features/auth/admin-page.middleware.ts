@@ -22,8 +22,11 @@ export function guardAdminPages(
   return (request, _response, next) => {
     const user = request.auth?.user
     if (user?.role === "ADMIN" && Array.isArray(user.adminPageAccess)) {
+      // Express matches routes case-insensitively, so `/runs/:id/APPROVE`
+      // reaches the `/approve` handler. Resolve the page grant from the same
+      // lowercased path, or a case variant would fall through to a weaker rule.
       const access = resolve(
-        request.path.replace(/\/$/, "") || "/",
+        request.path.toLowerCase().replace(/\/$/, "") || "/",
         request.method === "HEAD" ? "GET" : request.method,
       )
       if (!access.some((grant) => allowsAdminPage(user, ...grant)))

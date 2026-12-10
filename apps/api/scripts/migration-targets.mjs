@@ -1,5 +1,17 @@
 const localHosts = new Set(["localhost", "127.0.0.1", "[::1]", "db"])
 
+/** @param {string | undefined} roleOid */
+export function authEmailReleaseApplicationName(roleOid) {
+  if (
+    !roleOid ||
+    !/^[1-9]\d{0,9}$/.test(roleOid) ||
+    Number(roleOid) > 4_294_967_295
+  ) {
+    throw new Error("Expected the database OID of the API runtime role")
+  }
+  return `nexus-release-auth:${roleOid}`
+}
+
 /** @param {string | undefined} value */
 export function isLocalMigrationTarget(value) {
   try {

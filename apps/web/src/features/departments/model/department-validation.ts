@@ -4,6 +4,8 @@
  * Imported by unit tests under `node --test`, so avoid `@/` path aliases here.
  */
 
+import { JOB_TITLE_PATTERN } from "../../../lib/validation.ts"
+
 export const DEPARTMENT_LETTERS_SPACES_PATTERN = /^[\p{L} ]+$/u
 export const DEPARTMENT_CODE_PATTERN = /^[A-Z]+$/
 export const DEPARTMENT_DESCRIPTION_PATTERN = /^[\p{L} .,\r\n]+$/u
@@ -36,13 +38,32 @@ function isValidDescriptionText(value: string): boolean {
   )
 }
 
+/**
+ * Edit forms re-send the stored description, and older descriptions may
+ * contain numbers or symbols. Like the API, only a description that differs
+ * from the stored one (both trimmed) is checked; pass `storedDescription`
+ * when editing an existing department or team.
+ */
+function descriptionToValidate(
+  description: string,
+  storedDescription: string | null | undefined,
+): string {
+  const next = description.trim()
+  if (storedDescription === undefined) return next
+  return next === (storedDescription ?? "").trim() ? "" : next
+}
+
 export function validateDepartmentDraft(
   draft: DepartmentDraft,
+  storedDescription?: string | null,
 ): DepartmentFieldErrors {
   const errors: DepartmentFieldErrors = {}
   const name = draft.name.trim()
   const code = draft.code.trim().toUpperCase()
-  const description = draft.description.trim()
+  const description = descriptionToValidate(
+    draft.description,
+    storedDescription,
+  )
 
   if (!name) {
     errors.name = "Please enter a department name"
@@ -85,16 +106,24 @@ export function validateMemberPosition(value: string): string | undefined {
   if (position.length < 2 || position.length > 100) {
     return "Position must be between 2 and 100 characters"
   }
-  if (!DEPARTMENT_LETTERS_SPACES_PATTERN.test(position)) {
-    return "Position must contain letters and spaces only (no numbers or symbols)"
+  // Same job-title rule as Employee Management: the member drawer resends
+  // the position with every team change.
+  if (!JOB_TITLE_PATTERN.test(position)) {
+    return "Position must include a letter and use only letters, numbers, spaces, and standard punctuation"
   }
   return undefined
 }
 
-export function validateTeamDraft(draft: TeamDraft): TeamFieldErrors {
+export function validateTeamDraft(
+  draft: TeamDraft,
+  storedDescription?: string | null,
+): TeamFieldErrors {
   const errors: TeamFieldErrors = {}
   const name = draft.name.trim()
-  const description = draft.description.trim()
+  const description = descriptionToValidate(
+    draft.description,
+    storedDescription,
+  )
 
   if (!name) {
     errors.name = "Please enter a team name"
@@ -108,6 +137,8 @@ export function validateTeamDraft(draft: TeamDraft): TeamFieldErrors {
   if (description) {
     if (description.length > DEPARTMENT_DESCRIPTION_MAX_LENGTH) {
       errors.description = `Team description must be ${DEPARTMENT_DESCRIPTION_MAX_LENGTH} characters or fewer`
+    } else if (!isValidDescriptionText(description)) {
+      errors.description = "Team description cannot contain numbers or symbols"
     }
   }
 

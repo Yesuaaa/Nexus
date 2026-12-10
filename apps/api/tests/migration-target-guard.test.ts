@@ -87,6 +87,28 @@ test("the release config refuses remote commands outside the release workflow", 
     ]),
     /release config only runs checked-in migrations/i,
   )
+  assert.match(
+    runPrisma(target, [
+      "migrate",
+      "resolve",
+      "--applied",
+      "20261209010000_auth_email_runtime_policies",
+      "--config",
+      "prisma.release.config.ts",
+    ]),
+    /hosted migrations require the approved release workflow/i,
+  )
+  assert.match(
+    runPrisma(target, [
+      "migrate",
+      "resolve",
+      "--applied",
+      "20261209000000_auth_email_challenges",
+      "--config",
+      "prisma.release.config.ts",
+    ]),
+    /release config only runs checked-in migrations/i,
+  )
 })
 
 test("hosted connections match the release project and restrict migration ports", async () => {

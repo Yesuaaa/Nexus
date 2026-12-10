@@ -5,33 +5,43 @@ import { FormTextarea } from "@/components/ui/form-input"
 import { Form } from "@/components/ui/form"
 
 import { useRef, useState } from "react"
-import { Upload } from "lucide-react"
+import { FileText, Upload, X } from "lucide-react"
 import { sileo } from "@/lib/toast"
 import { Button } from "@/components/ui/button"
 import { Pill } from "@/components/ui/pill"
 import type { WorkflowControls } from "../hooks/use-request-workflow"
-import type { WorkflowRequirement } from "../model/workflow"
+import type { WorkflowFile, WorkflowRequirement } from "../model/workflow"
 import { AttachmentPreview, attachmentAccept } from "./attachment-preview"
 import { WorkflowField, workflowButton } from "./workflow-primitives"
 
 export function RequirementResponseForm({
   requirement,
+  workflowFiles,
   controls,
 }: {
   requirement: WorkflowRequirement
+  workflowFiles: WorkflowFile[]
   controls: WorkflowControls
 }) {
   const [files, setFiles] = useState<File[]>([])
+  const [skippedFileIds, setSkippedFileIds] = useState<string[]>([])
   const [submitting, setSubmitting] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
   const uploads = useRef(new Map<File, string>())
   const inFlight = useRef(false)
   const busy = submitting || controls.busy
-  const retainedFileIds = requirement.fileIds?.length
+  // Files from a rejected response. They are resent unless the client skips
+  // them; the response replaces the rejected attachments on the server, but
+  // skipped files stay in the request's file history for the department.
+  const previousFileIds = requirement.fileIds?.length
     ? requirement.fileIds
     : requirement.fileId
       ? [requirement.fileId]
       : []
+  const retainedFileIds = previousFileIds.filter(
+    (id) => !skippedFileIds.includes(id),
+  )
+  const skippedCount = previousFileIds.length - retainedFileIds.length
   const fileCount = retainedFileIds.length + files.length
 
   return (
@@ -70,6 +80,7 @@ export function RequirementResponseForm({
           ) {
             form.reset()
             setFiles([])
+            setSkippedFileIds([])
             uploads.current.clear()
           }
         } finally {
@@ -121,8 +132,13 @@ export function RequirementResponseForm({
               )
               if (fileCount + additions.length > 5) {
                 sileo.error({
-                  title:
-                    "Attach up to 5 files in total, including previously submitted files",
+                  title: "Attach up to 5 files per response",
+                  ...(retainedFileIds.length
+                    ? {
+                        description:
+                          "To make room, don't resubmit a previously submitted file.",
+                      }
+                    : {}),
                 })
                 return
               }
@@ -148,6 +164,64 @@ export function RequirementResponseForm({
               setFiles([...files, ...additions])
             }}
           />
+          {retainedFileIds.map((fileId) => {
+            const name =
+              workflowFiles.find((item) => item.id === fileId)?.name ||
+              "Previously submitted file"
+            return (
+              <div
+                key={fileId}
+                className="flex min-w-0 items-center gap-2.5 rounded-lg border border-[color:var(--portal-border,#d8e1ef)] bg-[var(--portal-elevated,white)] p-2.5"
+              >
+                <span
+                  className="grid size-9 shrink-0 place-items-center rounded-md border border-[color:var(--portal-border,#d8e1ef)] text-[color:var(--portal-selected-text,#203f8c)]"
+                  aria-hidden="true"
+                >
+                  <FileText size={17} />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p
+                    className="m-0 truncate text-xs font-medium text-[color:var(--portal-foreground,#182235)]"
+                    title={name}
+                  >
+                    {name}
+                  </p>
+                  <p className="m-0 text-[10px] font-normal text-[color:var(--portal-secondary-text,#52627a)]">
+                    Previously submitted
+                  </p>
+                </div>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  className="size-8 shrink-0 p-0 text-[color:var(--portal-muted-foreground,#8791a2)]"
+                  aria-label={`Don't resubmit ${name}`}
+                  title={`Don't resubmit ${name}`}
+                  disabled={busy}
+                  onClick={() => setSkippedFileIds([...skippedFileIds, fileId])}
+                >
+                  <X size={15} aria-hidden="true" />
+                </Button>
+              </div>
+            )
+          })}
+          {skippedCount > 0 && (
+            <Button
+              type="button"
+              variant="link"
+              className="h-auto w-fit p-0 text-[11px]"
+              disabled={busy || skippedCount + fileCount > 5}
+              onClick={() => setSkippedFileIds([])}
+            >
+              Resubmit {skippedCount} skipped{" "}
+              {skippedCount === 1 ? "file" : "files"}
+            </Button>
+          )}
+          {previousFileIds.length > 0 && (
+            <p className="m-0 text-[11px] font-normal text-[color:var(--portal-secondary-text,#52627a)]">
+              Earlier files stay in this request&apos;s file history, even if
+              you don&apos;t resubmit them.
+            </p>
+          )}
           {files.map((file, index) => (
             <AttachmentPreview
               key={`${file.name}-${file.size}-${file.lastModified}-${index}`}
@@ -179,7 +253,7 @@ export function RequirementResponseForm({
             {busy
               ? "Uploading or saving…"
               : retainedFileIds.length
-                ? `${retainedFileIds.length} previously submitted files will be kept. ${fileCount}/5 files total. Up to 5 MB each.`
+                ? `${retainedFileIds.length} previously submitted ${retainedFileIds.length === 1 ? "file" : "files"} will be resubmitted. ${fileCount}/5 files total. Up to 5 MB each.`
                 : files.length
                   ? `${fileCount}/5 files · Ready to submit. Up to 5 MB each.`
                   : "PDF, Word, PNG, JPEG or text. Up to 5 files, 5 MB each. Enter a response or attach files."}
