@@ -108,7 +108,7 @@ export async function snapshot(
       request.service.requiresQuotationApproval,
     paymentRequired:
       workflow?.paymentRequired ?? request.service.requiresPayment,
-    checkoutMode: await workflowCheckoutMode(tx),
+    checkoutMode: await workflowCheckoutMode(tx, request.client.id),
     checkoutLimits: xenditCardLimits,
     permissions,
   }

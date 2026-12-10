@@ -617,7 +617,7 @@ async function runAction(
             409,
           )
         requireXenditCardAmount(quote.paymentDue.toNumber(), 409)
-        const checkout = await workflowCheckoutMode(tx)
+        const checkout = await workflowCheckoutMode(tx, request.clientId)
         if (!checkout)
           fail(
             "Payment checkout is unavailable. Try again before accepting.",
@@ -1120,7 +1120,7 @@ export async function actOnWorkflow(
       await lockRequest(tx, requestId)
       const { request } = await workflowAccess(tx, userId, requestId)
       if (command.type === "COMPLETE_SANDBOX_PAYMENT") {
-        const mode = await workflowCheckoutMode(tx)
+        const mode = await workflowCheckoutMode(tx, request.clientId)
         if (mode === "xendit-test" || mode === "xendit-live")
           fail("Use Xendit checkout for commencement payment.", 410)
         if (mode !== "local-simulator")
