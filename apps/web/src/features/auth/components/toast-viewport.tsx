@@ -56,7 +56,7 @@ function ToastCard({ toast }: { toast: Toast }) {
           </svg>
           <Icon
             className={cn(
-              "size-4",
+              "size-[0.875em]",
               state === "loading" && "motion-safe:animate-spin",
             )}
             strokeWidth={2.75}
@@ -75,8 +75,10 @@ function ToastCard({ toast }: { toast: Toast }) {
         </button>
       </div>
       {description && (
-        <div id={descriptionId} className="toast-description">
-          {description}
+        <div className="toast-description-reveal">
+          <div id={descriptionId} className="toast-description">
+            {description}
+          </div>
         </div>
       )}
     </div>

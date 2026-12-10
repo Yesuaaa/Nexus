@@ -47,15 +47,100 @@ for (const [path, language, help] of [
       expect(card.x + card.width).toBeLessThanOrEqual(width - 16)
       expect(card.y).toBeGreaterThanOrEqual(header.y + header.height)
     }
+    const measureHeader = () =>
+      toast.evaluate((card) => {
+        const icon = card.querySelector(".toast-icon")?.getBoundingClientRect()
+        const title = card
+          .querySelector(".toast-title")
+          ?.getBoundingClientRect()
+        const dismissIcon = card
+          .querySelector(".toast-dismiss > svg")
+          ?.getBoundingClientRect()
+        if (!icon || !title || !dismissIcon)
+          throw new Error("Missing toast content")
+        return {
+          iconWidth: icon.width,
+          titleWidth: title.width,
+          dismissIconWidth: dismissIcon.width,
+          leadingGap: title.left - icon.right,
+          trailingGap: dismissIcon.left - title.right,
+        }
+      })
+    const dismissGlyph = toast.locator(".toast-dismiss > svg")
+    const restingHeader = await measureHeader()
     await toast.hover()
     await expect(description).toBeVisible()
     await expect(ring).toHaveCSS("animation-play-state", "paused")
+    await expect(dismissGlyph).toHaveCSS("scale", "0.92")
+    const hoveredHeader = await measureHeader()
+    expect(hoveredHeader.iconWidth).toBeLessThan(restingHeader.iconWidth)
+    expect(hoveredHeader.titleWidth).toBeLessThan(restingHeader.titleWidth)
+    expect(hoveredHeader.dismissIconWidth).toBeLessThan(
+      restingHeader.dismissIconWidth,
+    )
+    expect(hoveredHeader.leadingGap).toBeCloseTo(restingHeader.leadingGap)
+    expect(hoveredHeader.trailingGap).toBeCloseTo(restingHeader.trailingGap)
     await page.mouse.move(0, 0)
     await expect(description).toBeHidden()
+    await expect(dismissGlyph).toHaveCSS("scale", "1")
     await expect(ring).toHaveCSS("animation-play-state", "running")
-    await toast.focus()
+    const reveal = toast.locator(".toast-description-reveal")
+    await expect(reveal).toHaveCSS("height", "0px")
+    const [collapsed, expanding, expanded, collapsing] = await reveal.evaluate(
+      (element) => {
+        const height = () => element.getBoundingClientRect().height
+        const card = element.closest<HTMLElement>(".toast-card")
+        const header = card?.querySelector(".toast-header")
+        if (!card || !header) throw new Error("Missing toast header")
+
+        const sampleTransition = (progress: number) => {
+          const transitions = card
+            .getAnimations({ subtree: true })
+            .filter((animation) => animation instanceof CSSTransition)
+          const panel = transitions.find(
+            (animation) =>
+              animation.transitionProperty === "grid-template-rows",
+          )
+          if (!panel?.effect) throw new Error("Missing toast panel transition")
+          const time =
+            panel.effect.getComputedTiming().activeDuration * progress
+          for (const transition of transitions) transition.currentTime = time
+          const frame = {
+            height: height(),
+            radius: getComputedStyle(header).borderBottomLeftRadius,
+            shoulder: getComputedStyle(header, "::before").opacity,
+          }
+          for (const transition of transitions) transition.finish()
+          return frame
+        }
+
+        const collapsed = height()
+        card.focus()
+        const expanding = sampleTransition(0.15)
+        const expanded = height()
+        card.blur()
+        const collapsing = sampleTransition(0.7)
+        card.focus()
+        return [collapsed, expanding, expanded, collapsing] as const
+      },
+    )
+    expect(collapsed).toBe(0)
+    for (const frame of [expanding, collapsing]) {
+      expect(frame.height).toBeGreaterThan(collapsed)
+      expect(frame.height).toBeLessThan(expanded)
+      expect(frame.radius).toBe("0px")
+      expect(frame.shoulder).toBe("1")
+    }
     await expect(description).toBeVisible()
     await expect(ring).toHaveCSS("animation-play-state", "paused")
+    const cap = await toast.locator(".toast-header").boundingBox()
+    const body = await reveal.boundingBox()
+    if (!cap || !body) throw new Error("Missing expanded toast shape")
+    expect(cap.width).toBeLessThan(body.width)
+    expect(
+      Math.abs(cap.x + cap.width / 2 - body.x - body.width / 2),
+    ).toBeLessThan(1)
+    expect(Math.abs(cap.y + cap.height - body.y)).toBeLessThan(1)
     await toast.getByRole("button", { name: copy.dismissToast }).press("Enter")
     await expect(toast).toHaveCount(0)
     await expect(submit).toBeEnabled()
