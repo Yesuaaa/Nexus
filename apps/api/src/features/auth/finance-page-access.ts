@@ -80,6 +80,8 @@ export function payrollPageGrants(
           read ? "read" : path === "/disbursements" ? "create" : "edit",
         ],
       ]
+    case "approvals":
+      return read && path === "/approvals" ? payrollRead(["approvals"]) : []
     case "runs":
       if (operation === "reconciliation")
         return [["payroll-reconciliation", read ? "read" : "edit"]]

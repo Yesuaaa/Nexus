@@ -105,6 +105,22 @@ test("API routes and error responses remain available", async (t) => {
   }
   await disconnectPrisma()
   const isolated = await startPgliteApp(t)
+  const missingRoute = await fetch(`${isolated.base}/public`)
+  assert.equal(missingRoute.status, 404)
+  assert.match(
+    missingRoute.headers.get("content-type") ?? "",
+    /^application\/json\b/,
+  )
+  assert.equal(
+    missingRoute.headers.get("content-security-policy"),
+    "default-src 'none'; frame-ancestors 'none'; form-action 'none'",
+  )
+  assert.deepEqual(await missingRoute.json(), { error: "Route not found" })
+
+  const publicServices = await fetch(`${isolated.base}/public/services`)
+  assert.equal(publicServices.status, 200)
+  await publicServices.json()
+
   for (const [variant, body, status, error] of [
     ["V011", "{", 400, "Invalid JSON"],
     ["V012", "[]", 400, "Provide a valid email address"],
