@@ -57,13 +57,13 @@ This follows Supabase's [database Broadcast](https://supabase.com/docs/guides/re
 ## Setup
 
 1. Set `SUPABASE_URL` and server-only `SUPABASE_SECRET_KEY` in `apps/api/.env`, using the same Supabase project as `DATABASE_URL`. The existing Storage credentials work here too; `SUPABASE_SERVICE_ROLE_KEY` remains a supported fallback. Never prefix these keys with `NEXT_PUBLIC_`.
-2. Deploy the pending migrations, including `20261031000000_request_conversations`, `20261101000000_archived_conversations` and `20261101010000_internal_conversations`:
+2. Apply the [Database release workflow](../prismaGuide.md#releasing-to-supabase) on `main` for hosted production. For local development, apply the checked-in migrations:
 
    ```sh
    pnpm --filter @nexus/api exec prisma migrate deploy
    ```
 
-3. Ensure Supabase Realtime is enabled and `realtime.send(jsonb,text,text,boolean)` exists in that project. The migration creates the triggers; adding the message table to a Postgres Changes publication is unnecessary for Broadcast.
+3. Ensure Supabase Realtime is enabled and the conversation trigger owners can call `realtime.send(jsonb,text,text,boolean)` in that project. Migration `20261211000000_isolate_conversation_realtime_broadcasts` lets the API role write messages without Realtime schema access. The database logs a warning if a broadcast fails and keeps the write. Test delivery in two sessions after the release.
 4. Restart the API and web application. Any additional reverse proxy must allow streaming responses without buffering `/api/request-conversations/:id/events`. The endpoint sets `X-Accel-Buffering: no` and `Cache-Control: no-store, no-transform`.
 5. Accept a test booking as its head. Follow **Open messages**, then open the same conversation from the client's **Messages** page in a second session and exchange messages in both directions. Disconnect/reconnect one browser and verify that saved replies appear. Repeat with an unrelated account to verify access is denied.
 
