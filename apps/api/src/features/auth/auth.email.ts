@@ -12,6 +12,7 @@ import { lockSessionIssuance } from "./auth.repository.js"
 import { tokenHash } from "./auth.tokens.js"
 
 const minute = 60_000
+const registrationCodeLength = 6
 const verificationMinutes = 15
 const resetMinutes = 30
 const emailCooldown = minute
@@ -84,7 +85,12 @@ function verificationCodeHash(email: string, id: string, code: string) {
 }
 
 export function registrationProof(email: string, id: unknown, code: unknown) {
-  if (!isUuidV4(id) || typeof code !== "string" || !/^\d{8}$/.test(code)) {
+  if (
+    !isUuidV4(id) ||
+    typeof code !== "string" ||
+    code.length !== registrationCodeLength ||
+    /\D/.test(code)
+  ) {
     throw new HttpError(400, "Enter a valid verification code")
   }
   return { id, codeHash: verificationCodeHash(email, id, code) }
@@ -94,7 +100,9 @@ export async function sendRegistrationCode(email: string) {
   const config = authEmailConfiguration()
   const prisma = getPrisma()!
   const id = randomUUID()
-  const code = randomInt(100_000_000).toString().padStart(8, "0")
+  const code = randomInt(10 ** registrationCodeLength)
+    .toString()
+    .padStart(registrationCodeLength, "0")
   const requestedAt = new Date()
   const expiresAt = new Date(
     requestedAt.getTime() + verificationMinutes * minute,

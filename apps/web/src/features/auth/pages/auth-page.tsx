@@ -4,6 +4,7 @@ import { useEffect, useState, useSyncExternalStore } from "react"
 import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { sileo } from "@/lib/toast"
+import { cn } from "@/lib/utils"
 import {
   ApiError,
   clearToken,
@@ -13,7 +14,7 @@ import {
 import { AuthLayout } from "../components/auth-layout"
 import { AuthContent } from "../components/auth-form"
 import { AuthHeader } from "../components/auth-header"
-import { ClientWorkflowPanel } from "../components/auth-visuals"
+import { ClientPhotoPanel } from "../components/auth-visuals"
 import {
   getAuthCopy,
   getStoredAuthLanguage,
@@ -24,6 +25,7 @@ import { landingPathForRole } from "../model/auth-portal"
 import type { Role } from "../model/roles"
 import { withInquiryService } from "@/features/public-services/model/service-inquiry-link"
 import { LegalFooter } from "@/features/legal/components/legal-footer"
+import { staffLoginCanvasClass } from "../styles/auth-styles"
 
 function authDestination(role: Role, inquiryService?: string) {
   return role === "USER" && inquiryService
@@ -66,6 +68,7 @@ export function AuthPage({
   const [guest, setGuest] = useState(false)
   const [error, setError] = useState(false)
   const [revision, setRevision] = useState(0)
+  const staffLogin = portal === "workforce" && mode === "login"
 
   useEffect(() => {
     let active = true
@@ -107,32 +110,41 @@ export function AuthPage({
       />
     )
   return (
-    <main className="grid min-h-dvh place-content-center gap-4 bg-[var(--portal-canvas)] px-6 text-center text-sm text-[#5a6f95]">
-      <h1 className="m-0 text-xl font-semibold text-[#203f8c]">
-        {mode === "register"
-          ? "Create Account"
-          : portal === "workforce"
-            ? "Team Portal"
-            : "Welcome Back"}
-      </h1>
-      {error ? (
-        <>
-          <p role="alert" className="m-0">
-            We couldn't check your session. Please try again.
-          </p>
-          <Button
-            variant="outline"
-            onClick={() => {
-              setError(false)
-              setRevision((value) => value + 1)
-            }}
-          >
-            Try again
-          </Button>
-        </>
-      ) : (
-        <p role="status">Checking your session…</p>
+    <main
+      className={cn(
+        "grid min-h-dvh place-content-center px-6 text-center text-sm text-[#5a6f95]",
+        staffLogin ? staffLoginCanvasClass : "bg-[var(--portal-canvas)]",
       )}
+    >
+      <div
+        className={cn("grid gap-4", staffLogin && "rounded-3xl bg-card p-8")}
+      >
+        <h1 className="m-0 text-xl font-semibold text-[#203f8c]">
+          {mode === "register"
+            ? "Create Account"
+            : portal === "workforce"
+              ? "Team Portal"
+              : "Welcome Back"}
+        </h1>
+        {error ? (
+          <>
+            <p role="alert" className="m-0">
+              We couldn't check your session. Please try again.
+            </p>
+            <Button
+              variant="outline"
+              onClick={() => {
+                setError(false)
+                setRevision((value) => value + 1)
+              }}
+            >
+              Try again
+            </Button>
+          </>
+        ) : (
+          <p role="status">Checking your session…</p>
+        )}
+      </div>
     </main>
   )
 }
@@ -175,9 +187,10 @@ function AuthFormPage({
   return (
     <AuthLayout
       language={language}
+      staffLogin={portal === "workforce" && mode === "login"}
       visual={
         portal === "client" ? (
-          <ClientWorkflowPanel copy={copy} language={language} />
+          <ClientPhotoPanel copy={copy} mode={mode} />
         ) : null
       }
       header={
@@ -185,7 +198,7 @@ function AuthFormPage({
           copy={copy}
           language={language}
           onLanguageChange={changeLanguage}
-          workforce={portal === "workforce"}
+          variant={portal === "workforce" ? "staff-login" : "client"}
         />
       }
       footer={
@@ -194,7 +207,7 @@ function AuthFormPage({
           termsLabel={copy.terms}
           className={
             portal === "workforce"
-              ? "px-6 pb-5 sm:px-10 [&>div]:flex-row-reverse [&>div]:justify-between [&>div]:gap-4 [&>div]:flex-wrap"
+              ? "px-6 pb-6 sm:px-10 [&>div]:gap-2 min-[1050px]:[&>div]:flex-row-reverse min-[1050px]:[&>div]:justify-between"
               : "mx-6 border-t border-[#e0e7ef] py-4 sm:mx-7 [&>div]:flex-wrap [&>div]:gap-x-4 sm:[&>div]:flex-row-reverse sm:[&>div]:justify-between"
           }
         />

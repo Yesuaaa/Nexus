@@ -7,6 +7,8 @@ import { cn } from "@/lib/utils"
 import type { AuthCopy } from "../content/auth-copy"
 import { fieldClass, labelClass } from "../styles/auth-styles"
 
+const compactLabelClass = "text-xs font-semibold text-foreground"
+
 export function FieldError({
   id,
   message,
@@ -57,6 +59,7 @@ export function TextField({
   error,
   minLength,
   maxLength,
+  compact = false,
 }: {
   id: string
   label: string
@@ -70,14 +73,15 @@ export function TextField({
   error?: string
   minLength?: number
   maxLength?: number
+  compact?: boolean
 }) {
   return (
-    <div className={fieldClass}>
-      <Label className={labelClass} htmlFor={id}>
+    <div className={cn(fieldClass, compact && "gap-1")}>
+      <Label className={compact ? compactLabelClass : labelClass} htmlFor={id}>
         {label}
       </Label>
       <FormInput
-        className="h-12"
+        className={compact ? "h-11" : "h-12"}
         id={id}
         type={type}
         value={value}
@@ -110,6 +114,7 @@ export function PasswordField({
   helperText,
   recoveryHref,
   copy,
+  compact = false,
 }: {
   id: string
   label: string
@@ -123,6 +128,7 @@ export function PasswordField({
   helperText?: string
   recoveryHref?: string
   copy: AuthCopy
+  compact?: boolean
 }) {
   const fieldRef = useRef<HTMLDivElement>(null)
   function handleFieldBlur(event: FocusEvent<HTMLDivElement>) {
@@ -131,14 +137,24 @@ export function PasswordField({
     }
   }
   return (
-    <div className={fieldClass} ref={fieldRef} onBlur={handleFieldBlur}>
+    <div
+      className={cn(fieldClass, compact && "gap-1")}
+      ref={fieldRef}
+      onBlur={handleFieldBlur}
+    >
       <div className="flex items-baseline justify-between gap-3">
-        <Label className={labelClass} htmlFor={id}>
+        <Label
+          className={compact ? compactLabelClass : labelClass}
+          htmlFor={id}
+        >
           {label}
         </Label>
         {recoveryHref && (
           <Link
-            className="text-[13px] font-semibold text-[#1452ad] no-underline hover:underline"
+            className={cn(
+              "text-[#1452ad] no-underline hover:underline",
+              compact ? "text-xs font-medium" : "text-[13px] font-semibold",
+            )}
             href={recoveryHref}
           >
             {copy.forgotPassword}
@@ -146,7 +162,7 @@ export function PasswordField({
         )}
       </div>
       <PasswordInput
-        className="h-12"
+        className={compact ? "h-11" : "h-12"}
         id={id}
         showLabel={`${copy.showPassword} ${label.toLowerCase()}`}
         hideLabel={`${copy.hidePassword} ${label.toLowerCase()}`}

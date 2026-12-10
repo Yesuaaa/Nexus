@@ -43,20 +43,21 @@ export function AuthHeader({
   copy,
   language,
   onLanguageChange,
-  workforce = false,
+  variant = "client",
 }: {
   copy: AuthCopy
   language: AuthLanguage
   onLanguageChange: (language: AuthLanguage) => void
-  workforce?: boolean
+  variant?: "client" | "workforce-recovery" | "staff-login"
 }) {
+  const workforceRecovery = variant === "workforce-recovery"
   return (
     <header
       className={cn(
         "flex shrink-0 items-center justify-between text-[13px]",
-        workforce
-          ? "h-[73px] px-8 max-[850px]:px-6"
-          : "h-14 px-6 sm:h-16 sm:px-7",
+        variant === "staff-login" && "h-14 sm:h-16",
+        workforceRecovery && "h-[73px] px-8 max-[850px]:px-6",
+        variant === "client" && "h-14 px-6 sm:h-16 sm:px-7",
       )}
     >
       <div className="flex items-center gap-3">
@@ -67,10 +68,12 @@ export function AuthHeader({
           className={cn("rounded-sm", focusOutline)}
         >
           <Brand
-            className={workforce ? undefined : "mb-0 h-14 w-28 sm:h-16 sm:w-32"}
+            className={
+              workforceRecovery ? undefined : "mb-0 h-14 w-28 sm:h-16 sm:w-32"
+            }
           />
         </Link>
-        {workforce && (
+        {workforceRecovery && (
           <span className="rounded bg-[#253f8c] px-2 py-1 text-[10px] font-bold tracking-wider text-white">
             STAFF
           </span>
@@ -80,7 +83,7 @@ export function AuthHeader({
         language={language}
         copy={copy}
         onChange={onLanguageChange}
-        compact={!workforce}
+        compact={!workforceRecovery}
       />
     </header>
   )

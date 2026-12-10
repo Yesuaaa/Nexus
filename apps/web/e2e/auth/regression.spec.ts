@@ -359,7 +359,12 @@ test.describe("Authentication and session regression", () => {
       await mockApi(page, "USER")
       await page.goto(path)
       await expect(
-        page.getByLabel("Email address", { exact: true }),
+        page.getByLabel(
+          path === "/internal/login" ? "Email" : "Email address",
+          {
+            exact: true,
+          },
+        ),
       ).toBeVisible()
       await expect(
         page.getByRole("button", { name: /google|facebook|apple/i }),
@@ -430,12 +435,12 @@ test.describe("Authentication and session regression", () => {
       })
 
       await page
-        .getByLabel("Email address", { exact: true })
+        .getByLabel("Email", { exact: true })
         .fill(testAccounts[role].email)
       await page
         .getByLabel("Password", { exact: true })
         .fill("CorrectHorse123!")
-      await page.getByRole("button", { name: "Sign In", exact: true }).click()
+      await page.getByRole("button", { name: "Sign in", exact: true }).click()
 
       await expect(
         page.getByRole("main", { name: "Workspace selector" }),
@@ -450,10 +455,10 @@ test.describe("Authentication and session regression", () => {
     await mockApi(page, "ADMIN")
     await page.goto("/internal/login")
     await page
-      .getByLabel("Email address", { exact: true })
+      .getByLabel("Email", { exact: true })
       .fill(testAccounts.ADMIN.email)
     await page.getByLabel("Password", { exact: true }).fill("CorrectHorse123!")
-    await page.getByRole("button", { name: "Sign In", exact: true }).click()
+    await page.getByRole("button", { name: "Sign in", exact: true }).click()
     await expect(page).toHaveURL(/\/module$/)
     await expect(
       page.getByRole("status", { name: "Opening your account" }),
