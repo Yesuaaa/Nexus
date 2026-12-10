@@ -13,6 +13,9 @@ shared session checks, while feature behavior is split across the other specs.
 Playwright builds and starts a production server by default.
 When setting `NEXUS_E2E_BASE_URL`, point it at a fresh production build:
 development mode can repeat effects and invalidate request-count assertions.
+If you previously set `NEXUS_E2E_BASE_URL` for a live run, clear it in the
+same terminal before running `pnpm test:e2e -- --ui` to use the managed
+server again.
 
 ## Review from 32d17b6 through 45e7f87
 
@@ -158,22 +161,6 @@ proxy `/api` to the backend containing the supplied test accounts.
 Live runs use one worker, no retries, and no traces, screenshots, or videos to
 avoid storing passwords and session tokens in test artifacts. Passwords are
 required; missing credentials fail the live run rather than falling back to mocks.
-
-### Passive ZAP capture
-
-Start ZAP in Safe Mode and use its local proxy listener. With the local Converyn
-instance and test accounts running, execute this from PowerShell:
-
-```powershell
-$env:NEXUS_E2E_BASE_URL = 'http://localhost:5174'
-$env:NEXUS_E2E_ZAP_PROXY = 'http://127.0.0.1:8080'
-pnpm --filter @nexus/web test:e2e:live
-Remove-Item Env:NEXUS_E2E_ZAP_PROXY
-```
-
-Adjust the ports to match your app and ZAP listener. Check ZAP History for
-`/internal/login` and successful protected API requests. ZAP records credentials
-and tokens in request and response history, so redact them before sharing a capture.
 
 To run only the internal accounts, add
 `--grep 'SUPERADMIN|ADMIN|STAFF|HEAD'` to the live test command. Use
