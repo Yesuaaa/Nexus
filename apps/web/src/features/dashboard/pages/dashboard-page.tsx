@@ -39,8 +39,16 @@ import {
 import { PageHeader } from "@/components/layout/page-header"
 import { ManagementViewToggle } from "@/components/layout/management-view-toggle"
 import {
+  dashboardCard,
+  dashboardCardHeader,
   dashboardCardSurface,
+  dashboardCardTitle,
+  dashboardHeroFrame,
   dashboardHeroSurface,
+  dashboardHeroTitle,
+  dashboardMetricGrid,
+  dashboardPageClass,
+  dashboardSummaryGrid,
   focusRing,
 } from "@/components/layout/styles"
 import { Avatar } from "@/components/ui/avatar"
@@ -125,10 +133,6 @@ const textLink = cn(
   "inline-flex min-h-9 items-center gap-1.5 rounded-sm text-xs font-semibold text-[color:var(--portal-selected-text,#203f8c)] hover:underline focus-visible:underline",
   focusRing,
 )
-const dashboardCard =
-  "min-w-0 rounded-xl border border-[color:var(--portal-border,#e7e5e4)] bg-background p-5"
-const dashboardCardHeader =
-  "-mx-5 -mt-5 mb-3 flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-border px-5 py-2.5 [&_a]:order-last [&_a]:ml-auto"
 const itemTitle =
   "min-w-0 [overflow-wrap:anywhere] text-[13px] leading-snug font-semibold"
 const metadata =
@@ -762,19 +766,18 @@ export function DashboardPage({
   }
   if (initialLoading) welcomeSummary = ""
   return (
-    <main
-      className="mt-2 min-w-0 max-[767px]:mt-1.5"
-      aria-label="Client dashboard"
-    >
-      <div className="grid min-w-0 gap-2 max-[767px]:gap-1.5 lg:grid-cols-[minmax(0,7fr)_minmax(0,3fr)]">
+    <main className={dashboardPageClass} aria-label="Client dashboard">
+      <div className={dashboardSummaryGrid}>
         <PageHeader
           tone="client"
           eyebrow="Dashboard"
           mobileActions="stack"
           titleSize="small"
           className={cn(
-            "relative mx-0 items-start overflow-hidden rounded-xl border border-[color:var(--portal-border,#e7e5e4)] p-[clamp(24px,4vw,40px)] max-[560px]:pb-32 sm:pr-48 [&>div:first-child]:relative [&>div:first-child]:z-10 [&_h1]:text-[clamp(30px,4vw,48px)] [&_h1]:leading-[1.02] [&_h1]:font-bold [&_h1]:uppercase",
+            "relative mx-0 items-start overflow-hidden max-[560px]:pb-32 sm:pr-48 [&>div:first-child]:relative [&>div:first-child]:z-10",
+            dashboardHeroFrame,
             dashboardHeroSurface,
+            dashboardHeroTitle,
           )}
           title={
             <>
@@ -808,7 +811,7 @@ export function DashboardPage({
         />
 
         <StatStrip
-          className="grid-cols-2 gap-2 self-start max-[767px]:gap-1.5 max-[560px]:grid-cols-2 [&_article]:aspect-square"
+          className={cn(dashboardMetricGrid, "[&_article]:aspect-square")}
           label="Dashboard summary"
           pending={initialLoading}
           unavailable={false}
@@ -1075,7 +1078,7 @@ export function DashboardPage({
                     <h2
                       id="booked-requests"
                       tabIndex={-1}
-                      className="text-xl font-bold tracking-tight uppercase"
+                      className={dashboardCardTitle}
                     >
                       Booked Requests
                     </h2>
@@ -1447,11 +1450,16 @@ export function DashboardPage({
                   aria-labelledby="from-your-team"
                   className={cn(dashboardCard, "p-6 pb-4")}
                 >
-                  <div className={dashboardCardHeader}>
+                  <div
+                    className={cn(
+                      dashboardCardHeader,
+                      "[&_a]:order-last [&_a]:ml-auto",
+                    )}
+                  >
                     <h2
                       id="from-your-team"
                       tabIndex={-1}
-                      className="text-xl font-bold tracking-tight uppercase"
+                      className={dashboardCardTitle}
                     >
                       From Your Team
                     </h2>
