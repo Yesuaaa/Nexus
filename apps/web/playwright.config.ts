@@ -8,7 +8,6 @@ const credentialsPath = fileURLToPath(
 if (existsSync(credentialsPath)) process.loadEnvFile(credentialsPath)
 const live = process.env.NEXUS_E2E_LIVE === "1"
 const baseURL = process.env.NEXUS_E2E_BASE_URL || "http://127.0.0.1:5273"
-const zapProxy = process.env.NEXUS_E2E_ZAP_PROXY?.trim()
 
 export default defineConfig({
   testDir: "./e2e",
@@ -27,9 +26,6 @@ export default defineConfig({
       use: {
         ...devices["Desktop Chrome"],
         channel: process.env.PLAYWRIGHT_CHANNEL,
-        ...(zapProxy
-          ? { proxy: { server: zapProxy, bypass: "<-loopback>" } }
-          : {}),
       },
     },
   ],
