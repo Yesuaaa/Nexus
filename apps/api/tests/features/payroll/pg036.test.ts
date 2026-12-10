@@ -346,6 +346,8 @@ test(
     const { prisma, base } = await pg036App(t)
     const admin = await account(prisma, "request-list")
     const reader = await account(prisma, "request-reader", "SUPERADMIN")
+    // Concerns come from staff; Admins cannot answer concerns they raised.
+    const owner = await account(prisma, "request-owner", "STAFF")
     const run = await seedRun(
       prisma,
       admin.user.id,
@@ -369,7 +371,7 @@ test(
         await seedConcern(
           prisma,
           run.items[i % 2]!.employeeId,
-          admin.user.id,
+          owner.user.id,
           "window-" + String(i).padStart(2, "0"),
           {
             type: i === 0 ? "PAYROLL_DISCREPANCY" : "PAYSLIP_CORRECTION",
@@ -458,6 +460,8 @@ test(
     const { prisma, base } = await pg036App(t)
     const admin = await account(prisma, "response-admin")
     const reader = await account(prisma, "response-reader", "SUPERADMIN")
+    // Concerns come from staff; Admins cannot answer concerns they raised.
+    const owner = await account(prisma, "response-owner", "STAFF")
     const run = await seedRun(
       prisma,
       admin.user.id,
@@ -595,7 +599,7 @@ test(
       const concern = await seedConcern(
         prisma,
         run.items[0]!.employeeId,
-        admin.user.id,
+        owner.user.id,
         fixture.label,
         {
           status: fixture.current,

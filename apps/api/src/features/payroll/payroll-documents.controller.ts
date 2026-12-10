@@ -530,6 +530,39 @@ const requestSelect = {
   },
 } satisfies Prisma.PayrollEmployeeRequestSelect
 
+/**
+ * Like payroll approvals, a concern is never reviewed by its own subject: the
+ * account that raised it, or the one linked to the employee it concerns.
+ * The PATCH guard and the admin reads' `viewerIsSubject` both use this.
+ */
+function isOwnConcern(
+  request: { createdBy: string; employee: { userId: string | null } },
+  userId: string,
+) {
+  return request.createdBy === userId || request.employee.userId === userId
+}
+
+const adminRequestSelect = {
+  ...requestSelect,
+  createdBy: true,
+  employee: { select: { ...requestSelect.employee.select, userId: true } },
+} satisfies Prisma.PayrollEmployeeRequestSelect
+
+/** An admin read of a concern, telling the viewer whether it is their own. */
+function adminRequestView(
+  row: Prisma.PayrollEmployeeRequestGetPayload<{
+    select: typeof adminRequestSelect
+  }>,
+  viewerId: string,
+) {
+  const { createdBy, employee, ...request } = row
+  return {
+    ...request,
+    employee: { fullName: employee.fullName, employeeId: employee.employeeId },
+    viewerIsSubject: isOwnConcern({ createdBy, employee }, viewerId),
+  }
+}
+
 function requestFilters(
   query: Record<string, unknown>,
 ): Prisma.PayrollEmployeeRequestWhereInput {
@@ -612,16 +645,29 @@ async function listRequests(
   })
 }
 
-async function getRequest(id: string, employeeId?: string) {
-  const request = await getPrisma()!.payrollEmployeeRequest.findFirst({
-    where: {
-      id,
-      ...(employeeId ? { employeeId, withdrawnAt: null } : {}),
-    },
-    select: requestSelect,
+async function listAdminRequests(
+  page: number,
+  where: Prisma.PayrollEmployeeRequestWhereInput,
+  viewerId: string,
+) {
+  const result = await paginate(page, {
+    rows: (db, window) =>
+      db.payrollEmployeeRequest.findMany({
+        where,
+        select: adminRequestSelect,
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        ...window,
+      }),
+    count: (db) => db.payrollEmployeeRequest.count({ where }),
   })
-  if (!request) fail(404, "Payroll request not found")
-  const activity = await getPrisma()!.workforceManagementChange.findMany({
+  return {
+    ...result,
+    rows: result.rows.map((row) => adminRequestView(row, viewerId)),
+  }
+}
+
+function requestActivity(id: string) {
+  return getPrisma()!.workforceManagementChange.findMany({
     where: {
       subjectType: "PAYROLL_REQUEST",
       subjectId: id,
@@ -637,16 +683,40 @@ async function getRequest(id: string, employeeId?: string) {
       createdAt: true,
     },
   })
-  return { ...request, activity }
+}
+
+async function getRequest(id: string, employeeId: string) {
+  const request = await getPrisma()!.payrollEmployeeRequest.findFirst({
+    where: { id, employeeId, withdrawnAt: null },
+    select: requestSelect,
+  })
+  if (!request) fail(404, "Payroll request not found")
+  return { ...request, activity: await requestActivity(id) }
+}
+
+async function getAdminRequest(id: string, viewerId: string) {
+  const request = await getPrisma()!.payrollEmployeeRequest.findUnique({
+    where: { id },
+    select: adminRequestSelect,
+  })
+  if (!request) fail(404, "Payroll request not found")
+  return {
+    ...adminRequestView(request, viewerId),
+    activity: await requestActivity(id),
+  }
 }
 
 payrollDocumentsRouter.get("/requests", read, async (req, res) =>
   res.json(
-    await listRequests(pageNumber(req.query.page), requestFilters(req.query)),
+    await listAdminRequests(
+      pageNumber(req.query.page),
+      requestFilters(req.query),
+      req.auth!.user.id,
+    ),
   ),
 )
 payrollDocumentsRouter.get("/requests/:id", read, async (req, res) =>
-  res.json(await getRequest(String(req.params.id))),
+  res.json(await getAdminRequest(String(req.params.id), req.auth!.user.id)),
 )
 
 async function updateRequest(
@@ -661,8 +731,17 @@ async function updateRequest(
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(848226, hashtext(${id}))`
     const current = await tx.payrollEmployeeRequest.findFirst({
       where: { id, employeeId },
+      include: { employee: { select: { userId: true } } },
     })
     if (!current) fail(404, "Payroll request not found")
+    // An Admin who raised the concern (or whose employee record it concerns)
+    // cannot reply, change its status or flag it from the administrative
+    // side; the admin reads report this as `viewerIsSubject`.
+    if (employeeId === undefined && isOwnConcern(current, auth.user.id))
+      fail(
+        403,
+        "You cannot review or update your own payroll concern. Another payroll administrator must review it.",
+      )
     if (current.withdrawnAt) fail(409, "This payroll concern was withdrawn")
     if (current.status === "RESOLVED" || current.status === "CLOSED")
       fail(409, "This request is closed to updates")
@@ -868,16 +947,16 @@ payrollDocumentsRouter.patch("/requests/:id", manage, async (req, res) => {
   const correction = req.body?.needsFinancialCorrection
   if (correction !== undefined && typeof correction !== "boolean")
     fail(400, "Invalid correction flag")
-  return res.json(
-    await updateRequest(
-      String(req.params.id),
-      req.auth!,
-      undefined,
-      next,
-      message(req.body?.message),
-      correction,
-    ),
+  const updated = await updateRequest(
+    String(req.params.id),
+    req.auth!,
+    undefined,
+    next,
+    message(req.body?.message),
+    correction,
   )
+  // updateRequest refuses the concern's own subject, so this viewer is not.
+  return res.json({ ...updated, viewerIsSubject: false })
 })
 
 staffPayrollRouter.get("/", async (req, res) => {

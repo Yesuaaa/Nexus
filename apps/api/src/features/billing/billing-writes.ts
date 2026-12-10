@@ -118,9 +118,21 @@ function requireOutstanding(invoice: LockedInvoice, value: Prisma.Decimal) {
     fail(409, "Payment exceeds the outstanding balance")
 }
 
+type CheckoutScope =
+  { invoiceId: string } | { invoice: { requestId: { in: string[] } } }
+
+const heldInvoiceCaptureMessage =
+  "A card payment captured by Xendit for this invoice is held for review. Apply it to the invoice or refund it in Xendit before making this change."
+
+/**
+ * A PENDING live checkout may still capture. A live capture held in EXCEPTION
+ * is client money that was neither posted to the invoice nor fully refunded
+ * (see applyHeldInvoiceCapture and reconcileXenditInvoiceRefund). Both block
+ * other payments, a new checkout and cancelling the invoice.
+ */
 export async function requireNoLiveInvoiceCheckout(
   tx: Prisma.TransactionClient,
-  where: { invoiceId: string } | { invoice: { requestId: { in: string[] } } },
+  where: CheckoutScope,
 ) {
   const checkout = await tx.invoiceCheckout.findFirst({
     where: {
@@ -128,10 +140,29 @@ export async function requireNoLiveInvoiceCheckout(
       isTest: false,
       status: { in: ["PENDING", "EXCEPTION"] },
     },
+    // "EXCEPTION" sorts first, so a held capture gets its specific message.
+    orderBy: { status: "asc" },
+    select: { status: true },
+  })
+  if (checkout?.status === "EXCEPTION") fail(409, heldInvoiceCaptureMessage)
+  if (checkout)
+    fail(409, "Resolve the live invoice checkout before making this change")
+}
+
+/** Live captures held in EXCEPTION stay with the booking until refunded. */
+export async function requireNoHeldInvoiceCapture(
+  tx: Prisma.TransactionClient,
+  where: CheckoutScope,
+) {
+  const checkout = await tx.invoiceCheckout.findFirst({
+    where: { ...where, isTest: false, status: "EXCEPTION" },
     select: { id: true },
   })
   if (checkout)
-    fail(409, "Resolve the live invoice checkout before making this change")
+    fail(
+      409,
+      "This booking has a captured invoice payment awaiting refund and cannot be cancelled.",
+    )
 }
 
 export async function requireInvoiceCollectionCapacity(
@@ -169,6 +200,14 @@ export async function requireInvoiceCollectionCapacity(
     )
   }
 }
+/**
+ * One offline receipt (method label namespace + trimmed reference) is recorded
+ * once across all invoices, so one transfer can never be counted twice. Staff
+ * split a transfer that pays several invoices into suffixed references.
+ */
+const duplicateReceiptMessage =
+  "This receipt reference is already recorded. If one transfer pays several invoices, record each part with its own reference suffix (for example BDO-555-A and BDO-555-B)."
+
 async function findOfflineReceipt(
   tx: Prisma.TransactionClient,
   methodLabel: string | null,
@@ -231,13 +270,14 @@ export async function recordInvoicePayment(
     if (reference) {
       const receipt = await findOfflineReceipt(tx, methodLabel, reference)
       if (receipt) {
+        // Only an exact resubmission on the same invoice replays the receipt.
         if (
           receipt.invoiceId !== id ||
           !receipt.amount.equals(value) ||
           receipt.paidAt.getTime() !== paidAt.getTime() ||
           receipt.note !== note
         )
-          fail(409, "This receipt is already recorded.")
+          fail(409, duplicateReceiptMessage)
         return { created: false, payment: receipt, ...totals(invoice) }
       }
     }
@@ -259,7 +299,7 @@ export async function recordInvoicePayment(
     })
     if (!payment) {
       if (reference && (await findOfflineReceipt(tx, methodLabel, reference)))
-        fail(409, "This receipt is already recorded.")
+        fail(409, duplicateReceiptMessage)
       fail(409, "Idempotency key was already used for a different payment")
     }
     await writeServiceLog(

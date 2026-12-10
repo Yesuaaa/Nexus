@@ -87,6 +87,9 @@ const compensationStatuses = [
   "NOT_CONFIGURED",
   "FUTURE_REVISION",
 ] as const
+/** The job-title rule shared by Employee and Department Management. */
+const positionRule = (subject: string) =>
+  `${subject}, 2-100 characters with at least one letter: letters, numbers, spaces and . , : ' & / ( ) + # _ - – — (e.g. "UI/UX Designer", "Engineer II – Platform").`
 const requestStatuses = ["OPEN", "IN_REVIEW", "RESOLVED", "CLOSED"] as const
 const requestTypes = [
   "MISSING_PAYSLIP",
@@ -429,6 +432,7 @@ function payrollRequestSummary(request: unknown) {
       "updatedAt",
       "resolvedAt",
       "withdrawnAt",
+      "viewerIsSubject",
     ]),
     employee: pick(field(request, "employee"), ["fullName", "employeeId"]),
     payslip: field(request, "payslip") ?? null,
@@ -654,7 +658,7 @@ const departmentTools: AssistantTool[] = [
       departmentName: text("Department name, for the confirmation."),
       memberId: text("Employee record id or user id of the member."),
       memberName: text("Member's name, for the confirmation."),
-      position: nullable(text("New position, up to 100 characters.")),
+      position: nullable(text(positionRule("New position"))),
       teamId: nullable(
         text("Team id in this department, from get_department."),
       ),
@@ -778,7 +782,7 @@ const employeeTools: AssistantTool[] = [
       fullName: text("Full name, 2-100 letters, spaces, . ' -"),
       email: text("Work email address."),
       contactNumber: text("Mobile number: 11 digits starting with 09 or 08."),
-      position: text("Position, up to 100 characters."),
+      position: text(positionRule("Position")),
       employmentType: choice(employmentTypes, "Employment type."),
       startDate: date("Start date"),
       departmentId: text("Department id from list_departments."),
@@ -2125,7 +2129,7 @@ const documentTools: AssistantTool[] = [
   write({
     name: "update_staff_payroll_request",
     description:
-      "Reply to a staff payroll request (the employee sees the message) and optionally move it: OPEN→IN_REVIEW or CLOSED; IN_REVIEW→RESOLVED or CLOSED. Resolved/closed requests are final. needsFinancialCorrection only for corrections/discrepancies.",
+      "Reply to a staff payroll request (the employee sees the message) and optionally move it: OPEN→IN_REVIEW or CLOSED; IN_REVIEW→RESOLVED or CLOSED. Resolved/closed requests are final. needsFinancialCorrection only for corrections/discrepancies. Not for the admin's own concern (viewerIsSubject true): another payroll administrator must review it.",
     parameters: object({
       requestId: text("Request id from list_staff_payroll_requests."),
       employeeName: text("Employee who raised it, for the confirmation."),
@@ -2162,6 +2166,9 @@ const documentTools: AssistantTool[] = [
         "Payroll request",
       )
       if (typeof request === "string") return request
+      // Same separation of duties as the API's PATCH guard.
+      if (request.viewerIsSubject === true)
+        return "This is your own concern. Another payroll administrator must review it."
       if (request.withdrawnAt) return "The employee withdrew this request."
       if (request.status === "RESOLVED" || request.status === "CLOSED")
         return `This request is ${String(request.status)} and closed to updates.`

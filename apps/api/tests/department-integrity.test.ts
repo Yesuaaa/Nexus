@@ -317,7 +317,9 @@ test(
           )
         }
 
-        for (const position of ["Engineer 2", "Senior/Lead", "A"]) {
+        // Member positions follow the employee job-title rule: numbers and
+        // title punctuation are fine, other symbols are not.
+        for (const position of ["Engineer 2!", "Senior@Lead", "123", "A"]) {
           const response = await request(
             "/departments/dept-a/members/emp-deputy",
             "PATCH",
@@ -330,16 +332,18 @@ test(
           )
         }
 
-        const validMemberUpdate = await request(
-          "/departments/dept-a/members/emp-deputy",
-          "PATCH",
-          { position: "Lead Designer" },
-        )
-        assert.equal(
-          validMemberUpdate.status,
-          200,
-          JSON.stringify(validMemberUpdate.payload),
-        )
+        for (const position of ["Engineer 2", "Senior/Lead", "Lead Designer"]) {
+          const validMemberUpdate = await request(
+            "/departments/dept-a/members/emp-deputy",
+            "PATCH",
+            { position },
+          )
+          assert.equal(
+            validMemberUpdate.status,
+            200,
+            JSON.stringify(validMemberUpdate.payload),
+          )
+        }
 
         for (const payload of [
           { name: "Squad 1" },
@@ -387,6 +391,141 @@ test(
           validTeamUpdate.status,
           200,
           JSON.stringify(validTeamUpdate.payload),
+        )
+      },
+    )
+
+    await t.test(
+      "a legacy description the edit form re-sends does not block a rename",
+      async () => {
+        // Saved before the letters-only description rule.
+        await prisma.department.create({
+          data: {
+            id: "dept-legacy",
+            name: "Growth",
+            code: "GRW",
+            description: "Handles Q3 campaigns & events ",
+          },
+        })
+        await prisma.team.create({
+          data: {
+            id: "team-legacy",
+            name: "Campaigns",
+            departmentId: "dept-legacy",
+            description: "Handles Q3 campaigns",
+          },
+        })
+
+        const renamedTeam = await request(
+          "/departments/dept-legacy/teams/team-legacy",
+          "PUT",
+          { name: "Campaign Squad", description: " Handles Q3 campaigns " },
+        )
+        assert.equal(
+          renamedTeam.status,
+          200,
+          JSON.stringify(renamedTeam.payload),
+        )
+        const team = await prisma.team.findUniqueOrThrow({
+          where: { id: "team-legacy" },
+        })
+        assert.equal(team.name, "Campaign Squad")
+        assert.equal(team.description, "Handles Q3 campaigns")
+
+        // The department form re-sends every field, the description trimmed.
+        const renamedDepartment = await request(
+          "/departments/dept-legacy",
+          "PUT",
+          {
+            name: "Growth Marketing",
+            color: "teal",
+            code: "GRW",
+            description: "Handles Q3 campaigns & events",
+            headId: null,
+          },
+        )
+        assert.equal(
+          renamedDepartment.status,
+          200,
+          JSON.stringify(renamedDepartment.payload),
+        )
+        const department = await prisma.department.findUniqueOrThrow({
+          where: { id: "dept-legacy" },
+        })
+        assert.equal(department.name, "Growth Marketing")
+        assert.equal(department.color, "teal")
+        // Left as stored, not rewritten.
+        assert.equal(department.description, "Handles Q3 campaigns & events ")
+
+        // A new or changed description still follows the rule.
+        const changedTeam = await request(
+          "/departments/dept-legacy/teams/team-legacy",
+          "PUT",
+          { name: "Campaign Squad", description: "Handles Q4 campaigns" },
+        )
+        assert.equal(
+          changedTeam.status,
+          400,
+          JSON.stringify(changedTeam.payload),
+        )
+        assert.match(changedTeam.payload.error ?? "", /numbers or symbols/)
+        const changedDepartment = await request(
+          "/departments/dept-legacy",
+          "PUT",
+          { name: "Growth Marketing", description: "Handles Q4 campaigns" },
+        )
+        assert.equal(
+          changedDepartment.status,
+          400,
+          JSON.stringify(changedDepartment.payload),
+        )
+        assert.match(
+          changedDepartment.payload.error ?? "",
+          /numbers or symbols/,
+        )
+        assert.equal(
+          (
+            await prisma.team.findUniqueOrThrow({
+              where: { id: "team-legacy" },
+            })
+          ).description,
+          "Handles Q3 campaigns",
+        )
+        assert.equal(
+          (
+            await prisma.department.findUniqueOrThrow({
+              where: { id: "dept-legacy" },
+            })
+          ).description,
+          "Handles Q3 campaigns & events ",
+        )
+
+        // Clearing it or replacing it with valid text is a change.
+        const replaced = await request(
+          "/departments/dept-legacy/teams/team-legacy",
+          "PUT",
+          { description: "Handles seasonal campaigns." },
+        )
+        assert.equal(replaced.status, 200, JSON.stringify(replaced.payload))
+        const cleared = await request("/departments/dept-legacy", "PUT", {
+          description: "",
+        })
+        assert.equal(cleared.status, 200, JSON.stringify(cleared.payload))
+        assert.equal(
+          (
+            await prisma.team.findUniqueOrThrow({
+              where: { id: "team-legacy" },
+            })
+          ).description,
+          "Handles seasonal campaigns.",
+        )
+        assert.equal(
+          (
+            await prisma.department.findUniqueOrThrow({
+              where: { id: "dept-legacy" },
+            })
+          ).description,
+          null,
         )
       },
     )

@@ -11,6 +11,9 @@ import { getPrisma } from "../../src/lib/db.js"
 
 const DEPARTMENT = "Administration"
 
+// Names and descriptions follow the Department Management team rules (letters
+// and spaces; descriptions may add periods and commas), so the teams can be
+// edited there.
 const TEAMS = [
   {
     name: "Quality Assurance Team",
@@ -18,16 +21,22 @@ const TEAMS = [
       "Reviews deliverables and internal processes against standards.",
   },
   {
-    name: "Facilities & Operations",
-    description: "Office facilities, equipment, and day-to-day operations.",
+    name: "Facilities and Operations",
+    description: "Office facilities, equipment, and daily operations.",
   },
   {
-    name: "People & Culture",
+    name: "People and Culture",
     description: "Recruitment, onboarding, and employee engagement.",
   },
 ] as const
 
 type TeamName = (typeof TEAMS)[number]["name"]
+
+/** Names an earlier version of this seed used, so a re-run reuses those teams. */
+const FORMER_TEAM_NAMES: Partial<Record<TeamName, string>> = {
+  "Facilities and Operations": "Facilities & Operations",
+  "People and Culture": "People & Culture",
+}
 
 const PEOPLE: {
   fullName: string
@@ -70,21 +79,21 @@ const PEOPLE: {
     fullName: "Carla Dizon",
     email: "carla.dizon@example.com",
     position: "Operations Coordinator",
-    team: "Facilities & Operations",
+    team: "Facilities and Operations",
     startDate: "2023-09-11",
   },
   {
     fullName: "Rafael Cruz",
     email: "rafael.cruz@example.com",
     position: "Facilities Officer",
-    team: "Facilities & Operations",
+    team: "Facilities and Operations",
     startDate: "2024-11-04",
   },
   {
     fullName: "Janelle Torres",
     email: "janelle.torres@example.com",
     position: "Office Administrator",
-    team: "Facilities & Operations",
+    team: "Facilities and Operations",
     employmentType: EmploymentType.PART_TIME,
     startDate: "2025-08-18",
   },
@@ -92,14 +101,14 @@ const PEOPLE: {
     fullName: "Kevin Bautista",
     email: "kevin.bautista@example.com",
     position: "HR Generalist",
-    team: "People & Culture",
+    team: "People and Culture",
     startDate: "2024-03-25",
   },
   {
     fullName: "Trisha Navarro",
     email: "trisha.navarro@example.com",
     position: "Recruitment Specialist",
-    team: "People & Culture",
+    team: "People and Culture",
     employmentType: EmploymentType.CONTRACT,
     startDate: "2025-10-06",
   },
@@ -125,14 +134,28 @@ async function main() {
 
     const teamIds = new Map<string, string>()
     for (const team of TEAMS) {
-      const saved = await prisma.team.upsert({
-        where: {
-          departmentId_name: { departmentId: department.id, name: team.name },
-        },
-        update: {},
-        create: { ...team, departmentId: department.id },
-        select: { id: true },
-      })
+      const formerName = FORMER_TEAM_NAMES[team.name]
+      const former = formerName
+        ? await prisma.team.findUnique({
+            where: {
+              departmentId_name: {
+                departmentId: department.id,
+                name: formerName,
+              },
+            },
+            select: { id: true },
+          })
+        : null
+      const saved =
+        former ??
+        (await prisma.team.upsert({
+          where: {
+            departmentId_name: { departmentId: department.id, name: team.name },
+          },
+          update: {},
+          create: { ...team, departmentId: department.id },
+          select: { id: true },
+        }))
       teamIds.set(team.name, saved.id)
     }
 

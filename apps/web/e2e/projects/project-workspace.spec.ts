@@ -1803,20 +1803,27 @@ test("department heads see department project analytics and can open Management"
         },
       })
     })
+    const overviewRead = page.waitForRequest(
+      (request) =>
+        new URL(request.url()).pathname === "/api/project-workspace/overview",
+    )
     try {
       await page.goto("/project-workspace/overview")
       await settingsRequest
-      await expect(page.getByRole("status")).toContainText(
-        "Loading your account",
-      )
+      // The portal no longer blocks on settings: the shell renders with the
+      // default/last-known preferences while the time-zone-scoped read waits.
+      await expect(
+        page.getByRole("heading", { name: "Project Overview", exact: true }),
+      ).toBeVisible()
+      await expect(
+        page.getByRole("status").filter({ hasText: "Loading your account" }),
+      ).toHaveCount(0)
       expect(overviewReads).toEqual([])
     } finally {
       release()
       page.off("request", observe)
     }
-    await expect(
-      page.getByRole("heading", { name: "Project Overview", exact: true }),
-    ).toBeVisible()
+    await overviewRead
   })
 })
 

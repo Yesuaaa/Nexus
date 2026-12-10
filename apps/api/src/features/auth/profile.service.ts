@@ -3,7 +3,9 @@ import { lockRows } from "../../shared/db/locks.js"
 import { activeAccount, activeStaff } from "../../shared/query/accounts.js"
 import {
   isContactNumber,
+  isPersonName,
   isPlainObject,
+  normalizePersonName,
   safeHttpsUrl,
 } from "../../shared/validation.js"
 import { publicUser, publicUserInclude } from "../users/users.dto.js"
@@ -170,13 +172,35 @@ export async function updateProfile(userId: string, input: unknown) {
     })
     return getProfile(userId)
   }
-  const fullName = text(body.fullName, "full name", 100, true)
+  const fullName = normalizePersonName(
+    text(body.fullName, "full name", 100, true),
+  )
   if (fullName.length < 2)
     throw new AuthError(400, "Full name must contain at least two characters")
+  if (fullName.length > 100)
+    throw new AuthError(400, "Provide a valid full name")
   const contactNumber = text(body.contactNumber, "contact number", 21)
   if (contactNumber && !isContactNumber(contactNumber))
     throw new AuthError(400, "Provide a valid contact number")
   await prisma.$transaction(async (tx) => {
+    await lockRows(tx, "User", userId)
+    const current = await tx.user.findFirst({
+      where: { id: userId, ...activeAccount },
+      select: { fullName: true },
+    })
+    if (!current) throw new AuthError(404, "Account unavailable")
+    // Same rule as registration and Employee Management. A name saved before
+    // the rule (e.g. through Account Management) may be resent unchanged, so
+    // the contact-only editor never dead-ends. Both sides are compared in NFC,
+    // so a legacy name stored with a separately typed accent is unchanged too.
+    if (
+      fullName !== normalizePersonName(current.fullName ?? "") &&
+      !isPersonName(fullName)
+    )
+      throw new AuthError(
+        400,
+        "Full name must use letters, spaces, hyphens, apostrophes, or periods",
+      )
     const changed = await tx.user.updateMany({
       where: { id: userId, ...activeAccount },
       data: { fullName, contactNumber: contactNumber || null },

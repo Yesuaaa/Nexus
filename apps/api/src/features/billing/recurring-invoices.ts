@@ -33,6 +33,10 @@ function nextMonth(date: Date) {
   return next
 }
 
+function monthStart(date: Date) {
+  return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), 1))
+}
+
 function boundDate(date: Date, end: Date | null) {
   return end && date > end ? null : date
 }
@@ -200,8 +204,13 @@ export async function saveRecurringSchedule(
           select: { billingDate: true },
         })
       : null
+    // An edit keeps the pending cycle's month and only moves its day, so the
+    // next cycle still follows the last billed one. Flooring at the old date
+    // itself skipped that month whenever the billing day moved earlier.
     const floor = current
-      ? (current.nextDate ?? manilaCalendarDay(now))
+      ? current.nextDate
+        ? monthStart(current.nextDate)
+        : manilaCalendarDay(now)
       : data.startDate
     const start = new Date(
       Math.max(
@@ -210,10 +219,21 @@ export async function saveRecurringSchedule(
         latest ? nextMonth(latest.billingDate).getTime() : 0,
       ),
     )
-    const next = boundDate(
-      monthlyBillingDate(start, data.billingDay),
-      data.endDate,
-    )
+    let billingDate = monthlyBillingDate(start, data.billingDay)
+    // Moving the day earlier must not backdate the pending cycle (an invoice
+    // issued, and possibly due, in the past). It stays in its month but no
+    // earlier than today in Manila, or than its previous date if that had
+    // already passed, and never after the schedule ends. Since the date is
+    // at least the pending month's start, the clamp never leaves that month.
+    if (current?.nextDate) {
+      const earliest = Math.min(
+        current.nextDate.getTime(),
+        manilaCalendarDay(now).getTime(),
+        data.endDate?.getTime() ?? Number.POSITIVE_INFINITY,
+      )
+      if (billingDate.getTime() < earliest) billingDate = new Date(earliest)
+    }
+    const next = boundDate(billingDate, data.endDate)
     const nextDate = current?.status === "PAUSED" ? null : next
     const schedule = current
       ? await tx.recurringInvoiceSchedule.update({

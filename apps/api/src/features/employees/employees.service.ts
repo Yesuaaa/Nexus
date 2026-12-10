@@ -31,6 +31,7 @@ import {
 import { directoryLogin, employeeInclude } from "./employees.repository.js"
 import type { EmployeeInput } from "./employees.schema.js"
 import { HttpError as EmployeeError } from "../../shared/http-error.js"
+import { normalizePersonName } from "../../shared/validation.js"
 import type { AuthContext } from "../auth/auth.middleware.js"
 import {
   createManagementOperation,
@@ -374,6 +375,16 @@ async function writeEmployee(
     input.userId !== undefined ? input.userId : (existing?.userId ?? null)
   const nextPosition =
     input.position !== undefined ? input.position : (existing?.position ?? null)
+  // The employee form re-sends the stored name with every edit. A name equal
+  // to the stored one once both are normalized (e.g. a legacy name stored
+  // with a separately typed accent) is unchanged: the stored spelling is
+  // kept, so the edit records no name change and leaves the account's name.
+  const nextFullName =
+    input.fullName !== undefined &&
+    existing &&
+    input.fullName === normalizePersonName(existing.fullName)
+      ? undefined
+      : input.fullName
   const oldUserId = existing?.userId ?? null
   const statusChanged = Boolean(
     existing && input.status !== undefined && input.status !== existing.status,
@@ -708,7 +719,7 @@ async function writeEmployee(
   const data: Prisma.EmployeeUncheckedCreateInput = {
     employeeId:
       input.employeeId ?? existing?.employeeId ?? generatedEmployeeId(),
-    fullName: input.fullName ?? existing?.fullName ?? "",
+    fullName: nextFullName ?? existing?.fullName ?? "",
     email: input.email !== undefined ? input.email : (existing?.email ?? null),
     contactNumber:
       input.contactNumber !== undefined
@@ -755,7 +766,7 @@ async function writeEmployee(
         departmentId: nextDepartmentId,
         teamId: nextTeamId,
         position: nextPosition,
-        fullName: input.fullName !== undefined ? employee.fullName : undefined,
+        fullName: nextFullName !== undefined ? employee.fullName : undefined,
         email:
           input.email !== undefined ? (employee.email ?? undefined) : undefined,
         contactNumber:
@@ -1113,34 +1124,15 @@ export async function setEmployeeLoginStatus(
         "EMPLOYEE_MANAGEMENT",
         employeeId.startsWith("account:") ? undefined : employeeId,
       )
+      // changeEmployeeAccountStatus records the one STATUS_CHANGED event
+      // (via setAccountActiveWithHistory), so nothing more is written here.
       if (!updated)
         throw new EmployeeError(409, "Employee changed; refresh and retry")
-      const after = await tx.user.findUniqueOrThrow({
-        where: { id: employee.user.id },
-        select: { isActive: true },
-      })
-      const changed = employee.user.isActive !== after.isActive
-      if (changed || !isActive) {
-        await writeAccountManagementChange(tx, operation, {
-          origin: "EMPLOYEE_MANAGEMENT",
-          action: "STATUS_CHANGED",
-          subjectAccountId: employee.user.id,
-          changedFields: changed ? ["isActive"] : [],
-          changes: {
-            ...(changed
-              ? {
-                  isActive: {
-                    before: employee.user.isActive,
-                    after: after.isActive,
-                  },
-                }
-              : {}),
-            sessionsRevoked: !isActive,
-          },
-        })
-      }
     },
-    { isolationLevel: "Serializable" },
+    // Suspension must see sessions committed while waiting for the Employee
+    // lock: under ReadCommitted the session revocation runs on a fresh
+    // snapshot taken after the lock, not the transaction's first read.
+    { isolationLevel: isActive ? "Serializable" : "ReadCommitted" },
   )
 }
 

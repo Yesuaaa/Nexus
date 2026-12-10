@@ -6,10 +6,18 @@ import { createApp } from "../../src/app.js"
 import { getPrisma } from "../../src/lib/db.js"
 import { closeServer, listen } from "../support/pglite-app.js"
 import { oversightGet, seedOversight } from "../support/pg029-fixture.js"
+import { postgresFixtureOnly } from "../support/postgres-only.js"
 
 test(
   "PG-029-F022-A001-T022 linked rows and count share a PostgreSQL read snapshot",
-  { timeout: 120_000, skip: !process.env.PG029_POSTGRES_URL },
+  {
+    timeout: 120_000,
+    skip: postgresFixtureOnly(
+      "PG029_POSTGRES_URL",
+      "a migrated, empty database at postgresql://postgres:<password>@127.0.0.1:<PG029_OWNED_PORT>/nexus_pg029_snapshot, with PG029_OWNED_PORT, DATABASE_URL and DIRECT_URL set to match",
+      "tests/support/pg029-oversight-native.ts",
+    ),
+  },
   async (t) => {
     const target = process.env.PG029_POSTGRES_URL
     if (!target) {

@@ -7,10 +7,17 @@ import { createApp } from "../src/app.js"
 import { issueSession, tokenHash } from "../src/features/auth/auth.service.js"
 import { getPrisma } from "../src/lib/db.js"
 import { closeServer, listen } from "./support/pglite-app.js"
+import { postgresOnly } from "./support/postgres-only.js"
 
 test(
   "PG-026-F017-A001-T017 refresh claims overlap across PostgreSQL connections",
-  { timeout: 120_000, skip: !process.env.PG026_POSTGRES_URL },
+  {
+    timeout: 120_000,
+    skip: postgresOnly(
+      "PG026_POSTGRES_URL",
+      "a migrated, empty database at postgresql://<user>:<password>@127.0.0.1:<port>/nexus_pg026_refresh",
+    ),
+  },
   async (t) => {
     const databaseUrl = process.env.PG026_POSTGRES_URL
     if (!databaseUrl) {

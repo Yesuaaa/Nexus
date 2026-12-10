@@ -23,6 +23,7 @@ import {
   type Request,
   type Page,
   relatedPayslipTypes,
+  requestResponseAccess,
   requestTypes,
 } from "../model/payroll-documents"
 
@@ -346,6 +347,18 @@ export function usePayrollDocuments({
   )
   const selectedDetails =
     requestDetail.data?.id === selected?.id ? requestDetail.data : selected
+  // An Admin's own concern is read-only here; the API refuses the review.
+  const responseAccess = create
+    ? "none"
+    : requestResponseAccess(
+        selected && {
+          status: selected.status,
+          viewerIsSubject: selectedDetails?.viewerIsSubject,
+        },
+        { staff, manage },
+      )
+  const canRespond = responseAccess === "respond"
+  const ownConcern = responseAccess === "own-concern"
   const selectedRequestDescription = selectedDetails?.messages.find(
     (entry) => !entry.isAdmin,
   )
@@ -440,6 +453,8 @@ export function usePayrollDocuments({
     withdrawConcern,
     download,
     openRequest,
+    canRespond,
+    ownConcern,
     hasUnsavedResponseChanges,
     transitions,
     trimmedConcernBody,

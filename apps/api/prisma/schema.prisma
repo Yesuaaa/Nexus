@@ -1501,9 +1501,27 @@ model InvoiceCheckout {
   xenditSessionId String? @unique
   xenditPaymentId String? @unique
   isTest          Boolean @default(true)
+  /// Xendit capture time of a live checkout (SUCCEEDED or held in EXCEPTION).
+  capturedAt      DateTime?
+  refunds         InvoiceCheckoutRefund[]
 
   @@index([invoiceId, createdAt, id])
   @@index([status, createdAt, id])
+}
+
+/// Xendit refunds received while a live capture was held in EXCEPTION. The
+/// held capture was not posted to the invoice, so these are kept here instead
+/// of as negative InvoicePayment rows: a full refund makes the checkout
+/// REFUNDED, and applying the capture posts only the unrefunded remainder.
+model InvoiceCheckoutRefund {
+  id         String          @id
+  checkoutId String
+  checkout   InvoiceCheckout @relation(fields: [checkoutId], references: [id], onDelete: Restrict)
+  amount     Decimal         @db.Decimal(12, 2)
+  refundedAt DateTime
+  createdAt  DateTime        @default(now())
+
+  @@index([checkoutId])
 }
 
 model InvoicePayment {

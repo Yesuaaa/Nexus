@@ -19,6 +19,7 @@ import {
   migrationNames,
   readMigration,
 } from "../../support/pglite-app.js"
+import { postgresOnly } from "../../support/postgres-only.js"
 
 const migration = "20261207030000_invoice_collection_schedule"
 const target = process.env.INVOICE_COLLECTION_TEST_URL
@@ -29,7 +30,10 @@ const stamp = (offset: number) => dayAt(offset).toISOString().slice(0, 10)
 test(
   "invoice collection schedules reconcile on migrated PostgreSQL",
   {
-    skip: target ? false : "Requires a fresh disposable PostgreSQL 16 database",
+    skip: postgresOnly(
+      "INVOICE_COLLECTION_TEST_URL",
+      "a fresh, empty PostgreSQL 16 database at postgresql://postgres:<password>@127.0.0.1:<port>/invoice_collection_qa_<hex> (the test applies the migrations)",
+    ),
     timeout: 120_000,
   },
   async (t) => {

@@ -321,27 +321,21 @@ async function runAction(
       requireClient()
       const requirement = await tx.workflowRequirement.findFirst({
         where: { id: command.requirementId, requestId },
-        include: { attachments: { select: { id: true } } },
       })
       if (!requirement) fail("Requirement not found", 404)
       if (requirement.status === "COMPLETED")
         fail("This requirement is already complete", 409)
       if (requirement.status === "SUBMITTED")
         fail("This response is awaiting department review", 409)
-      const submittedFileIds =
-        command.fileIds ?? (command.fileId ? [command.fileId] : [])
-      for (const fileId of submittedFileIds) await file(fileId, true)
+      // Only a requested requirement gets here, so any earlier response on it
+      // was rejected. The new response replaces it: the client resends the
+      // earlier files it wants to keep, and dropped files stop counting toward
+      // the limit while staying in the request's file history.
       const fileIds = [
-        ...new Set([
-          ...requirement.attachments.map(({ id }) => id),
-          ...(requirement.fileId ? [requirement.fileId] : []),
-          ...submittedFileIds,
-        ]),
+        ...new Set(command.fileIds ?? (command.fileId ? [command.fileId] : [])),
       ]
-      if (fileIds.length > 5)
-        fail(
-          "Attach up to 5 files in total, including previously submitted files",
-        )
+      if (fileIds.length > 5) fail("Attach up to 5 files per response")
+      for (const fileId of fileIds) await file(fileId, true)
       await tx.workflowRequirement.update({
         where: { id: requirement.id },
         data: {

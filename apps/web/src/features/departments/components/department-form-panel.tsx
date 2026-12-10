@@ -105,7 +105,11 @@ export function DepartmentFormPanel({
   const [submitted, setSubmitted] = useState(false)
   const formRef = useRef<HTMLFormElement>(null)
 
-  const fieldErrors = validateDepartmentDraft({ name, code, description })
+  // When editing, a legacy description left as is does not block other edits.
+  const fieldErrors = validateDepartmentDraft(
+    { name, code, description },
+    department ? department.description : undefined,
+  )
 
   function visibleError(field: DepartmentField): string | undefined {
     return touched[field] || submitted ? fieldErrors[field] : undefined

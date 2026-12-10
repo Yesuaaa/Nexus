@@ -4,11 +4,15 @@ import {
 } from "../../generated/prisma/client.js"
 import {
   isEmployeeMobileNumber,
+  isJobTitle,
+  isPersonName,
   isPlainObject,
+  normalizePersonName,
   normalizedEmail,
 } from "../../shared/validation.js"
 
-const LETTERS_AND_SPACES_RE = /^\p{L}[\p{L}\p{M} ]*$/u
+const positionCharactersError =
+  "Position must include a letter and use only letters, numbers, spaces, and . , : ' & / ( ) + # _ - – —"
 
 export type EmployeeInput = {
   employeeId?: string
@@ -62,18 +66,21 @@ export function validateEmployeeInput(
   }
 
   if (body.fullName !== undefined || !partial) {
+    const fullName =
+      typeof body.fullName === "string"
+        ? normalizePersonName(body.fullName)
+        : ""
     if (
-      typeof body.fullName !== "string" ||
-      body.fullName.trim().length < 2 ||
-      body.fullName.trim().length > 100 ||
-      !LETTERS_AND_SPACES_RE.test(body.fullName.trim())
+      fullName.length < 2 ||
+      fullName.length > 100 ||
+      !isPersonName(fullName)
     ) {
       return {
         error:
-          "Full name must be 2 to 100 characters using letters and spaces only",
+          "Full name must be 2 to 100 characters using letters, spaces, hyphens, apostrophes, or periods",
       }
     }
-    value.fullName = body.fullName.trim()
+    value.fullName = fullName
   }
 
   if (body.email !== undefined || !partial) {
@@ -100,8 +107,8 @@ export function validateEmployeeInput(
       return { error: "Position must be at least 2 characters" }
     } else if (body.position.trim().length > 100) {
       return { error: "Position must be 100 characters or fewer" }
-    } else if (!LETTERS_AND_SPACES_RE.test(body.position.trim())) {
-      return { error: "Position must contain letters and spaces only" }
+    } else if (!isJobTitle(body.position.trim())) {
+      return { error: positionCharactersError }
     } else value.position = body.position.trim()
   }
 

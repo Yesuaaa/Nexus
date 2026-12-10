@@ -259,12 +259,13 @@ export const departmentsService = {
     body: unknown,
     operation: ManagementOperation,
   ) {
-    const parsed = validateDepartmentUpdateInput(body)
+    const existing = await departmentsRepository.findById(id)
+    // An unchanged stored description is kept, not validated again.
+    const parsed = validateDepartmentUpdateInput(body, existing)
     if (!parsed.value) {
       throw new DepartmentError(400, parsed.error)
     }
 
-    const existing = await departmentsRepository.findById(id)
     if (!existing) {
       throw new DepartmentError(404, "Department not found")
     }

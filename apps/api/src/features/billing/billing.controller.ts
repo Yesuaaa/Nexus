@@ -93,6 +93,11 @@ import {
   invoiceSimulatorEnabled,
   listInvoiceCheckouts,
 } from "./invoice-checkout.js"
+import {
+  applyHeldInvoiceCapture,
+  heldCaptureArgs,
+  heldCaptureSummary,
+} from "./invoice-xendit.js"
 
 import {
   invoiceDeliveryHistory,
@@ -1088,6 +1093,12 @@ billingRouter.get("/invoices", async (request, response) => {
           payments: true,
           workflowPayment: true,
           project: { select: { name: true } },
+          checkouts: heldCaptureArgs,
+          _count: {
+            select: {
+              checkouts: { where: { isTest: false, status: "PENDING" } },
+            },
+          },
         },
       }),
     count: (db) => db.invoice.count({ where }),
@@ -1095,7 +1106,7 @@ billingRouter.get("/invoices", async (request, response) => {
   response.set("Cache-Control", "private, no-store")
   response.json({
     ...result,
-    rows: result.rows.map((invoice) => {
+    rows: result.rows.map(({ checkouts, _count, ...invoice }) => {
       const snapshot =
         invoice.status === "ISSUED" &&
         invoice.issuedSnapshot &&
@@ -1141,6 +1152,9 @@ billingRouter.get("/invoices", async (request, response) => {
               }
             : null,
         },
+        heldCaptures: checkouts.map(heldCaptureSummary),
+        /** A live checkout may still capture; held captures wait for it. */
+        checkoutPending: _count.checkouts > 0,
         ...invoiceSummary(invoice),
       }
     }),
@@ -1278,6 +1292,21 @@ billingRouter.get("/invoices/:id/commencement", async (request, response) => {
     payment: await eligibleCommencement(String(request.params.id)),
   })
 })
+
+billingRouter.post(
+  "/invoices/:id/checkouts/:checkoutId/apply",
+  async (request, response) => {
+    if (!hasBillingCapability(request.auth!.user, BillingCapability.MANAGE))
+      fail(403, "Billing management access is required")
+    response.json(
+      await applyHeldInvoiceCapture(
+        String(request.params.id),
+        String(request.params.checkoutId),
+        request.auth!.user.id,
+      ),
+    )
+  },
+)
 
 billingRouter.post("/invoices/:id/cancel", async (request, response) => {
   if (!hasBillingCapability(request.auth!.user, BillingCapability.MANAGE))

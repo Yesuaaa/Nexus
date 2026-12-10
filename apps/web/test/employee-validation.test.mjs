@@ -1,5 +1,7 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
+import { getAuthCopy } from "../src/features/auth/content/auth-copy.ts"
+import { validateAuth } from "../src/features/auth/model/schema.ts"
 import {
   validateEmployeeDraft,
   visibleEmployeeError,
@@ -85,6 +87,105 @@ test("employee account passwords follow account creation rules", () => {
       false,
     ),
     {},
+  )
+})
+
+test("employee full names follow the registration name rule", () => {
+  const copy = getAuthCopy("en")
+  const registration = {
+    contactNumber: "09123456789",
+    email: "maria@example.com",
+    password: "ValidPassword1!",
+    confirmPassword: "ValidPassword1!",
+  }
+  const accepts = (fullName) => {
+    const [firstName, ...familyName] = fullName.split(" ")
+    const lastName = familyName.join(" ") || "Doe"
+    const errors = validateAuth(
+      "register",
+      { ...registration, firstName, lastName },
+      copy,
+    )
+    return [
+      !errors.firstName && !errors.lastName,
+      !validateEmployeeDraft({ ...validDraft, fullName }).fullName,
+    ]
+  }
+  for (const fullName of [
+    "María O’Neil-Santos Jr.",
+    "Anne-Marie D'Souza",
+    "Zoë Ng",
+    "José dela Cruz",
+    // Accents typed as combining marks, and scripts with combining vowel signs.
+    "Jose\u0301 Rizal",
+    "Nguye\u0302\u0303n Va\u0306n An",
+    "Nguyễn Thị Minh Khai",
+    "प्रिया शर्मा",
+    "สมศักดิ์ ใจดี",
+  ])
+    assert.deepEqual(accepts(fullName), [true, true], fullName)
+  for (const fullName of [
+    "Jane123",
+    "Jane_Doe",
+    "Jane (HR)",
+    "-Jane",
+    "Jane@Doe",
+    "\u0301Jane",
+  ])
+    assert.deepEqual(accepts(fullName), [false, false], fullName)
+  assert.equal(
+    validateEmployeeDraft({ ...validDraft, fullName: "Jane123" }).fullName,
+    "Letters, spaces, hyphens, apostrophes and periods only.",
+  )
+})
+
+test("employee positions accept realistic job titles", () => {
+  for (const position of [
+    "UI/UX Designer",
+    "C++ Developer",
+    "R&D Lead",
+    "Sr. Software Engineer (Backend)",
+    "Head of Sales, APAC",
+    "Engineer II - Platform",
+    "Engineer II – Platform",
+    "Engineer — Platform",
+    "Engineer: Platform",
+    "QA_Lead",
+    "Engineer Ⅱ",
+    "Lead #2",
+    "O’Brien's Assistant",
+    ".NET Developer",
+    "Développeuse",
+  ])
+    assert.equal(
+      validateEmployeeDraft({ ...validDraft, position }).position,
+      undefined,
+      position,
+    )
+  for (const position of [
+    "123",
+    "--",
+    "Ⅱ Ⅲ",
+    "__",
+    "– —",
+    "Dev@Ops",
+    "Lead; Ops",
+    "Lead\tOps",
+    "Lead!",
+  ])
+    assert.equal(
+      validateEmployeeDraft({ ...validDraft, position }).position,
+      "Enter a job title using letters, numbers, and standard punctuation.",
+      position,
+    )
+  assert.equal(
+    validateEmployeeDraft({ ...validDraft, position: "A" }).position,
+    "Position must be at least 2 characters.",
+  )
+  assert.equal(
+    validateEmployeeDraft({ ...validDraft, position: "A".repeat(101) })
+      .position,
+    "Position must be 100 characters or fewer.",
   )
 })
 
