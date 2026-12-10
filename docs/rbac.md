@@ -106,6 +106,8 @@ Through Client Management (`/api/clients`), Admins with `clients:read` and an ex
 
 Superadmins can select **Change password** from another account's Actions menu, including inactive accounts. `POST /api/users/:id/password` requires `accounts:reset-password` and accepts `{ "newPassword": "..." }`. The new password must contain at least 12 characters, including uppercase, lowercase, a number and a special character, and be no more than 1,024 UTF-8 bytes. The current password is not required. A successful change returns `204`, hashes the new password and revokes all sessions for the selected account in one transaction. The Superadmin remains signed in; the target's role and active status are preserved. Self-targeted changes are rejected with `403`; missing or trashed accounts return `404`. The existing `POST /api/auth/change-password` endpoint remains the separate authenticated self-service operation requiring the current password.
 
+When Resend account email is enabled, eligible active users can reset their own passwords by proving mailbox access with a single-use link. An account email edit invalidates pending links and switches recovery to the assisted process. [Authentication Sessions](session.md#resend-account-emails)
+
 `PATCH /api/users/:id/status` accepts `{ "isActive": false }` to deactivate or `{ "isActive": true }` to reactivate and returns `{ "user": ... }`. Deactivation preserves the account and department/team assignments, revokes all its sessions, and blocks login and authenticated requests. Reactivated accounts must sign in again. Account responses include `isActive`; new and existing accounts default to active. Apply the `20261026090000_account_status` migration before deploying these changes with `pnpm --filter @nexus/api exec prisma migrate deploy`.
 
 ### My Payroll
@@ -132,9 +134,9 @@ All active portal roles may open `/calendar`. Clients receive only their own cal
 - Assigned staff can submit a file and optional note to an existing deliverable from project chat, using the workspace upload endpoint and the same file validation. The workspace submission and staff-only chat card commit atomically. Retry upload IDs do not create duplicate files or cards. Private submission cards are excluded from client history, previews, cursors, and unread counts.
 - Department Heads retain deliverable review and client-sharing permissions. Sharing an approved deliverable publishes a separate client-visible card linking to the existing deliverable. Clients cannot submit work through the staff tool. Archived projects reject new submissions; existing delivery cards remain readable.
 
-## Inquiry Chat access
+## Inquiry access
 
-Signed-in [Inquiry Chat](features/inquiry-chat.md) gives each client a thread per service. The client and the current active Staff heads of departments assigned to that service can access the shared thread. Account roles and service routing are checked on each request and during live delivery.
+[Inquiry](features/inquiry-chat.md) gives each signed-in client a thread per service. The client and the current active Staff heads of departments assigned to that service can access the shared thread. Account roles and service routing are checked on each request and during live delivery.
 
 ## Guest service inquiry permissions
 

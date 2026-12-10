@@ -163,7 +163,7 @@ export function ClientProjectsPage() {
           <div className={`${filterBarClass} p-4`}>
             <SearchField
               label="Search projects"
-              containerClassName="flex-1 rounded-full bg-[var(--portal-canvas,#f4f7f9)]"
+              containerClassName="flex-1 rounded-md bg-[var(--portal-canvas,#f4f7f9)]"
               placeholder="Search project, service or reference…"
               value={query}
               maxLength={100}

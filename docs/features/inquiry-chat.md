@@ -1,10 +1,10 @@
-# Inquiry Chat
+# Inquiry
 
-Signed-in clients open **Messages → Inquiry Chat** to browse active services. Selecting a service opens its inquiry history or a composer for the first message. The first successful send creates a single thread for the client and service. Opening the same service always uses that thread. Messages are plain text and may contain up to 4,000 characters.
+Signed-in clients open **Messages → Inquiry** to browse active services. Selecting a service opens its inquiry history or a composer for the first message. The first successful send creates a single thread for the client and service. Opening the same service always uses that thread. Messages are plain text and may contain up to 4,000 characters.
 
 Current active Staff department heads see client inquiries for the services assigned to their department. All eligible heads share the timeline and can reply. Each account has its own unread marker. Changing a head or service assignment updates access to the full history. Prior replies keep their authors. A service without an eligible head can receive client messages while it awaits an available head. Deactivation removes a service from the picker and makes existing chats read-only. Heads can still read the history of inactive services while their assignment is current.
 
-Inquiry Chat has its own conversation, message, and read marker records. It starts before the booking workflow and sends no service request. The administrative guest inquiry inbox stays independent.
+Inquiry has its own conversation, message, and read marker records. It starts before the booking workflow and sends no service request. The administrative guest inquiry inbox stays independent.
 
 An open inquiry marks through its newest message when the message is visible in the chat pane and the browser tab is visible. If a read update fails temporarily, the open inquiry retries it while the message remains visible.
 

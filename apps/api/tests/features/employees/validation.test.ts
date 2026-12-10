@@ -95,6 +95,85 @@ test("employee identity fields match registration and account creation rules", (
   }
 })
 
+test("employee names and positions accept real names and job titles", () => {
+  for (const fullName of [
+    "María O’Neil-Santos Jr.",
+    "Anne-Marie D'Souza",
+    "Zoë Ng",
+    "José Rizal",
+    "Nguyễn Thị Minh Khai",
+    "प्रिया शर्मा",
+    "สมศักดิ์ ใจดี",
+  ])
+    assert.deepEqual(validateEmployeeInput({ fullName }, true), {
+      value: { fullName },
+    })
+  // Accents typed as combining marks are stored in the precomposed form.
+  for (const [typed, stored] of [
+    ["  Jose\u0301 Rizal ", "José Rizal"],
+    ["Nguye\u0302\u0303n Va\u0306n An", "Nguyễn Văn An"],
+    ["Zoe\u0308 Ng", "Zoë Ng"],
+  ])
+    assert.deepEqual(validateEmployeeInput({ fullName: typed }, true), {
+      value: { fullName: stored },
+    })
+  for (const fullName of [
+    "Jane_Doe",
+    "Jane (HR)",
+    "-Jane",
+    "Jane@Doe",
+    "Jane123",
+    "\u0301Jane",
+  ])
+    assert.deepEqual(validateEmployeeInput({ fullName }, true), {
+      error:
+        "Full name must be 2 to 100 characters using letters, spaces, hyphens, apostrophes, or periods",
+    })
+
+  for (const position of [
+    "UI/UX Designer",
+    "C++ Developer",
+    "R&D Lead",
+    "Sr. Software Engineer (Backend)",
+    "Head of Sales, APAC",
+    "Engineer II - Platform",
+    "Engineer II – Platform",
+    "Engineer — Platform",
+    "Engineer: Platform",
+    "QA_Lead",
+    "Engineer Ⅱ",
+    "Engineer ٢",
+    "Lead #2",
+    "O’Brien's Assistant",
+    ".NET Developer",
+    "Développeuse",
+  ])
+    assert.deepEqual(validateEmployeeInput({ position }, true), {
+      value: { position },
+    })
+  for (const position of [
+    "123",
+    "--",
+    "Ⅱ Ⅲ",
+    "__",
+    "– —",
+    "Dev@Ops",
+    "Lead; Ops",
+    "Lead\tOps",
+    "Lead!",
+  ])
+    assert.deepEqual(validateEmployeeInput({ position }, true), {
+      error:
+        "Position must include a letter and use only letters, numbers, spaces, and . , : ' & / ( ) + # _ - – —",
+    })
+  assert.deepEqual(validateEmployeeInput({ position: "A" }, true), {
+    error: "Position must be at least 2 characters",
+  })
+  assert.deepEqual(validateEmployeeInput({ position: "A".repeat(101) }, true), {
+    error: "Position must be 100 characters or fewer",
+  })
+})
+
 test("employee IDs accept the 40-character boundary and only supported characters", () => {
   const accepted = validateEmployeeInput(
     {

@@ -52,17 +52,18 @@ test.describe("live test accounts", () => {
       throw new Error(
         `Set ${account.passwordKey} in apps/web/.env.regression.local or the environment`,
       )
-    await page.goto(
-      role === "USER" || role === "DEACTIVATED" ? "/login" : "/internal/login",
-    )
-    await page.getByLabel("Email address", { exact: true }).fill(account.email)
+    const client = role === "USER" || role === "DEACTIVATED"
+    await page.goto(client ? "/login" : "/internal/login")
+    await page
+      .getByLabel(client ? "Email address" : "Email", { exact: true })
+      .fill(account.email)
     await page.getByLabel("Password", { exact: true }).fill(password)
     const response = page.waitForResponse(
       (response) =>
         new URL(response.url()).pathname === "/api/auth/login" &&
         response.request().method() === "POST",
     )
-    await page.getByRole("button", { name: "Sign In", exact: true }).click()
+    await page.getByRole("button", { name: /^sign in$/i }).click()
     return response
   }
 

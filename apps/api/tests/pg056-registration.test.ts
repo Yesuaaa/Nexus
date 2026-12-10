@@ -8,6 +8,7 @@ import {
   registrationState,
 } from "./support/pg056-registration-state.js"
 import { startPgliteApp } from "./support/pglite-app.js"
+import { mockRegistrationEmail } from "./support/registration-email.js"
 
 let sourceOrdinal = 0
 
@@ -34,28 +35,52 @@ async function fixture(t: TestContext) {
   // The router limiter is process-scoped. Use a separate synthetic source
   // address per fixture behind the trusted loopback listener.
   const source = `192.0.2.${++sourceOrdinal}`
+  const codes = mockRegistrationEmail(t)
   const password = ` Strong1!${randomBytes(16).toString("hex")} `
   const profile = {
     fullName: "QA Registration",
     contactNumber: "09123456789",
     password,
   }
-  async function post(path: string, body: unknown, token?: string) {
+  async function post(
+    path: string,
+    body: unknown,
+    token?: string,
+    address = source,
+  ) {
     return fetch(`${app.base}/auth/${path}`, {
       method: "POST",
       headers: {
         "content-type": "application/json",
-        "x-forwarded-for": source,
+        "x-forwarded-for": address,
         ...(token ? { authorization: `Bearer ${token}` } : {}),
       },
       body: JSON.stringify(body),
     })
+  }
+  async function register(
+    body: { email: unknown } & Record<string, unknown>,
+    token?: string,
+  ) {
+    const address = `192.0.2.${++sourceOrdinal}`
+    const pending = await post("register", body, token, address)
+    if (pending.status !== 202) return pending
+    const { challengeId } = (await pending.json()) as { challengeId: string }
+    const verificationCode = codes.get(String(body.email).trim().toLowerCase())
+    assert.ok(verificationCode)
+    return post(
+      "register",
+      { ...body, challengeId, verificationCode },
+      token,
+      address,
+    )
   }
   return {
     ...app,
     password,
     profile,
     post,
+    register,
     state: () => registrationState(app.db),
   }
 }
@@ -113,8 +138,7 @@ test("PG-056-T005 public registration isolates role and linkage", async (t) => {
       async () => {
         const before = await f.state()
         const email = `registered-${index}@example.com`
-        const response = await f.post(
-          "register",
+        const response = await f.register(
           {
             ...f.profile,
             email,
@@ -176,7 +200,7 @@ test("PG-056-T006 email normalization and boundaries", async (t) => {
       `V${String(index + 22).padStart(3, "0")} ${index < 3 ? "A020" : "A021 A022"}`,
       async () => {
         const before = await f.state()
-        const response = await f.post("register", { ...f.profile, email })
+        const response = await f.register({ ...f.profile, email })
         if (index < 3) {
           assert.equal(response.status, 201)
           assert.ok(
@@ -205,7 +229,7 @@ test("PG-056-T007 server profile validation", async (t) => {
     ["a".repeat(101), f.profile.contactNumber, false],
     ["A", f.profile.contactNumber, false],
     [" José Ñ ", f.profile.contactNumber, true],
-    [" QA # Name ", f.profile.contactNumber, true],
+    [" QA # Name ", f.profile.contactNumber, false],
     [f.profile.fullName, " +63 912 345 6789 ", true],
     [f.profile.fullName, "09abc", false],
     [null, f.profile.contactNumber, false],
@@ -220,7 +244,7 @@ test("PG-056-T007 server profile validation", async (t) => {
       async () => {
         const email = `profile-${index}@example.com`
         const before = await f.state()
-        const response = await f.post("register", {
+        const response = await f.register({
           ...f.profile,
           email,
           fullName,
@@ -277,7 +301,7 @@ test("PG-056-T009 credentials and session ownership", async (t) => {
   const salts = []
   for (const index of [0, 1]) {
     const email = `credential-${index}@example.com`
-    const response = await f.post("register", { ...f.profile, email })
+    const response = await f.register({ ...f.profile, email })
     assert.equal(response.status, 201)
     const result = (await response.json()) as {
       token: string
@@ -397,7 +421,7 @@ test("PG-056-T011 failed nested refresh insert preserves committed account", asy
     FOR EACH ROW EXECUTE FUNCTION pg056_reject_refresh();
   `)
   const email = "nested-failure@example.com"
-  const response = await f.post("register", { ...f.profile, email })
+  const response = await f.register({ ...f.profile, email })
   assert.equal(response.status, 500)
   const failure = await response.text()
   assert.ok(

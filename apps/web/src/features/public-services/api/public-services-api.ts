@@ -1,3 +1,4 @@
+import { combineAbortSignals } from "@/lib/abort-signals"
 import type { InquiryInput, ServiceListing } from "../model/types"
 
 export class PublicServiceError extends Error {
@@ -13,19 +14,27 @@ async function publicRequest<T>(
   path: string,
   options: RequestInit = {},
 ): Promise<T> {
-  const response = await fetch("/api/public" + path, {
-    ...options,
-    cache: "no-store",
-    credentials: "omit",
-    signal: options.signal
-      ? AbortSignal.any([options.signal, AbortSignal.timeout(25_000)])
-      : AbortSignal.timeout(25_000),
-    headers: {
-      ...(options.body ? { "Content-Type": "application/json" } : {}),
-      ...options.headers,
-    },
-  })
-  const body: unknown = await response.json().catch(() => null)
+  const timeout = AbortSignal.timeout(25_000)
+  const combined = options.signal
+    ? combineAbortSignals([options.signal, timeout])
+    : null
+  let response: Response
+  let body: unknown
+  try {
+    response = await fetch("/api/public" + path, {
+      ...options,
+      cache: "no-store",
+      credentials: "omit",
+      signal: combined?.signal ?? timeout,
+      headers: {
+        ...(options.body ? { "Content-Type": "application/json" } : {}),
+        ...options.headers,
+      },
+    })
+    body = await response.json().catch(() => null)
+  } finally {
+    combined?.dispose()
+  }
   if (!response.ok) {
     const message =
       body &&

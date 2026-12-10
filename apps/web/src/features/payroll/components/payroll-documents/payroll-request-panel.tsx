@@ -25,8 +25,7 @@ export function PayrollRequestPanel({
     setSelected,
     resetForm,
     concernFormValid,
-    manage,
-    openRequest,
+    canRespond,
     hasUnsavedResponseChanges,
     setDiscardResponseConfirm,
     closeSelectedRequest,
@@ -94,7 +93,7 @@ export function PayrollRequestPanel({
                       : "Submit concern"}
                 </Button>
               </ModalFooter>
-            ) : selected && !create && openRequest && (staff || manage) ? (
+            ) : selected && !create && canRespond ? (
               <SidePanelFooter>
                 <SidePanelButton
                   type="submit"

@@ -15,13 +15,17 @@ import {
   migrationNames,
   readMigration,
 } from "../../support/pglite-app.js"
+import { postgresOnly } from "../../support/postgres-only.js"
 
 const target = process.env.INVOICE_CREATION_TEST_URL
 
 test(
   "PostgreSQL invoice creation claims serialize retries and preserve financial state",
   {
-    skip: !target,
+    skip: postgresOnly(
+      "INVOICE_CREATION_TEST_URL",
+      "an empty PostgreSQL 16 database at postgresql://postgres:<password>@127.0.0.1:<port>/invoice_creation_qa_<hex> (the test applies the migrations)",
+    ),
     timeout: 120_000,
   },
   async (t) => {

@@ -7,6 +7,7 @@ import pg from "pg"
 import { createApp } from "../src/app.js"
 import { disconnectPrisma } from "../src/lib/db.js"
 import { closeServer, listen } from "./support/pglite-app.js"
+import { mockRegistrationEmail } from "./support/registration-email.js"
 
 test("PG-056-T021 native registration uniqueness contention", async (t) => {
   const attempt = process.env.PG056_NATIVE_ATTEMPT ?? ""
@@ -23,6 +24,7 @@ test("PG-056-T021 native registration uniqueness contention", async (t) => {
   )
   assert.equal(process.env.SHADOW_DATABASE_URL, undefined)
   assert.equal(process.env.SESSION_GEOLOCATION, "disabled")
+  const registrationCodes = mockRegistrationEmail(t)
   const originalSecret = process.env.JWT_SECRET
   process.env.JWT_SECRET = randomBytes(32).toString("base64url")
   t.after(() => {
@@ -141,6 +143,26 @@ test("PG-056-T021 native registration uniqueness contention", async (t) => {
       const before = await snapshot()
       const email = `native-${variant.toLowerCase()}@example.com`
       const expectedWriter = `writer-${variant.toLowerCase()}`
+      const registration = {
+        email: finish === "COMMIT" ? email : ` ${email.toUpperCase()} `,
+        fullName: "QA Native",
+        contactNumber: "09123456789",
+        password: `Strong1!${randomBytes(18).toString("hex")}`,
+      }
+      const postRegistration = (body: unknown) =>
+        fetch(`${origin}/api/auth/register`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(body),
+        })
+      const requested = await postRegistration(registration)
+      assert.equal(requested.status, 202)
+      const { challengeId } = (await requested.json()) as {
+        challengeId: string
+      }
+      const verificationCode = registrationCodes.get(email)
+      assert.ok(verificationCode)
+      events.length = 0
       await writer.query("BEGIN")
       let operation: Promise<Response> | undefined
       try {
@@ -152,15 +174,10 @@ test("PG-056-T021 native registration uniqueness contention", async (t) => {
           "SELECT pg_current_xact_id()::text xid,current_setting('transaction_isolation') isolation",
         )
         assert.equal(xid.rows[0].isolation, "read committed")
-        operation = fetch(`${origin}/api/auth/register`, {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({
-            email: finish === "COMMIT" ? email : ` ${email.toUpperCase()} `,
-            fullName: "QA Native",
-            contactNumber: "09123456789",
-            password: `Strong1!${randomBytes(18).toString("hex")}`,
-          }),
+        operation = postRegistration({
+          ...registration,
+          challengeId,
+          verificationCode,
         })
         type Blocked = { pid: number; wait_event: string; backend_xid: string }
         let blocked: Blocked | undefined
@@ -232,9 +249,11 @@ test("PG-056-T021 native registration uniqueness contention", async (t) => {
           const expected =
             name === "User"
               ? 1
-              : ["Session", "RefreshToken"].includes(name)
-                ? count
-                : 0
+              : name === "RegistrationEmailChallenge"
+                ? Number(finish === "COMMIT")
+                : ["Session", "RefreshToken"].includes(name)
+                  ? count
+                  : 0
           assert.equal(after[name].length, existing.length + expected, name)
           assert.ok(
             existing.every((row) => after[name].includes(row)),

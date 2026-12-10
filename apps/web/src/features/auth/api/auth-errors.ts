@@ -10,7 +10,10 @@ export function requestErrorMessage(
   if (error instanceof ApiError) {
     if (mode === "login" && error.status === 401) return copy.badCredentials
     if (mode === "register" && error.status === 409) return copy.emailRegistered
-    if (error.status === 429) return copy.rateLimited
+    if (error.status === 429)
+      return mode === "register"
+        ? copy.emailActionRateLimited
+        : copy.rateLimited
     if (error.status >= 500) return copy.serverError
     return copy.unknownError
   }

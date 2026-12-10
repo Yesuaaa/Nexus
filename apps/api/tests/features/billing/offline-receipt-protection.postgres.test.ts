@@ -12,12 +12,19 @@ import {
   migrationNames,
   readMigration,
 } from "../../support/pglite-app.js"
+import { postgresOnly } from "../../support/postgres-only.js"
 
 const target = process.env.BILLING_RECEIPT_TEST_URL
 
 test(
   "PostgreSQL measures offline receipt replay and cross-key collisions",
-  { skip: !target, timeout: 120_000 },
+  {
+    skip: postgresOnly(
+      "BILLING_RECEIPT_TEST_URL",
+      "an empty PostgreSQL 16 database at postgresql://postgres:<password>@127.0.0.1:<port>/billing_receipt_qa_<hex> (the test applies the migrations)",
+    ),
+    timeout: 120_000,
+  },
   async (t) => {
     const url = new URL(target!)
     assert.equal(url.hostname, "127.0.0.1")
@@ -180,6 +187,19 @@ test(
         })
       ).status,
     }
+    // Staff are told how to record one transfer that pays several invoices.
+    assert.deepEqual(
+      await (
+        await send(second.id, b.token, {
+          ...payment,
+          idempotencyKey: randomUUID(),
+        })
+      ).json(),
+      {
+        error:
+          "This receipt reference is already recorded. If one transfer pays several invoices, record each part with its own reference suffix (for example BDO-555-A and BDO-555-B).",
+      },
+    )
     const race = { ...payment, reference: "RACE-RECEIPT" }
     statuses.concurrent = (
       await Promise.all([

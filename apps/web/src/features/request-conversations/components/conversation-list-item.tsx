@@ -44,7 +44,7 @@ export function ConversationListItem({
       id={conversation.id}
       href={`${listHref}${listHref.includes("?") ? "&" : "?"}request=${encodeURIComponent(conversation.id)}${view === "archived" ? "&view=archived" : ""}`}
       name={name}
-      subtitle={`${department} · ${bookingsLabel}`}
+      subtitle={isClient ? "" : `${department} · ${bookingsLabel}`}
       imageUrl={participant?.imageUrl}
       label={label}
       preview={preview}
@@ -63,6 +63,7 @@ export function ProjectConversationListItem({
   view,
   railCollapsed,
   listHref = "/messages",
+  isClient = false,
 }: {
   conversation: ProjectConversationSummary
   accountId: string
@@ -70,6 +71,7 @@ export function ProjectConversationListItem({
   view: "active" | "archived"
   railCollapsed: boolean
   listHref?: string
+  isClient?: boolean
 }) {
   const members = conversation.participants
     .filter((person) => person.id !== accountId)
@@ -82,7 +84,7 @@ export function ProjectConversationListItem({
       id={conversation.id}
       href={`${listHref}${listHref.includes("?") ? "&" : "?"}project=${encodeURIComponent(conversation.id)}${view === "archived" ? "&view=archived" : ""}`}
       name={conversation.name}
-      subtitle={subtitle}
+      subtitle={isClient ? "" : subtitle}
       label={`${conversation.name}, ${subtitle}. ${preview}${conversation.unreadCount ? `. ${conversation.unreadCount} unread messages` : ""}`}
       preview={preview}
       updatedAt={conversation.lastMessage?.createdAt || conversation.updatedAt}
@@ -186,16 +188,18 @@ export function ConversationRow({
               </time>
             )}
           </span>
-          <span
-            className={cn(
-              "block truncate text-[11px] leading-4",
-              selected
-                ? "text-white/80"
-                : "text-[color:var(--portal-secondary-text,#52627a)]",
-            )}
-          >
-            {subtitle}
-          </span>
+          {subtitle && (
+            <span
+              className={cn(
+                "block truncate text-[11px] leading-4",
+                selected
+                  ? "text-white/80"
+                  : "text-[color:var(--portal-secondary-text,#52627a)]",
+              )}
+            >
+              {subtitle}
+            </span>
+          )}
           <span className="mt-1 flex items-center gap-2">
             <span
               className={cn(

@@ -12,10 +12,8 @@ import {
   UsersRound,
 } from "lucide-react"
 import { SidebarLink } from "@/components/layout/sidebar-link"
-import {
-  readWorkspaceMessageContext,
-  workspaceMessagesHref,
-} from "@/features/request-conversations/model/workspace-messages"
+import { readWorkspaceMessageContext } from "@/features/request-conversations/model/workspace-messages"
+import { clientProjectChatHref } from "@/features/request-conversations/model/messages-view"
 
 export function ClientProjectSidebarLinks({
   projectId,
@@ -32,9 +30,6 @@ export function ClientProjectSidebarLinks({
   const searchParams = useSearchParams()
   const basePath = `/projects/${encodeURIComponent(projectId)}`
   const selectedTab = searchParams.get("tab")
-  const messagesActive = Boolean(
-    readWorkspaceMessageContext(pathname, searchParams, "USER"),
-  )
   const isDeliverables =
     pathname.startsWith(`${basePath}/deliverables`) ||
     selectedTab === "deliverables"
@@ -55,10 +50,7 @@ export function ClientProjectSidebarLinks({
         label="Overview"
         icon={FolderKanban}
         active={
-          !messagesActive &&
-          !isDeliverables &&
-          selectedTab !== "notes" &&
-          selectedTab !== "team"
+          !isDeliverables && selectedTab !== "notes" && selectedTab !== "team"
         }
         collapsed={collapsed}
         onNavigate={onNavigate}
@@ -88,10 +80,9 @@ export function ClientProjectSidebarLinks({
         onNavigate={onNavigate}
       />
       <SidebarLink
-        href={workspaceMessagesHref(projectId, projectId)}
+        href={clientProjectChatHref(projectId)}
         label="Messages"
         icon={MessageSquare}
-        active={messagesActive}
         collapsed={collapsed}
         onNavigate={onNavigate}
       />

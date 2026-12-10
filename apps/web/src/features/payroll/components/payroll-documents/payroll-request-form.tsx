@@ -9,6 +9,7 @@ import { FormTextarea } from "@/components/ui/form-input"
 import { FilterSelect } from "@/components/ui/filter-select"
 import type { PayrollDocumentsState } from "../../hooks/use-payroll-documents"
 import {
+  ownConcernNotice,
   relatedPayslipTypes,
   requestTypes,
 } from "../../model/payroll-documents"
@@ -21,6 +22,8 @@ export function PayrollRequestForm({
 }) {
   const {
     create,
+    canRespond,
+    ownConcern,
     openRequest,
     staff,
     manage,
@@ -51,7 +54,15 @@ export function PayrollRequestForm({
 
   return (
     <>
-      {(create || (openRequest && (staff || manage))) && (
+      {ownConcern && (
+        <Alert
+          variant="info"
+          className="rounded-lg border border-[color:var(--portal-border,#e1e6ee)] bg-[var(--portal-control-surface,#f5f7fa)] p-3 text-sm text-[color:var(--portal-foreground,#182235)]"
+        >
+          {ownConcernNotice}
+        </Alert>
+      )}
+      {(create || canRespond) && (
         <Form
           id={
             staff && create

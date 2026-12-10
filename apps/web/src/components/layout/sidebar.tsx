@@ -946,9 +946,7 @@ export function Sidebar({
     : undefined
   const clientProjectId = clientProjectSegment
     ? decodeURIComponent(clientProjectSegment)
-    : isClient
-      ? (workspaceMessages?.workspaceId ?? null)
-      : null
+    : null
   const staffWorkspaceMatch =
     account.role === "STAFF" &&
     pathname !== "/project-workspace/overview" &&
@@ -1193,7 +1191,7 @@ export function Sidebar({
                 <SidebarLink
                   href={inquiryChatHref}
                   unreadCount={inquiryUnreadCount}
-                  label="Inquiry Chat"
+                  label="Inquiry"
                   icon={MessageCircleMore}
                   active={inquiryMessagesActive}
                   collapsed={collapsed}
@@ -1255,13 +1253,14 @@ export function Sidebar({
                     href="/messages"
                     label="Chats"
                     icon={MessageSquare}
+                    active={pathname === "/messages" && !inquiryMessagesActive}
                     collapsed={collapsed}
                     onNavigate={onCloseDrawer}
                   />
                   <SidebarLink
                     href={inquiryChatHref}
                     unreadCount={inquiryUnreadCount}
-                    label="Inquiry Chat"
+                    label="Inquiry"
                     icon={MessageCircleMore}
                     active={inquiryMessagesActive}
                     collapsed={collapsed}

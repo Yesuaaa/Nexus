@@ -309,6 +309,9 @@ test("PG-046-T015 scopes profile DTO and ignores forged relations", async (t) =>
       "specialist",
       "user",
     ])
+    // About is the caller's own profile text: the specialist bio for linked
+    // Staff, otherwise their saved About (none in this fixture).
+    assert.equal(body.about, body.specialist ? body.specialist.bio : "")
     assert.equal(body.user.id, actor.user.id)
     assert.deepEqual(Object.keys(body.user).sort(), [
       "accountDeletedAt",

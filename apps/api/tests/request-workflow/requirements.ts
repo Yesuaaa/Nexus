@@ -276,16 +276,14 @@ export async function acceptanceAndRequirements(
         approve: false,
         note: "Replace supporting files",
       })
+      // A response after a rejection replaces the rejected attachments.
       const resubmitted = await act(client, {
         type: "SUBMIT_REQUIREMENT",
         requirementId: state.requirementId,
         submission: "Updated supporting document",
         fileIds: [formFile.id],
       })
-      assert.deepEqual(
-        new Set(resubmitted.requirements[0]!.fileIds),
-        new Set(fileIds),
-      )
+      assert.deepEqual(resubmitted.requirements[0]!.fileIds, [formFile.id])
       await act(head, {
         type: "REVIEW_REQUIREMENT",
         requirementId: state.requirementId,

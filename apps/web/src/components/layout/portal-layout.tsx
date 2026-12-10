@@ -40,18 +40,16 @@ function PortalAppearance({
     }
   }, [internal])
   useLayoutEffect(() => {
+    // Until settings load, only a cached appearance is applied (the layout
+    // already set it before first paint); the saved one replaces it later.
     if (!initialized && !readCachedAppearance()) return
     // Body scope reaches overlays mounted by Radix and custom portals.
     document.body.dataset.portalAppearance = appearance
   }, [appearance, initialized])
 
-  return initialized ? (
-    children
-  ) : (
-    <main className={stateClassName} role="status">
-      Loading your account…
-    </main>
-  )
+  // Never gate the portal on the settings request: render with the
+  // last-known/default preferences while it loads.
+  return children
 }
 
 export function PortalLayout({ children }: { children: ReactNode }) {
@@ -120,7 +118,7 @@ export function PortalLayout({ children }: { children: ReactNode }) {
 
   return (
     <AccountContext value={account}>
-      <PreferencesProvider key={account.id}>
+      <PreferencesProvider key={account.id} accountId={account.id}>
         <PortalAppearance internal={account.role !== "USER"}>
           <BreadcrumbLabelProvider>
             {account.role === "USER" ? (

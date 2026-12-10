@@ -1,3 +1,5 @@
+import { isJobTitle } from "../../shared/validation.js"
+
 export const departmentColors = [
   "blue",
   "violet",
@@ -26,6 +28,27 @@ function isValidDescription(value: string): boolean {
     HAS_LETTER_RE.test(value) &&
     DESCRIPTION_ALLOWED_RE.test(value)
   )
+}
+
+/** The stored department or team an update is compared with. */
+export interface StoredDescription {
+  description: string | null
+}
+
+/**
+ * Edit forms re-send the stored description with every rename, and older
+ * descriptions may contain numbers or symbols. An update whose trimmed
+ * description equals the stored one is therefore not a description change:
+ * it is left out of the update instead of being validated again.
+ */
+function changedDescription(
+  description: string | null | undefined,
+  stored: StoredDescription | null | undefined,
+): string | null | undefined {
+  if (description === undefined || !stored) return description
+  return description === (stored.description?.trim() || null)
+    ? undefined
+    : description
 }
 
 function isDepartmentColor(value: unknown): value is DepartmentColor {
@@ -109,7 +132,10 @@ export function validateDepartmentCreateInput(
   }
 }
 
-export function validateDepartmentUpdateInput(body: unknown):
+export function validateDepartmentUpdateInput(
+  body: unknown,
+  stored?: StoredDescription | null,
+):
   | {
       value: {
         name?: string
@@ -133,12 +159,14 @@ export function validateDepartmentUpdateInput(body: unknown):
         ? input.code.trim().toUpperCase()
         : null
       : undefined
-  const description =
+  const description = changedDescription(
     input.description !== undefined
       ? typeof input.description === "string" && input.description.trim()
         ? input.description.trim()
         : null
-      : undefined
+      : undefined,
+    stored,
+  )
   const headId =
     input.headId !== undefined
       ? typeof input.headId === "string" && input.headId.trim()
@@ -276,6 +304,11 @@ export function validateTeamCreateInput(
       error: `Team description must be ${DESCRIPTION_MAX_LENGTH} characters or fewer`,
     }
   }
+  if (description && !isValidDescription(description)) {
+    return {
+      error: "Team description cannot contain numbers or symbols",
+    }
+  }
 
   if (
     memberIds === null ||
@@ -303,7 +336,10 @@ export function validateTeamCreateInput(
   }
 }
 
-export function validateTeamUpdateInput(body: unknown):
+export function validateTeamUpdateInput(
+  body: unknown,
+  stored?: StoredDescription | null,
+):
   | {
       value: {
         name?: string
@@ -318,12 +354,14 @@ export function validateTeamUpdateInput(body: unknown):
     unknown
   >
   const name = typeof input.name === "string" ? input.name.trim() : undefined
-  const description =
+  const description = changedDescription(
     input.description !== undefined
       ? typeof input.description === "string" && input.description.trim()
         ? input.description.trim()
         : null
-      : undefined
+      : undefined,
+    stored,
+  )
   const leadId =
     input.leadId !== undefined
       ? typeof input.leadId === "string" && input.leadId.trim()
@@ -347,6 +385,15 @@ export function validateTeamUpdateInput(body: unknown):
   ) {
     return {
       error: `Team description must be ${DESCRIPTION_MAX_LENGTH} characters or fewer`,
+    }
+  }
+  if (
+    description !== undefined &&
+    description !== null &&
+    !isValidDescription(description)
+  ) {
+    return {
+      error: "Team description cannot contain numbers or symbols",
     }
   }
 
@@ -377,10 +424,12 @@ export function validateDepartmentMemberUpdateInput(body: unknown):
         position = null
       } else if (trimmed.length < 2 || trimmed.length > 100) {
         return { error: "Position must be between 2 and 100 characters" }
-      } else if (!LETTERS_AND_SPACES_RE.test(trimmed)) {
+      } else if (!isJobTitle(trimmed)) {
+        // Same job-title rule as Employee Management, so a member saved there
+        // as "UI/UX Designer" can still have their team changed here.
         return {
           error:
-            "Position must contain letters and spaces only (no numbers or symbols)",
+            "Position must include a letter and use only letters, numbers, spaces, and . , : ' & / ( ) + # _ - – —",
         }
       } else {
         position = trimmed

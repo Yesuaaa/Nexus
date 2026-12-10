@@ -24,6 +24,20 @@ const copy = {
     language: "Language",
     accountNavigation: "Account",
     community: "Converyn community",
+    choosePhoto: "Choose photo",
+    showPhoto: "Show photo",
+    clientPhotoHero: {
+      login: {
+        title: ["Empower Your", "Digital Solutions", "Journey"],
+        description:
+          "Access powerful tools and insights to drive your campaigns forward. Sign in to continue your Converyn experience.",
+      },
+      register: {
+        title: ["Join the", "Converyn Community"],
+        description:
+          "Create your account to start managing bookings and services with Converyn.",
+      },
+    },
     firstNamePlaceholder: "John",
     lastNamePlaceholder: "Doe",
     createAccountLink: "Register",
@@ -32,19 +46,14 @@ const copy = {
     haveAccountYet: "Already have an account?",
     createOne: "Create one",
     signInHere: "Sign in",
-    clientEyebrow: "Client portal",
     loginTitle: "Welcome back",
-    workforceLoginEyebrow: "Converyn Workforce Portal",
     workforceLoginTitle: "Staff sign in",
-    registerLead: "Start a project.",
-    registerTitle: "Create account.",
-    loginSubtitle:
-      "Sign in to manage your service requests, active projects, and live team threads.",
-    workforceLoginSubtitle:
-      "Enter your Converyn workforce credentials to manage inquiries, build quotations, and oversee active client threads.",
-    workforceAccessHelp: "Need workforce access? Contact your Department Head.",
-    registerSubtitle:
-      "Create your Converyn account to continue your inquiry, review quotes, and collaborate inside chat.",
+    workforceEmailLabel: "Email",
+    workforceSignInButton: "Sign in",
+    registerTitle: "Create account",
+    workforceLoginSubtitle: "Use your workforce credentials to continue.",
+    workforceAccessHelp: "Need access? Contact your Department Head.",
+    registerSubtitle: "We'll email you a code to verify your account.",
     firstName: "First name",
     lastName: "Last name",
     contactNumber: "Contact number",
@@ -53,11 +62,39 @@ const copy = {
     confirmPassword: "Confirm Password",
     forgotPassword: "Forgot password?",
     recoveryTitle: "Reset your password",
+    checkEmailTitle: "Check your email",
+    recoveryUnavailableTitle: "Password reset unavailable",
+    newPasswordTitle: "Choose a new password",
+    resetCompleteTitle: "Password updated",
+    resetLinkInvalidTitle: "Reset link unavailable",
     recoveryClientBody:
-      "Password resets by email aren't available yet. Email our support team from the address on your account and we'll help you sign in again.",
+      "Email us from the address on your account for help signing in.",
     recoveryWorkforceBody:
-      "Team accounts are managed by your organization. Ask a Superadmin to reset your password in Account Management, then sign in with the new password they give you.",
+      "Ask a Superadmin to reset your password in Account Management.",
     recoveryEmailSupport: "Email support",
+    recoveryInstructions: "Enter your account email to get a reset link.",
+    sendResetLink: "Send reset link",
+    resetLinkSent:
+      "If the account is eligible, we'll email a reset link. Check your spam folder if it doesn't arrive.",
+    recoveryClientHelp: "Still need help?",
+    recoveryWorkforceHelp:
+      "Ask a Superadmin for help if you still can't access your account.",
+    resetPasswordButton: "Save new password",
+    newPassword: "New password",
+    resetComplete: "You can now sign in with your new password.",
+    resetLinkInvalid: "This reset link is invalid or expired.",
+    requestNewLink: "Request a new link",
+    emailActionPending: "Please wait…",
+    emailActionRateLimited: "Too many requests. Wait a minute and try again.",
+    verifyEmail: "Verify your email",
+    verificationInstructions: "Enter the six-digit code we sent to",
+    verificationExpiry: "The code expires in 15 minutes.",
+    verificationCode: "Verification code",
+    verificationCodeRequired: "Enter the six-digit verification code.",
+    verificationCodeInvalid:
+      "This code is invalid or expired. Check the code or send a new one.",
+    resendCode: "Send a new code",
+    changeEmail: "Change email address",
     backToSignIn: "Back to sign in",
     showPassword: "Show",
     hidePassword: "Hide",
@@ -83,7 +120,8 @@ const copy = {
     lastNameRequired: "Enter your last name.",
     nameCombinedLength:
       "First and last name together must be 100 characters or fewer.",
-    nameInvalid: "Letters and spaces only.",
+    nameInvalid:
+      "Use letters, spaces, periods, apostrophes or hyphens, starting with a letter.",
     contactRequired: "Enter your contact number.",
     contactInvalid: "Enter 11 digits starting with 09 or 08.",
     emailRequired: "Enter your email address.",
@@ -118,6 +156,20 @@ const copy = {
     language: "Wika",
     accountNavigation: "Account",
     community: "Komunidad ng Converyn",
+    choosePhoto: "Pumili ng larawan",
+    showPhoto: "Ipakita ang larawan",
+    clientPhotoHero: {
+      login: {
+        title: ["Paunlarin ang Iyong", "Digital na Paglalakbay", "Ngayon"],
+        description:
+          "Gamitin ang mga tool at insight para mapalago ang iyong mga campaign. Mag-sign in para magpatuloy sa Converyn.",
+      },
+      register: {
+        title: ["Sumali sa", "Converyn Community"],
+        description:
+          "Gumawa ng account para pamahalaan ang mga booking at serbisyo sa Converyn.",
+      },
+    },
     firstNamePlaceholder: "Juan",
     lastNamePlaceholder: "Dela Cruz",
     createAccountLink: "Magrehistro",
@@ -126,20 +178,17 @@ const copy = {
     haveAccountYet: "May account ka na?",
     createOne: "Gumawa ng account",
     signInHere: "Mag-sign in",
-    clientEyebrow: "Portal ng kliyente",
     loginTitle: "Maligayang Pagbabalik",
-    workforceLoginEyebrow: "Converyn Workforce Portal",
     workforceLoginTitle: "Mag-sign in sa Portal ng Team",
-    registerLead: "Magsimula ng proyekto.",
-    registerTitle: "Gumawa ng account.",
-    loginSubtitle:
-      "Mag-sign in para pamahalaan ang mga kahilingan, aktibong proyekto, at usapan ng team.",
+    workforceEmailLabel: "Email",
+    workforceSignInButton: "Mag-sign in",
+    registerTitle: "Gumawa ng account",
     workforceLoginSubtitle:
-      "Ilagay ang iyong Converyn workforce credentials para ma-access ang mga operasyon.",
+      "Gamitin ang iyong workforce credentials para magpatuloy.",
     workforceAccessHelp:
-      "Kailangan ng workforce access? Makipag-ugnayan sa inyong Department Head.",
+      "Kailangan ng access? Kontakin ang iyong Department Head.",
     registerSubtitle:
-      "Gumawa ng Converyn account para magpatuloy sa iyong inquiry, suriin ang mga quotation, at makipagtulungan sa chat.",
+      "Magpapadala kami ng code sa iyong email para ma-verify ang iyong account.",
     firstName: "Pangalan",
     lastName: "Apelyido",
     contactNumber: "Numero ng telepono",
@@ -148,11 +197,42 @@ const copy = {
     confirmPassword: "Kumpirmahin ang password",
     forgotPassword: "Nakalimutan ang password?",
     recoveryTitle: "I-reset ang iyong password",
+    checkEmailTitle: "Tingnan ang iyong email",
+    recoveryUnavailableTitle: "Hindi available ang pag-reset ng password",
+    newPasswordTitle: "Pumili ng bagong password",
+    resetCompleteTitle: "Napalitan na ang password",
+    resetLinkInvalidTitle: "Hindi magamit ang reset link",
     recoveryClientBody:
-      "Hindi pa available ang pag-reset ng password sa email. Mag-email sa aming support team gamit ang email ng iyong account at tutulungan ka naming makapag-sign in muli.",
+      "Mag-email sa amin gamit ang email ng iyong account para matulungang makapag-sign in.",
     recoveryWorkforceBody:
-      "Ang inyong organisasyon ang namamahala sa mga team account. Hilingin sa isang Superadmin na i-reset ang iyong password sa Account Management, saka mag-sign in gamit ang bagong password na ibibigay nila.",
+      "Hilingin sa isang Superadmin na i-reset ang iyong password sa Account Management.",
     recoveryEmailSupport: "Mag-email sa support",
+    recoveryInstructions:
+      "Ilagay ang email ng iyong account para makatanggap ng reset link.",
+    sendResetLink: "Magpadala ng reset link",
+    resetLinkSent:
+      "Kung puwedeng i-recover ang account sa email, magpapadala kami ng reset link. Tingnan ang spam folder kung hindi mo ito makita.",
+    recoveryClientHelp: "Kailangan pa ng tulong?",
+    recoveryWorkforceHelp:
+      "Humingi ng tulong sa isang Superadmin kung hindi mo pa rin ma-access ang iyong account.",
+    resetPasswordButton: "I-save ang bagong password",
+    newPassword: "Bagong password",
+    resetComplete: "Maaari ka nang mag-sign in gamit ang bago mong password.",
+    resetLinkInvalid: "Hindi wasto o nag-expire na ang reset link na ito.",
+    requestNewLink: "Humiling ng bagong link",
+    emailActionPending: "Sandali lang…",
+    emailActionRateLimited:
+      "Napakaraming kahilingan. Maghintay ng isang minuto at subukan muli.",
+    verifyEmail: "I-verify ang iyong email",
+    verificationInstructions:
+      "Ilagay ang anim na digit na code na ipinadala namin sa",
+    verificationExpiry: "Mag-e-expire ang code sa loob ng 15 minuto.",
+    verificationCode: "Verification code",
+    verificationCodeRequired: "Ilagay ang anim na digit na verification code.",
+    verificationCodeInvalid:
+      "Hindi wasto o nag-expire na ang code. Suriin ang code o humiling ng bago.",
+    resendCode: "Magpadala ng bagong code",
+    changeEmail: "Palitan ang email address",
     backToSignIn: "Bumalik sa pag-sign in",
     showPassword: "Ipakita ang",
     hidePassword: "Itago ang",
@@ -178,7 +258,8 @@ const copy = {
     lastNameRequired: "Ilagay ang iyong apelyido.",
     nameCombinedLength:
       "Ang pinagsamang pangalan at apelyido ay dapat 100 character o mas kaunti.",
-    nameInvalid: "Mga letra at espasyo lamang.",
+    nameInvalid:
+      "Mga letra, espasyo, tuldok, kudlit o gitling lamang, at nagsisimula sa letra.",
     contactRequired: "Ilagay ang numero ng iyong telepono.",
     contactInvalid: "Maglagay ng 11 digit na nagsisimula sa 09 o 08.",
     emailRequired: "Ilagay ang iyong email address.",

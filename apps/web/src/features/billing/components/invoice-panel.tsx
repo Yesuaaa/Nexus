@@ -85,7 +85,31 @@ export type BillingInvoice = {
     refundedAmount?: string
     reference: string | null
   } | null
+  /** Live Xendit captures that were held for review on this invoice. */
+  heldCaptures?: HeldCapture[]
+  /** A live Xendit checkout on this invoice may still capture. */
+  checkoutPending?: boolean
 }
+
+type HeldCapture = {
+  id: string
+  paymentId: string | null
+  status: "EXCEPTION" | "REFUNDED" | "SUCCEEDED"
+  reason: string | null
+  capturedAt: string | null
+  captured: string
+  refunded: string
+  remaining: string
+  applied: string
+  refunds: { id: string; amount: string; refundedAt: string }[]
+}
+
+const heldCaptureStatus: Record<HeldCapture["status"], string> = {
+  EXCEPTION: "Held for review",
+  REFUNDED: "Refunded in full",
+  SUCCEEDED: "Applied to invoice",
+}
+
 export function InvoicePanel({
   invoice: openedInvoice,
   canManage,
@@ -107,8 +131,25 @@ export function InvoicePanel({
     useState<BillingInvoice | null>(null)
   const invoice = refreshedInvoice ?? openedInvoice
   const [confirmation, setConfirmation] = useState<
-    "issue" | "cancel" | "commencement" | null
+    "issue" | "cancel" | "commencement" | "apply" | null
   >(null)
+  const [applyTarget, setApplyTarget] = useState<HeldCapture | null>(null)
+  const heldCaptures = invoice.heldCaptures ?? []
+  // A held capture blocks other payments and cancellation until it is
+  // applied to the invoice or refunded in Xendit.
+  const captureHeld = heldCaptures.some(
+    (capture) => capture.status === "EXCEPTION",
+  )
+  const requestOpen =
+    invoice.request.status !== "CLOSED" &&
+    invoice.request.status !== "CANCELLED"
+  // The API refuses to apply a held capture once its request is closed or
+  // cancelled, or while another live checkout may still capture.
+  const canApplyHeld =
+    canManage &&
+    invoice.status === "ISSUED" &&
+    requestOpen &&
+    !invoice.checkoutPending
   const eligible = useAsyncResource(
     (signal) =>
       apiRequest<{
@@ -126,10 +167,10 @@ export function InvoicePanel({
   const [showPayment, setShowPayment] = useState(false)
   const canRecordPayment =
     canManage &&
+    !captureHeld &&
     invoice.status === "ISSUED" &&
     invoice.outstanding !== "0.00" &&
-    invoice.request.status !== "CLOSED" &&
-    invoice.request.status !== "CANCELLED"
+    requestOpen
   const [amount, setAmount] = useState("")
   const [paidAt, setPaidAt] = useState("")
   const [reference, setReference] = useState("")
@@ -163,7 +204,7 @@ export function InvoicePanel({
     } catch (reason) {
       setError(errorMessage(reason, "Couldn't update this invoice."))
       if (
-        action === "cancel" &&
+        (action === "cancel" || action.startsWith("checkouts/")) &&
         reason instanceof ApiError &&
         reason.status === 409
       ) {
@@ -280,6 +321,68 @@ export function InvoicePanel({
           onChanged={onChanged}
         />
       )}
+      {heldCaptures.length > 0 && (
+        <SidePanelSection title="Held card payments">
+          {captureHeld && (
+            <Alert>
+              {!requestOpen
+                ? "A card payment captured by Xendit is held for review. The service request is closed or cancelled, so the payment can no longer be applied to this invoice: refund it in Xendit."
+                : invoice.checkoutPending
+                  ? "A card payment captured by Xendit is held for review, and another card checkout on this invoice is still in progress. Apply the held payment once that checkout finishes, or refund it in Xendit."
+                  : "A card payment captured by Xendit is held for review. Apply it to this invoice, or refund it in Xendit, before recording other payments or cancelling the invoice."}
+            </Alert>
+          )}
+          <ul aria-label="Held card payments" className="grid gap-3 pl-0">
+            {heldCaptures.map((capture) => (
+              <li key={capture.id} className="grid list-none gap-1">
+                <div className="flex flex-wrap justify-between gap-2">
+                  <span>{heldCaptureStatus[capture.status]}</span>
+                  <span className="tabular-nums">
+                    {money(capture.captured)}
+                  </span>
+                </div>
+                <p className="break-words text-xs text-muted-foreground">
+                  {[
+                    capture.capturedAt
+                      ? `Captured ${day(capture.capturedAt, "Asia/Manila")}`
+                      : null,
+                    capture.paymentId,
+                    capture.reason,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </p>
+                <p className="text-xs">
+                  Refunded {money(capture.refunded)} ·{" "}
+                  {capture.status === "SUCCEEDED"
+                    ? `Applied ${money(capture.applied)}`
+                    : `Still held ${money(capture.remaining)}`}
+                </p>
+                {capture.refunds.map((refund) => (
+                  <p
+                    key={refund.id}
+                    className="break-words text-xs text-muted-foreground"
+                  >
+                    Xendit refund {money(refund.amount)} ·{" "}
+                    {day(refund.refundedAt, "Asia/Manila")} · {refund.id}
+                  </p>
+                ))}
+                {canApplyHeld && capture.status === "EXCEPTION" && (
+                  <Button
+                    variant="outline"
+                    onClick={() => {
+                      setApplyTarget(capture)
+                      setConfirmation("apply")
+                    }}
+                  >
+                    Apply {money(capture.remaining)} to invoice
+                  </Button>
+                )}
+              </li>
+            ))}
+          </ul>
+        </SidePanelSection>
+      )}
       <SidePanelSection title="Payment history">
         {invoice.workflowPayment && (
           <p>
@@ -326,6 +429,7 @@ export function InvoicePanel({
         </Button>
       )}
       {canManage &&
+        !captureHeld &&
         invoice.status !== "CANCELLED" &&
         (!invoice.workflowPayment ||
           Number(invoice.workflowPayment.refundedAmount ?? 0) >=
@@ -357,10 +461,19 @@ export function InvoicePanel({
           </label>
           <FormInput
             id="invoice-payment-reference"
+            aria-describedby="invoice-payment-reference-hint"
             maxLength={300}
             value={reference}
             onChange={(event) => setReference(event.target.value)}
           />
+          <p
+            id="invoice-payment-reference-hint"
+            className="text-xs text-muted-foreground"
+          >
+            Each receipt reference can be recorded once. If one transfer pays
+            several invoices, give each part its own suffix (for example
+            BDO-555-A and BDO-555-B).
+          </p>
           <FilterSelect
             fitOptions
             label="Payment method"
@@ -469,7 +582,9 @@ export function InvoicePanel({
               ? "Issue invoice?"
               : confirmation === "commencement"
                 ? "Apply commencement payment?"
-                : "Cancel invoice?"
+                : confirmation === "apply"
+                  ? "Apply held card payment?"
+                  : "Cancel invoice?"
           }
           subject={invoice.invoiceNumber}
           description={
@@ -477,12 +592,14 @@ export function InvoicePanel({
               ? "Issued invoice details cannot be edited."
               : confirmation === "commencement"
                 ? "Apply this verified payment to the invoice balance."
-                : "Cancellation is final."
+                : confirmation === "apply" && applyTarget
+                  ? `Record ${money(applyTarget.remaining)} (captured ${money(applyTarget.captured)} less ${money(applyTarget.refunded)} refunded) as a Xendit payment on this invoice. Nexus first checks the payment with Xendit and also deducts any refund not yet shown here. Later Xendit refunds reverse it.`
+                  : "Cancellation is final."
           }
           confirmLabel={
             confirmation === "issue"
               ? "Issue invoice"
-              : confirmation === "commencement"
+              : confirmation === "commencement" || confirmation === "apply"
                 ? "Apply payment"
                 : "Cancel invoice"
           }
@@ -492,15 +609,22 @@ export function InvoicePanel({
           error={error}
           onClose={() => {
             setConfirmation(null)
+            setApplyTarget(null)
             setError("")
           }}
           onConfirm={() =>
-            void send(
-              confirmation,
-              confirmation === "commencement"
-                ? { workflowPaymentId: eligible.data?.payment?.id }
-                : { version: invoice.version },
-            )
+            void (confirmation === "apply"
+              ? applyTarget &&
+                send(
+                  `checkouts/${encodeURIComponent(applyTarget.id)}/apply`,
+                  {},
+                )
+              : send(
+                  confirmation,
+                  confirmation === "commencement"
+                    ? { workflowPaymentId: eligible.data?.payment?.id }
+                    : { version: invoice.version },
+                ))
           }
         />
       )}

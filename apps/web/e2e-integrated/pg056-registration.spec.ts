@@ -12,6 +12,7 @@ type RegistrationState = {
   receipts: Receipt[]
   changed: string[]
   rowSignatures: Record<string, string[]>
+  registrationCodes: Record<string, string>
   users: {
     id: string
     email: string
@@ -51,7 +52,8 @@ test("PG-056-T020 genuine Chromium registration rewrite", async ({
         await page.goto(`/register${inquiry}`)
         const form = page.locator("main form")
         const password = `Strong1!${randomBytes(16).toString("hex")}`
-        await form.getByLabel("Full name", { exact: true }).fill("QA Rewrite")
+        await form.getByLabel("First name", { exact: true }).fill("QA")
+        await form.getByLabel("Last name", { exact: true }).fill("Rewrite")
         await form
           .getByLabel("Contact number", { exact: true })
           .fill("09123456789")
@@ -63,7 +65,27 @@ test("PG-056-T020 genuine Chromium registration rewrite", async ({
         await form
           .getByRole("button", { name: "Create Account", exact: true })
           .click()
-        const response = await registration
+        let response = await registration
+        if (desiredStatus === 201) {
+          expect(response.status()).toBe(202)
+          const pending = await observe()
+          expect(pending.users).toEqual(before.users)
+          for (const table of ["User", "Session", "RefreshToken"]) {
+            expect(pending.rowSignatures[table]).toEqual(
+              before.rowSignatures[table],
+            )
+          }
+          const code = pending.registrationCodes[email]
+          expect(code).toMatch(/^\d{6}$/)
+          const confirmation = page.waitForResponse(
+            (reply) => new URL(reply.url()).pathname === "/api/auth/register",
+          )
+          await page.getByLabel("Verification code").fill(code)
+          await form
+            .getByRole("button", { name: "Create Account", exact: true })
+            .click()
+          response = await confirmation
+        }
         expect(new URL(response.url()).origin).toBe(baseURL)
         expect(response.status()).toBe(desiredStatus)
         const correlationId = await response.headerValue("x-correlation-id")

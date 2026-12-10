@@ -65,6 +65,41 @@ export function normalizedEmail(value: unknown): string | undefined {
   return email
 }
 
+/**
+ * Person names: starts with a Unicode letter, then letters, combining marks
+ * (an accent typed separately, Devanagari or Thai vowel signs), spaces,
+ * periods, apostrophes (' or ’) and hyphens. Test the `normalizePersonName`
+ * form. Same rule as the web registration, employee and profile forms
+ * (`NAME_PATTERN` in `apps/web/src/lib/validation.ts`).
+ */
+export const personNamePattern = /^\p{L}[\p{L}\p{M} .'’-]*$/u
+
+export function isPersonName(value: string): boolean {
+  return personNamePattern.test(value)
+}
+
+/**
+ * Trimmed NFC form of a name, so "José" typed with a combining accent is
+ * validated and stored like the precomposed spelling.
+ */
+export function normalizePersonName(value: string): string {
+  return value.normalize("NFC").trim()
+}
+
+/**
+ * Job titles: at least one letter, plus letters, combining marks, any Unicode
+ * number (e.g. 2, Ⅱ), spaces and common title punctuation
+ * (. , : ' ’ & / ( ) + # _ - – —), e.g. "UI/UX Designer", "C++ Developer",
+ * "Engineer II – Platform", "QA_Lead". Same rule as the web employee and
+ * department member forms (`JOB_TITLE_PATTERN`).
+ */
+export const jobTitlePattern =
+  /^(?=.*\p{L})[\p{L}\p{M}\p{N} .,:'’&/()+#_–—-]+$/u
+
+export function isJobTitle(value: string): boolean {
+  return jobTitlePattern.test(value)
+}
+
 /** Generic contact number (registration, clients, accounts, profile). */
 export const contactNumberPattern = /^\+?[0-9][0-9\s-]{6,19}$/
 /** Employee records: 11-digit PH mobile number starting with 09 or 08. */

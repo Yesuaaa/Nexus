@@ -1113,10 +1113,18 @@ const writes: LegacyTool[] = [
     parameters: object({
       employeeId: text("Employee record id from list_employees."),
       employeeName: text("Current full name, for the confirmation."),
-      fullName: nullable(text("New full name.")),
+      fullName: nullable(
+        text(
+          "New full name: letters (accents allowed), spaces, periods, apostrophes and hyphens, starting with a letter.",
+        ),
+      ),
       email: nullable(text("New email.")),
       contactNumber: nullable(text("New mobile number, 11 digits from 09/08.")),
-      position: nullable(text("New position, up to 100 characters.")),
+      position: nullable(
+        text(
+          "New job title, 2-100 characters with at least one letter; letters, numbers, spaces and . , ' & / ( ) + - # : _ – — are allowed (e.g. UI/UX Designer, R&D Lead).",
+        ),
+      ),
       employmentType: nullable(choice(employmentTypes, "New employment type.")),
       status: nullable(choice(employeeStatuses, "New status.")),
       departmentId: nullable(text("New department id.")),

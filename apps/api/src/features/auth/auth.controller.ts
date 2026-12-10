@@ -3,6 +3,7 @@ import { publicUser } from "../users/users.dto.js"
 import { requireAuth, requirePermission } from "./auth.middleware.js"
 import { Permission } from "./auth.permissions.js"
 import { authService } from "./auth.service.js"
+import { requestPasswordReset, resetPassword } from "./auth.email.js"
 import { authRateLimit } from "./auth.limiter.js"
 import { uploadProfileImage } from "./profile-images.service.js"
 import {
@@ -51,13 +52,27 @@ authRouter.put(
 )
 
 authRouter.post("/register", authRateLimit(10), async (request, response) => {
-  const session = await authService.register({
+  const result = await authService.register({
     ...request.body,
     ip: request.ip,
     userAgent: request.header("user-agent"),
   })
-  return response.status(201).json(session)
+  response.status("challengeId" in result ? 202 : 201).json(result)
 })
+
+authRouter.post("/forgot-password", authRateLimit(5), (request, response) => {
+  requestPasswordReset(request.body?.email)
+  response.status(204).send()
+})
+
+authRouter.post(
+  "/reset-password",
+  authRateLimit(10),
+  async (request, response) => {
+    await resetPassword(request.body?.token, request.body?.newPassword)
+    response.status(204).send()
+  },
+)
 
 authRouter.post("/login", authRateLimit(60), async (request, response) => {
   const session = await authService.login({
