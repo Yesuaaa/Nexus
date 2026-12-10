@@ -1,6 +1,6 @@
 "use client"
 
-import { useRef } from "react"
+import { useLayoutEffect, useRef } from "react"
 import { AccountMenu } from "@/features/auth/components/account-menu"
 import { Breadcrumbs } from "./breadcrumbs"
 import { MenuIcon } from "./icons"
@@ -22,11 +22,31 @@ export function Topbar({
   minimal?: boolean
 }) {
   const controlsRef = useRef<HTMLDivElement>(null)
+  const headerRef = useRef<HTMLElement>(null)
+
+  useLayoutEffect(() => {
+    const header = headerRef.current
+    const container = header?.parentElement
+    if (!header || !container) return
+    const updateHeight = () =>
+      container.style.setProperty(
+        "--portal-topbar-height",
+        `${header.getBoundingClientRect().height}px`,
+      )
+    updateHeight()
+    const observer = new ResizeObserver(updateHeight)
+    observer.observe(header)
+    return () => {
+      observer.disconnect()
+      container.style.removeProperty("--portal-topbar-height")
+    }
+  }, [])
 
   return (
     <header
+      ref={headerRef}
       data-portal-topbar
-      className="flex h-[60px] min-w-0 items-center rounded-[13px] border border-[color:var(--portal-border,#dedede)] bg-background px-4 text-[13px] max-[767px]:h-[58px] max-[767px]:gap-[9px] max-[767px]:px-[10px] max-[560px]:h-auto max-[560px]:min-h-[58px] max-[560px]:flex-wrap max-[560px]:py-2"
+      className="flex h-[60px] min-w-0 shrink-0 items-center rounded-[13px] border border-[color:var(--portal-border,#dedede)] bg-background px-4 text-[13px] max-[767px]:h-[58px] max-[767px]:gap-[9px] max-[767px]:px-[10px] max-[560px]:h-auto max-[560px]:min-h-[58px] max-[560px]:flex-wrap max-[560px]:py-2"
     >
       {minimal ? (
         <img
@@ -48,7 +68,7 @@ export function Topbar({
               <MenuIcon className="size-[18px]" strokeWidth={1.75} />
             </button>
           )}
-          <Breadcrumbs className="max-[560px]:order-last max-[560px]:basis-full" />
+          <Breadcrumbs />
         </>
       )}
       <div

@@ -21,8 +21,8 @@ import type { LeaveAction, LeaveRequest } from "../api/leave-api"
 import { leaveStatusLabel } from "../model/leave-status"
 
 const grid =
-  "grid grid-cols-[minmax(170px,1.2fr)_minmax(110px,.8fr)_minmax(180px,1fr)_minmax(90px,.6fr)_minmax(95px,.65fr)_56px] items-center gap-3.5 @max-[900px]:grid-cols-[minmax(0,1fr)_auto]"
-const rowClass = `${grid} min-h-[58px] border-b border-[color:var(--portal-border,#eceef1)] bg-background px-4 py-2 text-xs hover:bg-[var(--portal-hover,#e8eef2)] last:border-b-0 @max-[900px]:gap-y-2 @max-[900px]:py-3`
+  "grid grid-cols-[minmax(170px,1.2fr)_minmax(110px,.8fr)_minmax(180px,1fr)_minmax(90px,.6fr)_minmax(95px,.65fr)_56px] items-center gap-3.5 @max-[1000px]:grid-cols-[minmax(0,1fr)_auto]"
+const rowClass = `${grid} min-h-[58px] border-b border-[color:var(--portal-border,#eceef1)] bg-background px-4 py-2 text-xs hover:bg-[var(--portal-hover,#e8eef2)] last:border-b-0 @max-[1000px]:gap-y-2 @max-[1000px]:px-3 @max-[1000px]:py-2.5`
 
 const labels = {
   ANNUAL: "Annual",
@@ -107,7 +107,7 @@ export function LeaveRequestTable({
   return (
     <ResponsiveDataTable label="Leave requests" aria-busy={loading}>
       <ResponsiveDataTableHeader
-        className="@max-[900px]:sr-only"
+        className="@max-[1000px]:sr-only"
         rowClassName={grid}
       >
         <ResponsiveDataTableColumnHeader>
@@ -145,7 +145,7 @@ export function LeaveRequestTable({
         ) : (
           items.map((item) => (
             <ResponsiveDataTableRow key={item.id} className={rowClass}>
-              <ResponsiveDataTableCell className="min-w-0 @max-[900px]:col-span-2">
+              <ResponsiveDataTableCell className="min-w-0 @max-[1000px]:col-start-1 @max-[1000px]:row-start-1">
                 <MemberIdentity
                   member={item.employee}
                   secondaryText={
@@ -153,21 +153,30 @@ export function LeaveRequestTable({
                   }
                 />
               </ResponsiveDataTableCell>
-              <ResponsiveDataTableCell>
+              <ResponsiveDataTableCell className="@max-[1000px]:col-span-2 @max-[1000px]:row-start-2">
+                <span className="mr-2 hidden text-muted-foreground @max-[1000px]:inline">
+                  Type
+                </span>
                 <Pill tone="brand">{labels[item.type]}</Pill>
               </ResponsiveDataTableCell>
-              <ResponsiveDataTableCell className="text-[color:var(--portal-muted-foreground,#65718a)]">
-                <span className="mr-1 hidden text-[color:var(--portal-muted-foreground,#738096)] @max-[900px]:inline">
+              <ResponsiveDataTableCell className="min-w-0 text-[color:var(--portal-muted-foreground,#65718a)] @max-[1000px]:col-span-2 @max-[1000px]:row-start-3">
+                <span className="mr-1 hidden text-[color:var(--portal-muted-foreground,#738096)] @max-[1000px]:inline">
                   Dates
                 </span>
                 {dateLabel(item.startDate)}
                 {item.startDate.slice(0, 10) !== item.endDate.slice(0, 10) &&
                   ` – ${dateLabel(item.endDate)}`}
               </ResponsiveDataTableCell>
-              <ResponsiveDataTableCell className="text-[color:var(--portal-muted-foreground,#65718a)]">
+              <ResponsiveDataTableCell className="text-[color:var(--portal-muted-foreground,#65718a)] @max-[1000px]:col-span-2 @max-[1000px]:row-start-4">
+                <span className="mr-2 hidden text-muted-foreground @max-[1000px]:inline">
+                  Hours
+                </span>
                 {item.days.reduce((sum, day) => sum + day.leaveMinutes, 0) / 60}
               </ResponsiveDataTableCell>
-              <ResponsiveDataTableCell>
+              <ResponsiveDataTableCell className="@max-[1000px]:col-span-2 @max-[1000px]:row-start-5">
+                <span className="mr-2 hidden text-muted-foreground @max-[1000px]:inline">
+                  Status
+                </span>
                 <Pill
                   tone={
                     item.capabilities.requiresReverification
@@ -178,7 +187,7 @@ export function LeaveRequestTable({
                   {leaveStatusLabel(item)}
                 </Pill>
               </ResponsiveDataTableCell>
-              <ResponsiveDataTableCell className="justify-self-end">
+              <ResponsiveDataTableCell className="justify-self-end @max-[1000px]:col-start-2 @max-[1000px]:row-start-1 @max-[1000px]:self-start">
                 <RowActionsMenu
                   triggerId={`leave-actions-${item.id}`}
                   triggerLabel={`More actions for ${item.employee.fullName}'s leave request`}

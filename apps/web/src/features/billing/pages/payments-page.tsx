@@ -1,6 +1,5 @@
 "use client"
 import { useState } from "react"
-import { managementTableRowClass } from "../model/management-table-styles"
 import { Banknote, CheckCircle2, Clock3, Eye } from "lucide-react"
 import { apiRequest } from "@/features/auth/api/auth-api"
 import { useAsyncResource } from "@/lib/use-async-resource"
@@ -26,6 +25,7 @@ import {
   DataTableEmptyRow,
   DataTableEmptyState,
   DataTableErrorRow,
+  managementTableGridClass,
   ResponsiveDataTable,
   ResponsiveDataTableBody,
   ResponsiveDataTableCell,
@@ -131,7 +131,9 @@ export function PaymentsPage() {
       ),
     }
   })
-  const grid = `${managementTableRowClass} grid-cols-[minmax(0,1.3fr)_minmax(120px,140px)_minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(40px,0.6fr)]`
+  const grid = `${managementTableGridClass} grid-cols-[minmax(0,1.3fr)_minmax(120px,140px)_minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(40px,0.6fr)] @max-[1000px]:relative @max-[1000px]:grid-cols-2 @max-[1000px]:gap-x-4`
+  const mobileLabel =
+    "mb-1 hidden text-[10px] font-normal text-muted-foreground @max-[1000px]:block"
   const columns = [
     "Client",
     "Amount",
@@ -238,7 +240,8 @@ export function PaymentsPage() {
           className="text-xs"
         >
           <ResponsiveDataTableHeader
-            rowClassName={`${grid} max-[850px]:hidden`}
+            className="@max-[1000px]:hidden"
+            rowClassName={grid}
           >
             {columns.map((column) => (
               <ResponsiveDataTableColumnHeader
@@ -262,7 +265,16 @@ export function PaymentsPage() {
               <DataTableSkeletonRows
                 label="payments"
                 rowClassName={grid + " min-h-14 px-4 py-3"}
-                cellClassNames={columns.map(() => "")}
+                cellClassNames={[
+                  "@max-[1000px]:col-start-1 @max-[1000px]:row-start-1",
+                  "@max-[1000px]:col-start-1 @max-[1000px]:row-start-2",
+                  "@max-[1000px]:col-start-1 @max-[1000px]:row-start-3",
+                  "@max-[1000px]:col-start-2 @max-[1000px]:row-start-3",
+                  "@max-[1000px]:col-start-1 @max-[1000px]:row-start-4",
+                  "@max-[1000px]:col-start-2 @max-[1000px]:row-start-4",
+                  "@max-[1000px]:col-start-2 @max-[1000px]:row-start-1 @max-[1000px]:justify-self-end",
+                  "@max-[1000px]:col-start-2 @max-[1000px]:row-start-2 @max-[1000px]:self-start @max-[1000px]:justify-self-end",
+                ]}
               />
             ) : result.error ? (
               <DataTableErrorRow
@@ -287,23 +299,28 @@ export function PaymentsPage() {
                   variant="directory"
                   className={grid}
                 >
-                  <ResponsiveDataTableCell className="min-w-0 break-words font-medium">
+                  <ResponsiveDataTableCell className="min-w-0 break-words font-medium @max-[1000px]:col-start-1 @max-[1000px]:row-start-1">
+                    <span className={mobileLabel}>Client</span>
                     {row.clientName}
                   </ResponsiveDataTableCell>
-                  <ResponsiveDataTableCell className="pr-2 text-right tabular-nums">
+                  <ResponsiveDataTableCell className="min-w-0 pr-2 text-right tabular-nums @max-[1000px]:col-start-1 @max-[1000px]:row-start-2 @max-[1000px]:text-left">
+                    <span className={mobileLabel}>Amount</span>
                     {formatPayrollMoney(row.amount)}
                   </ResponsiveDataTableCell>
-                  <ResponsiveDataTableCell className="min-w-0 break-words">
+                  <ResponsiveDataTableCell className="min-w-0 break-words @max-[1000px]:col-start-1 @max-[1000px]:row-start-3">
+                    <span className={mobileLabel}>Source</span>
                     {row.source === "COMMENCEMENT"
                       ? "Commencement"
                       : "Invoice payment"}
                   </ResponsiveDataTableCell>
-                  <ResponsiveDataTableCell className="min-w-0 break-words">
+                  <ResponsiveDataTableCell className="min-w-0 break-words @max-[1000px]:col-start-2 @max-[1000px]:row-start-3">
+                    <span className={mobileLabel}>Invoice</span>
                     {row.invoiceNumber ?? (
                       <span className="text-muted-foreground">—</span>
                     )}
                   </ResponsiveDataTableCell>
-                  <ResponsiveDataTableCell className="text-center max-[850px]:text-left">
+                  <ResponsiveDataTableCell className="min-w-0 text-center @max-[1000px]:col-start-1 @max-[1000px]:row-start-4 @max-[1000px]:text-left">
+                    <span className={mobileLabel}>Allocation</span>
                     <Pill
                       tone={
                         row.allocation === "ALLOCATED" ? "success" : "warning"
@@ -314,10 +331,12 @@ export function PaymentsPage() {
                         : "Unallocated"}
                     </Pill>
                   </ResponsiveDataTableCell>
-                  <ResponsiveDataTableCell className="text-center max-[850px]:text-left">
+                  <ResponsiveDataTableCell className="min-w-0 text-center @max-[1000px]:col-start-2 @max-[1000px]:row-start-4 @max-[1000px]:text-left">
+                    <span className={mobileLabel}>Date</span>
                     {paymentDay(row)}
                   </ResponsiveDataTableCell>
-                  <ResponsiveDataTableCell className="text-center max-[850px]:text-left">
+                  <ResponsiveDataTableCell className="min-w-0 text-center @max-[1000px]:col-start-2 @max-[1000px]:row-start-1 @max-[1000px]:justify-self-end">
+                    <span className="sr-only">Status: </span>
                     <Pill
                       tone={
                         row.sandbox
@@ -331,7 +350,7 @@ export function PaymentsPage() {
                       {row.sandbox ? "Test payment" : humanizeEnum(row.status)}
                     </Pill>
                   </ResponsiveDataTableCell>
-                  <ResponsiveDataTableCell className="text-center max-[850px]:text-left">
+                  <ResponsiveDataTableCell className="text-center @max-[1000px]:col-start-2 @max-[1000px]:row-start-2 @max-[1000px]:self-start @max-[1000px]:justify-self-end">
                     <Button
                       type="button"
                       variant="rowAction"

@@ -209,7 +209,7 @@ export function PublicServicesPage() {
           </div>
         </section>
       </PinnedHero>
-      <div className="relative z-10 bg-white pt-12 before:pointer-events-none before:absolute before:inset-y-0 before:left-1/2 before:-z-10 before:w-[100cqw] before:-translate-x-1/2 before:border-t before:border-[#121214]/10 before:bg-white before:shadow-[0_-4px_16px_rgb(7_15_31_/_6%)] before:content-['']">
+      <div className="relative z-10 bg-white pt-12 before:pointer-events-none before:absolute before:inset-y-0 before:left-1/2 before:-z-10 before:w-[100cqw] before:-translate-x-1/2 before:border-t before:border-[#121214]/10 before:bg-white min-[1025px]:before:shadow-[0_-4px_16px_rgb(7_15_31_/_6%)] before:content-['']">
         <h2
           data-reveal
           className="mb-5! text-[clamp(24px,2.5vw,34px)]! leading-tight! tracking-[-0.04em]! text-[#121214]"

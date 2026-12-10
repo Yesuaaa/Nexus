@@ -17,7 +17,7 @@ import type { BookedService } from "../api/bookings-api"
 import { BookingStatusPill } from "./booking-status-pill"
 
 const bookingGrid =
-  "grid grid-cols-[minmax(180px,1.5fr)_minmax(130px,1fr)_minmax(135px,1fr)_minmax(100px,.8fr)_minmax(120px,1fr)_44px] items-center gap-3.5 @max-[950px]:grid-cols-[minmax(0,1fr)_44px]"
+  "grid grid-cols-[minmax(180px,1.5fr)_minmax(130px,1fr)_minmax(135px,1fr)_minmax(100px,.8fr)_minmax(120px,1fr)_44px] items-center gap-3.5 @max-[1000px]:grid-cols-[minmax(0,1fr)_44px]"
 
 function bookingKey(booking: BookedService) {
   return booking.id
@@ -29,7 +29,7 @@ function bookingRowClass(
 ) {
   return cn(
     bookingGrid,
-    "h-[68px] border-b border-[color:var(--portal-border,#eceef1)] bg-background px-4 py-2 text-xs text-foreground hover:bg-[var(--portal-hover,#e8eef2)] @max-[950px]:h-[200px] @max-[950px]:gap-x-3 @max-[950px]:gap-y-2 @max-[950px]:py-3",
+    "h-[68px] border-b border-[color:var(--portal-border,#eceef1)] bg-background px-4 py-2 text-xs text-foreground hover:bg-[var(--portal-hover,#e8eef2)] @max-[1000px]:h-auto @max-[1000px]:px-3 @max-[1000px]:gap-x-3 @max-[1000px]:gap-y-2 @max-[1000px]:py-2.5",
     isLast && "rounded-b-[7px] border-b-0",
   )
 }
@@ -60,7 +60,7 @@ export function BookedServicesTable({
   return (
     <ResponsiveDataTable label="Booked services" aria-busy={loading}>
       <ResponsiveDataTableHeader
-        className="@max-[950px]:sr-only"
+        className="@max-[1000px]:sr-only"
         rowClassName={bookingGrid}
       >
         {[
@@ -82,15 +82,15 @@ export function BookedServicesTable({
             label="booked services"
             rowClassName={cn(
               bookingGrid,
-              "h-[68px] px-4 py-2 @max-[950px]:h-[200px] @max-[950px]:gap-x-3 @max-[950px]:gap-y-2 @max-[950px]:py-3",
+              "h-[68px] px-4 py-2 @max-[1000px]:h-auto @max-[1000px]:px-3 @max-[1000px]:gap-x-3 @max-[1000px]:gap-y-2 @max-[1000px]:py-2.5",
             )}
             cellClassNames={[
-              "@max-[950px]:col-start-1 @max-[950px]:row-start-1",
-              "@max-[950px]:col-span-2 @max-[950px]:row-start-3",
-              "@max-[950px]:col-span-2 @max-[950px]:row-start-2",
-              "@max-[950px]:col-span-2 @max-[950px]:row-start-4",
-              "@max-[950px]:col-span-2 @max-[950px]:row-start-5",
-              "@max-[950px]:col-start-2 @max-[950px]:row-start-1",
+              "@max-[1000px]:col-start-1 @max-[1000px]:row-start-1",
+              "@max-[1000px]:col-span-2 @max-[1000px]:row-start-3",
+              "@max-[1000px]:col-span-2 @max-[1000px]:row-start-2",
+              "@max-[1000px]:col-span-2 @max-[1000px]:row-start-4",
+              "@max-[1000px]:col-span-2 @max-[1000px]:row-start-5",
+              "@max-[1000px]:col-start-2 @max-[1000px]:row-start-1",
             ]}
             cellSkeletonClassNames={[
               "h-3 w-4/5",
@@ -123,7 +123,7 @@ export function BookedServicesTable({
             <>
               <div
                 role="cell"
-                className="min-w-0 @max-[950px]:col-start-1 @max-[950px]:row-start-1"
+                className="min-w-0 @max-[1000px]:col-start-1 @max-[1000px]:row-start-1"
               >
                 <p className="m-0 truncate font-semibold">
                   {booking.service.name}
@@ -134,24 +134,24 @@ export function BookedServicesTable({
               </div>
               <div
                 role="cell"
-                className="min-w-0 truncate text-[color:var(--portal-secondary-text,#52627a)] @max-[950px]:col-span-2 @max-[950px]:row-start-3"
+                className="min-w-0 truncate text-[color:var(--portal-secondary-text,#52627a)] @max-[1000px]:col-span-2 @max-[1000px]:row-start-3"
               >
-                <span className="mr-1.5 hidden text-[color:var(--portal-muted-foreground,#738096)] @max-[950px]:inline">
+                <span className="mr-1.5 hidden text-[color:var(--portal-muted-foreground,#738096)] @max-[1000px]:inline">
                   Package
                 </span>
                 {booking.packageName || "Standard service"}
               </div>
               <div
                 role="cell"
-                className="min-w-0 @max-[950px]:col-span-2 @max-[950px]:row-start-2"
+                className="min-w-0 @max-[1000px]:col-span-2 @max-[1000px]:row-start-2"
               >
                 <BookingStatusPill status={booking.status} />
               </div>
               <div
                 role="cell"
-                className="min-w-0 text-[color:var(--portal-secondary-text,#52627a)] @max-[950px]:col-span-2 @max-[950px]:row-start-4"
+                className="min-w-0 text-[color:var(--portal-secondary-text,#52627a)] @max-[1000px]:col-span-2 @max-[1000px]:row-start-4"
               >
-                <span className="mr-1.5 hidden text-[color:var(--portal-muted-foreground,#738096)] @max-[950px]:inline">
+                <span className="mr-1.5 hidden text-[color:var(--portal-muted-foreground,#738096)] @max-[1000px]:inline">
                   Requested
                 </span>
                 <time dateTime={booking.createdAt}>
@@ -160,9 +160,9 @@ export function BookedServicesTable({
               </div>
               <div
                 role="cell"
-                className="min-w-0 text-[color:var(--portal-secondary-text,#52627a)] @max-[950px]:col-span-2 @max-[950px]:row-start-5"
+                className="min-w-0 text-[color:var(--portal-secondary-text,#52627a)] @max-[1000px]:col-span-2 @max-[1000px]:row-start-5"
               >
-                <span className="mr-1.5 hidden text-[color:var(--portal-muted-foreground,#738096)] @max-[950px]:inline">
+                <span className="mr-1.5 hidden text-[color:var(--portal-muted-foreground,#738096)] @max-[1000px]:inline">
                   Timeline
                 </span>
                 <span className="line-clamp-2">
@@ -171,7 +171,7 @@ export function BookedServicesTable({
               </div>
               <div
                 role="cell"
-                className="justify-self-end @max-[950px]:col-start-2 @max-[950px]:row-start-1"
+                className="justify-self-end @max-[1000px]:col-start-2 @max-[1000px]:row-start-1"
               >
                 <button
                   type="button"

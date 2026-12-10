@@ -56,7 +56,7 @@ export default async function PublicProjectsPage() {
           </section>
         </ProjectsRevealMotion>
       </PinnedHero>
-      <div className="relative z-10 bg-(--landing-paper) before:pointer-events-none before:absolute before:inset-y-0 before:left-1/2 before:-z-10 before:w-[100cqw] before:-translate-x-1/2 before:bg-(--landing-paper) before:content-[''] after:pointer-events-none after:absolute after:top-0 after:left-1/2 after:z-10 after:w-[100cqw] after:-translate-x-1/2 after:border-t after:border-[#121214]/10 after:shadow-[0_-4px_16px_rgb(7_15_31_/_6%)] after:content-['']">
+      <div className="relative z-10 bg-(--landing-paper) before:pointer-events-none before:absolute before:inset-y-0 before:left-1/2 before:-z-10 before:w-[100cqw] before:-translate-x-1/2 before:bg-(--landing-paper) before:content-[''] after:pointer-events-none after:absolute after:top-0 after:left-1/2 after:z-10 after:w-[100cqw] after:-translate-x-1/2 after:border-t after:border-[#121214]/10 min-[1025px]:after:shadow-[0_-4px_16px_rgb(7_15_31_/_6%)] after:content-['']">
         {clients.length > 0 && (
           <div className="relative left-1/2 w-screen -translate-x-1/2 bg-(--landing-paper) [&>section]:border-t-0">
             <ServiceMarquee

@@ -60,7 +60,7 @@ export function LegalPage({ document }: { document: LegalDocument }) {
         <div className="mt-10 grid items-start gap-8 lg:mt-14 lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-12">
           <nav
             aria-label="On this page"
-            className="rounded-2xl border border-[#dce3ed] p-5 lg:sticky lg:top-8"
+            className="rounded-2xl border border-[#dce3ed] p-5 min-[1025px]:sticky min-[1025px]:top-8"
           >
             <h2 className="text-xs font-semibold tracking-wider text-[#203f8c] uppercase">
               On this page

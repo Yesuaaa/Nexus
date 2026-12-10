@@ -6,15 +6,28 @@ import { useEffect } from "react"
 
 export function LandingSmoothScroll() {
   useEffect(() => {
-    const lenis = new Lenis({
-      autoRaf: true,
-      allowNestedScroll: true,
-      anchors: true,
-      respectReducedMotion: true,
-      stopInertiaOnNavigate: true,
-    })
+    const desktop = window.matchMedia("(min-width: 1025px)")
+    let lenis: Lenis | undefined
 
-    return () => lenis.destroy()
+    const updateScroll = () => {
+      lenis?.destroy()
+      lenis = undefined
+      if (!desktop.matches) return
+      lenis = new Lenis({
+        autoRaf: true,
+        allowNestedScroll: true,
+        anchors: true,
+        respectReducedMotion: true,
+        stopInertiaOnNavigate: true,
+      })
+    }
+
+    updateScroll()
+    desktop.addEventListener("change", updateScroll)
+    return () => {
+      desktop.removeEventListener("change", updateScroll)
+      lenis?.destroy()
+    }
   }, [])
 
   return null

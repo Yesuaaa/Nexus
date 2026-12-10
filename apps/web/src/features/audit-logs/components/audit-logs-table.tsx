@@ -25,12 +25,12 @@ export function auditActorRole(actor: AuditLogActor) {
 }
 
 const grid =
-  "grid grid-cols-[minmax(220px,2fr)_minmax(145px,1.15fr)_100px_130px_78px_42px] items-center gap-3.5 @max-[850px]:grid-cols-[minmax(0,1fr)_auto]"
+  "grid grid-cols-[minmax(220px,2fr)_minmax(145px,1.15fr)_100px_130px_78px_42px] items-center gap-3.5 @max-[1000px]:grid-cols-[minmax(0,1fr)_auto]"
 
 function rowClass(_log: AuditLog, _index: number, isLast: boolean) {
   return cn(
     grid,
-    "h-[72px] border-b border-[color:var(--portal-border,#eceef1)] bg-background px-4 py-[9px] text-xs text-foreground transition-colors hover:bg-[var(--portal-hover,#e8eef2)] @max-[850px]:h-[210px] @max-[850px]:content-center @max-[850px]:gap-x-3 @max-[850px]:gap-y-3 @max-[850px]:py-4",
+    "h-[72px] border-b border-[color:var(--portal-border,#eceef1)] bg-background px-4 py-[9px] text-xs text-foreground transition-colors hover:bg-[var(--portal-hover,#e8eef2)] @max-[1000px]:h-auto @max-[1000px]:gap-x-3 @max-[1000px]:gap-y-2 @max-[1000px]:px-3 @max-[1000px]:py-2.5",
     isLast && "rounded-b-[7px] border-b-0",
   )
 }
@@ -43,7 +43,7 @@ function AuditLogSummaryCell({ log }: { log: AuditLog }) {
   const detail = [log.summaryDetail, changeCount].filter(Boolean).join(" · ")
 
   return (
-    <ResponsiveDataTableCell className="grid min-w-0 gap-1 @max-[850px]:col-span-2">
+    <ResponsiveDataTableCell className="grid min-w-0 gap-1 @max-[1000px]:col-start-1 @max-[1000px]:row-start-1">
       <strong
         className="line-clamp-2 min-w-0 font-medium wrap-anywhere text-foreground"
         title={log.message}
@@ -127,7 +127,7 @@ export function AuditLogsTable({
   return (
     <ResponsiveDataTable label={title} aria-busy={loading}>
       <ResponsiveDataTableHeader
-        className="@max-[850px]:hidden"
+        className="@max-[1000px]:hidden"
         rowClassName={grid}
       >
         <ResponsiveDataTableColumnHeader>
@@ -153,15 +153,15 @@ export function AuditLogsTable({
               rows={6}
               rowClassName={cn(
                 grid,
-                "h-[72px] px-4 py-[9px] @max-[850px]:h-[210px]",
+                "h-[72px] px-4 py-[9px] @max-[1000px]:h-auto @max-[1000px]:gap-y-2 @max-[1000px]:px-3 @max-[1000px]:py-2.5",
               )}
               cellClassNames={[
-                "@max-[850px]:col-span-2",
-                "@max-[850px]:col-start-1",
-                "@max-[850px]:col-start-1",
-                "@max-[850px]:col-start-1",
-                "@max-[850px]:col-start-2 @max-[850px]:row-start-4 @max-[850px]:justify-self-end",
-                "@max-[850px]:col-start-2 @max-[850px]:row-start-2",
+                "@max-[1000px]:col-start-1 @max-[1000px]:row-start-1",
+                "@max-[1000px]:col-start-1",
+                "@max-[1000px]:col-start-1",
+                "@max-[1000px]:col-start-1",
+                "@max-[1000px]:col-start-2 @max-[1000px]:row-start-1 @max-[1000px]:justify-self-end",
+                "@max-[1000px]:col-start-2 @max-[1000px]:row-start-2 @max-[1000px]:self-start @max-[1000px]:justify-self-end",
               ]}
               cellSkeletonClassNames={[
                 "h-9 w-4/5",
@@ -183,6 +183,7 @@ export function AuditLogsTable({
           quickKey={quickKey}
           onRowsSettled={onRowsSettled}
           animateRows={false}
+          autoRowHeight
           getKey={logKey}
           rowClassName={rowClass}
           emptyContent="No logs match your search and filters."
@@ -193,7 +194,7 @@ export function AuditLogsTable({
           renderRow={(log) => (
             <>
               <AuditLogSummaryCell log={log} />
-              <ResponsiveDataTableCell className="flex min-w-0 items-center gap-2.5 @max-[850px]:col-start-1">
+              <ResponsiveDataTableCell className="flex min-w-0 items-center gap-2.5 @max-[1000px]:col-start-1">
                 <Avatar name={log.actor.name} className="size-8" fallback="S" />
                 <div className="grid min-w-0 gap-0.5">
                   <span className="truncate font-medium">{log.actor.name}</span>
@@ -202,22 +203,22 @@ export function AuditLogsTable({
                   </span>
                 </div>
               </ResponsiveDataTableCell>
-              <ResponsiveDataTableCell className="min-w-0 @max-[850px]:col-start-1">
-                <span className="mr-1.5 hidden text-[color:var(--portal-muted-foreground,#738096)] @max-[850px]:inline">
+              <ResponsiveDataTableCell className="min-w-0 @max-[1000px]:col-start-1">
+                <span className="mr-1.5 hidden text-[color:var(--portal-muted-foreground,#738096)] @max-[1000px]:inline">
                   Area
                 </span>
                 <span>{sourceLabels[log.source] ?? log.source}</span>
               </ResponsiveDataTableCell>
-              <ResponsiveDataTableCell className="min-w-0 text-[11px] text-[color:var(--portal-muted-foreground,#738096)] @max-[850px]:col-start-1">
-                <span className="mr-1.5 hidden @max-[850px]:inline">Time</span>
+              <ResponsiveDataTableCell className="min-w-0 text-[11px] text-[color:var(--portal-muted-foreground,#738096)] @max-[1000px]:col-start-1">
+                <span className="mr-1.5 hidden @max-[1000px]:inline">Time</span>
                 {formatDateTime(log.createdAt)}
               </ResponsiveDataTableCell>
-              <ResponsiveDataTableCell className="@max-[850px]:col-start-2 @max-[850px]:row-start-4 @max-[850px]:justify-self-end">
+              <ResponsiveDataTableCell className="@max-[1000px]:col-start-2 @max-[1000px]:row-start-1 @max-[1000px]:justify-self-end">
                 <Pill tone={log.outcome === "SUCCESS" ? "success" : "danger"}>
                   {log.outcome === "SUCCESS" ? "Success" : "Failed"}
                 </Pill>
               </ResponsiveDataTableCell>
-              <ResponsiveDataTableCell className="justify-self-end @max-[850px]:col-start-2 @max-[850px]:row-start-2">
+              <ResponsiveDataTableCell className="justify-self-end @max-[1000px]:col-start-2 @max-[1000px]:row-start-2 @max-[1000px]:self-start">
                 <button
                   type="button"
                   className={rowActionButton}

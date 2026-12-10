@@ -125,7 +125,7 @@ export function MessagesPage(props: MessagesPageProps) {
     return (
       <main
         aria-label="Project messages"
-        className="mt-2 flex h-[calc(100dvh-84px)] min-w-0 flex-col overflow-hidden max-[767px]:mt-1.5 max-[767px]:h-[calc(100dvh-76px)]"
+        className="mt-2 flex h-[calc(100dvh-var(--portal-topbar-height,60px)-24px)] min-w-0 flex-col overflow-hidden max-[767px]:mt-1.5 max-[767px]:h-[calc(100dvh-var(--portal-topbar-height,58px)-18px)]"
       >
         <InternalConversation
           conversationId={workspace.projectId}
@@ -1243,7 +1243,7 @@ function ConversationInbox({
             (mode === "internal" && internalId)
             ? "mt-2 max-[767px]:mt-1.5"
             : contentClass,
-          "flex h-[calc(100dvh-84px)] min-w-0 flex-col overflow-hidden max-[767px]:h-[calc(100dvh-76px)]",
+          "flex h-[calc(100dvh-var(--portal-topbar-height,60px)-24px)] min-w-0 flex-col overflow-hidden max-[767px]:h-[calc(100dvh-var(--portal-topbar-height,58px)-18px)]",
           !hasSelection && "max-[767px]:hidden",
         )}
       >
