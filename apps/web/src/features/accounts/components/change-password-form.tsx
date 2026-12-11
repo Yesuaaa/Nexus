@@ -47,9 +47,11 @@ type Values = Record<Field, string>
 export function ChangePasswordForm({
   account,
   onClose,
+  onChangePassword,
 }: {
   account: Pick<Account, "id" | "email">
   onClose: () => void
+  onChangePassword?: (password: string) => Promise<void>
 }) {
   const router = useRouter()
   const actor = usePortalAccount()
@@ -91,7 +93,8 @@ export function ChangePasswordForm({
     savingRef.current = true
     setSaving(true)
     try {
-      await changeAccountPassword(account.id, values.newPassword)
+      if (onChangePassword) await onChangePassword(values.newPassword)
+      else await changeAccountPassword(account.id, values.newPassword)
       setValues({ newPassword: "", confirmation: "" })
       sileo.success({
         title: "Password changed",

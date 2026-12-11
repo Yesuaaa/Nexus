@@ -114,6 +114,7 @@ const navigationIcons: Partial<Record<RoutePolicyId, NavIcon>> = {
   "project-management-logs": History,
   "people-hr-logs": History,
   "workforce-compliance-logs": History,
+  "administration-logs": History,
   "attendance-audit": History,
 }
 
@@ -1091,7 +1092,7 @@ export function Sidebar({
         `/${policy.id}`,
         policy.canAccess,
       )
-      if (policy.id === "employees") group.links[1].label = "Employee Directory"
+      if (policy.id === "employees") group.links[1].label = "Management"
       if (policy.id === "services") group.overviewHref = "/services/overview"
       if (policy.id === "services" && showRequestsUnderService) {
         group.links.push({

@@ -10,6 +10,8 @@ For an Admin, an explicit `adminPageAccess` selection determines page grants and
 
 Page access does not override role restrictions, ownership, approval stages, account status, or separation-of-duties checks. Navigation reflects the current account's permissions, and protected API operations enforce authorization independently.
 
+Admins with Employee Management edit access and `employees:manage` can reset another Staff login through `POST /api/employees/:id/account/password`, including account-only directory entries. The operation rejects self-targeting, non-Staff and archived accounts, validates the password, revokes sessions, and records `PASSWORD_RESET` with `EMPLOYEE_MANAGEMENT` origin atomically. It grants no role-editing or general Account Management access; `/api/users/:id/password` remains Superadmin-only.
+
 Service Operations [Logs](features/service-operation-logs.md) require an active `SUPERADMIN` plus module-access and organization-read capabilities. The viewer grants no workflow mutation, private-message or file access. Logs expire after 30 days.
 
 Superadmin has [Phase 3D.1 business-conversation metadata oversight](features/superadmin-messaging-oversight.md) through the existing organization-read and business-inspection capabilities. Service/project metadata reads grant no message content, files, private DM visibility, participant identity, sending or read-marker authority. Existing personal internal chat participation remains independent.
