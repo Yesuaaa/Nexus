@@ -111,7 +111,7 @@ export function ServicePackagesStep({
                       >
                         <p
                           className={cn(
-                            "m-0 text-[clamp(24px,2.5vw,36px)] leading-tight font-bold tracking-[-0.04em] [overflow-wrap:anywhere]",
+                            "m-0 text-[clamp(24px,2.5vw,36px)] leading-tight font-medium tracking-[-0.04em] [overflow-wrap:anywhere]",
                             isSelected
                               ? "text-white"
                               : "text-[color:var(--portal-foreground,#101d35)]",

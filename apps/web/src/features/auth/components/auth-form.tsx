@@ -4,6 +4,7 @@ import Link from "next/link"
 import { sileo } from "@/lib/toast"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
+import { Checkbox } from "@/components/ui/checkbox"
 import { Label } from "@/components/ui/label"
 import {
   ApiError,
@@ -63,6 +64,8 @@ export function AuthContent({
   const [email, setEmail] = useState("")
   const [password, setPassword] = useState("")
   const [confirmPassword, setConfirmPassword] = useState("")
+  const [termsAccepted, setTermsAccepted] = useState(false)
+  const [termsError, setTermsError] = useState(false)
   const [visibleErrorField, setVisibleErrorField] = useState<Field | null>(null)
   const [pending, setPending] = useState(false)
   const [challenge, setChallenge] = useState<{
@@ -145,6 +148,14 @@ export function AuthContent({
         ?.querySelector<HTMLInputElement>(`#${fieldIds[firstInvalid]}`)
         ?.focus()
       setVisibleErrorField(firstInvalid)
+      return
+    }
+    if (registering && !termsAccepted) {
+      setVisibleErrorField(null)
+      setTermsError(true)
+      formRef.current
+        ?.querySelector<HTMLInputElement>("#registration-terms")
+        ?.focus()
       return
     }
     // A code already emailed to this address still works, and the API refuses
@@ -530,6 +541,56 @@ export function AuthContent({
                 minLength={12}
                 error={visibleError("confirmPassword")}
                 copy={copy}
+              />
+            </div>
+          )}
+          {registering && (
+            <div className="grid gap-2">
+              <label
+                htmlFor="registration-terms"
+                className="flex cursor-pointer items-start gap-2 text-xs leading-5 text-[#56637a]"
+              >
+                <Checkbox
+                  id="registration-terms"
+                  name="termsAccepted"
+                  required
+                  checked={termsAccepted}
+                  disabled={pending}
+                  className="mt-0.5"
+                  aria-invalid={termsError || undefined}
+                  aria-describedby={
+                    termsError ? "registration-terms-error" : undefined
+                  }
+                  onChange={(event) => {
+                    setTermsAccepted(event.target.checked)
+                    if (event.target.checked) setTermsError(false)
+                  }}
+                />
+                <span>
+                  {copy.agreeToTerms}{" "}
+                  <Link
+                    href="/terms-of-use"
+                    target="_blank"
+                    rel="noopener"
+                    className={`font-semibold text-[#253f8c] underline underline-offset-2 ${focusOutline}`}
+                  >
+                    {copy.terms}
+                  </Link>{" "}
+                  {copy.acknowledgePrivacy}{" "}
+                  <Link
+                    href="/privacy-policy"
+                    target="_blank"
+                    rel="noopener"
+                    className={`font-semibold text-[#253f8c] underline underline-offset-2 ${focusOutline}`}
+                  >
+                    {copy.privacy}
+                  </Link>
+                  .
+                </span>
+              </label>
+              <FieldError
+                id="registration-terms"
+                message={termsError ? copy.termsRequired : undefined}
               />
             </div>
           )}
