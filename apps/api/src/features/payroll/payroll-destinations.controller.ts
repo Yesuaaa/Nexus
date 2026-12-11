@@ -21,6 +21,7 @@ const destinationSelect = {
   id: true,
   employeeId: true,
   channel: true,
+  environment: true,
   holderName: true,
   masked: true,
   status: true,
@@ -68,42 +69,32 @@ staffDestinationsRouter.get("/destinations", async (request, response) => {
 
 staffDestinationsRouter.post("/destinations", async (request, response) => {
   const employee = await employeeFor(request.auth!.user.id)
-  const fixture = request.body?.fixture
-  const testReference = request.body?.testReference ?? "0001"
-  if (
-    typeof fixture !== "string" ||
-    !Object.hasOwn(testDestinations, fixture) ||
-    typeof testReference !== "string" ||
-    !/^\d{4}$/.test(testReference) ||
-    Object.keys(request.body).some(
-      (key) => !["fixture", "testReference"].includes(key),
-    )
-  ) {
-    fail(400, "Choose an available test destination")
-  }
-  const selected = testDestinations[fixture as keyof typeof testDestinations]
   if (!["development", "test"].includes(process.env.NODE_ENV ?? "")) {
-    fail(403, "Test destinations are unavailable")
+    fail(403, "Destination registration is unavailable in this environment")
   }
-  const id = randomUUID()
-  const encrypted = encryptPayrollDestination(
-    selected.identifier.replace(/0001$/, testReference),
-    employee.id,
-    id,
+  const { channel, holderName, identifier, environment } = readDestination(
+    request.body,
   )
+  const id = randomUUID()
+  const encrypted = encryptPayrollDestination(identifier, employee.id, id)
   const destination = await getPrisma()!.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(848242, hashtext(${employee.id}))`
     const pending = await tx.payrollEmployeeDestination.findFirst({
-      where: { employeeId: employee.id, status: { in: ["DRAFT", "PENDING"] } },
+      where: {
+        employeeId: employee.id,
+        environment,
+        status: { in: ["DRAFT", "PENDING"] },
+      },
     })
     if (pending) fail(409, "A destination is already awaiting review")
     const created = await tx.payrollEmployeeDestination.create({
       data: {
         id,
         employeeId: employee.id,
-        channel: selected.channel,
-        holderName: "Payroll test",
-        masked: `•••• ${testReference}`,
+        channel,
+        environment,
+        holderName,
+        masked: `•••• ${identifier.slice(-4)}`,
         ciphertext: encrypted.ciphertext,
         nonce: encrypted.nonce,
         tag: encrypted.tag,
@@ -125,6 +116,33 @@ staffDestinationsRouter.post("/destinations", async (request, response) => {
   })
   response.status(201).json({ destination })
 })
+
+function readDestination(body: unknown) {
+  if (!body || typeof body !== "object" || Array.isArray(body))
+    fail(400, "Enter payout destination details")
+  const input = body as Record<string, unknown>
+  if (input.environment === "REAL") {
+    fail(403, "Real payout destinations are unavailable")
+  }
+  const { fixture, testReference = "0001" } = input
+  if (
+    typeof fixture !== "string" ||
+    !Object.hasOwn(testDestinations, fixture) ||
+    typeof testReference !== "string" ||
+    !/^\d{4}$/.test(testReference) ||
+    Object.keys(input).some(
+      (key) => !["fixture", "testReference"].includes(key),
+    )
+  )
+    fail(400, "Choose an available test destination")
+  const selected = testDestinations[fixture as keyof typeof testDestinations]
+  return {
+    channel: selected.channel,
+    holderName: "Payroll test",
+    identifier: selected.identifier.replace(/0001$/, testReference),
+    environment: "XENDIT_TEST",
+  }
+}
 
 staffDestinationsRouter.post(
   "/destinations/:id/submit",
@@ -319,11 +337,19 @@ adminDestinationsRouter.post(
         fail(403, "You cannot review your own destination")
       if (action === "APPROVE") {
         const previous = await tx.payrollEmployeeDestination.findMany({
-          where: { employeeId: destination.employeeId, status: "APPROVED" },
+          where: {
+            employeeId: destination.employeeId,
+            environment: destination.environment,
+            status: "APPROVED",
+          },
           select: { id: true },
         })
         await tx.payrollEmployeeDestination.updateMany({
-          where: { employeeId: destination.employeeId, status: "APPROVED" },
+          where: {
+            employeeId: destination.employeeId,
+            environment: destination.environment,
+            status: "APPROVED",
+          },
           data: { status: "INACTIVE" },
         })
         for (const item of previous)
@@ -365,7 +391,7 @@ adminDestinationsRouter.post(
             userId: employee.userId,
             payrollDestinationId: destination.id,
             type: "PAYROLL_DESTINATION_DECIDED",
-            summary: `Your test payout destination was ${updated.status.toLowerCase()}.`,
+            summary: `Your ${destination.environment === "XENDIT_TEST" ? "test " : ""}payout destination was ${updated.status.toLowerCase()}.`,
           },
         })
       return updated

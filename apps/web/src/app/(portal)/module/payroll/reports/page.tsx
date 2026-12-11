@@ -49,7 +49,6 @@ import {
   SidePanelHeader,
   SidePanelBody,
   SidePanelFooter,
-  SidePanelButton,
 } from "@/components/ui/side-panel"
 import {
   pageRange,
@@ -600,13 +599,6 @@ export default function PayrollReportsPage() {
                 </DetailList>
               </SidePanelBody>
               <SidePanelFooter>
-                <SidePanelButton
-                  type="button"
-                  variant="secondary"
-                  onClick={() => setSelected(null)}
-                >
-                  Close
-                </SidePanelButton>
                 {canAccessRoute(account, sourcePath) && (
                   <Button asChild variant="outline">
                     <Link

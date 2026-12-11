@@ -77,15 +77,18 @@ export async function verifyEmploymentPeriod(
     if (!employee) fail(404, "Employee not found")
     if (useProfileStart) {
       if (
-        lastEmployedDate ||
-        employee.status === "INACTIVE" ||
-        startDate > manilaToday()
+        (!lastEmployedDate && employee.status === "INACTIVE") ||
+        (lastEmployedDate ?? startDate) > manilaToday()
       )
         fail(
           409,
-          "Use a current employment period to verify the profile start date",
+          "Use dates through today and enter an end date for inactive employment",
         )
-      if (employee.startDate?.getTime() !== startDate.getTime())
+      const profileStart =
+        input.profileStartDate === undefined
+          ? startDate
+          : paymentDate(input.profileStartDate, "profile start date")
+      if (employee.startDate?.getTime() !== profileStart.getTime())
         fail(
           409,
           "The profile start date changed. Reopen verification and review the latest date.",

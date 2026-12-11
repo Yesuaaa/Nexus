@@ -928,15 +928,6 @@ function BillDetails({
           </SidePanelSection>
           {!action && error && <Alert>{error}</Alert>}
         </SidePanelBody>
-        <SidePanelFooter>
-          <SidePanelButton
-            variant="secondary"
-            disabled={pending || !!action}
-            onClick={onClose}
-          >
-            Close
-          </SidePanelButton>
-        </SidePanelFooter>
       </SidePanel>
       {action && (
         <ConfirmationDialog

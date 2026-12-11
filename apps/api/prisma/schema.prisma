@@ -2972,6 +2972,7 @@ model PayrollRequestMessage {
 }
 
 model PayrollDisbursementBatch {
+  submittedAt DateTime? @db.Timestamptz(3)
   items         PayrollDisbursementItem[]
   id            String                    @id @default(cuid())
   calculationId String                    @unique
@@ -3029,6 +3030,11 @@ model PayrollXenditAttempt {
   providerId        String?                @unique
   status            String                 @default("SUBMITTING")
   requestHash       String
+  requestPayload    String?
+  claimToken        String?                @db.Uuid
+  claimExpiresAt    DateTime?              @db.Timestamptz(3)
+  nextDispatchAt    DateTime?              @db.Timestamptz(3)
+  firstDispatchAt   DateTime?              @db.Timestamptz(3)
   failureCode       String?
   providerUpdatedAt DateTime?              @db.Timestamptz(3)
   createdAt         DateTime               @default(now()) @db.Timestamptz(3)
@@ -3039,8 +3045,11 @@ model PayrollXenditAttempt {
 
 model PayrollXenditWebhookEvent {
   id                String @id
-  attemptId         String @db.Uuid
-  attempt           PayrollXenditAttempt @relation(fields: [attemptId], references: [id], onDelete: Restrict)
+  attemptId         String? @db.Uuid
+  attempt           PayrollXenditAttempt? @relation(fields: [attemptId], references: [id], onDelete: Restrict)
+  evidence          Json?
+  processingState   String @default("PROCESSED")
+  nextProcessAt     DateTime @default(now()) @db.Timestamptz(3)
   event             String
   providerUpdatedAt DateTime @db.Timestamptz(3)
   observedAt        DateTime @default(now()) @db.Timestamptz(3)
@@ -3054,6 +3063,9 @@ model PayrollSandboxDestination {
   item      PayrollDisbursementItem       @relation(fields: [itemId], references: [id], onDelete: Restrict)
   kind      PayrollSandboxDestinationKind
   lastFour  String                        @db.Char(4)
+  institutionName String?
+  holderName String?
+  currency String @default("PHP")
   createdAt DateTime                      @default(now()) @db.Timestamptz(3)
   createdBy String
 }
@@ -3066,6 +3078,7 @@ model PayrollEmployeeDestination {
   notifications WorkflowNotification[]
   xenditAttempts PayrollXenditAttempt[]
   channel      String
+  environment  String   @default("XENDIT_TEST")
   holderName   String
   masked       String
   ciphertext   String

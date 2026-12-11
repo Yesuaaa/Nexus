@@ -212,9 +212,6 @@ export function PayrollRunDetailsPanel({
             <SidePanelFooter
               className={approvals ? "justify-between" : undefined}
             >
-              <SidePanelButton variant="secondary" onClick={closePanel}>
-                Close
-              </SidePanelButton>
               {details.selectedItem && run.data && details.canRecalculate && (
                 <SidePanelButton
                   disabled={pending}

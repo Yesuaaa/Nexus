@@ -9,8 +9,6 @@ import {
   DetailList,
   DetailItem,
   SidePanelSection,
-  SidePanelFooter,
-  SidePanelButton,
   useSidePanel,
 } from "@/components/ui/side-panel"
 import { InvoicePdfDownload } from "./invoice-pdf-download"
@@ -427,11 +425,6 @@ function ClientInvoiceDetails({
           )
         )}
       </SidePanelBody>
-      <SidePanelFooter>
-        <SidePanelButton variant="secondary" onClick={() => panel.close()}>
-          Close
-        </SidePanelButton>
-      </SidePanelFooter>
     </SidePanel>
   )
 }

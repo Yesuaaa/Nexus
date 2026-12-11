@@ -440,11 +440,6 @@ function ScheduleDetails({
           </DetailItem>
         </DetailList>
       </SidePanelBody>
-      <SidePanelFooter>
-        <SidePanelButton variant="secondary" onClick={() => panel.close()}>
-          Close
-        </SidePanelButton>
-      </SidePanelFooter>
     </SidePanel>
   )
 }

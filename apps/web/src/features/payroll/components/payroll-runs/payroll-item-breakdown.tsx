@@ -117,7 +117,7 @@ export function PayrollItemBreakdown({
   runId?: string | null
   premiumCategory?: "OVERTIME" | "HOLIDAY" | "REST_DAY" | "NIGHT"
   runStatus?: string
-  onReviewCompensation?: () => void
+  onReviewCompensation?: (allowance?: string) => void
   additionalEvidence?: ReactNode
   revision?: number
   onRecalculate?: () => void
@@ -258,6 +258,44 @@ export function PayrollItemBreakdown({
                   ...blocks.map((issue) => ({ ...issue, blocking: true })),
                   ...warnings.map((issue) => ({ ...issue, blocking: false })),
                 ].map((issue) => {
+                  const allowanceVersions =
+                    issue.code === "ALLOWANCE_MONTHLY_INCOMPATIBLE"
+                      ? item.compensationSnapshot.flatMap((version) =>
+                          version.components
+                            .filter(
+                              (line) =>
+                                line.allowanceLineageId &&
+                                issue.references.includes(
+                                  line.allowanceLineageId,
+                                ),
+                            )
+                            .map((line) => ({ version, line })),
+                        )
+                      : []
+                  const incompatible = allowanceVersions.filter(
+                    ({ line }) =>
+                      line.allowanceBasis !== "MONTHLY" ||
+                      line.allowanceAllocation !== "BOTH_CUTOFFS",
+                  )
+                  const historicalOnly =
+                    incompatible.length > 0 &&
+                    incompatible.every(({ version, line }) =>
+                      allowanceVersions.some(
+                        (later) =>
+                          later.line.allowanceLineageId ===
+                            line.allowanceLineageId &&
+                          later.version.effectiveFrom > version.effectiveFrom &&
+                          later.line.allowanceBasis === "MONTHLY" &&
+                          later.line.allowanceAllocation === "BOTH_CUTOFFS" &&
+                          !incompatible.some(
+                            (entry) =>
+                              entry.line.allowanceLineageId ===
+                                line.allowanceLineageId &&
+                              entry.version.effectiveFrom >
+                                later.version.effectiveFrom,
+                          ),
+                      ),
+                    )
                   const recalculateFirst =
                     sameMonthlyBase &&
                     issue.code === "MONTHLY_RATE_REVISION_UNSUPPORTED"
@@ -286,12 +324,48 @@ export function PayrollItemBreakdown({
                         </Pill>
                       </div>
                       <p className="m-0">{action.message ?? issue.message}</p>
+                      {incompatible.length > 0 && (
+                        <ul className="m-0 list-disc ps-4">
+                          {incompatible.map(({ version, line }) => (
+                            <li key={`${version.id}:${line.id}`}>
+                              {line.name} ·{" "}
+                              {formatPayrollDate(version.effectiveFrom)}
+                              {version.effectiveTo &&
+                              version.effectiveTo !== version.effectiveFrom
+                                ? ` – ${formatPayrollDate(version.effectiveTo)}`
+                                : !version.effectiveTo
+                                  ? " onward"
+                                  : ""}
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                      {historicalOnly && (
+                        <p className="m-0 text-muted-foreground">
+                          A later revision already has the monthly settings.
+                          This run still includes earlier incompatible dates.
+                          Fixing those dates requires a historical correction.
+                        </p>
+                      )}
                       {action.destination === "employment" &&
                         (employmentVerified ? (
-                          <p className="m-0 text-muted-foreground">
-                            Employment verified. Recalculate the payroll run to
-                            update this result.
-                          </p>
+                          <>
+                            <p className="m-0 text-muted-foreground">
+                              Employment verification saved. Recalculate to use
+                              this evidence in a new calculation.
+                            </p>
+                            {onRecalculate && (
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                className="justify-self-start"
+                                onClick={onRecalculate}
+                              >
+                                Recalculate with verified dates
+                              </Button>
+                            )}
+                          </>
                         ) : (
                           onVerifyEmployment && (
                             <Button
@@ -323,14 +397,26 @@ export function PayrollItemBreakdown({
                         </ul>
                       )}
                       {action.destination === "compensation" &&
+                        !historicalOnly &&
                         onReviewCompensation && (
                           <Button
                             size="sm"
                             variant="outline"
                             className="justify-self-start"
-                            onClick={onReviewCompensation}
+                            onClick={() =>
+                              onReviewCompensation(
+                                issue.code ===
+                                  "ALLOWANCE_MONTHLY_INCOMPATIBLE" &&
+                                  issue.references.length === 1
+                                  ? issue.references[0]
+                                  : undefined,
+                              )
+                            }
                           >
-                            Review compensation
+                            {issue.code === "ALLOWANCE_MONTHLY_INCOMPATIBLE" &&
+                            issue.references.length === 1
+                              ? "Review allowance settings"
+                              : "Review compensation"}
                           </Button>
                         )}
                       {action.destination === "additional" &&
@@ -415,7 +501,7 @@ export function PayrollItemBreakdown({
                   type="button"
                   size="sm"
                   variant="outline"
-                  onClick={onReviewCompensation}
+                  onClick={() => onReviewCompensation()}
                 >
                   View compensation
                 </Button>

@@ -233,6 +233,13 @@ test(
       orderBy: { createdAt: "asc" },
     })
     const eventId = historyBefore[0].id
+    for (const channel of ["PH_GCASH", "PH_BPI"]) {
+      const denied = await request(own, employee.headers, {
+        environment: "REAL", channel, holderName: "Test Person", identifier: "12345678901",
+      })
+      assert.equal(denied.status, 403)
+    }
+    assert.equal((await prisma.payrollEmployeeDestination.findUniqueOrThrow({ where: { id: destination.id } })).status, "APPROVED")
     await assert.rejects(() =>
       prisma.payrollDestinationEvent.update({
         where: { id: eventId },
@@ -411,6 +418,8 @@ test(
       await request("/request-workflows/notifications", employee.headers),
     ])
     for (const raw of [
+      "09123456789",
+      "1234509876",
       "TEST-GCASH-0001",
       "TEST-BPI-0001",
       "TEST-GCASH-4826",
@@ -424,5 +433,12 @@ test(
         false,
       )
     }
+    await assert.rejects(
+      prisma.payrollEmployeeDestination.update({
+        where: { id: destination.id },
+        data: { holderName: "Changed recipient" },
+      }),
+      /Replace the payout destination/,
+    )
   },
 )

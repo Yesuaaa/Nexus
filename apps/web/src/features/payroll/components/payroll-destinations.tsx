@@ -31,8 +31,6 @@ import {
   SidePanel,
   SidePanelHeader,
   SidePanelBody,
-  SidePanelFooter,
-  SidePanelButton,
   SidePanelError,
 } from "@/components/ui/side-panel"
 import { apiRequest } from "@/features/auth/api/auth-api"
@@ -46,6 +44,7 @@ type Destination = {
   employeeId: string
   status: string
   channel: string
+  environment?: "REAL" | "XENDIT_TEST"
   masked: string
   holderName: string
   submittedBy: string
@@ -192,8 +191,8 @@ export function PayrollDestinations({
     <>
       {!admin && (
         <p className="m-0 text-sm text-muted-foreground">
-          Test destinations use synthetic details. Do not enter real account
-          information.
+          Xendit Test Mode uses synthetic destinations only. Provider requests use
+          configured test recipients, not your four-digit reference.
         </p>
       )}
       {admin ? (
@@ -237,9 +236,9 @@ export function PayrollDestinations({
                 { value: "Bank transfer", label: "Bank transfer" },
               ]}
             />
-            <InfoTip label="About test destinations" align="end">
-              Test destinations use synthetic details. Do not enter real account
-              information.
+            <InfoTip label="About destination review" align="end">
+              Xendit test destinations use synthetic recipients. Approval is an
+              internal review decision; real destination collection is disabled.
             </InfoTip>
           </div>
         </div>
@@ -248,11 +247,11 @@ export function PayrollDestinations({
           className="flex flex-wrap items-end gap-2"
           onSubmit={(event) => {
             event.preventDefault()
-            void change(path, { fixture, testReference })
+            if (!busy) void change(path, { fixture, testReference })
           }}
         >
           <FilterSelect
-            label="Test destination type"
+            label="Xendit test destination type"
             value={fixture}
             onChange={setFixture}
             options={[
@@ -261,7 +260,7 @@ export function PayrollDestinations({
             ]}
           />
           <label className="grid gap-1 text-sm">
-            Four-digit test account reference
+            Four-digit fictional test reference
             <FormInput
               value={testReference}
               onChange={(event) => setTestReference(event.target.value)}
@@ -341,6 +340,11 @@ export function PayrollDestinations({
                       </ResponsiveDataTableCell>
                       <ResponsiveDataTableCell>
                         {masked(item.masked)}
+                        <span className="block text-muted-foreground">
+                          {item.environment === "REAL"
+                            ? "Real · PHP"
+                            : "Xendit test"}
+                        </span>
                       </ResponsiveDataTableCell>
                       <ResponsiveDataTableCell>
                         <Pill tone={statusTone(item.status)}>
@@ -408,6 +412,20 @@ export function PayrollDestinations({
                 </DetailItem>
                 <DetailItem label="Account holder">
                   {item.holderName}
+                </DetailItem>
+                <DetailItem label="Environment">
+                  {item.environment === "REAL"
+                    ? "Real employee destination"
+                    : "Xendit test"}{" "}
+                  · PHP
+                </DetailItem>
+                {item.status === "APPROVED" && (
+                  <DetailItem label="Default">
+                    Default for this environment
+                  </DetailItem>
+                )}
+                <DetailItem label="Last updated">
+                  {item.updatedAt ? formatDateTime(item.updatedAt) : "—"}
                 </DetailItem>
                 <DetailItem label="Status">
                   <Pill tone={statusTone(item.status)}>
@@ -529,14 +547,6 @@ export function PayrollDestinations({
                 description={item.employee?.fullName ?? item.employeeId}
               />
               <SidePanelBody>{details}</SidePanelBody>
-              <SidePanelFooter>
-                <SidePanelButton
-                  variant="secondary"
-                  onClick={() => setSelectedId("")}
-                >
-                  Close
-                </SidePanelButton>
-              </SidePanelFooter>
             </SidePanel>
           ) : (
             details

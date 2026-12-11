@@ -53,6 +53,7 @@ import {
 } from "./payroll-premium-claims.js"
 import {
   allowanceClaimSlots,
+  allowanceOwningPeriods,
   readAllowanceTransitionCoverage,
   revalidateAllowanceApproval,
 } from "./payroll-allowance-claims.js"
@@ -2143,7 +2144,8 @@ export const payrollRunsService = {
             !benefitRelease &&
             !adjustment &&
             !finalByEmployee.has(employee.id) &&
-            employee.status === "INACTIVE" &&
+            (employee.status === "INACTIVE" ||
+              isDecemberDemoLoginFixture(run.reference, employee.employeeId)) &&
             employee.attendanceWorkdays.length === 0 &&
             employee.leaveRequestDays.length === 0
           const employees = candidates.filter(
@@ -2371,8 +2373,7 @@ export const payrollRunsService = {
             ? (
                 await tx.payrollPeriod.findMany({
                   where: {
-                    isTransitionAdjustment: false,
-                    run: { isNot: null },
+                    ...allowanceOwningPeriods,
                     startDate: { lte: allowanceTo },
                     endDate: { gte: allowanceFrom },
                   },
@@ -3150,3 +3151,4 @@ export const payrollRunsService = {
     }
   },
 }
+import { isDecemberDemoLoginFixture } from "./payroll-simulator.js"

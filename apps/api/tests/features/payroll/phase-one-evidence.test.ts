@@ -56,11 +56,12 @@ test(
     )
     await prisma.employee.update({
       where: { id: item.employeeId },
-      data: { startDate: new Date("2026-01-10") },
+      data: { startDate: new Date("2026-01-11") },
     })
     const profileVerification = {
       ...employment,
       startDate: "2026-01-10",
+      profileStartDate: "2026-01-11",
       lastEmployedDate: null,
       useProfileStart: true,
     }
@@ -79,7 +80,7 @@ test(
       (
         await payrollRequest(base, headers, employmentPath, {
           ...profileVerification,
-          startDate: "2026-01-09",
+          profileStartDate: "2026-01-09",
         })
       ).status,
       409,

@@ -7,8 +7,6 @@ import {
   DetailList,
   DetailItem,
   SidePanelSection,
-  SidePanelFooter,
-  SidePanelButton,
   SidePanelHeader,
   useSidePanel,
 } from "@/components/ui/side-panel"
@@ -105,11 +103,6 @@ export function PaymentDetails({
           </SidePanelSection>
         )}
       </SidePanelBody>
-      <SidePanelFooter>
-        <SidePanelButton variant="secondary" onClick={() => panel.close()}>
-          Close
-        </SidePanelButton>
-      </SidePanelFooter>
     </SidePanel>
   )
 }

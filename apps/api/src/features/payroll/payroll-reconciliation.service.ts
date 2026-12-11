@@ -231,6 +231,7 @@ export function evaluateReconciliation(
         !settlementConflict &&
         !invalidDestination &&
         !inconsistent &&
+        !invalidAmount &&
         latest?.currency === "PHP" &&
         providerState === "SUCCEEDED" &&
         latest

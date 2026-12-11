@@ -10,6 +10,7 @@ import { CompensationPanel } from "../../pages/payroll-compensation-page"
 import { ArrowLeft, ChevronRight, Eye } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { ConfirmationDialog } from "@/components/ui/confirmation-dialog"
+import { DateInput } from "@/components/ui/date-input"
 import { FormTextarea } from "@/components/ui/form-input"
 import { apiRequest } from "@/features/auth/api/auth-api"
 import { errorMessage } from "@/lib/error-message"
@@ -29,7 +30,11 @@ import {
 } from "@/components/ui/responsive-data-table"
 import { DataTableSkeletonRows } from "@/components/ui/data-table-skeleton"
 import { SearchField } from "@/components/ui/search-field"
-import { SidePanelSection } from "@/components/ui/side-panel"
+import {
+  DetailItem,
+  DetailList,
+  SidePanelSection,
+} from "@/components/ui/side-panel"
 import { TablePaginationFooter } from "@/components/ui/table-pagination-footer"
 import type { PayrollRunDetailsState } from "../../hooks/use-payroll-run-details"
 import { PayrollItemBreakdown } from "./payroll-item-breakdown"
@@ -48,11 +53,13 @@ import {
 function VerifyEmploymentDialog({
   employeeId,
   employeeName,
+  payrollPeriod,
   onClose,
   onVerified,
 }: {
   employeeId: string
   employeeName: string
+  payrollPeriod?: { startDate: string; endDate: string }
   onClose: () => void
   onVerified: () => void
 }) {
@@ -62,11 +69,19 @@ function VerifyEmploymentDialog({
     { fallbackError: "Couldn't load the employee’s profile start date." },
   )
   const employee = profile.data?.employee
-  const startDate = employee?.startDate?.slice(0, 10)
+  const profileStartDate = employee?.startDate?.slice(0, 10)
+  const [adjustedDate, setAdjustedDate] = useState<string>()
+  const startDate = adjustedDate ?? profileStartDate
+  const [endDate, setEndDate] = useState("")
+  const [separationReason, setSeparationReason] = useState("")
   const [reason, setReason] = useState("")
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState("")
-  const canVerify = Boolean(startDate && employee?.status !== "INACTIVE")
+  const canEditDate = Boolean(profileStartDate)
+  const endRequired = employee?.status === "INACTIVE"
+  const canVerify = Boolean(
+    canEditDate && startDate && (!endRequired || endDate),
+  )
 
   async function verify() {
     if (!canVerify || saving) return
@@ -83,7 +98,9 @@ function VerifyEmploymentDialog({
           method: "POST",
           body: JSON.stringify({
             startDate,
-            lastEmployedDate: null,
+            profileStartDate,
+            lastEmployedDate: endDate || null,
+            separationReason: endDate ? separationReason.trim() : undefined,
             useProfileStart: true,
             reason: reason.trim(),
           }),
@@ -101,8 +118,8 @@ function VerifyEmploymentDialog({
       presentation="panel"
       title="Verify employment dates"
       subject={employeeName}
-      description="Confirm the saved start date against your employment records. This records verification for ongoing employment."
-      confirmLabel="Verify start date"
+      description="Check the saved start date against your employment records. After saving, you can recalculate the payroll run from this employee’s breakdown."
+      confirmLabel="Save verification"
       pendingLabel="Verifying…"
       pending={saving}
       confirmDisabled={!canVerify}
@@ -117,17 +134,80 @@ function VerifyEmploymentDialog({
           Reload start date
         </Button>
       )}
-      {employee && !canVerify && (
+      {employee && !canEditDate && (
         <p className="m-0 text-sm">
-          {employee.status === "INACTIVE"
-            ? "This action is for ongoing employment. Review this employee’s separation records."
-            : "Enter the start date in the employee profile before verifying it here."}
+          Enter the start date in the employee profile before verifying it here.
         </p>
       )}
-      {canVerify && (
+      {employee && (
+        <SidePanelSection title="Current employment details">
+          <DetailList>
+            <DetailItem label="Employee ID">{employee.employeeId}</DetailItem>
+            <DetailItem label="Current start date">
+              {profileStartDate
+                ? formatPayrollDate(profileStartDate)
+                : "Not recorded"}
+            </DetailItem>
+            <DetailItem label="Employment status">
+              {employee.status === "ON_LEAVE"
+                ? "On leave"
+                : employee.status === "ACTIVE"
+                  ? "Active"
+                  : "Inactive"}
+            </DetailItem>
+            {canVerify && (
+              <DetailItem label="Period to verify">
+                {formatPayrollDate(startDate)} –{" "}
+                {endDate ? formatPayrollDate(endDate) : "Present"}
+              </DetailItem>
+            )}
+            {payrollPeriod && (
+              <DetailItem label="Payroll period being reviewed">
+                {formatPayrollDate(payrollPeriod.startDate)} –{" "}
+                {formatPayrollDate(payrollPeriod.endDate)}
+              </DetailItem>
+            )}
+          </DetailList>
+        </SidePanelSection>
+      )}
+      {canEditDate && (
         <>
-          <p className="m-0 text-sm">
-            Saved start date <strong>{formatPayrollDate(startDate)}</strong>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="grid gap-1.5 text-xs font-medium">
+              Start date
+              <DateInput
+                value={startDate ?? ""}
+                onChange={(event) => setAdjustedDate(event.target.value)}
+                required
+                disabled={saving}
+              />
+            </label>
+            <label className="grid gap-1.5 text-xs font-medium">
+              {endRequired ? "End date" : "End date (optional)"}
+              <DateInput
+                value={endDate}
+                min={startDate}
+                onChange={(event) => setEndDate(event.target.value)}
+                required={endRequired}
+                disabled={saving}
+              />
+            </label>
+          </div>
+          {endDate && (
+            <label className="grid gap-1.5 text-xs font-medium">
+              Separation reason
+              <FormTextarea
+                value={separationReason}
+                onChange={(event) => setSeparationReason(event.target.value)}
+                required
+                maxLength={500}
+                disabled={saving}
+              />
+            </label>
+          )}
+          <p className="m-0 text-xs text-muted-foreground">
+            Leave the end date blank if employment is ongoing. These dates are
+            saved to the payroll employment record.
           </p>
           <label className="grid gap-1.5 text-xs font-medium">
             Verification reason
@@ -167,7 +247,9 @@ export function RunEmployeesTab({
     runBodyRef,
   } = details
   const account = usePortalAccount()
-  const [reviewingCompensation, setReviewingCompensation] = useState(false)
+  const [reviewingCompensation, setReviewingCompensation] = useState<{
+    allowance?: string
+  } | null>(null)
   const [changedItemId, setChangedItemId] = useState<string | null>(null)
   const [verifyingEmployment, setVerifyingEmployment] = useState(false)
   const [verifiedItemId, setVerifiedItemId] = useState<string | null>(null)
@@ -232,7 +314,7 @@ export function RunEmployeesTab({
               }
               onReviewCompensation={
                 canUseAdminPage(account, "payroll-compensation", "read")
-                  ? () => setReviewingCompensation(true)
+                  ? (allowance) => setReviewingCompensation({ allowance })
                   : undefined
               }
               additionalEvidence={
@@ -271,6 +353,7 @@ export function RunEmployeesTab({
               <VerifyEmploymentDialog
                 employeeId={selectedItem.employeeId}
                 employeeName={selectedItem.employeeName}
+                payrollPeriod={details.run.data?.period}
                 onClose={() => setVerifyingEmployment(false)}
                 onVerified={() => {
                   setVerifiedItemId(selectedItem.id)
@@ -281,13 +364,17 @@ export function RunEmployeesTab({
             {reviewingCompensation && (
               <CompensationPanel
                 key={selectedItem.employeeId}
+                focusAllowanceLineage={reviewingCompensation.allowance}
                 employeeId={selectedItem.employeeId}
                 canManage={
                   canManagePayroll(account) &&
                   canUseAdminPage(account, "payroll-compensation", "edit")
                 }
-                onClose={() => setReviewingCompensation(false)}
-                onSaved={() => setChangedItemId(selectedItem.id)}
+                onClose={() => setReviewingCompensation(null)}
+                onSaved={() => {
+                  setChangedItemId(selectedItem.id)
+                  setReviewingCompensation(null)
+                }}
               />
             )}
           </div>

@@ -39,7 +39,6 @@ import {
   DetailList,
   SidePanel,
   SidePanelBody,
-  SidePanelButton,
   SidePanelError,
   SidePanelFooter,
   SidePanelHeader,
@@ -1899,15 +1898,6 @@ function ReconciliationDashboard() {
               {"exception" in selected && exceptionTab === "investigation" && (
                 <div ref={setInvestigationFooter} />
               )}
-              <SidePanelButton
-                variant="secondary"
-                onClick={() => {
-                  setSelected(null)
-                  setDecisionOpen(false)
-                }}
-              >
-                Close
-              </SidePanelButton>
             </SidePanelFooter>
           </SidePanel>
         )}

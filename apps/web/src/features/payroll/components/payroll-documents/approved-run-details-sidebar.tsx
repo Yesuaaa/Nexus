@@ -333,13 +333,6 @@ export function ApprovedRunDetailsSidebar({
         </SidePanelBody>
       </Tabs>
       <SidePanelFooter>
-        <SidePanelButton
-          variant="secondary"
-          disabled={busy}
-          onClick={() => panel.close()}
-        >
-          Close
-        </SidePanelButton>
         {canPublish && run.data && (
           <div className="flex flex-wrap justify-end gap-2">
             <SidePanelButton

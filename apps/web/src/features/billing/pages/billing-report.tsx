@@ -62,7 +62,6 @@ import {
   SidePanelSection,
   SidePanelError,
   SidePanelFooter,
-  SidePanelButton,
   DetailList,
   DetailItem,
   useSidePanel,
@@ -1320,12 +1319,6 @@ export function BillingReport({
             </p>
           </SidePanelBody>
           <SidePanelFooter className="flex-wrap justify-between">
-            <SidePanelButton
-              variant="secondary"
-              onClick={() => setSelectedId(null)}
-            >
-              Close
-            </SidePanelButton>
             <div className="flex flex-wrap gap-2">
               {selectedPlanning.cutoff ? (
                 <>
@@ -1469,12 +1462,6 @@ export function BillingReport({
             </SidePanelSection>
           </SidePanelBody>
           <SidePanelFooter className="flex-wrap justify-between">
-            <SidePanelButton
-              variant="secondary"
-              onClick={() => setSelectedId(null)}
-            >
-              Close
-            </SidePanelButton>
             {canAccessRoute(account, "/module/payroll/reconciliation") && (
               <Button asChild variant="outline" size="sm">
                 <Link

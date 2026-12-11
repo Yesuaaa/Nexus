@@ -3,7 +3,13 @@
 import { RequiredMark } from "@/components/ui/required-mark"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 
-import { useEffect, useRef, useState, type FormEvent } from "react"
+import {
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+  type FormEvent,
+} from "react"
 import Link from "next/link"
 import { Banknote, Eye, Plus, X } from "lucide-react"
 import { PageHeader } from "@/components/layout/page-header"
@@ -677,13 +683,19 @@ function missingDeductionRequirements(rule: Partial<RecurringDeductionRule>) {
   return missing
 }
 
+function focusAllowanceInput(input: HTMLInputElement | null) {
+  input?.focus()
+}
+
 export function CompensationPanel({
   employeeId,
+  focusAllowanceLineage,
   canManage,
   onClose,
   onSaved,
 }: {
   employeeId: string
+  focusAllowanceLineage?: string
   canManage: boolean
   onClose: () => void
   onSaved: () => void
@@ -911,6 +923,25 @@ export function CompensationPanel({
       </Button>
     ) : undefined
 
+  const [focusedAllowanceKey, setFocusedAllowanceKey] = useState<number>()
+  const openAllowanceEditor = useEffectEvent(() => {
+    const source = history[0] ?? current ?? future
+    if (
+      source?.components.some(
+        (component) =>
+          component.type === "ALLOWANCE" &&
+          component.allowanceLineageId === focusAllowanceLineage,
+      )
+    )
+      beginEdit()
+  })
+  const canOpenAllowanceEditor = Boolean(
+    focusAllowanceLineage && revisionAction && panel.data,
+  )
+  useEffect(() => {
+    if (canOpenAllowanceEditor) openAllowanceEditor()
+  }, [canOpenAllowanceEditor])
+
   function beginEdit() {
     setRevisionEarnings([])
     // The new version follows the latest one, so a scheduled raise must carry
@@ -955,7 +986,14 @@ export function CompensationPanel({
         }),
       ) ?? []
     setComponents(draftComponents)
-    setAdvancedComponents(new Set())
+    const allowance = focusAllowanceLineage
+      ? draftComponents.find(
+          ({ allowanceLineageId }) =>
+            allowanceLineageId === focusAllowanceLineage,
+        )
+      : undefined
+    setFocusedAllowanceKey(allowance?.key)
+    setAdvancedComponents(new Set(allowance ? [allowance.key] : []))
     originalDraft.current = JSON.stringify([
       source?.payType ?? "",
       source?.baseRate ?? "",
@@ -1623,6 +1661,11 @@ export function CompensationPanel({
                                 : "Deduction name"}
                               <FormInput
                                 id={`component-name-${component.key}`}
+                                ref={
+                                  component.key === focusedAllowanceKey
+                                    ? focusAllowanceInput
+                                    : undefined
+                                }
                                 value={component.name}
                                 onChange={(event) =>
                                   updateComponent(index, {
