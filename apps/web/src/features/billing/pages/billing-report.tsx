@@ -88,6 +88,7 @@ export type ReportMetric = {
   money: boolean
 }
 type PayrollRecord = {
+  classification?: string
   expectedPaymentDate?: string | null
   schedulingStatus?: string
 
@@ -256,7 +257,12 @@ const detailFilters: Record<
     {
       key: "type",
       label: "Activity type",
-      choices: options(["Client invoice", "Approved payroll", "Vendor bill"]),
+      choices: options([
+        "Client invoice",
+        "Approved payroll",
+        "Payroll remittance",
+        "Vendor bill",
+      ]),
     },
     {
       key: "direction",
@@ -1379,7 +1385,7 @@ export function BillingReport({
           }}
         >
           <SidePanelHeader
-            title="Payroll run"
+            title={selectedPayroll.payroll.classification ?? "Payroll run"}
             eyebrow={selectedPayroll.cells[0]}
             description={selectedPayroll.payroll.cutoffLabel}
             meta={

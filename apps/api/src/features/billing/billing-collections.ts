@@ -2,6 +2,71 @@ import { Prisma } from "../../generated/prisma/client.js"
 import { getPrisma } from "../../lib/db.js"
 import { PAGE_SIZE, pageWindow } from "../../shared/query/pagination.js"
 import { isSandboxWorkflowPayment } from "../request-workflow/workflow-payment.js"
+import { fail } from "../../shared/http-error.js"
+import { isRecordId } from "../../shared/validation.js"
+
+export async function paymentEvidence(scope: {
+  paymentId?: string
+  invoiceId?: string
+}) {
+  const id = scope.paymentId ?? scope.invoiceId
+  if (!isRecordId(id)) fail(404, "Payment evidence not found")
+  const payment = await getPrisma()!.workflowPayment.findFirst({
+    where: {
+      status: "VERIFIED",
+      ...(scope.paymentId
+        ? { id: scope.paymentId }
+        : { invoice: { id: scope.invoiceId } }),
+    },
+    select: {
+      requestId: true,
+      isTest: true,
+      reference: true,
+      verifiedById: true,
+      status: true,
+      workflow: {
+        select: {
+          approval: {
+            select: { quotation: { select: { id: true, version: true } } },
+          },
+        },
+      },
+      invoice: {
+        select: {
+          requestId: true,
+          clientId: true,
+          request: { select: { clientId: true } },
+        },
+      },
+      proofFile: {
+        select: {
+          requestId: true,
+          name: true,
+          mimeType: true,
+          size: true,
+          data: true,
+        },
+      },
+    },
+  })
+  if (!payment) fail(404, "Payment evidence not found")
+  if (
+    scope.invoiceId &&
+    (!payment.invoice ||
+      payment.invoice.requestId !== payment.requestId ||
+      payment.invoice.clientId !== payment.invoice.request.clientId)
+  )
+    fail(404, "Payment evidence not found")
+  const file =
+    payment.proofFile?.requestId === payment.requestId
+      ? payment.proofFile
+      : null
+  return {
+    file,
+    sandbox: isSandboxWorkflowPayment(payment),
+    quotation: payment.workflow.approval?.quotation ?? null,
+  }
+}
 
 type Collection = {
   id: string

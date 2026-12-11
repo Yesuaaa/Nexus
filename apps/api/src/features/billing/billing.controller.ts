@@ -31,7 +31,11 @@ import {
 } from "./billing-summary.js"
 import { getPrisma } from "../../lib/db.js"
 import { manilaCalendarDay } from "../../shared/calendar-date.js"
-import { listCollections } from "./billing-collections.js"
+import { listCollections, paymentEvidence } from "./billing-collections.js"
+import {
+  invoicePaymentAcknowledgment,
+  paymentAcknowledgment,
+} from "./payment-acknowledgment.js"
 import {
   billingCashPlanning,
   planningBasis,
@@ -89,10 +93,7 @@ import {
   unbillableRequestStatuses,
 } from "./billing-writes.js"
 
-import {
-  invoiceSimulatorEnabled,
-  listInvoiceCheckouts,
-} from "./invoice-checkout.js"
+import { listInvoiceCheckouts } from "./invoice-checkout.js"
 import {
   applyHeldInvoiceCapture,
   heldCaptureArgs,
@@ -120,21 +121,81 @@ billingRouter.use((request, _response, next) => {
   next()
 })
 
+for (const route of [
+  "/payments/:paymentId/invoice-acknowledgment",
+  "/invoices/:invoiceId/payments/:paymentId/acknowledgment",
+]) {
+  billingRouter.get(route, async (request, response) => {
+    const pdf = await invoicePaymentAcknowledgment({
+      paymentId: String(request.params.paymentId),
+      ...(request.params.invoiceId
+        ? { invoiceId: String(request.params.invoiceId) }
+        : {}),
+    })
+    response.set({
+      "Cache-Control": "private, no-store",
+      "X-Content-Type-Options": "nosniff",
+    })
+    response
+      .attachment("payment-acknowledgment.pdf")
+      .type("application/pdf")
+      .send(Buffer.from(pdf))
+  })
+}
+
+for (const [route, key] of [
+  ["/payments/:id/evidence", "paymentId"],
+  ["/invoices/:id/payment-evidence", "invoiceId"],
+] as const) {
+  billingRouter.get(route, async (request, response) => {
+    const { file, sandbox, quotation } = await paymentEvidence({
+      [key]: String(request.params.id),
+    })
+    response.set("Cache-Control", "private, no-store")
+    response.json({
+      file: file ? { name: file.name, mimeType: file.mimeType } : null,
+      sandbox,
+      quotation,
+    })
+  })
+  billingRouter.get(route + "/file", async (request, response) => {
+    const { file } = await paymentEvidence({ [key]: String(request.params.id) })
+    if (!file) fail(404, "Payment evidence not found")
+    response.set({
+      "Cache-Control": "private, no-store",
+      "X-Content-Type-Options": "nosniff",
+      "Content-Security-Policy": "sandbox; default-src 'none'",
+    })
+    response
+      .attachment(file.name)
+      .type(file.mimeType)
+      .send(Buffer.from(file.data))
+  })
+  billingRouter.get(route + "/acknowledgment", async (request, response) => {
+    const pdf = await paymentAcknowledgment({
+      [key]: String(request.params.id),
+    })
+    response.set({
+      "Cache-Control": "private, no-store",
+      "X-Content-Type-Options": "nosniff",
+    })
+    response
+      .attachment("payment-acknowledgment.pdf")
+      .type("application/pdf")
+      .send(Buffer.from(pdf))
+  })
+}
+
 billingRouter.get("/payments/reconciliation", async (request, response) => {
-  const enabled = invoiceSimulatorEnabled()
   const page = parsePage(request.query.page)
   const filter = parseQueryString(request.query.filter)
   if (page === null || filter === null || (filter && filter !== "exceptions"))
     fail(400, "Invalid reconciliation filter")
   response.set("Cache-Control", "private, no-store")
-  return response.json(
-    enabled
-      ? {
-          enabled,
-          ...(await listInvoiceCheckouts(page, filter === "exceptions")),
-        }
-      : { enabled, rows: [], total: 0, page, pageSize: 10 },
-  )
+  return response.json({
+    enabled: true,
+    ...(await listInvoiceCheckouts(page, filter === "exceptions")),
+  })
 })
 
 billingRouter.get("/recurring", async (request, response) => {

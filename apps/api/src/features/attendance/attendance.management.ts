@@ -4,7 +4,7 @@ import {
 } from "../../generated/prisma/client.js"
 import { isDeepStrictEqual } from "node:util"
 import { getPrisma } from "../../lib/db.js"
-import { lockRows } from "../../shared/db/locks.js"
+import { lockRows, lockPayrollPremiumSources } from "../../shared/db/locks.js"
 import { fail } from "../../shared/http-error.js"
 import {
   paginate,
@@ -990,6 +990,7 @@ export function createAttendanceManagement(clock: () => Date) {
       const { days, rules: input } = policyInput(body)
       requireWholeFlexibleHours(input.scheduleMode, days)
       return getPrisma()!.$transaction(async (tx) => {
+        await lockPayrollPremiumSources(tx, "source")
         await managementScope(tx, userId, true)
         const zones = await tx.$queryRaw<
           { name: string }[]
@@ -1011,6 +1012,7 @@ export function createAttendanceManagement(clock: () => Date) {
     async updatePolicy(userId: string, policyId: string, body: unknown) {
       const { days, explicitMode, rules: input } = policyInput(body)
       return getPrisma()!.$transaction(async (tx) => {
+        await lockPayrollPremiumSources(tx, "source")
         await managementScope(tx, userId, true)
         const policy = await lockedPolicy(tx, policyId)
         if (policy.scheduleMode === "FIXED" && !explicitMode)
@@ -1075,6 +1077,7 @@ export function createAttendanceManagement(clock: () => Date) {
     },
     async archivePolicy(userId: string, policyId: string, archived: boolean) {
       return getPrisma()!.$transaction(async (tx) => {
+        await lockPayrollPremiumSources(tx, "source")
         await managementScope(tx, userId, true)
         const policy = await lockedPolicy(tx, policyId)
         await context(
@@ -1096,6 +1099,7 @@ export function createAttendanceManagement(clock: () => Date) {
     },
     async deletePolicy(userId: string, policyId: string) {
       return getPrisma()!.$transaction(async (tx) => {
+        await lockPayrollPremiumSources(tx, "source")
         await managementScope(tx, userId, true)
         const policy = await lockedPolicy(tx, policyId)
         if (!policy.archivedAt)
@@ -1188,6 +1192,7 @@ export function createAttendanceManagement(clock: () => Date) {
       )
         fail(400, "Choose an active or scheduled assignment")
       return getPrisma()!.$transaction(async (tx) => {
+        await lockPayrollPremiumSources(tx, "source")
         await managementScope(tx, userId, true)
         const initial = await tx.attendancePolicyAssignment.findUnique({
           where: { id: assignmentId },
@@ -1349,6 +1354,7 @@ export function createAttendanceManagement(clock: () => Date) {
       const effectiveDate = from.toISOString().slice(0, 10)
       return getPrisma()!.$transaction(
         async (tx) => {
+          await lockPayrollPremiumSources(tx, "source")
           await managementScope(tx, userId, true)
           await lockRows(tx, "Employee", employeeId)
           const locked = await lockedPolicy(tx, policyId)
@@ -1659,6 +1665,7 @@ export function createAttendanceManagement(clock: () => Date) {
       const reason = text(input.reason, 5)
       return getPrisma()!.$transaction(
         async (tx) => {
+          await lockPayrollPremiumSources(tx, "source")
           const employee = await selfEmployeeWithDepartmentLock(tx, userId)
           const existing = await tx.attendanceAdjustment.findUnique({
             where: { requestKey },
@@ -1742,6 +1749,7 @@ export function createAttendanceManagement(clock: () => Date) {
       const note = text(input.note, 5)
       return getPrisma()!.$transaction(
         async (tx) => {
+          await lockPayrollPremiumSources(tx, "source")
           const snapshot = await tx.attendanceAdjustment.findUnique({
             where: { id: adjustmentId },
             include: { employee: true },

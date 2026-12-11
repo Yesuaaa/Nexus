@@ -102,6 +102,12 @@ export async function billingReport(kind: string, from: string, to: string) {
             payment: {
               currency: "PHP",
               isTest: false,
+              OR: [
+                { status: { not: "VERIFIED" } },
+                { verifiedById: { not: null } },
+                { reference: null },
+                { reference: { not: { startsWith: "XENDIT-SANDBOX-" } } },
+              ],
             },
           },
           _sum: { amount: true },

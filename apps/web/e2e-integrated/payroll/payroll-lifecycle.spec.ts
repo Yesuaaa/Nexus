@@ -93,13 +93,14 @@ async function configureCompensation(
   await expect(
     panel.getByRole("heading", { name: employeeName, exact: true }),
   ).toBeVisible()
+  await panel.getByRole("tab", { name: "Revisions" }).click()
   await panel
     .getByRole("button", { name: "Configure compensation", exact: true })
     .click()
   await expect(
-    panel.getByRole("heading", { name: "New compensation version" }),
+    panel.getByRole("heading", { name: "New compensation revision" }),
   ).toBeVisible()
-  await panel.getByRole("combobox", { name: "Pay type" }).click()
+  await panel.getByRole("combobox", { name: "Rate basis" }).click()
   await page.getByRole("option", { name: "Monthly", exact: true }).click()
   await panel.getByLabel("Base rate (PHP)").fill(baseRate)
   await panel.getByLabel("Effective from").fill(periodDate)
@@ -115,12 +116,14 @@ async function configureCompensation(
 
   await reason.fill("Synthetic Checkpoint C monthly compensation")
   if (options.allowance) {
-    await panel.getByRole("button", { name: "Add allowance" }).click()
+    await page.getByRole("button", { name: "Add item" }).click()
+    await page.getByRole("menuitem", { name: "Allowance", exact: true }).click()
     await panel.getByLabel("Allowance name").fill("QA Transport Allowance")
     await panel.getByLabel("Amount (PHP)").last().fill(options.allowance)
   }
   if (options.deduction) {
-    await panel.getByRole("button", { name: "Add deduction" }).click()
+    await page.getByRole("button", { name: "Add item" }).click()
+    await page.getByRole("menuitem", { name: "Deduction", exact: true }).click()
     await panel.getByLabel("Deduction name").fill("QA Equipment Deduction")
     await panel.getByLabel("Amount (PHP)").last().fill(options.deduction)
   }

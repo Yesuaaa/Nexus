@@ -20,6 +20,10 @@ import {
 import { readInvoiceDocument } from "../billing/invoice-document.js"
 import { renderInvoicePdf } from "../billing/invoice-pdf.js"
 import {
+  invoicePaymentAcknowledgment,
+  paymentAcknowledgment,
+} from "../billing/payment-acknowledgment.js"
+import {
   actOnXenditInvoice,
   invoiceXenditReturn,
 } from "../billing/invoice-xendit.js"
@@ -111,6 +115,51 @@ requestWorkflowRouter.get("/billing/invoices", async (request, response) => {
   response.set("Cache-Control", "private, no-store")
   return response.json(await listClientInvoices(request.auth!.user.id))
 })
+requestWorkflowRouter.get(
+  "/billing/invoices/:id/payments/:paymentId/acknowledgment",
+  async (request, response) => {
+    const user = request.auth!.user
+    if (user.role !== "USER")
+      return response
+        .status(403)
+        .json({ error: "Billing Logs are available to clients" })
+    const pdf = await invoicePaymentAcknowledgment({
+      paymentId: String(request.params.paymentId),
+      invoiceId: String(request.params.id),
+      clientId: user.id,
+    })
+    response.set({
+      "Cache-Control": "private, no-store",
+      "X-Content-Type-Options": "nosniff",
+    })
+    return response
+      .attachment("payment-acknowledgment.pdf")
+      .type("application/pdf")
+      .send(Buffer.from(pdf))
+  },
+)
+requestWorkflowRouter.get(
+  "/billing/invoices/:id/payment-acknowledgment",
+  async (request, response) => {
+    const user = request.auth!.user
+    if (user.role !== "USER")
+      return response
+        .status(403)
+        .json({ error: "Billing Logs are available to clients" })
+    const pdf = await paymentAcknowledgment({
+      invoiceId: String(request.params.id),
+      clientId: user.id,
+    })
+    response.set({
+      "Cache-Control": "private, no-store",
+      "X-Content-Type-Options": "nosniff",
+    })
+    return response
+      .attachment("payment-acknowledgment.pdf")
+      .type("application/pdf")
+      .send(Buffer.from(pdf))
+  },
+)
 requestWorkflowRouter.get(
   "/billing/invoices/:id{/:format}",
   async (request, response) => {

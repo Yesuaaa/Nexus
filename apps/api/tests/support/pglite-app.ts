@@ -13,6 +13,7 @@ import type { Server } from "node:http"
 import type { AddressInfo } from "node:net"
 import type { TestContext } from "node:test"
 import { PGlite } from "@electric-sql/pglite"
+import { btree_gist } from "@electric-sql/pglite/contrib/btree_gist"
 import { PGLiteSocketServer } from "@electric-sql/pglite-socket"
 import { createApp } from "../../src/app.js"
 import { disconnectPrisma, getPrisma } from "../../src/lib/db.js"
@@ -112,7 +113,7 @@ export async function startPgliteDatabase(
   process.env.JWT_SECRET = randomBytes(32).toString("base64url")
   if (options.imageStorage) setServiceImageStorageForTests(options.imageStorage)
 
-  const db = new PGlite()
+  const db = new PGlite({ extensions: { btree_gist } })
   const cleanup: {
     socket?: PGLiteSocketServer
     prisma?: ReturnType<typeof getPrisma>

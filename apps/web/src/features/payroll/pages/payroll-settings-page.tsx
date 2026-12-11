@@ -2,8 +2,11 @@
 
 import { useState, type FormEvent } from "react"
 import Link from "next/link"
+import { useRouter } from "next/navigation"
 import { apiRequest } from "@/features/auth/api/auth-api"
 import { FilterSelect } from "@/components/ui/filter-select"
+import { PremiumPaySettings } from "../components/premium-pay-settings"
+import { WorkClassificationSettings } from "../components/work-classification-settings"
 import { Skeleton } from "@/components/ui/skeleton"
 import { formatDateTime, humanizeEnum } from "@/lib/format"
 import { CalendarRange, Eye, Plus } from "lucide-react"
@@ -54,7 +57,7 @@ import {
   canManagePayroll,
   canUseAdminPage,
 } from "@/features/auth/model/permissions"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { Tabs, TabsContent } from "@/components/ui/tabs"
 import {
   pageRange,
   TablePaginationFooter,
@@ -92,13 +95,33 @@ function todayInManila() {
 const configurationGrid =
   "grid grid-cols-[minmax(0,.9fr)_minmax(0,1.4fr)_minmax(0,1.2fr)_minmax(0,1.5fr)_minmax(0,.7fr)_56px] items-center gap-3"
 
-const settingsTabs = [
-  "Schedule",
-  "Payslips",
-  "Disbursements",
-  "Readiness",
-  "Audit History",
-] as const
+export const payrollSettingsSections = {
+  "overtime-premium": {
+    label: "Overtime & Premium Pay",
+    description: "Review work classifications and premium pay policies.",
+  },
+  schedule: {
+    label: "Schedule",
+    description: "Manage payroll schedules and effective dates.",
+  },
+  payslips: {
+    label: "Payslips",
+    description: "Manage payslip display and publication preferences.",
+  },
+  disbursements: {
+    label: "Disbursements",
+    description: "Manage disbursement confirmation preferences.",
+  },
+  readiness: {
+    label: "Readiness",
+    description: "Review payroll operational readiness.",
+  },
+  "audit-history": {
+    label: "Audit History",
+    description: "Review payroll settings changes.",
+  },
+} as const
+export type PayrollSettingsSection = keyof typeof payrollSettingsSections
 const schedulePageSize = 10
 
 function formatDate(value: string | null | undefined) {
@@ -138,7 +161,12 @@ function statusFor(configuration: PayrollConfiguration) {
   return { label: "Past", tone: "neutral" as const }
 }
 
-export function PayrollSettingsPage() {
+export function PayrollSettingsPage({
+  section,
+}: {
+  section: PayrollSettingsSection
+}) {
+  const router = useRouter()
   const account = usePortalAccount()
   const canManage =
     canManagePayroll(account) &&
@@ -155,7 +183,7 @@ export function PayrollSettingsPage() {
     { fallbackError: "Couldn't load Payroll settings." },
   )
   const [editorOpen, setEditorOpen] = useState(false)
-  const [tab, setTab] = useState<string>("Schedule")
+  const tab = payrollSettingsSections[section].label
   const [historyPage, setHistoryPage] = useState(1)
   const [selectedSchedule, setSelectedSchedule] =
     useState<PayrollConfiguration | null>(null)
@@ -169,8 +197,8 @@ export function PayrollSettingsPage() {
       aria-label="Payroll Settings"
     >
       <PageHeader
-        title="Payroll Settings"
-        description="Manage payroll schedules, preferences, operational readiness, and audit history."
+        title={tab}
+        description={payrollSettingsSections[section].description}
         actions={
           canManage && tab === "Schedule" ? (
             <PageHeaderButton
@@ -187,23 +215,14 @@ export function PayrollSettingsPage() {
           ) : undefined
         }
       />
-      <Tabs value={tab} onValueChange={setTab} className="mt-4 min-w-0">
-        <TabsList
-          aria-label="Payroll settings sections"
-          variant="underline"
-          className="flex-wrap gap-x-5 gap-y-0 px-0 max-[560px]:px-0"
+      <Tabs value={tab} className="mt-4 min-w-0">
+        <TabsContent
+          value="Overtime & Premium Pay"
+          className="mt-0 grid min-w-0 gap-4"
         >
-          {settingsTabs.map((name) => (
-            <TabsTrigger
-              key={name}
-              value={name}
-              variant="underline"
-              className="data-[state=active]:border-b-[color:var(--portal-ring,#203f8c)] data-[state=active]:text-[color:var(--portal-selected-text,#203f8c)]"
-            >
-              {name}
-            </TabsTrigger>
-          ))}
-        </TabsList>
+          <PremiumPaySettings canManage={canManage} />
+          <WorkClassificationSettings canManage={canManage} />
+        </TabsContent>
         <TabsContent value="Schedule" className="mt-0 min-w-0">
           {settings.error ? (
             <EmptyState
@@ -352,7 +371,11 @@ export function PayrollSettingsPage() {
         </TabsContent>
         <PayrollPreferenceTabs canManage={canManage} />
         <TabsContent value="Readiness">
-          <PayrollReadiness onOpenSchedule={() => setTab("Schedule")} />
+          <PayrollReadiness
+            onOpenSchedule={() =>
+              router.push("/module/payroll/settings/schedule")
+            }
+          />
         </TabsContent>
         <TabsContent value="Audit History">
           <PayrollAudit />
@@ -389,7 +412,11 @@ function ScheduleDetails({
   const panel = useSidePanel(onClose)
   const status = statusFor(configuration)
   return (
-    <SidePanel open={panel.open} onOpenChange={panel.onOpenChange}>
+    <SidePanel
+      layout="responsive"
+      open={panel.open}
+      onOpenChange={panel.onOpenChange}
+    >
       <SidePanelHeader
         title="Schedule details"
         description={frequencyLabel(configuration.frequency)}
@@ -696,7 +723,12 @@ function ScheduleEditor({
       setConfirmOpen(false)
       onSaved()
     } catch (reason) {
-      setError(errorMessage(reason, "Couldn't create the Payroll schedule."))
+      const message = errorMessage(
+        reason,
+        "Couldn't create the payroll schedule.",
+      )
+      setError(message)
+      sileo.error({ title: message })
       setConfirmOpen(false)
     } finally {
       setPending(false)
@@ -708,6 +740,7 @@ function ScheduleEditor({
   return (
     <>
       <SidePanel
+        layout="responsive"
         open
         onOpenChange={(open) => !open && !pending && onClose()}
         dismissible={false}
@@ -821,13 +854,6 @@ function ScheduleEditor({
             )}
           </SidePanelBody>
           <SidePanelFooter>
-            <SidePanelButton
-              variant="secondary"
-              disabled={pending}
-              onClick={onClose}
-            >
-              Cancel
-            </SidePanelButton>
             <SidePanelButton
               type="submit"
               disabled={

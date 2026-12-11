@@ -278,6 +278,12 @@ export const routePolicies: readonly RoutePolicy[] = [
   },
   {
     id: "payroll-compensation",
+    match: { kind: "exact", path: "/module/payroll/compensation/overview" },
+    moduleId: payrollWorkspaceModuleId,
+    canAccess: canAccessPayroll,
+  },
+  {
+    id: "payroll-compensation",
     match: { kind: "exact", path: "/module/payroll/compensation" },
     moduleId: payrollWorkspaceModuleId,
     canAccess: canAccessPayroll,
@@ -296,7 +302,7 @@ export const routePolicies: readonly RoutePolicy[] = [
   },
   {
     id: "payroll-disbursements",
-    match: { kind: "exact", path: "/module/payroll/disbursements" },
+    match: { kind: "prefix", path: "/module/payroll/disbursements" },
     moduleId: payrollWorkspaceModuleId,
     canAccess: canAccessPayroll,
   },
@@ -308,7 +314,7 @@ export const routePolicies: readonly RoutePolicy[] = [
   },
   {
     id: "payroll-reconciliation",
-    match: { kind: "exact", path: "/module/payroll/reconciliation" },
+    match: { kind: "prefix", path: "/module/payroll/reconciliation" },
     moduleId: payrollWorkspaceModuleId,
     canAccess: canAccessPayroll,
   },
@@ -356,7 +362,7 @@ export const routePolicies: readonly RoutePolicy[] = [
   },
   {
     id: "payroll-settings",
-    match: { kind: "exact", path: "/module/payroll/settings" },
+    match: { kind: "prefix", path: "/module/payroll/settings" },
     moduleId: payrollWorkspaceModuleId,
     canAccess: canAccessPayroll,
   },
@@ -902,6 +908,14 @@ export const payrollWorkspacePages = [
 ]
 
 function pageGrant(pathname: string) {
+  if (pathname.startsWith("/module/payroll/compensation/"))
+    return "payroll-compensation"
+  if (pathname.startsWith("/module/payroll/disbursements/"))
+    return "payroll-disbursements"
+  if (pathname.startsWith("/module/payroll/reconciliation/"))
+    return "payroll-reconciliation"
+  if (pathname.startsWith("/module/payroll/settings/"))
+    return "payroll-settings"
   if (pathname === "/module/billing-finance" || pathname === "/billing-finance")
     return "billing-overview"
   if (Object.hasOwn(billingWorkspacePages, pathname))

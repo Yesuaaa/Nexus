@@ -6,6 +6,19 @@ import { getPrisma } from "../../lib/db.js"
 import { fail } from "../../shared/http-error.js"
 import { PAGE_SIZE, pageWindow } from "../../shared/query/pagination.js"
 import { approvedRevision } from "./payroll-documents.controller.js"
+import {
+  verifiedObligationBalance,
+  verifiedSettlementSelect,
+} from "../billing/billing-payroll-settlements.js"
+import { manilaToday } from "./payroll.service.js"
+import {
+  payrollPayoutInternalStatus,
+  sandboxStatuses,
+} from "./payroll-xendit-payout.js"
+import {
+  taxPaymentDiscrepancies,
+  taxPaymentPeriodCategory,
+} from "./payroll-tax-payment-period.js"
 
 const zero = new Prisma.Decimal(0)
 type Amount = Prisma.Decimal
@@ -13,6 +26,9 @@ type Amount = Prisma.Decimal
 type Obligation = {
   id: string
   amount: Amount
+  approvedAmount?: Amount
+  realPaid?: Amount
+  verifiedReferences?: { reference: string; amount: Amount }[]
   employeeName?: string
   employeeNumber?: string
 }
@@ -21,6 +37,24 @@ type Payout = {
   payrollItemId: string
   batchId: string
   amount: Amount
+  employeeId?: string
+  xenditPayout?: {
+    id: string
+    status: string
+    providerId: string | null
+    providerUpdatedAt: Date | null
+    attempts: {
+      id: string
+      status: string
+      amount: Amount
+      currency: string
+      providerId: string | null
+      providerUpdatedAt: Date | null
+      createdAt: Date
+      requestedBy: string
+      destination: { employeeId: string }
+    }[]
+  } | null
   attempt: {
     id: string
     outcome: "SUCCEEDED" | "FAILED" | "PENDING"
@@ -47,41 +81,208 @@ export function evaluateReconciliation(
         payrollItemId: payout.payrollItemId,
         payoutId: payout.id,
         batchId: payout.batchId,
-        attemptId: payout.attempt?.id ?? null,
+        attemptId:
+          payout.attempt?.id ??
+          payout.xenditPayout?.attempts.at(-1)?.id ??
+          null,
+        ...(payout.xenditPayout
+          ? { providerId: payout.xenditPayout.providerId }
+          : {}),
         expected: null,
         observed: payout.amount.toFixed(2),
       })
     } else {
-      byObligation.set(payout.payrollItemId, payout)
+      if (byObligation.has(payout.payrollItemId)) {
+        exceptions.push({
+          category: "DUPLICATE_PAYOUT",
+          subjectId: payout.id,
+          payrollItemId: payout.payrollItemId,
+          payoutId: payout.id,
+          batchId: payout.batchId,
+          attemptId: null,
+          expected: null,
+          observed: payout.amount.toFixed(2),
+        })
+      } else byObligation.set(payout.payrollItemId, payout)
     }
   }
 
   let verifiedCount = 0
   const totals = {
     approved: zero,
+    realPaid: zero,
     allocated: zero,
     simulatedConfirmed: zero,
+    providerConfirmed: zero,
+    reversed: zero,
+    uncertain: zero,
     pending: zero,
     failed: zero,
     unresolved: zero,
   }
   const rows = obligations.map(
-    ({ id, amount, employeeName, employeeNumber }) => {
+    ({
+      id,
+      amount,
+      approvedAmount = amount,
+      realPaid = zero,
+      verifiedReferences = [],
+      employeeName,
+      employeeNumber,
+    }) => {
       const payout = byObligation.get(id)
       const attempt = payout?.attempt
       const allocated = payout?.amount ?? zero
-      const confirmed = attempt?.outcome === "SUCCEEDED" ? allocated : zero
-      const pending = attempt?.outcome === "PENDING" ? allocated : zero
-      const failed = attempt?.outcome === "FAILED" ? allocated : zero
-      const unresolved = Prisma.Decimal.max(zero, amount.minus(confirmed))
-      const category =
-        batchId && !payout && amount.gt(0)
-          ? "MISSING_PAYOUT_RECORD"
-          : attempt?.outcome === "FAILED"
-            ? "FAILED_PAYOUT"
-            : attempt?.outcome === "SUCCEEDED" && !confirmed.eq(amount)
-              ? "AMOUNT_MISMATCH"
-              : null
+      const provider = payout?.xenditPayout
+      const attempts = [...(provider?.attempts ?? [])].sort(
+        (a, b) =>
+          a.createdAt.getTime() - b.createdAt.getTime() ||
+          a.id.localeCompare(b.id),
+      )
+      const legacy =
+        provider &&
+        attempts.length === 0 &&
+        provider.providerId &&
+        provider.providerUpdatedAt
+          ? {
+              id: provider.id,
+              status: provider.status,
+              amount: allocated,
+              currency: "PHP",
+              providerId: provider.providerId,
+              providerUpdatedAt: provider.providerUpdatedAt,
+              createdAt: provider.providerUpdatedAt,
+              requestedBy: "",
+              destination: { employeeId: payout?.employeeId ?? "" },
+            }
+          : undefined
+      const latest = attempts.at(-1) ?? legacy
+      const verified = (entry: typeof latest) =>
+        Boolean(entry?.providerId && entry.providerUpdatedAt)
+      const successful = attempts.filter(
+        (entry) => entry.status === "SUCCEEDED" && verified(entry),
+      )
+      const providerState =
+        latest && verified(latest)
+          ? payrollPayoutInternalStatus(latest.status)
+          : "PENDING"
+      const conflict = Boolean(
+        (attempt && provider) ||
+        successful.length > 1 ||
+        (successful.length === 1 && successful[0]?.id !== latest?.id),
+      )
+      const matchingSettlement = Boolean(
+        latest?.providerId &&
+        verifiedReferences.some(
+          (entry) =>
+            entry.reference === latest.providerId &&
+            entry.amount.eq(latest.amount),
+        ),
+      )
+      const settlementConflict = Boolean(
+        provider &&
+        ((providerState === "SUCCEEDED" &&
+          realPaid.gt(0) &&
+          !matchingSettlement) ||
+          (matchingSettlement &&
+            !["SUCCEEDED", "REVERSED"].includes(providerState))),
+      )
+      const invalidDestination = Boolean(
+        latest &&
+        payout?.employeeId &&
+        latest.destination.employeeId !== payout.employeeId,
+      )
+      const invalidStatus = Boolean(
+        latest &&
+        latest.status !== "SUBMITTING" &&
+        !sandboxStatuses.has(latest.status),
+      )
+      const inconsistent = Boolean(
+        latest &&
+        provider &&
+        (latest.status !== provider.status ||
+          latest.providerId !== provider.providerId ||
+          latest.providerUpdatedAt?.getTime() !==
+            provider.providerUpdatedAt?.getTime()),
+      )
+      const invalidAmount = Boolean(
+        latest && (latest.currency !== "PHP" || !latest.amount.eq(allocated)),
+      )
+      const reversedSettlement =
+        matchingSettlement &&
+        !conflict &&
+        !invalidDestination &&
+        !inconsistent &&
+        !invalidAmount &&
+        providerState === "REVERSED" &&
+        latest
+          ? latest.amount
+          : zero
+      const effectiveRealPaid = Prisma.Decimal.max(
+        zero,
+        realPaid.minus(reversedSettlement),
+      )
+      const effectiveAmount = Prisma.Decimal.min(
+        approvedAmount,
+        amount.plus(reversedSettlement),
+      )
+      const providerConfirmed =
+        !conflict &&
+        !settlementConflict &&
+        !invalidDestination &&
+        !inconsistent &&
+        latest?.currency === "PHP" &&
+        providerState === "SUCCEEDED" &&
+        latest
+          ? latest.amount
+          : zero
+      const confirmed =
+        !provider && attempt?.outcome === "SUCCEEDED" ? allocated : zero
+      const paid = confirmed.plus(providerConfirmed)
+      const providerApplied = matchingSettlement ? zero : providerConfirmed
+      const pending =
+        attempt?.outcome === "PENDING" ||
+        (latest &&
+          verified(latest) &&
+          ["PENDING", "PROCESSING"].includes(providerState))
+          ? allocated
+          : zero
+      const failed =
+        attempt?.outcome === "FAILED" || (latest && providerState === "FAILED")
+          ? allocated
+          : zero
+      const reversed =
+        latest && providerState === "REVERSED" && latest.currency === "PHP"
+          ? latest.amount
+          : zero
+      const uncertain =
+        provider && (!latest || !verified(latest)) ? allocated : zero
+      const unresolved = Prisma.Decimal.max(
+        zero,
+        effectiveAmount.minus(confirmed).minus(providerApplied),
+      )
+      const category = conflict
+        ? "DUPLICATE_PAYOUT"
+        : invalidDestination ||
+            invalidStatus ||
+            inconsistent ||
+            settlementConflict
+          ? "PROVIDER_CONFLICT"
+          : invalidAmount
+            ? "AMOUNT_MISMATCH"
+            : provider && (!latest || !verified(latest))
+              ? "UNCERTAIN_PAYOUT"
+              : latest && providerState === "REVERSED"
+                ? "REVERSED_PAYOUT"
+                : batchId && !payout && amount.gt(0)
+                  ? "MISSING_PAYOUT_RECORD"
+                  : attempt?.outcome === "FAILED" ||
+                      (latest && providerState === "FAILED")
+                    ? "FAILED_PAYOUT"
+                    : paid.gt(0) &&
+                        !paid.eq(matchingSettlement ? allocated : amount)
+                      ? "AMOUNT_MISMATCH"
+                      : null
       if (category) {
         exceptions.push({
           category,
@@ -89,16 +290,28 @@ export function evaluateReconciliation(
           payrollItemId: id,
           payoutId: payout?.id ?? null,
           batchId: batchId ?? null,
-          attemptId: attempt?.id ?? null,
-          expected: amount.toFixed(2),
-          observed: payout ? allocated.toFixed(2) : null,
+          attemptId: legacy ? null : (latest?.id ?? attempt?.id ?? null),
+          ...(provider
+            ? { providerId: latest?.providerId ?? provider.providerId }
+            : {}),
+          expected: effectiveAmount.toFixed(2),
+          observed: latest
+            ? latest.amount.toFixed(2)
+            : payout
+              ? allocated.toFixed(2)
+              : null,
         })
       }
-      const matched = !category && (amount.isZero() || confirmed.eq(amount))
+      const matched = !category && (unresolved.isZero() || paid.eq(amount))
       if (matched && amount.gt(0)) verifiedCount++
-      totals.approved = totals.approved.plus(amount)
+      totals.approved = totals.approved.plus(approvedAmount)
+      totals.realPaid = totals.realPaid.plus(effectiveRealPaid)
       totals.allocated = totals.allocated.plus(allocated)
       totals.simulatedConfirmed = totals.simulatedConfirmed.plus(confirmed)
+      totals.providerConfirmed =
+        totals.providerConfirmed.plus(providerConfirmed)
+      totals.reversed = totals.reversed.plus(reversed)
+      totals.uncertain = totals.uncertain.plus(uncertain)
       totals.pending = totals.pending.plus(pending)
       totals.failed = totals.failed.plus(failed)
       totals.unresolved = totals.unresolved.plus(unresolved)
@@ -107,7 +320,18 @@ export function evaluateReconciliation(
         employeeName,
         employeeNumber,
         payoutId: payout?.id ?? null,
-        attempt: attempt ? { ...attempt, source: "LOCAL_SIMULATOR" } : null,
+        attempt: attempt
+          ? { ...attempt, source: "LOCAL_SIMULATOR" }
+          : latest
+            ? {
+                id: latest.id,
+                outcome: providerState,
+                createdAt: latest.createdAt,
+                source: "XENDIT_TEST",
+                providerStatus: latest.status,
+                providerId: latest.providerId,
+              }
+            : null,
         status: category
           ? "EXCEPTION"
           : matched
@@ -116,10 +340,14 @@ export function evaluateReconciliation(
               ? "PENDING"
               : "NOT_STARTED",
         amounts: {
-          approved: amount.toFixed(2),
+          approved: approvedAmount.toFixed(2),
           allocated: allocated.toFixed(2),
-          realPaid: "0.00",
+          realPaid: effectiveRealPaid.toFixed(2),
           simulatedConfirmed: confirmed.toFixed(2),
+          providerConfirmed: providerConfirmed.toFixed(2),
+          providerApplied: providerApplied.toFixed(2),
+          reversed: reversed.toFixed(2),
+          uncertain: uncertain.toFixed(2),
           pending: pending.toFixed(2),
           failed: failed.toFixed(2),
           unresolved: unresolved.toFixed(2),
@@ -141,8 +369,11 @@ export function evaluateReconciliation(
     amounts: {
       approved: totals.approved.toFixed(2),
       allocated: totals.allocated.toFixed(2),
-      realPaid: "0.00",
+      realPaid: totals.realPaid.toFixed(2),
       simulatedConfirmed: totals.simulatedConfirmed.toFixed(2),
+      providerConfirmed: totals.providerConfirmed.toFixed(2),
+      reversed: totals.reversed.toFixed(2),
+      uncertain: totals.uncertain.toFixed(2),
       pending: totals.pending.toFixed(2),
       failed: totals.failed.toFixed(2),
       unresolved: totals.unresolved.toFixed(2),
@@ -167,6 +398,19 @@ async function evaluateRun(tx: Prisma.TransactionClient, runId: string) {
     where: { calculationId: revision.id },
     select: { id: true, status: true, createdAt: true },
   })
+  const paymentRows = await tx.payrollRunItem.findMany({
+    where: { calculationId: revision.id },
+    select: {
+      id: true,
+      verifiedSettlements: {
+        where: { paymentDate: { lte: manilaToday() } },
+        select: { ...verifiedSettlementSelect, reference: true },
+      },
+    },
+  })
+  const settlements = new Map(
+    paymentRows.map(({ id, verifiedSettlements }) => [id, verifiedSettlements]),
+  )
   const obligations = revision.items.map((item) => {
     if (
       item.status !== "CALCULATED" ||
@@ -175,9 +419,24 @@ async function evaluateRun(tx: Prisma.TransactionClient, runId: string) {
       item.currency.trim() !== "PHP"
     )
       fail(409, "The approved snapshot contains invalid payable amounts")
+    const balance = verifiedObligationBalance(
+      item.netAmount,
+      settlements.get(item.id) ?? [],
+    )
+    if (balance.inconsistent)
+      fail(409, "Verified settlement evidence needs review")
     return {
       id: item.id,
-      amount: item.netAmount,
+      amount: balance.outstanding,
+      approvedAmount: balance.approved,
+      realPaid: balance.paid,
+      verifiedReferences: (settlements.get(item.id) ?? [])
+        .filter(
+          (entry, _, entries) =>
+            !entry.reversesId &&
+            !entries.some((reversal) => reversal.reversesId === entry.id),
+        )
+        .map(({ reference, amount }) => ({ reference, amount })),
       employeeName: item.employeeNameSnapshot,
       employeeNumber: item.employeeNumberSnapshot,
     }
@@ -197,8 +456,43 @@ async function evaluateRun(tx: Prisma.TransactionClient, runId: string) {
       payrollItemId: true,
       amount: true,
       attempt: { select: { id: true, outcome: true, createdAt: true } },
+      payrollItem: { select: { employeeId: true } },
+      xenditPayout: {
+        select: {
+          id: true,
+          status: true,
+          providerId: true,
+          providerUpdatedAt: true,
+          attempts: {
+            select: {
+              id: true,
+              status: true,
+              amount: true,
+              currency: true,
+              providerId: true,
+              providerUpdatedAt: true,
+              createdAt: true,
+              requestedBy: true,
+              destination: { select: { employeeId: true } },
+            },
+          },
+        },
+      },
     },
   })
+  const taxExceptions = await taxPaymentDiscrepancies(tx, {
+    calculationId: revision.id,
+  })
+  const evaluated = evaluateReconciliation(
+    obligations,
+    batch?.status === "CANCELLED"
+      ? []
+      : payouts.map(({ payrollItem, ...payout }) => ({
+          ...payout,
+          employeeId: payrollItem.employeeId,
+        })),
+    batch?.status === "CANCELLED" ? undefined : batch?.id,
+  )
   return {
     runId,
     runReference: run.reference,
@@ -207,7 +501,23 @@ async function evaluateRun(tx: Prisma.TransactionClient, runId: string) {
     revision: revision.revision,
     approval,
     batch,
-    ...evaluateReconciliation(obligations, payouts, batch?.id),
+    outstanding: evaluated.rows
+      .reduce(
+        (total, row) =>
+          total.plus(
+            Prisma.Decimal.max(
+              zero,
+              new Prisma.Decimal(row.amounts.approved)
+                .minus(row.amounts.realPaid)
+                .minus(row.amounts.providerApplied),
+            ),
+          ),
+        zero,
+      )
+      .toFixed(2),
+    ...evaluated,
+    status: taxExceptions.length ? "EXCEPTION" : evaluated.status,
+    exceptions: [...evaluated.exceptions, ...taxExceptions],
   }
 }
 
@@ -215,7 +525,14 @@ export async function readReconciliation(
   runId: string,
   page: number,
   exceptionPage: number,
-  filters = { search: "", payoutStatus: "", category: "", observation: "" },
+  filters: {
+    search: string
+    payoutStatus: string
+    category: string
+    observation: string
+    source?: string
+    lifecycle?: string
+  } = { search: "", payoutStatus: "", category: "", observation: "" },
 ) {
   return getPrisma()!.$transaction(
     async (tx) => {
@@ -242,8 +559,78 @@ export async function readReconciliation(
       const currentKeys = new Set(exceptions.map(key))
       const historyByKey = new Map(history.map((entry) => [key(entry), entry]))
       const employeeById = new Map(rows.map((row) => [row.payrollItemId, row]))
+      const evidence = [
+        ...exceptions,
+        ...history.map(
+          (entry) => entry.lastEvidence as (typeof exceptions)[number],
+        ),
+      ]
+      const attemptIds = [
+        ...new Set(
+          evidence.flatMap((entry) =>
+            typeof entry?.attemptId === "string" ? [entry.attemptId] : [],
+          ),
+        ),
+      ]
+      const uuidAttemptIds = attemptIds.filter((id) =>
+        /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+          id,
+        ),
+      )
+      const legacyPayoutIds = [
+        ...new Set(
+          evidence.flatMap((entry) =>
+            !entry?.attemptId &&
+            typeof entry?.payoutId === "string" &&
+            "providerId" in entry &&
+            typeof entry.providerId === "string"
+              ? [entry.payoutId]
+              : [],
+          ),
+        ),
+      ]
+      const [simulatorAttempts, providerAttempts, providerPayouts] =
+        await Promise.all([
+          tx.payrollTransferAttempt.findMany({
+            where: { id: { in: attemptIds } },
+            select: { id: true, itemId: true },
+          }),
+          tx.payrollXenditAttempt.findMany({
+            where: { id: { in: uuidAttemptIds } },
+            select: { id: true, payout: { select: { itemId: true } } },
+          }),
+          tx.payrollXenditPayout.findMany({
+            where: { itemId: { in: legacyPayoutIds } },
+            select: { itemId: true, providerId: true },
+          }),
+        ])
+      const simulatorById = new Map(
+        simulatorAttempts.map((attempt) => [attempt.id, attempt.itemId]),
+      )
+      const providerById = new Map(
+        providerAttempts.map((attempt) => [attempt.id, attempt.payout.itemId]),
+      )
+      const providerByPayoutId = new Map(
+        providerPayouts.map((payout) => [payout.itemId, payout.providerId]),
+      )
       const withLabel = (entry: (typeof exceptions)[number]) => {
         const employee = employeeById.get(entry.payrollItemId)
+        const source =
+          entry.attemptId &&
+          entry.payoutId &&
+          simulatorById.get(entry.attemptId) === entry.payoutId
+            ? "LOCAL_SIMULATOR"
+            : entry.attemptId &&
+                entry.payoutId &&
+                providerById.get(entry.attemptId) === entry.payoutId
+              ? "XENDIT_TEST"
+              : !entry.attemptId &&
+                  entry.payoutId &&
+                  "providerId" in entry &&
+                  typeof entry.providerId === "string" &&
+                  providerByPayoutId.get(entry.payoutId) === entry.providerId
+                ? "XENDIT_TEST"
+                : "UNKNOWN"
         const difference =
           entry.expected !== null && entry.observed !== null
             ? new Prisma.Decimal(entry.observed)
@@ -257,9 +644,26 @@ export async function readReconciliation(
           payoutId: entry.payoutId,
           batchId: entry.batchId,
           attemptId: entry.attemptId,
+          providerId:
+            "providerId" in entry && typeof entry.providerId === "string"
+              ? entry.providerId
+              : null,
+          source,
           expected: entry.expected,
           observed: entry.observed,
           difference,
+          approvedPayDate:
+            "approvedPayDate" in entry ? entry.approvedPayDate : undefined,
+          actualPayDate:
+            "actualPayDate" in entry ? entry.actualPayDate : undefined,
+          paymentDateIssues:
+            "beforeVerifiedEarnings" in entry
+              ? {
+                  beforeVerifiedEarnings: entry.beforeVerifiedEarnings,
+                  taxPeriodMismatch: entry.taxPeriodMismatch,
+                  missedReleaseDeadline: entry.missedReleaseDeadline,
+                }
+              : undefined,
           employeeName: employee?.employeeName,
           employeeNumber: employee?.employeeNumber,
         }
@@ -298,7 +702,15 @@ export async function readReconciliation(
       const matchingExceptions = [...current, ...historical].filter(
         (entry) =>
           (!filters.category || entry.category === filters.category) &&
-          (!filters.observation || entry.observation === filters.observation),
+          (!filters.observation || entry.observation === filters.observation) &&
+          (!filters.lifecycle || entry.lifecycle === filters.lifecycle) &&
+          (!filters.source || entry.source === filters.source) &&
+          searchable(
+            entry.employeeName,
+            entry.employeeNumber,
+            entry.subjectId,
+            entry.category,
+          ),
       )
       const currentByEmployee = new Map<string, typeof current>()
       for (const entry of current) {
@@ -309,13 +721,29 @@ export async function readReconciliation(
       const matchingRows = rows.filter(
         (row) =>
           searchable(row.employeeName, row.employeeNumber, row.payrollItemId) &&
+          (!filters.source || row.attempt?.source === filters.source) &&
           (!filters.payoutStatus ||
             (row.attempt?.outcome ?? row.status) === filters.payoutStatus),
       )
       const pageItems = pageWindow(page)
       const pageExceptions = pageWindow(exceptionPage)
+      const attentionRows = rows.filter((row) =>
+        currentByEmployee.has(row.payrollItemId),
+      )
       return {
         ...summary,
+        preview: {
+          totalEmployees: rows.length,
+          attentionEmployees: attentionRows.length,
+          currentExceptions: current.length,
+          employees: attentionRows.slice(0, 3).map((row) => ({
+            payrollItemId: row.payrollItemId,
+            employeeName: row.employeeName,
+            discrepancies:
+              currentByEmployee.get(row.payrollItemId)?.length ?? 0,
+          })),
+          exceptions: current.slice(0, 3),
+        },
         employees: {
           rows: matchingRows
             .slice(pageItems.skip, pageItems.skip + pageItems.take)
@@ -337,6 +765,60 @@ export async function readReconciliation(
           pageSize: PAGE_SIZE,
         },
       }
+    },
+    { isolationLevel: "RepeatableRead" },
+  )
+}
+
+export async function readReconciliationPayoutHistory(
+  runId: string,
+  payrollItemId: string,
+) {
+  if (!isRecordId(payrollItemId)) fail(400, "Invalid payroll item")
+  return getPrisma()!.$transaction(
+    async (tx) => {
+      const { revision } = await approvedRevision(tx, runId)
+      const item = await tx.payrollRunItem.findFirst({
+        where: { id: payrollItemId, calculationId: revision.id },
+        select: { id: true },
+      })
+      if (!item) fail(404, "Payroll item not found in approved revision")
+      const payout = await tx.payrollDisbursementItem.findUnique({
+        where: { payrollItemId },
+        select: {
+          id: true,
+          attempt: { select: { id: true, outcome: true, createdAt: true } },
+          xenditPayout: {
+            select: {
+              providerId: true,
+              status: true,
+              attempts: {
+                orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+                select: {
+                  id: true,
+                  providerId: true,
+                  status: true,
+                  amount: true,
+                  currency: true,
+                  failureCode: true,
+                  createdAt: true,
+                  providerUpdatedAt: true,
+                  events: {
+                    orderBy: [{ observedAt: "asc" }, { id: "asc" }],
+                    select: {
+                      id: true,
+                      event: true,
+                      providerUpdatedAt: true,
+                      observedAt: true,
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+      })
+      return { payout }
     },
     { isolationLevel: "RepeatableRead" },
   )
@@ -433,7 +915,7 @@ function exceptionKey(entry: { category: string; subjectId: string }) {
   return JSON.stringify([entry.category, entry.subjectId])
 }
 
-type Evidence = ReturnType<typeof evaluateReconciliation>["exceptions"][number]
+type Evidence = Awaited<ReturnType<typeof evaluateRun>>["exceptions"][number]
 
 function sameEvidence(stored: Prisma.JsonValue, current: Evidence) {
   if (!stored || typeof stored !== "object" || Array.isArray(stored))
@@ -485,6 +967,11 @@ const exceptionCategories = [
   "MISSING_PAYOUT_RECORD",
   "FAILED_PAYOUT",
   "UNMATCHED_PAYOUT",
+  "DUPLICATE_PAYOUT",
+  "PROVIDER_CONFLICT",
+  "UNCERTAIN_PAYOUT",
+  "REVERSED_PAYOUT",
+  taxPaymentPeriodCategory,
 ]
 
 function decisionInput(body: unknown) {
@@ -628,6 +1115,7 @@ export async function decideReconciliationException(
   const input = decisionInput(body)
   return getPrisma()!.$transaction(async (tx) => {
     await lockReconciliation(tx, runId)
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock_shared(848234, 1)`
     const result = await evaluateRun(tx, runId)
     const { calculationId } = result
     const {
@@ -681,6 +1169,12 @@ export async function decideReconciliationException(
     const next = allowed[action]
     if (!next)
       fail(409, "This decision is not available in the current review state")
+    if (
+      category === taxPaymentPeriodCategory &&
+      (action === "DISMISS" ||
+        (action === "RESOLVE" && classification !== "INVESTIGATION_CONCLUDED"))
+    )
+      fail(409, "Tax payment discrepancies require a documented reconciliation")
 
     const evidence = stored.lastEvidence as Evidence
     if (action === "RESOLVE" || action === "DISMISS") {
@@ -699,7 +1193,12 @@ export async function decideReconciliationException(
             where: { id: evidence.payoutId },
             select: {
               destination: { select: { createdBy: true } },
-              attempt: { select: { createdBy: true } },
+              attempt: { select: { id: true, createdBy: true } },
+              xenditPayout: {
+                select: {
+                  attempts: { select: { id: true, requestedBy: true } },
+                },
+              },
             },
           })
         : null
@@ -709,12 +1208,20 @@ export async function decideReconciliationException(
         batch?.createdBy,
         payout?.destination?.createdBy,
         payout?.attempt?.createdBy,
+        ...(payout?.xenditPayout?.attempts ?? []).map(
+          (attempt) => attempt.requestedBy,
+        ),
+        "verifiedById" in evidence ? evidence.verifiedById : undefined,
       ]
       if (
         category === "UNMATCHED_PAYOUT" ||
         (evidence.batchId && !batch) ||
         (evidence.payoutId && !payout) ||
-        (evidence.attemptId && !payout?.attempt) ||
+        (evidence.attemptId &&
+          payout?.attempt?.id !== evidence.attemptId &&
+          !payout?.xenditPayout?.attempts.some(
+            (attempt) => attempt.id === evidence.attemptId,
+          )) ||
         initiators.includes(operation.actorAccountId)
       )
         fail(

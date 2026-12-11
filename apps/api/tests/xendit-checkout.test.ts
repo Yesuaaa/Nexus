@@ -3,6 +3,15 @@ import { test, type TestContext } from "node:test"
 import { randomUUID } from "node:crypto"
 import { manilaCalendarDay } from "../src/shared/calendar-date.js"
 import { billingOverview } from "../src/features/billing/billing-overview.js"
+import { billingDashboard } from "../src/features/billing/billing-dashboard.js"
+import { billingCashPlanning } from "../src/features/billing/billing-cash-planning.js"
+import { billingProjectFinancial } from "../src/features/billing/billing-project-financial.js"
+import {
+  listClientInvoices,
+  readIssuedInvoice,
+} from "../src/features/billing/client-invoices.js"
+import { listCollections } from "../src/features/billing/billing-collections.js"
+import { listClientBillingPayments } from "../src/features/request-workflow/workflow.billing.js"
 import {
   allocateCommencement,
   eligibleCommencement,
@@ -176,6 +185,11 @@ test("live checkout gates acceptance, records a real capture and rejects sandbox
     })
   const draft = await billing("/invoices", {
     requestId: request.id,
+    projectId: (
+      await prisma.project.findUniqueOrThrow({
+        where: { requestId: request.id },
+      })
+    ).id,
     description: "Full contract amount",
     items: [
       {
@@ -262,6 +276,15 @@ test("live checkout gates acceptance, records a real capture and rejects sandbox
   })
   assert.equal(payment.isTest, false)
   assert.equal(payment.reference, "py-live-fixture")
+  const unallocatedOverview = await billingOverview()
+  assert.equal(unallocatedOverview.totals.collected, "15000.00")
+  assert.equal(unallocatedOverview.totals.outstanding, "30000.00")
+  const unallocatedAcknowledgment = await fetch(
+    `${base}/billing/payments/${payment.id}/evidence/acknowledgment`,
+    { headers: admin.headers },
+  )
+  assert.equal(unallocatedAcknowledgment.status, 200)
+  assert.match(await unallocatedAcknowledgment.text(), /PAYMENT ACKNOWLEDGMENT/)
   assert.equal((await cancelDraft()).status, 409)
   assert.equal(
     (await prisma.project.findUniqueOrThrow({ where: { id: draftProject.id } }))
@@ -271,7 +294,15 @@ test("live checkout gates acceptance, records a real capture and rejects sandbox
   assert.equal((await collect("30000.00")).status, 409)
   assert.equal((await eligibleCommencement(invoice.id))?.amount, "15000.00")
   await allocateCommencement(invoice.id, admin.id, payment.id)
+  await assert.rejects(allocateCommencement(invoice.id, admin.id, payment.id))
   assert.equal((await billingOverview()).totals.collected, "15000.00")
+  assert.equal((await billingOverview()).totals.outstanding, "15000.00")
+  const clientAck = await fetch(
+    `${base}/request-workflows/billing/invoices/${invoice.id}/payment-acknowledgment`,
+    { headers: client.headers },
+  )
+  assert.equal(clientAck.status, 200)
+  assert.match(await clientAck.text(), /15,000\.00/)
 
   const refund = (id: string, token = liveConfig.XENDIT_LIVE_WEBHOOK_TOKEN) =>
     fetch(`${origin}/api/webhooks/xendit`, {
@@ -290,6 +321,98 @@ test("live checkout gates acceptance, records a real capture and rejects sandbox
   assert.equal((await refund("rfd-partial")).status, 200)
   assert.equal((await read()).state, "AGREEMENT_PAYMENT_PENDING")
   assert.equal((await billingOverview()).totals.collected, "10000.00")
+  assert.equal((await billingOverview()).totals.outstanding, "20000.00")
+  const revenueReport = await billingDashboard("revenue", date, date, {})
+  assert.deepEqual(
+    revenueReport.metrics.slice(0, 2).map((metric) => metric.value),
+    ["30000.00", "10000.00"],
+  )
+  const collectionsReport = await billingDashboard(
+    "collections",
+    date,
+    date,
+    {},
+  )
+  assert.equal(collectionsReport.metrics[0]?.value, "10000.00")
+  const receivablesReport = await billingDashboard(
+    "receivables",
+    date,
+    date,
+    {},
+  )
+  assert.equal(receivablesReport.metrics[0]?.value, "20000.00")
+  const financialProject = await billingProjectFinancial({
+    from: date,
+    to: date,
+    clientId: "",
+    search: "",
+    sortBy: "project",
+    sortOrder: "asc",
+  })
+  assert.equal(financialProject.coverage.attributedRevenue, "30000.00")
+  const planning = await billingCashPlanning({
+    from: date,
+    to: date,
+    search: "",
+    type: "",
+    direction: "",
+    status: "",
+    sortBy: "expectedDate",
+    sortOrder: "asc",
+  })
+  assert.equal(
+    planning.rows.find((row) => row.id === invoice.id)?.cells[5],
+    "20000.00",
+  )
+  const repeatPlanning = await billingCashPlanning({
+    from: date,
+    to: date,
+    search: "",
+    type: "",
+    direction: "",
+    status: "",
+    sortBy: "expectedDate",
+    sortOrder: "asc",
+  })
+  assert.deepEqual(repeatPlanning.metrics, planning.metrics)
+  const clientInvoices = await listClientInvoices(client.id)
+  assert.equal(
+    clientInvoices.find((row) => row.id === invoice.id)?.outstanding,
+    "20000.00",
+  )
+  const clientDetail = await readIssuedInvoice(invoice.id, client.id)
+  assert.equal(clientDetail.outstanding, "20000.00")
+  const clientPayments = await listClientBillingPayments(client.id)
+  assert.equal(
+    clientPayments.find((row) => row.id === payment.id)?.refundedAmount,
+    "5000.00",
+  )
+  const collectionList = await listCollections(
+    1,
+    "",
+    "COMMENCEMENT",
+    "",
+    "",
+    payment.id,
+  )
+  assert.equal(collectionList.rows[0]?.amount, "15000.00")
+  assert.equal(collectionList.rows[0]?.refundedAmount, "5000.00")
+  const invoiceList = await fetch(`${base}/billing/invoices?id=${invoice.id}`, {
+    headers: admin.headers,
+  })
+  assert.equal(
+    ((await invoiceList.json()) as { rows: { outstanding: string }[] }).rows[0]
+      ?.outstanding,
+    "20000.00",
+  )
+  const refundedAck = await fetch(
+    `${base}/billing/invoices/${invoice.id}/payment-evidence/acknowledgment`,
+    { headers: admin.headers },
+  )
+  assert.equal(refundedAck.status, 200)
+  const refundedPdf = await refundedAck.text()
+  assert.match(refundedPdf, /Original received amount: PHP 15,000\.00/)
+  assert.match(refundedPdf, /Total refunded: PHP 5,000\.00/)
   const cancel = { type: "CANCEL", note: "Service no longer needed" }
   assert.equal((await send(client, cancel, (await read()).version)).status, 409)
   refundAmount = 10000

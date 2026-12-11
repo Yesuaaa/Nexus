@@ -1,7 +1,7 @@
 // Compile the existing test tree once, then use native Node. This avoids tsx's
 // OS-user/IPC startup dependency in restricted Windows environments.
 import { spawn } from "node:child_process"
-import { mkdir, mkdtemp, cp, realpath } from "node:fs/promises"
+import { mkdir, mkdtemp, cp, realpath, writeFile } from "node:fs/promises"
 import { rmSync } from "node:fs"
 import { createRequire } from "node:module"
 import { dirname, isAbsolute, join, relative, resolve } from "node:path"
@@ -9,6 +9,26 @@ import { fileURLToPath, pathToFileURL } from "node:url"
 
 const apiRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..")
 const requireApi = createRequire(join(apiRoot, "package.json"))
+const args = process.argv.slice(2)
+const nativePayroll = args[0] === "--payroll-postgres"
+const embeddedOnly = "pg036-owned-embedded"
+let datasource = { DATABASE_URL: embeddedOnly, DIRECT_URL: embeddedOnly }
+if (nativePayroll) {
+  const password = process.env.PAYROLL_POSTGRES_TEST_PASSWORD ?? ""
+  const url = `postgresql://payroll_91b:${password}@127.0.0.1:5432/nexus_payroll_91b?sslmode=disable`
+  if (
+    args.length !== 2 ||
+    args[1] !== "tests/features/payroll/postgres-concurrency.integration.ts" ||
+    !/^[a-f0-9]{32}$/.test(password) ||
+    process.env.DATABASE_URL !== url ||
+    process.env.DIRECT_URL !== undefined
+  ) {
+    throw new Error(
+      "Expected the isolated payroll verification container datasource",
+    )
+  }
+  datasource = { DATABASE_URL: url }
+}
 
 function run(args, cwd, env = process.env) {
   return new Promise((resolveExit, reject) => {
@@ -48,11 +68,26 @@ process.once("exit", () => {
   rmSync(target, { recursive: true, force: true })
 })
 
+const fixture = args[0] === "--fixture"
+if (
+  fixture &&
+  (args.length !== 2 || !/^tests\/support\/[\w-]+\.ts$/.test(args[1] ?? ""))
+)
+  throw new Error("Choose a fixture in tests/support")
+let project = join(apiRoot, "tests/tsconfig.json")
+if (nativePayroll || fixture) {
+  const targeted = join(runRoot, "tsconfig.json")
+  await writeFile(
+    targeted,
+    JSON.stringify({ extends: project, include: [join(apiRoot, args[1])] }),
+  )
+  project = targeted
+}
 const compileCode = await run(
   [
     requireApi.resolve("typescript/bin/tsc"),
     "-p",
-    "tests/tsconfig.json",
+    project,
     "--noEmit",
     "false",
     "--outDir",
@@ -74,18 +109,17 @@ await cp(
   join(runRoot, "certs/supabase-root-2021.crt"),
 )
 
-const args = process.argv.slice(2)
-if (args[0] === "--fixture") {
+if (fixture) {
   const entry = args[1]
-  if (args.length !== 2 || !/^tests\/support\/[\w-]+\.ts$/.test(entry ?? ""))
-    throw new Error("Choose a fixture in tests/support")
   await import(
     pathToFileURL(join(compiledApi, entry.replace(/\.ts$/, ".js"))).href
   )
 } else {
-  const testArgs = args.length ? args : ["tests/**/*.test.ts"]
-  // A test must explicitly provision PGlite before it can use PostgreSQL.
-  const embeddedOnly = "pg036-owned-embedded"
+  const testArgs = nativePayroll
+    ? args.slice(1)
+    : args.length
+      ? args
+      : ["tests/**/*.test.ts"]
   process.exitCode = await run(
     [
       "--test",
@@ -98,8 +132,7 @@ if (args[0] === "--fixture") {
     {
       ...process.env,
       NODE_ENV: "test",
-      DATABASE_URL: embeddedOnly,
-      DIRECT_URL: embeddedOnly,
+      ...datasource,
       SHADOW_DATABASE_URL: embeddedOnly,
       PAYROLL_LOCAL_SIMULATOR: "false",
       PAYROLL_XENDIT_TEST_ENABLED: "false",

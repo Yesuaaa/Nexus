@@ -351,7 +351,8 @@ test(
       adminToken,
       initial,
     )
-    assert.equal(firstResponse.status, 201, await firstResponse.clone().text())
+    const firstResponseBody = await firstResponse.text()
+    assert.equal(firstResponse.status, 201, firstResponseBody)
     // PAY-API-002: rejected revisions preserve valid compensation and its audit trail.
     const compensationState = async () =>
       (
@@ -472,7 +473,7 @@ test(
     assert.equal(configured.rows[0]?.employee.employeeId, "PAY-COMP-001")
     assert.equal((await directory({ payType: "HOURLY" })).total, 0)
     assert.equal((await request("/payroll/compensation?page=0")).status, 400)
-    const first = (await firstResponse.json()) as {
+    const first = JSON.parse(firstResponseBody) as {
       compensation: {
         id: string
         baseRate: string

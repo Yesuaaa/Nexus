@@ -387,23 +387,138 @@ test("monthly compensation revisions inside a period are blocked and snapshotted
   )
 })
 
-test("monthly salary in a semi-monthly period is blocked without proration", () => {
-  const result = calculatePayrollEmployee(
-    baseInput({
-      period: {
-        startDate: "2026-11-01",
-        endDate: "2026-11-15",
-        frequency: "SEMI_MONTHLY",
-        currency: "PHP",
-      },
-    }),
-  )
+test("semi-monthly monthly salary uses nominal cutoff days and effective rates", () => {
+  const input = baseInput()
+  const employment = {
+    id: "employment-1",
+    startDate: "2025-01-01",
+    lastEmployedDate: null,
+    verified: true,
+  }
+  input.employee.employmentPeriods = [employment]
+  const rate = { ...input.compensationVersions[0]!, baseRate: "27400.00" }
+  const period = {
+    ...input.period,
+    frequency: "SEMI_MONTHLY" as const,
+    startDate: "2026-12-01",
+    endDate: "2026-12-10",
+    firstCutoffDay: 10,
+  }
+  const calculate = (patch: Partial<PayrollEmployeeCalculationInput> = {}) =>
+    calculatePayrollEmployee({
+      ...input,
+      period,
+      compensationVersions: [rate],
+      ...patch,
+    })
 
-  assert.equal(result.status, "BLOCKED")
+  assert.equal(calculate().grossAmount, "13700.00")
+  assert.equal(
+    calculate({ compensationVersions: [{ ...rate, baseRate: "27400.01" }] })
+      .grossAmount,
+    "13700.00",
+  )
+  assert.equal(
+    calculate({
+      period: { ...period, startDate: "2026-12-11", endDate: "2026-12-31" },
+      compensationVersions: [{ ...rate, baseRate: "27400.01" }],
+    }).grossAmount,
+    "13700.01",
+  )
+  const clipped = calculate({ period: { ...period, startDate: "2026-12-08" } })
+  assert.equal(clipped.grossAmount, "4110.00")
+  assert.equal(clipped.status, "REVIEW_REQUIRED")
+  assert.equal(
+    calculate({
+      employee: {
+        ...input.employee,
+        employmentPeriods: [{ ...employment, startDate: "2026-12-08" }],
+      },
+    }).grossAmount,
+    "4110.00",
+  )
+  const revised = { ...rate, id: "comp-2", effectiveFrom: "2026-12-08" }
+  for (const [before, after, expected] of [
+    ["27400.00", "30000.00", "14090.00"],
+    ["30000.00", "27400.00", "14610.00"],
+  ]) {
+    assert.equal(
+      calculate({
+        compensationVersions: [
+          { ...rate, baseRate: before!, effectiveTo: "2026-12-07" },
+          { ...revised, baseRate: after! },
+        ],
+      }).grossAmount,
+      expected,
+    )
+  }
   assert.ok(
-    result.blocks.some(
-      ({ code }) => code === "MONTHLY_SEMIMONTHLY_UNSUPPORTED",
+    calculate({ compensationVersions: [revised] }).blocks.some(
+      ({ code }) => code === "COMPENSATION_GAP",
     ),
+  )
+  assert.ok(
+    calculate({ compensationVersions: [rate, revised] }).blocks.some(
+      ({ code }) => code === "COMPENSATION_OVERLAP",
+    ),
+  )
+  const departure = { ...employment, lastEmployedDate: "2026-12-07" }
+  const departed = {
+    ...input.employee,
+    status: "INACTIVE" as const,
+    employmentPeriods: [departure],
+  }
+  assert.equal(calculate({ employee: departed }).grossAmount, "9590.00")
+  const rehire = { ...employment, id: "employment-2", startDate: "2026-12-10" }
+  assert.equal(
+    calculate({
+      employee: { ...input.employee, employmentPeriods: [departure, rehire] },
+    }).grossAmount,
+    "10960.00",
+  )
+  assert.equal(
+    calculate({
+      employee: {
+        ...input.employee,
+        startDate: rehire.startDate,
+        employmentPeriods: [departure, rehire],
+      },
+      period: { ...period, endDate: "2026-12-07" },
+    }).grossAmount,
+    "9590.00",
+  )
+  for (const employmentPeriods of [[], [{ ...departure, verified: false }]]) {
+    assert.ok(
+      calculate({
+        employee: { ...input.employee, employmentPeriods },
+      }).blocks.some(({ code }) => code === "EMPLOYMENT_HISTORY_UNVERIFIED"),
+    )
+  }
+  assert.ok(
+    calculate({
+      employee: {
+        ...input.employee,
+        employmentPeriods: [departure, { ...rehire, startDate: "2026-12-07" }],
+      },
+    }).blocks.some(({ code }) => code === "EMPLOYMENT_HISTORY_OVERLAP"),
+  )
+  const covered = Object.fromEntries(
+    Array.from({ length: 7 }, (_, index) => [`2026-12-0${index + 1}`, 1]),
+  )
+  const clippedPeriod = {
+    ...period,
+    startDate: "2026-12-08",
+    transitionCoverage: covered,
+  }
+  assert.equal(calculate({ period: clippedPeriod }).status, "CALCULATED")
+  assert.equal(
+    calculate({
+      period: {
+        ...clippedPeriod,
+        transitionCoverage: { ...covered, "2026-12-07": 2 },
+      },
+    }).status,
+    "REVIEW_REQUIRED",
   )
 })
 
@@ -984,4 +1099,160 @@ test("overlapping attendance sessions block hourly amounts from being double-cou
   assert.ok(
     result.blocks.some(({ code }) => code === "ATTENDANCE_DATA_INVALID"),
   )
+})
+
+test("monthly transition adjustment uses the whole calendar month and only uncovered eligible days", () => {
+  const input = baseInput()
+  const current = { ...input.compensationVersions[0]!, baseRate: "27400.00" }
+  const employment = {
+    id: "employed",
+    startDate: "2026-12-01",
+    lastEmployedDate: null,
+    verified: true,
+  }
+  input.period = {
+    ...input.period,
+    startDate: "2026-12-01",
+    endDate: "2026-12-07",
+    transitionAdjustment: true,
+  }
+  input.employee.employmentPeriods = [employment]
+  input.compensationVersions = [current]
+  const calculate = (patch: Partial<PayrollEmployeeCalculationInput> = {}) =>
+    calculatePayrollEmployee({ ...input, ...patch })
+  assert.equal(calculate().grossAmount, "6187.10")
+  assert.equal(
+    calculate({ period: { ...input.period, endDate: "2026-12-31" } })
+      .grossAmount,
+    "27400.00",
+  )
+  assert.equal(
+    calculate({ period: { ...input.period, endDate: "2026-12-04" } })
+      .grossAmount,
+    "3535.48",
+  )
+  for (const [before, after, amount] of [
+    ["27400.00", "30000.00", "6438.71"],
+    ["30000.00", "27400.00", "6522.58"],
+  ] as const) {
+    assert.equal(
+      calculate({
+        compensationVersions: [
+          { ...current, baseRate: before, effectiveTo: "2026-12-04" },
+          {
+            ...current,
+            id: "revised",
+            baseRate: after,
+            effectiveFrom: "2026-12-05",
+          },
+        ],
+      }).grossAmount,
+      amount,
+    )
+  }
+  const departed = { ...employment, lastEmployedDate: "2026-12-04" }
+  assert.equal(
+    calculate({
+      employee: { ...input.employee, employmentPeriods: [departed] },
+    }).grossAmount,
+    "3535.48",
+  )
+  assert.equal(
+    calculate({
+      employee: {
+        ...input.employee,
+        employmentPeriods: [
+          departed,
+          { ...employment, id: "rehire", startDate: "2026-12-07" },
+        ],
+      },
+    }).grossAmount,
+    "4419.35",
+  )
+  assert.ok(
+    calculate({
+      employee: { ...input.employee, employmentPeriods: [] },
+    }).blocks.some(({ code }) => code === "EMPLOYMENT_HISTORY_UNVERIFIED"),
+  )
+  assert.ok(
+    calculate({
+      employee: {
+        ...input.employee,
+        employmentPeriods: [departed, employment],
+      },
+    }).blocks.some(({ code }) => code === "EMPLOYMENT_HISTORY_OVERLAP"),
+  )
+  assert.ok(
+    calculate({
+      compensationVersions: [{ ...current, effectiveFrom: "2026-12-02" }],
+    }).blocks.some(({ code }) => code === "COMPENSATION_GAP"),
+  )
+  assert.ok(
+    calculate({
+      compensationVersions: [current, { ...current, id: "overlap" }],
+    }).blocks.some(({ code }) => code === "COMPENSATION_OVERLAP"),
+  )
+  const coverage = { "2026-12-01": 1, "2026-12-02": 1, "2026-12-03": 1 }
+  assert.equal(
+    calculate({ period: { ...input.period, transitionCoverage: coverage } })
+      .grossAmount,
+    "3535.48",
+  )
+  assert.ok(
+    calculate({
+      period: {
+        ...input.period,
+        transitionCoverage: { ...coverage, "2026-12-01": 2 },
+      },
+    }).blocks.some(({ code }) => code === "TRANSITION_OBLIGATION_OVERLAP"),
+  )
+})
+
+test("daily and hourly final salary excludes attendance outside the verified separation span", () => {
+  const original = baseInput()
+  const dates = ["2026-11-01", "2026-11-02", "2026-11-03"]
+  for (const [payType, baseRate, gross] of [
+    ["DAILY", "1200.00", "1200.00"],
+    ["HOURLY", "125.55", "878.85"],
+  ] as const) {
+    const result = calculatePayrollEmployee(
+      baseInput({
+        finalEmploymentId: "final-span",
+        employee: {
+          ...original.employee,
+          status: "INACTIVE",
+          employmentPeriods: [
+            {
+              id: "final-span",
+              startDate: "2026-11-02",
+              lastEmployedDate: "2026-11-02",
+              verified: true,
+            },
+          ],
+        },
+        compensationVersions: [
+          { ...original.compensationVersions[0]!, payType, baseRate },
+        ],
+        attendance: {
+          policyMissing: false,
+          expectedWorkdays: dates.map((workDate) => ({
+            workDate,
+            assignmentId: "assignment-1",
+            policyId: "policy-1",
+            policyName: "Standard",
+            isWorkingDay: true,
+            requiredMinutes: 420,
+          })),
+          workdays: dates.map((date) => attendanceDay(date, 420)),
+          overtimeAdjustments: [],
+        },
+      }),
+    )
+    assert.equal(result.status, "CALCULATED", JSON.stringify(result.blocks))
+    assert.equal(result.grossAmount, gross)
+    assert.deepEqual(
+      result.attendanceSnapshot.workdays.map((day) => day.workDate),
+      ["2026-11-02"],
+    )
+  }
 })

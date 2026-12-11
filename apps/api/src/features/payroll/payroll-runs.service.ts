@@ -1,11 +1,59 @@
 import { optionalText, paymentDate } from "../billing/billing-writes.js"
+import { reserveAgencyObligations } from "./payroll-agency-obligations.js"
+import {
+  applyPayrollBenefits,
+  revalidatePayrollBenefits,
+} from "./payroll-benefits.js"
+import {
+  applyFinalPay,
+  finalPayInputs,
+  payrollReleaseDeadline,
+  revalidateFinalPay,
+  validateFinalPayOffsets,
+} from "./payroll-final-pay.js"
 import {
   approvedPayrollObligations,
   isPayablePayrollItem,
-  payrollSettlements,
+  verifiedSettlementSelect,
 } from "../billing/billing-payroll-settlements.js"
+import { verifiedObligationBalance } from "./payroll-phase-one-evidence.js"
+import {
+  applyEmployeeLoanRepayments,
+  revalidateEmployeeLoanApproval,
+} from "./payroll-employee-loans.js"
+import {
+  applyStatutoryContributions,
+  revalidateStatutoryApproval,
+} from "./payroll-statutory-contributions.js"
+import {
+  applyWithholdingTax,
+  revalidateWithholdingApproval,
+} from "./payroll-withholding-tax.js"
+import {
+  deductionBalances,
+  revalidateDeductionApproval,
+  applyCarryForwardAllocations,
+} from "./payroll-deduction-ledger.js"
 import { approvedSnapshotWhere } from "./payroll-approved-snapshot.js"
+import {
+  buildRunPremiumPreviews,
+  persistRunPremiumPreviews,
+  type IntermediatePremiumBaseItem,
+  assertNoUnpaidPremiumPreviews,
+  assertPremiumSnapshotsFresh,
+} from "./payroll-premium-snapshot.js"
+import {
+  loadReconciledPremiumClaims,
+  reserveReconciledPremiumClaims,
+  type ReconciledPremiumClaim,
+} from "./payroll-premium-claims.js"
+import {
+  allowanceClaimSlots,
+  readAllowanceTransitionCoverage,
+  revalidateAllowanceApproval,
+} from "./payroll-allowance-claims.js"
 import { isRecordId } from "../../shared/validation.js"
+import { lockPayrollPremiumSources } from "../../shared/db/locks.js"
 import { randomUUID } from "node:crypto"
 import {
   PayrollCalculationStatus,
@@ -13,7 +61,7 @@ import {
   WorkforceManagementAction,
   WorkforceManagementOrigin,
   WorkforceManagementSubject,
-  type Prisma,
+  Prisma,
 } from "../../generated/prisma/client.js"
 import { getPrisma } from "../../lib/db.js"
 import { fail, HttpError } from "../../shared/http-error.js"
@@ -28,9 +76,17 @@ import { attendanceWorkdayInclude } from "../attendance/attendance.repository.js
 import { manilaToday } from "./payroll.service.js"
 import {
   generatePayrollPeriodCandidates,
+  nominalMonthlyPeriod,
   type PayrollPeriodConfiguration,
 } from "./payroll-periods.js"
 import {
+  readTransitionEvidence,
+  salaryDays,
+} from "./payroll-transition-evidence.js"
+import {
+  allocateClassifiedAllowances,
+  allocateRecurringDeductions,
+  allowanceTransitionIssue,
   calculatePayrollEmployee,
   type PayrollEmployeeCalculationInput,
 } from "./payroll-calculator.js"
@@ -100,6 +156,26 @@ const runDetailInclude = {
 const itemInclude = {
   components: {
     orderBy: [{ componentType: "asc" }, { name: "asc" }],
+    include: {
+      deductionInstallment: {
+        include: {
+          evidence: {
+            select: { kind: true, amount: true, reversesId: true },
+          },
+          carryForwards: {
+            select: {
+              applied: {
+                include: {
+                  evidence: {
+                    select: { kind: true, amount: true, reversesId: true },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    },
   },
   payslip: {
     select: {
@@ -238,6 +314,7 @@ function runView<
   T extends {
     id: string
     reference: string
+    transitionTargetRunId?: string | null
     status: string
     calculationCount: number
     createdAt: Date
@@ -245,6 +322,7 @@ function runView<
     createdBy: { id: string; fullName: string | null; role: string }
     period: {
       id: string
+      isBenefitRelease?: boolean
       configurationId: string
       startDate: Date
       endDate: Date
@@ -291,6 +369,9 @@ function runView<
   return {
     id: value.id,
     reference: value.reference,
+    ...(value.transitionTargetRunId
+      ? { transitionTargetRunId: value.transitionTargetRunId }
+      : {}),
     status: value.status,
     calculationCount: value.calculationCount,
     demoSelfApprovalEnabled: false,
@@ -303,6 +384,7 @@ function runView<
       startDate: dateKey(value.period.startDate),
       endDate: dateKey(value.period.endDate),
       cutoffLabel: value.period.cutoffLabel,
+      ...(value.period.isBenefitRelease ? { isBenefitRelease: true } : {}),
       status: value.period.status,
       frequency: value.period.configuration.frequency,
       firstCutoffDay: value.period.configuration.firstCutoffDay,
@@ -437,6 +519,13 @@ function itemView<
       name: string
       amount: Prisma.Decimal | null
       metadata: Prisma.JsonValue
+      deductionInstallment:
+        | (Parameters<typeof deductionBalances>[0] & {
+            carryForwards: {
+              applied: Parameters<typeof deductionBalances>[0] | null
+            }[]
+          })
+        | null
     }[]
   },
 >(value: T) {
@@ -473,15 +562,38 @@ function itemView<
         ? "PUBLISHED"
         : "GENERATED"
       : "NOT_GENERATED",
-    components: value.components.map((component) => ({
-      id: component.id,
-      componentType: component.componentType,
-      status: component.status,
-      sourceId: component.sourceId,
-      name: component.name,
-      amount: component.amount ? moneyString(component.amount) : null,
-      metadata: component.metadata,
-    })),
+    components: value.components.map((component) => {
+      const installment = component.deductionInstallment
+      const balances = installment ? deductionBalances(installment) : null
+      const carried = installment?.carryForwards.reduce(
+        (sum, entry) =>
+          sum.plus(
+            entry.applied ? deductionBalances(entry.applied).collected : 0,
+          ),
+        new Prisma.Decimal(0),
+      )
+      return {
+        id: component.id,
+        componentType: component.componentType,
+        status: component.status,
+        sourceId: component.sourceId,
+        name: component.name,
+        amount: component.amount ? moneyString(component.amount) : null,
+        metadata: component.metadata,
+        ...(installment && balances
+          ? {
+              deduction: {
+                approved: installment.approved.toFixed(2),
+                collected: balances.collected.toFixed(2),
+                outstanding: balances.outstanding
+                  .minus(carried ?? 0)
+                  .toFixed(2),
+                remitted: balances.remitted.toFixed(2),
+              },
+            }
+          : {}),
+      }
+    }),
   }
 }
 
@@ -581,6 +693,7 @@ function inputForEmployee(
     endDate: Date
     configuration: {
       frequency: "MONTHLY" | "SEMI_MONTHLY"
+      firstCutoffDay: number | null
       currency: string
     }
   },
@@ -591,6 +704,13 @@ function inputForEmployee(
     employmentType: PayrollEmployeeCalculationInput["employee"]["employmentType"]
     status: PayrollEmployeeCalculationInput["employee"]["status"]
     startDate: Date | null
+    payrollEmploymentPeriods: {
+      id: string
+      startDate: Date
+      lastEmployedDate: Date | null
+      verifiedAt: Date | null
+      verifiedById: string | null
+    }[]
     compensations: {
       id: string
       payType: PayrollEmployeeCalculationInput["compensationVersions"][number]["payType"]
@@ -601,6 +721,12 @@ function inputForEmployee(
       components: {
         id: string
         type: PayrollEmployeeCalculationInput["compensationVersions"][number]["components"][number]["type"]
+        allowanceBasis: PayrollEmployeeCalculationInput["compensationVersions"][number]["components"][number]["allowanceBasis"]
+        allowanceAllocation: PayrollEmployeeCalculationInput["compensationVersions"][number]["components"][number]["allowanceAllocation"]
+        allowanceProration: PayrollEmployeeCalculationInput["compensationVersions"][number]["components"][number]["allowanceProration"]
+        allowanceLineageId: string | null
+        deductionRule: Prisma.JsonValue
+        deductionLineageId: string | null
         name: string
         amount: Prisma.Decimal
         calculationType: "FIXED"
@@ -683,11 +809,52 @@ function inputForEmployee(
       pendingCorrections: session.adjustments.map(({ id }) => id),
     })),
   }))
+  const compensationVersions = employee.compensations.map((version) => ({
+    id: version.id,
+    payType: version.payType,
+    baseRate: version.baseRate.toFixed(2),
+    currency: version.currency.trim(),
+    effectiveFrom: dateKey(version.effectiveFrom),
+    effectiveTo: version.effectiveTo ? dateKey(version.effectiveTo) : null,
+    components: version.components.map(
+      ({
+        id,
+        type,
+        name,
+        calculationType,
+        amount,
+        allowanceBasis,
+        allowanceAllocation,
+        allowanceProration,
+        allowanceLineageId,
+        deductionRule,
+        deductionLineageId,
+      }) => ({
+        id,
+        type,
+        name,
+        calculationType,
+        amount: amount.toFixed(2),
+        ...(deductionRule !== null
+          ? { deductionRule, deductionLineageId }
+          : {}),
+        ...(allowanceBasis
+          ? {
+              allowanceBasis,
+              allowanceAllocation,
+              allowanceProration,
+              allowanceLineageId,
+            }
+          : {}),
+      }),
+    ),
+  }))
   return {
     period: {
       startDate,
       endDate,
       frequency: period.configuration.frequency,
+      firstCutoffDay: period.configuration.firstCutoffDay,
       currency: period.configuration.currency.trim(),
     },
     employee: {
@@ -697,22 +864,23 @@ function inputForEmployee(
       employmentType: employee.employmentType,
       status: employee.status,
       startDate: employee.startDate ? dateKey(employee.startDate) : null,
+      employmentPeriods: employee.payrollEmploymentPeriods.map(
+        (employment) => ({
+          id: employment.id,
+          startDate: dateKey(employment.startDate),
+          lastEmployedDate: employment.lastEmployedDate
+            ? dateKey(employment.lastEmployedDate)
+            : null,
+          verified: Boolean(employment.verifiedAt && employment.verifiedById),
+        }),
+      ),
     },
-    compensationVersions: employee.compensations.map((version) => ({
-      id: version.id,
-      payType: version.payType,
-      baseRate: version.baseRate.toFixed(2),
-      currency: version.currency.trim(),
-      effectiveFrom: dateKey(version.effectiveFrom),
-      effectiveTo: version.effectiveTo ? dateKey(version.effectiveTo) : null,
-      components: version.components.map((component) => ({
-        id: component.id,
-        type: component.type,
-        name: component.name,
-        amount: component.amount.toFixed(2),
-        calculationType: component.calculationType,
-      })),
-    })),
+    compensationVersions: compensationVersions.filter(
+      (version) =>
+        version.effectiveFrom <= endDate &&
+        (!version.effectiveTo || version.effectiveTo >= startDate),
+    ),
+    allowanceVersions: compensationVersions,
     attendance: {
       policyMissing: expected.policyMissing,
       expectedWorkdays: expected.expectedWorkdays,
@@ -812,20 +980,31 @@ export const payrollRunsService = {
           revision: true,
           run: { select: { calculationCount: true } },
           items: {
-            select: { id: true, netAmount: true, status: true, currency: true },
+            select: {
+              id: true,
+              netAmount: true,
+              status: true,
+              currency: true,
+              components: { select: { metadata: true } },
+              verifiedSettlements: {
+                where: { paymentDate: { lte: today } },
+                select: verifiedSettlementSelect,
+              },
+            },
           },
           paymentSchedule: true,
         },
       })
       if (!revision || revision.revision !== revision.run.calculationCount)
         fail(409, "Only the current approved payroll revision can be scheduled")
-      const asOf = today.toISOString().slice(0, 10)
-      const obligations = approvedPayrollObligations(revision.items)
-      if (
-        !payrollSettlements(asOf, asOf, asOf)
-          .balance(obligations)
-          .outstanding.gt(0)
+      approvedPayrollObligations(revision.items)
+      const outstanding = revision.items.filter((item) =>
+        verifiedObligationBalance(
+          item.netAmount!,
+          item.verifiedSettlements,
+        ).outstanding.gt(0),
       )
+      if (!outstanding.length)
         fail(409, "Only outstanding payroll can be scheduled")
       const current = revision.paymentSchedule
       if ((current?.version ?? 0) !== version)
@@ -834,6 +1013,11 @@ export const payrollRunsService = {
         current?.expectedPaymentDate?.toISOString().slice(0, 10) ?? null
       const to = expected?.toISOString().slice(0, 10) ?? null
       if (from === to) return { expectedPaymentDate: from, version }
+      const deadline = payrollReleaseDeadline(
+        outstanding.flatMap((item) => item.components),
+      )
+      if (to && deadline && to > deadline && !reason)
+        fail(400, `Enter a reason for scheduling payment after ${deadline}.`)
       if (from && !reason)
         fail(400, "Enter a reason to reschedule or remove the date")
       const data = {
@@ -873,85 +1057,269 @@ export const payrollRunsService = {
     action: ApprovalAction,
     reason?: string,
   ) {
-    return getPrisma()!.$transaction(async (tx) => {
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(848225, hashtext(${runId}))`
-      await tx.$queryRaw`SELECT id FROM "PayrollRun" WHERE id = ${runId} FOR UPDATE`
-      const run = await tx.payrollRun.findUnique({
-        where: { id: runId },
-        include: runInclude,
-      })
-      if (!run) fail(404, "Payroll run not found")
-      const revision = run.calculations[0]
-      if (
-        !revision ||
-        revision.id !== calculationId ||
-        revision.revision !== run.calculationCount
-      )
-        fail(
-          409,
-          "The payroll calculation changed; refresh and review the current revision",
-        )
-      if (
-        run.status !== (action === "submit" ? "CALCULATED" : "PENDING_APPROVAL")
-      )
-        fail(
-          409,
-          "This payroll action is unavailable in the current run status",
-        )
-      const submitted = revision.approvalEvents.some(
-        ({ action }) =>
-          action === "PAYROLL_SUBMITTED" || action === "PAYROLL_RESUBMITTED",
-      )
-      if (submitted !== (action !== "submit"))
-        fail(409, "The current revision does not match the approval workflow")
-      if (
-        action !== "reject" &&
-        (revision.status !== "COMPLETE" ||
-          !revision.calculatedItemCount ||
-          revision.reviewItemCount ||
-          revision.blockedItemCount)
-      )
-        fail(409, "Resolve all employee calculation issues before approval")
-      if (
-        action === "approve" &&
-        [run.createdById, revision.createdBy.id].includes(auth.user.id)
-      )
-        fail(
-          403,
-          "The run preparer and calculation author cannot approve this revision",
-        )
-      const status =
-        action === "submit"
-          ? "PENDING_APPROVAL"
-          : action === "approve"
-            ? "APPROVED"
-            : "REJECTED"
-      const event =
-        action === "submit"
-          ? run.calculations.some((item) => item.approvalEvents.length)
-            ? "PAYROLL_RESUBMITTED"
-            : "PAYROLL_SUBMITTED"
-          : action === "approve"
-            ? "PAYROLL_APPROVED"
-            : "PAYROLL_REJECTED"
-      await tx.payrollRun.update({ where: { id: runId }, data: { status } })
-      await recordApprovalEvent(tx, auth, runId, calculationId, event, reason)
-      return runView(
-        await tx.payrollRun.findUniqueOrThrow({
+    return getPrisma()!.$transaction(
+      async (tx) => {
+        if (action !== "reject") await lockPayrollPremiumSources(tx, "approval")
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(848225, hashtext(${runId}))`
+        await tx.$queryRaw`SELECT id FROM "PayrollRun" WHERE id = ${runId} FOR UPDATE`
+        const run = await tx.payrollRun.findUnique({
           where: { id: runId },
           include: runInclude,
-        }),
-      )
-    })
+        })
+        if (!run) fail(404, "Payroll run not found")
+        const revision = run.calculations[0]
+        if (
+          !revision ||
+          revision.id !== calculationId ||
+          revision.revision !== run.calculationCount
+        )
+          fail(
+            409,
+            "The payroll calculation changed; refresh and review the current revision",
+          )
+        if (
+          run.status !==
+          (action === "submit" ? "CALCULATED" : "PENDING_APPROVAL")
+        )
+          fail(
+            409,
+            "This payroll action is unavailable in the current run status",
+          )
+        const submitted = revision.approvalEvents.some(
+          ({ action }) =>
+            action === "PAYROLL_SUBMITTED" || action === "PAYROLL_RESUBMITTED",
+        )
+        if (submitted !== (action !== "submit"))
+          fail(409, "The current revision does not match the approval workflow")
+        if (
+          action !== "reject" &&
+          (revision.status !== "COMPLETE" ||
+            !revision.calculatedItemCount ||
+            revision.reviewItemCount ||
+            revision.blockedItemCount)
+        )
+          fail(409, "Resolve all employee calculation issues before approval")
+        if (
+          action === "approve" &&
+          [run.createdById, revision.createdBy.id].includes(auth.user.id)
+        )
+          fail(
+            403,
+            "The run preparer and calculation author cannot approve this revision",
+          )
+        let premiumClaims: ReconciledPremiumClaim[] = []
+        if (action !== "reject") {
+          await tx.$executeRaw`SELECT pg_advisory_xact_lock(848234, 1)`
+          if (action === "approve") {
+            try {
+              premiumClaims = await loadReconciledPremiumClaims(tx, revision.id)
+            } catch {
+              fail(
+                409,
+                "Premium components do not reconcile to claim evidence.",
+              )
+            }
+          }
+          await assertNoUnpaidPremiumPreviews(tx, revision.id, {
+            baseOnly: Boolean(
+              run.period.isBenefitRelease || run.transitionTargetRunId,
+            ),
+          })
+          if (!run.period.isBenefitRelease && !run.transitionTargetRunId)
+            await assertPremiumSnapshotsFresh(tx, {
+              runId,
+              calculationId: revision.id,
+              revision: revision.revision,
+              startDate: dateKey(run.period.startDate),
+              endDate: dateKey(run.period.endDate),
+            })
+          await revalidateFinalPay(
+            tx,
+            run,
+            revision.id,
+            action === "approve" ? auth.user.id : null,
+          )
+          await revalidatePayrollBenefits(
+            tx,
+            run,
+            revision.id,
+            action === "approve" ? auth.user.id : null,
+          )
+          if (!run.period.isBenefitRelease)
+            await revalidateStatutoryApproval(
+              tx,
+              run,
+              revision.id,
+              action === "approve",
+              action === "approve" ? auth.user.id : undefined,
+            )
+          await revalidateWithholdingApproval(
+            tx,
+            run,
+            revision.id,
+            action === "approve",
+          )
+          await revalidateAllowanceApproval(
+            tx,
+            run,
+            revision,
+            action === "approve",
+          )
+          await revalidateDeductionApproval(
+            tx,
+            run,
+            revision,
+            action === "approve",
+          )
+          if (!run.transitionTargetRunId && !run.period.isBenefitRelease)
+            await revalidateEmployeeLoanApproval(
+              tx,
+              run.period,
+              revision.id,
+              action === "approve",
+            )
+          const overlap = {
+            startDate: { lte: run.period.endDate },
+            endDate: { gte: run.period.startDate },
+          }
+          if (run.transitionTargetRunId) {
+            const employmentChanged =
+              await tx.payrollEmploymentPeriod.findFirst({
+                where: {
+                  updatedAt: { gt: revision.calculatedAt },
+                  startDate: { lte: run.period.endDate },
+                  OR: [
+                    { lastEmployedDate: null },
+                    { lastEmployedDate: { gte: run.period.startDate } },
+                  ],
+                },
+                select: { id: true },
+              })
+            const compensationChanged = await tx.employeeCompensation.findFirst(
+              {
+                where: {
+                  updatedAt: { gt: revision.calculatedAt },
+                  effectiveFrom: { lte: run.period.endDate },
+                  OR: [
+                    { effectiveTo: null },
+                    { effectiveTo: { gte: run.period.startDate } },
+                  ],
+                },
+                select: { id: true },
+              },
+            )
+            if (employmentChanged || compensationChanged)
+              fail(
+                409,
+                "Employment or compensation changed. Reject the pending revision or recalculate the draft.",
+              )
+            if (
+              await tx.payrollRun.findFirst({
+                where: {
+                  id: { not: runId },
+                  status: { in: ["DRAFT", "CALCULATED", "PENDING_APPROVAL"] },
+                  period: overlap,
+                },
+                select: { id: true },
+              })
+            )
+              fail(
+                409,
+                "Resolve overlapping draft payroll before approving this adjustment",
+              )
+            const items = await tx.payrollRunItem.findMany({
+              where: { calculationId },
+              select: {
+                employeeId: true,
+                components: {
+                  where: { componentType: "BASE_EARNING" },
+                  select: { metadata: true },
+                },
+              },
+            })
+            const evidence = await readTransitionEvidence(
+              tx,
+              {
+                ...run.period,
+                adjustment: true,
+              },
+              items.map(({ employeeId }) => employeeId),
+            )
+            for (const item of items) {
+              const coverage = evidence.coverage.get(item.employeeId) ?? {}
+              const days = item.components.flatMap(({ metadata }) =>
+                salaryDays(
+                  metadata,
+                  dateKey(run.period.startDate),
+                  dateKey(run.period.endDate),
+                ),
+              )
+              if (!days.length || days.some((day) => coverage[day]))
+                fail(
+                  409,
+                  "Approved payroll coverage changed. Reject the pending revision or recalculate the draft.",
+                )
+            }
+          } else if (
+            !run.period.isBenefitRelease &&
+            (await tx.payrollRun.findFirst({
+              where: {
+                transitionTargetRunId: { not: null },
+                status: "APPROVED",
+                period: overlap,
+              },
+              select: { id: true },
+            }))
+          )
+            fail(
+              409,
+              "An approved transition adjustment already covers part of this payroll period",
+            )
+        }
+        const status =
+          action === "submit"
+            ? "PENDING_APPROVAL"
+            : action === "approve"
+              ? "APPROVED"
+              : "REJECTED"
+        const event =
+          action === "submit"
+            ? run.calculations.some((item) => item.approvalEvents.length)
+              ? "PAYROLL_RESUBMITTED"
+              : "PAYROLL_SUBMITTED"
+            : action === "approve"
+              ? "PAYROLL_APPROVED"
+              : "PAYROLL_REJECTED"
+        await tx.payrollRun.update({ where: { id: runId }, data: { status } })
+        if (action === "reject")
+          await tx.payrollDeductionCarryForward.updateMany({
+            where: { targetRunId: runId, releasedAt: null, applied: null },
+            data: { releasedAt: new Date() },
+          })
+        await recordApprovalEvent(tx, auth, runId, calculationId, event, reason)
+        if (action === "approve") {
+          await reserveAgencyObligations(tx, calculationId)
+          await reserveReconciledPremiumClaims(tx, premiumClaims)
+        }
+        return runView(
+          await tx.payrollRun.findUniqueOrThrow({
+            where: { id: runId },
+            include: runInclude,
+          }),
+        )
+      },
+      { isolationLevel: "Serializable" },
+    )
   },
 
   async listPeriods(input: { page: number; year: number | null }) {
     const where: Prisma.PayrollPeriodWhereInput = input.year
       ? {
+          isBenefitRelease: false,
           startDate: { lte: dateAtEndOfYear(input.year) },
           endDate: { gte: new Date(Date.UTC(input.year, 0, 1)) },
         }
-      : {}
+      : { isBenefitRelease: false }
     const page = await paginate(input.page, {
       rows: (db, window) =>
         db.payrollPeriod.findMany({
@@ -989,7 +1357,8 @@ export const payrollRunsService = {
       return { today: dateKey(today), candidate: null, period: null }
     const period = await prisma.payrollPeriod.findUnique({
       where: {
-        configurationId_startDate_endDate: {
+        configurationId_startDate_endDate_isTransitionAdjustment: {
+          isTransitionAdjustment: false,
           configurationId: candidate.configurationId,
           startDate: dateFromKey(candidate.startDate),
           endDate: dateFromKey(candidate.endDate),
@@ -1012,6 +1381,7 @@ export const payrollRunsService = {
     return prisma.$transaction(
       async (tx) => {
         await tx.$executeRaw`SELECT pg_advisory_xact_lock_shared(848222, 1)`
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock_shared(848234, 1)`
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(848223, ${year})`
         const configurations = await tx.payrollConfiguration.findMany({
           where: {
@@ -1042,7 +1412,8 @@ export const payrollRunsService = {
         let createdCount = 0
         for (const candidate of candidates) {
           const key = {
-            configurationId_startDate_endDate: {
+            configurationId_startDate_endDate_isTransitionAdjustment: {
+              isTransitionAdjustment: false,
               configurationId: candidate.configurationId,
               startDate: dateFromKey(candidate.startDate),
               endDate: dateFromKey(candidate.endDate),
@@ -1156,12 +1527,21 @@ export const payrollRunsService = {
     const operation = payrollOperation(auth)
     const created = await prisma.$transaction(
       async (tx) => {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock_shared(848234, 1)`
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(848224, hashtext(${periodId}))`
         const period = await tx.payrollPeriod.findUnique({
           where: { id: periodId },
-          select: { id: true },
+          select: {
+            id: true,
+            isTransitionAdjustment: true,
+            isBenefitRelease: true,
+          },
         })
         if (!period) fail(404, "Payroll period not found")
+        if (period.isTransitionAdjustment)
+          fail(409, "Create the adjustment from its target run")
+        if (period.isBenefitRelease)
+          fail(409, "Use the December benefit release workflow")
         if (await tx.payrollRun.findUnique({ where: { periodId } }))
           fail(409, "A payroll run already exists for this period")
         const run = await tx.payrollRun.create({
@@ -1185,6 +1565,153 @@ export const payrollRunsService = {
     return runView(created)
   },
 
+  async createDecemberRelease(auth: AuthContext, verifiedThrough: unknown) {
+    const endDate = paymentDate(
+      verifiedThrough,
+      "verified December earnings date",
+    )
+    const today = manilaToday()
+    if (
+      endDate > today ||
+      endDate.getUTCFullYear() !== today.getUTCFullYear() ||
+      endDate.getUTCMonth() !== 11 ||
+      endDate.getUTCDate() > 24
+    )
+      fail(
+        400,
+        "Select an elapsed December date through December 24 of the current year",
+      )
+    const startDate = new Date(Date.UTC(endDate.getUTCFullYear(), 11, 1))
+    return getPrisma()!.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock_shared(848222, 1)`
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(848234, 1)`
+      const configuration = await tx.payrollConfiguration.findFirst({
+        where: {
+          frequency: "MONTHLY",
+          effectiveFrom: { lte: startDate },
+          OR: [{ effectiveTo: null }, { effectiveTo: { gte: endDate } }],
+        },
+        orderBy: { effectiveFrom: "desc" },
+      })
+      if (!configuration)
+        fail(409, "A verified monthly schedule is required for this release")
+      if (
+        await tx.payrollPeriod.findFirst({
+          where: { startDate, isBenefitRelease: true },
+        })
+      )
+        fail(409, "A December benefit release already exists for this year")
+      const period = await tx.payrollPeriod.create({
+        data: {
+          configurationId: configuration.id,
+          startDate,
+          endDate,
+          cutoffLabel: "December 13th month benefit release",
+          createdById: auth.user.id,
+          isBenefitRelease: true,
+        },
+      })
+      const run = await tx.payrollRun.create({
+        data: { periodId: period.id, createdById: auth.user.id },
+        include: runInclude,
+      })
+      await writeWorkforceManagementChange(tx, payrollOperation(auth), {
+        action: WorkforceManagementAction.PAYROLL_RUN_CREATED,
+        origin: WorkforceManagementOrigin.PAYROLL_MANAGEMENT,
+        subjectType: WorkforceManagementSubject.PAYROLL_RUN,
+        subjectId: run.id,
+        changedFields: ["periodId", "runReference"],
+        changes: { periodId: period.id, runReference: run.reference },
+      })
+      return runView(run)
+    })
+  },
+
+  async prepareTransitionAdjustment(auth: AuthContext, targetId: string) {
+    const adjustment = await getPrisma()!.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock_shared(848222, 1)`
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock_shared(848234, 1)`
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(848233, hashtext(${targetId}))`
+      const existing = await tx.payrollRun.findUnique({
+        where: { transitionTargetRunId: targetId },
+        include: runInclude,
+      })
+      if (existing) return existing
+      const target = await tx.payrollRun.findUnique({
+        where: { id: targetId },
+        include: { period: { include: { configuration: true } } },
+      })
+      if (!target) fail(404, "Target payroll run not found")
+      const start = target.period.startDate
+      if (
+        target.period.configuration.frequency !== "SEMI_MONTHLY" ||
+        dateKey(target.period.configuration.effectiveFrom) !== dateKey(start)
+      )
+        fail(409, "Select the first run of the new semi-monthly schedule")
+      const endDate = new Date(start.getTime() - 86_400_000)
+      const source = await tx.payrollConfiguration.findFirst({
+        where: { effectiveTo: endDate, effectiveFrom: { lte: endDate } },
+        orderBy: { effectiveFrom: "desc" },
+      })
+      if (source?.frequency !== "MONTHLY")
+        fail(409, "No immediately preceding monthly schedule was found")
+      const nominal = nominalMonthlyPeriod(dateKey(start))
+      const nominalStart = dateFromKey(nominal.startDate)
+      if (endDate < nominalStart)
+        fail(
+          409,
+          "The schedule starts on a month boundary with no shortened prior month",
+        )
+      const startDate =
+        source.effectiveFrom > nominalStart
+          ? source.effectiveFrom
+          : nominalStart
+      const data = {
+        configurationId: source.id,
+        startDate,
+        endDate,
+        isTransitionAdjustment: true,
+      }
+      const period = await tx.payrollPeriod.upsert({
+        where: {
+          configurationId_startDate_endDate_isTransitionAdjustment: data,
+        },
+        create: {
+          ...data,
+          cutoffLabel: `Transition adjustment · ${dateKey(startDate)} to ${dateKey(endDate)}`,
+          createdById: auth.user.id,
+        },
+        update: {},
+      })
+      const run = await tx.payrollRun.create({
+        data: {
+          transitionTargetRunId: targetId,
+          periodId: period.id,
+          createdById: auth.user.id,
+        },
+        include: runInclude,
+      })
+      await writeWorkforceManagementChange(tx, payrollOperation(auth), {
+        action: WorkforceManagementAction.PAYROLL_RUN_CREATED,
+        origin: WorkforceManagementOrigin.PAYROLL_MANAGEMENT,
+        subjectType: WorkforceManagementSubject.PAYROLL_RUN,
+        subjectId: run.id,
+        changedFields: ["periodId", "runReference"],
+        changes: { periodId: period.id, runReference: run.reference },
+      })
+      return run
+    })
+    return { ...runView(adjustment), transitionTargetRunId: targetId }
+  },
+
+  async getTransitionAdjustment(targetId: string) {
+    const adjustment = await getPrisma()!.payrollRun.findUnique({
+      where: { transitionTargetRunId: targetId },
+      include: runInclude,
+    })
+    return adjustment ? runView(adjustment) : null
+  },
+
   async getRun(runId: string) {
     const run = await getPrisma()!.payrollRun.findUnique({
       where: { id: runId },
@@ -1196,7 +1723,6 @@ export const payrollRunsService = {
       view.latestCalculation ? [view.latestCalculation.id] : [],
     )
     const current = view.latestCalculation
-    const asOf = dateKey(manilaToday())
     const balanceItems =
       run.status === "APPROVED" &&
       current?.approvalEvents.some(
@@ -1204,7 +1730,16 @@ export const payrollRunsService = {
       )
         ? await getPrisma()!.payrollRunItem.findMany({
             where: { calculationId: current.id },
-            select: { id: true, netAmount: true, status: true, currency: true },
+            select: {
+              id: true,
+              netAmount: true,
+              status: true,
+              currency: true,
+              verifiedSettlements: {
+                where: { paymentDate: { lte: manilaToday() } },
+                select: verifiedSettlementSelect,
+              },
+            },
           })
         : null
     const history = await getPrisma()!.workforceManagementChange.findMany({
@@ -1222,6 +1757,29 @@ export const payrollRunsService = {
         actorAccountId: true,
       },
     })
+    const transitionReview =
+      run.transitionTargetRunId && current
+        ? await getPrisma()!.payrollRunCalculation.findUnique({
+            where: { id: current.id },
+            select: { inputSnapshot: true },
+          })
+        : null
+    const obligationBalances = balanceItems?.flatMap((item) => {
+      if (!isPayablePayrollItem(item)) return []
+      const balance = verifiedObligationBalance(
+        item.netAmount,
+        item.verifiedSettlements,
+      )
+      return [
+        {
+          itemId: item.id,
+          approved: balance.approved.toFixed(2),
+          paid: balance.paid.toFixed(2),
+          outstanding: balance.outstanding.toFixed(2),
+          state: balance.state,
+        },
+      ]
+    })
     return {
       ...applyPayslipSummary(
         view,
@@ -1230,11 +1788,18 @@ export const payrollRunsService = {
           : undefined,
       ),
       paymentScheduleHistory: history,
+      obligationBalances,
+      transitionReview: transitionReview?.inputSnapshot ?? null,
       paymentScheduleOutstanding:
         balanceItems?.length && balanceItems.every(isPayablePayrollItem)
-          ? payrollSettlements(asOf, asOf, asOf)
-              .balance(approvedPayrollObligations(balanceItems))
-              .outstanding.toFixed(2)
+          ? sumMoney(
+              balanceItems.map((item) =>
+                verifiedObligationBalance(
+                  item.netAmount!,
+                  item.verifiedSettlements,
+                ).outstanding.toFixed(2),
+              ),
+            )
           : null,
     }
   },
@@ -1299,7 +1864,12 @@ export const payrollRunsService = {
       include: itemInclude,
     })
     if (!item) fail(404, "Payroll run item not found")
-    return itemView(item)
+    const premiumEvidence =
+      await getPrisma()!.payrollPremiumEvidence.findUnique({
+        where: { itemId: item.id },
+        select: { id: true, createdAt: true, evidence: true },
+      })
+    return { ...itemView(item), premiumEvidence }
   },
 
   async calculateRun(auth: AuthContext, runId: string) {
@@ -1359,12 +1929,78 @@ export const payrollRunsService = {
             },
           })
           if (!run) fail(404, "Payroll run not found")
+          const benefitRelease = run.period.isBenefitRelease
+          const adjustment = Boolean(run.transitionTargetRunId)
+          if (adjustment)
+            await tx.$executeRaw`SELECT pg_advisory_xact_lock(848234, 1)`
+          if (
+            adjustment &&
+            (await tx.payrollRun.findFirst({
+              where: {
+                id: { not: run.id },
+                status: { in: ["DRAFT", "CALCULATED", "PENDING_APPROVAL"] },
+                period: {
+                  startDate: { lte: run.period.endDate },
+                  endDate: { gte: run.period.startDate },
+                },
+              },
+              select: { id: true },
+            }))
+          )
+            fail(
+              409,
+              "Resolve overlapping draft payroll before calculating the adjustment",
+            )
+          if (
+            run.period.configuration.frequency === "SEMI_MONTHLY" &&
+            (await tx.payrollRun.findFirst({
+              where: {
+                id: { not: run.id },
+                period: {
+                  startDate: { lte: run.period.endDate },
+                  endDate: { gte: run.period.startDate },
+                },
+              },
+              select: { id: true },
+            }))
+          )
+            fail(
+              409,
+              "Resolve overlapping payroll runs before calculating this cutoff",
+            )
           const previousCalculationId = run.calculations[0]?.id ?? null
+          const nominalMonth = nominalMonthlyPeriod(
+            dateKey(run.period.startDate),
+          )
+          const allowanceFrom = adjustment
+            ? run.period.startDate
+            : dateFromKey(nominalMonth.startDate)
+          const allowanceTo = adjustment
+            ? run.period.endDate
+            : dateFromKey(nominalMonth.endDate)
           const candidates = await tx.employee.findMany({
             where: {
+              ...(benefitRelease
+                ? {
+                    id: {
+                      in: (
+                        await tx.payrollBenefitInput.findMany({
+                          where: { runId },
+                          select: { employeeId: true },
+                          distinct: ["employeeId"],
+                        })
+                      ).map(({ employeeId }) => employeeId),
+                    },
+                  }
+                : {}),
               OR: [
                 { startDate: null },
                 { startDate: { lte: run.period.endDate } },
+                {
+                  payrollEmploymentPeriods: {
+                    some: { startDate: { lte: run.period.endDate } },
+                  },
+                },
               ],
             },
             orderBy: [{ fullName: "asc" }, { id: "asc" }],
@@ -1375,12 +2011,22 @@ export const payrollRunsService = {
               employmentType: true,
               status: true,
               startDate: true,
+              payrollEmploymentPeriods: {
+                select: {
+                  id: true,
+                  startDate: true,
+                  lastEmployedDate: true,
+                  verifiedAt: true,
+                  verifiedById: true,
+                },
+                orderBy: { startDate: "asc" },
+              },
               compensations: {
                 where: {
-                  effectiveFrom: { lte: run.period.endDate },
+                  effectiveFrom: { lte: allowanceTo },
                   OR: [
                     { effectiveTo: null },
-                    { effectiveTo: { gte: run.period.startDate } },
+                    { effectiveTo: { gte: allowanceFrom } },
                   ],
                 },
                 orderBy: [{ effectiveFrom: "asc" }, { id: "asc" }],
@@ -1444,10 +2090,17 @@ export const payrollRunsService = {
               },
             },
           })
+          const finalEvidence = await finalPayInputs(tx, runId)
+          const finalByEmployee = new Map(
+            finalEvidence.map((row) => [row.employeeId, row]),
+          )
           // A deactivated person with nothing recorded in the period has no pay
           // to settle, so they must not block everyone else. Overtime always
           // belongs to a workday.
           const isLeftOut = (employee: (typeof candidates)[number]) =>
+            !benefitRelease &&
+            !adjustment &&
+            !finalByEmployee.has(employee.id) &&
             employee.status === "INACTIVE" &&
             employee.attendanceWorkdays.length === 0 &&
             employee.leaveRequestDays.length === 0
@@ -1467,10 +2120,639 @@ export const payrollRunsService = {
             endDate: run.period.endDate,
             configuration: run.period.configuration,
           }
-          const inputs = employees.map((employee) =>
+          const allInputs = employees.map((employee) =>
             inputForEmployee(period, employee),
           )
-          const results = inputs.map(calculatePayrollEmployee)
+          const allowanceTransition = !adjustment
+            ? await readAllowanceTransitionCoverage(
+                tx,
+                period.configuration,
+                nominalMonth,
+              )
+            : null
+          for (const input of allInputs) {
+            input.period.allowanceTransitionStart =
+              allowanceTransition?.transitionStart
+            input.period.allowanceCoveredDates =
+              allowanceTransition?.covered.get(input.employee.id)
+          }
+          const inputs = allInputs.filter(
+            ({ employee, compensationVersions }) => {
+              if (finalByEmployee.has(employee.id)) return true
+              const history = employee.employmentPeriods ?? []
+              if (
+                history.length &&
+                history.every(
+                  (span) =>
+                    span.verified &&
+                    span.lastEmployedDate &&
+                    span.lastEmployedDate < dateKey(period.startDate),
+                )
+              )
+                return false
+              if (
+                adjustment &&
+                compensationVersions.length &&
+                compensationVersions.every(
+                  ({ payType }) => payType !== "MONTHLY",
+                )
+              )
+                return false
+              if (
+                !adjustment &&
+                (period.configuration.frequency !== "SEMI_MONTHLY" ||
+                  (compensationVersions.length &&
+                    compensationVersions.every(
+                      ({ payType }) => payType !== "MONTHLY",
+                    )))
+              )
+                return true
+              return (
+                !history.length ||
+                history.some(
+                  ({ verified, startDate, lastEmployedDate }) =>
+                    !verified ||
+                    (startDate <= dateKey(period.endDate) &&
+                      (!lastEmployedDate ||
+                        lastEmployedDate >= dateKey(period.startDate))),
+                )
+              )
+            },
+          )
+          const includedEmployees = new Set(
+            inputs.map(({ employee }) => employee.id),
+          )
+          for (const input of allInputs) {
+            if (includedEmployees.has(input.employee.id)) continue
+            const problem = allowanceTransitionIssue(input)
+            if (problem) fail(409, problem.message)
+          }
+          if (!inputs.length)
+            fail(409, "No employees are eligible for this payroll period")
+          const transitionEvidence = await readTransitionEvidence(
+            tx,
+            {
+              ...period,
+              configurationId: run.period.configurationId,
+              adjustment,
+            },
+            inputs.map(({ employee }) => employee.id),
+          )
+          const hasClassifiedAllowance =
+            !adjustment &&
+            allInputs.some((input) =>
+              input.allowanceVersions?.some((version) =>
+                version.components.some(({ allowanceBasis }) => allowanceBasis),
+              ),
+            )
+          const hasClassifiedDeduction =
+            !adjustment &&
+            inputs.some((input) =>
+              input.allowanceVersions?.some(({ components }) =>
+                components.some(({ deductionLineageId }) => deductionLineageId),
+              ),
+            )
+          const allowanceWindows = hasClassifiedAllowance
+            ? (
+                await tx.payrollPeriod.findMany({
+                  where: {
+                    isTransitionAdjustment: false,
+                    run: { isNot: null },
+                    startDate: { lte: allowanceTo },
+                    endDate: { gte: allowanceFrom },
+                  },
+                  select: { id: true, startDate: true, endDate: true },
+                })
+              ).map((window) => ({
+                id: window.id,
+                startDate: dateKey(window.startDate),
+                endDate: dateKey(window.endDate),
+              }))
+            : undefined
+          if (allowanceWindows) {
+            for (const input of allInputs) {
+              if (includedEmployees.has(input.employee.id)) continue
+              const problem = allocateClassifiedAllowances({
+                ...input,
+                period: {
+                  ...input.period,
+                  allowanceWindows,
+                  allowancePeriodId: run.period.id,
+                },
+              }).issues.find(
+                ({ code }) => code === "ALLOWANCE_ENTITLEMENT_OWNER_INVALID",
+              )
+              if (problem) fail(409, problem.message)
+            }
+          }
+          for (const input of inputs) {
+            input.period.allowancePeriodId = run.period.id
+            input.period.allowanceWindows = allowanceWindows
+            input.period.transitionAdjustment = adjustment
+            input.period.transitionCoverage = transitionEvidence.coverage.get(
+              input.employee.id,
+            )
+            input.period.transitionReviewStart = transitionEvidence.reviewStart
+            input.period.nextScheduleId = transitionEvidence.nextScheduleId
+            if (adjustment)
+              input.attendance = {
+                policyMissing: false,
+                expectedWorkdays: [],
+                workdays: [],
+                overtimeAdjustments: [],
+              }
+          }
+          for (const input of inputs) {
+            const final = finalByEmployee.get(input.employee.id)
+            input.finalEmploymentId = final?.employmentPeriodId
+            input.benefitOnlyFinalPay = Boolean(
+              final?.details.salaryAccountedEvidence,
+            )
+          }
+          const results = inputs
+            .map((input): ReturnType<typeof calculatePayrollEmployee> =>
+              benefitRelease
+                ? {
+                    employee: input.employee,
+                    status: "CALCULATED",
+                    currency: input.period.currency,
+                    grossAmount: "0.00",
+                    deductionsAmount: "0.00",
+                    netAmount: "0.00",
+                    components: [],
+                    warnings: [],
+                    blocks: [],
+                    compensationSnapshot: [],
+                    attendanceSnapshot: input.attendance,
+                  }
+                : calculatePayrollEmployee(input),
+            )
+            .filter(
+              (item) =>
+                !adjustment ||
+                item.status !== "CALCULATED" ||
+                item.components.some(
+                  ({ componentType }) => componentType === "BASE_EARNING",
+                ),
+            )
+          if (!results.length)
+            fail(409, "No uncovered eligible monthly salary dates remain")
+
+          // Allocate snapshot identities before financial finalization so the
+          // premium engine can use the existing base result exactly once.
+          const calculationId = randomUUID()
+          const itemIds = new Map(
+            results.map((item) => [item.employee.id, randomUUID()]),
+          )
+          const componentIds = new Map<object, string>()
+          const baseItems = results.map((item) => {
+            const components = item.components.map((component) => {
+              const id = randomUUID()
+              componentIds.set(component, id)
+              return { ...component, id }
+            })
+            return JSON.parse(
+              JSON.stringify({
+                id: itemIds.get(item.employee.id)!,
+                employeeId: item.employee.id,
+                status: item.status,
+                grossAmount: item.grossAmount,
+                compensationSnapshot: item.compensationSnapshot,
+                attendanceSnapshot: item.attendanceSnapshot,
+                warnings: item.warnings,
+                blocks: item.blocks,
+                components,
+              }),
+            )
+          }) as IntermediatePremiumBaseItem[]
+          const premiumPreviews = await buildRunPremiumPreviews(
+            tx,
+            calculationId,
+            runId,
+            revision,
+            dateKey(run.period.startDate),
+            dateKey(run.period.endDate),
+            baseItems,
+          )
+
+          // Keep the base snapshot intact, but defer recurring allocations for
+          // reviewed hourly premium drafts until mandatory amounts are known.
+          const deferredDeductions = new Map<
+            string,
+            (typeof results)[number]["components"]
+          >()
+          for (const result of results) {
+            if (
+              benefitRelease ||
+              adjustment ||
+              finalByEmployee.has(result.employee.id) ||
+              run.period.configuration.frequency !== "MONTHLY" ||
+              result.status !== "REVIEW_REQUIRED" ||
+              result.blocks.length ||
+              result.warnings.some(
+                ({ code }) => code !== "OVERTIME_NOT_PRICED",
+              ) ||
+              result.compensationSnapshot.length !== 1 ||
+              result.compensationSnapshot[0]?.payType !== "HOURLY" ||
+              result.netAmount === null ||
+              result.deductionsAmount === null
+            )
+              continue
+            const lines = result.components.filter(
+              ({ componentType, metadata }) =>
+                componentType === "DEDUCTION" &&
+                typeof metadata.deductionLineageId === "string",
+            )
+            if (
+              !lines.length ||
+              result.components.some(
+                (line) =>
+                  line.componentType !== "BASE_EARNING" &&
+                  !lines.includes(line),
+              )
+            )
+              continue
+            const evidence = premiumPreviews.find(
+              (row) => row.itemId === itemIds.get(result.employee.id),
+            )?.evidence as unknown as
+              | { status?: string; financialBasisFingerprint?: string }
+              | undefined
+            const basis = await tx.payrollStatutoryBasis.findFirst({
+              where: {
+                employeeId: result.employee.id,
+                month: run.period.startDate,
+              },
+              orderBy: { revision: "desc" },
+            })
+            const review =
+              basis &&
+              (await tx.payrollHourlyPremiumBasisReview.findUnique({
+                where: { basisId: basis.id },
+              }))
+            if (
+              evidence?.status !== "CALCULATED" ||
+              !review ||
+              review.fingerprint !== evidence.financialBasisFingerprint
+            )
+              continue
+            const previous = lines.reduce(
+              (sum, line) => sum.plus(line.amount!),
+              new Prisma.Decimal(0),
+            )
+            result.components = result.components.filter(
+              (line) => !lines.includes(line),
+            )
+            result.deductionsAmount = new Prisma.Decimal(
+              result.deductionsAmount,
+            )
+              .minus(previous)
+              .toFixed(2)
+            result.netAmount = new Prisma.Decimal(result.netAmount)
+              .plus(previous)
+              .toFixed(2)
+            deferredDeductions.set(result.employee.id, lines)
+          }
+          await applyPayrollBenefits(tx, run, results)
+          await applyFinalPay(tx, run, finalEvidence, results)
+          const statutoryTableVersion = benefitRelease
+            ? null
+            : await applyStatutoryContributions(tx, run, results)
+          // Bind reviewed premium earnings before withholding classifies gross.
+          const month = nominalMonthlyPeriod(dateKey(run.period.startDate))
+          if (
+            !benefitRelease &&
+            !adjustment &&
+            run.period.configuration.frequency === "MONTHLY" &&
+            dateKey(run.period.startDate) === month.startDate &&
+            dateKey(run.period.endDate) === month.endDate
+          ) {
+            for (const result of results) {
+              if (
+                result.status !== "REVIEW_REQUIRED" ||
+                result.grossAmount === null ||
+                result.blocks.length ||
+                !result.warnings.length ||
+                result.warnings.some(
+                  ({ code }) => code !== "OVERTIME_NOT_PRICED",
+                ) ||
+                finalByEmployee.has(result.employee.id) ||
+                result.compensationSnapshot.length !== 1 ||
+                result.compensationSnapshot[0]?.payType !== "HOURLY"
+              )
+                continue
+              const statutory = result.components.filter(
+                (component) =>
+                  component.componentType === "DEDUCTION" &&
+                  typeof component.metadata.statutoryAgency === "string",
+              )
+              if (
+                statutory.length !== 3 ||
+                result.components.some(
+                  (component) =>
+                    component.componentType !== "BASE_EARNING" &&
+                    !statutory.includes(component),
+                )
+              )
+                continue
+              const preview = premiumPreviews.find(
+                (row) => row.itemId === itemIds.get(result.employee.id),
+              )?.evidence as unknown as
+                | {
+                    status: string
+                    financialBasisFingerprint: string | null
+                    claimReview: { status: string }
+                    totals: {
+                      totalAdditional: string
+                      unpricedApprovedRemainderMilliseconds: number
+                    } | null
+                    classifiedEarnings: {
+                      amount: string
+                      status: string
+                      identity: string
+                      workClassification: string
+                      timeKind: string
+                      compensationId: string
+                      segmentId: string
+                      sessionId: string
+                      overtimeId: string | null
+                      policyId: string
+                      treatments: {
+                        gross: string
+                        sss: string
+                        philhealth: string
+                        pagibig: string
+                        withholding: string
+                        regularOrSupplementary: string
+                        minimumWageEarner: string
+                      }
+                      unresolvedReasons: string[]
+                    }[]
+                  }
+                | undefined
+              if (
+                !preview ||
+                preview.status !== "CALCULATED" ||
+                preview.claimReview.status !== "AVAILABLE_PREVIEW" ||
+                !preview.financialBasisFingerprint ||
+                !preview.totals ||
+                preview.totals.unpricedApprovedRemainderMilliseconds !== 0 ||
+                !statutory.every(
+                  ({ metadata }) =>
+                    metadata.premiumEvidenceFingerprint ===
+                      preview.financialBasisFingerprint &&
+                    typeof metadata.premiumBasisReviewId === "string",
+                )
+              )
+                continue
+              const earnings = preview.classifiedEarnings.filter((row) =>
+                new Prisma.Decimal(row.amount).gt(0),
+              )
+              const total = earnings.reduce(
+                (sum, row) => sum.plus(row.amount),
+                new Prisma.Decimal(0),
+              )
+              if (
+                !earnings.length ||
+                !earnings.some((row) => row.identity === "OVERTIME") ||
+                !total.eq(preview.totals.totalAdditional) ||
+                !earnings.every(
+                  (row) =>
+                    row.status === "REVIEWED" &&
+                    row.unresolvedReasons.length === 0 &&
+                    row.treatments.gross === "INCLUDED" &&
+                    row.treatments.sss === "INCLUDED" &&
+                    row.treatments.philhealth === "EXCLUDED" &&
+                    row.treatments.pagibig === "EXCLUDED" &&
+                    row.treatments.withholding === "INCLUDED" &&
+                    row.treatments.regularOrSupplementary === "SUPPLEMENTARY" &&
+                    row.treatments.minimumWageEarner === "EXCLUDED" &&
+                    ["OVERTIME", "ADDITIONAL_BASIC_COMPENSATION"].includes(
+                      row.identity,
+                    ) &&
+                    row.workClassification === "ORDINARY" &&
+                    row.timeKind === "OVERTIME" &&
+                    row.compensationId === result.compensationSnapshot[0]?.id &&
+                    row.overtimeId &&
+                    row.segmentId &&
+                    row.sessionId &&
+                    row.policyId,
+                ) ||
+                new Prisma.Decimal(result.grossAmount)
+                  .plus(total)
+                  .gt("999999999999.99")
+              )
+                continue
+              for (const row of earnings)
+                result.components.push({
+                  componentType: "PREMIUM_EARNING",
+                  status: "CALCULATED",
+                  sourceId: row.overtimeId,
+                  name:
+                    row.identity === "OVERTIME"
+                      ? "Ordinary overtime premium"
+                      : "Overtime basic earnings",
+                  amount: row.amount,
+                  metadata: {
+                    segmentId: row.segmentId,
+                    sessionId: row.sessionId,
+                    compensationId: row.compensationId,
+                    policyId: row.policyId,
+                    premiumIdentity: row.identity,
+                    premiumWithholding: row.treatments.withholding,
+                    premiumTaxClass: row.treatments.regularOrSupplementary,
+                    premiumMwe: row.treatments.minimumWageEarner,
+                    premiumEvidenceFingerprint:
+                      preview.financialBasisFingerprint,
+                    premiumBasisReviewId:
+                      statutory[0]!.metadata.premiumBasisReviewId,
+                  },
+                })
+              result.grossAmount = new Prisma.Decimal(result.grossAmount)
+                .plus(total)
+                .toFixed(2)
+              result.netAmount = new Prisma.Decimal(result.netAmount!)
+                .plus(total)
+                .toFixed(2)
+              result.warnings = result.warnings.filter(
+                ({ code }) => code !== "OVERTIME_NOT_PRICED",
+              )
+              result.warnings.push({
+                code: "PREMIUM_FINANCIAL_INTEGRATION_REQUIRED",
+                message:
+                  "Premium gross requires completion of the remaining financial calculation before approval.",
+              })
+            }
+          }
+          for (const result of results) {
+            const previous = deferredDeductions.get(result.employee.id)
+            if (
+              !previous ||
+              result.components.some(
+                ({ componentType }) => componentType === "PREMIUM_EARNING",
+              )
+            )
+              continue
+            result.components.push(...previous)
+            if (result.deductionsAmount !== null && result.netAmount !== null) {
+              const total = previous.reduce(
+                (sum, line) => sum.plus(line.amount!),
+                new Prisma.Decimal(0),
+              )
+              result.deductionsAmount = new Prisma.Decimal(
+                result.deductionsAmount,
+              )
+                .plus(total)
+                .toFixed(2)
+              result.netAmount = new Prisma.Decimal(result.netAmount)
+                .minus(total)
+                .toFixed(2)
+              if (new Prisma.Decimal(result.netAmount).lt(0)) {
+                result.status = "BLOCKED"
+                result.grossAmount =
+                  result.deductionsAmount =
+                  result.netAmount =
+                    null
+                result.blocks.push({
+                  code: "DEDUCTIONS_EXCEED_GROSS",
+                  message:
+                    "Available pay does not cover the recorded deductions.",
+                })
+              }
+            }
+          }
+          await applyWithholdingTax(tx, run, results)
+          for (const result of results) {
+            const previous = deferredDeductions.get(result.employee.id)
+            if (
+              !previous ||
+              !result.components.some(
+                ({ componentType }) => componentType === "PREMIUM_EARNING",
+              )
+            )
+              continue
+            if (
+              result.status !== "REVIEW_REQUIRED" ||
+              result.netAmount === null ||
+              result.deductionsAmount === null ||
+              !result.components.some(
+                ({ metadata }) => typeof metadata.withholdingTable === "string",
+              )
+            ) {
+              result.components.push(...previous)
+              if (result.deductionsAmount !== null)
+                result.deductionsAmount = new Prisma.Decimal(
+                  result.deductionsAmount,
+                )
+                  .plus(
+                    previous.reduce(
+                      (sum, line) => sum.plus(line.amount!),
+                      new Prisma.Decimal(0),
+                    ),
+                  )
+                  .toFixed(2)
+              result.netAmount = null
+              continue
+            }
+            const source = inputs.find(
+              ({ employee }) => employee.id === result.employee.id,
+            )!
+            const available = BigInt(
+              new Prisma.Decimal(result.netAmount).mul(100).toFixed(0),
+            )
+            const allocation = allocateRecurringDeductions(source, available)
+            if (allocation.issues.length) {
+              result.status = "BLOCKED"
+              result.grossAmount =
+                result.deductionsAmount =
+                result.netAmount =
+                  null
+              result.blocks.push(...allocation.issues)
+              continue
+            }
+            const total = new Prisma.Decimal(allocation.total.toString()).div(
+              100,
+            )
+            result.components.push(...allocation.lines)
+            result.deductionsAmount = new Prisma.Decimal(
+              result.deductionsAmount,
+            )
+              .plus(total)
+              .toFixed(2)
+            result.netAmount = new Prisma.Decimal(result.netAmount)
+              .minus(total)
+              .toFixed(2)
+          }
+          const reconciledPremiums = new Set<string>()
+          for (const result of results) {
+            if (
+              result.components.some(
+                ({ componentType }) => componentType === "PREMIUM_EARNING",
+              )
+            ) {
+              if (
+                result.status === "REVIEW_REQUIRED" &&
+                result.blocks.length === 0 &&
+                result.warnings.length === 1 &&
+                result.warnings[0]?.code ===
+                  "PREMIUM_FINANCIAL_INTEGRATION_REQUIRED" &&
+                result.components.some(
+                  ({ metadata }) =>
+                    typeof metadata.withholdingTable === "string",
+                ) &&
+                result.netAmount !== null
+              ) {
+                reconciledPremiums.add(result.employee.id)
+                result.status = "CALCULATED"
+              } else result.netAmount = null
+            }
+          }
+          const hasCarryForward =
+            !benefitRelease &&
+            !adjustment &&
+            (await applyCarryForwardAllocations(tx, runId, results))
+          const hasLoanRepayments =
+            !benefitRelease &&
+            !adjustment &&
+            (await applyEmployeeLoanRepayments(tx, run.period, results))
+          for (const result of results) {
+            if (
+              reconciledPremiums.has(result.employee.id) &&
+              result.status === "CALCULATED"
+            ) {
+              result.warnings = []
+            }
+          }
+          validateFinalPayOffsets(finalEvidence, results)
+          for (const result of results) {
+            const claims = result.components.flatMap(({ metadata }) =>
+              allowanceClaimSlots(metadata),
+            )
+            if (
+              claims.length &&
+              (await tx.payrollAllowanceClaim.findFirst({
+                where: {
+                  employeeId: result.employee.id,
+                  OR: claims.map(({ lineageId, nominalMonth, slot }) => ({
+                    lineageId,
+                    nominalMonth,
+                    slot,
+                  })),
+                },
+                select: { calculationId: true },
+              }))
+            ) {
+              result.status = "BLOCKED"
+              result.grossAmount =
+                result.deductionsAmount =
+                result.netAmount =
+                  null
+              result.blocks.push({
+                code: "ALLOWANCE_ENTITLEMENT_ALREADY_CLAIMED",
+                message:
+                  "An approved payroll revision already claims this allowance installment.",
+              })
+            }
+          }
           const calculatedCount = results.filter(
             (item) => item.status === "CALCULATED",
           ).length
@@ -1503,6 +2785,7 @@ export const payrollRunsService = {
           )
           const calculation = await tx.payrollRunCalculation.create({
             data: {
+              id: calculationId,
               runId,
               revision,
               status,
@@ -1515,7 +2798,21 @@ export const payrollRunsService = {
               reviewItemCount: reviewCount,
               blockedItemCount: blockedCount,
               inputSnapshot: {
-                algorithmVersion: "conservative-1",
+                ...(statutoryTableVersion ? { statutoryTableVersion } : {}),
+                algorithmVersion: adjustment
+                  ? "monthly-transition-1"
+                  : hasLoanRepayments
+                    ? "employee-loan-1"
+                    : hasCarryForward
+                      ? "deduction-carry-forward-1"
+                      : hasClassifiedDeduction
+                        ? "recurring-deduction-1"
+                        : hasClassifiedAllowance
+                          ? "allowance-1"
+                          : run.period.configuration.frequency ===
+                              "SEMI_MONTHLY"
+                            ? "monthly-base-3"
+                            : "conservative-1",
                 period: {
                   id: run.period.id,
                   startDate: dateKey(run.period.startDate),
@@ -1526,6 +2823,21 @@ export const payrollRunsService = {
                   currency: run.period.configuration.currency.trim(),
                 },
                 employeeCount: results.length,
+                ...(adjustment ||
+                hasClassifiedAllowance ||
+                run.period.configuration.frequency === "SEMI_MONTHLY"
+                  ? {
+                      employment: inputs.map(({ employee }) => ({
+                        employeeId: employee.id,
+                        periods: employee.employmentPeriods ?? [],
+                      })),
+                      transitionObligations: transitionEvidence.obligations,
+                      transitionReviewStart:
+                        transitionEvidence.reviewStart ?? null,
+                      nextScheduleId: transitionEvidence.nextScheduleId ?? null,
+                      transitionTargetRunId: run.transitionTargetRunId,
+                    }
+                  : {}),
                 ...(leftOut.length ? { leftOutEmployees: leftOut } : {}),
                 totalsIncludeOnly:
                   "CALCULATED items; review and blocked results are excluded",
@@ -1536,6 +2848,7 @@ export const payrollRunsService = {
           if (results.length > 0) {
             const savedItems = await tx.payrollRunItem.createManyAndReturn({
               data: results.map((item) => ({
+                id: itemIds.get(item.employee.id)!,
                 calculationId: calculation.id,
                 employeeId: item.employee.id,
                 employeeNumberSnapshot: item.employee.employeeNumber,
@@ -1555,13 +2868,14 @@ export const payrollRunsService = {
               })),
               select: { id: true, employeeId: true },
             })
-            const itemIds = new Map(
+            const savedItemIds = new Map(
               savedItems.map(({ id, employeeId }) => [employeeId, id]),
             )
             const components = results.flatMap((item) => {
-              const itemId = itemIds.get(item.employee.id)
+              const itemId = savedItemIds.get(item.employee.id)
               if (!itemId) throw new Error("Payroll result was not persisted")
               return item.components.map((component) => ({
+                id: componentIds.get(component) ?? randomUUID(),
                 itemId,
                 componentType: component.componentType,
                 status: component.status,
@@ -1574,6 +2888,7 @@ export const payrollRunsService = {
             if (components.length > 0) {
               await tx.payrollRunItemComponent.createMany({ data: components })
             }
+            await persistRunPremiumPreviews(tx, premiumPreviews)
           }
           await writeWorkforceManagementChange(tx, operation, {
             action: previousCalculationId

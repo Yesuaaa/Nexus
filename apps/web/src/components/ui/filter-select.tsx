@@ -82,6 +82,7 @@ export function FilterSelect<T extends string>({
   menuClassName,
   fitOptions = false,
   surface = "transparent",
+  fullWidth = false,
 }: {
   value: T
   options: FilterSelectOption<T>[]
@@ -102,6 +103,8 @@ export function FilterSelect<T extends string>({
   /** Wrap trigger and option labels within the matching trigger/popup width. */
   fitOptions?: boolean
   surface?: "transparent" | "card"
+  /** Fill the available width when used as a form field. */
+  fullWidth?: boolean
 }) {
   const selectedIndex = options.findIndex((option) => option.value === value)
   const selected = options[selectedIndex]
@@ -112,6 +115,7 @@ export function FilterSelect<T extends string>({
     <div
       className={cn(
         "relative w-max min-w-0 max-w-full flex-none max-[560px]:w-full",
+        fullWidth && "w-full",
         className,
       )}
     >
@@ -126,6 +130,7 @@ export function FilterSelect<T extends string>({
         <SelectTrigger
           className={cn(
             filterSelectTriggerClass,
+            fullWidth && "w-full",
             surface === "card" && "bg-card",
             triggerClassName,
             fitOptions && filterSelectLabelWrapClass,

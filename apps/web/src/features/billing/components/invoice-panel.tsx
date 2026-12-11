@@ -27,6 +27,7 @@ import { FilterSelect } from "@/components/ui/filter-select"
 import { InvoiceDeliveryHistory } from "./invoice-delivery-history"
 import { InvoiceCollectionScheduleSection } from "./invoice-collection-schedule-section"
 import { InvoicePdfDownload } from "./invoice-pdf-download"
+import { PaymentEvidence } from "./payment-evidence"
 import type { ServiceRequestStatus } from "@/features/service-operations/model/service-request-contracts"
 
 // The API rejects payment dates after today's date in Manila.
@@ -410,6 +411,11 @@ export function InvoicePanel({
             {invoice.workflowPayment.reference}
           </p>
         )}
+        {invoice.workflowPayment && (
+          <PaymentEvidence
+            metadataPath={`/api/billing/invoices/${encodeURIComponent(invoice.id)}/payment-evidence`}
+          />
+        )}
         {Number(invoice.workflowPayment?.refundedAmount ?? 0) > 0 && (
           <p>
             Commencement refund:{" "}
@@ -423,6 +429,11 @@ export function InvoicePanel({
                 {Number(payment.amount) < 0 && "Refund "}
                 {money(payment.amount)} · {payment.paidAt.slice(0, 10)}{" "}
                 {payment.reference} {payment.methodLabel} {payment.note}
+                {Number(payment.amount) > 0 && (
+                  <PaymentEvidence
+                    acknowledgmentPath={`/api/billing/invoices/${encodeURIComponent(invoice.id)}/payments/${encodeURIComponent(payment.id)}/acknowledgment`}
+                  />
+                )}
               </li>
             ))}
           </ul>

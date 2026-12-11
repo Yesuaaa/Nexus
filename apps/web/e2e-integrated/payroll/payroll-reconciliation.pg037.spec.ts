@@ -50,7 +50,7 @@ test("PG-037-F006-A024-T024 records and reviews synthetic reconciliation through
 }) => {
   const initial = await state(page)
   await authenticate(page, "writer")
-  const url = "/module/payroll/reconciliation?run=" + initial.run
+  const url = "/module/payroll/reconciliation/exceptions?run=" + initial.run
   const path = "/api/payroll/runs/" + initial.run + "/reconciliation"
   await page.goto(url)
   const awaitPost = (suffix: string) =>

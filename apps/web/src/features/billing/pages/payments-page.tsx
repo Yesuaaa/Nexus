@@ -62,6 +62,13 @@ import {
   paymentDay,
   type Collection,
 } from "../components/payment-details"
+import { InvoicePanel, type BillingInvoice } from "../components/invoice-panel"
+import { InvoiceDraftPanel } from "../components/invoice-draft-panel"
+import { usePortalAccount } from "@/features/auth/providers/account-context"
+import {
+  canManageBilling,
+  canUseAdminPage,
+} from "@/features/auth/model/permissions"
 
 type CollectionPage = { rows: Collection[]; total: number; pageSize: number }
 type PaymentSummary = {
@@ -390,11 +397,14 @@ export function PaymentsPage() {
 
 type SandboxAttempt = {
   id: string
+  invoiceId: string
   reference: string
   amount: string
   currency: string
   status: string
   exception: string | null
+  isTest: boolean
+  hosted: boolean
   invoice: { invoiceNumber: string }
 }
 type SandboxPage = {
@@ -405,9 +415,32 @@ type SandboxPage = {
 }
 
 function SandboxReconciliation() {
+  const account = usePortalAccount()
   const [page, setPage] = useState(1)
   const [filter, setFilter] = useState("")
   const [selected, setSelected] = useState<SandboxAttempt | null>(null)
+  const [invoice, setInvoice] = useState<BillingInvoice | null>(null)
+  const [draft, setDraft] = useState<BillingInvoice | null>(null)
+  const [replacement, setReplacement] = useState(false)
+  const [openError, setOpenError] = useState("")
+  const [openingInvoice, setOpeningInvoice] = useState(false)
+  const canReadInvoice = canUseAdminPage(account, "billing-invoices", "read")
+  async function openInvoice(attempt: SandboxAttempt) {
+    setSelected(null)
+    setOpenError("")
+    setOpeningInvoice(true)
+    try {
+      const result = await apiRequest<{ rows: BillingInvoice[] }>(
+        `/api/billing/invoices?id=${encodeURIComponent(attempt.invoiceId)}`,
+      )
+      if (!result.rows[0]) throw new Error("Invoice not found.")
+      setInvoice(result.rows[0])
+    } catch {
+      setOpenError("Could not open the invoice. Try again.")
+    } finally {
+      setOpeningInvoice(false)
+    }
+  }
   const { data, loading, error, retry } = useAsyncResource(
     (signal) =>
       apiRequest<SandboxPage>(
@@ -417,10 +450,14 @@ function SandboxReconciliation() {
       ),
     [page, filter],
   )
-  if (!data?.enabled) return null
+  if (!data && error) return <Alert>{error}</Alert>
+  if (!data) return <p role="status">Loading checkout attempts…</p>
+  if (!data.enabled) return null
   return (
-    <section aria-label="Sandbox reconciliation" className="grid gap-3">
-      <h2 className="font-semibold">Sandbox reconciliation</h2>
+    <section aria-label="Payment reconciliation" className="grid gap-3">
+      <h2 className="font-semibold">Payment reconciliation</h2>
+      {openError && <Alert>{openError}</Alert>}
+      {openingInvoice && <p role="status">Loading invoice details…</p>}
       <div className="flex flex-wrap items-center gap-2.5">
         <FilterSelect
           fitOptions
@@ -431,7 +468,7 @@ function SandboxReconciliation() {
             setPage(1)
           }}
           options={[
-            { value: "", label: "All sandbox attempts" },
+            { value: "", label: "All checkout attempts" },
             { value: "exceptions", label: "Exceptions" },
           ]}
         />
@@ -456,7 +493,7 @@ function SandboxReconciliation() {
         (loading || data.rows.length ? (
           <Table
             density="directory"
-            aria-label="Sandbox attempts"
+            aria-label="Checkout attempts"
             aria-busy={loading}
           >
             <TableHeader tinted>
@@ -500,6 +537,7 @@ function SandboxReconciliation() {
                       >
                         {humanizeEnum(row.status)}
                       </Pill>
+                      {row.isTest && <Pill tone="warning">Test</Pill>}
                     </TableCell>
                     <TableCell className="text-center">
                       <Button
@@ -519,7 +557,7 @@ function SandboxReconciliation() {
           </Table>
         ) : (
           <DataTableEmptyState
-            title="No sandbox attempts"
+            title="No checkout attempts"
             description="Matching checkout attempts will appear here."
           />
         ))}
@@ -529,13 +567,53 @@ function SandboxReconciliation() {
           total={data.total}
           page={page}
           totalPages={Math.ceil(data.total / data.pageSize)}
-          label="Sandbox attempt pages"
+          label="Checkout attempt pages"
           onPageChange={setPage}
           disabled={loading}
         />
       )}
       {selected && (
-        <SandboxDetails attempt={selected} onClose={() => setSelected(null)} />
+        <SandboxDetails
+          attempt={selected}
+          onClose={() => setSelected(null)}
+          onViewInvoice={
+            canReadInvoice ? () => void openInvoice(selected) : undefined
+          }
+        />
+      )}
+      {invoice && (
+        <InvoicePanel
+          invoice={invoice}
+          canManage={
+            canManageBilling(account) &&
+            canUseAdminPage(account, "billing-invoices", "edit")
+          }
+          canCreate={
+            canManageBilling(account) &&
+            canUseAdminPage(account, "billing-invoices", "create")
+          }
+          onClose={() => setInvoice(null)}
+          onChanged={retry}
+          onEdit={(item) => {
+            setInvoice(null)
+            setReplacement(false)
+            setDraft(item)
+          }}
+          onReplace={(item) => {
+            setInvoice(null)
+            setReplacement(true)
+            setDraft(item)
+          }}
+        />
+      )}
+      {draft && (
+        <InvoiceDraftPanel
+          accountId={account.id}
+          invoice={draft}
+          replacement={replacement}
+          onClose={() => setDraft(null)}
+          onSaved={retry}
+        />
       )}
     </section>
   )
@@ -544,9 +622,11 @@ function SandboxReconciliation() {
 function SandboxDetails({
   attempt,
   onClose,
+  onViewInvoice,
 }: {
   attempt: SandboxAttempt
   onClose: () => void
+  onViewInvoice?: () => void
 }) {
   const panel = useSidePanel(onClose)
   return (
@@ -554,8 +634,14 @@ function SandboxDetails({
       <SidePanelHeader
         title={attempt.invoice.invoiceNumber}
         eyebrow="Invoice checkout"
-        description="Local simulator outcome"
-        meta={<Pill tone="warning">Test payment</Pill>}
+        description={
+          attempt.hosted ? "Xendit checkout" : "Local simulator outcome"
+        }
+        meta={
+          <Pill tone={attempt.isTest ? "warning" : "neutral"}>
+            {attempt.isTest ? "Test payment" : "Live payment"}
+          </Pill>
+        }
         wrapTitle
       />
       <SidePanelBody density="compact">
@@ -573,8 +659,18 @@ function SandboxDetails({
           </DetailList>
         </SidePanelSection>
         {attempt.exception && <Alert>{attempt.exception}</Alert>}
+        {attempt.status === "EXCEPTION" && !attempt.isTest && (
+          <p className="text-xs text-muted-foreground">
+            Open this invoice in Invoices to review the held payment.
+          </p>
+        )}
       </SidePanelBody>
       <SidePanelFooter>
+        {attempt.status === "EXCEPTION" && !attempt.isTest && onViewInvoice && (
+          <SidePanelButton onClick={onViewInvoice}>
+            View invoice
+          </SidePanelButton>
+        )}
         <SidePanelButton variant="secondary" onClick={() => panel.close()}>
           Close
         </SidePanelButton>

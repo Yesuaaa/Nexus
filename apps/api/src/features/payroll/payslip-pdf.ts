@@ -87,8 +87,8 @@ export function renderPayslipPdf(
       true,
     )
     text("EMPLOYEE PAYSLIP", 405, 790, 12, true, blue)
-    text(data.period, 405, 773, 9, false, muted)
-    text(`Approved revision ${data.revision}`, 405, 759, 9, false, muted)
+    text(data.dates, 405, 773, 9, true, muted)
+    text(data.period, 405, 759, 8, false, muted)
     rule(margin, margin + width, 749)
     if (continued) text("Financial breakdown continued", margin, 725, 11, true)
   }

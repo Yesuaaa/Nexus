@@ -9,10 +9,39 @@ import { createServer as createTcpServer, type Socket } from "node:net"
 import { createSecureContext, TLSSocket } from "node:tls"
 import {
   auditPayrollDatabasePermissions,
+  payrollAppendOnlyTables,
   requireExplicitPayrollAuditUrl,
   type PayrollAuditQueryClient,
 } from "../../../src/lib/payroll-db-permissions-audit.js"
 import { databasePoolConfig } from "../../../src/lib/postgres-connection.js"
+
+test("payroll audit inventories Phase 3 append-only records", () => {
+  assert.deepEqual(payrollAppendOnlyTables().sort(), [
+    "PayrollAgencyObligation",
+    "PayrollAgencyRemittance",
+    "PayrollAllowanceClaim",
+    "PayrollBenefitClaim",
+    "PayrollBenefitInput",
+    "PayrollDeductionEvidence",
+    "PayrollDeductionInstallment",
+    "PayrollDeductionSlot",
+    "PayrollEmployeeLoan",
+    "PayrollEmployeeLoanChange",
+    "PayrollEmployeeLoanStop",
+    "PayrollFinalPayClaim",
+    "PayrollFinalPayInput",
+    "PayrollForm2316Event",
+    "PayrollLoanInstallment",
+    "PayrollLoanInstallmentReplacement",
+    "PayrollReconciliationDecision",
+    "PayrollStatutoryBasis",
+    "PayrollStatutoryClaim",
+    "PayrollStatutoryObligation",
+    "PayrollTaxInput",
+    "PayrollTaxSnapshot",
+    "PayrollVerifiedSettlement",
+  ])
+})
 
 test("Payroll PostgreSQL connection config preserves local and verified TLS behavior", () => {
   const localUrl =

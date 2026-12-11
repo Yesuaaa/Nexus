@@ -1,5 +1,9 @@
 "use client"
 
+import Link from "next/link"
+import { Button } from "@/components/ui/button"
+import { canUseAdminPage } from "@/features/auth/model/permissions"
+import { usePortalAccount } from "@/features/auth/providers/account-context"
 import { EmptyState } from "@/components/ui/empty-state"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Pill } from "@/components/ui/pill"
@@ -38,6 +42,7 @@ export function PayrollRunDetailsPanel({
   onClose: () => void
   onChanged: () => void
 }) {
+  const account = usePortalAccount()
   const details = usePayrollRunDetails({
     runId,
     approvalRevisionId,
@@ -55,6 +60,7 @@ export function PayrollRunDetailsPanel({
     runBodyRef,
     summary,
     returnToRunRef,
+    selectedItem,
     setSelectedItem,
     reviewIsCurrent,
     pending,
@@ -66,8 +72,15 @@ export function PayrollRunDetailsPanel({
   return (
     <>
       <SidePanel
+        layout="responsive"
         open={Boolean(runId)}
         onOpenChange={(open) => !open && closePanel()}
+        onEscapeKeyDown={(event) => {
+          if (!approvals && selectedItem) {
+            event.preventDefault()
+            setSelectedItem(null)
+          }
+        }}
       >
         {runId && (
           <>
@@ -75,7 +88,18 @@ export function PayrollRunDetailsPanel({
               title={
                 approvals
                   ? "Approval Details"
-                  : (run.data?.period.cutoffLabel ?? "Payroll run details")
+                  : run.data?.period.cutoffLabel &&
+                      /^\d{4}-(0[1-9]|1[0-2])$/.test(
+                        run.data.period.cutoffLabel,
+                      )
+                    ? new Intl.DateTimeFormat("en-PH", {
+                        month: "long",
+                        year: "numeric",
+                        timeZone: "UTC",
+                      }).format(
+                        new Date(`${run.data.period.cutoffLabel}-01T00:00:00Z`),
+                      )
+                    : (run.data?.period.cutoffLabel ?? "Payroll run details")
               }
               description={
                 run.data
@@ -103,6 +127,16 @@ export function PayrollRunDetailsPanel({
               }
             />
             <SidePanelBody ref={runBodyRef}>
+              {run.data?.transitionTargetRunId &&
+                canUseAdminPage(account, "payroll-reconciliation", "read") && (
+                  <Button asChild variant="outline">
+                    <Link
+                      href={`/module/payroll/reconciliation?run=${encodeURIComponent(run.data.id)}&review=transition`}
+                    >
+                      Review transition evidence
+                    </Link>
+                  </Button>
+                )}
               {run.loading ? (
                 <div aria-busy="true">
                   <span className="sr-only" role="status">
@@ -149,7 +183,7 @@ export function PayrollRunDetailsPanel({
                     <TabsTrigger
                       value="employees"
                       variant="underline"
-                      disabled={!summary}
+                      disabled={!summary && !run.data.period.isBenefitRelease}
                     >
                       Employees
                     </TabsTrigger>

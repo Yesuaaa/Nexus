@@ -31,6 +31,17 @@
  */
 import { Prisma } from "../../generated/prisma/client.js"
 
+/** Acquire before any query in a payroll source writer or approval transaction. */
+export async function lockPayrollPremiumSources(
+  tx: Prisma.TransactionClient,
+  mode: "approval" | "source",
+) {
+  if (mode === "approval")
+    await tx.$executeRaw`LOCK TABLE "PayrollPremiumPolicy" IN SHARE MODE`
+  else
+    await tx.$executeRaw`LOCK TABLE "PayrollPremiumPolicy" IN ROW EXCLUSIVE MODE`
+}
+
 export type LockableTable =
   | "AttendanceAdjustment"
   | "LeaveRequest"
