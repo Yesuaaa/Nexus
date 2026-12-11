@@ -62,7 +62,6 @@ import {
   paymentDay,
   type Collection,
 } from "../components/payment-details"
-import { money } from "../model/format"
 
 type CollectionPage = { rows: Collection[]; total: number; pageSize: number }
 type PaymentSummary = {

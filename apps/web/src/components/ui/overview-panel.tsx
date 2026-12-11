@@ -605,6 +605,7 @@ export function RowsSkeleton({ rows = 4 }: { rows?: number }) {
 }
 
 export const tableClass = "w-full border-collapse text-xs"
+export const paddedTableClass = `${tableClass} [&_th]:px-4 [&_th]:py-3 [&_td]:px-4 [&_td]:py-3`
 export const headCellClass =
   "border-b border-[color:var(--portal-border,#e3e7ed)] pb-2 text-left text-[11px] font-medium text-muted-foreground"
 export const cellClass =

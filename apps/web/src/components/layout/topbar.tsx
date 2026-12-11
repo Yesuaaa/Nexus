@@ -7,6 +7,7 @@ import { MenuIcon } from "./icons"
 import { iconButtonClass } from "./styles"
 import { WorkflowNotifications } from "@/features/workflow-notifications/components/workflow-notifications"
 import { AppearanceToggle } from "@/features/settings/components/appearance-toggle"
+import { usePreferences } from "@/features/settings/providers/preferences-provider"
 
 export function Topbar({
   drawerOpen,
@@ -24,6 +25,7 @@ export function Topbar({
   minimal?: boolean
 }) {
   const controlsRef = useRef<HTMLDivElement>(null)
+  const { appearance } = usePreferences()
   const headerRef = useRef<HTMLElement>(null)
 
   useLayoutEffect(() => {
@@ -52,7 +54,11 @@ export function Topbar({
     >
       {minimal ? (
         <img
-          src="/auth/converyn-logo-w-text.svg"
+          src={
+            appearance === "dark"
+              ? "/auth/converyn-logo-w-text-white.svg"
+              : "/auth/converyn-logo-w-text.svg"
+          }
           alt="Converyn"
           className="h-[56px] w-[112px] flex-none object-contain"
         />

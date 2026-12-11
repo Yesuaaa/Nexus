@@ -964,7 +964,6 @@ function ConversationInbox({
                   key={`project:${entry.id}`}
                   conversation={entry.conversation}
                   accountId={account.id}
-                  isClient={isClient}
                   projectId={projectId}
                   view={view}
                   railCollapsed={railCollapsed}

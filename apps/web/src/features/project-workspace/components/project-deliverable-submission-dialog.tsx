@@ -1,6 +1,6 @@
 "use client"
 
-import { FormTextarea } from "@/components/ui/form-input"
+import { FormInput, FormTextarea } from "@/components/ui/form-input"
 
 import { useId, useRef, useState, type FormEvent } from "react"
 import { Alert } from "@/components/ui/alert"
@@ -163,11 +163,11 @@ export function ProjectDeliverableSubmissionDialog({
             </div>
             <label className="grid gap-2 text-xs font-medium">
               Deliverable file
-              <input
+              <FormInput
                 type="file"
                 accept={attachmentAccept}
                 disabled={busy}
-                className="min-w-0 text-xs"
+                className="h-auto min-h-11 cursor-pointer bg-[var(--portal-control-surface,var(--background))] text-xs text-[color:var(--portal-foreground,#182235)] file:mr-3 file:cursor-pointer file:rounded-md file:border-0 file:bg-[var(--portal-selected,#eaf0fa)] file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-[color:var(--portal-selected-text,#24437e)] disabled:file:cursor-not-allowed"
                 onChange={(event) => {
                   setFile(event.target.files?.[0] ?? null)
                   pendingId.current = null

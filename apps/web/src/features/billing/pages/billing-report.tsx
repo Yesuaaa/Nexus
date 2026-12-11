@@ -995,14 +995,20 @@ export function BillingReport({
     "grid items-center gap-2 max-[560px]:gap-1",
     isPlanning
       ? "grid-cols-[minmax(0,0.9fr)_minmax(0,1.15fr)_minmax(0,1.65fr)_minmax(0,1fr)_minmax(0,1.25fr)_minmax(0,0.65fr)_minmax(0,1.1fr)_minmax(0,1.35fr)_4.5rem]"
-      : "grid-cols-[repeat(var(--report-columns),minmax(0,1fr))]",
+      : isPayroll
+        ? "grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,0.65fr)_minmax(0,1.2fr)_minmax(0,1.6fr)_minmax(0,1.1fr)_minmax(0,1.1fr)_minmax(0,1.4fr)_minmax(0,1.2fr)_3.5rem]"
+        : "grid-cols-[repeat(var(--report-columns),minmax(0,1fr))]",
   )
   const detailGrid = cn(
     revenueGrid,
     stackRows &&
       "@max-[1000px]:grid-cols-2 @max-[1000px]:gap-x-3 @max-[1000px]:gap-y-2",
   )
-  const headerGrid = cn(revenueGrid, stackRows && "@max-[1000px]:hidden")
+  const headerGrid = cn(
+    revenueGrid,
+    stackRows && "@max-[1000px]:hidden",
+    isPayroll && "min-h-14 py-3 leading-5",
+  )
   const ColumnHeader = responsive ? ResponsiveDataTableColumnHeader : TableHead
   const ReportRow = responsive ? ResponsiveDataTableRow : TableRow
   const ReportCell = responsive ? ResponsiveDataTableCell : TableCell
@@ -1071,6 +1077,8 @@ export function BillingReport({
               setPage(1)
             }}
           />
+        ) : isPayroll ? (
+          column.replace("As-of", "As\u2011of")
         ) : (
           column
         )}
