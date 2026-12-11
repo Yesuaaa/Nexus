@@ -91,18 +91,22 @@ export function formatCalculatedTotal(
 }
 
 export function groupCalculationIssues(issues: PayrollCalculationIssue[]) {
-  const groups = new Map<string, { message: string; references: Set<string> }>()
+  const groups = new Map<
+    string,
+    { code: string; message: string; references: Set<string> }
+  >()
   for (const { code, message, reference } of issues) {
     const key = JSON.stringify([code, message])
     let group = groups.get(key)
     if (!group) {
-      group = { message, references: new Set() }
+      group = { code, message, references: new Set() }
       groups.set(key, group)
     }
     if (reference) group.references.add(reference)
   }
-  return [...groups].map(([key, { message, references }]) => ({
+  return [...groups].map(([key, { code, message, references }]) => ({
     key,
+    code,
     message,
     references: [...references],
   }))

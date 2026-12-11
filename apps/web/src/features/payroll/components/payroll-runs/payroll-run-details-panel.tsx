@@ -215,6 +215,14 @@ export function PayrollRunDetailsPanel({
               <SidePanelButton variant="secondary" onClick={closePanel}>
                 Close
               </SidePanelButton>
+              {details.selectedItem && run.data && details.canRecalculate && (
+                <SidePanelButton
+                  disabled={pending}
+                  onClick={() => details.setConfirmRecalculate(true)}
+                >
+                  Recalculate payroll run
+                </SidePanelButton>
+              )}
               {approvals &&
                 canManage &&
                 run.data?.status === "PENDING_APPROVAL" &&

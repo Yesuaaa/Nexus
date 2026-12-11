@@ -32,6 +32,7 @@ export function ConfirmationDialog({
   pendingLabel,
   cancelLabel = "Cancel",
   pending,
+  confirmDisabled = false,
   destructive = true,
   error = "",
   onClose,
@@ -48,6 +49,7 @@ export function ConfirmationDialog({
   pendingLabel: string
   cancelLabel?: string
   pending: boolean
+  confirmDisabled?: boolean
   destructive?: boolean
   error?: string
   onClose: () => void
@@ -72,7 +74,7 @@ export function ConfirmationDialog({
           className="flex min-h-0 flex-1 flex-col"
           onSubmit={(event) => {
             event.preventDefault()
-            if (!pending) onConfirm()
+            if (!pending && !confirmDisabled) onConfirm()
           }}
         >
           <SidePanelBody>
@@ -93,7 +95,7 @@ export function ConfirmationDialog({
             <SidePanelButton
               type="submit"
               variant={destructive ? "danger" : "primary"}
-              disabled={pending}
+              disabled={pending || confirmDisabled}
             >
               {pending ? pendingLabel : confirmLabel}
             </SidePanelButton>
@@ -114,7 +116,7 @@ export function ConfirmationDialog({
       <Form
         onSubmit={(event) => {
           event.preventDefault()
-          if (!pending) onConfirm()
+          if (!pending && !confirmDisabled) onConfirm()
         }}
       >
         <div className="p-5">
@@ -152,7 +154,7 @@ export function ConfirmationDialog({
               buttonClass,
               destructive ? buttonTones.danger : buttonTones.brand,
             )}
-            disabled={pending}
+            disabled={pending || confirmDisabled}
           >
             {pending ? pendingLabel : confirmLabel}
           </button>

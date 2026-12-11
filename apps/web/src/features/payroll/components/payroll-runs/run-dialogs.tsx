@@ -67,7 +67,7 @@ export function RunDialogs({ details }: { details: PayrollRunDetailsState }) {
         <ConfirmationDialog
           title="Recalculate this draft run?"
           subject={run.data?.period.cutoffLabel}
-          description="This saves a new revision from the current compensation and attendance records. Earlier revisions stay available, and review or blocked employees remain outside the known totals."
+          description="This recalculates every employee in the payroll run and saves a new revision using current evidence. Earlier revisions remain available."
           confirmLabel="Recalculate"
           pendingLabel="Recalculating…"
           pending={pending}

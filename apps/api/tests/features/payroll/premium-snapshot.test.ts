@@ -690,6 +690,7 @@ test(
       /premium is not included in payroll totals/i,
     )
     const reviewer = await actor(prisma, "premium-overtime-reviewer")
+    const overtimeHead = await actor(prisma, "premium-overtime-head", "STAFF")
     // Simulate an already-pending revision to exercise the separate approval gate.
     await prisma.payrollApprovalEvent.create({
       data: {
@@ -733,6 +734,8 @@ test(
         reason: "Synthetic approved overtime",
         status: "APPROVED",
         requestedById: admin.user.id,
+        verifiedById: overtimeHead.user.id,
+        verifiedAt: new Date("2025-01-01T00:00:00Z"),
         reviewedById: reviewer.user.id,
         reviewedAt: new Date(),
       },

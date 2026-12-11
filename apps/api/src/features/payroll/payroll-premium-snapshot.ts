@@ -1,4 +1,8 @@
 import { Prisma } from "../../generated/prisma/client.js"
+import {
+  hasTwoStageOvertimeApproval,
+  payrollApprovedOvertimeWhere,
+} from "./payroll-overtime-approval.js"
 import { createHash } from "node:crypto"
 import { fail } from "../../shared/http-error.js"
 import { attendanceWorkDate } from "../attendance/attendance.validation.js"
@@ -659,8 +663,8 @@ export async function buildRunPremiumPreviews(
   })
   const overtime = await tx.attendanceAdjustment.findMany({
     where: {
+      ...payrollApprovedOvertimeWhere,
       employeeId: { in: employeeIds },
-      type: "OVERTIME",
       proposedStartedAt: { lt: until },
       proposedEndedAt: { gt: from },
     },
@@ -914,7 +918,11 @@ export async function buildRunPremiumPreviews(
         ),
         holidays,
         coverage,
-        overtime: overtime.filter((row) => row.employeeId === item.employeeId),
+        overtime: overtime.filter(
+          (row) =>
+            row.employeeId === item.employeeId &&
+            hasTwoStageOvertimeApproval(row),
+        ),
       }),
     )
     const sourceComponents = baseCalculation.components.map(

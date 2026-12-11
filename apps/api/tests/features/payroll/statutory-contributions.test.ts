@@ -238,6 +238,8 @@ for (const scenario of ["low", "high", "deduction"] as const) {
               reason: "Synthetic overtime",
               status: "APPROVED",
               requestedById: author.user.id,
+              verifiedById: staff.user.id,
+              verifiedAt: new Date("2026-01-01T03:30:00Z"),
               reviewedById: reviewer.user.id,
               reviewedAt: new Date("2026-01-01T04:00:00Z"),
             },

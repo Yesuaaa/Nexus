@@ -2735,6 +2735,11 @@ test(
       "attendance-payroll-verifier",
       Role.ADMIN,
     )
+    const overtimeHead = await actor(
+      prisma,
+      "attendance-payroll-head",
+      Role.STAFF,
+    )
     for (const [name, payType, status] of [
       ["Daily complete", "DAILY", "ACTIVE"],
       ["Hourly unpaid break", "HOURLY", "ACTIVE"],
@@ -2840,9 +2845,9 @@ test(
               proposedEndedAt: new Date("2026-11-02T09:00:00.000Z"),
               reason: "Synthetic payroll overtime state",
               status: overtimeStatus,
-              ...(overtimeStatus === "VERIFIED"
+              ...(overtimeStatus === "VERIFIED" || overtimeStatus === "APPROVED"
                 ? {
-                    verifiedById: overtimeVerifier.user.id,
+                    verifiedById: overtimeHead.user.id,
                     verifiedAt: new Date("2026-11-02T10:00:00.000Z"),
                     verificationNote: "Synthetic verified overtime input",
                   }
@@ -3047,20 +3052,16 @@ test(
           overtimeMinutes,
         }))
         .sort((left, right) => left.status.localeCompare(right.status)),
-      [...overtimeInputs].sort((left, right) =>
-        left.status.localeCompare(right.status),
-      ),
+      [...overtimeInputs]
+        .filter((row) => row.status === "APPROVED")
+        .sort((left, right) => left.status.localeCompare(right.status)),
     )
     assert.deepEqual(
       daily.warnings
         .filter(({ code }) => code.startsWith("OVERTIME_"))
         .map(({ code }) => code)
         .sort(),
-      [
-        "OVERTIME_NOT_PRICED",
-        "OVERTIME_REVIEW_PENDING",
-        "OVERTIME_REVIEW_PENDING",
-      ],
+      ["OVERTIME_NOT_PRICED"],
     )
     assert.deepEqual(await attendanceSource(), attendanceBefore)
   },

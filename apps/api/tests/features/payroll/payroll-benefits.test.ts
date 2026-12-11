@@ -556,6 +556,106 @@ test(
       { kind: "FIXED_BONUS", amount: "1000.00", reference: input.reference },
       201,
     )
+    const historyResponse = await payrollRequest(
+      base,
+      author.headers,
+      compensation + "/additional-earnings?page=1",
+    )
+    assert.equal(historyResponse.status, 200)
+    const history = historyResponse.json as {
+      rows: { kind: string; revision: number; amount: string | null }[]
+    }
+    assert.ok(
+      history.rows.some(
+        (entry) =>
+          entry.kind === "FIXED_BONUS" &&
+          entry.amount === "1000.00" &&
+          entry.revision === 3,
+      ),
+    )
+    const proposed = {
+      payType: "MONTHLY",
+      baseRate: "27400.00",
+      effectiveFrom: "2026-11-01",
+      changeReason: "Synthetic revision preview",
+      currency: "PHP",
+      components: [],
+    }
+    const runBeforePreview = await prisma.payrollRun.findUniqueOrThrow({
+      where: { id: run.id },
+    })
+    const versionsBeforePreview = await prisma.employeeCompensation.count({
+      where: { employeeId: employee.id },
+    })
+    const auditBeforePreview = await prisma.workforceManagementChange.count({
+      where: { subjectId: run.id },
+    })
+    const benefitClaimsBeforePreview = await prisma.payrollBenefitClaim.count()
+    const taxSnapshotsBeforePreview = await prisma.payrollTaxSnapshot.count()
+    await post(
+      compensation + "/preview",
+      { runId: run.id, proposed },
+      403,
+      reader.headers,
+    )
+    await post(
+      compensation + "/preview",
+      { runId: run.id, proposed: { ...proposed, effectiveFrom: "2026-12-01" } },
+      409,
+    )
+    const pendingPreview = (await post(
+      compensation + "/preview",
+      { runId: run.id, proposed },
+      200,
+    )) as {
+      preview: {
+        status: string
+        grossAmount: string | null
+        blocks: { code: string }[]
+        components: { name: string }[]
+      }
+    }
+    assert.equal(pendingPreview.preview.status, "BLOCKED")
+    assert.equal(pendingPreview.preview.grossAmount, null)
+    assert.ok(
+      pendingPreview.preview.blocks.some(
+        ({ code }) => code === "BENEFIT_REVIEW_REQUIRED",
+      ),
+    )
+    assert.equal(
+      pendingPreview.preview.components.some(
+        ({ name }) => name === "Fixed one-time bonus",
+      ),
+      false,
+    )
+    assert.equal(
+      await prisma.payrollRunCalculation.count({ where: { runId: run.id } }),
+      0,
+    )
+    assert.equal(
+      await prisma.employeeCompensation.count({
+        where: { employeeId: employee.id },
+      }),
+      versionsBeforePreview,
+    )
+    assert.equal(
+      await prisma.workforceManagementChange.count({
+        where: { subjectId: run.id },
+      }),
+      auditBeforePreview,
+    )
+    assert.equal(
+      await prisma.payrollBenefitClaim.count(),
+      benefitClaimsBeforePreview,
+    )
+    assert.equal(
+      await prisma.payrollTaxSnapshot.count(),
+      taxSnapshotsBeforePreview,
+    )
+    assert.deepEqual(
+      await prisma.payrollRun.findUniqueOrThrow({ where: { id: run.id } }),
+      runBeforePreview,
+    )
     await post(`/runs/${run.id}/calculate`, {}, 200)
     const pending = await prisma.payrollRunCalculation.findFirstOrThrow({
       where: { runId: run.id },
@@ -592,6 +692,62 @@ test(
       },
       201,
     )
+    const runBeforeVerifiedPreview = await prisma.payrollRun.findUniqueOrThrow({
+      where: { id: run.id },
+    })
+    const verifiedPreview = (await post(
+      compensation + "/preview",
+      { runId: run.id, proposed },
+      200,
+    )) as {
+      preview: {
+        status: string
+        grossAmount: string | null
+        deductionsAmount: string | null
+        netAmount: string | null
+        components: { name: string; amount: string | null }[]
+      }
+    }
+    assert.equal(verifiedPreview.preview.status, "CALCULATED")
+    const changedPreview = (await post(
+      compensation + "/preview",
+      { runId: run.id, proposed: { ...proposed, baseRate: "30000.00" } },
+      200,
+    )) as {
+      preview: {
+        status: string
+        grossAmount: string | null
+        components: { componentType: string; amount: string | null }[]
+      }
+    }
+    assert.equal(changedPreview.preview.status, "CALCULATED")
+    assert.equal(
+      changedPreview.preview.components.find(
+        ({ componentType }) => componentType === "BASE_EARNING",
+      )?.amount,
+      "30000.00",
+    )
+    assert.notEqual(
+      changedPreview.preview.grossAmount,
+      verifiedPreview.preview.grossAmount,
+    )
+    assert.equal(
+      verifiedPreview.preview.components.find(
+        ({ name }) => name === "13th month pay",
+      )?.amount,
+      "28800.00",
+    )
+    assert.deepEqual(
+      await prisma.payrollRun.findUniqueOrThrow({ where: { id: run.id } }),
+      runBeforeVerifiedPreview,
+    )
+    assert.equal(
+      await prisma.employeeCompensation.count({
+        where: { employeeId: employee.id },
+      }),
+      versionsBeforePreview,
+    )
+    await post(compensation + "/versions", proposed, 201)
     await post(`/runs/${run.id}/calculate`, {}, 200)
     const decemberPreview = await prisma.payrollRunCalculation.findFirstOrThrow(
       {
@@ -607,6 +763,18 @@ test(
       "28800.00",
     )
     const calculation = decemberPreview
+    assert.equal(
+      calculation.items[0]?.grossAmount?.toFixed(2),
+      verifiedPreview.preview.grossAmount,
+    )
+    assert.equal(
+      calculation.items[0]?.deductionsAmount?.toFixed(2),
+      verifiedPreview.preview.deductionsAmount,
+    )
+    assert.equal(
+      calculation.items[0]?.netAmount?.toFixed(2),
+      verifiedPreview.preview.netAmount,
+    )
     const lines = calculation.items[0]!.components
     const benefit = lines.find((line) => line.name === "13th month pay")
     assert.equal(benefit?.amount?.toFixed(2), "28800.00")

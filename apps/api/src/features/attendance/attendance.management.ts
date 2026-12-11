@@ -510,7 +510,11 @@ function adjustmentReviewAccess(
   return {
     own,
     reviewable,
-    approve: allowed && (superadmin || (organization && finalReview)),
+    approve:
+      allowed &&
+      (request.type === "OVERTIME"
+        ? organization && !superadmin && request.status === "VERIFIED"
+        : superadmin || (organization && finalReview)),
     verify: allowed && !organization && request.status === "PENDING",
     reject:
       allowed &&
@@ -1820,6 +1824,19 @@ export function createAttendanceManagement(clock: () => Date) {
             fail(403, "HR must finalize verified requests")
           await context(tx, userId, note)
           if (overtime) {
+            if (
+              !currentScope &&
+              decision === "APPROVED" &&
+              (reviewer.role !== "ADMIN" ||
+                request.status !== "VERIFIED" ||
+                !request.verifiedById ||
+                !request.verifiedAt ||
+                request.verifiedById === userId)
+            )
+              fail(
+                409,
+                "Department Head verification and independent admin approval are required",
+              )
             if (!currentScope && decision === "APPROVED" && !access.approve)
               fail(
                 409,

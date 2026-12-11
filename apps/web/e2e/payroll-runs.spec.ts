@@ -675,26 +675,28 @@ test("Payroll Runs shows known totals and keeps warning evidence in the employee
   await expect(breakdown).toBeFocused()
   await expect(
     breakdown.getByText(
-      /not included in payroll totals or confirmed payments/i,
+      /not included as premium earnings in this calculation/i,
     ),
   ).toBeVisible()
   await expect(breakdown.getByText("₱125.00")).toBeVisible()
   await breakdown.getByText("View evidence details").click()
   await expect(breakdown.getByText("approved-overtime")).toBeVisible()
-  await expect(
-    breakdown.getByText("Calculation blocked", { exact: true }),
-  ).toBeVisible()
+  await expect(breakdown.getByText(/^Calculation blocked/)).toBeVisible()
   await expect(
     breakdown.getByText(warning.message, { exact: true }),
   ).toHaveCount(1)
+  const technical = breakdown.locator("details").filter({
+    has: breakdown.getByText("Technical calculation details", { exact: true }),
+  })
   await expect(
-    breakdown
-      .getByRole("list", { name: "Warning sources" })
-      .getByRole("listitem"),
-  ).toHaveText([
-    "Meal allowance · meal-source",
-    "Travel allowance · travel-source",
-  ])
+    technical.getByText(/Sources: meal-source, travel-source/),
+  ).toBeHidden()
+  await technical
+    .getByText("Technical calculation details", { exact: true })
+    .click()
+  await expect(
+    technical.getByText(/Sources: meal-source, travel-source/),
+  ).toBeVisible()
   await expect(
     dialog.getByRole("button", { name: "Close panel" }),
   ).toBeVisible()

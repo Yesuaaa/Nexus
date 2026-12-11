@@ -2,6 +2,10 @@ import { getPrisma } from "../../lib/db.js"
 import type { Prisma } from "../../generated/prisma/client.js"
 import { resolveEmployeeInterval } from "./payroll-classification-management.js"
 import {
+  hasTwoStageOvertimeApproval,
+  payrollApprovedOvertimeWhere,
+} from "./payroll-overtime-approval.js"
+import {
   calculatePremiumEntitlement,
   type PremiumCalculationInput,
   type PremiumDayEvidence,
@@ -62,8 +66,8 @@ export async function loadEmployeePremiumInput(
     db.payrollPremiumPolicy.findMany({ include: { rules: true } }),
     db.attendanceAdjustment.findMany({
       where: {
+        ...payrollApprovedOvertimeWhere,
         employeeId: input.employeeId,
-        type: "OVERTIME",
         proposedStartedAt: { lt: input.periodEnd },
         proposedEndedAt: { gt: lookback },
       },
@@ -200,7 +204,7 @@ export async function loadEmployeePremiumInput(
           threshold && policy ? `${policy.id}:${basis}` : null,
       }
     }),
-    overtime: overtime.map((row) => ({
+    overtime: overtime.filter(hasTwoStageOvertimeApproval).map((row) => ({
       id: row.id,
       employeeId: row.employeeId,
       sessionId: row.sessionId,

@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto"
 import { Prisma } from "../../generated/prisma/client.js"
 import { getPrisma } from "../../lib/db.js"
 import { fail } from "../../shared/http-error.js"
+import { paginate } from "../../shared/query/pagination.js"
 import type { PayrollEmployeeCalculationResult } from "./payroll-calculator.js"
 import { approvedSnapshotWhere } from "./payroll-approved-snapshot.js"
 import { verifiedSettlementSelect } from "../billing/billing-payroll-settlements.js"
@@ -307,6 +308,57 @@ export function listPayrollBenefits(runId: string, employeeId: string) {
     FROM "PayrollBenefitInput" WHERE "runId" = ${runId} AND "employeeId" = ${employeeId}
     ORDER BY reference, revision DESC
   `
+}
+
+export async function listEmployeePayrollBenefits(
+  employeeId: string,
+  page: number,
+) {
+  const result = await paginate(page, {
+    rows: (db, window) =>
+      db.payrollBenefitInput.findMany({
+        where: { employeeId },
+        orderBy: [{ recordedAt: "desc" }, { id: "desc" }],
+        ...window,
+        select: {
+          id: true,
+          reference: true,
+          revision: true,
+          recordedAt: true,
+          details: true,
+          run: {
+            select: {
+              id: true,
+              reference: true,
+              period: { select: { cutoffLabel: true } },
+            },
+          },
+        },
+      }),
+    count: (db) => db.payrollBenefitInput.count({ where: { employeeId } }),
+  })
+  return {
+    ...result,
+    rows: result.rows.map((row) => {
+      const details =
+        row.details &&
+        typeof row.details === "object" &&
+        !Array.isArray(row.details)
+          ? row.details
+          : {}
+      return {
+        id: row.id,
+        reference: row.reference,
+        revision: row.revision,
+        recordedAt: row.recordedAt,
+        run: row.run,
+        kind: typeof details.kind === "string" ? details.kind : "",
+        earningName:
+          typeof details.earningName === "string" ? details.earningName : null,
+        amount: typeof details.amount === "string" ? details.amount : null,
+      }
+    }),
+  }
 }
 
 function latestInputs(tx: Tx, runId: string) {

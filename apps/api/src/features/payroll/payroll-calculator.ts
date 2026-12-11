@@ -1672,18 +1672,40 @@ export function calculatePayrollEmployee(
           "Monthly salary cannot be prorated for a partial calendar month.",
         ),
       )
-    } else if (monthlyVersions.length !== 1 || coveringVersions.length !== 1) {
-      addIssue(
-        blocks,
-        issue(
-          "MONTHLY_RATE_REVISION_UNSUPPORTED",
-          "Monthly salary versions change inside this period; no proration rule is configured.",
-        ),
-      )
     } else {
       const version = monthlyVersions[0]!
       const amount = cents(version.baseRate)
-      if (amount !== null) {
+      const start = Date.parse(startDate)
+      const end = Date.parse(endDate)
+      let nextDay = start
+      const unchangedMonthlyCoverage =
+        monthlyVersions.length === versionsIntersecting.length &&
+        monthlyVersions.every((entry) => {
+          const from = Math.max(start, Date.parse(entry.effectiveFrom))
+          const through = Math.min(
+            end,
+            Date.parse(entry.effectiveTo ?? endDate),
+          )
+          if (
+            from !== nextDay ||
+            through < from ||
+            entry.baseRate !== version.baseRate ||
+            entry.currency !== version.currency
+          )
+            return false
+          nextDay = through + 86_400_000
+          return true
+        }) &&
+        nextDay === end + 86_400_000
+      if (!unchangedMonthlyCoverage) {
+        addIssue(
+          blocks,
+          issue(
+            "MONTHLY_RATE_REVISION_UNSUPPORTED",
+            "Monthly base pay requires one rate and currency with continuous, non-overlapping coverage for the whole period.",
+          ),
+        )
+      } else if (amount !== null) {
         baseCents += amount
         components.push({
           componentType: "BASE_EARNING",
@@ -1691,7 +1713,15 @@ export function calculatePayrollEmployee(
           sourceId: version.id,
           name: "Monthly base pay",
           amount: money(amount),
-          metadata: { payType: "MONTHLY", compensationVersionId: version.id },
+          metadata: {
+            payType: "MONTHLY",
+            compensationVersionId: version.id,
+            ...(monthlyVersions.length > 1 && {
+              compensationVersionIds: JSON.stringify(
+                monthlyVersions.map(({ id }) => id),
+              ),
+            }),
+          },
         })
       }
     }
@@ -1917,7 +1947,10 @@ export function calculatePayrollEmployee(
           warnings,
           issue(
             "FIXED_COMPONENT_ALLOCATION_UNSUPPORTED",
-            "A fixed recurring component cannot be allocated to this partial or semi-monthly period.",
+            frequency === "MONTHLY" &&
+              periodIsFullCalendarMonth(startDate, endDate)
+              ? "This recurring component lacks rules for allocation across compensation revisions. Review its configuration."
+              : "A fixed recurring component cannot be allocated to this partial or semi-monthly period.",
             component.id,
           ),
         )
