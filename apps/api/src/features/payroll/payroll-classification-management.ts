@@ -1,3 +1,4 @@
+import { lockPayrollPremiumSources } from "../../shared/db/locks.js"
 import { randomUUID } from "node:crypto"
 import { getPrisma } from "../../lib/db.js"
 import { fail } from "../../shared/http-error.js"
@@ -106,6 +107,7 @@ export async function createEligibilityProfile(
   if (eligibility === "ELIGIBLE" && body.legallyConfirmed && !policyId)
     fail(400, "Select the applicable active premium policy")
   return getPrisma()!.$transaction(async (tx) => {
+    await lockPayrollPremiumSources(tx, "source")
     if (
       policyId &&
       !(await tx.payrollPremiumPolicy.findFirst({
@@ -142,6 +144,7 @@ export async function assignEligibility(
   if (effectiveFrom < manilaToday())
     fail(400, "Assignments cannot start in the past")
   return getPrisma()!.$transaction(async (tx) => {
+    await lockPayrollPremiumSources(tx, "source")
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${employeeId}), 848244)`
     if (
       !(await tx.employee.findUnique({
@@ -218,6 +221,7 @@ export async function saveHoliday(auth: AuthContext, input: unknown) {
   if (holidayDate < manilaToday())
     fail(400, "Holiday changes cannot be backdated")
   return getPrisma()!.$transaction(async (tx) => {
+    await lockPayrollPremiumSources(tx, "source")
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${holidayId}), 848245)`
     const previous = await tx.payrollHolidayRevision.findFirst({
       where: { holidayId },
@@ -260,6 +264,7 @@ export async function confirmHolidayCoverage(
   )
     fail(400, "Invalid coverage year")
   return getPrisma()!.$transaction(async (tx) => {
+    await lockPayrollPremiumSources(tx, "source")
     const row = await tx.payrollHolidayCoverage.create({
       data: {
         year: body.year as number,

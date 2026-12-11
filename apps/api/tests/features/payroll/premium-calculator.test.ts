@@ -1,7 +1,16 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
+import { Prisma } from "../../../src/generated/prisma/client.js"
+import { monthlyStatutoryShares } from "../../../src/features/payroll/payroll-statutory-contributions.js"
+import { periodicWithholding } from "../../../src/features/payroll/payroll-withholding-tax.js"
+import { thirteenthMonthEntitlement } from "../../../src/features/payroll/payroll-benefits.js"
+import {
+  premiumTreatmentEvidenceDigest,
+  resolvePremiumTreatmentPreview,
+} from "../../../src/features/payroll/payroll-premium-snapshot.js"
 import {
   calculatePremiumEntitlement,
+  premiumClassificationReconciles,
   type PremiumCalculationInput,
 } from "../../../src/features/payroll/payroll-premium-calculator.js"
 
@@ -109,6 +118,107 @@ function fixture(): PremiumCalculationInput {
   }
 }
 
+test("synthetic reviewed premium treatments reconcile with existing gross-to-net services", () => {
+  const calculated = calculatePremiumEntitlement(fixture())
+  assert.equal(calculated.status, "CALCULATED")
+  const evidence = {
+    calculationId: "synthetic-calculation",
+    itemId: "synthetic-item",
+    employeeId: "synthetic",
+    segments: calculated.segments,
+    classifiedEarnings: calculated.classifiedEarnings,
+  }
+  const subject = {
+    calculationId: evidence.calculationId,
+    itemId: evidence.itemId,
+    employeeId: evidence.employeeId,
+    evidence,
+  }
+  const evidenceDigest = premiumTreatmentEvidenceDigest(subject)
+  const treatments = {
+    gross: "INCLUDED",
+    sss: "INCLUDED",
+    philhealth: "EXCLUDED",
+    pagibig: "EXCLUDED",
+    withholding: "INCLUDED",
+    regularOrSupplementary: "SUPPLEMENTARY",
+    minimumWageEarner: "EXCLUDED",
+    thirteenthMonth: "EXCLUDED",
+  } as const
+  const references = Object.fromEntries(
+    Object.keys(treatments).map((key) => [key, `synthetic-reviewed-${key}`]),
+  )
+  const reviews = calculated.classifiedEarnings.map((row) => ({
+    evidenceDigest,
+    calculationId: subject.calculationId,
+    itemId: subject.itemId,
+    employeeId: subject.employeeId,
+    segmentId: row.segmentId,
+    identity: row.identity,
+    amount: row.amount,
+    recordedBy: "synthetic-preparer",
+    reviewedBy: "synthetic-reviewer",
+    reviewedAt: "2026-01-02T00:00:00Z",
+    references,
+    treatments,
+  }))
+  const resolved = resolvePremiumTreatmentPreview({
+    ...subject,
+    earnings: calculated.classifiedEarnings,
+    reviews,
+  })
+  assert.deepEqual(resolved.unresolved, [])
+  assert.equal(resolved.operationalApproval, "BLOCKED")
+  assert.equal(resolved.totals.gross, "433.50")
+  const gross = new Prisma.Decimal("30000.00").plus(resolved.totals.gross!)
+  const shares = monthlyStatutoryShares({
+    sss: new Prisma.Decimal("30000").plus(resolved.totals.sss!),
+    philhealth: new Prisma.Decimal("30000").plus(resolved.totals.philhealth!),
+    pagibig: new Prisma.Decimal("30000").plus(resolved.totals.pagibig!),
+  })
+  const deductions = shares.reduce(
+    (sum, row) => sum.plus(row.employee),
+    new Prisma.Decimal(0),
+  )
+  const tax = periodicWithholding(gross.minus(deductions), "MONTHLY")!
+  assert.equal(gross.toFixed(2), "30433.50")
+  assert.equal(deductions.toFixed(2), "2475.00")
+  assert.equal(tax.toFixed(2), "1068.83")
+  assert.equal(gross.minus(deductions).minus(tax).toFixed(2), "26889.67")
+  assert.equal(
+    thirteenthMonthEntitlement(
+      new Prisma.Decimal("30000").plus(resolved.totals.thirteenthMonth!),
+    ).toFixed(2),
+    "2500.00",
+  )
+  const stale = resolvePremiumTreatmentPreview({
+    ...subject,
+    evidence: { ...evidence, segments: [] },
+    earnings: calculated.classifiedEarnings,
+    reviews,
+  })
+  assert.ok(stale.unresolved.includes("gross"))
+  const selfReview = resolvePremiumTreatmentPreview({
+    ...subject,
+    earnings: calculated.classifiedEarnings,
+    reviews: reviews.map((review) => ({
+      ...review,
+      reviewedBy: review.recordedBy,
+    })),
+  })
+  assert.ok(selfReview.unresolved.includes("sss"))
+  const partial = resolvePremiumTreatmentPreview({
+    ...subject,
+    earnings: calculated.classifiedEarnings,
+    reviews: reviews.map((review) => ({
+      ...review,
+      treatments: { ...review.treatments, pagibig: "UNRESOLVED" as const },
+    })),
+  })
+  assert.equal(partial.totals.pagibig, null)
+  assert.equal(partial.totals.sss, "433.50")
+})
+
 test("splits holiday and night boundaries while preserving overtime threshold", () => {
   const input = fixture(),
     result = calculatePremiumEntitlement(input)
@@ -130,6 +240,62 @@ test("splits holiday and night boundaries while preserving overtime threshold", 
   assert.equal(result.totals?.overtimeEarnings, "385.00")
   assert.equal(result.totals?.nightDifferential, "48.50")
   assert.equal(result.totals?.totalAdditional, "433.50")
+  assert.ok(
+    result.classifiedEarnings.some(
+      (row) =>
+        row.identity === "OVERTIME" &&
+        row.workClassification === "REGULAR_HOLIDAY",
+    ),
+  )
+  assert.ok(
+    result.classifiedEarnings.some(
+      (row) => row.identity === "NIGHT_DIFFERENTIAL",
+    ),
+  )
+  assert.ok(
+    result.classifiedEarnings.some(
+      (row) => row.identity === "ADDITIONAL_BASIC_COMPENSATION",
+    ),
+  )
+  assert.ok(
+    result.classifiedEarnings.every(
+      (row) =>
+        row.status === "REVIEW_REQUIRED" &&
+        Object.values(row.treatments).every((value) => value === "UNRESOLVED"),
+    ),
+  )
+  const classifiedCents = result.classifiedEarnings.reduce(
+    (total, row) => total + Math.round(Number(row.amount) * 100),
+    0,
+  )
+  assert.equal(classifiedCents, 43350)
+  assert.equal(premiumClassificationReconciles(result), true)
+  assert.equal(
+    premiumClassificationReconciles({
+      ...result,
+      classifiedEarnings: result.classifiedEarnings.filter(
+        (row) => row.amount === "0.00",
+      ),
+    }),
+    false,
+  )
+  assert.equal(
+    premiumClassificationReconciles({
+      ...result,
+      totals: { totalAdditional: "0.00" },
+    }),
+    false,
+  )
+  assert.equal(
+    premiumClassificationReconciles({
+      ...result,
+      classifiedEarnings: [
+        ...result.classifiedEarnings,
+        { ...result.classifiedEarnings[0], amount: "0.01" },
+      ],
+    }),
+    false,
+  )
   assert.deepEqual(calculatePremiumEntitlement(input), result)
 })
 
@@ -342,6 +508,19 @@ test("uses configured holiday and rest-day multipliers", () => {
     ]
     const result = calculatePremiumEntitlement(input)
     assert.equal(result.status, "CALCULATED", scenario.classification)
+    assert.equal(
+      result.classifiedEarnings[0].identity,
+      scenario.classification.startsWith("SPECIAL_DAY")
+        ? "SPECIAL_NON_WORKING_HOLIDAY_PREMIUM"
+        : scenario.classification.startsWith("REGULAR_HOLIDAY") ||
+            scenario.classification.startsWith("DOUBLE_REGULAR")
+          ? "REGULAR_HOLIDAY_PREMIUM"
+          : "REST_DAY_PREMIUM",
+    )
+    assert.equal(
+      result.classifiedEarnings[0].workClassification,
+      scenario.classification,
+    )
     assert.equal(
       result.segments[0].multiplier,
       String(Number(scenario.multiplier)),

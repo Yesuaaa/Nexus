@@ -167,6 +167,7 @@ enum PayrollRunItemComponentType {
   BASE_EARNING
   ALLOWANCE
   DEDUCTION
+  PREMIUM_EARNING
 }
 
 enum PayrollRunItemComponentStatus {
@@ -1238,6 +1239,7 @@ model PayrollPremiumPolicy {
   eligibilityNotes   String   @db.VarChar(1000)
   coverageConfirmed  Boolean  @default(false)
   policyReference    String   @db.VarChar(500)
+  financialTreatmentRules Json?
   monthlyAnnualDays  Decimal? @db.Decimal(8, 3)
   monthlyNormalHours Decimal? @db.Decimal(5, 2)
   dailyNormalHours   Decimal? @db.Decimal(5, 2)
@@ -1621,6 +1623,16 @@ model PayrollStatutoryBasis {
   obligations PayrollStatutoryObligation[]
 
   @@unique([employeeId, month, revision])
+}
+
+model PayrollHourlyPremiumBasisReview {
+  id String @id @default(cuid())
+  basisId String @unique
+  premiumEvidenceId String
+  fingerprint String @db.VarChar(64)
+  reviewReference String @db.VarChar(500)
+  reviewedById String
+  reviewedAt DateTime @default(now()) @db.Timestamptz(3)
 }
 
 model PayrollStatutoryObligation {

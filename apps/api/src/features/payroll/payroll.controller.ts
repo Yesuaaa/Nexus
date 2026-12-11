@@ -60,6 +60,7 @@ import {
 import {
   listStatutoryBases,
   recordStatutoryBasis,
+  reviewHourlyPremiumBasis,
 } from "./payroll-statutory-contributions.js"
 import {
   listWithholdingInputs,
@@ -983,6 +984,24 @@ payrollRouter.post(
         await recordStatutoryBasis(
           request.auth!,
           String(request.params.employeeId),
+          request.body,
+        ),
+      )
+  },
+)
+
+payrollRouter.post(
+  "/compensation/:employeeId/statutory-bases/:basisId/premium-review",
+  requirePermission(Permission.PAYROLL_MANAGE),
+  async (request, response) => {
+    response.set("Cache-Control", "private, no-store")
+    response
+      .status(201)
+      .json(
+        await reviewHourlyPremiumBasis(
+          request.auth!,
+          String(request.params.employeeId),
+          String(request.params.basisId),
           request.body,
         ),
       )

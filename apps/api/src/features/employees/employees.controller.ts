@@ -1,3 +1,4 @@
+import { lockPayrollPremiumSources } from "../../shared/db/locks.js"
 import { requireAdminPage } from "../auth/admin-page.middleware.js"
 import { Router } from "express"
 import {
@@ -177,6 +178,7 @@ employeesRouter.post(
     const passwordHash = await hashPassword(password)
     const operation = createManagementOperation(auth)
     const employee = await getPrisma()!.$transaction(async (tx) => {
+      await lockPayrollPremiumSources(tx, "source")
       const account = await createEmployeeAccount(
         tx,
         {
@@ -262,6 +264,7 @@ employeesRouter.post(
     const operation = createManagementOperation(request.auth!)
     const employee = await getPrisma()!.$transaction(
       async (tx) => {
+        await lockPayrollPremiumSources(tx, "source")
         const user = await tx.user.findFirst({
           where: {
             id: String(request.params.accountId),
@@ -333,6 +336,14 @@ employeesRouter.put(
     const expectedUpdatedAt = parseExpectedUpdatedAt(request.body)
     const operation = createManagementOperation(request.auth!)
     const employee = await getPrisma()!.$transaction(async (tx) => {
+      if (
+        parsed.value.status !== undefined ||
+        parsed.value.employmentType !== undefined ||
+        parsed.value.startDate !== undefined ||
+        parsed.value.departmentId !== undefined ||
+        request.body?.accountRole !== undefined
+      )
+        await lockPayrollPremiumSources(tx, "source")
       const saved = await updateEmployee(
         tx,
         String(request.params.id),
@@ -365,6 +376,8 @@ employeesRouter.post(
     const operation = createManagementOperation(request.auth!)
     const employee = await getPrisma()!.$transaction(
       async (tx) => {
+        if (request.body?.accountRole !== undefined)
+          await lockPayrollPremiumSources(tx, "source")
         const existing = await tx.employee.findUnique({
           where: { id: String(request.params.id) },
           include: employeeInclude,

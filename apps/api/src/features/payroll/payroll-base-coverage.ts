@@ -23,8 +23,9 @@ type Source = {
   blocks?: unknown
 }
 
-/** Derive coverage only when the existing hourly base fully accounts for every worked millisecond. */
-export function deriveHourlyBaseCoverage(
+/** Derive coverage only when the saved base component accounts for the worked time. */
+function deriveBaseCoverage(
+  basis: "HOURLY" | "DAILY",
   employeeId: string,
   calculationId: string,
   source: Source,
@@ -77,15 +78,16 @@ export function deriveHourlyBaseCoverage(
       continue
     const metadata = component.metadata as Record<string, unknown>
     if (
-      metadata.payType !== "HOURLY" ||
+      metadata.payType !== basis ||
       metadata.compensationVersionId !== component.sourceId ||
-      !Number.isSafeInteger(metadata.workedMilliseconds) ||
-      Number(metadata.workedMilliseconds) <= 0 ||
+      (basis === "HOURLY" &&
+        (!Number.isSafeInteger(metadata.workedMilliseconds) ||
+          Number(metadata.workedMilliseconds) <= 0)) ||
       !Number.isSafeInteger(metadata.workdayCount)
     )
       continue
     const version = versions.find(
-      (row) => row.id === component.sourceId && row.payType === "HOURLY",
+      (row) => row.id === component.sourceId && row.payType === basis,
     )
     if (!version) continue
     if (
@@ -104,7 +106,7 @@ export function deriveHourlyBaseCoverage(
     )
     if (
       premiumVersions.length !== 1 ||
-      premiumVersions[0].payType !== "HOURLY" ||
+      premiumVersions[0].payType !== basis ||
       premiumVersions[0].currency !== "PHP" ||
       !/^(?:0|[1-9]\d*)(?:\.\d{1,2})?$/.test(premiumVersions[0].baseRate) ||
       cents(premiumVersions[0].baseRate) !== cents(version.baseRate) ||
@@ -113,8 +115,11 @@ export function deriveHourlyBaseCoverage(
     )
       continue
     const numerator =
-      cents(version.baseRate) * BigInt(Number(metadata.workedMilliseconds))
-    const expected = (numerator + 1_800_000n) / 3_600_000n
+      basis === "HOURLY"
+        ? cents(version.baseRate) * BigInt(Number(metadata.workedMilliseconds))
+        : cents(version.baseRate) * BigInt(Number(metadata.workdayCount))
+    const expected =
+      basis === "HOURLY" ? (numerator + 1_800_000n) / 3_600_000n : numerator
     if (cents(component.amount) !== expected) continue
     const candidates = attendance.workdays.filter(
       (day) =>
@@ -183,43 +188,129 @@ export function deriveHourlyBaseCoverage(
           })),
         )
         const scheduled = day.requiredMinutes * 60000
+        if (basis === "DAILY" && worked > 0 && worked < scheduled) {
+          valid = false
+          break
+        }
         let overtimeStart: number | null = null
+        let dailySlices: typeof covered | null = null
         if (worked > scheduled) {
-          const session = day.sessions[0]
-          const approved =
-            premium.overtime?.filter(
+          if (basis === "DAILY") {
+            if (!overtimeOnlyReview) {
+              valid = false
+              break
+            }
+            let remaining = scheduled
+            dailySlices = []
+            for (const session of [...day.sessions].sort(
+              (a, b) =>
+                new Date(a.startedAt).getTime() -
+                new Date(b.startedAt).getTime(),
+            )) {
+              const start = new Date(session.startedAt).getTime()
+              const end = new Date(session.endedAt!).getTime()
+              const pauses = session.breaks
+                .filter((pause) => !pause.isPaid)
+                .map((pause) => ({
+                  start: new Date(pause.startedAt).getTime(),
+                  end: new Date(pause.endedAt!).getTime(),
+                }))
+                .sort((a, b) => a.start - b.start)
+              let cursor = start
+              for (const pause of [...pauses, { start: end, end }]) {
+                const length = pause.start - cursor
+                const included = Math.min(remaining, length)
+                if (included > 0)
+                  dailySlices.push({
+                    id: session.id,
+                    start: new Date(cursor).toISOString(),
+                    end: new Date(cursor + included).toISOString(),
+                    covered: true,
+                  })
+                if (length > included)
+                  dailySlices.push({
+                    id: session.id,
+                    start: new Date(cursor + included).toISOString(),
+                    end: new Date(pause.start).toISOString(),
+                    covered: false,
+                  })
+                remaining -= included
+                cursor = pause.end
+              }
+            }
+            const uncovered = dailySlices.filter((slice) => !slice.covered)
+            const approved = (premium.overtime ?? []).filter(
               (entry) =>
                 entry.employeeId === employeeId &&
-                entry.sessionId === session?.id &&
-                entry.status === "APPROVED" &&
-                entry.reviewedById &&
-                entry.reviewedAt,
-            ) ?? []
-          const recorded = attendance.overtimeAdjustments ?? []
-          const start = session ? new Date(session.startedAt).getTime() : NaN
-          const end = session?.endedAt
-            ? new Date(session.endedAt).getTime()
-            : NaN
-          if (
-            !overtimeOnlyReview ||
-            day.sessions.length !== 1 ||
-            session.breaks.length !== 0 ||
-            approved.length !== 1 ||
-            !Number.isFinite(Date.parse(approved[0].reviewedAt!)) ||
-            new Date(approved[0].start).getTime() !== start + scheduled ||
-            new Date(approved[0].end).getTime() !== end ||
-            approved[0].overtimeMinutes * 60000 !== worked - scheduled ||
-            !recorded.some(
-              (entry) =>
-                entry.id === approved[0].id &&
-                entry.status === "APPROVED" &&
-                entry.overtimeMinutes === approved[0].overtimeMinutes,
+                day.sessions.some(
+                  (session) => session.id === entry.sessionId,
+                ) &&
+                entry.status === "APPROVED",
             )
-          ) {
-            valid = false
-            break
+            if (
+              remaining !== 0 ||
+              approved.length !== uncovered.length ||
+              uncovered.some((slice) => {
+                const matches = approved.filter(
+                  (entry) =>
+                    entry.sessionId === slice.id &&
+                    new Date(entry.start).toISOString() === slice.start &&
+                    new Date(entry.end).toISOString() === slice.end &&
+                    entry.reviewedById &&
+                    entry.reviewedAt &&
+                    Number.isFinite(Date.parse(entry.reviewedAt)) &&
+                    entry.overtimeMinutes * 60000 ===
+                      Date.parse(slice.end) - Date.parse(slice.start) &&
+                    attendance.overtimeAdjustments?.some(
+                      (record) =>
+                        record.id === entry.id &&
+                        record.status === "APPROVED" &&
+                        record.overtimeMinutes === entry.overtimeMinutes,
+                    ),
+                )
+                return matches.length !== 1
+              })
+            ) {
+              valid = false
+              break
+            }
+          } else {
+            const session = day.sessions[0]
+            const approved =
+              premium.overtime?.filter(
+                (entry) =>
+                  entry.employeeId === employeeId &&
+                  entry.sessionId === session?.id &&
+                  entry.status === "APPROVED" &&
+                  entry.reviewedById &&
+                  entry.reviewedAt,
+              ) ?? []
+            const recorded = attendance.overtimeAdjustments ?? []
+            const start = session ? new Date(session.startedAt).getTime() : NaN
+            const end = session?.endedAt
+              ? new Date(session.endedAt).getTime()
+              : NaN
+            if (
+              !overtimeOnlyReview ||
+              day.sessions.length !== 1 ||
+              session.breaks.length !== 0 ||
+              approved.length !== 1 ||
+              !Number.isFinite(Date.parse(approved[0].reviewedAt!)) ||
+              new Date(approved[0].start).getTime() !== start + scheduled ||
+              new Date(approved[0].end).getTime() !== end ||
+              approved[0].overtimeMinutes * 60000 !== worked - scheduled ||
+              !recorded.some(
+                (entry) =>
+                  entry.id === approved[0].id &&
+                  entry.status === "APPROVED" &&
+                  entry.overtimeMinutes === approved[0].overtimeMinutes,
+              )
+            ) {
+              valid = false
+              break
+            }
+            overtimeStart = start + scheduled
           }
-          overtimeStart = start + scheduled
         }
         total += Math.min(worked, scheduled)
         if (worked > 0) paidDays++
@@ -261,6 +352,12 @@ export function deriveHourlyBaseCoverage(
           }
           const start = new Date(session.startedAt).toISOString()
           const end = new Date(session.endedAt!).toISOString()
+          if (dailySlices) {
+            covered.push(
+              ...dailySlices.filter((slice) => slice.id === session.id),
+            )
+            continue
+          }
           covered.push({
             id: session.id,
             start,
@@ -285,7 +382,7 @@ export function deriveHourlyBaseCoverage(
     }
     if (
       !valid ||
-      total !== metadata.workedMilliseconds ||
+      (basis === "HOURLY" && total !== metadata.workedMilliseconds) ||
       paidDays !== metadata.workdayCount
     )
       continue
@@ -299,9 +396,31 @@ export function deriveHourlyBaseCoverage(
         covered: session.covered,
         sourceReference: `${calculationId}:${component.id}`,
         reason: session.covered
-          ? "Hourly base component includes this verified worked time."
-          : "Approved overtime lies beyond the scheduled time included in the hourly base component.",
+          ? `${basis === "HOURLY" ? "Hourly" : "Daily"} base component includes this verified scheduled worked time.`
+          : "Approved overtime lies beyond the scheduled time included in the base component.",
       })
   }
   return output
+}
+
+export function deriveHourlyBaseCoverage(
+  ...args: Parameters<typeof deriveBaseCoverage> extends [
+    unknown,
+    ...infer Rest,
+  ]
+    ? Rest
+    : never
+) {
+  return deriveBaseCoverage("HOURLY", ...args)
+}
+
+export function deriveDailyBaseCoverage(
+  ...args: Parameters<typeof deriveBaseCoverage> extends [
+    unknown,
+    ...infer Rest,
+  ]
+    ? Rest
+    : never
+) {
+  return deriveBaseCoverage("DAILY", ...args)
 }

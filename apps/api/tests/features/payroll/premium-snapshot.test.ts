@@ -7,7 +7,7 @@ import {
   assertPremiumSnapshotsFresh,
   buildRunPremiumPreviews,
 } from "../../../src/features/payroll/payroll-premium-snapshot.js"
-import type { Prisma } from "../../../src/generated/prisma/client.js"
+import { Prisma } from "../../../src/generated/prisma/client.js"
 import { actor, startDisbursements } from "../../support/pg035-disbursements.js"
 import { payrollRows, payrollRequest } from "../../support/pg033-payroll.js"
 import {
@@ -25,6 +25,7 @@ test("premium approval guard rejects missing, unresolved, unpaid and unpriced pr
     evidence: unknown,
     attendanceSnapshot: unknown = emptyAttendance,
     baseOnly = false,
+    components: { status: string; amount: Prisma.Decimal | null }[] = [],
   ) =>
     assertNoUnpaidPremiumPreviews(
       {
@@ -33,6 +34,10 @@ test("premium approval guard rejects missing, unresolved, unpaid and unpriced pr
             {
               attendanceSnapshot,
               premiumEvidence: evidence === undefined ? null : { evidence },
+              components: components.map((component) => ({
+                ...component,
+                componentType: "PREMIUM_EARNING",
+              })),
             },
           ],
         },
@@ -61,6 +66,16 @@ test("premium approval guard rejects missing, unresolved, unpaid and unpriced pr
   })
   await check({ status: "REVIEW_REQUIRED" })
   await check(undefined, {}, true)
+  await assert.rejects(
+    check(undefined, {}, true, [
+      { status: "CALCULATED", amount: new Prisma.Decimal("0.01") },
+    ]),
+    /do not reconcile/,
+  )
+  await assert.rejects(
+    check(undefined, {}, true, [{ status: "UNRESOLVED", amount: null }]),
+    /premium earning components require review/i,
+  )
   await assert.rejects(check(undefined), /evidence is incomplete/)
   await assert.rejects(
     check({ status: "REVIEW_REQUIRED" }, workAttendance),
@@ -157,6 +172,51 @@ test(
     assert.match(
       JSON.stringify(approval.json),
       /premium evidence requires review/i,
+    )
+    assert.equal(await prisma.payrollPremiumClaim.count(), 0)
+    const draft = await seed(2, { status: "CALCULATED" })
+    await prisma.payrollRunItemComponent.create({
+      data: {
+        itemId: draft.revision.item,
+        componentType: "PREMIUM_EARNING",
+        status: "CALCULATED",
+        name: "Synthetic premium",
+        amount: "10.00",
+        metadata: {},
+      },
+    })
+    const draftSubmission = await payrollRequest(
+      base,
+      preparer.headers,
+      `/runs/${draft.id}/submit`,
+      { calculationId: draft.revision.id },
+    )
+    assert.equal(draftSubmission.status, 409)
+    assert.match(
+      JSON.stringify(draftSubmission.json),
+      /premium components do not reconcile/i,
+    )
+    await prisma.payrollApprovalEvent.create({
+      data: {
+        calculationId: draft.revision.id,
+        action: "PAYROLL_SUBMITTED",
+        actorId: preparer.user.id,
+      },
+    })
+    await prisma.payrollRun.update({
+      where: { id: draft.id },
+      data: { status: "PENDING_APPROVAL" },
+    })
+    const draftApproval = await payrollRequest(
+      base,
+      reviewer.headers,
+      `/runs/${draft.id}/approve`,
+      { calculationId: draft.revision.id },
+    )
+    assert.equal(draftApproval.status, 409)
+    assert.match(
+      JSON.stringify(draftApproval.json),
+      /premium components do not reconcile/i,
     )
     assert.equal(await prisma.payrollPremiumClaim.count(), 0)
   },
@@ -264,6 +324,10 @@ test(
   async (t) => {
     const { prisma, base } = await startDisbursements(t)
     const admin = await actor(prisma, "premium-sourced-preview")
+    const treatmentReviewer = await actor(
+      prisma,
+      "premium-sourced-treatment-reviewer",
+    )
     const seed = await payrollRows(prisma, admin.user.id)
     const run = await seed(1, { status: "CALCULATED" })
     const employee = await prisma.employee.findUniqueOrThrow({
@@ -332,6 +396,31 @@ test(
         eligibilityNotes: "Synthetic",
         coverageConfirmed: true,
         policyReference: "Synthetic",
+        financialTreatmentRules: [
+          {
+            identity: "REGULAR_HOLIDAY_PREMIUM",
+            workClassification: "REGULAR_HOLIDAY",
+            payBasis: "HOURLY",
+            treatments: {
+              gross: "INCLUDED",
+              sss: "INCLUDED",
+              philhealth: "EXCLUDED",
+              pagibig: "UNRESOLVED",
+              withholding: "INCLUDED",
+              regularOrSupplementary: "SUPPLEMENTARY",
+              minimumWageEarner: "UNRESOLVED",
+              thirteenthMonth: "EXCLUDED",
+            },
+            references: {
+              gross: "Synthetic gross evidence",
+              sss: "Synthetic SSS evidence",
+              philhealth: "Synthetic PhilHealth evidence",
+              withholding: "Synthetic tax evidence",
+              regularOrSupplementary: "Synthetic supplementary evidence",
+              thirteenthMonth: "Synthetic 13th month evidence",
+            },
+          },
+        ],
         hourlyOvertimeThresholdMinutes: 60,
         createdBy: admin.user.id,
         rules: {
@@ -347,7 +436,11 @@ test(
     })
     await prisma.payrollPremiumPolicy.update({
       where: { id: policy.id },
-      data: { status: "REVIEWED" },
+      data: {
+        status: "REVIEWED",
+        reviewedBy: treatmentReviewer.user.id,
+        reviewedAt: new Date("2026-01-01T00:00:00Z"),
+      },
     })
     await prisma.payrollPremiumPolicy.update({
       where: { id: policy.id },
@@ -490,11 +583,32 @@ test(
       status: string
       totals: { totalAdditional: string }
       claimReview: { status: string; candidates: unknown[] }
+      financialBasisFingerprint: string | null
+      classifiedEarnings: {
+        identity: string
+        status: string
+        policyId: string
+        unresolvedReasons: string[]
+        financialTreatmentEvidence?: { reviewedBy: string }
+      }[]
     }
     assert.equal(evidence.status, "CALCULATED")
     assert.equal(evidence.totals.totalAdditional, "100.00")
     assert.equal(evidence.claimReview.status, "AVAILABLE_PREVIEW")
     assert.equal(evidence.claimReview.candidates.length, 1)
+    assert.ok(
+      evidence.classifiedEarnings.some(
+        (row) =>
+          row.identity === "REGULAR_HOLIDAY_PREMIUM" &&
+          row.status === "REVIEW_REQUIRED" &&
+          row.policyId === policy.id &&
+          row.financialTreatmentEvidence?.reviewedBy ===
+            treatmentReviewer.user.id &&
+          row.unresolvedReasons.includes(
+            "FINANCIAL_TREATMENT_UNRESOLVED:pagibig",
+          ),
+      ),
+    )
     assert.equal(await prisma.payrollPremiumClaim.count(), 0)
     const freshness = {
       runId: run.id,
@@ -549,9 +663,18 @@ test(
     })
     const precomputed = calculatedPreviews.find(
       (entry) => entry.itemId === `draft-${eligibleItem.employeeId}`,
-    )!.evidence as { status: string; totals: { totalAdditional: string } }
+    )!.evidence as {
+      status: string
+      totals: { totalAdditional: string }
+      financialBasisFingerprint: string | null
+    }
     assert.equal(precomputed.status, "CALCULATED")
     assert.equal(precomputed.totals.totalAdditional, "100.00")
+    assert.match(evidence.financialBasisFingerprint ?? "", /^[a-f0-9]{64}$/)
+    assert.equal(
+      precomputed.financialBasisFingerprint,
+      evidence.financialBasisFingerprint,
+    )
     assert.equal(evaluations.filter((id) => id === employee.id).length, 1)
     assert.equal(await prisma.payrollPremiumEvidence.count(), countBefore)
     assert.equal(await prisma.payrollPremiumClaim.count(), 0)
@@ -637,12 +760,18 @@ test(
       status: string
       totals: { firstHoursAdditional: string; overtimeEarnings: string }
       claimReview: { candidates: unknown[] }
+      financialBasisFingerprint: string | null
     }
     assert.equal(overtimeItem.status, "REVIEW_REQUIRED")
     assert.equal(preview.status, "CALCULATED")
     assert.equal(preview.totals.firstHoursAdditional, "100.00")
     assert.equal(preview.totals.overtimeEarnings, "260.00")
     assert.equal(preview.claimReview.candidates.length, 2)
+    assert.match(preview.financialBasisFingerprint ?? "", /^[a-f0-9]{64}$/)
+    assert.notEqual(
+      preview.financialBasisFingerprint,
+      evidence.financialBasisFingerprint,
+    )
     assert.equal(await prisma.payrollPremiumClaim.count(), 0)
   },
 )

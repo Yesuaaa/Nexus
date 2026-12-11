@@ -1,3 +1,4 @@
+import { lockPayrollPremiumSources } from "../../shared/db/locks.js"
 import type { AuthContext } from "../auth/auth.middleware.js"
 import { paymentDate } from "../billing/billing-writes.js"
 import { verifiedObligationBalance } from "../billing/billing-payroll-settlements.js"
@@ -65,6 +66,7 @@ export async function verifyEmploymentPeriod(
   if (reason.length < 3)
     fail(400, "Enter a verification reason of at least three characters")
   return getPrisma()!.$transaction(async (tx) => {
+    await lockPayrollPremiumSources(tx, "source")
     await tx.$executeRaw`SELECT pg_advisory_xact_lock_shared(848234, 1)`
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(848231, hashtext(${employeeId}))`
     if (

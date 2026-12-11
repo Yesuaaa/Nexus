@@ -1,6 +1,9 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { deriveHourlyBaseCoverage } from "../../../src/features/payroll/payroll-base-coverage.js"
+import {
+  deriveDailyBaseCoverage,
+  deriveHourlyBaseCoverage,
+} from "../../../src/features/payroll/payroll-base-coverage.js"
 import type { PremiumCalculationInput } from "../../../src/features/payroll/payroll-premium-calculator.js"
 
 test("derives hourly overtime coverage only from an exact independently approved interval", () => {
@@ -35,7 +38,12 @@ test("derives hourly overtime coverage only from an exact independently approved
               id: "session",
               startedAt: start,
               endedAt: end,
-              breaks: [],
+              breaks: [] as {
+                id: string
+                startedAt: string
+                endedAt: string
+                isPaid: boolean
+              }[],
               pendingCorrections: [],
             },
           ],
@@ -96,6 +104,144 @@ test("derives hourly overtime coverage only from an exact independently approved
     deriveHourlyBaseCoverage("employee", "calculation", source, {
       ...premium,
       overtime: [{ ...premium.overtime[0], reviewedById: null }],
+    }),
+    [],
+  )
+  const dailyVersion = { ...version, payType: "DAILY" as const }
+  const dailySource = {
+    ...source,
+    compensationSnapshot: [dailyVersion],
+    components: [
+      {
+        ...source.components[0],
+        metadata: { ...source.components[0].metadata, payType: "DAILY" },
+      },
+    ],
+  }
+  const dailyPremium = { ...premium, compensationVersions: [dailyVersion] }
+  assert.deepEqual(
+    deriveDailyBaseCoverage(
+      "employee",
+      "calculation",
+      dailySource,
+      dailyPremium,
+    ).map(({ covered }) => covered),
+    [true, false],
+  )
+  assert.deepEqual(
+    deriveDailyBaseCoverage("employee", "calculation", dailySource, {
+      ...dailyPremium,
+      overtime: [],
+    }),
+    [],
+  )
+  const splitSource = structuredClone(dailySource)
+  const pause = {
+    id: "break",
+    startedAt: "2099-01-01T01:30:00.000Z",
+    endedAt: "2099-01-01T02:00:00.000Z",
+    isPaid: false,
+  }
+  splitSource.attendanceSnapshot.expectedWorkdays[0].requiredMinutes = 120
+  splitSource.attendanceSnapshot.workdays[0].requiredMinutes = 120
+  splitSource.attendanceSnapshot.workdays[0].sessions = [
+    {
+      id: "first",
+      startedAt: start,
+      endedAt: "2099-01-01T02:30:00.000Z",
+      breaks: [pause],
+      pendingCorrections: [],
+    },
+    {
+      id: "second",
+      startedAt: "2099-01-01T03:00:00.000Z",
+      endedAt: "2099-01-01T05:00:00.000Z",
+      breaks: [],
+      pendingCorrections: [],
+    },
+  ]
+  const splitPremium = {
+    ...dailyPremium,
+    sessions: [
+      {
+        id: "first",
+        start,
+        end: "2099-01-01T02:30:00.000Z",
+        breaks: [
+          {
+            id: pause.id,
+            start: pause.startedAt,
+            end: pause.endedAt,
+            isPaid: false,
+          },
+        ],
+      },
+      {
+        id: "second",
+        start: "2099-01-01T03:00:00.000Z",
+        end: "2099-01-01T05:00:00.000Z",
+        breaks: [],
+      },
+    ],
+    overtime: [
+      {
+        ...dailyPremium.overtime[0],
+        sessionId: "second",
+        start: "2099-01-01T04:00:00.000Z",
+        end: "2099-01-01T05:00:00.000Z",
+      },
+    ],
+  }
+  const split = deriveDailyBaseCoverage(
+    "employee",
+    "calculation",
+    splitSource,
+    splitPremium,
+  )
+  assert.deepEqual(
+    split.map(({ start, end, covered }) => ({ start, end, covered })),
+    [
+      { start, end: "2099-01-01T01:30:00.000Z", covered: true },
+      {
+        start: "2099-01-01T02:00:00.000Z",
+        end: "2099-01-01T02:30:00.000Z",
+        covered: true,
+      },
+      {
+        start: "2099-01-01T03:00:00.000Z",
+        end: "2099-01-01T04:00:00.000Z",
+        covered: true,
+      },
+      {
+        start: "2099-01-01T04:00:00.000Z",
+        end: "2099-01-01T05:00:00.000Z",
+        covered: false,
+      },
+    ],
+  )
+  assert.deepEqual(
+    deriveDailyBaseCoverage("employee", "calculation", splitSource, {
+      ...splitPremium,
+      overtime: [
+        { ...splitPremium.overtime[0], start: "2099-01-01T03:59:00.000Z" },
+      ],
+    }),
+    [],
+  )
+  assert.deepEqual(
+    deriveDailyBaseCoverage("employee", "calculation", splitSource, {
+      ...splitPremium,
+      overtime: [
+        splitPremium.overtime[0],
+        { ...splitPremium.overtime[0], id: "duplicate" },
+      ],
+    }),
+    [],
+  )
+  assert.deepEqual(
+    deriveDailyBaseCoverage("employee", "calculation", splitSource, {
+      ...splitPremium,
+      overtime: [{ ...splitPremium.overtime[0], reviewedById: null }],
     }),
     [],
   )
@@ -238,5 +384,50 @@ test("derives full hourly coverage only when source intervals reconcile to the b
       deriveHourlyBaseCoverage("employee", "calculation", source, premium),
       [],
     )
+    if (basis === "MONTHLY")
+      assert.deepEqual(
+        deriveDailyBaseCoverage("employee", "calculation", source, premium),
+        [],
+      )
   }
+  source.compensationSnapshot[0].payType = "DAILY"
+  source.components[0].metadata.payType = "DAILY"
+  source.components[0].amount = "100.00"
+  assert.equal(
+    deriveDailyBaseCoverage("employee", "calculation", source, premium).length,
+    1,
+  )
+  source.components[0].amount = "99.00"
+  assert.deepEqual(
+    deriveDailyBaseCoverage("employee", "calculation", source, premium),
+    [],
+  )
+  source.components[0].amount = "100.00"
+  const secondSession = {
+    ...session,
+    id: "session-2",
+    startedAt: "2099-01-01T03:00:00.000Z",
+    endedAt: "2099-01-01T04:00:00.000Z",
+  }
+  source.attendanceSnapshot.workdays[0].sessions = [
+    { ...session, endedAt: "2099-01-01T02:00:00.000Z" },
+    secondSession,
+  ]
+  const splitPremium = {
+    ...premium,
+    sessions: [
+      { ...premium.sessions[0], end: "2099-01-01T02:00:00.000Z" },
+      {
+        ...premium.sessions[0],
+        id: secondSession.id,
+        start: secondSession.startedAt,
+        end: secondSession.endedAt,
+      },
+    ],
+  }
+  assert.equal(
+    deriveDailyBaseCoverage("employee", "calculation", source, splitPremium)
+      .length,
+    2,
+  )
 })

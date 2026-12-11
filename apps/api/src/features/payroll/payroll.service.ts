@@ -1,3 +1,4 @@
+import { lockPayrollPremiumSources } from "../../shared/db/locks.js"
 import { randomUUID } from "node:crypto"
 import {
   CompensationComponentType,
@@ -355,6 +356,7 @@ export const payrollService = {
     const prisma = getPrisma()!
     const operation = payrollOperation(auth)
     return prisma.$transaction(async (tx) => {
+      await lockPayrollPremiumSources(tx, "source")
       await tx.$executeRaw`SELECT pg_advisory_xact_lock_shared(848234, 1)`
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(848221, hashtext(${employeeId}))`
       const employee = await tx.employee.findUnique({
@@ -498,6 +500,7 @@ export const payrollService = {
     const prisma = getPrisma()!
     const operation = payrollOperation(auth)
     return prisma.$transaction(async (tx) => {
+      await lockPayrollPremiumSources(tx, "source")
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(848222, 1)`
       const previous = await tx.payrollConfiguration.findFirst({
         orderBy: { effectiveFrom: "desc" },

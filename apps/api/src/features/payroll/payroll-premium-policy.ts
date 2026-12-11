@@ -1,3 +1,4 @@
+import { lockPayrollPremiumSources } from "../../shared/db/locks.js"
 import { Prisma } from "../../generated/prisma/client.js"
 import { getPrisma } from "../../lib/db.js"
 import { fail } from "../../shared/http-error.js"
@@ -23,6 +24,83 @@ export const premiumClassifications = {
 
 const classifications = Object.keys(premiumClassifications)
 const groups = ["MONTHLY", "DAILY", "HOURLY"]
+const earningIdentities = [
+  "OVERTIME",
+  "REGULAR_HOLIDAY_PREMIUM",
+  "SPECIAL_NON_WORKING_HOLIDAY_PREMIUM",
+  "SPECIAL_WORKING_DAY_TREATMENT",
+  "REST_DAY_PREMIUM",
+  "NIGHT_DIFFERENTIAL",
+  "ADDITIONAL_BASIC_COMPENSATION",
+  "ORDINARY_WORK",
+]
+const treatmentDimensions = [
+  "gross",
+  "sss",
+  "philhealth",
+  "pagibig",
+  "withholding",
+  "regularOrSupplementary",
+  "minimumWageEarner",
+  "thirteenthMonth",
+] as const
+export function financialRules(
+  value: unknown,
+): Prisma.InputJsonValue | undefined {
+  if (value === undefined || value === null) return undefined
+  if (!Array.isArray(value) || value.length > 200)
+    fail(400, "Enter valid premium financial treatment rules")
+  const seen = new Set<string>()
+  return value.map((rule) => {
+    if (
+      !isPlainObject(rule) ||
+      typeof rule.identity !== "string" ||
+      !earningIdentities.includes(rule.identity) ||
+      typeof rule.workClassification !== "string" ||
+      ![...classifications, "SPECIAL_WORKING_DAY"].includes(
+        rule.workClassification,
+      ) ||
+      typeof rule.payBasis !== "string" ||
+      !groups.includes(rule.payBasis) ||
+      !isPlainObject(rule.treatments) ||
+      !isPlainObject(rule.references)
+    )
+      fail(400, "Enter a valid premium financial treatment rule")
+    const key = `${rule.identity}\0${rule.workClassification}\0${rule.payBasis}`
+    if (seen.has(key)) fail(400, "Duplicate premium financial treatment rule")
+    seen.add(key)
+    const treatments: Record<string, string> = {},
+      references: Record<string, string> = {}
+    for (const dimension of treatmentDimensions) {
+      const treatment = rule.treatments[dimension]
+      const allowed =
+        dimension === "regularOrSupplementary"
+          ? ["REGULAR", "SUPPLEMENTARY", "EXEMPT", "UNRESOLVED"]
+          : ["INCLUDED", "EXCLUDED", "UNRESOLVED"]
+      if (typeof treatment !== "string" || !allowed.includes(treatment))
+        fail(400, `Select a valid ${dimension} premium treatment`)
+      const reference = rule.references[dimension]
+      if (
+        treatment !== "UNRESOLVED" &&
+        (typeof reference !== "string" ||
+          reference.trim().length < 5 ||
+          reference.length > 500 ||
+          reference.includes("\0"))
+      )
+        fail(400, `Record the ${dimension} treatment evidence`)
+      treatments[dimension] = treatment
+      if (typeof reference === "string")
+        references[dimension] = reference.trim()
+    }
+    return {
+      identity: rule.identity,
+      workClassification: rule.workClassification,
+      payBasis: rule.payBasis,
+      treatments,
+      references,
+    }
+  })
+}
 const decimalPattern = /^\d{1,4}(?:\.\d{1,4})?$/
 const timePattern = /^(?:[01]\d|2[0-3]):[0-5]\d$/
 function coversNightMinimum(start: string, end: string) {
@@ -78,6 +156,7 @@ function inputPolicy(body: unknown) {
     nightStart,
     nightEnd,
     rules,
+    financialTreatmentRules,
   } = body
   if (
     previousId !== null &&
@@ -183,6 +262,7 @@ function inputPolicy(body: unknown) {
     nightStart: start as string | null,
     nightEnd: end as string | null,
     rules: rateRules,
+    financialTreatmentRules: financialRules(financialTreatmentRules),
   }
 }
 
@@ -274,6 +354,7 @@ export async function listPremiumPolicies() {
 export async function createPremiumPolicy(auth: AuthContext, body: unknown) {
   const { rules, ...input } = inputPolicy(body)
   return getPrisma()!.$transaction(async (tx) => {
+    await lockPayrollPremiumSources(tx, "source")
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(848243, 1)`
     if (
       input.previousId &&
@@ -299,6 +380,7 @@ export async function advancePremiumPolicy(
 ) {
   if (!isRecordId(id)) fail(400, "Invalid premium policy reference")
   return getPrisma()!.$transaction(async (tx) => {
+    await lockPayrollPremiumSources(tx, "source")
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(848243, 1)`
     const policy = await tx.payrollPremiumPolicy.findUnique({
       where: { id },
@@ -307,6 +389,15 @@ export async function advancePremiumPolicy(
     if (!policy) fail(404, "Premium policy not found")
     if (policy.status !== (action === "review" ? "DRAFT" : "REVIEWED"))
       fail(409, "This policy is not in the expected review state")
+    if (
+      action === "review" &&
+      policy.financialTreatmentRules !== null &&
+      policy.createdBy === auth.user.id
+    )
+      fail(
+        403,
+        "A different authorized administrator must review premium financial treatments",
+      )
     requireComplete(policy)
     if (action === "activate") {
       if (policy.effectiveFrom < manilaToday())

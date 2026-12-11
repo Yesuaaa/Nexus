@@ -389,7 +389,10 @@ async function withholdingPlan(
       typeof object(metadata).finalPayInputId === "string",
   )
   const hasFinalPay = Boolean(finalPayLine)
-  if (input === undefined && !hasBenefits && !hasFinalPay)
+  const hasPremium = components.some(
+    ({ componentType }) => componentType === "PREMIUM_EARNING",
+  )
+  if (input === undefined && !hasBenefits && !hasFinalPay && !hasPremium)
     return { inactive: true } as const
   const blocked = (issue: string) => ({ issue })
   if (run.transitionTargetRunId || !input)
@@ -487,7 +490,9 @@ async function withholdingPlan(
   )
   const earnings = components.filter(
     ({ componentType, metadata }) =>
-      (componentType === "BASE_EARNING" || componentType === "ALLOWANCE") &&
+      (componentType === "BASE_EARNING" ||
+        componentType === "ALLOWANCE" ||
+        componentType === "PREMIUM_EARNING") &&
       object(metadata).terminationTaxRefund !== true,
   )
   if (
@@ -501,6 +506,32 @@ async function withholdingPlan(
   const allowances = earnings.filter(
     ({ componentType }) => componentType === "ALLOWANCE",
   )
+  const premiums = earnings.filter(
+    ({ componentType }) => componentType === "PREMIUM_EARNING",
+  )
+  if (
+    premiums.some(({ metadata }) => {
+      const evidence = object(metadata)
+      return (
+        evidence.premiumWithholding !== "INCLUDED" ||
+        evidence.premiumTaxClass !== "SUPPLEMENTARY" ||
+        evidence.premiumMwe !== "EXCLUDED" ||
+        typeof evidence.premiumBasisReviewId !== "string" ||
+        typeof evidence.premiumEvidenceFingerprint !== "string" ||
+        mandatory.length !== 3 ||
+        mandatory.some(
+          ({ metadata: agency }) =>
+            object(agency).premiumBasisReviewId !==
+              evidence.premiumBasisReviewId ||
+            object(agency).premiumEvidenceFingerprint !==
+              evidence.premiumEvidenceFingerprint,
+        )
+      )
+    })
+  )
+    return blocked(
+      "Premium withholding requires matching reviewed financial treatment and contribution evidence.",
+    )
   const classifications = new Map(
     details.classifications.map(({ sourceId, kind }) => [sourceId, kind]),
   )
@@ -560,7 +591,10 @@ async function withholdingPlan(
       "The base earnings do not match the verified minimum wage amount for this pay period.",
     )
   let regular = mwe ? zero : base
-  let supplementary = zero
+  let supplementary = premiums.reduce(
+    (sum, { amount }) => sum.plus(amount!),
+    zero,
+  )
   let annualBenefits = zero
   for (const { sourceId, amount, metadata } of allowances) {
     const finalPayClass = object(metadata).finalPayTaxClass
@@ -792,13 +826,22 @@ export async function applyWithholdingTax(
     results.map(({ employee }) => employee.id),
   )
   for (const item of results) {
+    const reviewedPremium =
+      item.status === "REVIEW_REQUIRED" &&
+      item.blocks.length === 0 &&
+      item.warnings.length === 1 &&
+      item.warnings[0]?.code === "PREMIUM_FINANCIAL_INTEGRATION_REQUIRED" &&
+      item.components.some(
+        ({ componentType }) => componentType === "PREMIUM_EARNING",
+      )
     if (
-      item.status !== "CALCULATED" ||
+      (item.status !== "CALCULATED" && !reviewedPremium) ||
       item.grossAmount === null ||
       item.netAmount === null ||
       item.deductionsAmount === null
     )
       continue
+    if (reviewedPremium && !inputs.get(item.employee.id)) continue
     const plan = await withholdingPlan(
       tx,
       run,
@@ -808,6 +851,14 @@ export async function applyWithholdingTax(
       new Prisma.Decimal(item.grossAmount),
     )
     if ("inactive" in plan) continue
+    if (reviewedPremium && "issue" in plan) {
+      item.warnings.push({
+        code: "WITHHOLDING_REVIEW_REQUIRED",
+        message: plan.issue!,
+      })
+      item.netAmount = null
+      continue
+    }
     if ("issue" in plan || plan.tax.gt(item.netAmount)) {
       item.status = "BLOCKED"
       item.grossAmount = item.netAmount = item.deductionsAmount = null

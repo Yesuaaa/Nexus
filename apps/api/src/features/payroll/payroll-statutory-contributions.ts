@@ -1,3 +1,4 @@
+import { lockPayrollPremiumSources } from "../../shared/db/locks.js"
 import { Prisma } from "../../generated/prisma/client.js"
 import { getPrisma } from "../../lib/db.js"
 import { fail } from "../../shared/http-error.js"
@@ -9,6 +10,7 @@ import type { PayrollEmployeeCalculationResult } from "./payroll-calculator.js"
 import { nominalMonthlyPeriod, semiMonthlyCutoff } from "./payroll-periods.js"
 import { manilaCalendarDay } from "../../shared/calendar-date.js"
 import { isRecordId } from "../../shared/validation.js"
+import { assertPremiumSnapshotsFresh } from "./payroll-premium-snapshot.js"
 
 const zero = new Prisma.Decimal(0)
 const php = /^(?:0|[1-9]\d{0,11})(?:\.\d{1,2})?$/
@@ -191,6 +193,7 @@ export async function recordStatutoryBasis(
     hourlyBasisEvidence = reference
   }
   return getPrisma()!.$transaction(async (tx) => {
+    await lockPayrollPremiumSources(tx, "source")
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(848234, 1)`
     const employee = await tx.employee.findUnique({
       where: { id: employeeId },
@@ -316,12 +319,268 @@ function contributionBases(
 
 type StatutoryBasis = Prisma.PayrollStatutoryBasisGetPayload<object>
 
+async function validateHourlyPremiumBasisEvidence(
+  tx: Prisma.TransactionClient,
+  basis: StatutoryBasis,
+  evidenceId: string,
+  fingerprint?: string,
+  duringCalculation = false,
+  duringApproval = false,
+) {
+  let record = await tx.payrollPremiumEvidence.findUnique({
+    where: { id: evidenceId },
+    include: {
+      item: {
+        include: {
+          calculation: {
+            include: {
+              run: {
+                include: { period: { include: { configuration: true } } },
+              },
+            },
+          },
+        },
+      },
+    },
+  })
+  if (
+    !record ||
+    !basis.hourlyCompensationId ||
+    !basis.hourlyBasisEvidence ||
+    record.item.employeeId !== basis.employeeId
+  )
+    fail(409, "The hourly premium evidence does not match this basis.")
+  if (fingerprint) {
+    const run = record.item.calculation.run
+    const current = await tx.payrollPremiumEvidence.findFirst({
+      where: {
+        item: {
+          employeeId: basis.employeeId,
+          calculation: {
+            runId: run.id,
+            revision: run.calculationCount - (duringCalculation ? 1 : 0),
+          },
+        },
+      },
+      include: {
+        item: {
+          include: {
+            calculation: {
+              include: {
+                run: {
+                  include: { period: { include: { configuration: true } } },
+                },
+              },
+            },
+          },
+        },
+      },
+    })
+    if (!current)
+      fail(
+        409,
+        "Review the current premium calculation before using this basis.",
+      )
+    record = current
+  }
+  const calculation = record.item.calculation,
+    run = calculation.run,
+    period = run.period
+  const month = nominalMonthlyPeriod(day(basis.month))
+  if (
+    (run.status !== "CALCULATED" &&
+      !(duringApproval && run.status === "PENDING_APPROVAL")) ||
+    calculation.revision !==
+      run.calculationCount - (duringCalculation ? 1 : 0) ||
+    day(period.startDate) !== month.startDate ||
+    day(period.endDate) !== month.endDate ||
+    period.configuration.frequency !== "MONTHLY" ||
+    period.isBenefitRelease ||
+    run.transitionTargetRunId
+  )
+    fail(409, "Review the current full-month hourly premium calculation.")
+  const evidence = record.evidence
+  if (
+    !evidence ||
+    typeof evidence !== "object" ||
+    Array.isArray(evidence) ||
+    evidence.status !== "CALCULATED" ||
+    typeof evidence.financialBasisFingerprint !== "string" ||
+    !/^[a-f0-9]{64}$/.test(evidence.financialBasisFingerprint) ||
+    (fingerprint && evidence.financialBasisFingerprint !== fingerprint) ||
+    !Array.isArray(evidence.classifiedEarnings)
+  )
+    fail(409, "Premium financial evidence is incomplete or changed.")
+  const totals = evidence.totals
+  if (
+    !totals ||
+    typeof totals !== "object" ||
+    Array.isArray(totals) ||
+    totals.unpricedApprovedRemainderMilliseconds !== 0 ||
+    typeof totals.totalAdditional !== "string" ||
+    !php.test(totals.totalAdditional)
+  )
+    fail(409, "Premium financial evidence is incomplete.")
+  const rows = evidence.classifiedEarnings
+  if (
+    !rows.every(
+      (row) =>
+        row &&
+        typeof row === "object" &&
+        !Array.isArray(row) &&
+        typeof row.amount === "string" &&
+        php.test(row.amount),
+    )
+  )
+    fail(409, "Premium financial evidence is incomplete.")
+  const positives = rows.filter((row) =>
+    new Prisma.Decimal((row as { amount: string }).amount).gt(0),
+  )
+  if (
+    !positives.length ||
+    !positives.some(
+      (row) =>
+        row &&
+        typeof row === "object" &&
+        !Array.isArray(row) &&
+        row.identity === "OVERTIME",
+    ) ||
+    !rows
+      .reduce((sum, row) => sum.plus((row as { amount: string }).amount), zero)
+      .eq(totals.totalAdditional) ||
+    !positives.every(
+      (row) =>
+        row &&
+        typeof row === "object" &&
+        !Array.isArray(row) &&
+        ["OVERTIME", "ADDITIONAL_BASIC_COMPENSATION"].includes(
+          String(row.identity),
+        ) &&
+        row.workClassification === "ORDINARY" &&
+        row.compensationId === basis.hourlyCompensationId &&
+        row.status === "REVIEWED" &&
+        Array.isArray(row.unresolvedReasons) &&
+        row.unresolvedReasons.length === 0 &&
+        row.financialTreatmentEvidence &&
+        typeof row.financialTreatmentEvidence === "object" &&
+        !Array.isArray(row.financialTreatmentEvidence) &&
+        row.financialTreatmentEvidence.payBasis === "HOURLY",
+    )
+  )
+    fail(
+      409,
+      "Review the hourly overtime financial treatments before binding this basis.",
+    )
+  await assertPremiumSnapshotsFresh(tx, {
+    runId: run.id,
+    calculationId: calculation.id,
+    revision: calculation.revision,
+    startDate: month.startDate,
+    endDate: month.endDate,
+  })
+  return evidence.financialBasisFingerprint
+}
+
+export async function reviewHourlyPremiumBasis(
+  auth: AuthContext,
+  employeeId: string,
+  basisId: string,
+  value: unknown,
+) {
+  if (
+    !isRecordId(employeeId) ||
+    !isRecordId(basisId) ||
+    !value ||
+    typeof value !== "object" ||
+    Array.isArray(value) ||
+    !isRecordId((value as Record<string, unknown>).premiumEvidenceId)
+  )
+    fail(400, "Select a valid basis and premium evidence.")
+  const body = value as Record<string, unknown>
+  if (
+    body.confirmedAgencyBases !== true ||
+    typeof body.reviewReference !== "string" ||
+    body.reviewReference.trim().length < 5 ||
+    body.reviewReference.length > 500 ||
+    body.reviewReference.includes("\0")
+  )
+    fail(
+      400,
+      "Confirm the agency bases and provide the independent review reference.",
+    )
+  const reviewReference = body.reviewReference.trim()
+  const evidenceId = (value as { premiumEvidenceId: string }).premiumEvidenceId
+  return getPrisma()!.$transaction(
+    async (tx) => {
+      await lockPayrollPremiumSources(tx, "source")
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(848234, 1)`
+      const basis = await tx.payrollStatutoryBasis.findUnique({
+        where: { id: basisId },
+      })
+      if (!basis || basis.employeeId !== employeeId)
+        fail(404, "Statutory basis not found.")
+      const latest = await tx.payrollStatutoryBasis.findFirst({
+        where: { employeeId, month: basis.month },
+        orderBy: { revision: "desc" },
+        select: { id: true },
+      })
+      if (latest?.id !== basis.id)
+        fail(409, "Review the latest statutory basis revision.")
+      if (basis.createdById === auth.user.id)
+        fail(
+          403,
+          "A different authorized administrator must review this basis.",
+        )
+      if (
+        await tx.payrollHourlyPremiumBasisReview.findUnique({
+          where: { basisId },
+        })
+      )
+        fail(409, "This basis already has an immutable premium review.")
+      const fingerprint = await validateHourlyPremiumBasisEvidence(
+        tx,
+        basis,
+        evidenceId,
+      )
+      const review = await tx.payrollHourlyPremiumBasisReview.create({
+        data: {
+          basisId,
+          premiumEvidenceId: evidenceId,
+          fingerprint,
+          reviewReference,
+          reviewedById: auth.user.id,
+        },
+      })
+      await writeWorkforceManagementChange(
+        tx,
+        createManagementOperation(auth),
+        {
+          action: "VERSION_CREATED",
+          origin: "PAYROLL_MANAGEMENT",
+          subjectType: "COMPENSATION",
+          subjectId: employeeId,
+          changedFields: ["previousVersionId", "versionId", "reason"],
+          changes: {
+            previousVersionId: null,
+            versionId: basisId,
+            reason: "Independently reviewed hourly premium statutory basis",
+          },
+        },
+      )
+      return review
+    },
+    { isolationLevel: "Serializable" },
+  )
+}
+
 async function contributionPlan(
   tx: Prisma.TransactionClient,
   run: Run,
   employeeId: string,
   basis: StatutoryBasis | undefined,
   finalPay = false,
+  duringCalculation = false,
+  duringApproval = false,
 ) {
   const { configuration, startDate, endDate } = run.period
   const month = nominalMonthlyPeriod(day(startDate))
@@ -339,6 +598,24 @@ async function contributionPlan(
     return {
       issue: "Record verified statutory contribution bases for this month.",
     }
+  const premiumReview =
+    basis.hourlyBasisEvidence && tx.payrollHourlyPremiumBasisReview
+      ? await tx.payrollHourlyPremiumBasisReview.findUnique({
+          where: { basisId: basis.id },
+        })
+      : null
+  if (premiumReview) {
+    if (premiumReview.reviewedById === basis.createdById)
+      return { issue: "The hourly premium basis requires independent review." }
+    await validateHourlyPremiumBasisEvidence(
+      tx,
+      basis,
+      premiumReview.premiumEvidenceId,
+      premiumReview.fingerprint,
+      duringCalculation,
+      duringApproval,
+    )
+  }
   const cutoff =
     configuration.frequency === "SEMI_MONTHLY" &&
     configuration.firstCutoffDay !== null
@@ -434,6 +711,12 @@ async function contributionPlan(
         ? {
             hourlyCompensationId: basis.hourlyCompensationId!,
             hourlyBasisEvidence: basis.hourlyBasisEvidence!,
+            ...(premiumReview
+              ? {
+                  premiumBasisReviewId: premiumReview.id,
+                  premiumEvidenceFingerprint: premiumReview.fingerprint,
+                }
+              : {}),
           }
         : {}),
       configurationId: configuration.id,
@@ -514,8 +797,18 @@ export async function applyStatutoryContributions(
     results.map(({ employee }) => employee.id),
   )
   for (const result of results) {
+    const basis = bases.get(result.employee.id)
+    const reviewedOvertime =
+      result.status === "REVIEW_REQUIRED" &&
+      result.blocks.length === 0 &&
+      result.warnings.length > 0 &&
+      result.warnings.every(({ code }) => code === "OVERTIME_NOT_PRICED") &&
+      basis?.hourlyBasisEvidence &&
+      (await tx.payrollHourlyPremiumBasisReview.findUnique({
+        where: { basisId: basis.id },
+      }))
     if (
-      result.status !== "CALCULATED" ||
+      (result.status !== "CALCULATED" && !reviewedOvertime) ||
       result.netAmount === null ||
       result.deductionsAmount === null
     )
@@ -530,12 +823,13 @@ export async function applyStatutoryContributions(
       tx,
       run,
       result.employee.id,
-      bases.get(result.employee.id),
+      basis,
       result.components.some(
         (line) =>
           line.name === "Final pay review" &&
           typeof line.metadata.finalPayInputId === "string",
       ),
+      true,
     )
     const employeeShare = (plan.rows ?? []).reduce(
       (sum, row) => sum.plus(row.amount),
@@ -637,6 +931,8 @@ export async function revalidateStatutoryApproval(
           typeof line.metadata === "object" &&
           "finalPayInputId" in line.metadata,
       ),
+      false,
+      true,
     )
     if (!plan.rows || lines.length !== plan.rows.length)
       fail(

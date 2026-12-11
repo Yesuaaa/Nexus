@@ -1,16 +1,212 @@
 import { Prisma } from "../../generated/prisma/client.js"
+import { createHash } from "node:crypto"
 import { fail } from "../../shared/http-error.js"
 import { attendanceWorkDate } from "../attendance/attendance.validation.js"
 import {
   calculatePremiumEntitlement,
+  premiumClassificationReconciles,
   type PremiumCalculationInput,
 } from "./payroll-premium-calculator.js"
-import { deriveHourlyBaseCoverage } from "./payroll-base-coverage.js"
+import {
+  deriveDailyBaseCoverage,
+  deriveHourlyBaseCoverage,
+} from "./payroll-base-coverage.js"
 import { loadEmployeePremiumInput } from "./payroll-premium-evidence.js"
+import { financialRules } from "./payroll-premium-policy.js"
 import {
   findPremiumClaimConflicts,
   premiumClaimCandidates,
+  reconcilePayablePremiumClaims,
 } from "./payroll-premium-claims.js"
+
+type PremiumTreatmentDimension =
+  | "gross"
+  | "sss"
+  | "philhealth"
+  | "pagibig"
+  | "withholding"
+  | "regularOrSupplementary"
+  | "minimumWageEarner"
+  | "thirteenthMonth"
+type PremiumTreatment =
+  | "INCLUDED"
+  | "EXCLUDED"
+  | "REGULAR"
+  | "SUPPLEMENTARY"
+  | "EXEMPT"
+  | "UNRESOLVED"
+type PremiumTreatmentReview = {
+  evidenceDigest: string
+  calculationId: string
+  itemId: string
+  employeeId: string
+  segmentId: string
+  identity: string
+  amount: string
+  recordedBy: string
+  reviewedBy: string
+  reviewedAt: string
+  references: Partial<Record<PremiumTreatmentDimension, string>>
+  treatments: Record<PremiumTreatmentDimension, PremiumTreatment>
+}
+
+/** Resolve only supplied, independently reviewed evidence; this never authorizes payment or claims. */
+export function resolvePremiumTreatmentPreview(input: {
+  calculationId: string
+  itemId: string
+  employeeId: string
+  evidence: unknown
+  earnings: { segmentId: string; identity: string; amount: string }[]
+  reviews: PremiumTreatmentReview[]
+}) {
+  const evidenceDigest = premiumTreatmentEvidenceDigest(input)
+  const evidence =
+    input.evidence &&
+    typeof input.evidence === "object" &&
+    !Array.isArray(input.evidence)
+      ? (input.evidence as Record<string, unknown>)
+      : null
+  const saved = evidence?.classifiedEarnings
+  if (
+    !input.calculationId ||
+    !input.itemId ||
+    !input.employeeId ||
+    evidence?.calculationId !== input.calculationId ||
+    evidence?.itemId !== input.itemId ||
+    evidence?.employeeId !== input.employeeId ||
+    !Array.isArray(saved) ||
+    saved.length !== input.earnings.length ||
+    saved.some(
+      (row, index) =>
+        !row ||
+        typeof row !== "object" ||
+        row.segmentId !== input.earnings[index].segmentId ||
+        row.identity !== input.earnings[index].identity ||
+        row.amount !== input.earnings[index].amount,
+    ) ||
+    new Set(input.earnings.map((row) => `${row.segmentId}\0${row.identity}`))
+      .size !== input.earnings.length
+  )
+    throw new Error("Premium treatment evidence does not match the calculation")
+  const dimensions: PremiumTreatmentDimension[] = [
+    "gross",
+    "sss",
+    "philhealth",
+    "pagibig",
+    "withholding",
+    "regularOrSupplementary",
+    "minimumWageEarner",
+    "thirteenthMonth",
+  ]
+  const binary = new Set<PremiumTreatment>(["INCLUDED", "EXCLUDED"])
+  const totals = Object.fromEntries(
+    dimensions.map((dimension) => [dimension, new Prisma.Decimal(0)]),
+  ) as Record<PremiumTreatmentDimension, Prisma.Decimal>
+  const unresolved = new Set<PremiumTreatmentDimension>()
+  const entries = input.earnings.map((earning) => {
+    if (!/^(?:0|[1-9]\d*)(?:\.\d{1,2})?$/.test(earning.amount))
+      throw new Error("Invalid premium amount")
+    const matching = input.reviews.filter(
+      (review) =>
+        review.evidenceDigest === evidenceDigest &&
+        review.calculationId === input.calculationId &&
+        review.itemId === input.itemId &&
+        review.employeeId === input.employeeId &&
+        review.segmentId === earning.segmentId &&
+        review.identity === earning.identity &&
+        review.amount === earning.amount &&
+        review.recordedBy &&
+        review.reviewedBy &&
+        review.recordedBy !== review.reviewedBy &&
+        Number.isFinite(Date.parse(review.reviewedAt)),
+    )
+    const review = matching.length === 1 ? matching[0] : undefined
+    const treatments = Object.fromEntries(
+      dimensions.map((dimension) => {
+        const value = review?.treatments?.[dimension]
+        const allowed =
+          dimension === "regularOrSupplementary"
+            ? value === "REGULAR" ||
+              value === "SUPPLEMENTARY" ||
+              value === "EXEMPT"
+            : binary.has(value as PremiumTreatment)
+        if (
+          !allowed ||
+          typeof review?.references?.[dimension] !== "string" ||
+          !review.references[dimension]?.trim()
+        ) {
+          unresolved.add(dimension)
+          return [dimension, "UNRESOLVED"]
+        }
+        if (
+          value === "INCLUDED" ||
+          value === "REGULAR" ||
+          value === "SUPPLEMENTARY"
+        )
+          totals[dimension] = totals[dimension].plus(earning.amount)
+        return [dimension, value]
+      }),
+    ) as Record<PremiumTreatmentDimension, PremiumTreatment>
+    return {
+      ...earning,
+      treatments,
+      review: review
+        ? {
+            recordedBy: review.recordedBy,
+            reviewedBy: review.reviewedBy,
+            reviewedAt: review.reviewedAt,
+            references: review.references,
+          }
+        : null,
+    }
+  })
+  return {
+    calculationId: input.calculationId,
+    itemId: input.itemId,
+    employeeId: input.employeeId,
+    evidenceDigest,
+    entries,
+    totals: Object.fromEntries(
+      dimensions.map((dimension) => [
+        dimension,
+        unresolved.has(dimension) ? null : totals[dimension].toFixed(2),
+      ]),
+    ),
+    unresolved: [...unresolved],
+    requiresAuthenticatedReview: true as const,
+    operationalApproval: "BLOCKED" as const,
+  }
+}
+
+export function premiumTreatmentEvidenceDigest(input: {
+  calculationId: string
+  itemId: string
+  employeeId: string
+  evidence: unknown
+}) {
+  const stable = (value: unknown): unknown =>
+    Array.isArray(value)
+      ? value.map(stable)
+      : value && typeof value === "object"
+        ? Object.fromEntries(
+            Object.entries(value)
+              .sort(([a], [b]) => a.localeCompare(b))
+              .map(([key, item]) => [key, stable(item)]),
+          )
+        : value
+  return createHash("sha256")
+    .update(
+      JSON.stringify(
+        stable({
+          calculationId: input.calculationId,
+          itemId: input.itemId,
+          employeeId: input.employeeId,
+          evidence: input.evidence,
+        }),
+      ),
+    )
+    .digest("hex")
+}
 
 /** Prevent approval from silently omitting unresolved or unpaid premiums. */
 export async function assertNoUnpaidPremiumPreviews(
@@ -21,13 +217,86 @@ export async function assertNoUnpaidPremiumPreviews(
   const records = await tx.payrollRunItem.findMany({
     where: { calculationId },
     select: {
+      id: true,
+      employeeId: true,
+      calculationId: true,
+      calculation: { select: { revision: true } },
+      status: true,
+      grossAmount: true,
+      deductionsAmount: true,
+      netAmount: true,
       attendanceSnapshot: true,
       premiumEvidence: { select: { evidence: true } },
+      components: {
+        select: {
+          componentType: true,
+          status: true,
+          sourceId: true,
+          amount: true,
+          metadata: true,
+        },
+      },
     },
   })
   if (!records.length && !options.baseOnly)
     fail(409, "Premium evidence is incomplete. Recalculate and review payroll.")
   for (const record of records) {
+    const premiums = record.components.filter(
+      ({ componentType }) => componentType === "PREMIUM_EARNING",
+    )
+    if (premiums.some(({ amount }) => amount?.gt(0))) {
+      try {
+        reconcilePayablePremiumClaims({
+          employeeId: record.employeeId,
+          itemId: record.id,
+          calculationId: record.calculationId,
+          revision: record.calculation.revision,
+          evidence: record.premiumEvidence?.evidence,
+          components: premiums,
+        })
+      } catch {
+        fail(409, "Premium components do not reconcile to claim evidence.")
+      }
+      if (
+        record.status !== "CALCULATED" ||
+        record.grossAmount === null ||
+        record.deductionsAmount === null ||
+        record.netAmount === null ||
+        record.components.some(
+          ({ status, amount }) => status !== "CALCULATED" || amount === null,
+        )
+      )
+        fail(409, "Premium financial calculation is incomplete.")
+      const gross = record.components
+        .filter(({ componentType }) => componentType !== "DEDUCTION")
+        .reduce(
+          (sum, component) => sum.plus(component.amount!),
+          new Prisma.Decimal(0),
+        )
+      const deductions = record.components
+        .filter(({ componentType }) => componentType === "DEDUCTION")
+        .reduce(
+          (sum, component) => sum.plus(component.amount!),
+          new Prisma.Decimal(0),
+        )
+      if (
+        !gross.eq(record.grossAmount) ||
+        !deductions.eq(record.deductionsAmount) ||
+        !gross.minus(deductions).eq(record.netAmount)
+      )
+        fail(409, "Premium financial totals do not reconcile.")
+    }
+    for (const component of premiums) {
+      if (
+        component.status !== "CALCULATED" ||
+        !component.amount ||
+        component.amount.lt(0)
+      )
+        fail(
+          409,
+          "Premium earning components require review before submitting or approving this run.",
+        )
+    }
     if (!record.premiumEvidence && options.baseOnly) continue
     const evidence = record.premiumEvidence?.evidence
     if (!evidence || typeof evidence !== "object" || Array.isArray(evidence))
@@ -126,7 +395,10 @@ export async function assertNoUnpaidPremiumPreviews(
         409,
         "Premium evidence is incomplete. Recalculate and review payroll.",
       )
-    if (new Prisma.Decimal(amount).gt(0))
+    if (
+      new Prisma.Decimal(amount).gt(0) &&
+      !premiums.some(({ amount: value }) => value?.gt(0))
+    )
       fail(
         409,
         "A calculated work premium is not included in payroll totals. Review the premium before submitting or approving this run.",
@@ -208,12 +480,20 @@ export function preparePremiumSnapshot(input: {
       typeof deriveHourlyBaseCoverage
     >[2]
     if (Array.isArray(base.components))
-      premiumInput.baseCoverageEvidence = deriveHourlyBaseCoverage(
-        input.employeeId,
-        input.calculationId,
-        base,
-        premiumInput,
-      )
+      premiumInput.baseCoverageEvidence = [
+        ...deriveHourlyBaseCoverage(
+          input.employeeId,
+          input.calculationId,
+          base,
+          premiumInput,
+        ),
+        ...deriveDailyBaseCoverage(
+          input.employeeId,
+          input.calculationId,
+          base,
+          premiumInput,
+        ),
+      ]
   }
   const calculation = calculatePremiumEntitlement(premiumInput)
   const baseCoverage = {
@@ -234,6 +514,7 @@ export function preparePremiumSnapshot(input: {
     baseCalculation: structuredClone(input.baseCalculation),
     premiumInput,
     segments: calculation.segments,
+    classifiedEarnings: calculation.classifiedEarnings,
     totals: null,
     warnings: [...calculation.warnings, { code: baseCoverage.code }],
   }
@@ -456,7 +737,13 @@ export async function buildRunPremiumPreviews(
             : [],
         )
       : []
-    const provenIntervals = deriveHourlyBaseCoverage(
+    const deriveCoverage = (
+      ...args: Parameters<typeof deriveHourlyBaseCoverage>
+    ) => [
+      ...deriveHourlyBaseCoverage(...args),
+      ...deriveDailyBaseCoverage(...args),
+    ]
+    const provenIntervals = deriveCoverage(
       item.employeeId,
       calculationId,
       baseCalculation,
@@ -504,7 +791,7 @@ export async function buildRunPremiumPreviews(
       )
       if (loaded.status === "LOADED") {
         premiumInput = loaded.evidence
-        premiumInput.baseCoverageEvidence = deriveHourlyBaseCoverage(
+        premiumInput.baseCoverageEvidence = deriveCoverage(
           item.employeeId,
           calculationId,
           baseCalculation,
@@ -520,13 +807,18 @@ export async function buildRunPremiumPreviews(
         ? premiumClaimCandidates(item.employeeId, premiumResult.segments)
         : []
     const conflicts = await findPremiumClaimConflicts(tx, candidates)
+    const classificationsReconcile =
+      premiumResult?.status === "CALCULATED" &&
+      premiumClassificationReconciles(premiumResult)
     const calculated =
       premiumResult?.status === "CALCULATED" &&
       premiumResult.segments.length > 0 &&
+      classificationsReconcile &&
       !conflicts.length
     const notApplicable =
       premiumResult?.status === "CALCULATED" &&
       premiumResult.segments.length === 0 &&
+      classificationsReconcile &&
       !!premiumInput?.days.length &&
       premiumInput.days.every(
         (day) =>
@@ -537,16 +829,169 @@ export async function buildRunPremiumPreviews(
     const coverageResolved =
       premiumResult?.status === "CALCULATED" &&
       premiumResult.segments.length > 0
+    const classifiedEarnings = (premiumResult?.classifiedEarnings ?? []).map(
+      (earning) => {
+        const policy = policies.find((row) => row.id === earning.policyId)
+        const compensation = premiumInput?.compensationVersions.find(
+          (row) => row.id === earning.compensationId,
+        )
+        if (
+          !policy ||
+          policy.status !== "ACTIVE" ||
+          !policy.reviewedBy ||
+          !policy.reviewedAt ||
+          policy.reviewedBy === policy.createdBy ||
+          !compensation
+        )
+          return earning
+        let rules: unknown
+        try {
+          rules = financialRules(policy.financialTreatmentRules)
+        } catch {
+          return earning
+        }
+        if (!Array.isArray(rules)) return earning
+        const matching = rules.filter(
+          (rule) =>
+            rule &&
+            typeof rule === "object" &&
+            !Array.isArray(rule) &&
+            rule.identity === earning.identity &&
+            rule.workClassification === earning.workClassification &&
+            rule.payBasis === compensation.payType,
+        )
+        if (matching.length !== 1) return earning
+        const rule = matching[0] as {
+          treatments: Record<string, string>
+          references: Record<string, string>
+        }
+        const unresolved = Object.entries(rule.treatments)
+          .filter(([, value]) => value === "UNRESOLVED")
+          .map(([dimension]) => `FINANCIAL_TREATMENT_UNRESOLVED:${dimension}`)
+        const reasons = [
+          ...earning.unresolvedReasons.filter(
+            (reason) => reason !== "FINANCIAL_TREATMENT_UNVERIFIED",
+          ),
+          ...unresolved,
+        ]
+        return {
+          ...earning,
+          treatments: rule.treatments,
+          unresolvedReasons: reasons,
+          status: reasons.length ? "REVIEW_REQUIRED" : "REVIEWED",
+          financialTreatmentEvidence: {
+            policyId: policy.id,
+            effectiveFrom: policy.effectiveFrom.toISOString().slice(0, 10),
+            createdBy: policy.createdBy,
+            reviewedBy: policy.reviewedBy,
+            reviewedAt: policy.reviewedAt.toISOString(),
+            references: rule.references,
+            payBasis: compensation.payType,
+            earningIdentity: earning.identity,
+            workClassification: earning.workClassification,
+          },
+        }
+      },
+    )
     const snapshotCoverage = coverageResolved
       ? {
           status: "CALCULATED",
           coverage: "FULL",
           code: "BASE_COVERAGE_VERIFIED",
           reason:
-            "All priced intervals reconcile to the saved hourly base calculation.",
+            "All priced intervals reconcile to the saved base calculation.",
           provenIntervals: premiumInput?.baseCoverageEvidence ?? [],
         }
       : { ...assessBasePayCoverage(), provenIntervals }
+    const sourceEvidence = JSON.parse(
+      JSON.stringify({
+        policies,
+        eligibility: eligibility.filter(
+          (row) => row.employeeId === item.employeeId,
+        ),
+        schedules: schedules.filter(
+          (row) => row.employeeId === item.employeeId,
+        ),
+        holidays,
+        coverage,
+        overtime: overtime.filter((row) => row.employeeId === item.employeeId),
+      }),
+    )
+    const sourceComponents = baseCalculation.components.map(
+      ({ id, ...component }) => ({
+        id,
+        component: {
+          ...component,
+          amount:
+            component.amount === null
+              ? null
+              : new Prisma.Decimal(component.amount).toFixed(2),
+        },
+      }),
+    )
+    let missingReference = false
+    const componentReference = (reference: string) => {
+      const source = sourceComponents.find(
+        ({ id }) => reference === `${calculationId}:${id}`,
+      )
+      if (!source) {
+        missingReference = true
+        return null
+      }
+      return createHash("sha256")
+        .update(canonicalEvidence(source.component))
+        .digest("hex")
+    }
+    const stableCoverage =
+      premiumInput?.baseCoverageEvidence.map(({ sourceReference, ...row }) => ({
+        ...row,
+        sourceComponent: componentReference(sourceReference),
+      })) ?? []
+    const stableSegments = (premiumResult?.segments ?? []).map(
+      ({ baseCoverageReference, ...row }) => ({
+        ...row,
+        sourceComponent: componentReference(baseCoverageReference),
+      }),
+    )
+    const stableEarnings = classifiedEarnings.map(
+      ({ baseCoverageReference, ...row }) => ({
+        ...row,
+        sourceComponent: componentReference(baseCoverageReference),
+      }),
+    )
+    // This fingerprint identifies source evidence; it does not verify freshness or authorize payment.
+    const financialBasisFingerprint =
+      calculated && !missingReference
+        ? createHash("sha256")
+            .update(
+              canonicalEvidence({
+                version: 1,
+                runId,
+                employeeId: item.employeeId,
+                periodStart: startDate,
+                periodEnd: endDate,
+                base: {
+                  ...baseCalculation,
+                  grossAmount:
+                    baseCalculation.grossAmount === null
+                      ? null
+                      : new Prisma.Decimal(baseCalculation.grossAmount).toFixed(
+                          2,
+                        ),
+                  components: sourceComponents.map(
+                    ({ component }) => component,
+                  ),
+                },
+                premiumInput: premiumInput
+                  ? { ...premiumInput, baseCoverageEvidence: stableCoverage }
+                  : null,
+                segments: stableSegments,
+                classifiedEarnings: stableEarnings,
+                sourceEvidence,
+              }),
+            )
+            .digest("hex")
+        : null
     previews.push({
       itemId: item.id,
       evidence: {
@@ -572,6 +1017,8 @@ export async function buildRunPremiumPreviews(
           : { status: "NOT_EVALUATED", candidates: [], conflicts: [] },
         premiumInput,
         segments: premiumResult?.segments ?? [],
+        classifiedEarnings,
+        financialBasisFingerprint,
         totals: calculated ? (premiumResult?.totals ?? null) : null,
         baseCoverage: snapshotCoverage,
         warnings:
@@ -580,27 +1027,16 @@ export async function buildRunPremiumPreviews(
             : [
                 ...(premiumResult?.warnings ?? []),
                 {
-                  code: conflicts.length
-                    ? "PREMIUM_CLAIM_CONFLICT"
-                    : reviewReason,
+                  code:
+                    premiumResult?.status === "CALCULATED" &&
+                    !classificationsReconcile
+                      ? "PREMIUM_CLASSIFICATION_RECONCILIATION_REQUIRED"
+                      : conflicts.length
+                        ? "PREMIUM_CLAIM_CONFLICT"
+                        : reviewReason,
                 },
               ],
-        premiumSourceEvidence: JSON.parse(
-          JSON.stringify({
-            policies,
-            eligibility: eligibility.filter(
-              (row) => row.employeeId === item.employeeId,
-            ),
-            schedules: schedules.filter(
-              (row) => row.employeeId === item.employeeId,
-            ),
-            holidays,
-            coverage,
-            overtime: overtime.filter(
-              (row) => row.employeeId === item.employeeId,
-            ),
-          }),
-        ),
+        premiumSourceEvidence: sourceEvidence,
         baseCalculation,
       } as Prisma.InputJsonValue,
     })
@@ -784,10 +1220,8 @@ export async function assertPremiumSnapshotsFresh(
     const withoutBaseCoverage = (value: unknown) => {
       if (!value || typeof value !== "object" || Array.isArray(value))
         return value
-      const { baseCoverageEvidence: _coverage, ...rest } = value as Record<
-        string,
-        unknown
-      >
+      const rest = { ...(value as Record<string, unknown>) }
+      delete rest.baseCoverageEvidence
       return rest
     }
     if (

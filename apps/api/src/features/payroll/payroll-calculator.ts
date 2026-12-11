@@ -125,7 +125,7 @@ export type PayrollCalculationIssue = {
 }
 
 export type PayrollCalculationComponent = {
-  componentType: "BASE_EARNING" | "ALLOWANCE" | "DEDUCTION"
+  componentType: "BASE_EARNING" | "ALLOWANCE" | "DEDUCTION" | "PREMIUM_EARNING"
   status: "CALCULATED" | "UNRESOLVED"
   sourceId: string | null
   name: string
@@ -925,6 +925,51 @@ function planRecurringDeductions(input: PayrollEmployeeCalculationInput) {
     })
   }
   return { plans, issues }
+}
+
+/** Allocate identified recurring deductions against the supplied available pay. */
+export function allocateRecurringDeductions(
+  input: PayrollEmployeeCalculationInput,
+  available: bigint,
+) {
+  const { plans, issues } = planRecurringDeductions(input)
+  const collections = planDeductionCollections(available, plans)
+  if (
+    collections.filter(({ scheduled }) => scheduled > 0n).length > 1 &&
+    collections.some(({ outstanding }) => outstanding > 0n)
+  )
+    addIssue(
+      issues,
+      issue(
+        "DEDUCTION_PRIORITY_REQUIRED",
+        "Available pay cannot cover competing deductions. Review the allocation before approval.",
+      ),
+    )
+  let total = 0n
+  const lines: PayrollCalculationComponent[] = []
+  collections.forEach(
+    ({ scheduled, collected, outstanding, carryForwardEligible }, index) => {
+      const { component, lineage, metadata } = plans[index]!
+      if (scheduled === 0n) return
+      total += collected
+      lines.push({
+        componentType: "DEDUCTION",
+        status: "CALCULATED",
+        sourceId: component.id,
+        name: component.name,
+        amount: money(collected),
+        metadata: {
+          deductionLineageId: lineage,
+          scheduled: money(scheduled),
+          proposedCollection: money(collected),
+          outstanding: money(outstanding),
+          carryForwardEligible,
+          ...metadata,
+        },
+      })
+    },
+  )
+  return { total, lines, issues }
 }
 
 export function calculatePayrollEmployee(
@@ -1904,45 +1949,13 @@ export function calculatePayrollEmployee(
         input.period.firstCutoffDay! >= 1 &&
         input.period.firstCutoffDay! <= 27))
   ) {
-    const { plans, issues } = planRecurringDeductions(input)
-    for (const problem of issues) addIssue(blocks, problem)
-    const collections = planDeductionCollections(
+    const allocation = allocateRecurringDeductions(
+      input,
       grossCents - deductionCents,
-      plans,
     )
-    if (
-      collections.filter(({ scheduled }) => scheduled > 0n).length > 1 &&
-      collections.some(({ outstanding }) => outstanding > 0n)
-    )
-      addIssue(
-        blocks,
-        issue(
-          "DEDUCTION_PRIORITY_REQUIRED",
-          "Available pay cannot cover competing deductions. Review the allocation before approval.",
-        ),
-      )
-    collections.forEach(
-      ({ scheduled, collected, outstanding, carryForwardEligible }, index) => {
-        const { component, lineage, metadata } = plans[index]!
-        if (scheduled === 0n) return
-        deductionCents += collected
-        components.push({
-          componentType: "DEDUCTION",
-          status: "CALCULATED",
-          sourceId: component.id,
-          name: component.name,
-          amount: money(collected),
-          metadata: {
-            deductionLineageId: lineage,
-            scheduled: money(scheduled),
-            proposedCollection: money(collected),
-            outstanding: money(outstanding),
-            carryForwardEligible,
-            ...metadata,
-          },
-        })
-      },
-    )
+    for (const problem of allocation.issues) addIssue(blocks, problem)
+    deductionCents += allocation.total
+    components.push(...allocation.lines)
   }
   const netCents = grossCents - deductionCents
   if (grossCents > MAX_CENTS || deductionCents > MAX_CENTS)

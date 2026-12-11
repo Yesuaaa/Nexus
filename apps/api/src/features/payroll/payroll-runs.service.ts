@@ -43,11 +43,17 @@ import {
   assertPremiumSnapshotsFresh,
 } from "./payroll-premium-snapshot.js"
 import {
+  loadReconciledPremiumClaims,
+  reserveReconciledPremiumClaims,
+  type ReconciledPremiumClaim,
+} from "./payroll-premium-claims.js"
+import {
   allowanceClaimSlots,
   readAllowanceTransitionCoverage,
   revalidateAllowanceApproval,
 } from "./payroll-allowance-claims.js"
 import { isRecordId } from "../../shared/validation.js"
+import { lockPayrollPremiumSources } from "../../shared/db/locks.js"
 import { randomUUID } from "node:crypto"
 import {
   PayrollCalculationStatus,
@@ -79,6 +85,7 @@ import {
 } from "./payroll-transition-evidence.js"
 import {
   allocateClassifiedAllowances,
+  allocateRecurringDeductions,
   allowanceTransitionIssue,
   calculatePayrollEmployee,
   type PayrollEmployeeCalculationInput,
@@ -1052,6 +1059,7 @@ export const payrollRunsService = {
   ) {
     return getPrisma()!.$transaction(
       async (tx) => {
+        if (action !== "reject") await lockPayrollPremiumSources(tx, "approval")
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(848225, hashtext(${runId}))`
         await tx.$queryRaw`SELECT id FROM "PayrollRun" WHERE id = ${runId} FOR UPDATE`
         const run = await tx.payrollRun.findUnique({
@@ -1099,8 +1107,19 @@ export const payrollRunsService = {
             403,
             "The run preparer and calculation author cannot approve this revision",
           )
+        let premiumClaims: ReconciledPremiumClaim[] = []
         if (action !== "reject") {
           await tx.$executeRaw`SELECT pg_advisory_xact_lock(848234, 1)`
+          if (action === "approve") {
+            try {
+              premiumClaims = await loadReconciledPremiumClaims(tx, revision.id)
+            } catch {
+              fail(
+                409,
+                "Premium components do not reconcile to claim evidence.",
+              )
+            }
+          }
           await assertNoUnpaidPremiumPreviews(tx, revision.id, {
             baseOnly: Boolean(
               run.period.isBenefitRelease || run.transitionTargetRunId,
@@ -1278,8 +1297,10 @@ export const payrollRunsService = {
             data: { releasedAt: new Date() },
           })
         await recordApprovalEvent(tx, auth, runId, calculationId, event, reason)
-        if (action === "approve")
+        if (action === "approve") {
           await reserveAgencyObligations(tx, calculationId)
+          await reserveReconciledPremiumClaims(tx, premiumClaims)
+        }
         return runView(
           await tx.payrollRun.findUniqueOrThrow({
             where: { id: runId },
@@ -2069,12 +2090,17 @@ export const payrollRunsService = {
               },
             },
           })
+          const finalEvidence = await finalPayInputs(tx, runId)
+          const finalByEmployee = new Map(
+            finalEvidence.map((row) => [row.employeeId, row]),
+          )
           // A deactivated person with nothing recorded in the period has no pay
           // to settle, so they must not block everyone else. Overtime always
           // belongs to a workday.
           const isLeftOut = (employee: (typeof candidates)[number]) =>
             !benefitRelease &&
             !adjustment &&
+            !finalByEmployee.has(employee.id) &&
             employee.status === "INACTIVE" &&
             employee.attendanceWorkdays.length === 0 &&
             employee.leaveRequestDays.length === 0
@@ -2110,10 +2136,6 @@ export const payrollRunsService = {
             input.period.allowanceCoveredDates =
               allowanceTransition?.covered.get(input.employee.id)
           }
-          const finalEvidence = await finalPayInputs(tx, runId)
-          const finalByEmployee = new Map(
-            finalEvidence.map((row) => [row.employeeId, row]),
-          )
           const inputs = allInputs.filter(
             ({ employee, compensationVersions }) => {
               if (finalByEmployee.has(employee.id)) return true
@@ -2313,14 +2335,377 @@ export const payrollRunsService = {
             baseItems,
           )
 
-          // Premium previews remain non-payable; downstream financial stages
-          // continue to consume the unmodified payroll results.
+          // Keep the base snapshot intact, but defer recurring allocations for
+          // reviewed hourly premium drafts until mandatory amounts are known.
+          const deferredDeductions = new Map<
+            string,
+            (typeof results)[number]["components"]
+          >()
+          for (const result of results) {
+            if (
+              benefitRelease ||
+              adjustment ||
+              finalByEmployee.has(result.employee.id) ||
+              run.period.configuration.frequency !== "MONTHLY" ||
+              result.status !== "REVIEW_REQUIRED" ||
+              result.blocks.length ||
+              result.warnings.some(
+                ({ code }) => code !== "OVERTIME_NOT_PRICED",
+              ) ||
+              result.compensationSnapshot.length !== 1 ||
+              result.compensationSnapshot[0]?.payType !== "HOURLY" ||
+              result.netAmount === null ||
+              result.deductionsAmount === null
+            )
+              continue
+            const lines = result.components.filter(
+              ({ componentType, metadata }) =>
+                componentType === "DEDUCTION" &&
+                typeof metadata.deductionLineageId === "string",
+            )
+            if (
+              !lines.length ||
+              result.components.some(
+                (line) =>
+                  line.componentType !== "BASE_EARNING" &&
+                  !lines.includes(line),
+              )
+            )
+              continue
+            const evidence = premiumPreviews.find(
+              (row) => row.itemId === itemIds.get(result.employee.id),
+            )?.evidence as unknown as
+              | { status?: string; financialBasisFingerprint?: string }
+              | undefined
+            const basis = await tx.payrollStatutoryBasis.findFirst({
+              where: {
+                employeeId: result.employee.id,
+                month: run.period.startDate,
+              },
+              orderBy: { revision: "desc" },
+            })
+            const review =
+              basis &&
+              (await tx.payrollHourlyPremiumBasisReview.findUnique({
+                where: { basisId: basis.id },
+              }))
+            if (
+              evidence?.status !== "CALCULATED" ||
+              !review ||
+              review.fingerprint !== evidence.financialBasisFingerprint
+            )
+              continue
+            const previous = lines.reduce(
+              (sum, line) => sum.plus(line.amount!),
+              new Prisma.Decimal(0),
+            )
+            result.components = result.components.filter(
+              (line) => !lines.includes(line),
+            )
+            result.deductionsAmount = new Prisma.Decimal(
+              result.deductionsAmount,
+            )
+              .minus(previous)
+              .toFixed(2)
+            result.netAmount = new Prisma.Decimal(result.netAmount)
+              .plus(previous)
+              .toFixed(2)
+            deferredDeductions.set(result.employee.id, lines)
+          }
           await applyPayrollBenefits(tx, run, results)
           await applyFinalPay(tx, run, finalEvidence, results)
           const statutoryTableVersion = benefitRelease
             ? null
             : await applyStatutoryContributions(tx, run, results)
+          // Bind reviewed premium earnings before withholding classifies gross.
+          const month = nominalMonthlyPeriod(dateKey(run.period.startDate))
+          if (
+            !benefitRelease &&
+            !adjustment &&
+            run.period.configuration.frequency === "MONTHLY" &&
+            dateKey(run.period.startDate) === month.startDate &&
+            dateKey(run.period.endDate) === month.endDate
+          ) {
+            for (const result of results) {
+              if (
+                result.status !== "REVIEW_REQUIRED" ||
+                result.grossAmount === null ||
+                result.blocks.length ||
+                !result.warnings.length ||
+                result.warnings.some(
+                  ({ code }) => code !== "OVERTIME_NOT_PRICED",
+                ) ||
+                finalByEmployee.has(result.employee.id) ||
+                result.compensationSnapshot.length !== 1 ||
+                result.compensationSnapshot[0]?.payType !== "HOURLY"
+              )
+                continue
+              const statutory = result.components.filter(
+                (component) =>
+                  component.componentType === "DEDUCTION" &&
+                  typeof component.metadata.statutoryAgency === "string",
+              )
+              if (
+                statutory.length !== 3 ||
+                result.components.some(
+                  (component) =>
+                    component.componentType !== "BASE_EARNING" &&
+                    !statutory.includes(component),
+                )
+              )
+                continue
+              const preview = premiumPreviews.find(
+                (row) => row.itemId === itemIds.get(result.employee.id),
+              )?.evidence as unknown as
+                | {
+                    status: string
+                    financialBasisFingerprint: string | null
+                    claimReview: { status: string }
+                    totals: {
+                      totalAdditional: string
+                      unpricedApprovedRemainderMilliseconds: number
+                    } | null
+                    classifiedEarnings: {
+                      amount: string
+                      status: string
+                      identity: string
+                      workClassification: string
+                      timeKind: string
+                      compensationId: string
+                      segmentId: string
+                      sessionId: string
+                      overtimeId: string | null
+                      policyId: string
+                      treatments: {
+                        gross: string
+                        sss: string
+                        philhealth: string
+                        pagibig: string
+                        withholding: string
+                        regularOrSupplementary: string
+                        minimumWageEarner: string
+                      }
+                      unresolvedReasons: string[]
+                    }[]
+                  }
+                | undefined
+              if (
+                !preview ||
+                preview.status !== "CALCULATED" ||
+                preview.claimReview.status !== "AVAILABLE_PREVIEW" ||
+                !preview.financialBasisFingerprint ||
+                !preview.totals ||
+                preview.totals.unpricedApprovedRemainderMilliseconds !== 0 ||
+                !statutory.every(
+                  ({ metadata }) =>
+                    metadata.premiumEvidenceFingerprint ===
+                      preview.financialBasisFingerprint &&
+                    typeof metadata.premiumBasisReviewId === "string",
+                )
+              )
+                continue
+              const earnings = preview.classifiedEarnings.filter((row) =>
+                new Prisma.Decimal(row.amount).gt(0),
+              )
+              const total = earnings.reduce(
+                (sum, row) => sum.plus(row.amount),
+                new Prisma.Decimal(0),
+              )
+              if (
+                !earnings.length ||
+                !earnings.some((row) => row.identity === "OVERTIME") ||
+                !total.eq(preview.totals.totalAdditional) ||
+                !earnings.every(
+                  (row) =>
+                    row.status === "REVIEWED" &&
+                    row.unresolvedReasons.length === 0 &&
+                    row.treatments.gross === "INCLUDED" &&
+                    row.treatments.sss === "INCLUDED" &&
+                    row.treatments.philhealth === "EXCLUDED" &&
+                    row.treatments.pagibig === "EXCLUDED" &&
+                    row.treatments.withholding === "INCLUDED" &&
+                    row.treatments.regularOrSupplementary === "SUPPLEMENTARY" &&
+                    row.treatments.minimumWageEarner === "EXCLUDED" &&
+                    ["OVERTIME", "ADDITIONAL_BASIC_COMPENSATION"].includes(
+                      row.identity,
+                    ) &&
+                    row.workClassification === "ORDINARY" &&
+                    row.timeKind === "OVERTIME" &&
+                    row.compensationId === result.compensationSnapshot[0]?.id &&
+                    row.overtimeId &&
+                    row.segmentId &&
+                    row.sessionId &&
+                    row.policyId,
+                ) ||
+                new Prisma.Decimal(result.grossAmount)
+                  .plus(total)
+                  .gt("999999999999.99")
+              )
+                continue
+              for (const row of earnings)
+                result.components.push({
+                  componentType: "PREMIUM_EARNING",
+                  status: "CALCULATED",
+                  sourceId: row.overtimeId,
+                  name:
+                    row.identity === "OVERTIME"
+                      ? "Ordinary overtime premium"
+                      : "Overtime basic earnings",
+                  amount: row.amount,
+                  metadata: {
+                    segmentId: row.segmentId,
+                    sessionId: row.sessionId,
+                    compensationId: row.compensationId,
+                    policyId: row.policyId,
+                    premiumIdentity: row.identity,
+                    premiumWithholding: row.treatments.withholding,
+                    premiumTaxClass: row.treatments.regularOrSupplementary,
+                    premiumMwe: row.treatments.minimumWageEarner,
+                    premiumEvidenceFingerprint:
+                      preview.financialBasisFingerprint,
+                    premiumBasisReviewId:
+                      statutory[0]!.metadata.premiumBasisReviewId,
+                  },
+                })
+              result.grossAmount = new Prisma.Decimal(result.grossAmount)
+                .plus(total)
+                .toFixed(2)
+              result.netAmount = new Prisma.Decimal(result.netAmount!)
+                .plus(total)
+                .toFixed(2)
+              result.warnings = result.warnings.filter(
+                ({ code }) => code !== "OVERTIME_NOT_PRICED",
+              )
+              result.warnings.push({
+                code: "PREMIUM_FINANCIAL_INTEGRATION_REQUIRED",
+                message:
+                  "Premium gross requires completion of the remaining financial calculation before approval.",
+              })
+            }
+          }
+          for (const result of results) {
+            const previous = deferredDeductions.get(result.employee.id)
+            if (
+              !previous ||
+              result.components.some(
+                ({ componentType }) => componentType === "PREMIUM_EARNING",
+              )
+            )
+              continue
+            result.components.push(...previous)
+            if (result.deductionsAmount !== null && result.netAmount !== null) {
+              const total = previous.reduce(
+                (sum, line) => sum.plus(line.amount!),
+                new Prisma.Decimal(0),
+              )
+              result.deductionsAmount = new Prisma.Decimal(
+                result.deductionsAmount,
+              )
+                .plus(total)
+                .toFixed(2)
+              result.netAmount = new Prisma.Decimal(result.netAmount)
+                .minus(total)
+                .toFixed(2)
+              if (new Prisma.Decimal(result.netAmount).lt(0)) {
+                result.status = "BLOCKED"
+                result.grossAmount =
+                  result.deductionsAmount =
+                  result.netAmount =
+                    null
+                result.blocks.push({
+                  code: "DEDUCTIONS_EXCEED_GROSS",
+                  message:
+                    "Available pay does not cover the recorded deductions.",
+                })
+              }
+            }
+          }
           await applyWithholdingTax(tx, run, results)
+          for (const result of results) {
+            const previous = deferredDeductions.get(result.employee.id)
+            if (
+              !previous ||
+              !result.components.some(
+                ({ componentType }) => componentType === "PREMIUM_EARNING",
+              )
+            )
+              continue
+            if (
+              result.status !== "REVIEW_REQUIRED" ||
+              result.netAmount === null ||
+              result.deductionsAmount === null ||
+              !result.components.some(
+                ({ metadata }) => typeof metadata.withholdingTable === "string",
+              )
+            ) {
+              result.components.push(...previous)
+              if (result.deductionsAmount !== null)
+                result.deductionsAmount = new Prisma.Decimal(
+                  result.deductionsAmount,
+                )
+                  .plus(
+                    previous.reduce(
+                      (sum, line) => sum.plus(line.amount!),
+                      new Prisma.Decimal(0),
+                    ),
+                  )
+                  .toFixed(2)
+              result.netAmount = null
+              continue
+            }
+            const source = inputs.find(
+              ({ employee }) => employee.id === result.employee.id,
+            )!
+            const available = BigInt(
+              new Prisma.Decimal(result.netAmount).mul(100).toFixed(0),
+            )
+            const allocation = allocateRecurringDeductions(source, available)
+            if (allocation.issues.length) {
+              result.status = "BLOCKED"
+              result.grossAmount =
+                result.deductionsAmount =
+                result.netAmount =
+                  null
+              result.blocks.push(...allocation.issues)
+              continue
+            }
+            const total = new Prisma.Decimal(allocation.total.toString()).div(
+              100,
+            )
+            result.components.push(...allocation.lines)
+            result.deductionsAmount = new Prisma.Decimal(
+              result.deductionsAmount,
+            )
+              .plus(total)
+              .toFixed(2)
+            result.netAmount = new Prisma.Decimal(result.netAmount)
+              .minus(total)
+              .toFixed(2)
+          }
+          const reconciledPremiums = new Set<string>()
+          for (const result of results) {
+            if (
+              result.components.some(
+                ({ componentType }) => componentType === "PREMIUM_EARNING",
+              )
+            ) {
+              if (
+                result.status === "REVIEW_REQUIRED" &&
+                result.blocks.length === 0 &&
+                result.warnings.length === 1 &&
+                result.warnings[0]?.code ===
+                  "PREMIUM_FINANCIAL_INTEGRATION_REQUIRED" &&
+                result.components.some(
+                  ({ metadata }) =>
+                    typeof metadata.withholdingTable === "string",
+                ) &&
+                result.netAmount !== null
+              ) {
+                reconciledPremiums.add(result.employee.id)
+                result.status = "CALCULATED"
+              } else result.netAmount = null
+            }
+          }
           const hasCarryForward =
             !benefitRelease &&
             !adjustment &&
@@ -2329,6 +2714,14 @@ export const payrollRunsService = {
             !benefitRelease &&
             !adjustment &&
             (await applyEmployeeLoanRepayments(tx, run.period, results))
+          for (const result of results) {
+            if (
+              reconciledPremiums.has(result.employee.id) &&
+              result.status === "CALCULATED"
+            ) {
+              result.warnings = []
+            }
+          }
           validateFinalPayOffsets(finalEvidence, results)
           for (const result of results) {
             const claims = result.components.flatMap(({ metadata }) =>

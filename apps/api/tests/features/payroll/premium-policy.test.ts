@@ -8,6 +8,7 @@ test(
   async (t) => {
     const { prisma, base } = await startDisbursements(t)
     const admin = await actor(prisma, "premium-admin")
+    const independent = await actor(prisma, "premium-independent")
     const reader = await actor(prisma, "premium-reader", "SUPERADMIN")
     const staff = await actor(prisma, "premium-staff", "STAFF")
     const client = await actor(prisma, "premium-client", "USER")
@@ -58,6 +59,80 @@ test(
       nightEnd: "06:00",
       rules,
     }
+    const treatments = {
+      gross: "INCLUDED",
+      sss: "INCLUDED",
+      philhealth: "EXCLUDED",
+      pagibig: "UNRESOLVED",
+      withholding: "INCLUDED",
+      regularOrSupplementary: "SUPPLEMENTARY",
+      minimumWageEarner: "UNRESOLVED",
+      thirteenthMonth: "EXCLUDED",
+    }
+    const references = Object.fromEntries(
+      Object.keys(treatments).map((key) => [key, `Synthetic reference ${key}`]),
+    )
+    const financialTreatmentRules = [
+      {
+        identity: "OVERTIME",
+        workClassification: "ORDINARY",
+        payBasis: "HOURLY",
+        treatments,
+        references,
+      },
+    ]
+    assert.equal(
+      (
+        await call(admin, "", {
+          ...policy,
+          financialTreatmentRules: [
+            ...financialTreatmentRules,
+            ...financialTreatmentRules,
+          ],
+        })
+      ).status,
+      400,
+    )
+    assert.equal(
+      (
+        await call(admin, "", {
+          ...policy,
+          financialTreatmentRules: [
+            { ...financialTreatmentRules[0], references: {} },
+          ],
+        })
+      ).status,
+      400,
+    )
+    const treatmentDraft = await call(admin, "", {
+      ...policy,
+      financialTreatmentRules,
+    })
+    assert.equal(treatmentDraft.status, 201)
+    const treatmentPolicy = (await treatmentDraft.json()) as { id: string }
+    assert.equal(
+      (await call(admin, `/${treatmentPolicy.id}/review`, {})).status,
+      403,
+    )
+    assert.equal(
+      (await call(staff, `/${treatmentPolicy.id}/review`, {})).status,
+      403,
+    )
+    assert.equal(
+      (await call(independent, `/${treatmentPolicy.id}/review`, {})).status,
+      200,
+    )
+    const stored = await prisma.payrollPremiumPolicy.findUniqueOrThrow({
+      where: { id: treatmentPolicy.id },
+    })
+    assert.equal(stored.reviewedBy, independent.user.id)
+    assert.deepEqual(stored.financialTreatmentRules, financialTreatmentRules)
+    await assert.rejects(
+      prisma.payrollPremiumPolicy.update({
+        where: { id: treatmentPolicy.id },
+        data: { financialTreatmentRules: [] },
+      }),
+    )
     assert.equal((await call(reader)).status, 200)
     assert.equal(
       (await call(admin, "", { ...policy, hourlyOvertimeThresholdMinutes: 0 }))

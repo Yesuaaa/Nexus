@@ -122,6 +122,50 @@ type Piece = {
   nightDifferential: string
 }
 
+/** Ensure classified preview amounts reconcile before they can be used downstream. */
+export function premiumClassificationReconciles(result: {
+  segments: {
+    segmentId: string
+    additionalPremium: string
+    overtimeEarnings: string
+    nightDifferential: string
+  }[]
+  classifiedEarnings: { segmentId: string; amount: string }[]
+  totals: { totalAdditional: string } | null
+}) {
+  const validMoney = (amount: string) =>
+    typeof amount === "string" && /^(?:0|[1-9]\d*)(?:\.\d{1,2})?$/.test(amount)
+  if (!result.totals || !validMoney(result.totals.totalAdditional)) return false
+  const ids = new Set(result.segments.map((segment) => segment.segmentId))
+  if (
+    ids.size !== result.segments.length ||
+    result.classifiedEarnings.some(
+      (row) => !ids.has(row.segmentId) || !validMoney(row.amount),
+    )
+  )
+    return false
+  let total = new Decimal(0)
+  for (const segment of result.segments) {
+    if (
+      ![
+        segment.additionalPremium,
+        segment.overtimeEarnings,
+        segment.nightDifferential,
+      ].every(validMoney)
+    )
+      return false
+    const expected = new Decimal(segment.additionalPremium)
+      .plus(segment.overtimeEarnings)
+      .plus(segment.nightDifferential)
+    const actual = result.classifiedEarnings
+      .filter((row) => row.segmentId === segment.segmentId)
+      .reduce((sum, row) => sum.plus(row.amount), new Decimal(0))
+    if (!actual.eq(expected)) return false
+    total = total.plus(expected)
+  }
+  return total.eq(result.totals.totalAdditional)
+}
+
 function instant(value: string) {
   const n = Date.parse(value)
   return Number.isFinite(n) ? n : NaN
@@ -208,6 +252,7 @@ export function calculatePremiumEntitlement(input: PremiumCalculationInput) {
     status: "REVIEW_REQUIRED" as const,
     currency: "PHP",
     segments: [] as Piece[],
+    classifiedEarnings: [],
     unpricedRemainders: [],
     totals: null,
     warnings,
@@ -723,11 +768,124 @@ export function calculatePremiumEntitlement(input: PremiumCalculationInput) {
   const roundedFirst = new Decimal(money(first)),
     roundedOvertime = new Decimal(money(overtimeTotal)),
     roundedNight = new Decimal(money(nightTotal))
+  let uncoveredBasicTotal = new Decimal(0)
+  const classifiedEarnings = segments.flatMap((segment) => {
+    const exactBasic = new Decimal(segment.hourlyRate)
+      .mul(segment.durationMilliseconds)
+      .div(3600000)
+    const uncovered = segment.coverageIncluded ? new Decimal(0) : exactBasic
+    const basicAllocation = new Decimal(
+      money(uncoveredBasicTotal.add(uncovered)),
+    ).minus(money(uncoveredBasicTotal))
+    uncoveredBasicTotal = uncoveredBasicTotal.add(uncovered)
+    const workAmount = new Decimal(
+      segment.timeKind === "OVERTIME"
+        ? segment.overtimeEarnings
+        : segment.additionalPremium,
+    )
+    const splitValid = basicAllocation.lte(workAmount)
+    const treatments = {
+      gross: "UNRESOLVED",
+      sss: "UNRESOLVED",
+      philhealth: "UNRESOLVED",
+      pagibig: "UNRESOLVED",
+      withholding: "UNRESOLVED",
+      regularOrSupplementary: "UNRESOLVED",
+      minimumWageEarner: "UNRESOLVED",
+      thirteenthMonth: "UNRESOLVED",
+    } as const
+    const source = {
+      segmentId: segment.segmentId,
+      sessionId: segment.sessionId,
+      overtimeId: segment.overtimeId,
+      compensationId: segment.compensationId,
+      policyId: segment.policyId,
+      scheduleAssignmentId: segment.scheduleAssignmentId,
+      eligibilityAssignmentId: segment.eligibilityAssignmentId,
+      holidayReferences: segment.holidayReferences,
+      baseCoverageReference: segment.baseCoverageReference,
+      workClassification: segment.classification,
+      restDay: segment.restDay,
+      timeKind: segment.timeKind,
+      night: segment.night,
+      start: segment.start,
+      end: segment.end,
+    }
+    const identity =
+      segment.timeKind === "OVERTIME"
+        ? "OVERTIME"
+        : segment.classification.startsWith("REGULAR_HOLIDAY") ||
+            segment.classification.startsWith("DOUBLE_REGULAR")
+          ? "REGULAR_HOLIDAY_PREMIUM"
+          : segment.classification.startsWith("SPECIAL_DAY")
+            ? "SPECIAL_NON_WORKING_HOLIDAY_PREMIUM"
+            : segment.classification === "SPECIAL_WORKING_DAY"
+              ? "SPECIAL_WORKING_DAY_TREATMENT"
+              : segment.restDay
+                ? "REST_DAY_PREMIUM"
+                : "ORDINARY_WORK"
+    return [
+      ...(splitValid && basicAllocation.gt(0)
+        ? [
+            {
+              identity: "ADDITIONAL_BASIC_COMPENSATION",
+              ...source,
+              entitlement: basicAllocation.toFixed(2),
+              coveredBasic: "0.00",
+              uncoveredBasic: basicAllocation.toFixed(2),
+              incrementalPremium: "0.00",
+              amount: basicAllocation.toFixed(2),
+              status: "REVIEW_REQUIRED" as const,
+              treatments,
+              unresolvedReasons: ["FINANCIAL_TREATMENT_UNVERIFIED"],
+            },
+          ]
+        : []),
+      {
+        identity,
+        ...source,
+        entitlement: segment.totalEntitlement,
+        coveredBasic: segment.baseCovered,
+        uncoveredBasic: splitValid ? "0.00" : null,
+        incrementalPremium: splitValid
+          ? workAmount.minus(basicAllocation).toFixed(2)
+          : null,
+        amount: splitValid
+          ? workAmount.minus(basicAllocation).toFixed(2)
+          : workAmount.toFixed(2),
+        status: "REVIEW_REQUIRED" as const,
+        treatments,
+        unresolvedReasons: splitValid
+          ? ["FINANCIAL_TREATMENT_UNVERIFIED"]
+          : [
+              "BASIC_PORTION_ROUNDING_UNRESOLVED",
+              "FINANCIAL_TREATMENT_UNVERIFIED",
+            ],
+      },
+      ...(new Decimal(segment.nightDifferential).gt(0)
+        ? [
+            {
+              identity: "NIGHT_DIFFERENTIAL",
+              ...source,
+              entitlement: segment.nightDifferential,
+              coveredBasic: "0.00",
+              uncoveredBasic: "0.00",
+              incrementalPremium: segment.nightDifferential,
+              amount: segment.nightDifferential,
+              status: "REVIEW_REQUIRED" as const,
+              treatments,
+              unresolvedReasons: ["FINANCIAL_TREATMENT_UNVERIFIED"],
+            },
+          ]
+        : []),
+    ]
+  })
   return {
     employeeId: input.employeeId,
     status: "CALCULATED" as const,
     currency: "PHP",
     segments,
+    classifiedEarnings,
     unpricedRemainders,
     totals: {
       firstHoursAdditional: money(roundedFirst),

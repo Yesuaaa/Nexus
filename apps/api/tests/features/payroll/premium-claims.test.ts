@@ -1,12 +1,42 @@
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { test } from "node:test"
+import { PGlite } from "@electric-sql/pglite"
 import { actor, startDisbursements } from "../../support/pg035-disbursements.js"
 import { payrollRows } from "../../support/pg033-payroll.js"
 import {
   findPremiumClaimConflicts,
   premiumClaimCandidates,
+  reconcilePayablePremiumClaims,
+  reserveReconciledPremiumClaims,
 } from "../../../src/features/payroll/payroll-premium-claims.js"
+
+test("premium earning migration preserves existing component types", async () => {
+  const db = new PGlite()
+  try {
+    await db.exec(
+      `CREATE TYPE "PayrollRunItemComponentType" AS ENUM ('BASE_EARNING', 'ALLOWANCE', 'DEDUCTION')`,
+    )
+    const migration = readFileSync(
+      new URL(
+        "../../../prisma/migrations/20261211170000_payroll_premium_earning_component/migration.sql",
+        import.meta.url,
+      ),
+      "utf8",
+    )
+    await db.exec(migration)
+    await db.exec(migration)
+    const values = await db.query<{ value: string }>(
+      `SELECT unnest(enum_range(NULL::"PayrollRunItemComponentType"))::text AS value`,
+    )
+    assert.deepEqual(
+      values.rows.map((row) => row.value),
+      ["BASE_EARNING", "ALLOWANCE", "DEDUCTION", "PREMIUM_EARNING"],
+    )
+  } finally {
+    await db.close()
+  }
+})
 
 test("claim preview separates additional work and night compensation", () => {
   const segment = {
@@ -27,6 +57,99 @@ test("claim preview separates additional work and night compensation", () => {
       { ...segment, overtimeEarnings: "0.00", nightDifferential: "0.00" },
     ]).length,
     0,
+  )
+})
+
+test("payable reconciliation preserves stacked work and night claims", () => {
+  const segment = {
+    segmentId: "segment",
+    sessionId: "session",
+    overtimeId: "overtime",
+    policyId: "policy",
+    compensationId: "comp",
+    classification: "ORDINARY",
+    timeKind: "OVERTIME",
+    night: true,
+    start: "2026-01-01T01:00:00Z",
+    end: "2026-01-01T02:00:00Z",
+    additionalPremium: "0.00",
+    overtimeEarnings: "25.00",
+    nightDifferential: "12.50",
+  }
+  const treatment = {
+    gross: "INCLUDED",
+    sss: "INCLUDED",
+    philhealth: "EXCLUDED",
+    pagibig: "EXCLUDED",
+    withholding: "INCLUDED",
+    regularOrSupplementary: "SUPPLEMENTARY",
+    minimumWageEarner: "EXCLUDED",
+    thirteenthMonth: "EXCLUDED",
+  }
+  const earning = (identity: string, amount: string) => ({
+    ...segment,
+    identity,
+    amount,
+    workClassification: "ORDINARY",
+    status: "REVIEWED",
+    unresolvedReasons: [],
+    treatments: treatment,
+    financialTreatmentEvidence: {
+      createdBy: "author",
+      reviewedBy: "reviewer",
+      reviewedAt: "2026-01-01",
+      policyId: "policy",
+      earningIdentity: identity,
+      workClassification: "ORDINARY",
+    },
+  })
+  const component = (identity: string, amount: string) => ({
+    componentType: "PREMIUM_EARNING",
+    status: "CALCULATED",
+    sourceId: "overtime",
+    amount,
+    metadata: {
+      segmentId: "segment",
+      premiumIdentity: identity,
+      sessionId: "session",
+      compensationId: "comp",
+      policyId: "policy",
+      premiumEvidenceFingerprint: "fingerprint",
+      premiumBasisReviewId: "review",
+    },
+  })
+  const candidates = premiumClaimCandidates("employee", [segment])
+  const claims = reconcilePayablePremiumClaims({
+    employeeId: "employee",
+    itemId: "item",
+    calculationId: "calc",
+    revision: 1,
+    evidence: {
+      employeeId: "employee",
+      itemId: "item",
+      calculationId: "calc",
+      revision: 1,
+      status: "CALCULATED",
+      financialBasisFingerprint: "fingerprint",
+      segments: [segment],
+      classifiedEarnings: [
+        earning("OVERTIME", "25.00"),
+        earning("NIGHT_DIFFERENTIAL", "12.50"),
+      ],
+      claimReview: { status: "AVAILABLE_PREVIEW", candidates },
+      totals: {
+        totalAdditional: "37.50",
+        unpricedApprovedRemainderMilliseconds: 0,
+      },
+    },
+    components: [
+      component("OVERTIME", "25.00"),
+      component("NIGHT_DIFFERENTIAL", "12.50"),
+    ],
+  })
+  assert.deepEqual(
+    claims.map(({ category }) => category),
+    ["WORK_COMPENSATION", "NIGHT_DIFFERENTIAL"],
   )
 })
 
@@ -161,6 +284,45 @@ test(
         "code" in error &&
         error.code === "23514",
     )
+    const candidate = {
+      evidenceId: a.id,
+      employeeId: employee.id,
+      sessionId: session.id,
+      overtimeId: null,
+      category: "WORK_COMPENSATION" as const,
+      start: "2026-01-01T01:00:00.000Z",
+      end: "2026-01-01T03:00:00.000Z",
+    }
+    await assert.rejects(
+      prisma.$transaction(async (tx) => {
+        await tx.payrollRun.update({
+          where: { id: first.id },
+          data: { status: "APPROVED" },
+        })
+        await tx.payrollApprovalEvent.create({
+          data: {
+            calculationId: first.revision.id,
+            action: "PAYROLL_APPROVED",
+            actorId: admin.user.id,
+          },
+        })
+        await reserveReconciledPremiumClaims(tx, [
+          { ...candidate, end: "2026-01-01T05:00:00.000Z" },
+        ])
+      }),
+    )
+    assert.equal(
+      (await prisma.payrollRun.findUniqueOrThrow({ where: { id: first.id } }))
+        .status,
+      "CALCULATED",
+    )
+    assert.equal(
+      await prisma.payrollApprovalEvent.count({
+        where: { calculationId: first.revision.id, action: "PAYROLL_APPROVED" },
+      }),
+      0,
+    )
+    assert.equal(await prisma.payrollPremiumClaim.count(), 0)
     for (const run of [first, second]) {
       await prisma.payrollApprovalEvent.create({
         data: {
@@ -187,7 +349,12 @@ test(
           error.code === "23514",
       )
     }
-    const claim = await prisma.payrollPremiumClaim.create({ data })
+    await prisma.$transaction((tx) =>
+      reserveReconciledPremiumClaims(tx, [candidate]),
+    )
+    const claim = await prisma.payrollPremiumClaim.findFirstOrThrow({
+      where: { evidenceId: a.id, category: "WORK_COMPENSATION" },
+    })
     await prisma.payrollPremiumClaim.create({
       data: {
         ...data,

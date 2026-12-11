@@ -17,7 +17,7 @@ import {
   userUpdateSelect,
 } from "./department-management-history.js"
 import { readTransaction } from "../../lib/database-read.js"
-import { lockRows } from "../../shared/db/locks.js"
+import { lockRows, lockPayrollPremiumSources } from "../../shared/db/locks.js"
 import { paginate } from "../../shared/query/pagination.js"
 import { departmentSummarySelect } from "../../shared/query/selects.js"
 import { assertRecordUnchanged } from "../../shared/record-version.js"
@@ -308,6 +308,7 @@ export const departmentsRepository = {
   ) {
     const prisma = getPrisma()!
     return prisma.$transaction(async (tx) => {
+      if (data.headId) await lockPayrollPremiumSources(tx, "source")
       if (data.headId)
         await assertLeadershipCandidate(tx, data.headId, {
           kind: "head",
@@ -368,6 +369,8 @@ export const departmentsRepository = {
   ) {
     const prisma = getPrisma()!
     return prisma.$transaction(async (tx) => {
+      if (data.headId !== undefined)
+        await lockPayrollPremiumSources(tx, "source")
       await lockRows(tx, "Department", id)
       const current = await tx.department.findUniqueOrThrow({ where: { id } })
       assertRecordUnchanged(current.updatedAt, expectedUpdatedAt)
@@ -461,6 +464,7 @@ export const departmentsRepository = {
   async deleteDepartment(id: string, operation: ManagementOperation) {
     const prisma = getPrisma()!
     return prisma.$transaction(async (tx) => {
+      await lockPayrollPremiumSources(tx, "source")
       const before = await readDepartmentDeletionWorkforce(tx, id)
       await tx.user.updateMany({
         where: { departmentId: id },
@@ -492,6 +496,8 @@ export const departmentsRepository = {
   ) {
     const prisma = getPrisma()!
     return prisma.$transaction(async (tx) => {
+      if ((employeeIds?.length ?? 0) > 0 || (userIds?.length ?? 0) > 0)
+        await lockPayrollPremiumSources(tx, "source")
       await lockRows(tx, "Department", departmentId, "share")
       const beforeStates = new Map<string, MemberState>()
       const remember = (state: MemberState) => {

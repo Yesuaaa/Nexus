@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { test } from "node:test"
 import {
   calculatePayrollEmployee,
+  allocateRecurringDeductions,
   type PayrollEmployeeCalculationInput,
 } from "../../../src/features/payroll/payroll-calculator.js"
 import {
@@ -90,6 +91,30 @@ function planned(data: PayrollEmployeeCalculationInput) {
     ({ componentType }) => componentType === "DEDUCTION",
   )
 }
+
+test("recurring deduction allocation uses the supplied available pay", () => {
+  const source = input()
+  const before = allocateRecurringDeductions(source, 10000n)
+  const after = allocateRecurringDeductions(source, 30000n)
+  assert.equal(before.lines[0]?.amount, "100.00")
+  assert.equal(before.lines[0]?.metadata.outstanding, "200.00")
+  assert.equal(after.lines[0]?.amount, "300.00")
+  assert.equal(after.lines[0]?.metadata.outstanding, "0.00")
+  assert.equal(after.lines.length, 1)
+  assert.equal(after.total, 30000n)
+})
+
+test("premium earnings increase recurring deduction affordability after mandatory amounts", () => {
+  const source = input("2026-12-01", "2026-12-31")
+  source.period.frequency = "MONTHLY"
+  source.compensationVersions[0]!.components[0]!.amount = "28000.00"
+  const withoutPremium = allocateRecurringDeductions(source, 2707745n)
+  const withPremium = allocateRecurringDeductions(source, 2832745n)
+  assert.equal(withoutPremium.lines[0]?.amount, "27077.45")
+  assert.equal(withoutPremium.lines[0]?.metadata.outstanding, "922.55")
+  assert.equal(withPremium.lines[0]?.amount, "28000.00")
+  assert.equal(withPremium.lines[0]?.metadata.outstanding, "0.00")
+})
 
 test("deduction rules split an odd centavo across full cutoffs and prorate a shortened cutoff", () => {
   const first = input()
