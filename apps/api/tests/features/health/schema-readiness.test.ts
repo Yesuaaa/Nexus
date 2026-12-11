@@ -3,6 +3,7 @@ import { test } from "node:test"
 import { createHash } from "node:crypto"
 import { issueSession } from "../../../src/features/auth/auth.service.js"
 import { checkSchemaReadiness } from "../../../src/features/health/schema-readiness.js"
+import { payrollReleaseMigrations } from "../../../src/features/health/payroll-schema-release.js"
 import {
   invoiceSettlementMigration,
   invoiceSettlementSchemaAvailable,
@@ -47,7 +48,8 @@ test("production health and traffic require the release ledger and schema", asyn
     .filter(
       (name) =>
         name !== invoiceSettlementMigration &&
-        name !== projectConsultationMigration,
+        name !== projectConsultationMigration &&
+        !payrollReleaseMigrations.has(name),
     )
     .at(-1)!
   await db.query(
@@ -198,4 +200,99 @@ test("a staged invoice migration keeps the API ready and enables billing only af
     'ALTER TABLE public."Invoice" DROP CONSTRAINT "Invoice_currency_code"',
   )
   assert.equal(await checkSchemaReadiness(), false)
+})
+
+test("core traffic remains ready while the payroll release is applied", async (t) => {
+  const staged = (name: string) =>
+    payrollReleaseMigrations.has(name) ||
+    name === projectConsultationMigration ||
+    name === invoiceSettlementMigration
+  const { db, prisma, origin } = await startPgliteApp(t, {
+    app: { requireReadyDatabase: true },
+    async migrate(database) {
+      await applyMigrations(database, (name) => !staged(name))
+      await recordAppliedMigrations(database)
+      await database.query(
+        "DELETE FROM public._prisma_migrations WHERE migration_name = ANY($1::text[])",
+        [(await migrationNames()).filter(staged)],
+      )
+    },
+  })
+  const client = await prisma.user.create({
+    data: {
+      email: "release-client@example.com",
+      role: "USER",
+      passwordHash: "fixture",
+    },
+  })
+  const headers = {
+    authorization: `Bearer ${(await issueSession(client)).token}`,
+  }
+
+  async function assertCoreReady() {
+    for (const route of [
+      "/ready",
+      "/auth/me",
+      "/request-workflows/notifications",
+      "/project-conversations",
+    ]) {
+      const response = await fetch(`${origin}/api${route}`, { headers })
+      assert.equal(response.status, 200, `${route}: ${await response.text()}`)
+    }
+  }
+
+  async function assertPayrollPaused() {
+    for (const route of [
+      "/payroll/overview",
+      "/staff/my-payroll/payslips",
+      "/billing/overview/payroll-summary",
+      "/billing/reports/payroll/dashboard",
+      "/billing/reports/cash-planning/export",
+      "/webhooks/xendit/payroll-test",
+    ]) {
+      const response = await fetch(`${origin}/api${route}`, { headers })
+      assert.equal(response.status, 503, `${route}: ${await response.text()}`)
+    }
+  }
+
+  await assertCoreReady()
+  await assertPayrollPaused()
+  assert.equal(await checkSchemaReadiness(true), false)
+
+  const migrations = (await migrationNames()).filter(staged)
+  const first = migrations[0]!
+  const sql = await readMigration(first)
+  const checksum = createHash("sha256").update(sql).digest("hex")
+  await db.query(
+    "INSERT INTO public._prisma_migrations (migration_name, checksum) VALUES ($1, 'wrong')",
+    [first],
+  )
+  assert.equal((await fetch(`${origin}/api/ready`)).status, 503)
+  await db.query(
+    "UPDATE public._prisma_migrations SET checksum = $2 WHERE migration_name = $1",
+    [first, checksum],
+  )
+  await assertCoreReady()
+  await assertPayrollPaused()
+
+  for (const name of migrations) {
+    const migration = await readMigration(name)
+    await db.exec(migration)
+    await db.query(
+      `INSERT INTO public._prisma_migrations (migration_name, checksum, finished_at) VALUES ($1, $2, now())
+       ON CONFLICT (migration_name) DO UPDATE SET finished_at = excluded.finished_at`,
+      [name, createHash("sha256").update(migration).digest("hex")],
+    )
+    if (name === "20261210120000_payroll_employee_destinations") {
+      await assertCoreReady()
+      await assertPayrollPaused()
+    }
+  }
+  await assertCoreReady()
+  assert.equal(await checkSchemaReadiness(true), true)
+  assert.equal((await fetch(`${origin}/api/payroll/overview`)).status, 401)
+  await db.exec(
+    'ALTER TABLE public."PayrollTaxInput" RENAME COLUMN "details" TO "invalid"',
+  )
+  assert.equal((await fetch(`${origin}/api/ready`)).status, 503)
 })

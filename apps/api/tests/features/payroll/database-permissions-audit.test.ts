@@ -33,6 +33,8 @@ test("payroll audit inventories Phase 3 append-only records", () => {
     "PayrollForm2316Event",
     "PayrollLoanInstallment",
     "PayrollLoanInstallmentReplacement",
+    "PayrollPremiumClaim",
+    "PayrollPremiumEvidence",
     "PayrollReconciliationDecision",
     "PayrollStatutoryBasis",
     "PayrollStatutoryClaim",

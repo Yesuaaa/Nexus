@@ -3,6 +3,7 @@ import { getPrisma } from "../../lib/db.js"
 import {
   checkSchemaReadiness,
   databaseProbeOptions,
+  readSchemaReadiness,
 } from "./schema-readiness.js"
 
 async function checkDatabase() {
@@ -72,14 +73,28 @@ export function requireReadyDatabase(
   isShuttingDown: () => boolean,
 ): RequestHandler {
   return async (_request, response, next) => {
-    if (
-      !isShuttingDown() &&
-      (await checkSchemaReadiness()) &&
-      !isShuttingDown()
-    ) {
-      next()
-      return
+    if (!isShuttingDown()) {
+      const readiness = await readSchemaReadiness()
+      if (readiness.compatible && !isShuttingDown()) {
+        response.locals.payrollSchemaReady = readiness.payroll
+        next()
+        return
+      }
     }
     response.status(503).json({ status: "unavailable" })
   }
+}
+
+export const requirePayrollSchema: RequestHandler = (
+  _request,
+  response,
+  next,
+) => {
+  if (response.locals.payrollSchemaReady === true) {
+    next()
+    return
+  }
+  response.status(503).json({
+    error: "Payroll is temporarily unavailable during the database upgrade",
+  })
 }
