@@ -82,7 +82,7 @@ export function StatStrip({
             <>
               <div className="flex items-center gap-2">
                 {appearance === "dashboard" && (
-                  <Icon size={15} aria-hidden="true" />
+                  <Icon size={15} className="shrink-0" aria-hidden="true" />
                 )}
                 {pending ? (
                   <Skeleton className="h-7 w-10" />
@@ -113,10 +113,9 @@ export function StatStrip({
                     ? "Data unavailable"
                     : item.caption}
               </p>
-              {appearance === "feature" &&
-                !pending &&
-                !itemUnavailable &&
-                item.meter}
+              {!pending && !itemUnavailable && item.meter && (
+                <div className="w-full">{item.meter}</div>
+              )}
             </>
           ) : (
             <>
@@ -260,10 +259,12 @@ export function SegmentMeter({
   segments,
   label,
   size = "default",
+  className,
 }: {
   segments: { label: string; value: number; colorClass: string }[]
   label: string
   size?: "default" | "large"
+  className?: string
 }) {
   const total = segments.reduce((sum, segment) => sum + segment.value, 0)
   return (
@@ -273,6 +274,7 @@ export function SegmentMeter({
         size === "large"
           ? "h-7 gap-1 rounded-md"
           : "h-1.5 gap-0.5 rounded-full",
+        className,
       )}
       role="img"
       aria-label={`${label}: ${segments.map((segment) => `${segment.label} ${segment.value}`).join(", ")}`}

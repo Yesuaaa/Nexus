@@ -53,13 +53,13 @@ import {
 } from "@/components/ui/side-panel"
 import type { Department } from "@/features/departments/api/departments-api"
 import { cn } from "@/lib/utils"
+import { ApiError } from "@/features/auth/api/auth-api"
 import {
   createService,
+  getService,
   updateService,
   type Service,
   type ServiceIconKey,
-  type ServiceInput,
-  type ServicePackage,
 } from "../api/services-api"
 import { ServiceIcon, serviceIconOptions } from "./service-icon"
 import { needsAmount, PriceFields } from "./service-price-fields"
@@ -76,8 +76,18 @@ import {
   formatServicePrice,
 } from "../model/service-pricing"
 
-import { LETTERS_ONLY_NAME_PATTERN } from "@/lib/validation"
 import { isValidCurrency } from "../model/pricing-validation"
+import {
+  changedServiceFields,
+  newPackage,
+  rebaseServiceForm,
+  requirementLines,
+  serviceFields,
+  serviceFormValues,
+  type BenefitDraft,
+  type PackageDraft,
+  type ServiceFormValues,
+} from "../model/service-form"
 
 const fieldClass = formFieldClass
 const labelClass = "text-xs font-semibold"
@@ -95,12 +105,6 @@ const formSteps = [
   { label: "Packages", description: "Configure package details and pricing" },
 ] as const
 
-type BenefitDraft = {
-  id: string
-  title: string
-  description: string
-}
-
 function newBenefit(): BenefitDraft {
   return {
     id: `new-${crypto.randomUUID()}`,
@@ -109,42 +113,10 @@ function newBenefit(): BenefitDraft {
   }
 }
 
-type PackageDraft = Omit<
-  ServicePackage,
-  "amount" | "createdAt" | "updatedAt"
-> & {
-  amount: string
-  features: string[]
-  isNew?: boolean
-}
-
-function packageDraft(servicePackage: ServicePackage): PackageDraft {
-  return {
-    ...servicePackage,
-    amount: servicePackage.amount ?? "",
-    features: servicePackage.includedFeatures.length
-      ? [...servicePackage.includedFeatures]
-      : [""],
-  }
-}
-
-function newPackage(index: number): PackageDraft {
-  return {
-    id: `new-${crypto.randomUUID()}`,
-    name: "",
-    description: "",
-    includedFeatures: [],
-    features: [""],
-    pricingModel: "CUSTOM_QUOTE",
-    currency: "PHP",
-    amount: "",
-    billingInterval: null,
-    isPricingPublic: true,
-    isActive: true,
-    displayOrder: index,
-    isRecommended: false,
-    isNew: true,
-  }
+/** Position of the first value already used above it, ignoring case, or -1. */
+function repeatedIndex(values: string[]) {
+  const keys = values.map((value) => value.trim().toLocaleLowerCase())
+  return keys.findIndex((key, index) => keys.indexOf(key) < index)
 }
 
 function DraggablePackageCard({
@@ -251,81 +223,43 @@ export function ServiceFormDialog({
   departments,
   onClose,
   onSaved,
+  onReloaded,
 }: {
   service: Service | null
   departments: Department[]
   onClose: () => void
   onSaved: (service: Service) => void
+  /** The form fetched a newer version because someone else changed it. */
+  onReloaded: (service: Service) => void
 }) {
   const panel = useSidePanel(onClose)
   const reducedMotion = useReducedMotion()
   const bodyRef = useRef<HTMLDivElement>(null)
   const imageInputRef = useRef<HTMLInputElement>(null)
-  const [name, setName] = useState(service?.name ?? "")
-  const [description, setDescription] = useState(service?.description ?? "")
-  const [iconKey, setIconKey] = useState<ServiceIconKey>(
-    service?.iconKey ?? "sparkles",
-  )
-  const [departmentIds, setDepartmentIds] = useState(
-    service?.departments.map((department) => department.id) ?? [],
-  )
+  /** The version being edited; replaced when a stale save is refused. */
+  const [saved, setSaved] = useState(service)
+  const [values, setValues] = useState(() => serviceFormValues(service))
+  const {
+    name,
+    description,
+    iconKey,
+    departmentIds,
+    imageAltText,
+    clientRequirements,
+    requiresConsultation,
+    requiresAgreement,
+    requiresPayment,
+    requiresQuotationApproval,
+    consultationNotes,
+    keyBenefits,
+    packages,
+  } = values
   const [imagePreviewUrl, setImagePreviewUrl] = useState(
     service?.imageUrl ?? null,
   )
   const [imageDataUrl, setImageDataUrl] = useState<string | null>(null)
   const [removeImage, setRemoveImage] = useState(false)
-  const [imageAltText, setImageAltText] = useState(service?.imageAltText ?? "")
-  const [clientRequirements, setClientRequirements] = useState(
-    service?.clientRequirements.join("\n") ?? "",
-  )
-  const [requiresConsultation, setRequiresConsultation] = useState(
-    service?.requiresConsultation ?? false,
-  )
-  const [requiresAgreement, setRequiresAgreement] = useState(
-    service?.requiresAgreement ?? true,
-  )
-  const [requiresPayment, setRequiresPayment] = useState(
-    service?.requiresPayment ?? true,
-  )
-  const [requiresQuotationApproval, setRequiresQuotationApproval] = useState(
-    service?.requiresQuotationApproval ?? false,
-  )
-  const [consultationNotes, setConsultationNotes] = useState(
-    service?.consultationNotes ?? "",
-  )
-  const [keyBenefits, setKeyBenefits] = useState<BenefitDraft[]>(
-    service?.keyBenefits.map(({ id, title, description }) => ({
-      id,
-      title,
-      description,
-    })) ?? [],
-  )
-  const [packages, setPackages] = useState<PackageDraft[]>(() => {
-    if (service?.packages.length)
-      return [...service.packages]
-        .sort(
-          (a, b) =>
-            a.displayOrder - b.displayOrder || a.name.localeCompare(b.name),
-        )
-        .map(packageDraft)
-
-    const draft = newPackage(0)
-    if (!service) return [draft]
-
-    const template = service.pricingTemplate
-    return [
-      {
-        ...draft,
-        name: "Standard service",
-        description: service.description.slice(0, 500),
-        pricingModel: template?.pricingModel ?? draft.pricingModel,
-        currency: template?.currency ?? draft.currency,
-        amount: template?.amount ?? draft.amount,
-        billingInterval: template?.billingInterval ?? draft.billingInterval,
-        isPricingPublic: template?.isPublic ?? draft.isPricingPublic,
-      },
-    ]
-  })
+  const imageChanged = imageDataUrl !== null || removeImage
   const [collapsedPackages, setCollapsedPackages] = useState<string[]>(() =>
     packages.slice(1).map((item) => item.id),
   )
@@ -346,22 +280,33 @@ export function ServiceFormDialog({
     scrollBodyToTop()
   }
 
+  function updateValues(update: Partial<ServiceFormValues>) {
+    setValues((current) => ({ ...current, ...update }))
+  }
+
+  function setKeyBenefits(update: (current: BenefitDraft[]) => BenefitDraft[]) {
+    setValues((current) => ({
+      ...current,
+      keyBenefits: update(current.keyBenefits),
+    }))
+  }
+
+  function setPackages(update: (current: PackageDraft[]) => PackageDraft[]) {
+    setValues((current) => ({ ...current, packages: update(current.packages) }))
+  }
+
+  function changedFields() {
+    return changedServiceFields(
+      saved,
+      serviceFields(values, Boolean(imagePreviewUrl)),
+    )
+  }
+
   function requestClose() {
     if (submitting) return
-    if (isEditing) panel.close()
-    else setConfirmingCancel(true)
-  }
-
-  function nameError(value: string, label: string) {
-    return !isEditing && !LETTERS_ONLY_NAME_PATTERN.test(value.trim())
-      ? `${label} must contain letters and spaces only`
-      : ""
-  }
-
-  function validateNameInput(input: HTMLInputElement, label: string) {
-    input.setCustomValidity(
-      input.value.trim() ? nameError(input.value, label) : "",
-    )
+    if (imageChanged || Object.keys(changedFields()).length)
+      setConfirmingCancel(true)
+    else panel.close()
   }
 
   function goToStep(step: number) {
@@ -443,7 +388,11 @@ export function ServiceFormDialog({
       setImageDataUrl(dataUrl)
       setImagePreviewUrl(dataUrl)
       setRemoveImage(false)
-      setImageAltText((current) => current || `${name || "Service"} image`)
+      setValues((current) => ({
+        ...current,
+        imageAltText:
+          current.imageAltText || `${current.name || "Service"} image`,
+      }))
       setError("")
     } catch {
       showError("The selected image could not be converted or read")
@@ -457,8 +406,6 @@ export function ServiceFormDialog({
     if (step === 0) {
       if (name.trim().length < 2)
         return "Service name must contain at least 2 characters"
-      const invalidName = nameError(name, "Service name")
-      if (invalidName) return invalidName
       if (description.trim().length < 2)
         return "Please enter a brief service description"
       if (departmentIds.length === 0)
@@ -473,21 +420,36 @@ export function ServiceFormDialog({
         if (benefit.description.trim().length < 2)
           return `Enter a description for key benefit ${index + 1}`
       }
+      const repeated = repeatedIndex(keyBenefits.map(({ title }) => title))
+      if (repeated >= 0)
+        return `Key benefit ${repeated + 1} repeats another title. Use a different one.`
     }
-    if (step === 3) {
+    if (step === 2) {
+      const requirements = requirementLines(clientRequirements)
+      if (requirements.length > 20)
+        return `Keep client requirements to 20 lines. There are ${requirements.length}.`
+      const long = requirements.findIndex((line) => line.length > 200)
+      if (long >= 0)
+        return `Shorten client requirement ${long + 1} to 200 characters or fewer.`
+    }
+    // Packages left alone are not sent, so older ones never block other edits.
+    if (step === 3 && (!saved || changedFields().packages)) {
       if (packages.length === 0) return "Add at least one package"
-      if (packages.length > 3) return "A service can have up to 3 packages"
+      if (packages.length > 3 && packages.some((item) => item.isNew))
+        return "A service can have up to 3 packages"
       for (const [index, servicePackage] of packages.entries()) {
         if (servicePackage.name.trim().length < 2)
           return `Enter a name for package ${index + 1}`
-        const invalidName = nameError(
-          servicePackage.name,
-          `Package ${index + 1} name`,
-        )
-        if (invalidName) return invalidName
         if (servicePackage.description.trim().length < 2)
           return `Enter a description for package ${index + 1}`
-        if (!servicePackage.features.some((feature) => feature.trim())) {
+        const savedWithoutFeatures = saved?.packages.some(
+          (item) =>
+            item.id === servicePackage.id && !item.includedFeatures.length,
+        )
+        if (
+          !savedWithoutFeatures &&
+          !servicePackage.features.some((feature) => feature.trim())
+        ) {
           return `Add at least one included feature to package ${index + 1}`
         }
         if (!isValidCurrency(servicePackage.currency))
@@ -506,8 +468,44 @@ export function ServiceFormDialog({
           return `Select a billing interval for package ${index + 1}`
         }
       }
+      const repeated = repeatedIndex(packages.map((item) => item.name))
+      if (repeated >= 0)
+        return `Package ${repeated + 1} repeats another package name. Use a different one.`
     }
     return ""
+  }
+
+  /** Keeps what was typed on top of the version someone else just saved. */
+  async function loadLatest(current: Service) {
+    const latest = await getService(current.id)
+    const { values: merged, conflicts } = rebaseServiceForm(
+      values,
+      current,
+      latest,
+    )
+    const hasImage = imageChanged
+      ? Boolean(imagePreviewUrl)
+      : Boolean(latest.imageUrl)
+    const remaining = changedServiceFields(
+      latest,
+      serviceFields(merged, hasImage),
+    )
+    // An earlier save went through and only its response was lost.
+    if (!imageChanged && !Object.keys(remaining).length) {
+      panel.close(() => onSaved(latest))
+      return
+    }
+    setSaved(latest)
+    setValues(merged)
+    if (!imageChanged) setImagePreviewUrl(latest.imageUrl)
+    onReloaded(latest)
+    showError(
+      `Someone else changed this service. Your changes are kept and the rest shows the latest version. Review it and save again.${
+        conflicts.length
+          ? ` You both changed: ${conflicts.join(", ")}. Saving keeps your version.`
+          : ""
+      }`,
+    )
   }
 
   function goToNextStep() {
@@ -547,58 +545,51 @@ export function ServiceFormDialog({
       }
     }
 
-    const input: ServiceInput = {
-      name: name.trim(),
-      description: description.trim(),
-      iconKey,
-      departmentIds,
-      isActive: service?.isActive ?? true,
-      imageDataUrl,
-      imageAltText: imagePreviewUrl ? imageAltText.trim() : null,
-      removeImage,
-      clientRequirements: clientRequirements
-        .split("\n")
-        .map((requirement) => requirement.trim())
-        .filter(Boolean),
-      requiresConsultation,
-      requiresAgreement,
-      requiresPayment,
-      requiresQuotationApproval,
-      consultationNotes: requiresConsultation
-        ? consultationNotes.trim() || null
-        : null,
-      keyBenefits: keyBenefits.map(({ title, description }) => ({
-        title: title.trim(),
-        description: description.trim(),
-      })),
-      pricingTemplateId: null,
-      pricingTemplate: null,
-      packages: packages.map(({ features, isNew, ...servicePackage }) => ({
-        ...servicePackage,
-        ...(isNew ? { id: undefined } : {}),
-        includedFeatures: features
-          .map((feature) => feature.trim())
-          .filter(Boolean),
-        amount: needsAmount(servicePackage.pricingModel)
-          ? Number(servicePackage.amount)
-          : null,
-        billingInterval:
-          servicePackage.pricingModel === "RECURRING"
-            ? servicePackage.billingInterval
-            : null,
-      })),
-    }
-
     setSubmitting(true)
     setError("")
     try {
-      const saved = service
-        ? await updateService(service.id, input)
-        : await createService(input)
-      panel.close(() => onSaved(saved))
+      let result: Service
+      if (saved) {
+        const changes = changedFields()
+        result = await updateService(saved.id, {
+          ...changes,
+          ...(imageDataUrl
+            ? { imageDataUrl, imageAltText: imageAltText.trim() }
+            : {}),
+          ...(removeImage ? { removeImage } : {}),
+          // Package prices replace the shared template older services used.
+          ...(changes.packages
+            ? { pricingTemplateId: null, pricingTemplate: null }
+            : {}),
+          updatedAt: saved.updatedAt,
+        })
+      } else {
+        result = await createService({
+          ...serviceFields(values, Boolean(imagePreviewUrl)),
+          isActive: true,
+          imageDataUrl,
+          removeImage,
+          pricingTemplateId: null,
+          pricingTemplate: null,
+        })
+      }
+      panel.close(() => onSaved(result))
     } catch (caught) {
+      let failure = caught
+      if (
+        saved &&
+        caught instanceof ApiError &&
+        caught.code === "SERVICE_CHANGED"
+      ) {
+        try {
+          await loadLatest(saved)
+          return
+        } catch (reloadError) {
+          failure = reloadError
+        }
+      }
       showError(
-        errorMessage(caught, "Couldn't save the service. Please try again."),
+        errorMessage(failure, "Couldn't save the service. Please try again."),
       )
     } finally {
       setSubmitting(false)
@@ -754,7 +745,7 @@ export function ServiceFormDialog({
                         onClick={() => {
                           setImageDataUrl(null)
                           setImagePreviewUrl(null)
-                          setImageAltText("")
+                          updateValues({ imageAltText: "" })
                           setRemoveImage(true)
                           if (imageInputRef.current)
                             imageInputRef.current.value = ""
@@ -776,28 +767,13 @@ export function ServiceFormDialog({
                       <FormInput
                         id="service-name"
                         value={name}
-                        onChange={(event) => {
-                          validateNameInput(event.currentTarget, "Service name")
-                          setName(event.target.value)
-                        }}
+                        onChange={(event) =>
+                          updateValues({ name: event.target.value })
+                        }
                         maxLength={100}
                         required
                         autoFocus
-                        aria-describedby={
-                          name.trim() && nameError(name, "Service name")
-                            ? "service-name-hint"
-                            : undefined
-                        }
                       />
-                      {name.trim() && nameError(name, "Service name") && (
-                        <p
-                          id="service-name-hint"
-                          className="m-0 text-[11px] text-[color:var(--portal-muted-foreground,#738096)]"
-                        >
-                          Use letters and spaces only for service, package, and
-                          pricing template names.
-                        </p>
-                      )}
                     </div>
                     <div className={fieldClass}>
                       <label
@@ -809,7 +785,9 @@ export function ServiceFormDialog({
                       <FormTextarea
                         id="service-description"
                         value={description}
-                        onChange={(event) => setDescription(event.target.value)}
+                        onChange={(event) =>
+                          updateValues({ description: event.target.value })
+                        }
                         maxLength={500}
                         required
                       />
@@ -826,7 +804,7 @@ export function ServiceFormDialog({
                           id="service-image-alt"
                           value={imageAltText}
                           onChange={(event) =>
-                            setImageAltText(event.target.value)
+                            updateValues({ imageAltText: event.target.value })
                           }
                           maxLength={160}
                           required
@@ -843,7 +821,7 @@ export function ServiceFormDialog({
                     <Select
                       value={iconKey}
                       onValueChange={(value) =>
-                        setIconKey(value as ServiceIconKey)
+                        updateValues({ iconKey: value as ServiceIconKey })
                       }
                     >
                       <SelectTrigger
@@ -904,13 +882,13 @@ export function ServiceFormDialog({
                             className="text-xs font-normal"
                             checked={departmentIds.includes(department.id)}
                             onCheckedChange={(checked) =>
-                              setDepartmentIds((current) =>
-                                checked
-                                  ? [...current, department.id]
-                                  : current.filter(
+                              updateValues({
+                                departmentIds: checked
+                                  ? [...departmentIds, department.id]
+                                  : departmentIds.filter(
                                       (id) => id !== department.id,
                                     ),
-                              )
+                              })
                             }
                             onSelect={(event) => event.preventDefault()}
                           >
@@ -1041,7 +1019,7 @@ export function ServiceFormDialog({
                     id="client-requirements"
                     value={clientRequirements}
                     onChange={(event) =>
-                      setClientRequirements(event.target.value)
+                      updateValues({ clientRequirements: event.target.value })
                     }
                     placeholder="Brand guidelines&#10;Project brief&#10;Target launch date"
                   />
@@ -1050,7 +1028,9 @@ export function ServiceFormDialog({
                   <Checkbox
                     checked={requiresConsultation}
                     onChange={(event) =>
-                      setRequiresConsultation(event.target.checked)
+                      updateValues({
+                        requiresConsultation: event.target.checked,
+                      })
                     }
                   />
                   Consultation is required before proceeding
@@ -1064,7 +1044,7 @@ export function ServiceFormDialog({
                       id="consultation-notes"
                       value={consultationNotes}
                       onChange={(event) =>
-                        setConsultationNotes(event.target.value)
+                        updateValues({ consultationNotes: event.target.value })
                       }
                       maxLength={500}
                       placeholder="Explain the consultation process or preparation needed."
@@ -1085,7 +1065,9 @@ export function ServiceFormDialog({
                     <Checkbox
                       checked={requiresAgreement}
                       onChange={(event) =>
-                        setRequiresAgreement(event.target.checked)
+                        updateValues({
+                          requiresAgreement: event.target.checked,
+                        })
                       }
                     />
                     Approved signed agreement required
@@ -1094,7 +1076,7 @@ export function ServiceFormDialog({
                     <Checkbox
                       checked={requiresPayment}
                       onChange={(event) =>
-                        setRequiresPayment(event.target.checked)
+                        updateValues({ requiresPayment: event.target.checked })
                       }
                     />
                     Verified commencement payment required
@@ -1103,7 +1085,9 @@ export function ServiceFormDialog({
                     <Checkbox
                       checked={requiresQuotationApproval}
                       onChange={(event) =>
-                        setRequiresQuotationApproval(event.target.checked)
+                        updateValues({
+                          requiresQuotationApproval: event.target.checked,
+                        })
                       }
                     />
                     Assigned approver must authorize quotations before the
@@ -1122,7 +1106,11 @@ export function ServiceFormDialog({
                 <StepIntro
                   id="service-step-packages"
                   title="Service Packages"
-                  description="Add up to three packages. Active packages appear to clients in display order."
+                  description={
+                    saved && !saved.packages.length
+                      ? "This service has no packages yet. The suggestion below is added only if you edit it."
+                      : "Add up to three packages. Active packages appear to clients in display order."
+                  }
                   action={
                     <button
                       type="button"
@@ -1343,15 +1331,11 @@ export function ServiceFormDialog({
                                     <FormInput
                                       id={`${servicePackage.id}-name`}
                                       value={servicePackage.name}
-                                      onChange={(event) => {
-                                        validateNameInput(
-                                          event.currentTarget,
-                                          "Package name",
-                                        )
+                                      onChange={(event) =>
                                         updatePackage(servicePackage.id, {
                                           name: event.target.value,
                                         })
-                                      }}
+                                      }
                                       maxLength={80}
                                       required
                                     />
@@ -1597,6 +1581,12 @@ export function ServiceFormDialog({
               disabled={
                 submitting || processingImage || departments.length === 0
               }
+              // "Next" becomes "Save" in the same spot, so the second click of
+              // a double-click must not save.
+              onClick={(event) => {
+                if (currentStep === formSteps.length - 1 && event.detail > 1)
+                  event.preventDefault()
+              }}
             >
               {currentStep < formSteps.length - 1 ? (
                 <>
@@ -1616,9 +1606,13 @@ export function ServiceFormDialog({
       </Form>
       {confirmingCancel && (
         <ConfirmationDialog
-          title="Discard this service?"
-          description="Your service has not been saved. Cancelling will discard everything entered in this form."
-          confirmLabel="Discard service"
+          title={isEditing ? "Discard your changes?" : "Discard this service?"}
+          description={
+            isEditing
+              ? "Your changes to this service have not been saved."
+              : "Your service has not been saved. Cancelling will discard everything entered in this form."
+          }
+          confirmLabel={isEditing ? "Discard changes" : "Discard service"}
           pendingLabel="Discarding..."
           cancelLabel="Keep editing"
           pending={false}

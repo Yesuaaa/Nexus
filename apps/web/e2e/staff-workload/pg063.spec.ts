@@ -170,6 +170,8 @@ test("PG-063 targeted assignment validation supporting checks", async ({
         await page.keyboard.press("Control+a")
         await page.keyboard.type(id === "V166" ? "0" : "10")
         const date = dialog.locator('input[name="endDate"]')
+        await expect(date).toHaveValue("")
+        await date.fill(week)
         if (id === "V167") {
           await keyboardFocus(page, date)
           await page.keyboard.press("ArrowLeft")
@@ -853,6 +855,7 @@ test("PG-063 T022 keyboard validation and draft-preserving retry", async ({
         )
         if (id === "V167") {
           const date = dialog.getByLabel("End date", { exact: true })
+          await date.fill(week)
           await keyboardFocus(page, date)
           await page.keyboard.press("ArrowLeft")
           await page.keyboard.press("ArrowDown")

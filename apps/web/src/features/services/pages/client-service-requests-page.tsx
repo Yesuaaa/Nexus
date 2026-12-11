@@ -2,7 +2,6 @@
 
 import Link from "next/link"
 import { useState } from "react"
-import { CheckCircle2, ClipboardList, Clock3, LoaderCircle } from "lucide-react"
 import {
   PageHeader,
   PageHeaderButton,
@@ -15,7 +14,6 @@ import {
   FilterSelect,
   filterBarClass,
 } from "@/components/ui/filter-select"
-import { KpiCards } from "@/components/ui/kpi-cards"
 import { usePaginatedList } from "@/components/ui/use-paginated-list"
 import { TableSearchStatus } from "@/components/ui/table-search-status"
 import { TablePaginationFooter } from "@/components/ui/table-pagination-footer"
@@ -29,6 +27,7 @@ import {
   type ServiceRequestSummary,
 } from "../api/client-services-api"
 import { ClientRequestsTable } from "../components/client-requests-table"
+import { ClientRequestsSummary } from "../components/client-requests-summary"
 import { ClientRequestDetails } from "../components/client-request-details"
 import { serviceRequestStatuses } from "../model/service-request-status"
 
@@ -37,7 +36,15 @@ const initial: ClientRequestsResponse = {
   total: 0,
   page: 1,
   pageSize: 10,
-  summary: { total: 0, pending: 0, inProgress: 0, completed: 0, cancelled: 0 },
+  summary: {
+    total: 0,
+    pending: 0,
+    inProgress: 0,
+    underConsultation: 0,
+    activated: 0,
+    completed: 0,
+    cancelled: 0,
+  },
 }
 
 const statusOptions: { value: ServiceRequestStatus | ""; label: string }[] = [
@@ -80,6 +87,7 @@ export function ClientServiceRequestsPage({
     rows: (result) => result.requests,
     matches: matchesTableSearch,
     initial,
+    showEmptyFooter: true,
     refresh: "focus",
     viewKeyFrom: "request",
     fallbackError: "Could not load your service requests.",
@@ -103,36 +111,6 @@ export function ClientServiceRequestsPage({
     setStatus("")
     setPage(1)
   }
-  const metrics = [
-    {
-      label: "Total Requests",
-      value: summary.total,
-      description: "All your service requests",
-      icon: ClipboardList,
-      iconClassName: "text-[color:var(--portal-selected-text,#2058d4)]",
-    },
-    {
-      label: "Pending",
-      value: summary.pending,
-      description: "Waiting for Department Head acceptance",
-      icon: Clock3,
-      iconClassName: "text-[color:var(--portal-warning,#b78112)]",
-    },
-    {
-      label: "In Progress",
-      value: summary.inProgress,
-      description: "Under consultation or activated",
-      icon: LoaderCircle,
-      iconClassName: "text-[color:var(--portal-selected-text,#2058d4)]",
-    },
-    {
-      label: "Concluded",
-      value: summary.completed,
-      description: "Accomplished service requests",
-      icon: CheckCircle2,
-      iconClassName: "text-[color:var(--portal-success,#159447)]",
-    },
-  ]
   return (
     <main
       className={cn(contentClass, "p-[clamp(20px,2.1vw,32px)]")}
@@ -154,16 +132,10 @@ export function ClientServiceRequestsPage({
         }
       />
       <div className="mt-4">
-        <KpiCards
-          metrics={metrics}
-          label="Your request overview"
+        <ClientRequestsSummary
+          summary={summary}
           pending={!list.hasLoaded}
           unavailable={Boolean(list.error)}
-          showCharts={false}
-          showStripIcons
-          animateValues
-          variant="strip"
-          className="grid-cols-4 max-[900px]:grid-cols-2"
         />
       </div>
       <section

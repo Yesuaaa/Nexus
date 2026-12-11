@@ -74,6 +74,7 @@ export type Workflow = {
     serviceName: string
     packageName: string | null
     pricingModel: string | null
+    fixedPrice?: { amount: string; currency: string } | null
     goals: string
     requirements: string
     expectedTimeline: string
@@ -140,14 +141,23 @@ export type Workflow = {
   } | null
   events: WorkflowEvent[]
   internal?: {
+    teams?: { id: string; name: string; employeeIds: string[] }[]
     staff: {
       id: string
       fullName: string
       position: string | null
       status: string
+      /** False when an assigned person left the department or lost their login. */
+      eligible?: boolean
       skills: string[]
       activeProjectCount: number
       assigned: boolean
+      availability?: {
+        onFullDayLeave: boolean
+        capacityHours: number | null
+        assignedHours: number
+        hasUnestimatedAssignments: boolean
+      }
     }[]
     approvers: { id: string; fullName: string | null }[]
     quotationApproverId: string | null
@@ -215,6 +225,7 @@ export type WorkflowAction =
     }
   | { type: "FIXED_QUOTATION" }
   | { type: "APPROVE_QUOTATION"; quotationId: string }
+  | { type: "RETURN_QUOTATION"; quotationId: string; note: string }
   | {
       type: "RESPOND_QUOTATION"
       quotationId: string
@@ -230,7 +241,12 @@ export type WorkflowAction =
       quotationApproverId: string | null
       paymentVerifierId?: string | null
     }
-  | { type: "STAFF_PROJECT"; employeeIds: string[] }
+  | {
+      type: "STAFF_PROJECT"
+      employeeIds: string[]
+      teamIds?: string[]
+      expectedEmployeeIds?: string[]
+    }
   | { type: "ACTIVATE_PROJECT"; projectName?: string }
   | { type: "HOLD" | "RESUME" | "CANCEL"; note: string }
   | { type: "INTERNAL_NOTE"; note: string }
@@ -242,6 +258,26 @@ export function paymentRefundLabel(payment: {
   const refunded = Number(payment.refundedAmount ?? 0)
   if (refunded <= 0) return null
   return refunded >= Number(payment.amount) ? "Refunded" : "Partially refunded"
+}
+
+/**
+ * True when the assigned approver, not the client, asked for the changes. Only
+ * staff receive the internal event that tells the two apart.
+ */
+export function isReturnedByApprover(
+  workflow: Pick<Workflow, "internal">,
+  quotation: Pick<WorkflowQuotation, "id" | "status">,
+) {
+  return (
+    quotation.status === "REVISION_REQUESTED" &&
+    Boolean(
+      workflow.internal?.events.some(
+        (event) =>
+          event.type === "QUOTATION_RETURNED" &&
+          event.entityId === quotation.id,
+      ),
+    )
+  )
 }
 
 export function canRespondToQuotation(

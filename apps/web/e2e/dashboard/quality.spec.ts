@@ -327,13 +327,13 @@ test("long dashboard records fit approved widths and the action list stays keybo
   ).toHaveAttribute("href", "/projects/project-1/deliverables/milestone-1")
   await expect(
     panel.getByRole("link", { name: "View request" }).first(),
-  ).toHaveAttribute("href", "/service-requests")
+  ).toHaveAttribute("href", "/service-requests?request=req-1")
   await expect(
     panel.getByRole("link", { name: "View quote request" }),
-  ).toHaveAttribute("href", "/service-requests")
+  ).toHaveAttribute("href", "/messages?request=req-1")
   await expect(
     panel.getByRole("link", { name: "View payment request" }),
-  ).toHaveAttribute("href", "/service-requests")
+  ).toHaveAttribute("href", "/messages?request=req-1")
   await expect(panel.getByText(/REQ-128/)).toHaveCount(0)
   if (process.env.NEXUS_DASHBOARD_SCREENSHOTS) {
     stress = false

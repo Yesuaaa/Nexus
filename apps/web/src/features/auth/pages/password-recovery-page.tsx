@@ -11,7 +11,8 @@ import Link from "next/link"
 import { ArrowLeft } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Form } from "@/components/ui/form"
-import { supportEmail } from "@/lib/support-contact"
+import { contactPath } from "@/lib/support-contact"
+import { isValidEmail } from "@/lib/validation"
 import { ApiError, requestPasswordReset, resetPassword } from "../api/auth-api"
 import { requestErrorMessage } from "../api/auth-errors"
 import { FieldError, PasswordField, TextField } from "../components/auth-fields"
@@ -23,6 +24,8 @@ import {
   storeAuthLanguage,
   type AuthCopy,
 } from "../content/auth-copy"
+import { cooldownLabel, useEmailCooldown } from "../hooks/use-email-cooldown"
+import { sameEmail } from "../model/pending-registration"
 import { newPasswordIssue } from "../model/schema"
 import type { AuthLanguage, AuthPortal } from "../model/types"
 import { focusOutline } from "../styles/auth-styles"
@@ -74,7 +77,7 @@ export function PasswordRecoveryPage({
         <footer
           className={`flex shrink-0 items-end px-6 pb-5 text-left text-xs text-[#52688d] sm:px-8 ${workforce ? "min-h-[73px]" : "min-h-14 sm:min-h-16"}`}
         >
-          © 2026 Converyn Inc. All rights reserved.
+          © 2026 Converyn. {copy.rightsReserved}
         </footer>
       }
     >
@@ -169,18 +172,24 @@ function RequestForm({ copy, portal }: { copy: AuthCopy; portal: AuthPortal }) {
   const [sent, setSent] = useState(false)
   const [unavailable, setUnavailable] = useState(false)
   const [error, setError] = useState("")
+  const [sentTo, setSentTo] = useState("")
+  const { seconds, start: startCooldown } = useEmailCooldown()
+  // The API quietly skips a second email to one address within a minute. A
+  // corrected address can be sent straight away.
+  const waitSeconds = sameEmail(sentTo, email) ? seconds : 0
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (pending) return
+    if (pending || waitSeconds > 0) return
     const address = email.trim()
     if (!address) return setError(copy.emailRequired)
-    if (address.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address))
-      return setError(copy.emailInvalid)
+    if (!isValidEmail(address)) return setError(copy.emailInvalid)
     setPending(true)
     setError("")
     try {
       await requestPasswordReset(address)
+      setSentTo(address)
+      startCooldown()
       setSent(true)
     } catch (error) {
       if (error instanceof ApiError && error.status === 404)
@@ -214,12 +223,12 @@ function RequestForm({ copy, portal }: { copy: AuthCopy; portal: AuthPortal }) {
           ) : (
             <>
               {copy.recoveryClientHelp}{" "}
-              <a
-                href={`mailto:${supportEmail}`}
+              <Link
+                href={contactPath}
                 className={`rounded-sm font-semibold text-[#253f8c] underline-offset-2 hover:underline ${focusOutline}`}
               >
-                {copy.recoveryEmailSupport}
-              </a>
+                {copy.recoveryContact}
+              </Link>
             </>
           )}
         </p>
@@ -245,7 +254,7 @@ function RequestForm({ copy, portal }: { copy: AuthCopy; portal: AuthPortal }) {
             variant="brand"
             className={`mt-5 ${recoveryButtonClass}`}
           >
-            <a href={`mailto:${supportEmail}`}>{copy.recoveryEmailSupport}</a>
+            <Link href={contactPath}>{copy.recoveryContact}</Link>
           </Button>
         )}
       </RecoveryStep>
@@ -283,9 +292,11 @@ function RequestForm({ copy, portal }: { copy: AuthCopy; portal: AuthPortal }) {
           type="submit"
           variant="brand"
           className={recoveryButtonClass}
-          disabled={pending}
+          disabled={pending || waitSeconds > 0}
         >
-          {pending ? copy.emailActionPending : copy.sendResetLink}
+          {pending
+            ? copy.emailActionPending
+            : cooldownLabel(copy.sendResetLink, waitSeconds)}
         </Button>
       </Form>
     </RecoveryStep>
@@ -311,7 +322,8 @@ function ResetForm({ copy, portal }: { copy: AuthCopy; portal: AuthPortal }) {
   const [confirmation, setConfirmation] = useState("")
   const [pending, setPending] = useState(false)
   const [complete, setComplete] = useState(false)
-  const [invalidLink, setInvalidLink] = useState(false)
+  /** The refused link. Another link pasted into this tab only changes the hash. */
+  const [invalidToken, setInvalidToken] = useState<string | null>(null)
   const [passwordError, setPasswordError] = useState("")
   const [confirmationError, setConfirmationError] = useState("")
   const [submitError, setSubmitError] = useState("")
@@ -348,7 +360,7 @@ function ResetForm({ copy, portal }: { copy: AuthCopy; portal: AuthPortal }) {
         error instanceof ApiError &&
         (error.status === 400 || error.status === 404)
       )
-        setInvalidLink(true)
+        setInvalidToken(token)
       else setSubmitError(recoveryError(error, copy))
     } finally {
       setPending(false)
@@ -376,7 +388,7 @@ function ResetForm({ copy, portal }: { copy: AuthCopy; portal: AuthPortal }) {
         announce
       />
     )
-  if (invalidLink || !/^[A-Za-z0-9_-]{43}$/.test(token)) {
+  if (invalidToken === token || !/^[A-Za-z0-9_-]{43}$/.test(token)) {
     return (
       <RecoveryStep
         copy={copy}

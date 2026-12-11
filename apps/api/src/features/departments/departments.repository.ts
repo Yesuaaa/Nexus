@@ -20,6 +20,7 @@ import { readTransaction } from "../../lib/database-read.js"
 import { lockRows } from "../../shared/db/locks.js"
 import { paginate } from "../../shared/query/pagination.js"
 import { departmentSummarySelect } from "../../shared/query/selects.js"
+import { assertRecordUnchanged } from "../../shared/record-version.js"
 import {
   notifyPendingLeaveAfterHeadChange,
   notifyPendingLeaveAfterPlacement,
@@ -363,11 +364,13 @@ export const departmentsRepository = {
       headId?: string | null
     },
     operation: ManagementOperation,
+    expectedUpdatedAt?: Date,
   ) {
     const prisma = getPrisma()!
     return prisma.$transaction(async (tx) => {
       await lockRows(tx, "Department", id)
       const current = await tx.department.findUniqueOrThrow({ where: { id } })
+      assertRecordUnchanged(current.updatedAt, expectedUpdatedAt)
       const headChanged =
         data.headId !== undefined && current.headId !== data.headId
       if (headChanged && data.headId)

@@ -13,12 +13,14 @@ import { sileo } from "@/lib/toast"
 import { SearchField } from "@/components/ui/search-field"
 import { FilterSelect } from "@/components/ui/filter-select"
 import { Alert } from "@/components/ui/alert"
+import { Button } from "@/components/ui/button"
 import { AttendanceShell } from "../components/attendance-shell"
 import {
   ResourceStatus,
   AttendancePagination,
 } from "../components/attendance-shared"
 import { AdjustmentDialog } from "../components/adjustment-dialog"
+import { useLinkedRequest } from "../hooks/use-linked-request"
 import {
   attendanceAdjustments,
   attendanceAdjustmentDetail,
@@ -45,12 +47,13 @@ function isReviewConflict(error: ApiError) {
 
 export function AttendanceAdjustmentsPage({
   requestType,
-  linkedId,
+  linkedId: requestedId,
 }: {
   linkedId?: string
   requestType?: "CORRECTION" | "OVERTIME"
 }) {
-  const [linkedOpen, setLinkedOpen] = useState(true)
+  const { linkedId, linkedOpen, setLinkedOpen, clearLink } =
+    useLinkedRequest(requestedId)
   const account = usePortalAccount(),
     manager =
       canManageAttendance(account) &&
@@ -240,6 +243,7 @@ export function AttendanceAdjustmentsPage({
             onChange={(event) => {
               setSearch(event.target.value)
               setPage(1)
+              clearLink()
             }}
           />
           {!requestType && (
@@ -256,6 +260,7 @@ export function AttendanceAdjustmentsPage({
               onChange={(value) => {
                 setType(value)
                 setPage(1)
+                clearLink()
               }}
             />
           )}
@@ -266,6 +271,7 @@ export function AttendanceAdjustmentsPage({
             onChange={(value) => {
               setStatus(value)
               setPage(1)
+              clearLink()
             }}
             options={[
               { value: "", label: "All statuses" },
@@ -297,6 +303,7 @@ export function AttendanceAdjustmentsPage({
             onChange={(mine) => {
               setScope(mine ? "mine" : "team")
               setPage(1)
+              clearLink()
             }}
           />
         )}
@@ -308,6 +315,14 @@ export function AttendanceAdjustmentsPage({
         or reject at either stage. Session details show your device timezone:{" "}
         {zone}.
       </p>
+      {linkedId && (
+        <p className="mb-4 flex flex-wrap items-center gap-3 text-xs">
+          Showing the request from your notification.
+          <Button variant="brandOutline" size="sm" onClick={clearLink}>
+            Show all requests
+          </Button>
+        </p>
+      )}
       {!panelReview && error && error !== listError && (
         <Alert className="mb-4">{error}</Alert>
       )}

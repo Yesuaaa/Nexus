@@ -37,6 +37,7 @@ import {
   duration,
   elapsedWork,
   isSuspendedSession,
+  mayHaveMissedClockOut,
   minutesAsHours,
 } from "../model/attendance"
 
@@ -70,6 +71,12 @@ export function MyAttendancePage() {
   const target = (day?.requiredMinutes ?? 0) * 60000
   const active = day?.activeSessionId
   const paused = Boolean(day?.activeBreakId)
+  // A break already stops worked time, so only working sessions need this.
+  const missedClockOut =
+    day && !paused && clock.now && mayHaveMissedClockOut(day, clock.now)
+      ? day.sessions.find((session) => session.id === active)
+      : undefined
+  const correctionPending = Boolean(missedClockOut?.adjustments?.length)
   const blocked =
     clock.loading ||
     clock.pending ||
@@ -245,7 +252,9 @@ export function MyAttendancePage() {
                           "Clock out",
                           paused
                             ? `End your unpaid break and clock out together. Break time stays excluded from worked hours on ${day.workDate}.`
-                            : `End this session on attendance workday ${day.workDate}. Crossing midnight does not move its hours to another day.`,
+                            : missedClockOut && !correctionPending
+                              ? `This records work on ${day.workDate} until now and sends any extra hours as an overtime request. If you finished earlier, cancel and request a correction first.`
+                              : `End this session on attendance workday ${day.workDate}. Crossing midnight does not move its hours to another day.`,
                         )
                       }
                     >
@@ -271,6 +280,35 @@ export function MyAttendancePage() {
                   Worked time is paused. End break to resume, or Clock out to
                   finish your session and end the break together.
                 </p>
+              )}
+              {missedClockOut && (
+                <Alert
+                  as="div"
+                  variant="info"
+                  className="mt-3 rounded-lg border border-[color:var(--portal-border,#dfe6eb)] p-3 leading-5 text-[color:var(--portal-warning,#805316)]"
+                >
+                  {correctionPending ? (
+                    `Your correction for ${day.workDate} is waiting for review. Clock out now so you can clock in for your next shift. If approved, your corrected times replace this clock-out.`
+                  ) : (
+                    <>
+                      <p className="m-0">
+                        Forgot to clock out on {day.workDate}? Request a
+                        correction with your actual clock-out time first, then
+                        clock out. A reviewer decides the final hours.
+                      </p>
+                      <Button
+                        variant="brandOutline"
+                        size="sm"
+                        className="mt-2"
+                        onClick={() =>
+                          setCorrection({ session: missedClockOut })
+                        }
+                      >
+                        Correct my clock-out
+                      </Button>
+                    </>
+                  )}
+                </Alert>
               )}
               {active && (
                 <p className="mt-3 text-xs leading-5 text-[color:var(--portal-muted-foreground,#738096)]">

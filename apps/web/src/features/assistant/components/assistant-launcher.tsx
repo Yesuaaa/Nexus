@@ -13,17 +13,42 @@
  * Shown to Admins and Superadmins (see portal-layout.tsx). It opens and closes the chat
  * bubble and keeps the conversation here, so closing the bubble does not
  * lose it. Motion animates the bubble in and out.
+ * The draft, the "thinking" state, the last error and which card outcome was
+ * already sent are kept here too, so reopening never asks Atlas twice. All of
+ * it is gone on sign-out, when the portal removes this component.
  */
 
 import { useRef, useState } from "react"
 import { MessageCircle, X } from "lucide-react"
 import { AnimatePresence, MotionConfig } from "motion/react"
 import type { TranscriptEntry } from "../model/transcript"
-import { AssistantChat, assistantChatId } from "./assistant-chat"
+import {
+  AssistantChat,
+  assistantChatId,
+  type AssistantSession,
+} from "./assistant-chat"
 
 export function AssistantLauncher() {
   const [open, setOpen] = useState(false)
   const [entries, setEntries] = useState<TranscriptEntry[]>([])
+  const [draft, setDraft] = useState("")
+  const [sending, setSending] = useState(false)
+  const [activity, setActivity] = useState("Thinking")
+  const [error, setError] = useState("")
+  const continuedForRef = useRef<string | null>(null)
+  const session: AssistantSession = {
+    entries,
+    setEntries,
+    draft,
+    setDraft,
+    sending,
+    setSending,
+    activity,
+    setActivity,
+    error,
+    setError,
+    continuedForRef,
+  }
   const buttonRef = useRef<HTMLButtonElement>(null)
 
   function close() {
@@ -34,14 +59,7 @@ export function AssistantLauncher() {
   return (
     <MotionConfig reducedMotion="user">
       <AnimatePresence>
-        {open && (
-          <AssistantChat
-            key="chat"
-            entries={entries}
-            setEntries={setEntries}
-            onClose={close}
-          />
-        )}
+        {open && <AssistantChat key="chat" session={session} onClose={close} />}
       </AnimatePresence>
       <button
         ref={buttonRef}

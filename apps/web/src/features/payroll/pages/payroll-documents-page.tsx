@@ -17,6 +17,7 @@ export function PayrollDocumentsPage() {
   const documents = usePayrollDocuments()
   const {
     manage,
+    canPublish,
     activeTab,
     setActiveTab,
     setRefresh,
@@ -38,7 +39,11 @@ export function PayrollDocumentsPage() {
         headingId="payroll-documents-heading"
         title="Payslips & Payroll History"
         description="Manage approved payroll records, employee payslips, and publication history."
-        actions={!manage ? <Pill tone="neutral">Read only</Pill> : undefined}
+        actions={
+          !manage && !canPublish ? (
+            <Pill tone="neutral">Read only</Pill>
+          ) : undefined
+        }
       />
       <Tabs
         value={activeTab}
@@ -70,6 +75,7 @@ export function PayrollDocumentsPage() {
           runId={selectedRunId}
           refreshKey={refresh}
           manage={manage}
+          canPublish={canPublish}
           busy={busy}
           onEscapeKeyDown={(event) => {
             if (confirm && !busy) {

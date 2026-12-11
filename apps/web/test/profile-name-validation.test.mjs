@@ -2,7 +2,10 @@ import assert from "node:assert/strict"
 import { test } from "node:test"
 import { getAuthCopy } from "../src/features/auth/content/auth-copy.ts"
 import { validateAuth } from "../src/features/auth/model/schema.ts"
-import { profileNameIssue } from "../src/features/profile/model/personal-details.ts"
+import {
+  profileContactIssue,
+  profileNameIssue,
+} from "../src/features/profile/model/personal-details.ts"
 import { normalizeName } from "../src/lib/validation.ts"
 
 const nameRule = "Letters, spaces, hyphens, apostrophes and periods only."
@@ -41,6 +44,20 @@ test("the profile page accepts the names registration accepts", () => {
     )
   }
   assert.equal(profileNameIssue(" A ", ""), "Enter at least 2 characters.")
+})
+
+test("the profile page accepts every contact number the API accepts", () => {
+  for (const contact of [
+    "",
+    "09123456789",
+    "+63 912 345 6789",
+    "02-8123-4567",
+    "+1 415 555 0132",
+    " 09123456789 ",
+  ])
+    assert.equal(profileContactIssue(contact), "", contact)
+  for (const contact of ["12345", "0912abc6789", "(02) 8123", "1".repeat(21)])
+    assert.match(profileContactIssue(contact), /valid contact number/, contact)
 })
 
 test("a saved name that predates the rule can be kept unchanged", () => {

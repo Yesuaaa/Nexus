@@ -7,6 +7,7 @@ import {
 } from "@/components/ui/side-panel"
 import { RequestDetailsBody } from "@/features/bookings/components/request-details-body"
 import type { ServiceRequestSummary } from "../api/client-services-api"
+import { billingIntervalLabels } from "../model/service-pricing"
 import { serviceRequestStatuses } from "../model/service-request-status"
 import { RequestStatus } from "./client-requests-table"
 
@@ -32,7 +33,7 @@ export function ClientRequestDetails({
     request.pricingModel === "HOURLY"
       ? " / hour"
       : request.pricingModel === "RECURRING" && request.billingInterval
-        ? ` / ${request.billingInterval.toLowerCase()}`
+        ? ` ${billingIntervalLabels[request.billingInterval]}`
         : ""
   const sections: [string, string | null][] = [
     ["Project goals", request.projectGoals],
@@ -56,6 +57,7 @@ export function ClientRequestDetails({
           status={<RequestStatus status={request.status} />}
           statusNote={serviceRequestStatuses[request.status].description}
           fields={[
+            ["Reference", request.referenceNumber || request.id],
             ["Service", request.service.name],
             [
               "Package",

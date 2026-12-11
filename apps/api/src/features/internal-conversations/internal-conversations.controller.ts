@@ -48,7 +48,13 @@ internalConversationsRouter.get("/", async (request, response) => {
     return response
       .status(400)
       .json({ error: "Invalid internal conversation cursor" })
-  response.json(await listInternalConversations(request.auth!.user.id, before))
+  response.json(
+    await listInternalConversations(
+      request.auth!.user.id,
+      before,
+      request.query.view === "archived",
+    ),
+  )
 })
 
 internalConversationsRouter.post("/", async (request, response) => {

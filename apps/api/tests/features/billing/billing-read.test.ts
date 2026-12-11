@@ -201,6 +201,21 @@ test(
     assert.equal(body.rows[0].displayStatus, "PARTIALLY_PAID")
     assert.equal(body.rows[0].client.fullName, "Example Client")
     assert.equal(body.rows[0].request.title, "Example Request")
+    for (const [search, total] of [
+      ["example client", 1],
+      ["billing-client@", 1],
+      ["someone else", 0],
+    ] as const) {
+      const byClient = await fetch(
+        `${base}/billing/invoices?${new URLSearchParams({ search })}`,
+        { headers: { Authorization: `Bearer ${token}` } },
+      )
+      assert.equal(
+        ((await byClient.json()) as { total: number }).total,
+        total,
+        search,
+      )
+    }
   },
 )
 
@@ -520,6 +535,64 @@ test(
       allocated: "55.00",
       unallocated: "0.00",
     })
+
+    // Xendit refunds: a negative invoice payment, and a refund of its own for
+    // a commencement payment.
+    const refund = await prisma.invoicePayment.create({
+      data: {
+        invoiceId: invoice.id,
+        amount: "-10.00",
+        xenditReference: "rfd-invoice",
+        paidAt: new Date("2026-11-03"),
+        createdById: admin.id,
+        idempotencyKey: "0f0c0dd1-9d0c-4b52-8a44-0c6a0a3a5f0e",
+      },
+    })
+    await prisma.workflowPayment.update({
+      where: { id: workflow.id },
+      data: { refundedAmount: "5.00" },
+    })
+    await prisma.workflowPaymentRefund.create({
+      data: {
+        id: "rfd-commencement",
+        paymentId: workflow.id,
+        amount: "5.00",
+        refundedAt: new Date("2026-11-04T04:00:00Z"),
+      },
+    })
+    const refunds = (await (
+      await fetchPayments("?status=REFUNDED")
+    ).json()) as { rows: { id: string; amount: string; status: string }[] }
+    assert.deepEqual(
+      refunds.rows.map(({ id, amount, status }) => [id, amount, status]),
+      [[refund.id, "-10.00", "REFUNDED"]],
+    )
+    const report = async (source: string) => {
+      const response = await fetch(
+        `${base}/billing/reports/collections/dashboard?${new URLSearchParams({ source })}`,
+        { headers: { Authorization: `Bearer ${token}` } },
+      )
+      assert.equal(response.status, 200)
+      return (
+        (await response.json()) as {
+          rows: { id: string; paymentId?: string; cells: string[] }[]
+        }
+      ).rows.map(({ id, paymentId, cells }) => [
+        id,
+        paymentId,
+        cells[4],
+        cells[7],
+      ])
+    }
+    assert.deepEqual(await report("Invoice refund"), [
+      ["manual-" + refund.id, undefined, "-10.00", "Refunded"],
+    ])
+    // The refund row opens the payment it belongs to.
+    assert.deepEqual(await report("Commencement refund"), [
+      ["rfd-commencement", "workflow-" + workflow.id, "-5.00", "Refunded"],
+    ])
+    assert.equal((await report("Invoice payment")).length, 1)
+    assert.equal((await report("")).length, 4)
   },
 )
 

@@ -50,6 +50,9 @@ const steps = [
   },
 ] as const
 
+const planSize = ({ phases, tasks }: { phases: number; tasks: number }) =>
+  `${phases} ${phases === 1 ? "phase" : "phases"} · ${tasks} ${tasks === 1 ? "task" : "tasks"}`
+
 export function NewWorkspacePanel({
   onClose,
   onCreated,
@@ -104,7 +107,6 @@ export function NewWorkspacePanel({
     [bookings, selected],
   )
   const selectedClientId = selectedBookings[0]?.client.id
-  const allTemplatesSelected = selected.every((id) => Boolean(keys[id]))
 
   function validateStep(index: number) {
     if (index === 0 && !selected.length)
@@ -115,6 +117,7 @@ export function NewWorkspacePanel({
     }
     if (index === 2) {
       for (const booking of selectedBookings) {
+        if (booking.existingPlan) continue
         if (!keys[booking.requestId])
           return `Choose a template for ${booking.serviceName}.`
         if (keys[booking.requestId] === "blank-custom") {
@@ -129,8 +132,6 @@ export function NewWorkspacePanel({
           }
         }
       }
-      if (!allTemplatesSelected)
-        return "Choose a delivery plan for every selected booking."
     }
     return ""
   }
@@ -483,34 +484,42 @@ function TemplateStep({
                 · {booking.name}
               </span>
             </h3>
-            <div className="grid gap-3 md:grid-cols-3">
-              {templates.map((template) => {
-                const active = keys[booking.requestId] === template.key
-                return (
-                  <button
-                    key={template.key}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() =>
-                      onTemplateChange(booking.requestId, template.key)
-                    }
-                    className={`min-h-32 rounded-xl border p-4 text-left transition-colors ${active ? "border-[color:var(--portal-ring,#294c96)] bg-[var(--portal-brand,#294c96)] text-white shadow-[0_0_0_1px_#294c96]" : "border-[color:var(--portal-border,#dfe4ec)] portal-content-card bg-background hover:border-[color:var(--portal-border,#aebcce)]"}`}
-                  >
-                    <strong className="block text-xs">{template.name}</strong>
-                    <span
-                      className={`mt-2 block text-[11px] leading-5 ${active ? "text-white/85" : "text-[color:var(--portal-muted-foreground,#65718a)]"}`}
+            {booking.existingPlan ? (
+              <p className="m-0 rounded-xl border border-[color:var(--portal-border,#dfe4ec)] portal-content-card p-4 text-xs leading-5 text-[color:var(--portal-muted-foreground,#65718a)]">
+                This booking already has a project plan (
+                {planSize(booking.existingPlan)}). The plan and its progress
+                will be kept.
+              </p>
+            ) : (
+              <div className="grid gap-3 md:grid-cols-3">
+                {templates.map((template) => {
+                  const active = keys[booking.requestId] === template.key
+                  return (
+                    <button
+                      key={template.key}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() =>
+                        onTemplateChange(booking.requestId, template.key)
+                      }
+                      className={`min-h-32 rounded-xl border p-4 text-left transition-colors ${active ? "border-[color:var(--portal-ring,#294c96)] bg-[var(--portal-brand,#294c96)] text-white shadow-[0_0_0_1px_#294c96]" : "border-[color:var(--portal-border,#dfe4ec)] portal-content-card bg-background hover:border-[color:var(--portal-border,#aebcce)]"}`}
                     >
-                      {template.description}
-                    </span>
-                    <span
-                      className={`mt-3 block text-[10px] ${active ? "text-white/75" : "text-[color:var(--portal-muted-foreground,#536b91)]"}`}
-                    >
-                      {template.type} · {template.phases.length} phases
-                    </span>
-                  </button>
-                )
-              })}
-            </div>
+                      <strong className="block text-xs">{template.name}</strong>
+                      <span
+                        className={`mt-2 block text-[11px] leading-5 ${active ? "text-white/85" : "text-[color:var(--portal-muted-foreground,#65718a)]"}`}
+                      >
+                        {template.description}
+                      </span>
+                      <span
+                        className={`mt-3 block text-[10px] ${active ? "text-white/75" : "text-[color:var(--portal-muted-foreground,#536b91)]"}`}
+                      >
+                        {template.type} · {template.phases.length} phases
+                      </span>
+                    </button>
+                  )
+                })}
+              </div>
+            )}
             {keys[booking.requestId] === "blank-custom" &&
               customPlans[booking.requestId] && (
                 <div className="mt-4 rounded-xl border border-[color:var(--portal-border,#dfe4ec)] portal-content-card p-4">
@@ -586,11 +595,11 @@ function ReviewStep({
           const template = templates.find(
             ({ key }) => key === keys[booking.requestId],
           )
-          const plan = customPlans[booking.requestId]
-          const tasks = plan?.phases.reduce(
-            (total, phase) => total + phase.tasks.length,
-            0,
-          )
+          // A custom plan stays in memory after switching to a template.
+          const phases =
+            template?.key === "blank-custom"
+              ? (customPlans[booking.requestId]?.phases ?? [])
+              : (template?.phases ?? [])
           return (
             <article
               key={booking.requestId}
@@ -608,12 +617,20 @@ function ReviewStep({
               </div>
               <div className="text-right">
                 <p className="m-0 text-xs font-medium text-[color:var(--portal-foreground,#263750)]">
-                  {template?.name || "Custom plan"}
+                  {booking.existingPlan
+                    ? "Existing plan"
+                    : template?.name || "Custom plan"}
                 </p>
                 <p className="mt-1 mb-0 text-[10px] text-[color:var(--portal-muted-foreground,#65718a)]">
-                  {plan
-                    ? `${plan.phases.length} phases · ${tasks} tasks`
-                    : `${template?.phases.length ?? 0} phases`}
+                  {planSize(
+                    booking.existingPlan ?? {
+                      phases: phases.length,
+                      tasks: phases.reduce(
+                        (total, phase) => total + phase.tasks.length,
+                        0,
+                      ),
+                    },
+                  )}
                 </p>
               </div>
             </article>

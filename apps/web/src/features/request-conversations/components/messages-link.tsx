@@ -27,14 +27,15 @@ function AccountMessagesLink({
   internal,
   projects,
   view,
+  inboxKind,
 }: {
   internal: boolean
   projects: boolean
   view: MessagesView
+  /** The open inbox already refreshes its active list and publishes its count. */
+  inboxKind: MessagesView | null
 }) {
   const pathname = usePathname()
-  // The open inbox already refreshes its active list and publishes its count.
-  const inboxKind = pathname === "/messages" ? view : null
   const dashboardOwnsLists = useDashboardConversations() !== null
   const [counts, setCounts] = useState({
     requests: 0,
@@ -135,6 +136,11 @@ export function MessagesLink() {
       internal={account.role !== "USER"}
       projects={account.role === "USER" || account.role === "STAFF"}
       view={view}
+      inboxKind={
+        pathname === "/messages" && params.get("mode") !== "inquiry"
+          ? view
+          : null
+      }
     />
   )
 }

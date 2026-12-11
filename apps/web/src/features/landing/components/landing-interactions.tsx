@@ -4,7 +4,7 @@ import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { ArrowUpRight, Menu, X } from "lucide-react"
 import { useEffect, useRef, useState, type ReactNode } from "react"
-import { animate, motion, useInView, useReducedMotion } from "motion/react"
+import { animate, motion, useReducedMotion } from "motion/react"
 import type { AnimationPlaybackControls } from "motion/react"
 import { publicHorizontalPadding } from "./landing-layout"
 import { publicPrimaryHoverClass } from "./public-button-styles"
@@ -110,74 +110,6 @@ const navigation = [
   { label: "Services", href: "/explore/services" },
   { label: "Projects", href: "/explore/projects" },
 ]
-
-const contactHeadingLines = [
-  "SOMETHING IN MIND?",
-  "CREATE AN ACCOUNT TO START YOUR INQUIRY.",
-] as const
-
-function TypedContactLines({ reduced }: { reduced: boolean }) {
-  const [count, setCount] = useState(0)
-  const total = contactHeadingLines[0].length + contactHeadingLines[1].length
-
-  useEffect(() => {
-    if (reduced) return
-    const timer = window.setInterval(() => {
-      setCount((current) => {
-        if (current + 1 >= total) window.clearInterval(timer)
-        return Math.min(total, current + 1)
-      })
-    }, 35)
-    return () => window.clearInterval(timer)
-  }, [reduced, total])
-
-  const visibleCount = reduced ? total : count
-  return (
-    <>
-      {contactHeadingLines.map((line, index) => (
-        <span
-          key={line}
-          aria-hidden="true"
-          className={
-            index === 0
-              ? "relative block !text-inherit"
-              : "relative block text-[clamp(18px,2.6vw,34px)] whitespace-nowrap tracking-[-0.04em]"
-          }
-        >
-          <span className="invisible">{line}</span>
-          <span className="absolute inset-0">
-            {line.slice(
-              0,
-              Math.max(
-                0,
-                visibleCount - (index ? contactHeadingLines[0].length : 0),
-              ),
-            )}
-          </span>
-        </span>
-      ))}
-    </>
-  )
-}
-
-export function ContactHeading() {
-  const ref = useRef<HTMLHeadingElement>(null)
-  const inView = useInView(ref, { amount: 0.5 })
-  const reduced = useReducedMotion()
-
-  return (
-    <h2
-      id="contact-heading"
-      ref={ref}
-      aria-label={contactHeadingLines.join(" ")}
-    >
-      <TypedContactLines
-        key={inView ? "visible" : "hidden"}
-        reduced={!!reduced || !inView}
-      />
-    </h2>
-  )
-}
 
 export function LandingHeader() {
   const pathname = usePathname()

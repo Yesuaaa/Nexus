@@ -9,7 +9,7 @@ export function FullPageError({
   action,
   role,
 }: {
-  code: 404 | 503
+  code: 404 | 500 | 503
   title: string
   description: string
   action: ReactNode

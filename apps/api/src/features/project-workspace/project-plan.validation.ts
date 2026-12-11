@@ -41,7 +41,10 @@ export function validateEditablePlan(input: unknown): ProjectWorkPlan {
         !Number.isFinite(Date.parse(task.dueDate)) ||
         new Date(task.dueDate).toISOString().slice(0, 10) !== task.dueDate)
     )
-      throw new ServiceRequestsError(400, "Enter a valid due date")
+      throw new ServiceRequestsError(
+        400,
+        `Enter a valid due date for “${task.title.trim()}”`,
+      )
   }
   if (new Set(ids).size !== ids.length || ids.some((id) => !isRecordId(id)))
     throw new ServiceRequestsError(400, "Invalid phase or task identifiers")

@@ -31,6 +31,8 @@ import {
   ResponsiveDataTableRow,
 } from "@/components/ui/responsive-data-table"
 import { apiRequest } from "@/features/auth/api/auth-api"
+import { usePortalAccount } from "@/features/auth/providers/account-context"
+import { canAccessRoute } from "@/features/workspaces/model/route-policy"
 import { useAsyncResource } from "@/lib/use-async-resource"
 import { humanizeEnum } from "@/lib/format"
 import { formatPayrollMoney } from "../model/money"
@@ -250,7 +252,13 @@ export function PayrollComposition({
 const grid =
   "grid min-w-[600px] grid-cols-[2fr_1fr_1fr_1fr_64px] items-center gap-3 px-4"
 
+const approvalsPath = "/module/payroll/approvals"
+const reconciliationPath = "/module/payroll/reconciliation"
+
 export function PayrollOverviewPage() {
+  const account = usePortalAccount()
+  const canOpenApprovals = canAccessRoute(account, approvalsPath)
+  const canOpenReconciliation = canAccessRoute(account, reconciliationPath)
   const [range, setRange] = useState("6")
   const overview = useAsyncResource(
     (signal) =>
@@ -477,14 +485,16 @@ export function PayrollOverviewPage() {
               Items Requiring Attention
             </h2>
             <div className="flex flex-wrap gap-2">
-              <Button asChild variant="outline">
-                <Link href="/module/payroll/approvals">Review approvals</Link>
-              </Button>
-              <Button asChild variant="outline">
-                <Link href="/module/payroll/reconciliation">
-                  Open reconciliation
-                </Link>
-              </Button>
+              {canOpenApprovals && (
+                <Button asChild variant="outline">
+                  <Link href={approvalsPath}>Review approvals</Link>
+                </Button>
+              )}
+              {canOpenReconciliation && (
+                <Button asChild variant="outline">
+                  <Link href={reconciliationPath}>Open reconciliation</Link>
+                </Button>
+              )}
             </div>
           </div>
           {overview.loading ? (
@@ -535,29 +545,34 @@ export function PayrollOverviewPage() {
                         <Pill tone="warning">{humanizeEnum(row.status)}</Pill>
                       </ResponsiveDataTableCell>
                       <ResponsiveDataTableCell className="text-center">
-                        <Button asChild variant="rowAction" size={null}>
-                          <Link
-                            href={
-                              row.category === "APPROVAL"
-                                ? "/module/payroll/approvals"
-                                : "/module/payroll/reconciliation?run=" +
-                                  encodeURIComponent(row.runId)
-                            }
-                            aria-label={
-                              "View " +
-                              humanizeEnum(row.category) +
-                              " for " +
-                              row.period
-                            }
-                          >
-                            <Eye size={15} aria-hidden />
-                            <HoverTooltip>
-                              {row.category === "APPROVAL"
-                                ? "View payroll approval"
-                                : "View reconciliation details"}
-                            </HoverTooltip>
-                          </Link>
-                        </Button>
+                        {(row.category === "APPROVAL"
+                          ? canOpenApprovals
+                          : canOpenReconciliation) && (
+                          <Button asChild variant="rowAction" size={null}>
+                            <Link
+                              href={
+                                row.category === "APPROVAL"
+                                  ? approvalsPath
+                                  : reconciliationPath +
+                                    "?run=" +
+                                    encodeURIComponent(row.runId)
+                              }
+                              aria-label={
+                                "View " +
+                                humanizeEnum(row.category) +
+                                " for " +
+                                row.period
+                              }
+                            >
+                              <Eye size={15} aria-hidden />
+                              <HoverTooltip>
+                                {row.category === "APPROVAL"
+                                  ? "View payroll approval"
+                                  : "View reconciliation details"}
+                              </HoverTooltip>
+                            </Link>
+                          </Button>
+                        )}
                       </ResponsiveDataTableCell>
                     </ResponsiveDataTableRow>
                   ))

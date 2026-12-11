@@ -1,6 +1,6 @@
 "use client"
 
-import { useSyncExternalStore } from "react"
+import { useEffect, useRef, useState, useSyncExternalStore } from "react"
 import { Check, LoaderCircle, X } from "lucide-react"
 import {
   getCurrentToast,
@@ -87,9 +87,29 @@ function ToastCard({ toast }: { toast: Toast }) {
 
 export function ToastViewport({ portal }: { portal?: AuthPortal }) {
   const toast = useSyncExternalStore(subscribeToasts, getCurrentToast)
+  const viewport = useRef<HTMLElement>(null)
+  const [announcing, setAnnouncing] = useState(false)
+
+  // Screen readers only announce changes to a region that already exists, and
+  // this one is first mounted by the first toast. Show that toast a frame later.
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => setAnnouncing(true))
+    return () => cancelAnimationFrame(frame)
+  }, [])
+
+  // Pressing a toast shown over a dialog must not count as a click outside it,
+  // which would close the dialog. Dialogs listen on the document.
+  useEffect(() => {
+    const node = viewport.current
+    if (!node) return
+    const keepInside = (event: PointerEvent) => event.stopPropagation()
+    node.addEventListener("pointerdown", keepInside)
+    return () => node.removeEventListener("pointerdown", keepInside)
+  }, [])
 
   return (
     <section
+      ref={viewport}
       className={cn(
         "toast-viewport",
         portal === "client" && clientAuthColumns,
@@ -106,7 +126,7 @@ export function ToastViewport({ portal }: { portal?: AuthPortal }) {
           portal === "client" && "min-[850px]:col-start-2",
         )}
       >
-        {toast && <ToastCard key={toast.id} toast={toast} />}
+        {announcing && toast && <ToastCard key={toast.id} toast={toast} />}
       </div>
     </section>
   )

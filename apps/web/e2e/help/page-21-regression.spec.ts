@@ -34,9 +34,10 @@ test("[P21-WEB-001] USER can read Help and reach the booking support links", asy
   await expect(
     main.getByRole("link", { name: "Open messages" }),
   ).toHaveAttribute("href", "/messages")
-  await expect(
-    main.getByRole("link", { name: "support@exp.test" }),
-  ).toHaveAttribute("href", "mailto:support@exp.test")
+  await expect(main.getByRole("link", { name: "Contact us" })).toHaveAttribute(
+    "href",
+    "/#contact",
+  )
   await expect(
     page.getByRole("link", { name: "Help & Support", exact: true }),
   ).toBeVisible()
@@ -113,16 +114,18 @@ test("[P21-WEB-004] the booking support call to action opens Messages by keyboar
   await expect(page).toHaveURL(/\/messages$/)
 })
 
-test("[P21-WEB-005] the support email destination is not a reserved test address", async ({
+test("[P21-WEB-005] the contact link leads to a section that exists", async ({
   page,
 }) => {
   const main = await openHelp(page)
-  const href = await main
-    .getByRole("link", { name: "support@exp.test" })
-    .getAttribute("href")
+  await main.getByRole("link", { name: "Contact us" }).click()
 
-  expect(href).toMatch(/^mailto:[^\s@]+@[^\s@]+\.[a-z]{2,}$/i)
-  expect(href).not.toMatch(/\.test$/i)
+  await expect(page).toHaveURL(/\/#contact$/)
+  const contact = page.getByRole("region", { name: "Contact us" })
+  await expect(
+    contact.getByRole("link", { name: "Send an inquiry" }),
+  ).toHaveAttribute("href", "/explore/services")
+  await expect(page.locator('a[href$=".test"]')).toHaveCount(0)
 })
 
 test("[P21-WEB-006] the request status answer explains every status shown in Booked Requests", async ({

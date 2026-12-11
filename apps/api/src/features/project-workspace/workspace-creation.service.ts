@@ -6,6 +6,7 @@ import { ServiceRequestsError } from "../service-requests/service-requests.servi
 import {
   makeWorkPlan,
   projectTemplates,
+  readWorkPlan,
   type ProjectWorkPlan,
 } from "./templates.js"
 import {
@@ -14,6 +15,7 @@ import {
   terminalProjectStatuses,
 } from "./workspace-access.js"
 import { validateEditablePlan } from "./project-plan.validation.js"
+import { projectWorkspaceIdentity } from "./workspace-identity.js"
 
 export async function listProjectWorkspaceTemplates(userId: string) {
   await getPrisma()!.$transaction((tx) => getStaffContext(tx, userId))
@@ -42,6 +44,7 @@ export async function listApprovedBookings(userId: string) {
       select: {
         id: true,
         name: true,
+        workPlan: true,
         request: {
           select: {
             id: true,
@@ -59,8 +62,9 @@ export async function listApprovedBookings(userId: string) {
       },
       orderBy: [{ updatedAt: "desc" }, { id: "asc" }],
     })
-    return projects.flatMap(({ id, request }) =>
-      request?.workflow?.approval
+    return projects.flatMap(({ id, request, workPlan }) => {
+      const plan = existingPlan(workPlan)
+      return request?.workflow?.approval
         ? [
             {
               projectId: id,
@@ -71,11 +75,23 @@ export async function listApprovedBookings(userId: string) {
               workflowState: request.workflow.state,
               conversationId: request.conversationId,
               client: request.client,
+              ...(plan && {
+                existingPlan: {
+                  phases: plan.phases.length,
+                  tasks: plan.phases.flatMap(({ tasks }) => tasks).length,
+                },
+              }),
             },
           ]
-        : [],
-    )
+        : []
+    })
   })
+}
+
+/** A plan staff already built for the project, which setup must keep. */
+function existingPlan(workPlan: unknown) {
+  const plan = readWorkPlan(workPlan)
+  return plan?.phases.length ? plan : null
 }
 
 type CreateWorkspaceInput = {
@@ -83,7 +99,7 @@ type CreateWorkspaceInput = {
   requestIds: string[]
   structure: "SEPARATE" | "MULTI_WORKSTREAM"
   name: string
-  templateKeys: Record<string, string>
+  templateKeys: Record<string, string | undefined>
 }
 
 function parseCreateWorkspace(input: unknown): CreateWorkspaceInput {
@@ -108,13 +124,14 @@ function parseCreateWorkspace(input: unknown): CreateWorkspaceInput {
     !templateKeys ||
     typeof templateKeys !== "object" ||
     Array.isArray(templateKeys) ||
-    requestIds.some(
-      (id) =>
-        typeof (templateKeys as Record<string, unknown>)[id] !== "string" ||
-        !projectTemplates.some(
-          ({ key }) => key === (templateKeys as Record<string, unknown>)[id],
-        ),
-    )
+    // A booking that keeps its existing plan has no template.
+    requestIds.some((id) => {
+      const templateKey = (templateKeys as Record<string, unknown>)[id]
+      return (
+        templateKey !== undefined &&
+        !projectTemplates.some(({ key }) => key === templateKey)
+      )
+    })
   )
     throw new ServiceRequestsError(400, "Choose a template for every booking")
   if (
@@ -196,6 +213,21 @@ export async function createProjectWorkspaces(userId: string, input: unknown) {
         "Combine bookings for the same client",
       )
 
+    for (const { requestId, request, workPlan } of projects) {
+      const templateKey = command.templateKeys[requestId!]
+      if (existingPlan(workPlan)) {
+        if (templateKey)
+          throw new ServiceRequestsError(
+            409,
+            `“${request!.title}” already has a project plan. Start the setup again to keep that plan.`,
+          )
+      } else if (!templateKey)
+        throw new ServiceRequestsError(
+          400,
+          "Choose a template for every booking",
+        )
+    }
+
     const groups =
       command.structure === "MULTI_WORKSTREAM"
         ? [projects]
@@ -216,12 +248,17 @@ export async function createProjectWorkspaces(userId: string, input: unknown) {
         select: { id: true, name: true },
       })
       workspaces.push(group)
+      let columnPosition = 0
       for (const project of groupedProjects) {
         const requestId = project.requestId!
-        const templateKey = command.templateKeys[requestId]
+        const keptPlan = existingPlan(project.workPlan)
+        const templateKey = command.templateKeys[requestId] ?? "blank-custom"
         const workPlan =
-          command.customPlans[requestId] ?? makeWorkPlan(templateKey)
+          keptPlan ??
+          command.customPlans[requestId] ??
+          makeWorkPlan(templateKey)
         if (
+          !keptPlan &&
           workPlan.phases.some((phase) =>
             phase.tasks.some((task) => task.employeeId),
           )
@@ -236,25 +273,48 @@ export async function createProjectWorkspaces(userId: string, input: unknown) {
             workspaceGroupId: null,
             templateKey: null,
             status: { notIn: terminalProjectStatuses },
+            // Someone may have saved a first plan since the project was read.
+            ...(!keptPlan && { updatedAt: project.updatedAt }),
           },
           data: {
             workspaceGroupId: group.id,
             templateKey,
-            workPlan: workPlan as Prisma.InputJsonValue,
+            ...(!keptPlan && { workPlan: workPlan as Prisma.InputJsonValue }),
             updatedAt: new Date(),
           },
         })
         if (changed.count !== 1)
           throw new ServiceRequestsError(
             409,
-            "A booking was set up by someone else",
+            "A booking was changed by someone else. Start the setup again.",
           )
+        // Board columns belong to the workspace, so they move with the project.
+        for (const column of await tx.workspaceKanbanColumn.findMany({
+          where: {
+            workspaceKey: projectWorkspaceIdentity({
+              id: project.id,
+              workspaceGroupId: null,
+            }),
+          },
+          orderBy: [{ position: "asc" }, { id: "asc" }],
+          select: { id: true },
+        }))
+          await tx.workspaceKanbanColumn.update({
+            where: { id: column.id },
+            data: {
+              workspaceKey: projectWorkspaceIdentity({
+                id: project.id,
+                workspaceGroupId: group.id,
+              }),
+              position: columnPosition++,
+            },
+          })
         await tx.workflowEvent.create({
           data: {
             requestId,
             actorId: userId,
             type: "WORKSPACE_CREATED",
-            summary: `Added ${project.name} to the ${group.name} project workspace using the ${projectTemplates.find(({ key }) => key === templateKey)?.name ?? "selected"} template.`,
+            summary: `Added ${project.name} to the ${group.name} project workspace ${keptPlan ? "and kept its existing plan" : `using the ${projectTemplates.find(({ key }) => key === templateKey)?.name ?? "selected"} template`}.`,
             entityId: project.id,
             internal: true,
           },

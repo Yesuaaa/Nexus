@@ -693,6 +693,12 @@ test("PG-053-T007 typed identity and scoped projection", async (t) => {
     where: { id: f.assignedA.id },
     data: { status: "CANCELLED" },
   })
+  // A cancelled service does not hide that the others were finished.
+  assert.equal((await localRow()).status, "COMPLETED")
+  await f.prisma.project.update({
+    where: { id: second.id },
+    data: { status: "CANCELLED" },
+  })
   assert.equal((await localRow()).status, "CANCELLED")
   const assigned = await f.prisma.projectStaff.findFirstOrThrow({
     where: { projectId: f.assignedA.id },

@@ -5,7 +5,10 @@ import Link from "next/link"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { ArrowLeft, Check, Download, FileText, RotateCcw } from "lucide-react"
 import { sileo } from "@/lib/toast"
-import { Alert } from "@/components/ui/alert"
+import {
+  DataTableEmptyState,
+  DataTableErrorState,
+} from "@/components/ui/responsive-data-table"
 import { Button } from "@/components/ui/button"
 import { pillToneClass, type PillTone } from "@/components/ui/pill"
 import { contentClass } from "@/components/layout/styles"
@@ -22,15 +25,20 @@ import { ConfirmationDialog } from "@/components/ui/confirmation-dialog"
 import { RequestDeliverableRevisionDialog } from "../components/client-project-forms"
 import { errorMessage } from "@/lib/error-message"
 
-function reviewTone(status?: string): PillTone {
+function reviewTone(
+  status: string | undefined,
+  reviewsClosed: boolean,
+): PillTone {
   if (status === "APPROVED") return "success"
   if (status === "REVISION_REQUESTED") return "danger"
+  if (reviewsClosed) return "neutral"
   return "warning"
 }
 
-function reviewLabel(status?: string) {
+function reviewLabel(status: string | undefined, reviewsClosed: boolean) {
   if (status === "APPROVED") return "Approved"
   if (status === "REVISION_REQUESTED") return "Revision requested"
+  if (reviewsClosed) return "Not reviewed"
   return "Awaiting your review"
 }
 
@@ -46,6 +54,7 @@ export function ClientDeliverablePage({
   const [previewUrl, setPreviewUrl] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState("")
+  const [revision, setRevision] = useState(0)
   const [reviewError, setReviewError] = useState("")
   const [busy, setBusy] = useState(false)
   const [downloading, setDownloading] = useState(false)
@@ -67,12 +76,13 @@ export function ClientDeliverablePage({
           found.workflowFile.mimeType,
         )
       ) {
+        // Without a preview the client can still download and review the file.
         const url = await createClientDeliverablePreviewUrl(
           projectId,
           deliverableId,
-        )
+        ).catch(() => null)
         if (signal?.aborted) {
-          URL.revokeObjectURL(url)
+          if (url) URL.revokeObjectURL(url)
           return { project: result, previewUrl: null }
         }
         return { project: result, previewUrl: url }
@@ -107,7 +117,7 @@ export function ClientDeliverablePage({
       if (previewRef.current) URL.revokeObjectURL(previewRef.current)
       previewRef.current = null
     }
-  }, [load])
+  }, [load, revision])
 
   const deliverable: ProjectDeliverable | undefined =
     project?.deliverables?.find((item) => item.id === deliverableId)
@@ -185,9 +195,13 @@ export function ClientDeliverablePage({
         </p>
       ) : error || !project || !deliverable ? (
         <>
-          <Alert as="div" className="rounded-xl p-5 text-sm">
-            {error || "This deliverable could not be found."}
-          </Alert>
+          <DataTableErrorState
+            message={error || "This deliverable could not be found."}
+            onRetry={() => {
+              setLoading(true)
+              setRevision((value) => value + 1)
+            }}
+          />
           <Button variant="outline" className="mt-4" asChild>
             <Link href={`/projects/${encodeURIComponent(projectId)}`}>
               <ArrowLeft size={16} /> Back to project
@@ -213,9 +227,9 @@ export function ClientDeliverablePage({
                 </div>
               </div>
               <span
-                className={`rounded-full px-2.5 py-1 text-[10px] font-medium ${pillToneClass(reviewTone(review?.status))}`}
+                className={`rounded-full px-2.5 py-1 text-[10px] font-medium ${pillToneClass(reviewTone(review?.status, project.status === "CANCELLED"))}`}
               >
-                {reviewLabel(review?.status)}
+                {reviewLabel(review?.status, project.status === "CANCELLED")}
               </span>
             </div>
           </header>
@@ -248,28 +262,22 @@ export function ClientDeliverablePage({
                   className="h-[min(70dvh,800px)] min-h-[420px] w-full border-0 bg-[var(--portal-elevated,#f4f6f9)]"
                 />
               ) : (
-                <div className="grid min-h-[420px] place-items-center bg-[var(--portal-elevated,#f4f6f9)] p-8 text-center">
-                  <div className="max-w-sm">
-                    <span className="mx-auto grid size-12 place-items-center rounded-full bg-[var(--portal-elevated,white)] text-[color:var(--portal-selected-text,#31518f)] shadow-sm">
-                      <FileText size={22} aria-hidden="true" />
-                    </span>
-                    <h2 className="mt-4 mb-0 text-sm font-semibold">
-                      Preview unavailable
-                    </h2>
-                    <p className="mt-2 mb-0 text-xs leading-5 text-[color:var(--portal-muted-foreground,#667894)]">
-                      Download this file to review it on your device.
-                    </p>
+                <DataTableEmptyState
+                  title="Preview unavailable"
+                  headingLevel={2}
+                  description="Download this file to review it on your device."
+                  className="min-h-[420px]"
+                  action={
                     <Button
                       type="button"
                       variant="brand"
-                      className="mt-4"
                       disabled={downloading}
                       onClick={() => void handleDownload(deliverable)}
                     >
                       <Download size={15} aria-hidden="true" /> Download file
                     </Button>
-                  </div>
-                </div>
+                  }
+                />
               )}
             </section>
 

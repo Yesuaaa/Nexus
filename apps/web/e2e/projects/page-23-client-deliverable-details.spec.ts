@@ -306,6 +306,21 @@ test("P23-WEB-004 failed file downloads present accessible recovery feedback", a
   expect(state.writes).toEqual([])
 })
 
+test("a failed preview still lets the client review the deliverable", async ({
+  page,
+}) => {
+  const project = projectFixture("text/plain", "IN_PROGRESS")
+  await routeProject(page, project, { failFile: true })
+  await page.goto(`/projects/${projectId}/deliverables/${deliverableId}`)
+
+  await expect(
+    page.getByRole("heading", { name: "Preview unavailable", exact: true }),
+  ).toBeVisible()
+  await expect(
+    page.getByRole("button", { name: "Approve deliverable", exact: true }),
+  ).toBeVisible()
+})
+
 test("P23-WEB-005 keyboard users can confirm one approval on a completed project", async ({
   page,
 }) => {

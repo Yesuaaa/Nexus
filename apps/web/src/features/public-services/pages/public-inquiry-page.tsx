@@ -11,7 +11,10 @@ import { CheckIcon } from "@/components/ui/check-icon"
 import { FormInput, FormTextarea } from "@/components/ui/form-input"
 import { CONTACT_PHONE_PATTERN, isValidEmail } from "@/lib/validation"
 import { termsOfUseVersion } from "@/features/legal/content/legal-content"
-import { sendPublicInquiry } from "../api/public-services-api"
+import {
+  PublicServiceError,
+  sendPublicInquiry,
+} from "../api/public-services-api"
 import { publicServicePath } from "../model/public-service-link"
 import { withInquiryService } from "../model/service-inquiry-link"
 import type { InquiryInput, PublicService } from "../model/types"
@@ -148,10 +151,12 @@ export function PublicInquiryPage({
       })
       setReceipt(result.inquiry)
     } catch (reason) {
+      // Without an answer the inquiry may still have arrived. The same details
+      // keep their submission key, so sending them again is safe.
       setError(
-        reason instanceof Error && reason.name !== "TimeoutError"
+        reason instanceof PublicServiceError
           ? reason.message
-          : "The request timed out. You can retry with the same details.",
+          : "We couldn't confirm that your inquiry was sent. Check your connection, then send it again. The same details won't be sent twice.",
       )
     } finally {
       inFlight.current = false

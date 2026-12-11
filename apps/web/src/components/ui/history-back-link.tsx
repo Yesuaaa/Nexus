@@ -10,6 +10,23 @@ type HistoryBackLinkProps = Omit<
   "children" | "onNavigate"
 >
 
+type NavigationHistory = {
+  currentEntry: { index: number } | null
+  entries: () => { url: string | null }[]
+}
+
+/**
+ * The path visited just before this one in this tab. The browser only lists
+ * pages of this site, so a search engine or another site gives null.
+ */
+function previousPath() {
+  const { navigation } = window as unknown as { navigation?: NavigationHistory }
+  const index = navigation?.currentEntry?.index ?? 0
+  const url = index > 0 ? navigation?.entries()[index - 1]?.url : null
+  return url ? new URL(url).pathname : null
+}
+
+/** Goes back within the site, or follows `href` when there is no useful page to return to. */
 export function HistoryBackLink({
   className = "inline-flex items-center gap-2.5 text-xs text-(color:--landing-muted) hover:text-[color:var(--portal-selected-text,#203f8c)]",
   ...props
@@ -21,7 +38,16 @@ export function HistoryBackLink({
       {...props}
       className={className}
       onNavigate={(event) => {
-        if (window.history.length <= 1) return
+        const current = window.location.pathname
+        const previous = previousPath()
+        // A page below this one, such as its inquiry form, links back here, so
+        // returning to it would loop.
+        if (
+          !previous ||
+          previous === current ||
+          previous.startsWith(`${current}/`)
+        )
+          return
         event.preventDefault()
         router.back()
       }}

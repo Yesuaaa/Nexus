@@ -194,6 +194,7 @@ for (const linkName of ["Flow", "Contact"]) {
 
     const target = linkName === "Flow" ? "approach" : "contact"
     await expect(page).toHaveURL(new RegExp(`/#${target}$`))
+    await expect(page.locator(`#${target}`)).toBeAttached()
     expect(rootDocumentRequests).toBe(0)
   })
 }

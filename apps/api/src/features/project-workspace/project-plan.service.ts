@@ -8,6 +8,7 @@ import { activeStaff } from "../../shared/query/accounts.js"
 import { ServiceRequestsError } from "../service-requests/service-requests.service.js"
 import {
   readWorkPlan,
+  workPlanVersion,
   type ProjectTaskStatus,
   type ProjectWorkPlan,
 } from "./templates.js"
@@ -37,6 +38,12 @@ export async function saveProjectPlan(
   if (
     typeof body.expectedUpdatedAt !== "string" ||
     !Number.isFinite(Date.parse(body.expectedUpdatedAt))
+  )
+    throw new ServiceRequestsError(400, "Reload the project before editing")
+  const { expectedPlanVersion } = body
+  if (
+    expectedPlanVersion !== undefined &&
+    typeof expectedPlanVersion !== "string"
   )
     throw new ServiceRequestsError(400, "Reload the project before editing")
   await getPrisma()!.$transaction(async (tx) => {
@@ -102,18 +109,21 @@ export async function saveProjectPlan(
           "Select an active employee already approved for this project",
         )
     }
-    const changed = await tx.project.updateMany({
-      where: {
-        id: project.id,
-        updatedAt: new Date(body.expectedUpdatedAt as string),
-      },
-      data: { workPlan: plan as Prisma.InputJsonValue, updatedAt: new Date() },
-    })
-    if (!changed.count)
+    // The row is locked, so this comparison holds until the write below.
+    const unchanged =
+      expectedPlanVersion === undefined
+        ? project.updatedAt.getTime() ===
+          Date.parse(body.expectedUpdatedAt as string)
+        : expectedPlanVersion === workPlanVersion(project.workPlan)
+    if (!unchanged)
       throw new ServiceRequestsError(
         409,
         "The plan changed while you were editing. Reload before saving again.",
       )
+    await tx.project.update({
+      where: { id: project.id },
+      data: { workPlan: plan as Prisma.InputJsonValue, updatedAt: new Date() },
+    })
     await tx.workspaceKanbanAssignment.deleteMany({
       where: {
         projectId,

@@ -615,6 +615,98 @@ for (const appearance of ["light", "dark"] as const) {
   })
 }
 
+test("a refused or unconfirmed invoice goes back to the filled form", async ({
+  page,
+}) => {
+  await restoreSession(page, "ADMIN")
+  await page.route("**/api/billing/requests**", (route) =>
+    route.fulfill({
+      json: {
+        rows: [
+          {
+            id: "request-1",
+            title: "Design",
+            referenceNumber: "REQ-1",
+            client: {
+              fullName: "Fixture Client",
+              email: "client@example.test",
+            },
+            project: null,
+            workflow: null,
+          },
+        ],
+        page: 1,
+        pageSize: 10,
+        total: 1,
+      },
+    }),
+  )
+  const keys: string[] = []
+  await page.route("**/api/billing/invoices**", (route) => {
+    if (route.request().method() !== "POST")
+      return route.fulfill({
+        json: { rows: [], page: 1, pageSize: 10, total: 0 },
+      })
+    const body = route.request().postDataJSON() as {
+      requestId: string
+      description: string
+      idempotencyKey: string
+    }
+    expect(body).not.toHaveProperty("request")
+    expect(body.requestId).toBe("request-1")
+    expect(body.description).toBe("Design work")
+    keys.push(body.idempotencyKey)
+    if (keys.length === 1)
+      return route.fulfill({
+        status: 400,
+        json: { error: "Invalid invoice items" },
+      })
+    if (keys.length === 2) return route.abort("failed")
+    return route.fulfill({ status: 201, json: { invoice: { id: "new" } } })
+  })
+  const panel = page.getByRole("dialog", { name: "Create invoice" })
+  const expectFilled = async () => {
+    await expect(panel.getByLabel("Item 1 description")).toHaveValue("Design")
+    await expect(panel.getByLabel("Description", { exact: true })).toHaveValue(
+      "Design work",
+    )
+    await expect(
+      panel.getByRole("combobox", { name: "Service request" }),
+    ).toContainText("Fixture Client · REQ-1")
+    await expect(
+      panel.getByRole("button", { name: "Retry draft" }),
+    ).toHaveCount(0)
+  }
+  await page.goto("/billing-finance/management/invoices")
+  await page.getByRole("button", { name: "Create invoice" }).click()
+  await panel.getByRole("combobox", { name: "Service request" }).click()
+  await page.getByRole("option", { name: "Fixture Client · REQ-1" }).click()
+  await panel.getByLabel("Description", { exact: true }).fill("Design work")
+  await panel.getByLabel("Item 1 description").fill("Design")
+  await panel.getByLabel("Unit price (PHP)").fill("120.50")
+  await panel.getByLabel("Issue date").fill("2026-11-24")
+  await panel.locator("#draft-due").fill("2026-12-24")
+
+  // Certainly refused: the error shows and everything typed is still there.
+  await panel.getByRole("button", { name: "Save draft" }).click()
+  await expect(panel.getByRole("alert")).toContainText("Invalid invoice items")
+  await expectFilled()
+
+  // Lost response: retrying or editing the saved details are both offered.
+  await panel.getByRole("button", { name: "Save draft" }).click()
+  await expect(panel.getByRole("button", { name: "Retry draft" })).toBeVisible()
+  await page.reload()
+  await page.getByRole("button", { name: "Create invoice" }).click()
+  await panel.getByRole("button", { name: "Edit saved details" }).click()
+  await expect(
+    panel.getByText(/An earlier attempt may already have created this invoice/),
+  ).toBeVisible()
+  await expectFilled()
+  await panel.getByRole("button", { name: "Save draft" }).click()
+  await expect(panel).toHaveCount(0)
+  expect(new Set(keys).size).toBe(3)
+})
+
 test("payments page shows distinct sources and payment details", async ({
   page,
 }) => {
@@ -1601,6 +1693,7 @@ test("Admin saves a monthly recurring invoice template", async ({ page }) => {
           { description: "Design retainer", quantity: 1, unitPrice: "120.50" },
         ],
       })
+      expect(body.idempotencyKey).toMatch(/^[a-f0-9-]{36}$/)
       schedule = {
         ...body,
         id: "schedule-1",

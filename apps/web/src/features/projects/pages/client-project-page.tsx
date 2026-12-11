@@ -9,19 +9,21 @@ import Link from "next/link"
 import { useState } from "react"
 import {
   ArrowLeft,
+  ArrowRight,
   CalendarDays,
   CircleCheck,
   ClipboardList,
   Eye,
   FileText,
   MessageSquare,
-  Info,
 } from "lucide-react"
 import { sileo } from "@/lib/toast"
-import { Alert } from "@/components/ui/alert"
 import { Avatar } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
-import { EmptyState } from "@/components/ui/empty-state"
+import {
+  DataTableEmptyState,
+  DataTableErrorState,
+} from "@/components/ui/responsive-data-table"
 import { OverviewPanel } from "@/components/ui/overview-panel"
 import { ProgressMeter, StatStrip } from "@/components/ui/stat-strip"
 import { ClientProjectSkeleton } from "../components/client-project-skeleton"
@@ -31,8 +33,13 @@ import { ClientPageHeader } from "@/components/layout/client-page-header"
 import { rowActionButton } from "@/components/ui/row-action-styles"
 import {
   contentClass,
-  dashboardCardSurface,
+  dashboardGap,
+  dashboardHeroFrame,
   dashboardHeroSurface,
+  dashboardHeroTitle,
+  dashboardMetricGrid,
+  dashboardPageClass,
+  dashboardSummaryGrid,
 } from "@/components/layout/styles"
 import { useBreadcrumbLabel } from "@/components/layout/breadcrumbs"
 import { BookingReference } from "@/features/request-workflow/components/booking-reference"
@@ -96,6 +103,7 @@ export function ClientProjectPage({
     data: project,
     error,
     loading,
+    retry,
     setData: setProject,
   } = useAsyncResource<ProjectWorkspace>(
     (signal) => getProject(projectId, signal),
@@ -103,12 +111,10 @@ export function ClientProjectPage({
     { fallbackError: "Couldn't load this project." },
   )
   const [tab] = useState<ClientTab>(initialTab)
-  const pageClass = cn(
-    contentClass,
+  const pageClass =
     tab === "overview"
-      ? "p-4 md:p-[clamp(20px,2.1vw,32px)]"
-      : "p-6 max-[767px]:p-4",
-  )
+      ? dashboardPageClass
+      : cn(contentClass, "p-6 max-[767px]:p-4")
   const [now] = useState(Date.now)
   const [busy, setBusy] = useState(false)
   const [briefOpen, setBriefOpen] = useState(false)
@@ -208,9 +214,10 @@ export function ClientProjectPage({
   if (error || !project) {
     return (
       <main className={pageClass}>
-        <Alert as="div" className="rounded-xl p-5 text-sm">
-          {error || "This project could not be found."}
-        </Alert>
+        <DataTableErrorState
+          message={error || "This project could not be found."}
+          onRetry={retry}
+        />
         <Button variant="outline" className="mt-4" asChild>
           <Link href="/projects">
             <ArrowLeft size={16} />
@@ -225,8 +232,11 @@ export function ClientProjectPage({
   const deliverablesHref = `${projectHref}?tab=deliverables`
   const [projectTitle, ...subtitle] = project.name.split(" — ")
   const projectSubtitle = subtitle.join(" — ")
+  // Reviews close when a project is cancelled.
+  const reviewsClosed = project.status === "CANCELLED"
   const awaitingReview = deliverables.filter(
     (deliverable) =>
+      !reviewsClosed &&
       !deliverable.clientReviews.some(
         (review) => review.workflowFileId === deliverable.workflowFile.id,
       ),
@@ -250,40 +260,43 @@ export function ClientProjectPage({
     CANCELLED: null,
   }[project.status]
 
-  const teamSummary = (
-    <div>
-      {team && team.memberCount > 0 && (
-        <div className="mb-3 flex flex-wrap items-center gap-3 border-b border-border pb-3">
-          <ul
-            aria-hidden="true"
-            className="m-0 flex list-none -space-x-1.5 p-0"
-          >
-            {team.memberInitials.map((initials, index) => (
-              <li key={index} className="rounded-full ring-2 ring-card">
-                <Avatar name={null} initials={initials} size="sm" />
-              </li>
-            ))}
-            {team.memberCount > team.memberInitials.length && (
-              <li className="rounded-full ring-2 ring-card">
-                <Avatar
-                  name={null}
-                  initials={`+${team.memberCount - team.memberInitials.length}`}
-                  size="sm"
-                />
-              </li>
-            )}
-          </ul>
-          <span className="text-xs text-muted-foreground">
-            {team.memberCount} {team.memberCount === 1 ? "member" : "members"}
-          </span>
-        </div>
-      )}
-      <p className="m-0 text-xs font-medium">Team lead</p>
-      <p className="mt-1 mb-0 text-xs text-muted-foreground">
-        {team?.leadInitials || "No team lead assigned."}
-      </p>
-    </div>
-  )
+  const teamSummary =
+    !team?.memberCount && !team?.leadInitials ? (
+      <DataTableEmptyState title="No team lead assigned." />
+    ) : (
+      <div>
+        {team && team.memberCount > 0 && (
+          <div className="mb-3 flex flex-wrap items-center gap-3 border-b border-border pb-3">
+            <ul
+              aria-hidden="true"
+              className="m-0 flex list-none -space-x-1.5 p-0"
+            >
+              {team.memberInitials.map((initials, index) => (
+                <li key={index} className="rounded-full ring-2 ring-card">
+                  <Avatar name={null} initials={initials} size="sm" />
+                </li>
+              ))}
+              {team.memberCount > team.memberInitials.length && (
+                <li className="rounded-full ring-2 ring-card">
+                  <Avatar
+                    name={null}
+                    initials={`+${team.memberCount - team.memberInitials.length}`}
+                    size="sm"
+                  />
+                </li>
+              )}
+            </ul>
+            <span className="text-xs text-muted-foreground">
+              {team.memberCount} {team.memberCount === 1 ? "member" : "members"}
+            </span>
+          </div>
+        )}
+        <p className="m-0 text-xs font-medium">Team lead</p>
+        <p className="mt-1 mb-0 text-xs text-muted-foreground">
+          {team?.leadInitials || "No team lead assigned."}
+        </p>
+      </div>
+    )
 
   return (
     <main className={pageClass}>
@@ -305,16 +318,21 @@ export function ClientProjectPage({
         />
       )}
       <Tabs value={tab}>
-        <TabsContent value="overview" className="mt-0 grid gap-2">
-          <div className="grid gap-2 xl:grid-cols-[minmax(0,5fr)_minmax(0,3fr)]">
+        <TabsContent
+          value="overview"
+          className={cn("@container mt-0 grid min-w-0", dashboardGap)}
+        >
+          <div className={dashboardSummaryGrid}>
             <section
               className={cn(
-                "min-w-0 rounded-xl border border-border p-4 md:p-6",
+                "flex flex-col gap-5",
+                dashboardHeroFrame,
                 dashboardHeroSurface,
               )}
             >
               <ClientPageHeader
                 layout="hero"
+                className={dashboardHeroTitle}
                 eyebrow={
                   <Pill tone={statusTone(project.status)}>
                     {statusLabel(project.status)}
@@ -341,7 +359,10 @@ export function ClientProjectPage({
                 actions={
                   <>
                     <Button asChild variant="brand" size="header">
-                      <Link href={deliverablesHref}>View deliverables</Link>
+                      <Link href={deliverablesHref}>
+                        View deliverables{" "}
+                        <ArrowRight size={14} aria-hidden="true" />
+                      </Link>
                     </Button>
                     {editable && (
                       <Button
@@ -359,7 +380,7 @@ export function ClientProjectPage({
                   </>
                 }
               />
-              <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-border pt-3 text-xs text-muted-foreground">
+              <div className="mt-auto flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-border pt-3 text-xs text-muted-foreground">
                 {project.request?.service.name && (
                   <span>{project.request.service.name}</span>
                 )}
@@ -431,40 +452,38 @@ export function ClientProjectPage({
                 },
               ]}
               label="Project activity"
+              compact
               columns={2}
-              appearance="feature"
+              layout="cards"
+              appearance="dashboard"
               pending={false}
               unavailable={false}
               hoverEffects={false}
-              className="max-[560px]:grid-cols-2"
+              className={cn(
+                dashboardMetricGrid,
+                "[&_article]:min-h-24 lg:[&_article]:aspect-square",
+              )}
             />
           </div>
 
           {activeStep !== null && (
-            <section
-              aria-label="Project timeline"
-              className={cn(
-                "min-w-0 rounded-xl border border-border px-4 py-3 md:px-6",
-                dashboardCardSurface,
-              )}
-            >
-              <ol className="mx-1.5 my-0 grid list-none grid-cols-[repeat(3,minmax(0,1fr))_0] p-0">
+            <OverviewPanel title="Project timeline" variant="dashboard">
+              <ol className="m-0 grid list-none grid-cols-4 p-0">
                 {projectSteps.map((step, index) => {
                   const current = index === activeStep
                   const reached = index <= activeStep
-                  const first = index === 0
                   const last = index === projectSteps.length - 1
                   return (
                     <li
                       key={step}
                       aria-current={current ? "step" : undefined}
-                      className="relative min-w-0"
+                      className="relative min-w-0 px-0.5 text-center"
                     >
                       {!last && (
                         <span
                           aria-hidden="true"
                           className={cn(
-                            "absolute inset-x-0 top-1.5 h-px",
+                            "absolute top-1.5 left-1/2 h-px w-full",
                             index < activeStep
                               ? "bg-[var(--portal-brand,#244993)]"
                               : "bg-border",
@@ -474,21 +493,15 @@ export function ClientProjectPage({
                       <span
                         aria-hidden="true"
                         className={cn(
-                          "relative z-10 block size-3 -translate-x-1/2 rounded-full border-2",
+                          "relative z-10 mx-auto block size-3 rounded-full border-2",
                           reached
                             ? "border-[var(--portal-brand,#244993)] bg-[var(--portal-brand,#244993)]"
-                            : cn("border-border", dashboardCardSurface),
+                            : "border-border bg-background",
                           current &&
                             "ring-2 ring-[var(--portal-brand,#244993)]/35",
                         )}
                       />
-                      <div
-                        className={cn(
-                          "mt-2 w-max max-w-[min(24vw,8rem)] wrap-break-word",
-                          !first && !last && "-translate-x-1/2 text-center",
-                          last && "-translate-x-full text-right",
-                        )}
-                      >
+                      <div className="mt-2 wrap-break-word">
                         <p
                           className={cn(
                             "m-0 text-xs",
@@ -513,22 +526,23 @@ export function ClientProjectPage({
                   )
                 })}
               </ol>
-            </section>
+            </OverviewPanel>
           )}
 
-          <div className="grid items-start gap-2 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-            <div className="grid min-w-0 gap-2">
-              <OverviewPanel
-                title="Needs your attention"
-                variant="compact"
-                className={dashboardCardSurface}
-              >
+          <div
+            className={cn(
+              "grid items-start @2xl:grid-cols-[minmax(0,2fr)_minmax(16rem,1fr)]",
+              dashboardGap,
+            )}
+          >
+            <div className={cn("grid min-w-0", dashboardGap)}>
+              <OverviewPanel title="Needs your attention" variant="dashboard">
                 {awaitingReview.length ? (
                   <ul className="m-0 grid list-none gap-2 p-0">
                     {awaitingReview.slice(0, 3).map((deliverable) => (
                       <li
                         key={deliverable.id}
-                        className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-[var(--portal-elevated,#f5f4f1)] px-3 py-2"
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-[var(--portal-elevated,#f5f4f1)] px-4 py-3"
                       >
                         <div className="min-w-0 text-sm">
                           <p className="m-0 font-semibold">
@@ -556,8 +570,7 @@ export function ClientProjectPage({
               </OverviewPanel>
               <OverviewPanel
                 title="Project brief"
-                variant="compact"
-                className={dashboardCardSurface}
+                variant="dashboard"
                 action={
                   editable &&
                   !pendingCancellation && (
@@ -572,25 +585,20 @@ export function ClientProjectPage({
                   )
                 }
               >
-                <p className="m-0 text-sm leading-relaxed whitespace-pre-wrap text-muted-foreground [overflow-wrap:anywhere]">
-                  {project.description ||
-                    "No project brief has been added yet."}
-                </p>
+                {project.description ? (
+                  <p className="m-0 text-sm leading-relaxed whitespace-pre-wrap text-muted-foreground [overflow-wrap:anywhere]">
+                    {project.description}
+                  </p>
+                ) : (
+                  <DataTableEmptyState title="No project brief has been added yet." />
+                )}
               </OverviewPanel>
             </div>
-            <div className="grid min-w-0 gap-2">
-              <OverviewPanel
-                title="Project team"
-                variant="compact"
-                className={dashboardCardSurface}
-              >
+            <div className={cn("grid min-w-0", dashboardGap)}>
+              <OverviewPanel title="Project team" variant="dashboard">
                 {teamSummary}
               </OverviewPanel>
-              <OverviewPanel
-                title="Latest notes"
-                variant="compact"
-                className={dashboardCardSurface}
-              >
+              <OverviewPanel title="Latest notes" variant="dashboard">
                 {clientNotes.length ? (
                   <>
                     <p className="m-0 line-clamp-2 text-sm break-words">
@@ -602,20 +610,15 @@ export function ClientProjectPage({
                     </p>
                   </>
                 ) : (
-                  <>
-                    <p className="m-0 text-xs font-medium">
-                      Nothing shared yet
-                    </p>
-                    <p className="mt-1 mb-0 text-xs text-muted-foreground">
-                      No notes have been shared with you yet.
-                    </p>
-                  </>
+                  <DataTableEmptyState
+                    title="Nothing shared yet"
+                    description="No notes have been shared with you yet."
+                  />
                 )}
               </OverviewPanel>
               <OverviewPanel
                 title="Project requests"
-                variant="compact"
-                className={dashboardCardSurface}
+                variant="dashboard"
                 action={
                   editable && (
                     <Button
@@ -667,23 +670,14 @@ export function ClientProjectPage({
                     ))}
                   </ul>
                 ) : (
-                  <div className="mt-4 flex items-start gap-3 rounded-lg bg-[var(--portal-elevated,#f7f9fc)] p-4">
-                    <Info
-                      size={17}
-                      className="mt-0.5 shrink-0 text-[color:var(--portal-muted-foreground,#58729e)]"
-                      aria-hidden="true"
-                    />
-                    <div>
-                      <p className="m-0 text-xs font-semibold">
-                        No project requests yet
-                      </p>
-                      <p className="mt-1 mb-0 text-xs text-[color:var(--portal-secondary-text,#52627a)]">
-                        {project.request
-                          ? "Scope changes and cancellation requests will appear here."
-                          : "Scope change requests will appear here."}
-                      </p>
-                    </div>
-                  </div>
+                  <DataTableEmptyState
+                    title="No project requests yet"
+                    description={
+                      project.request
+                        ? "Scope changes and cancellation requests will appear here."
+                        : "Scope change requests will appear here."
+                    }
+                  />
                 )}
               </OverviewPanel>
             </div>
@@ -717,11 +711,10 @@ export function ClientProjectPage({
                 ))}
               </div>
             ) : (
-              <EmptyState
-                icon={FileText}
+              <DataTableEmptyState
                 title="No notes shared yet"
                 description="Approved project notes will appear here when the team shares them with you."
-                size="md"
+                headingLevel={3}
               />
             )}
           </section>
@@ -767,7 +760,9 @@ export function ClientProjectPage({
                   ? review.status === "APPROVED"
                     ? "Approved"
                     : "Revision requested"
-                  : "Awaiting your review"
+                  : reviewsClosed
+                    ? "Not reviewed"
+                    : "Awaiting your review"
                 return (
                   <li
                     key={deliverable.id}
@@ -793,7 +788,9 @@ export function ClientProjectPage({
                           ? "success"
                           : review?.status === "REVISION_REQUESTED"
                             ? "danger"
-                            : "warning"
+                            : reviewsClosed
+                              ? "neutral"
+                              : "warning"
                       }
                       className="max-[767px]:col-start-1 max-[767px]:row-start-2"
                     >
@@ -817,13 +814,10 @@ export function ClientProjectPage({
               })}
             </ul>
           ) : (
-            <EmptyState
-              as="section"
-              size="lg"
-              icon={FileText}
+            <DataTableEmptyState
               title="No deliverables shared yet"
               description="When your project team shares a reviewed file, you can open it here and approve it or request a revision."
-              className="bg-white/60"
+              headingLevel={3}
             />
           )}
         </TabsContent>

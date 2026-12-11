@@ -1,5 +1,5 @@
 import { Form } from "@/components/ui/form"
-import { useRef, useState, type FormEvent } from "react"
+import { useEffect, useRef, useState, type FormEvent } from "react"
 import Link from "next/link"
 import { sileo } from "@/lib/toast"
 import { cn } from "@/lib/utils"
@@ -16,9 +16,17 @@ import { requestErrorMessage } from "../api/auth-errors"
 import { FieldError, PasswordField, TextField } from "./auth-fields"
 import { RegistrationCodeInput } from "./registration-code-input"
 import { fieldClass, focusOutline } from "../styles/auth-styles"
+import { cooldownLabel, useEmailCooldown } from "../hooks/use-email-cooldown"
+import {
+  clearPendingRegistration,
+  readPendingRegistration,
+  sameEmail,
+  writePendingRegistration,
+} from "../model/pending-registration"
 import {
   fieldIds,
   registrationCodeLength,
+  typedContactNumber,
   validateAuth,
   visibleFieldAfterInteraction,
   type Field,
@@ -29,7 +37,6 @@ import type {
   AuthPortal,
   RegistrationData,
 } from "../model/types"
-import type { Role } from "../model/roles"
 import { withInquiryService } from "@/features/public-services/model/service-inquiry-link"
 
 const formTitleClass =
@@ -46,7 +53,7 @@ export function AuthContent({
   portal: AuthPortal
   copy: AuthCopy
   inquiryService?: string
-  onLoggedIn: (role: Role) => void
+  onLoggedIn: (account: Account) => void
 }) {
   const formRef = useRef<HTMLFormElement>(null)
   const submissionInFlight = useRef(false)
@@ -64,8 +71,30 @@ export function AuthContent({
   } | null>(null)
   const [verificationCode, setVerificationCode] = useState("")
   const [codeError, setCodeError] = useState("")
+  /** The address whose emailed code is still usable after leaving that step. */
+  const [codeSentTo, setCodeSentTo] = useState("")
+  const { seconds: resendSeconds, start: startCooldown } = useEmailCooldown()
+  const [wrongPortal, setWrongPortal] = useState(false)
   const workforce = portal === "workforce"
   const registering = mode === "register"
+
+  useEffect(() => {
+    if (!registering) return
+    let active = true
+    // After hydration: the server cannot see what this tab stored.
+    void Promise.resolve().then(() => {
+      const saved = readPendingRegistration(sessionStorage)
+      if (!active || !saved) return
+      setFirstName((current) => current || saved.firstName)
+      setLastName((current) => current || saved.lastName)
+      setContactNumber((current) => current || saved.contactNumber)
+      setEmail((current) => current || saved.email)
+      setCodeSentTo(saved.email)
+    })
+    return () => {
+      active = false
+    }
+  }, [registering])
 
   const errors = validateAuth(
     mode,
@@ -118,7 +147,24 @@ export function AuthContent({
       setVisibleErrorField(firstInvalid)
       return
     }
+    // A code already emailed to this address still works, and the API refuses
+    // to send another one for a minute.
+    const saved = registering ? readPendingRegistration(sessionStorage) : null
+    if (saved && sameEmail(saved.email, email)) {
+      setChallenge({ id: saved.challengeId, registration: registrationData() })
+      startCooldown(saved.sentAt)
+      return
+    }
     void submit()
+  }
+
+  function registrationData(): RegistrationData {
+    return {
+      fullName: `${firstName.trim()} ${lastName.trim()}`,
+      contactNumber: contactNumber.trim(),
+      email: email.trim(),
+      password,
+    }
   }
 
   async function submit(resend = false) {
@@ -135,17 +181,13 @@ export function AuthContent({
             : copy.sendingVerificationCode,
       dismissLabel: copy.dismissToast,
     })
+    let signedIn = false
     try {
       let account: Account
       if (mode === "login") {
         account = await signInToPortal(email.trim(), password, portal)
       } else {
-        const registration = challenge?.registration ?? {
-          fullName: `${firstName.trim()} ${lastName.trim()}`,
-          contactNumber: contactNumber.trim(),
-          email: email.trim(),
-          password,
-        }
+        const registration = challenge?.registration ?? registrationData()
         const result = await register({
           ...registration,
           ...(challenge && !resend
@@ -153,6 +195,15 @@ export function AuthContent({
             : {}),
         })
         if ("challengeId" in result) {
+          writePendingRegistration(sessionStorage, {
+            challengeId: result.challengeId,
+            firstName: firstName.trim(),
+            lastName: lastName.trim(),
+            contactNumber: registration.contactNumber,
+            email: registration.email,
+            sentAt: startCooldown(),
+          })
+          setCodeSentTo(registration.email)
           setChallenge({ id: result.challengeId, registration })
           setVerificationCode("")
           sileo.resolve(toastId, "success", {
@@ -160,6 +211,7 @@ export function AuthContent({
           })
           return
         }
+        clearPendingRegistration(sessionStorage)
         account = result
       }
       sileo.resolve(toastId, "success", {
@@ -168,7 +220,8 @@ export function AuthContent({
         description:
           mode === "register" ? copy.welcomeToExp : copy.signedInToast,
       })
-      onLoggedIn(account.role)
+      onLoggedIn(account)
+      signedIn = true
     } catch (caught) {
       if (challenge && caught instanceof ApiError) {
         if (!resend && caught.status === 400) {
@@ -176,13 +229,20 @@ export function AuthContent({
           sileo.resolve(toastId, "error", { title: copy.accountUnavailable })
           return
         }
+        if (caught.status === 409) {
+          // Already an account, so the code is no longer any use.
+          clearPendingRegistration(sessionStorage)
+          setCodeSentTo("")
+        }
         if (caught.status === 429) {
+          if (resend) startCooldown()
           setCodeError(copy.emailActionRateLimited)
           sileo.resolve(toastId, "error", { title: copy.accountUnavailable })
           return
         }
       }
       if (caught instanceof PortalAccessError) {
+        setWrongPortal(true)
         sileo.resolve(toastId, "error", {
           title: copy.signInFailed,
           description:
@@ -220,8 +280,12 @@ export function AuthContent({
         description: message,
       })
     } finally {
-      submissionInFlight.current = false
-      setPending(false)
+      // Stay busy after success: the next page is still opening, and a second
+      // submission would report the new account as already registered.
+      if (!signedIn) {
+        submissionInFlight.current = false
+        setPending(false)
+      }
     }
   }
 
@@ -278,11 +342,11 @@ export function AuthContent({
               <Button
                 variant="link"
                 type="button"
-                disabled={pending}
+                disabled={pending || resendSeconds > 0}
                 className="px-0"
                 onClick={() => void submit(true)}
               >
-                {copy.resendCode}
+                {cooldownLabel(copy.resendCode, resendSeconds)}
               </Button>
               <Button
                 variant="link"
@@ -329,6 +393,16 @@ export function AuthContent({
             {registering ? copy.registerSubtitle : copy.workforceLoginSubtitle}
           </p>
         )}
+        {registering && codeSentTo && sameEmail(codeSentTo, email) && (
+          <p
+            className="mt-3 rounded-lg bg-[#eef3fb] px-3 py-2 text-sm leading-relaxed text-[#203f8c]"
+            role="status"
+          >
+            {copy.codeAlreadySent}{" "}
+            <strong className="break-all">{codeSentTo}</strong>.{" "}
+            {copy.codeAlreadySentHelp}
+          </p>
+        )}
 
         <Form
           ref={formRef}
@@ -348,12 +422,7 @@ export function AuthContent({
                   compact
                   type="text"
                   value={firstName}
-                  onChange={(value) =>
-                    changeValue(
-                      setFirstName,
-                      value.replace(/[^\p{L}\p{M} ]/gu, ""),
-                    )
-                  }
+                  onChange={(value) => changeValue(setFirstName, value)}
                   onBlur={() => markTouched("firstName")}
                   onFocus={() => handleFieldFocus("firstName")}
                   autoComplete="given-name"
@@ -368,12 +437,7 @@ export function AuthContent({
                   compact
                   type="text"
                   value={lastName}
-                  onChange={(value) =>
-                    changeValue(
-                      setLastName,
-                      value.replace(/[^\p{L}\p{M} ]/gu, ""),
-                    )
-                  }
+                  onChange={(value) => changeValue(setLastName, value)}
                   onBlur={() => markTouched("lastName")}
                   onFocus={() => handleFieldFocus("lastName")}
                   autoComplete="family-name"
@@ -390,10 +454,7 @@ export function AuthContent({
                 type="tel"
                 value={contactNumber}
                 onChange={(value) =>
-                  changeValue(
-                    setContactNumber,
-                    value.replace(/\D/g, "").slice(0, 11),
-                  )
+                  changeValue(setContactNumber, typedContactNumber(value))
                 }
                 onBlur={() => markTouched("contactNumber")}
                 onFocus={() => handleFieldFocus("contactNumber")}
@@ -494,6 +555,18 @@ export function AuthContent({
                 : copy.createAccountButton}
           </Button>
         </Form>
+
+        {wrongPortal && (
+          <p className="mt-4 text-center text-sm leading-relaxed text-[#52688d]">
+            {workforce ? copy.clientPortalPrompt : copy.workforcePortalPrompt}{" "}
+            <Link
+              href={workforce ? "/login" : "/internal/login"}
+              className={`font-semibold text-[#253f8c] underline-offset-2 hover:underline ${focusOutline}`}
+            >
+              {workforce ? copy.clientPortalLink : copy.workforcePortalLink}
+            </Link>
+          </p>
+        )}
 
         {workforce && mode === "login" && (
           <p className="mt-10 text-xs text-[#56637a]">

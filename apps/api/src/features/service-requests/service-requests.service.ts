@@ -9,7 +9,10 @@ import {
   departmentWithActiveHead,
 } from "../../shared/query/accounts.js"
 import { PAGE_SIZE, paginate } from "../../shared/query/pagination.js"
-import { clientRequestSearch } from "../client-services/client-services.repository.js"
+import {
+  clientRequestSearch,
+  requestStatusFilter,
+} from "../client-services/client-services.repository.js"
 import {
   validateServiceRequestInput,
   type ServiceRequestFilters,
@@ -46,7 +49,7 @@ export async function listClientBookings(
 ) {
   const where: Prisma.ServiceRequestWhereInput = {
     clientId,
-    ...(filters.status ? { status: filters.status } : {}),
+    ...requestStatusFilter(filters.status),
     ...clientRequestSearch(filters.search),
   }
   return getPrisma()!.$transaction(
@@ -125,6 +128,8 @@ async function findExisting(clientId: string, input: ServiceRequestInput) {
     throw new ServiceRequestsError(
       409,
       "This request was already submitted with different details. Start a new request to make changes.",
+      undefined,
+      { code: "REQUEST_ALREADY_SUBMITTED" },
     )
   }
   return {

@@ -44,6 +44,8 @@ export function useProjectConversations(
   const pages = useRef(1)
   const version = useRef(0)
   const activeSignal = useRef<AbortSignal | null>(null)
+  const refreshRef = useRef<() => void>(() => {})
+  const retry = useCallback(() => refreshRef.current(), [])
   const result = state.view === view ? state.result : null
   const error = state.view === view ? state.error : ""
 
@@ -72,10 +74,12 @@ export function useProjectConversations(
           }))
         })
     }
+    refreshRef.current = refresh
     refresh()
     const stopRefresh = watchVisibleRefresh(refresh, { intervalMs: 15_000 })
     return () => {
       controller.abort()
+      refreshRef.current = () => {}
       stopRefresh()
     }
   }, [enabled, view])
@@ -179,6 +183,7 @@ export function useProjectConversations(
     loading: enabled && !result && !error,
     loadingMore,
     loadMore,
+    retry,
     onRead,
     onMessage,
   }

@@ -61,7 +61,10 @@ import {
   pageRange,
 } from "@/components/ui/table-pagination-footer"
 import { apiRequest } from "@/features/auth/api/auth-api"
-import { canManagePayroll } from "@/features/auth/model/permissions"
+import {
+  canManagePayroll,
+  canUseAdminPage,
+} from "@/features/auth/model/permissions"
 import { usePortalAccount } from "@/features/auth/providers/account-context"
 import { listPayrollRuns } from "@/features/payroll/api/payroll-runs-api"
 import { errorMessage } from "@/lib/error-message"
@@ -199,7 +202,13 @@ function payoutTone(status: string) {
 }
 
 export default function DisbursementsPage() {
-  const manage = canManagePayroll(usePortalAccount())
+  const account = usePortalAccount()
+  const manage =
+    canManagePayroll(account) &&
+    canUseAdminPage(account, "payroll-disbursements", "edit")
+  const canPrepare =
+    canManagePayroll(account) &&
+    canUseAdminPage(account, "payroll-disbursements", "create")
   const [search, setSearch] = useState("")
   const [status, setStatus] = useState("")
   const [page, setPage] = useState(1)
@@ -259,7 +268,7 @@ export default function DisbursementsPage() {
       }),
     [runQuery],
     {
-      enabled: manage && !runSearchPending,
+      enabled: canPrepare && !runSearchPending,
       fallbackError: "Couldn't load approved runs.",
     },
   )
@@ -362,18 +371,32 @@ export default function DisbursementsPage() {
     setBusy(true)
     setError("")
     try {
-      await apiRequest<Batch>(base, {
+      // Preparing a run again returns its existing batch, even a cancelled one.
+      const prepared = await apiRequest<Batch>(base, {
         method: "POST",
         body: JSON.stringify({ runId }),
       })
+      if (prepared.status === "CANCELLED") {
+        setError(
+          "This run's batch was cancelled, and a run can have only one batch.",
+        )
+        return
+      }
       setPrepareOpen(false)
       setRunId("")
       setRunSearch("")
       setRefresh((value) => value + 1)
-      sileo.success({
-        title: "Disbursement batch prepared",
-        description: "The batch is ready for review and validation.",
-      })
+      sileo.success(
+        prepared.status === "DRAFT"
+          ? {
+              title: "Disbursement batch prepared",
+              description: "The batch is ready for review and validation.",
+            }
+          : {
+              title: "This run already has a batch",
+              description: "Open it from the list to continue.",
+            },
+      )
     } catch (cause) {
       setError(errorMessage(cause, "Couldn't prepare the disbursement batch."))
     } finally {
@@ -387,6 +410,12 @@ export default function DisbursementsPage() {
     (run) => run.status === "APPROVED" && run.latestCalculation,
   )
   const selectedRun = eligibleRuns.find((run) => run.id === runId) ?? null
+
+  function closeBatch() {
+    setSelected("")
+    setError("")
+  }
+
   return (
     <main
       className={`${contentClass} min-w-0 p-[clamp(16px,2.1vw,32px)]`}
@@ -397,7 +426,7 @@ export default function DisbursementsPage() {
         title="Disbursements"
         description="Prepare, review, and track employee payroll disbursements."
         actions={
-          manage ? (
+          canPrepare ? (
             <PageHeaderButton
               type="button"
               disabled={busy}
@@ -411,9 +440,9 @@ export default function DisbursementsPage() {
               <Plus size={16} aria-hidden="true" />
               Prepare batch
             </PageHeaderButton>
-          ) : (
+          ) : !manage ? (
             <Pill tone="neutral">Read only</Pill>
-          )
+          ) : undefined
         }
       />
       <section
@@ -448,9 +477,6 @@ export default function DisbursementsPage() {
             ]}
           />
         </div>
-        {error && !cancel && !prepareOpen && (
-          <Alert className="mb-3">{error}</Alert>
-        )}
         {batches.error && !batchSearchPending ? (
           <EmptyState
             title="Disbursement batches couldn't be loaded"
@@ -613,13 +639,17 @@ export default function DisbursementsPage() {
                 onChange={(event) => {
                   setRunSearch(event.target.value)
                   setRunId("")
+                  setError("")
                 }}
               />
               <FilterSelect
                 fitOptions
                 label="Approved payroll run"
                 value={runId}
-                onChange={setRunId}
+                onChange={(value) => {
+                  setRunId(value)
+                  setError("")
+                }}
                 options={[
                   { value: "", label: "Select approved run" },
                   ...eligibleRuns.map((run) => ({
@@ -715,7 +745,7 @@ export default function DisbursementsPage() {
         <SidePanel
           open
           onOpenChange={(open) => {
-            if (!open) setSelected("")
+            if (!open) closeBatch()
           }}
           busy={busy}
         >
@@ -766,6 +796,9 @@ export default function DisbursementsPage() {
             </div>
             <SidePanelBody>
               {detail.error && <Alert>{detail.error}</Alert>}
+              {error && !cancel && !configureItem && !simulation && (
+                <Alert>{error}</Alert>
+              )}
               {detail.loading && !batch && (
                 <div aria-busy="true">
                   <span className="sr-only" role="status">
@@ -1241,7 +1274,7 @@ export default function DisbursementsPage() {
             <SidePanelButton
               variant="secondary"
               disabled={busy}
-              onClick={() => setSelected("")}
+              onClick={closeBatch}
             >
               Close
             </SidePanelButton>
@@ -1289,7 +1322,10 @@ export default function DisbursementsPage() {
           pending={busy}
           destructive={false}
           error={error}
-          onClose={() => setConfigureItem(null)}
+          onClose={() => {
+            setConfigureItem(null)
+            setError("")
+          }}
           onConfirm={() =>
             void mutate(
               "/" + batch.id + "/items/" + configureItem + "/destination",
@@ -1325,7 +1361,10 @@ export default function DisbursementsPage() {
           pendingLabel="Cancelling…"
           pending={busy}
           error={error}
-          onClose={() => setCancel(false)}
+          onClose={() => {
+            setCancel(false)
+            setError("")
+          }}
           onConfirm={() =>
             void mutate("/" + batch.id + "/cancel", undefined, {
               title: "Batch cancelled",
@@ -1345,7 +1384,10 @@ export default function DisbursementsPage() {
           pending={busy}
           error={error}
           destructive={false}
-          onClose={() => setSimulation(null)}
+          onClose={() => {
+            setSimulation(null)
+            setError("")
+          }}
           onConfirm={() => void recordSimulation(simulation)}
         />
       )}

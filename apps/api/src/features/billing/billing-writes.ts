@@ -3,7 +3,7 @@ import { Prisma, type InvoicePayment } from "../../generated/prisma/client.js"
 import { getPrisma } from "../../lib/db.js"
 import { lockRows, lockServiceRequest } from "../../shared/db/locks.js"
 import { manilaCalendarDay } from "../../shared/calendar-date.js"
-import { fail } from "../../shared/http-error.js"
+import { fail, HttpError } from "../../shared/http-error.js"
 import { isRecordId, isUuidV4 } from "../../shared/validation.js"
 import { writeServiceLog } from "../service-operation-logs/log-writer.js"
 import {
@@ -19,7 +19,12 @@ import { requireBookingCollectionCapacity } from "./booking-collections.js"
 export const unbillableRequestStatuses = ["CLOSED", "CANCELLED"] as const
 function requireBillableRequest(status: string) {
   if ((unbillableRequestStatuses as readonly string[]).includes(status))
-    fail(409, "Closed or cancelled service requests cannot be invoiced")
+    throw new HttpError(
+      409,
+      "Closed or cancelled service requests cannot be invoiced",
+      undefined,
+      { code: "REQUEST_CLOSED" },
+    )
 }
 
 type LockedInvoice = NonNullable<Awaited<ReturnType<typeof readInvoice>>>
@@ -525,7 +530,8 @@ export async function issueInvoice(
           currency: invoice.currency,
           issueDate: invoice.issueDate.toISOString(),
           dueDate: invoice.dueDate.toISOString(),
-          paymentTerms: invoice.recurringTerms ?? configuration.defaultTerms,
+          // "" marks a recurring invoice whose schedule set no terms of its own.
+          paymentTerms: invoice.recurringTerms || configuration.defaultTerms,
         },
       },
     })
@@ -655,9 +661,11 @@ function prepareInvoiceCreation(
         original.workflowPaymentId ||
         original.payments.length
       )
-        fail(
+        throw new HttpError(
           409,
           "Replacement requires a cancelled unpaid invoice for this request",
+          undefined,
+          { code: "REPLACEMENT_UNAVAILABLE" },
         )
       replacedNumber = original.invoiceNumber
     }

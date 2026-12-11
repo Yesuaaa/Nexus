@@ -8,6 +8,7 @@ import {
   getToastSnapshot,
   getServerToastSnapshot,
 } from "@/lib/toast"
+import "@/lib/style-nonce"
 
 const ToastViewport = dynamic(
   () =>

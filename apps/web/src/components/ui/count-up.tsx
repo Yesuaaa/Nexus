@@ -6,9 +6,11 @@ import { animate, useInView, useReducedMotion } from "motion/react"
 export function CountUp({
   value,
   suffix = "",
+  minimumIntegerDigits,
 }: {
   value: number
   suffix?: string
+  minimumIntegerDigits?: number
 }) {
   const reducedMotion = useReducedMotion()
   const element = useRef<HTMLSpanElement>(null)
@@ -30,13 +32,13 @@ export function CountUp({
     return () => controls.stop()
   }, [value, reducedMotion, inView])
 
-  const formatted = value.toLocaleString("en-US") + suffix
+  const format = (number: number) =>
+    number.toLocaleString("en-US", { minimumIntegerDigits }) + suffix
   return (
     <span ref={element}>
-      <span className="sr-only">{formatted}</span>
+      <span className="sr-only">{format(value)}</span>
       <span aria-hidden="true">
-        {(reducedMotion ? value : displayed).toLocaleString("en-US")}
-        {suffix}
+        {format(reducedMotion ? value : displayed)}
       </span>
     </span>
   )

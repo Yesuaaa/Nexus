@@ -15,7 +15,17 @@ import { ApiError } from "@/features/auth/api/auth-api"
 import { errorMessage } from "@/lib/error-message"
 import { watchVisibleRefresh } from "@/lib/visible-refresh"
 import type { RequestMessage } from "../api/request-conversations-api"
+import { serverNow } from "@/lib/server-clock"
 import { mergeMessages } from "../model/conversation-events"
+import { mayHaveChanged } from "../model/message-window"
+import {
+  discardConversationDraft,
+  readConversationDraft,
+  readReloadPending,
+  saveReloadPending,
+  settleConversationDraft,
+  updateConversationDraft,
+} from "../model/conversation-drafts"
 
 /** The fields every conversation history response shares. */
 export type ConversationThreadHistory = {
@@ -31,24 +41,27 @@ export function isLostConversationAccess(reason: unknown): reason is ApiError {
   return reason instanceof ApiError && [401, 403, 404].includes(reason.status)
 }
 
+function topWithin(log: Element, message: Element) {
+  return message.getBoundingClientRect().top - log.getBoundingClientRect().top
+}
+
 /**
  * Message thread state shared by request, internal and project chats:
- * history, the composer draft, "load earlier messages" (cursor pagination),
- * sending with a retry-safe idempotency key, and marking the latest message
- * read. The caller owns loading/refreshing the latest page (polling or live
- * events) through `setHistory`, `setError` and `revision`.
+ * history, the composer draft and reply target, "load earlier messages"
+ * (cursor pagination), sending with a retry-safe idempotency key, and marking
+ * the latest message read. The caller owns loading/refreshing the latest page
+ * (polling or live events) through `setHistory`, `setError` and `revision`.
  */
 export function useConversationThread<H extends ConversationThreadHistory>({
   loadOlderPage,
   send,
-  replyToId,
+  draftKey,
+  keepPendingOnReload = false,
   readConversationId,
   markRead,
   onConversationRead,
   onSent,
   onAccessLost,
-  pendingStorageKey,
-  restoreReply,
 }: {
   /** Loads the page of messages before `cursor`. */
   loadOlderPage: (cursor: string, signal?: AbortSignal) => Promise<H>
@@ -59,7 +72,13 @@ export function useConversationThread<H extends ConversationThreadHistory>({
     history: H,
     replyToId?: string,
   ) => Promise<RequestMessage>
-  replyToId?: string
+  /**
+   * Keeps unsent text while other chats are open. Starts with the account ID
+   * and stays the same for as long as the thread is mounted.
+   */
+  draftKey: string
+  /** Also keeps a send with an unknown outcome through a page reload. */
+  keepPendingOnReload?: boolean
   /**
    * Conversation to mark read when a new latest message arrives, or null to
    * skip (e.g. the viewer isn't a participant). Must be pure.
@@ -75,8 +94,6 @@ export function useConversationThread<H extends ConversationThreadHistory>({
   onSent?: (message: RequestMessage, history: H) => void
   /** Runs after a send or older-page request shows access was lost. */
   onAccessLost?: (message: string) => void
-  pendingStorageKey?: string
-  restoreReply?: (id: string | undefined) => void
 }) {
   const [history, setHistory] = useState<H | null>(null)
   const historyRef = useRef(history)
@@ -85,7 +102,20 @@ export function useConversationThread<H extends ConversationThreadHistory>({
   }, [history])
   const [error, setError] = useState("")
   const [revision, setRevision] = useState(0)
-  const [draft, setDraft] = useState("")
+  const [saved] = useState(() => {
+    if (keepPendingOnReload && !readConversationDraft(draftKey)) {
+      const pending = readReloadPending(draftKey)
+      if (pending)
+        updateConversationDraft(draftKey, {
+          body: pending.body,
+          replyToId: pending.replyToId,
+          pending,
+        })
+    }
+    return readConversationDraft(draftKey)
+  })
+  const [draft, setDraftText] = useState(saved?.body ?? "")
+  const [replyTargetId, setReplyTarget] = useState(saved?.replyToId)
   const [sending, setSending] = useState(false)
   const [sendError, setSendError] = useState("")
   const [failedMessage, setFailedMessage] = useState<{
@@ -93,62 +123,47 @@ export function useConversationThread<H extends ConversationThreadHistory>({
     replyToId?: string
   } | null>(null)
   const [olderLoading, setOlderLoading] = useState(false)
-  const pending = useRef<{
-    body: string
-    id: string
-    replyToId?: string
-  } | null>(null)
   const olderRequest = useRef<AbortController | null>(null)
+  // Server time of the last refresh that covered the earlier messages.
+  const olderCheckedAt = useRef(0)
+  const olderAnchor = useRef<{ message: Element; top: number } | null>(null)
   const sendingRef = useRef(false)
   const logRef = useRef<HTMLDivElement>(null)
   const followLatestRef = useRef(true)
   const lastMarkedReadMessage = useRef<string | null>(null)
   const markingRead = useRef(false)
 
-  useEffect(() => {
-    if (!pendingStorageKey) return
-    const timer = window.setTimeout(() => {
-      try {
-        const raw = sessionStorage.getItem(pendingStorageKey)
-        if (!raw) return
-        const saved: unknown = JSON.parse(raw)
-        if (
-          saved &&
-          typeof saved === "object" &&
-          "body" in saved &&
-          typeof saved.body === "string" &&
-          "id" in saved &&
-          typeof saved.id === "string" &&
-          (!("replyToId" in saved) || typeof saved.replyToId === "string")
-        ) {
-          const reply =
-            "replyToId" in saved ? (saved.replyToId as string) : undefined
-          pending.current = { body: saved.body, id: saved.id, replyToId: reply }
-          setDraft(saved.body)
-          restoreReply?.(reply)
-        }
-      } catch {
-        // Storage can be unavailable in private browsing.
-      }
-    }, 0)
-    return () => window.clearTimeout(timer)
-  }, [pendingStorageKey, restoreReply])
+  function setDraft(body: string) {
+    updateConversationDraft(draftKey, { body })
+    setDraftText(body)
+  }
 
-  const savePending = useCallback(() => {
-    if (!pendingStorageKey) return
-    try {
-      if (pending.current)
-        sessionStorage.setItem(
-          pendingStorageKey,
-          JSON.stringify(pending.current),
-        )
-      else sessionStorage.removeItem(pendingStorageKey)
-    } catch {
-      // The in-memory retry still works if storage is unavailable.
-    }
-  }, [pendingStorageKey])
+  function setReplyTargetId(id: string | undefined) {
+    updateConversationDraft(draftKey, { replyToId: id })
+    setReplyTarget(id)
+  }
+
+  const clearComposer = useCallback(() => {
+    setDraftText("")
+    setReplyTarget(undefined)
+  }, [])
+
+  /** For lost access: the text must not come back with this conversation. */
+  const discardDraft = useCallback(() => {
+    discardConversationDraft(draftKey)
+    clearComposer()
+  }, [clearComposer, draftKey])
 
   useEffect(() => () => olderRequest.current?.abort(), [])
+
+  // Keeps the reader's place when earlier messages are added above it.
+  useLayoutEffect(() => {
+    const anchor = olderAnchor.current
+    const log = logRef.current
+    olderAnchor.current = null
+    if (anchor?.message.isConnected && log)
+      log.scrollTop += topWithin(log, anchor.message) - anchor.top
+  }, [history])
 
   useEffect(() => {
     if (error)
@@ -245,21 +260,28 @@ export function useConversationThread<H extends ConversationThreadHistory>({
   const reload = useCallback(() => setRevision((value) => value + 1), [])
 
   useEffect(() => {
-    const attempted = pending.current
-    if (!attempted || sending) return
-    const delivered = history?.messages.find(
-      (message) => message.clientMessageId === attempted.id,
-    )
-    if (!delivered) return
-    pending.current = null
-    savePending()
-    setSendError("")
-    setFailedMessage(null)
-    if (draft.trim() === attempted.body && replyToId === attempted.replyToId) {
-      setDraft("")
-      if (history) onSent?.(delivered, history)
-    }
-  }, [history, sending, draft, replyToId, onSent, savePending])
+    if (!history || sending) return
+    const timer = window.setTimeout(() => {
+      const attempted = readConversationDraft(draftKey)?.pending
+      const delivered =
+        attempted &&
+        history.messages.find(
+          (message) => message.clientMessageId === attempted.id,
+        )
+      if (!delivered) return
+      settleConversationDraft(draftKey, attempted, true)
+      setSendError("")
+      setFailedMessage(null)
+      if (
+        draft.trim() === attempted.body &&
+        replyTargetId === attempted.replyToId
+      ) {
+        clearComposer()
+        onSent?.(delivered, history)
+      }
+    }, 0)
+    return () => window.clearTimeout(timer)
+  }, [history, sending, draft, draftKey, replyTargetId, onSent, clearComposer])
 
   const refreshLoadedHistory = useCallback(
     async (
@@ -275,19 +297,24 @@ export function useConversationThread<H extends ConversationThreadHistory>({
       const ids = new Set(incoming.map((message) => message.id))
       const cachedIds = new Set(cached?.messages.map((message) => message.id))
       const oldestIncoming = incoming[0]
-      const olderIds =
+      const older =
         oldestIncoming && cachedIds.has(oldestIncoming.id)
-          ? (cached?.messages ?? [])
-              .filter((message) => !ids.has(message.id))
-              .map((message) => message.id)
+          ? (cached?.messages ?? []).filter((message) => !ids.has(message.id))
           : []
+      const now = serverNow()
       const refreshed = [...incoming]
-      for (let start = 0; start < olderIds.length; start += 50) {
+      const staleIds: string[] = []
+      for (const message of older)
+        if (mayHaveChanged(message, olderCheckedAt.current, now))
+          staleIds.push(message.id)
+        else refreshed.push(message)
+      for (let start = 0; start < staleIds.length; start += 50) {
         refreshed.push(
-          ...(await refreshMessages(olderIds.slice(start, start + 50), signal)),
+          ...(await refreshMessages(staleIds.slice(start, start + 50), signal)),
         )
       }
       if (signal.aborted) return
+      olderCheckedAt.current = now
       const byId = new Map(refreshed.map((message) => [message.id, message]))
       const version = (message: RequestMessage) =>
         message.deletedAt ?? message.editedAt ?? message.createdAt
@@ -301,7 +328,7 @@ export function useConversationThread<H extends ConversationThreadHistory>({
               : !cachedIds.has(message.id)
           }) ?? []
         const messages = mergeMessages(refreshed, retained)
-        const hasOlder = olderIds.length
+        const hasOlder = older.length
           ? Boolean(cached?.nextCursor)
           : Boolean(result.nextCursor)
         return {
@@ -329,6 +356,7 @@ export function useConversationThread<H extends ConversationThreadHistory>({
 
   function closeThread(reason: ApiError) {
     setHistory(null)
+    discardDraft()
     onAccessLost?.(reason.message)
   }
 
@@ -349,6 +377,10 @@ export function useConversationThread<H extends ConversationThreadHistory>({
         cursor = result.nextCursor
       } while (untilMessageId && !found && cursor)
       followLatestRef.current = false
+      const log = logRef.current
+      const first = log?.querySelector("[data-conversation-message-id]")
+      if (log && first)
+        olderAnchor.current = { message: first, top: topWithin(log, first) }
       setHistory((previous) =>
         previous
           ? {
@@ -383,19 +415,23 @@ export function useConversationThread<H extends ConversationThreadHistory>({
     const body = draft.trim()
     if (!body || !history?.canSend || sendingRef.current) return
     const thread = history
+    const replyToId = replyTargetId
+    const unfinished = readConversationDraft(draftKey)?.pending
+    const attempt =
+      unfinished?.body === body && unfinished.replyToId === replyToId
+        ? unfinished
+        : { body, id: crypto.randomUUID(), replyToId }
     sendingRef.current = true
     setSending(true)
     setSendError("")
+    updateConversationDraft(draftKey, {
+      body: draft,
+      replyToId,
+      pending: attempt,
+    })
+    if (keepPendingOnReload) saveReloadPending(draftKey, attempt)
     try {
-      if (
-        pending.current &&
-        (pending.current.body !== body ||
-          pending.current.replyToId !== replyToId)
-      )
-        pending.current = null
-      pending.current ??= { body, id: crypto.randomUUID(), replyToId }
-      savePending()
-      const message = await send(body, pending.current.id, thread, replyToId)
+      const message = await send(body, attempt.id, thread, replyToId)
       followLatestRef.current = true
       setHistory((previous) =>
         previous
@@ -405,10 +441,9 @@ export function useConversationThread<H extends ConversationThreadHistory>({
             }
           : previous,
       )
-      setDraft("")
+      settleConversationDraft(draftKey, attempt, true)
+      clearComposer()
       onSent?.(message, thread)
-      pending.current = null
-      savePending()
       setFailedMessage(null)
     } catch (reason) {
       if (
@@ -416,8 +451,7 @@ export function useConversationThread<H extends ConversationThreadHistory>({
         reason.status >= 400 &&
         reason.status < 500
       )
-        pending.current = null
-      savePending()
+        settleConversationDraft(draftKey, attempt, false)
       setFailedMessage({ body, replyToId })
       const message = errorMessage(
         reason,
@@ -450,13 +484,16 @@ export function useConversationThread<H extends ConversationThreadHistory>({
     reload,
     draft,
     setDraft,
+    discardDraft,
+    replyTargetId,
+    setReplyTargetId,
     sending,
     sendError,
     canRetryPending: Boolean(
       sendError &&
       failedMessage &&
       failedMessage.body === draft.trim() &&
-      failedMessage.replyToId === replyToId,
+      failedMessage.replyToId === replyTargetId,
     ),
     olderLoading,
     loadOlder,

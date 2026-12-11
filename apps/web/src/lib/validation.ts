@@ -19,9 +19,6 @@ export function normalizeName(value: string): string {
   return value.normalize("NFC").trim()
 }
 
-/** Names limited to Unicode letters, combining marks, and spaces. */
-export const LETTERS_ONLY_NAME_PATTERN = /^\p{L}[\p{L}\p{M} ]*$/u
-
 /**
  * Job titles: at least one letter, plus letters, combining marks, any Unicode
  * number (e.g. 2, Ⅱ), spaces, and common title punctuation
@@ -31,9 +28,12 @@ export const LETTERS_ONLY_NAME_PATTERN = /^\p{L}[\p{L}\p{M} ]*$/u
 export const JOB_TITLE_PATTERN =
   /^(?=.*\p{L})[\p{L}\p{M}\p{N} .,:'’&/()+#_–—-]+$/u
 
-/** A conventional address with any domain, e.g. name@example.org. */
-export const EMAIL_PATTERN =
-  /^[A-Za-z0-9]+([._+-][A-Za-z0-9]+)*@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}$/
+/**
+ * An address with any domain, e.g. name@example.org. Matches the API's
+ * `normalizedEmail`, so an address such as o'brien@example.com is not refused
+ * here when the server would accept it.
+ */
+export const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 export const EMAIL_MAX_LENGTH = 254
 

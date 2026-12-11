@@ -17,6 +17,7 @@ import {
   type RowActionMenuItem,
 } from "@/components/ui/row-actions-menu"
 import { AttendanceTableEmpty } from "@/features/attendance/components/attendance-shared"
+import { minutesAsHours } from "@/features/attendance/model/attendance"
 import type { LeaveAction, LeaveRequest } from "../api/leave-api"
 import { leaveStatusLabel } from "../model/leave-status"
 
@@ -165,7 +166,9 @@ export function LeaveRequestTable({
                   ` – ${dateLabel(item.endDate)}`}
               </ResponsiveDataTableCell>
               <ResponsiveDataTableCell className="text-[color:var(--portal-muted-foreground,#65718a)]">
-                {item.days.reduce((sum, day) => sum + day.leaveMinutes, 0) / 60}
+                {minutesAsHours(
+                  item.days.reduce((sum, day) => sum + day.leaveMinutes, 0),
+                )}
               </ResponsiveDataTableCell>
               <ResponsiveDataTableCell>
                 <Pill

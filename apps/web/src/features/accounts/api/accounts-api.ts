@@ -108,13 +108,14 @@ export function changeAccountRole(id: string, role: AccountRole) {
   )
 }
 
+/** Send only what changed; the API keeps the fields that are left out. */
 export function updateAccount(
   id: string,
   data: {
-    fullName: string
-    email: string
-    contactNumber: string
-    role: AccountRole
+    fullName?: string
+    email?: string
+    contactNumber?: string
+    role?: AccountRole
   },
 ) {
   return apiRequest<{ user: Account }>(`/api/users/${encodeURIComponent(id)}`, {

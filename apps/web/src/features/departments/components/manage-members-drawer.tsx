@@ -68,14 +68,25 @@ const fieldErrorClass =
 const nameBadge =
   "flex-none rounded bg-[var(--portal-elevated,#e8eef8)] px-1.5 py-px text-[10px] leading-4 font-semibold text-[color:var(--portal-selected-text,#294a9b)]"
 
+/** The title the edit form shows; a head title is not editable there. */
+function editablePosition(member: DepartmentMember) {
+  const position = member.position ?? ""
+  return ["dept head", "department head"].includes(position.toLowerCase())
+    ? ""
+    : position
+}
+
 export function ManageMembersDrawer({
   departmentId,
   canManage,
+  canDelete,
   onClose,
   onChanged,
 }: {
   departmentId: string
   canManage: boolean
+  /** Removing members from the department and deleting teams. */
+  canDelete: boolean
   onClose: () => void
   onChanged: () => void
 }) {
@@ -251,7 +262,16 @@ export function ManageMembersDrawer({
   const [memberPositionTouched, setMemberPositionTouched] = useState(false)
   const [memberSubmitted, setMemberSubmitted] = useState(false)
 
-  const memberPositionError = validateMemberPosition(memberPosition)
+  const memberPositionChanged = Boolean(
+    editingMember &&
+    memberPosition.trim() !== editablePosition(editingMember).trim(),
+  )
+  const memberTeamChanged = Boolean(
+    editingMember && memberTeamId !== (editingMember.teamId ?? ""),
+  )
+  const memberPositionError = memberPositionChanged
+    ? validateMemberPosition(memberPosition)
+    : undefined
   const visibleMemberPositionError =
     memberPositionTouched || memberSubmitted ? memberPositionError : undefined
 
@@ -259,10 +279,11 @@ export function ManageMembersDrawer({
     name: newTeamName,
     description: newTeamDesc,
   })
-  // A legacy description the admin leaves as is does not block a rename.
+  // An older name or description left as it is does not block other edits.
   const editTeamErrors = validateTeamDraft(
     { name: editTeamName, description: editTeamDesc },
     editingTeam?.description ?? null,
+    editingTeam?.name,
   )
 
   const candidateRequestKey = `${debouncedAssignSearch}\u0000${candidatePage}\u0000${candidateRetry}\u0000${revision}`
@@ -571,12 +592,21 @@ export function ManageMembersDrawer({
       document.getElementById("edit-team-desc")?.focus()
       return
     }
+    const name = editTeamName.trim()
+    const description = editTeamDesc.trim()
+    const nameChanged = name !== editingTeam.name.trim()
+    const descriptionChanged =
+      description !== (editingTeam.description ?? "").trim()
+    if (!nameChanged && !descriptionChanged) {
+      closeEditTeam()
+      return
+    }
     try {
       setEditTeamError("")
       setSubmitting(true)
       await updateTeam(departmentId, editingTeam.id, {
-        name: editTeamName.trim(),
-        description: editTeamDesc.trim() || null,
+        ...(nameChanged ? { name } : {}),
+        ...(descriptionChanged ? { description: description || null } : {}),
       })
       setEditingTeam(null)
       setEditTeamTouched({})
@@ -623,13 +653,21 @@ export function ManageMembersDrawer({
       document.getElementById("mem-pos")?.focus()
       return
     }
+    if (!memberPositionChanged && !memberTeamChanged) {
+      closeEditMember()
+      return
+    }
 
     try {
       setSubmitting(true)
       setEditMemberError("")
+      // The API refuses any team for inactive or Admin members, so a title
+      // change must not send the team they already have.
       await updateDepartmentMember(departmentId, editingMember.id, {
-        position: memberPosition.trim() || null,
-        teamId: memberTeamId || null,
+        ...(memberPositionChanged
+          ? { position: memberPosition.trim() || null }
+          : {}),
+        ...(memberTeamChanged ? { teamId: memberTeamId || null } : {}),
       })
       setEditingMember(null)
       setMemberPositionTouched(false)
@@ -652,12 +690,7 @@ export function ManageMembersDrawer({
     setEditMemberError("")
     setMemberPositionTouched(false)
     setMemberSubmitted(false)
-    setMemberPosition(
-      member.position?.toLowerCase() === "dept head" ||
-        member.position?.toLowerCase() === "department head"
-        ? ""
-        : member.position || "",
-    )
+    setMemberPosition(editablePosition(member))
     setMemberTeamId(member.teamId || "")
   }
 
@@ -765,7 +798,7 @@ export function ManageMembersDrawer({
                     {Array.from({ length: 5 }, (_, index) => (
                       <MemberRowSkeleton
                         key={index}
-                        trailing={canManage ? 2 : 0}
+                        trailing={canManage ? (canDelete ? 2 : 1) : 0}
                         className="px-4 py-3"
                       />
                     ))}
@@ -827,7 +860,10 @@ export function ManageMembersDrawer({
                         type="button"
                         ref={assignTriggerRef}
                         className={panelAssignButton}
-                        onClick={() => setAssignMembersOpen(true)}
+                        onClick={() => {
+                          setActionError("")
+                          setAssignMembersOpen(true)
+                        }}
                         disabled={submitting}
                       >
                         <PlusIcon width="14" height="14" /> Assign
@@ -975,18 +1011,20 @@ export function ManageMembersDrawer({
                                             aria-hidden="true"
                                           />
                                         </button>
-                                        <button
-                                          id={`member-remove-${member.id}`}
-                                          type="button"
-                                          className={panelDangerIcon}
-                                          aria-label={`Remove ${member.fullName || member.email || member.user?.email || "employee"} from department`}
-                                          disabled={submitting}
-                                          onClick={() =>
-                                            void handleRemoveMember(member.id)
-                                          }
-                                        >
-                                          <TrashIcon width="15" height="15" />
-                                        </button>
+                                        {canDelete && (
+                                          <button
+                                            id={`member-remove-${member.id}`}
+                                            type="button"
+                                            className={panelDangerIcon}
+                                            aria-label={`Remove ${member.fullName || member.email || member.user?.email || "employee"} from department`}
+                                            disabled={submitting}
+                                            onClick={() =>
+                                              void handleRemoveMember(member.id)
+                                            }
+                                          >
+                                            <TrashIcon width="15" height="15" />
+                                          </button>
+                                        )}
                                       </div>
                                     )}
                                   </div>
@@ -1139,20 +1177,24 @@ export function ManageMembersDrawer({
                                       ),
                                       disabled: teamMembers.length === 0,
                                     },
-                                    {
-                                      action: "delete",
-                                      label: (
-                                        <span className="flex items-center gap-2">
-                                          <Trash2
-                                            size={14}
-                                            aria-hidden="true"
-                                          />
-                                          Delete team
-                                        </span>
-                                      ),
-                                      className:
-                                        "text-[color:var(--portal-danger,#c33945)] hover:bg-[var(--portal-danger-hover,#fff0f1)] focus:bg-[var(--portal-danger-hover,#fff0f1)] focus:text-[color:var(--portal-danger,#c33945)] focus-visible:bg-[var(--portal-danger-hover,#fff0f1)]",
-                                    },
+                                    ...(canDelete
+                                      ? [
+                                          {
+                                            action: "delete" as const,
+                                            label: (
+                                              <span className="flex items-center gap-2">
+                                                <Trash2
+                                                  size={14}
+                                                  aria-hidden="true"
+                                                />
+                                                Delete team
+                                              </span>
+                                            ),
+                                            className:
+                                              "text-[color:var(--portal-danger,#c33945)] hover:bg-[var(--portal-danger-hover,#fff0f1)] focus:bg-[var(--portal-danger-hover,#fff0f1)] focus:text-[color:var(--portal-danger,#c33945)] focus-visible:bg-[var(--portal-danger-hover,#fff0f1)]",
+                                          },
+                                        ]
+                                      : []),
                                   ]}
                                   onAction={(action) => {
                                     if (action === "edit") {
@@ -1162,6 +1204,7 @@ export function ManageMembersDrawer({
                                         document.getElementById(
                                           `team-manage-${team.id}`,
                                         )
+                                      setActionError("")
                                       setTeamAssignSearch("")
                                       setAssignTeamId(team.id)
                                     } else if (action === "remove") {
@@ -1444,6 +1487,7 @@ export function ManageMembersDrawer({
         onBack={closeAssignMembers}
       >
         <div className="grid min-h-0 flex-1 content-start gap-3 overflow-y-auto overscroll-contain px-6 py-5 max-[560px]:px-5">
+          {actionError && <SidePanelAlert>{actionError}</SidePanelAlert>}
           <SearchField
             id="member-assign-search"
             label="Search employees to assign"

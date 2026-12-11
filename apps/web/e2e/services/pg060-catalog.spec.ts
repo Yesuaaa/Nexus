@@ -416,7 +416,7 @@ test("PG-060 T020 cold submit feedback and one in-flight request", async ({
         .filter({ hasText: /^Synthetic submission error$/ }),
     ).toBeVisible()
     await expect
-      .soft(page.getByText("Request not submitted", { exact: true }))
+      .soft(page.getByText("Request not confirmed", { exact: true }))
       .toBeVisible()
     await send.press("Enter")
     await page.keyboard.press("Enter")
@@ -447,6 +447,115 @@ test("PG-060 T020 cold submit feedback and one in-flight request", async ({
   } finally {
     delayed.resolve()
   }
+})
+
+test("a booking edited after a lost response is never booked twice", async ({
+  page,
+}) => {
+  await restoreSession(page, "USER", { initialServices: services })
+  await page.route("**/api/client/services/alpha/specialists", (route) =>
+    route.fulfill({ json: { specialists: [] } }),
+  )
+  const submissions: { submissionKey: string; goals: string }[] = []
+  await page.route("**/api/client/service-requests", async (route) => {
+    submissions.push(
+      route.request().postDataJSON() as {
+        submissionKey: string
+        goals: string
+      },
+    )
+    if (submissions.length === 1) return route.abort()
+    if (submissions.length === 2)
+      return route.fulfill({
+        status: 409,
+        json: {
+          error:
+            "This request was already submitted with different details. Start a new request to make changes.",
+          code: "REQUEST_ALREADY_SUBMITTED",
+        },
+      })
+    return route.fulfill({
+      status: 201,
+      json: {
+        serviceRequest: {
+          id: "second-request",
+          referenceNumber: "SR-SECOND",
+          status: "SUBMITTED",
+          createdAt: timestamp,
+        },
+      },
+    })
+  })
+  await page.goto("/services")
+  await explore(page, "Alpha").click()
+  await enterRequirements(page)
+  const send = page.getByRole("button", {
+    name: "Submit service request for review",
+    exact: true,
+  })
+  const alert = catalog(page).getByRole("alert")
+  await send.click()
+  await expect(alert).toContainText("couldn’t confirm that your request was")
+  await page
+    .getByRole("textbox", { name: "Project goals", exact: true })
+    .fill("Edited goals")
+  await send.click()
+  await expect(
+    alert.getByRole("link", { name: "Booked Requests" }),
+  ).toHaveAttribute("href", "/service-requests")
+  expect(submissions[1].submissionKey).toBe(submissions[0].submissionKey)
+  await alert.getByRole("button", { name: "Start a new request" }).click()
+  await expect(alert).toHaveCount(0)
+  await send.click()
+  await expect(page.getByText("SR-SECOND", { exact: true })).toBeVisible()
+  expect(submissions[2].submissionKey).not.toBe(submissions[0].submissionKey)
+  expect(submissions[2].goals).toBe("Edited goals")
+})
+
+test("a package withdrawn while the form is open reloads the current packages", async ({
+  page,
+}) => {
+  await restoreSession(page, "USER", { initialServices: services })
+  await page.route("**/api/client/services/alpha/specialists", (route) =>
+    route.fulfill({ json: { specialists: [] } }),
+  )
+  await page.goto("/services")
+  await explore(page, "Alpha").click()
+  await enterRequirements(page)
+  const renewed = {
+    ...services[0],
+    packages: [
+      {
+        ...services[0].packages[0],
+        id: "alpha-renewed",
+        name: "Alpha Renewed",
+      },
+    ],
+  }
+  await page.route("**/api/client/services/alpha", (route) =>
+    route.fulfill({ json: { service: renewed } }),
+  )
+  await page.route("**/api/client/service-requests", (route) =>
+    route.fulfill({
+      status: 409,
+      json: {
+        error:
+          "This package is no longer available. Go back and choose a current package.",
+      },
+    }),
+  )
+  await page
+    .getByRole("button", {
+      name: "Submit service request for review",
+      exact: true,
+    })
+    .click()
+  await expect(
+    catalog(page).getByRole("button", { name: "Select Alpha Renewed" }),
+  ).toBeVisible()
+  await expect(catalog(page)).toContainText(
+    "Your package is no longer available.",
+  )
 })
 
 test("PG-060 T025 portal distinguishes anonymous client and management admission", async ({

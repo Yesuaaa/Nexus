@@ -7,6 +7,10 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import { Info } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { usePortalAccount } from "@/features/auth/providers/account-context"
+import {
+  DataTableEmptyState,
+  DataTableErrorState,
+} from "@/components/ui/responsive-data-table"
 import { focusRing } from "@/components/layout/styles"
 import { cn } from "@/lib/utils"
 import { Tabs } from "@/components/ui/tabs"
@@ -82,12 +86,12 @@ function InternalConversationPanel({
   const markRead = transport?.markRead ?? markInternalConversationRead
   const sendMessage = transport?.sendMessage ?? sendInternalMessage
   const { changeMessage, refreshMessages } = transport ?? internalMessageActions
-  const [replyTargetId, setReplyTargetId] = useState<string>()
   const conversationLabel =
     kind === "project" ? "Project conversation" : "Internal conversation"
   const { formatDate } = useDatePreferences()
 
   const account = usePortalAccount()
+  const isClient = account.role === "USER"
   const [accessLost, setAccessLost] = useState(false)
   const accessRevoked = useRef(false)
   const {
@@ -99,6 +103,9 @@ function InternalConversationPanel({
     reload,
     draft,
     setDraft,
+    discardDraft,
+    replyTargetId,
+    setReplyTargetId,
     sending,
     sendError,
     olderLoading,
@@ -112,16 +119,13 @@ function InternalConversationPanel({
   } = useConversationThread<InternalConversationHistory>({
     loadOlderPage: (cursor, signal) =>
       getHistory(conversationId, cursor, signal),
-    replyToId: replyTargetId,
+    draftKey: `${account.id}:${kind}:${conversationId}`,
     send: (body, key, _thread, replyToId) =>
       sendMessage(conversationId, body, key, replyToId),
     readConversationId: () => conversationId,
     markRead,
     onConversationRead,
-    onSent: (message) => {
-      setReplyTargetId(undefined)
-      onLatestMessage?.(conversationId, message)
-    },
+    onSent: (message) => onLatestMessage?.(conversationId, message),
     onAccessLost: () => revokeAccess(),
   })
   const messageActions = useMessageActions({
@@ -146,9 +150,9 @@ function InternalConversationPanel({
   const revokeAccess = useCallback(() => {
     accessRevoked.current = true
     setHistory(null)
-    setDraft("")
+    discardDraft()
     setAccessLost(true)
-  }, [setDraft, setHistory])
+  }, [discardDraft, setHistory])
   const typingIndicator = useTypingIndicator(
     kind === "project" ? "project" : "internal",
     conversationId,
@@ -190,7 +194,6 @@ function InternalConversationPanel({
             revokeAccess()
             return
           }
-          setHistory(null)
           setError(
             errorMessage(reason, "Couldn't load this internal conversation."),
           )
@@ -299,6 +302,8 @@ function InternalConversationPanel({
               >
                 You no longer have access to this conversation.
               </p>
+            ) : !history && error && isClient ? (
+              <DataTableErrorState message={error} onRetry={reload} />
             ) : !history ? (
               <p className="p-4 text-xs text-[color:var(--portal-secondary-text,#52627a)]">
                 {error
@@ -327,33 +332,37 @@ function InternalConversationPanel({
                   onScroll={onLogScroll}
                   className="min-h-0 flex-1 overflow-y-auto px-7 py-5 focus-visible:outline-none max-[767px]:px-4"
                 >
-                  {!timeline.length && (
-                    <p className="my-3 text-center text-xs text-[color:var(--portal-secondary-text,#52627a)]">
-                      No messages yet. Start the conversation below.
-                    </p>
+                  {!timeline.length && isClient ? (
+                    <DataTableEmptyState
+                      title="No messages yet. Start the conversation below."
+                      announce={false}
+                    />
+                  ) : (
+                    !timeline.length && (
+                      <p className="my-3 text-center text-xs text-[color:var(--portal-secondary-text,#52627a)]">
+                        No messages yet. Start the conversation below.
+                      </p>
+                    )
                   )}
                   {timeline.map((message, index) => {
                     const own = message.sender.id === account.id
                     const previous = timeline[index - 1]
                     const next = timeline[index + 1]
-                    const date = new Date(message.createdAt)
+                    const day = formatDate(message.createdAt)
                     const newDay =
-                      !previous ||
-                      date.toDateString() !==
-                        new Date(previous.createdAt).toDateString()
+                      !previous || formatDate(previous.createdAt) !== day
                     const grouped =
                       !newDay && previous?.sender.id === message.sender.id
                     const groupedWithNext = Boolean(
                       next &&
-                      date.toDateString() ===
-                        new Date(next.createdAt).toDateString() &&
+                      formatDate(next.createdAt) === day &&
                       next.sender.id === message.sender.id,
                     )
                     return (
                       <div key={message.id}>
                         {newDay && (
                           <p className="mt-0 mb-5 text-center text-[11px] text-[color:var(--portal-muted-foreground,#8791a2)]">
-                            {formatDate(date)}
+                            {day}
                           </p>
                         )}
                         <ConversationMessage
@@ -370,7 +379,9 @@ function InternalConversationPanel({
                           }
                           grouped={grouped}
                           groupedWithNext={groupedWithNext}
-                          showSender={Boolean(history.participants)}
+                          showSender={Boolean(
+                            history.group || history.participants,
+                          )}
                           {...messageActions.forMessage(
                             message,
                             message.sender.fullName || "Participant",
@@ -426,7 +437,9 @@ function InternalConversationPanel({
                 ) : (
                   <p className="m-0 shrink-0 border-t border-[color:var(--portal-border,#cbd5e1)] px-5 py-4 text-xs text-[color:var(--portal-secondary-text,#52627a)]">
                     {history.archived
-                      ? "This project is complete or cancelled. The chat is archived and read-only."
+                      ? kind === "project"
+                        ? "This project is complete or cancelled. The chat is archived and read-only."
+                        : "This chat is archived and read-only."
                       : "Messaging is unavailable for this account."}
                   </p>
                 )}

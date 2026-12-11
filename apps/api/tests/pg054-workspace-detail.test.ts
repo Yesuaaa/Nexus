@@ -951,10 +951,21 @@ test("PG-054-T012 lifecycle", async (t) => {
     where: { id: milestone.id },
     data: { deliveryStatus: "SENT_TO_CLIENT" },
   })
-  for (const status of ["PLANNED", "CANCELLED"] as const) {
-    await f.prisma.project.update({ where: { id: sibling }, data: { status } })
-    await reject("V084-" + status, "COMPLETE", [409])
-  }
+  await f.prisma.project.update({
+    where: { id: sibling },
+    data: { status: "PLANNED" },
+  })
+  await reject("V084-PLANNED", "COMPLETE", [409])
+  // A workspace whose services were all cancelled must never become completed.
+  await f.prisma.project.updateMany({
+    where: { id: { in: [project.id, sibling] } },
+    data: { status: "CANCELLED" },
+  })
+  await reject("V084-CANCELLED", "COMPLETE", [409])
+  await f.prisma.project.update({
+    where: { id: project.id },
+    data: { status: "IN_PROGRESS" },
+  })
   await f.prisma.project.update({
     where: { id: sibling },
     data: { status: "COMPLETED" },

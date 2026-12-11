@@ -137,6 +137,11 @@ for (const width of [1440, 390]) {
       page.getByRole("heading", { name: "Booked Requests", exact: true }),
     ).toBeVisible()
     await expect(page.getByText("Showing 1–10 of 12")).toBeVisible()
+    const overview = page.getByRole("region", { name: "Your request overview" })
+    const breakdown = overview.getByLabel("Open requests by status")
+    const blocks = breakdown.locator("> div")
+    await expect(blocks).toContainText(["50%", "0%", "0%"])
+    await expect(overview.getByText("Concluded · 6 requests")).toBeVisible()
     await page.getByRole("button", { name: "Next page", exact: true }).click()
     await expect(page.getByText("Showing 11–12 of 12")).toBeVisible()
     await page
@@ -148,6 +153,7 @@ for (const width of [1440, 390]) {
       .getByRole("searchbox", { name: "Search service requests" })
       .fill("redesign 11")
     await expect(page.getByText("Showing 1–1 of 1")).toBeVisible()
+    await expect(blocks).toContainText(["50%", "0%", "0%"])
     await page
       .getByRole("button", {
         name: "More actions for Web Development",
@@ -239,18 +245,34 @@ test("request history retries errors and shows the first-request empty state", a
         })
   })
   await page.goto("/service-requests")
-  await expect(page.getByRole("main").getByRole("alert")).toContainText(
-    "Requests temporarily unavailable",
-  )
+  const table = page.getByRole("table", { name: "Your service requests" })
+  const failure = table.getByRole("alert")
+  await expect(failure).toContainText("Requests temporarily unavailable")
+  await expect(failure.locator("..")).toHaveCSS("min-height", "150px")
+  const overview = page.getByRole("region", { name: "Your request overview" })
+  const breakdown = overview.getByLabel("Open requests by status")
+  await expect(overview.getByText("Request data unavailable")).toBeVisible()
+  await expect(breakdown).toHaveCount(0)
   unavailable = false
   await page.getByRole("button", { name: "Try again", exact: true }).click()
-  const table = page.getByRole("table", { name: "Your service requests" })
+  const emptyRow = table.getByRole("row").filter({
+    hasText: "No service requests yet. Browse services to get started.",
+  })
   await expect(
     table.getByText(
       "No service requests yet. Browse services to get started.",
       { exact: true },
     ),
   ).toBeVisible()
+  await expect(emptyRow.getByRole("cell").locator("> div")).toHaveCSS(
+    "min-height",
+    "170px",
+  )
+  await expect(
+    page.getByText("Showing 0–0 of 0", { exact: true }),
+  ).toBeVisible()
+  await expect(breakdown.locator("> div")).toContainText(["0%", "0%", "0%"])
+  await expect(overview.getByText("Concluded · 0 requests")).toBeVisible()
   await expect(
     table.getByRole("columnheader", {
       name: "Service and package",
@@ -268,6 +290,9 @@ test("history renders the manager lifecycle statuses", async ({ page }) => {
   const statuses = [
     "SUBMITTED",
     "UNDER_REVIEW",
+    "UNDER_REVIEW",
+    "ACTIVATED",
+    "ACTIVATED",
     "ACTIVATED",
     "CANCELLED",
     "CONCLUDED",
@@ -283,9 +308,11 @@ test("history renders the manager lifecycle statuses", async ({ page }) => {
         page: 1,
         pageSize: 10,
         summary: {
-          total: 5,
+          total: 8,
           pending: 1,
-          inProgress: 2,
+          inProgress: 5,
+          underConsultation: 2,
+          activated: 3,
           completed: 1,
           cancelled: 1,
         },
@@ -297,6 +324,21 @@ test("history renders the manager lifecycle statuses", async ({ page }) => {
   await expect(
     page.getByRole("heading", { name: "Booked Requests", exact: true }),
   ).toBeVisible()
+  const overview = page.getByRole("region", { name: "Your request overview" })
+  const blocks = overview.getByLabel("Open requests by status").locator("> div")
+  await expect(blocks).toContainText(["13%", "25%", "38%"])
+  await expect(
+    overview.getByText("Under Consultation", { exact: true }),
+  ).toBeVisible()
+  await expect(overview.getByText("Activated", { exact: true })).toBeVisible()
+  const [pendingWidth, consultationWidth, activatedWidth] =
+    await blocks.evaluateAll((items) =>
+      items.map((item) => item.getBoundingClientRect().width),
+    )
+  expect(consultationWidth / pendingWidth).toBeCloseTo(2, 2)
+  expect(activatedWidth / pendingWidth).toBeCloseTo(3, 2)
+  await expect(overview.getByText("Concluded · 1 request")).toBeVisible()
+  await expect(overview.getByText("Cancelled · 1 request")).toBeVisible()
   const table = page.getByRole("table")
   for (const label of [
     "Pending",
@@ -305,7 +347,7 @@ test("history renders the manager lifecycle statuses", async ({ page }) => {
     "Cancelled",
     "Concluded",
   ])
-    await expect(table.getByText(label, { exact: true })).toBeVisible()
+    await expect(table.getByText(label, { exact: true }).first()).toBeVisible()
 })
 
 for (const role of ["ADMIN", "STAFF", "SUPERADMIN"]) {

@@ -27,6 +27,37 @@ export const clientProjectScope = (
   ],
 })
 
+const deliverableFileSelect = {
+  id: true,
+  name: true,
+  mimeType: true,
+  size: true,
+  createdAt: true,
+} satisfies Prisma.WorkflowFileSelect
+
+// While staff prepare the version a client asked for, the client keeps the
+// version they returned, so the deliverable does not drop off their project.
+const clientDeliverableWhere = (
+  userId: string,
+): Prisma.ProjectMilestoneWhereInput => ({
+  OR: [
+    {
+      deliveryStatus: "SENT_TO_CLIENT",
+      workflowFile: { clientVisible: true },
+    },
+    {
+      deliveryStatus: { not: "SENT_TO_CLIENT" },
+      clientReviews: {
+        some: {
+          clientId: userId,
+          status: "REVISION_REQUESTED",
+          workflowFile: { clientVisible: true },
+        },
+      },
+    },
+  ],
+})
+
 function contributorScope(
   userId: string,
   projectId: string,
@@ -168,28 +199,17 @@ export async function getProject(userId: string, id: string) {
           },
         }),
       )
-      const deliverables = isClient
+      const sharedMilestones = isClient
         ? await tx.projectMilestone.findMany({
-            where: {
-              projectId: id,
-              deliveryStatus: "SENT_TO_CLIENT",
-              workflowFile: { clientVisible: true },
-            },
+            where: { projectId: id, ...clientDeliverableWhere(userId) },
             select: {
               id: true,
               title: true,
               description: true,
               expectedFileType: true,
+              deliveryStatus: true,
               sentToClientAt: true,
-              workflowFile: {
-                select: {
-                  id: true,
-                  name: true,
-                  mimeType: true,
-                  size: true,
-                  createdAt: true,
-                },
-              },
+              workflowFile: { select: deliverableFileSelect },
               clientReviews: {
                 where: { clientId: userId },
                 orderBy: { createdAt: "desc" },
@@ -199,12 +219,28 @@ export async function getProject(userId: string, id: string) {
                   note: true,
                   workflowFileId: true,
                   createdAt: true,
+                  workflowFile: { select: deliverableFileSelect },
                 },
               },
             },
             orderBy: [{ displayOrder: "asc" }, { id: "asc" }],
           })
         : []
+      const deliverables = sharedMilestones.map(
+        ({ deliveryStatus, workflowFile, clientReviews, ...milestone }) => ({
+          ...milestone,
+          workflowFile:
+            deliveryStatus === "SENT_TO_CLIENT"
+              ? workflowFile
+              : (clientReviews[0]?.workflowFile ?? null),
+          clientReviews: clientReviews.map(
+            ({ workflowFile: _reviewedFile, ...review }) => {
+              void _reviewedFile
+              return review
+            },
+          ),
+        }),
+      )
       const changeRequests =
         isClient || canReviewChanges
           ? await tx.projectChangeRequest.findMany({
@@ -322,12 +358,7 @@ export async function listClientProjects(userId: string) {
           _count: {
             select: {
               staff: { where: visibleProjectAssignment },
-              milestones: {
-                where: {
-                  deliveryStatus: "SENT_TO_CLIENT",
-                  workflowFile: { clientVisible: true },
-                },
-              },
+              milestones: { where: clientDeliverableWhere(userId) },
             },
           },
         },
@@ -414,6 +445,26 @@ export async function updateClientProjectBrief(
   return getProject(userId, projectId)
 }
 
+const projectEventSelect = {
+  id: true,
+  name: true,
+  requestId: true,
+  request: { select: { workflow: { select: { requestId: true } } } },
+} satisfies Prisma.ProjectSelect
+
+/** Records a client's action and notifies the responsible Department Head. */
+async function appendClientEvent(
+  tx: Prisma.TransactionClient,
+  userId: string,
+  project: Prisma.ProjectGetPayload<{ select: typeof projectEventSelect }>,
+  type: string,
+  summary: string,
+) {
+  // Events belong to a booking workflow; older projects may not have one.
+  if (project.requestId && project.request?.workflow)
+    await appendEvent(tx, project.requestId, userId, type, summary, project.id)
+}
+
 export async function createProjectChangeRequest(
   userId: string,
   projectId: string,
@@ -434,7 +485,7 @@ export async function createProjectChangeRequest(
     await lockRows(tx, "Project", projectId)
     const project = await tx.project.findFirst({
       where: { id: projectId, ...clientProjectScope(userId) },
-      select: { id: true, status: true },
+      select: { ...projectEventSelect, status: true },
     })
     if (!project)
       throw new ServiceRequestsError(404, "Active project not found")
@@ -477,6 +528,13 @@ export async function createProjectChangeRequest(
       where: { id: projectId },
       data: { updatedAt: new Date() },
     })
+    await appendClientEvent(
+      tx,
+      userId,
+      project,
+      "PROJECT_CHANGE_REQUESTED",
+      `The client asked for a change to “${project.name}”. Review the request in Project Workspace.`,
+    )
     await writeProjectLog(
       tx,
       userId,
@@ -839,7 +897,7 @@ export async function reviewClientDeliverable(
     await lockRows(tx, "Project", projectId)
     const project = await tx.project.findFirst({
       where: { id: projectId, ...clientProjectScope(userId) },
-      select: { id: true, status: true },
+      select: { ...projectEventSelect, status: true },
     })
     if (!project)
       throw new ServiceRequestsError(404, "Active project not found")
@@ -878,6 +936,17 @@ export async function reviewClientDeliverable(
       where: { id: projectId },
       data: { updatedAt: new Date() },
     })
+    await appendClientEvent(
+      tx,
+      userId,
+      project,
+      decision === "APPROVED"
+        ? "PROJECT_DELIVERABLE_CLIENT_APPROVED"
+        : "PROJECT_DELIVERABLE_REVISION_REQUESTED",
+      decision === "APPROVED"
+        ? `The client approved “${milestone.title}”.`
+        : `The client asked for a revision of “${milestone.title}”. Read their note in Project Workspace.`,
+    )
     await writeProjectLog(
       tx,
       userId,
@@ -903,18 +972,32 @@ export async function getClientDeliverableFile(
         id: milestoneId,
         projectId,
         project: clientProjectScope(userId),
-        deliveryStatus: "SENT_TO_CLIENT",
-        workflowFile: { clientVisible: true },
+        ...clientDeliverableWhere(userId),
       },
       select: {
-        workflowFile: {
-          select: { name: true, mimeType: true, size: true, data: true },
+        deliveryStatus: true,
+        workflowFileId: true,
+        clientReviews: {
+          where: { clientId: userId },
+          orderBy: { createdAt: "desc" },
+          take: 1,
+          select: { workflowFileId: true },
         },
       },
     })
-    if (!milestone?.workflowFile)
+    const fileId =
+      milestone?.deliveryStatus === "SENT_TO_CLIENT"
+        ? milestone.workflowFileId
+        : milestone?.clientReviews[0]?.workflowFileId
+    const file = fileId
+      ? await tx.workflowFile.findFirst({
+          where: { id: fileId, clientVisible: true },
+          select: { name: true, mimeType: true, size: true, data: true },
+        })
+      : null
+    if (!file)
       throw new ServiceRequestsError(404, "Shared deliverable not found")
-    return milestone.workflowFile
+    return file
   })
 }
 

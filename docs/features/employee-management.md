@@ -10,7 +10,7 @@ Employee Management is available to Superadmins and Admins with employee read ac
 
 The directory uses the existing EXP admin canvas, Inter typography, navy actions, compact tables, and shadcn/Radix components. These choices keep the page consistent with Account Management and Department Management. Motion is limited to the existing dialog, menu, and drawer transitions.
 
-Admins can search, filter, and page through employee records; add or edit employment details; view an employee drawer; and update employment status. Adding an employee creates a portal account in the same transaction. Superadmins choose Staff or Admin when creating an employee. Admins with employee creation access create Staff accounts. The directory is based on undeleted Admin and Staff accounts. Accounts without a linked HR record appear with Not set employment fields; editing them opens Complete employee details and creates only the HR profile. Orphan employee records stay stored but do not appear. Editing employment details never accepts a password. Employee Management does not expose arbitrary account linking or unlinking.
+Admins can search, filter, and page through employee records; add or edit employment details; view an employee drawer; and update employment status. Adding an employee creates a portal account in the same transaction. Superadmins choose Staff or Admin when creating an employee. Admins with employee creation access create Staff accounts. The directory lists undeleted Admin and Staff accounts, then employee records without a login. Accounts without a linked HR record appear with Not set employment fields; editing them opens Complete employee details and creates only the HR profile. Employee records without a login show "No login" and can still be viewed, edited, marked active or inactive, and given a new login. Editing employment details never accepts a password. Employee Management does not expose arbitrary account linking or unlinking.
 
 The Department Management Employees and Teams drawer assigns people to departments and teams without changing portal-account associations or access. Portal-user provisioning and employee synchronization remain managed by their existing flows.
 
@@ -18,15 +18,17 @@ The Department Management Employees and Teams drawer assigns people to departmen
 
 Employees have their own employee ID, personal information, department, position, employment type, status, required start date, and optional team. Active and On Leave allow sign-in. Inactive disables sign-in and revokes sessions. `POST /api/employees` accepts `accountRole` as `STAFF` or `ADMIN` and defaults to `STAFF` when omitted. The server only accepts `ADMIN` from Superadmins. New logins mirror the employee's name, email, contact number, position, department, and team.
 
-Department and team assignments are validated together. Profile edits mirror name, email, contact number, department, team, and position into the linked account while retaining its ID, password, role, and activation state. Department heads and team leads must be reassigned before an update that would leave them without the required assignment.
+Department and team assignments are validated together. Profile edits mirror name, email, contact number, department, team, and position into the linked account while retaining its ID, password, role, and activation state. Only a Superadmin can change the email of an Admin's account; for everyone else, including that Admin, the API refuses the change and the form shows the email as read-only.
+
+Edit forms for employees, departments, and teams send only the fields that changed. Employee and department edits also send the `updatedAt` they started from as `expectedUpdatedAt`; when the record changed since, the API answers 409 with code `STALE_RECORD` and the form keeps what was typed on top of the latest details. Department heads and team leads must be reassigned before an update that would leave them without the required assignment.
 
 ## Validation
 
 The form shows an error after a field loses focus or when submission focuses the first invalid field. A reserved message line keeps the layout steady. The API enforces the same rules:
 
-- Employee ID is required, starts with EXP-, and is limited to 40 characters using letters, numbers, hyphens, and underscores. The form fixes the prefix and allows editing the suffix. Automatically provisioned employees also receive EXP- IDs. Existing records are not bulk-renumbered.
+- Employee ID is required, starts with EXP-, and is limited to 40 characters using letters, numbers, hyphens, and underscores. The form fixes the prefix and allows editing the suffix. Automatically provisioned employees also receive EXP- IDs. Existing records are not bulk-renumbered: an older EMP- ID stays until someone types a new one.
 - Full name is required, 2 to 100 characters, starts with a letter, and accepts Unicode letters, combining marks (an accent typed separately, Devanagari or Thai vowel signs), spaces, hyphens, apostrophes, and periods, the same rule as registration and the profile page. Names are saved in Unicode NFC form, so "José" typed with a separate accent is stored like the precomposed spelling.
-- Email is required, must be valid, and must end in `.com` or `.ph`; contact number is required, must have 11 digits, and start with `08` or `09`.
+- Email is required and must be valid; contact number is required, must have 11 digits, and start with `08` or `09`.
 - Position and start date are required. Position is 2 to 100 characters, must include a letter, and accepts letters, any Unicode number (such as 2 or Ⅱ), spaces, and `. , : ' & / ( ) + # _ - – —`, for example "UI/UX Designer", "C++ Developer", "R&D Lead", "Engineer II – Platform", or "QA_Lead". Department Management uses the same rule for member positions. The start date must be a real calendar date. New employees must have a start date on or after the current date in Asia/Manila.
 - Employment type and department are required. Team requires an explicit team selection or the `No team` option.
 - Adding an employee or creating a login through the separate modal requires a password and confirmation. Both password fields have Show/Hide buttons. Passwords require at least 12 characters with uppercase, lowercase, number, and special character.
@@ -65,7 +67,7 @@ Migration `20261026110000_temporary_department_head_coverage` adds the handoff t
 
 ## Update — 2026-10-30: Login lifecycle
 
-Edit Employee includes the linked account's name, email, and contact information. Superadmins can also change another Admin account's role and reset its password from the edit panel. The separate Create login account modal calls POST /api/employees/:id/account and provisions an employee without an existing login.
+Edit Employee includes the linked account's name, email, and contact information. Superadmins can also change another Admin or Staff account's role and reset its password from the edit panel. The separate Create login account modal calls POST /api/employees/:id/account and provisions an employee without an existing login.
 
 Use **Deactivate account** or **Reactivate account** from the row menu. Deactivation suspends open shifts and revokes sessions. Reactivation restores sign-in with the existing password. Deactivating a department head prompts for temporary coverage.
 
@@ -85,11 +87,13 @@ Accounts awaiting an HR profile can still be deactivated or reactivated. Archive
 
 ## Account-based directory
 
-GET /api/employees starts from User records with role ADMIN or STAFF and accountDeletedAt=null, then joins Employee by userId. Account name, email and contact information come from User. The EXP ID and employment details come from Employee. The directory displays one status per account. Inactive accounts remain visible. Deleted accounts, client accounts, Superadmins, and employee-only records are excluded. Missing HR fields are null (the employee ID is an empty string) and display as Not set. Employment filters exclude rows without matching HR details. Search uses account identity and linked employee ID, with stable account-based pagination. No accounts are linked by email.
+GET /api/employees starts from User records with role ADMIN or STAFF and accountDeletedAt=null, then joins Employee by userId. Account name, email and contact information come from User. The EXP ID and employment details come from Employee. The directory displays one status per account. Inactive accounts remain visible. Deleted accounts, client accounts, and Superadmins are excluded. Employee records without an account follow the accounts, with a null accountId and accountRole, so permanently deleting a login never hides the HR record. `pageSize` is optional, from 1 to 100, and defaults to 10. Missing HR fields are null (the employee ID is an empty string) and display as Not set. Employment filters exclude rows without matching HR details. Search uses account identity and linked employee ID, with stable account-based pagination. No accounts are linked by email.
 
 The directory shows **On Leave** when an active employee has approved leave minutes for the current Manila calendar day. Sign-in stays enabled during leave. The directory returns to **Active** when the covered dates end or the approval is reversed, and deactivated accounts display **Inactive**.
 
 Rows without HR details carry accountId, hasEmployeeRecord=false, and a directory ID prefixed with account:. Viewing and login actions work for these rows. POST /api/employees/accounts/:accountId/profile creates the HR profile transactionally for an eligible account without creating or resetting credentials. Duplicate/concurrent profiles are rejected.
+
+GET /api/employees/team-options?departmentId= returns only the ID and name of a department's teams to employee readers. The employee form uses it, so adding or editing an employee does not need Department Management access.
 
 Archive uses GET /api/employees?archived=true. POST /api/employees/:id/account/restore returns an archived Staff login to the directory as inactive and requires the Employee Management edit grant. DELETE /api/employees/:id/account requires an inactive account and archives it with session revocation. DELETE /api/employees/:id/account/permanent requires an archived inactive Staff account and preserves the HR record while clearing account-based relationships. Foreign-key-protected history blocks permanent deletion. Archived credentials cannot authenticate or be recreated through the login-creation endpoint. No existing database rows are changed automatically.
 

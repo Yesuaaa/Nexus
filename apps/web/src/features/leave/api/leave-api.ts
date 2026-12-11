@@ -94,7 +94,10 @@ export function leaveRequests(
       search,
       type,
       status,
-      ...(from && to ? { from, to } : {}),
+      // The API takes both ends, so an unset one stays open.
+      ...(from || to
+        ? { from: from || "0001-01-01", to: to || "9999-12-31" }
+        : {}),
     })}`,
     { signal },
   )

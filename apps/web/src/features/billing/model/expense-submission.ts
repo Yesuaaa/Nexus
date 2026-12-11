@@ -1,3 +1,5 @@
+import { ApiError } from "../../auth/api/auth-api.ts"
+
 export type ExpenseSubmission = {
   idempotencyKey: string
   description: string
@@ -17,6 +19,23 @@ export type ExpenseSubmission = {
 }
 
 const storeName = "pending"
+
+// Conflicts that concern the record itself, never an earlier attempt with the
+// same key: the API answers a key it has already used before checking these.
+const refusalCodes = ["REQUEST_CLOSED", "REPLACEMENT_UNAVAILABLE"]
+
+/**
+ * Whether the server certainly created nothing for this submission, so the
+ * saved copy can go and the form can reopen. Anything else (lost response,
+ * timeout, key conflict, changed session) has to be retried with the same key.
+ */
+export function submissionRefused(reason: unknown, firstAttempt: boolean) {
+  if (!(reason instanceof ApiError)) return false
+  if (reason.code && refusalCodes.includes(reason.code)) return true
+  if ([400, 413, 422].includes(reason.status)) return true
+  // Can be answered before the key is looked up, so on a retry they prove nothing.
+  return firstAttempt && [403, 404].includes(reason.status)
+}
 
 async function openSubmissions() {
   return new Promise<IDBDatabase>((resolve, reject) => {
@@ -75,6 +94,24 @@ export function clearBillingSubmission(
     }
     return () => undefined
   })
+}
+
+/**
+ * Removes everything this account left waiting, receipts included, when the
+ * person signs out. Signing out must still work if the browser blocks storage.
+ */
+export async function forgetAccountSubmissions(accountId: string) {
+  const payments = `vendor-payment:${accountId}:`
+  try {
+    await submissionTransaction("readwrite", (store) => {
+      store.delete(accountId)
+      store.delete(`invoice:${accountId}`)
+      store.delete(IDBKeyRange.bound(payments, payments + "￿"))
+      return () => undefined
+    })
+  } catch {
+    // Nothing was stored, or nothing more can be done here.
+  }
 }
 
 export function readExpenseSubmission(accountId: string) {

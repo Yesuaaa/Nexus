@@ -342,7 +342,7 @@ test(
         assert.equal(
           body.events.find((e) => e.id === `consultation-${scheduled.id}`)
             ?.href,
-          `/messages?request=${encodeURIComponent(booking.id)}`,
+          `/workflow-approvals?request=${encodeURIComponent(booking.id)}`,
         )
         assert.equal(
           body.events.find((e) => e.id === `consultation-${scheduled.id}`)

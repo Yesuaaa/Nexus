@@ -42,6 +42,14 @@ export function calendarEventDate(event: CalendarEvent) {
       )
 }
 
+/** Where an event happens, in words; a web address reads as "Online". */
+export function calendarEventPlace(location: unknown) {
+  const place = typeof location === "string" ? location.trim() : ""
+  // "hh" is a placeholder left in older consultations.
+  if (!place || place.toLowerCase() === "hh") return null
+  return place.includes("://") ? "Online" : place
+}
+
 export function calendarEventStatus(event: CalendarEvent, today: string) {
   if (event.completed) return "Completed"
   if (

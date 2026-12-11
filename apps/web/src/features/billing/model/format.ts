@@ -1,6 +1,9 @@
 import type { PillTone } from "@/components/ui/pill"
-export const money = (value: string) =>
-  `₱${Number(value).toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+/** Peso amount; refunds are negative and read as "-₱500.00". */
+export function money(value: string) {
+  const amount = Number(value)
+  return `${amount < 0 ? "-" : ""}₱${Math.abs(amount).toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+}
 
 export const day = (value: string, timeZone = "UTC") =>
   new Date(value).toLocaleDateString("en-PH", {

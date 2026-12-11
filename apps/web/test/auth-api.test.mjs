@@ -298,6 +298,64 @@ test("sign-in stores its session and authenticated requests send one bearer toke
   assert.equal(values.has("nexus.auth.refreshToken"), false)
 })
 
+test("sign-out always clears this tab and reports whether the server session ended", async (t) => {
+  const values = new Map()
+  const descriptor = Object.getOwnPropertyDescriptor(
+    globalThis,
+    "sessionStorage",
+  )
+  Object.defineProperty(globalThis, "sessionStorage", {
+    configurable: true,
+    value: {
+      getItem: (key) => values.get(key) ?? null,
+      setItem: (key, value) => values.set(key, value),
+      removeItem: (key) => values.delete(key),
+    },
+  })
+  t.after(() => {
+    if (descriptor)
+      Object.defineProperty(globalThis, "sessionStorage", descriptor)
+    else delete globalThis.sessionStorage
+  })
+  let reply
+  t.mock.method(globalThis, "fetch", async () => reply())
+  const cases = [
+    ["ended", true, () => new Response(null, { status: 204 })],
+    [
+      "network down",
+      false,
+      () => {
+        throw new TypeError("Failed to fetch")
+      },
+    ],
+    [
+      "server error",
+      false,
+      () => Response.json({ error: "Unavailable" }, { status: 503 }),
+    ],
+    [
+      "session already gone",
+      true,
+      () => Response.json({ error: "Invalid session" }, { status: 401 }),
+    ],
+    [
+      "another request cleared the tokens first",
+      true,
+      () => {
+        clearToken()
+        return new Response(null, { status: 204 })
+      },
+    ],
+  ]
+  for (const [name, ended, respond] of cases) {
+    values.set("nexus.auth.token", "access")
+    values.set("nexus.auth.refreshToken", "refresh")
+    reply = respond
+    assert.equal(await signOut(), ended, name)
+    assert.equal(values.size, 0, name)
+  }
+})
+
 test("a delayed refresh cannot restore a signed-out session", async (t) => {
   const values = new Map([
     ["nexus.auth.token", "expired"],

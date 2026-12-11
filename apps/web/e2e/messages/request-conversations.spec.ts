@@ -1252,14 +1252,12 @@ test("messages page handles an empty inbox and a failed conversation list", asyn
   state.listError = true
   await mock(page, state, "USER")
   await page.goto("/messages")
-  await expect(
-    page.getByText("Couldn't load conversations.", { exact: true }),
-  ).toBeVisible()
-  await expect(
-    page.getByRole("navigation", { name: "Conversations" }).getByRole("alert"),
-  ).toHaveCount(0)
+  const failure = page
+    .getByRole("navigation", { name: "Conversations" })
+    .getByRole("alert")
+  await expect(failure).toContainText("Couldn't load conversations.")
   state.listError = false
-  await page.reload()
+  await failure.getByRole("button", { name: "Try again" }).click()
   await expect(
     page.getByRole("heading", { name: "No conversations yet" }),
   ).toBeVisible()
@@ -1536,9 +1534,11 @@ for (const width of [1440, 390]) {
     await chat
       .getByRole("button", { name: "Save message", exact: true })
       .click()
-    await expect(
-      page.getByText("Message update unavailable. Try again.", { exact: true }),
-    ).toBeVisible()
+    const failureToast = page.getByRole("group", { name: "Message not saved" })
+    await expect(failureToast).toBeVisible()
+    await expect(failureToast).toHaveAccessibleDescription(
+      "Message update unavailable. Try again.",
+    )
     await expect(chat.getByRole("alert")).toHaveCount(0)
     await expect(chat.getByLabel("Edit message", { exact: true })).toHaveValue(
       "Corrected message",
@@ -1581,6 +1581,49 @@ for (const width of [1440, 390]) {
     await client.close()
   })
 }
+
+test("message actions and the inline editor use the dark theme", async ({
+  page,
+}) => {
+  const state = stateFixture()
+  state.messages = [
+    {
+      id: "editable-1",
+      clientMessageId: "original-id",
+      body: "Original message",
+      editedAt: null,
+      deletedAt: null,
+      purgeAt: null,
+      sender: { id: "head-1", fullName: "Dani Head" },
+      createdAt: new Date().toISOString(),
+    },
+  ]
+  await mock(page, state, "STAFF")
+  await page.route("**/api/auth/settings", (route) =>
+    route.fulfill({
+      json: {
+        preferences: { ...defaultPreferences, appearance: "dark" },
+        sessions: [],
+      },
+    }),
+  )
+  await page.goto("/messages?request=booking-1")
+  await expect(page.locator("body")).toHaveAttribute(
+    "data-portal-appearance",
+    "dark",
+  )
+  const chat = page.getByRole("region", { name: "Request conversation" })
+  await chat.getByRole("button", { name: /Actions for your message/ }).click()
+  const menu = page.getByRole("menu")
+  const elevatedSurface = "rgb(32, 42, 59)"
+  await expect(menu).toHaveCSS("background-color", elevatedSurface)
+  await expect(menu.locator("polygon")).toHaveCSS("fill", elevatedSurface)
+  await menu.getByRole("menuitem", { name: "Edit message" }).click()
+  const editor = chat.getByRole("textbox", { name: "Edit message" })
+  await expect(editor).toHaveValue("Original message")
+  await expect(editor).toHaveCSS("background-color", elevatedSurface)
+  await expect(editor).toHaveCSS("color", "rgb(237, 243, 255)")
+})
 
 test("service replies quote an earlier message and preserve the draft when canceled", async ({
   page,

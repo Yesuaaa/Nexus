@@ -29,6 +29,7 @@ import {
   uploadProjectDeliverable,
   type ProjectDeliverable,
 } from "../api/project-workspace-api"
+import { awaitsSubmission, isExpectedFile } from "../model/project-editing"
 import { errorMessage } from "@/lib/error-message"
 
 export function ProjectDeliverableSubmissionDialog({
@@ -42,15 +43,18 @@ export function ProjectDeliverableSubmissionDialog({
   projectId: string
   deliverables: Pick<
     ProjectDeliverable,
-    "id" | "title" | "description" | "expectedFileType" | "deliveryStatus"
+    | "id"
+    | "title"
+    | "description"
+    | "expectedFileType"
+    | "deliveryStatus"
+    | "clientReview"
   >[]
   onClose: () => void
   onSubmitted: () => void
 }) {
   const id = useId()
-  const eligible = deliverables.filter((item) =>
-    ["NOT_SUBMITTED", "REJECTED"].includes(item.deliveryStatus),
-  )
+  const eligible = deliverables.filter(awaitsSubmission)
   const [target, setTarget] = useState(
     eligible.length === 1 ? eligible[0].id : "",
   )
@@ -148,6 +152,14 @@ export function ProjectDeliverableSubmissionDialog({
                     : ""}
                 </p>
               )}
+              {selected?.clientReview?.note && (
+                <p className="text-xs leading-5 whitespace-pre-wrap [overflow-wrap:anywhere]">
+                  <span className="font-medium">
+                    The client asked for a revision:
+                  </span>{" "}
+                  {selected.clientReview.note}
+                </p>
+              )}
             </div>
             <label className="grid gap-2 text-xs font-medium">
               Deliverable file
@@ -172,6 +184,17 @@ export function ProjectDeliverableSubmissionDialog({
                 }}
               />
             )}
+            {file &&
+              selected &&
+              !isExpectedFile(selected.expectedFileType, file.name) && (
+                <p
+                  role="status"
+                  className="m-0 text-xs leading-5 text-[color:var(--portal-warning,#805316)]"
+                >
+                  This deliverable expects: {selected.expectedFileType}. Check
+                  the file before you submit it.
+                </p>
+              )}
             <label className="grid gap-2 text-xs font-medium">
               Submission note (optional)
               <FormTextarea

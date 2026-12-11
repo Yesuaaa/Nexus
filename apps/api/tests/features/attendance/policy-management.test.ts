@@ -738,6 +738,60 @@ test(
     )
 
     await t.test(
+      "a saved 7.5 hour policy keeps its exact minutes when other fields change",
+      async () => {
+        const saved = await prisma.attendancePolicy.create({
+          data: {
+            name: "Seven and a half hours",
+            timeZone: "Asia/Manila",
+            days: {
+              create: input.days.map((day) => ({
+                ...day,
+                requiredMinutes: 450,
+              })),
+            },
+          },
+        })
+        const minutes = async () =>
+          (
+            await prisma.attendancePolicyDay.findMany({
+              where: { policyId: saved.id },
+              orderBy: { weekday: "asc" },
+            })
+          ).map((day) => day.requiredMinutes)
+        const edit = (name: string, requiredMinutes: number[]) =>
+          request(`/policies/${saved.id}`, "PATCH", {
+            ...input,
+            name,
+            days: input.days.map((day, index) => ({
+              ...day,
+              requiredMinutes: requiredMinutes[index],
+            })),
+          })
+
+        const unchanged = Array<number>(7).fill(450)
+        const renamed = await edit("Renamed", unchanged)
+        assert.equal(renamed.status, 200, await renamed.clone().text())
+        assert.deepEqual(await minutes(), unchanged)
+
+        // Only the value already saved for that day is kept; new part hours
+        // are still refused.
+        assert.equal(
+          (await edit("Other part hour", [435, ...unchanged.slice(1)])).status,
+          400,
+        )
+        assert.deepEqual(await minutes(), unchanged)
+
+        const wholeMonday = [450, 480, 450, 450, 450, 450, 450]
+        const changed = await edit("Whole hours on Monday", wholeMonday)
+        assert.equal(changed.status, 200, await changed.clone().text())
+        assert.deepEqual(await minutes(), wholeMonday)
+        assert.equal((await edit("Back to 7.5", unchanged)).status, 400)
+        assert.deepEqual(await minutes(), wholeMonday)
+      },
+    )
+
+    await t.test(
       "[PG-008-F001-A015-T002] assignment API rejects invalid identifiers, bodies, and past dates without writes",
       async () => {
         const fixtureEmployee = await prisma.employee.create({

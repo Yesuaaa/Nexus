@@ -160,7 +160,9 @@ test(
       verify(
         {
           requestId,
-          employeeName: "Synthetic self reviewer",
+          employeeName: [byAdmin.id, others.id].includes(requestId)
+            ? "Synthetic relinked worker"
+            : "Synthetic self reviewer",
           message: "Starting the review now.",
           status: "IN_REVIEW",
           needsFinancialCorrection: null,
