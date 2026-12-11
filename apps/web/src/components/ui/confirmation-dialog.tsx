@@ -24,6 +24,7 @@ const buttonClass = `inline-flex min-h-[38px] cursor-pointer items-center justif
 export function ConfirmationDialog({
   open = true,
   presentation = "modal",
+  readable = false,
   title,
   subject,
   description,
@@ -40,6 +41,7 @@ export function ConfirmationDialog({
 }: {
   open?: boolean
   presentation?: "modal" | "panel"
+  readable?: boolean
   title: string
   /** Name of the thing being acted on, shown in bold under the title. */
   subject?: ReactNode
@@ -59,6 +61,7 @@ export function ConfirmationDialog({
   if (presentation === "panel") {
     return (
       <SidePanel
+        readable={readable}
         open={open && panel.open}
         onOpenChange={panel.onOpenChange}
         busy={pending}

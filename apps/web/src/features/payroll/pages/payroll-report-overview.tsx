@@ -1,5 +1,6 @@
 "use client"
 
+import { useState } from "react"
 import { Banknote, ClipboardList } from "lucide-react"
 import { PageHeader } from "@/components/layout/page-header"
 import { contentClass } from "@/components/layout/styles"
@@ -11,7 +12,9 @@ import { canAccessRoute } from "@/features/workspaces/model/route-policy"
 import { useAsyncResource } from "@/lib/use-async-resource"
 import { formatPayrollMoney } from "../model/money"
 import { formatPayrollDate } from "../model/period-format"
-import { PayrollComposition } from "./payroll-overview-page"
+import { FilterSelect } from "@/components/ui/filter-select"
+import { PayrollDisbursementsOverviewContent } from "./payroll-disbursements-overview-content"
+import { PayrollCompensationOverviewContent } from "./payroll-compensation-overview-content"
 
 type Category = "compensation" | "disbursements" | "reconciliation"
 type Report = {
@@ -34,16 +37,17 @@ const titles: Record<Category, string> = {
 
 export function PayrollReportOverview({ category }: { category: Category }) {
   const account = usePortalAccount()
+  const [periods, setPeriods] = useState("6")
   const canReadReports = canAccessRoute(account, "/module/payroll/reports")
   const report = useAsyncResource(
     (signal) =>
       apiRequest<Report>(
-        `/api/payroll/reports?category=${category}&periods=6&page=1`,
+        `/api/payroll/reports?category=${category}&periods=${periods}&page=1`,
         { signal },
       ),
-    [category],
+    [category, periods],
     {
-      enabled: canReadReports,
+      enabled: canReadReports && category !== "disbursements",
       fallbackError: "Couldn't load payroll reporting data.",
     },
   )
@@ -52,13 +56,23 @@ export function PayrollReportOverview({ category }: { category: Category }) {
       <PageHeader
         title={titles[category]}
         description="Reporting for the latest six payroll periods with runs."
+        actions={category === "compensation" && canReadReports ? (
+          <FilterSelect label="Reporting period" value={periods} onChange={setPeriods} options={[
+            { value: "3", label: "Latest 3 payroll periods" },
+            { value: "6", label: "Latest 6 payroll periods" },
+          ]} />
+        ) : undefined}
       />
       {!canReadReports ? (
         <p className="text-sm text-muted-foreground">
           Payroll Reports access is required to view these summaries.
         </p>
+      ) : category === "disbursements" ? (
+        <PayrollDisbursementsOverviewContent />
       ) : report.error ? (
         <SidePanelError message={report.error} onRetry={report.retry} />
+      ) : report.data && category === "compensation" ? (
+        <PayrollCompensationOverviewContent report={report.data} periods={periods} />
       ) : report.data ? (
         <div className="mt-4 grid gap-4">
           <p className="m-0 text-xs text-muted-foreground">
@@ -85,18 +99,6 @@ export function PayrollReportOverview({ category }: { category: Category }) {
               description: "Selected reporting scope",
             }))}
           />
-          {category === "compensation" &&
-            Boolean(report.data.trend?.length) && (
-              <section
-                aria-label="Payroll Composition"
-                className="min-w-0 rounded-xl border border-border bg-card p-4"
-              >
-                <h2 className="m-0 mb-3 text-sm font-semibold">
-                  Payroll Composition
-                </h2>
-                <PayrollComposition periods={report.data.trend!} />
-              </section>
-            )}
         </div>
       ) : (
         <p role="status" className="text-sm text-muted-foreground">

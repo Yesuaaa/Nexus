@@ -1,6 +1,7 @@
 "use client"
 
 import Link from "next/link"
+import { useState } from "react"
 import { Button } from "@/components/ui/button"
 import { canUseAdminPage } from "@/features/auth/model/permissions"
 import { usePortalAccount } from "@/features/auth/providers/account-context"
@@ -43,6 +44,7 @@ export function PayrollRunDetailsPanel({
   onChanged: () => void
 }) {
   const account = usePortalAccount()
+  const [tab, setTab] = useState<{ runId: string | null; value: string }>()
   const details = usePayrollRunDetails({
     runId,
     approvalRevisionId,
@@ -72,6 +74,7 @@ export function PayrollRunDetailsPanel({
   return (
     <>
       <SidePanel
+        readable
         layout="responsive"
         open={Boolean(runId)}
         onOpenChange={(open) => !open && closePanel()}
@@ -126,7 +129,7 @@ export function PayrollRunDetailsPanel({
                 ) : undefined
               }
             />
-            <SidePanelBody ref={runBodyRef}>
+            <SidePanelBody ref={runBodyRef} className="pt-0">
               {run.data?.transitionTargetRunId &&
                 canUseAdminPage(account, "payroll-reconciliation", "read") && (
                   <Button asChild variant="outline">
@@ -137,7 +140,7 @@ export function PayrollRunDetailsPanel({
                     </Link>
                   </Button>
                 )}
-              {run.loading ? (
+              {run.loading && !run.data ? (
                 <div aria-busy="true">
                   <span className="sr-only" role="status">
                     Loading payroll run…
@@ -152,8 +155,15 @@ export function PayrollRunDetailsPanel({
               ) : run.data ? (
                 <Tabs
                   className="min-w-0"
-                  defaultValue={approvals && summary ? "approval" : "summary"}
-                  onValueChange={() => {
+                  value={
+                    tab?.runId === runId
+                      ? tab?.value
+                      : approvals
+                        ? "approval"
+                        : "summary"
+                  }
+                  onValueChange={(value) => {
+                    setTab({ runId, value })
                     returnToRunRef.current = null
                     setSelectedItem(null)
                     if (runBodyRef.current) runBodyRef.current.scrollTop = 0
@@ -166,7 +176,7 @@ export function PayrollRunDetailsPanel({
                         : "Payroll run sections"
                     }
                     variant="underline"
-                    className="-mx-6 -mt-5 w-auto max-[560px]:-mx-5"
+                    className="sticky top-0 z-10 -mx-6 w-auto bg-[var(--portal-elevated,var(--background))] max-[560px]:-mx-5"
                   >
                     {!approvals && (
                       <TabsTrigger value="summary" variant="underline">

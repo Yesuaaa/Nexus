@@ -453,7 +453,9 @@ test("Admin generates periods, creates a draft, and reviews blocked calculations
   ).toBeVisible()
   await expect(page.getByRole("button", { name: "Recalculate" })).toBeVisible()
 
-  await page.getByRole("button", { name: "Recalculate", exact: true }).click()
+  await page
+    .getByRole("button", { name: "Recalculate payroll run", exact: true })
+    .click()
   await expect(
     page.getByRole("heading", { name: "Recalculate this draft run?" }),
   ).toBeVisible()
@@ -652,7 +654,7 @@ test("Payroll Runs shows known totals and keeps warning evidence in the employee
   await blockedRow
     .getByRole("button", { name: "View 2026-11 payroll run" })
     .click()
-  const dialog = page.getByRole("dialog", { name: "2026-11" })
+  const dialog = page.getByRole("dialog", { name: "November 2026" })
   await expect(
     dialog
       .getByRole("region", { name: "Known calculated amounts" })
@@ -678,15 +680,22 @@ test("Payroll Runs shows known totals and keeps warning evidence in the employee
       /not included as premium earnings in this calculation/i,
     ),
   ).toBeVisible()
-  await expect(breakdown.getByText("₱125.00")).toBeVisible()
+  await expect(
+    breakdown
+      .getByRole("region", { name: "Work premium evidence" })
+      .getByText("₱125.00")
+      .filter({ visible: true }),
+  ).toBeVisible()
   await breakdown.getByText("View evidence details").click()
   await expect(breakdown.getByText("approved-overtime")).toBeVisible()
   await expect(breakdown.getByText(/^Calculation blocked/)).toBeVisible()
   await expect(
-    breakdown.getByText(warning.message, { exact: true }),
+    breakdown
+      .getByRole("region", { name: "Required actions and warnings" })
+      .getByText(warning.message, { exact: true }),
   ).toHaveCount(1)
   const technical = breakdown.locator("details").filter({
-    has: breakdown.getByText("Technical calculation details", { exact: true }),
+    has: page.getByText("Technical calculation details", { exact: true }),
   })
   await expect(
     technical.getByText(/Sources: meal-source, travel-source/),

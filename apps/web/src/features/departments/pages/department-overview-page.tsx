@@ -5,23 +5,22 @@ import { PageHeader } from "@/components/layout/page-header"
 import { PageHeaderLink } from "@/components/layout/page-header-link"
 import { contentClass } from "@/components/layout/styles"
 import { Alert } from "@/components/ui/alert"
+import { CompositionBar } from "@/components/ui/overview-charts"
+import { Pill } from "@/components/ui/pill"
+import { Skeleton } from "@/components/ui/skeleton"
 import {
   cellClass,
   FiguresRow,
   headCellClass,
   InlineBar,
+  OverviewPanel,
   RowsSkeleton,
   Section,
   paddedTableClass as tableClass,
 } from "@/components/ui/overview-panel"
 import { useDatePreferences } from "@/features/settings/providers/preferences-provider"
 import { cn } from "@/lib/utils"
-import type { Department } from "../api/departments-api"
 import { useDepartments } from "../hooks/use-departments"
-
-function names(departments: Department[]) {
-  return departments.map((department) => department.name).join(", ")
-}
 
 export function DepartmentOverviewPage() {
   const { formatDate } = useDatePreferences()
@@ -70,8 +69,42 @@ export function DepartmentOverviewPage() {
           </button>
         </Alert>
       )}
+      <div className="my-4 grid gap-3 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+        <OverviewPanel title="Leadership health" variant="compact">
+          {loading ? <Skeleton className="h-24 w-full" /> : error && !count ? (
+            <p className="m-0 text-xs text-muted-foreground">Department counts are unavailable.</p>
+          ) : (
+            <div className="grid gap-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="m-0 text-lg font-semibold">{count} departments</p>
+                <Pill tone={withoutHead.length ? "warning" : "neutral"}>{withoutHead.length} without a head</Pill>
+              </div>
+              <p className="m-0 text-xs text-muted-foreground">{count - withoutEmployees.length} staffed · {employees} employees · {teams} teams</p>
+              <CompositionBar label="Department leadership coverage" segments={[
+                { id: "assigned", label: "With a head", value: count - withoutHead.length, color: "var(--portal-chart-success, #29906b)" },
+                { id: "unassigned", label: "Without a head", value: withoutHead.length, color: "var(--portal-chart-warning, #d69a24)" },
+              ]} />
+            </div>
+          )}
+        </OverviewPanel>
+        <OverviewPanel title="Needs attention" variant="compact">
+          {loading ? <RowsSkeleton rows={3} /> : error && !count ? (
+            <p className="m-0 text-xs text-muted-foreground">Department counts are unavailable.</p>
+          ) : (
+            <ul className="m-0 list-none divide-y divide-border p-0">
+              {gaps.map(([label, entries]) => (
+                <li key={label} className="flex items-center justify-between gap-3 py-2 text-xs">
+                  <Pill tone={entries.length ? "warning" : "neutral"}>{label}</Pill>
+                  <span className="font-medium tabular-nums">{entries.length}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </OverviewPanel>
+      </div>
       <FiguresRow
         label="Department figures"
+        variant="tiles"
         loading={loading}
         items={[
           { label: "Departments", value: String(count) },
@@ -203,21 +236,25 @@ export function DepartmentOverviewPage() {
       </Section>
 
       {!loading && count > 0 && (
-        <Section title="Gaps" className="mt-8">
+        <OverviewPanel title="Department gaps" variant="compact" className="mt-4">
           {gaps.some(([, items]) => items.length) ? (
-            <dl className="m-0 grid gap-2 text-xs">
+            <dl className="m-0 grid divide-y divide-border text-xs">
               {gaps
                 .filter(([, items]) => items.length)
                 .map(([label, items]) => (
                   <div
                     key={label}
-                    className="flex gap-4 max-[560px]:flex-col max-[560px]:gap-0.5"
+                    className="grid gap-2 py-3 first:pt-0 last:pb-0 sm:grid-cols-[minmax(9rem,auto)_1fr] sm:gap-4"
                   >
-                    <dt className="w-32 shrink-0 text-[color:var(--portal-muted-foreground,#738096)]">
-                      {label}
+                    <dt className="flex items-start gap-2 font-medium">
+                      {label} <Pill tone="warning">{items.length}</Pill>
                     </dt>
-                    <dd className="m-0 text-[color:var(--portal-foreground,#182235)]">
-                      {names([...items])}
+                    <dd className="m-0">
+                      <ul className="m-0 flex list-none flex-wrap gap-1.5 p-0">
+                        {items.map((department) => (
+                          <li key={department.id}><Pill tone="neutral">{department.name}</Pill></li>
+                        ))}
+                      </ul>
                     </dd>
                   </div>
                 ))}
@@ -227,7 +264,7 @@ export function DepartmentOverviewPage() {
               None. Every department has a head, employees, and services.
             </p>
           )}
-        </Section>
+        </OverviewPanel>
       )}
     </main>
   )

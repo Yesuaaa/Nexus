@@ -413,6 +413,7 @@ function ScheduleDetails({
   const status = statusFor(configuration)
   return (
     <SidePanel
+      readable
       layout="responsive"
       open={panel.open}
       onOpenChange={panel.onOpenChange}
@@ -735,6 +736,7 @@ function ScheduleEditor({
   return (
     <>
       <SidePanel
+        readable
         layout="responsive"
         open
         onOpenChange={(open) => !open && !pending && onClose()}

@@ -1195,6 +1195,7 @@ export function CompensationPanel({
   return (
     <>
       <SidePanel
+        readable
         layout="responsive"
         open
         onOpenChange={(open) => {
@@ -2306,6 +2307,7 @@ export function CompensationPanel({
       {revision && (
         <ConfirmationDialog
           presentation="panel"
+          readable
           title="Create this compensation revision?"
           subject={
             employee
@@ -2327,29 +2329,31 @@ export function CompensationPanel({
             role="region"
             aria-label="Proposed compensation details"
           >
-            <DetailList>
-              {current && (
-                <DetailItem label="Current base rate">
-                  {formatPayrollMoney(current.baseRate)} ·{" "}
-                  {payTypeLabel(current.payType)}
+            <SidePanelSection title="Compensation and effective date">
+              <DetailList>
+                {current && (
+                  <DetailItem label="Current base rate">
+                    {formatPayrollMoney(current.baseRate)} ·{" "}
+                    {payTypeLabel(current.payType)}
+                  </DetailItem>
+                )}
+                <DetailItem label="Proposed rate basis">
+                  {payTypeLabel(revision.payType)}
                 </DetailItem>
-              )}
-              <DetailItem label="Proposed rate basis">
-                {payTypeLabel(revision.payType)}
-              </DetailItem>
-              <DetailItem label="Base rate">
-                {formatPayrollMoney(revision.baseRate)}
-              </DetailItem>
-              <DetailItem label="Effective from">
-                {formatDate(revision.effectiveFrom, true)}
-              </DetailItem>
-              <DetailItem label="Reason for change">
-                {revision.changeReason}
-              </DetailItem>
-              <DetailItem label="Current payroll schedule">
-                {scheduleLabel}
-              </DetailItem>
-            </DetailList>
+                <DetailItem label="Base rate">
+                  {formatPayrollMoney(revision.baseRate)}
+                </DetailItem>
+                <DetailItem label="Effective from">
+                  {formatDate(revision.effectiveFrom, true)}
+                </DetailItem>
+                <DetailItem label="Reason for change">
+                  {revision.changeReason}
+                </DetailItem>
+                <DetailItem label="Current payroll schedule">
+                  {scheduleLabel}
+                </DetailItem>
+              </DetailList>
+            </SidePanelSection>
             <ComponentSummary
               components={revision.components}
               previous={current?.components ?? []}

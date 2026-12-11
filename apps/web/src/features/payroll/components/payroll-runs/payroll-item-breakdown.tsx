@@ -213,13 +213,14 @@ export function PayrollItemBreakdown({
       typeof metadata.deductionLineageId === "string" && !deduction,
   )
   return (
-    <SidePanelSection title={`${item.employeeName} · calculation breakdown`}>
+    <SidePanelSection title={item.employeeName}>
       <div className="flex flex-wrap items-center gap-2">
         <Pill tone={itemStatusTone(item.status)}>
           {itemStatusLabel(item.status)}
         </Pill>
-        <span className="text-[10px] text-[color:var(--portal-muted-foreground,#738096)]">
-          {item.employeeNumber} · {item.employmentType.replaceAll("_", " ")}
+        <span className="text-xs text-muted-foreground">
+          {item.employeeNumber} ·{" "}
+          {item.employmentType.replaceAll("_", " ").toLowerCase()}
         </span>
       </div>
       {!premiumCategory && (
@@ -315,7 +316,7 @@ export function PayrollItemBreakdown({
                   return (
                     <li
                       key={`${issue.blocking}:${issue.key}`}
-                      className="grid gap-2 rounded-lg border border-border p-3 text-xs"
+                      className="grid gap-2 rounded-lg border border-border p-3 text-sm leading-relaxed"
                     >
                       <div className="flex flex-wrap items-center gap-2">
                         <strong>{action.title}</strong>

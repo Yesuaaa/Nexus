@@ -267,8 +267,17 @@ adminDestinationsRouter.get(
       where: { id: { in: actorIds } },
       select: { id: true, fullName: true },
     })
+    const simulated = status ? [] : await getPrisma()!.payrollSandboxDestination.findMany({
+      where: matchingEmployees ? { item: { payrollItem: {
+        employeeId: { in: matchingEmployees.map((employee) => employee.id) },
+      } } } : undefined,
+      include: { item: { include: { payrollItem: { select: {
+        employeeId: true, employeeNameSnapshot: true, employeeNumberSnapshot: true,
+      } } } } },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    })
     response.json({
-      destinations: destinations.map((item) => ({
+      destinations: [...destinations.map((item) => ({
         ...item,
         employee: employees.find((employee) => employee.id === item.employeeId),
         submitterName:
@@ -277,7 +286,26 @@ adminDestinationsRouter.get(
         reviewerName:
           actors.find((actor) => actor.id === item.reviewedBy)?.fullName ??
           item.reviewedBy,
-      })),
+      })), ...simulated.map((destination) => ({
+        id: destination.id,
+        employeeId: destination.item.payrollItem.employeeId,
+        employee: {
+          fullName: destination.item.payrollItem.employeeNameSnapshot,
+          employeeId: destination.item.payrollItem.employeeNumberSnapshot,
+        },
+        status: "SIMULATED",
+        environment: "LOCAL_SIMULATOR",
+        channel: destination.kind,
+        institutionName: destination.institutionName,
+        batchId: destination.item.batchId,
+        masked: "•••• " + destination.lastFour,
+        holderName: destination.holderName,
+        submittedBy: destination.createdBy,
+        reviewedBy: null,
+        reviewedAt: null,
+        reason: null,
+        updatedAt: destination.createdAt,
+      }))],
     })
   },
 )

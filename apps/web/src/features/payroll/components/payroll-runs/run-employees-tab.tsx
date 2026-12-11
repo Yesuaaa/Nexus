@@ -116,6 +116,7 @@ function VerifyEmploymentDialog({
   return (
     <ConfirmationDialog
       presentation="panel"
+      readable
       title="Verify employment dates"
       subject={employeeName}
       description="Check the saved start date against your employment records. After saving, you can recalculate the payroll run from this employee’s breakdown."

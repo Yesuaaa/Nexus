@@ -44,7 +44,9 @@ type Destination = {
   employeeId: string
   status: string
   channel: string
-  environment?: "REAL" | "XENDIT_TEST"
+  environment?: "REAL" | "XENDIT_TEST" | "LOCAL_SIMULATOR"
+  institutionName?: string | null
+  batchId?: string
   masked: string
   holderName: string
   submittedBy: string
@@ -69,9 +71,9 @@ const columns = [
   "Action",
 ]
 function method(channel: string | undefined) {
-  return channel === "PH_GCASH"
+  return channel === "PH_GCASH" || channel === "TEST_EWALLET"
     ? "E-wallet"
-    : channel === "PH_BPI"
+    : channel === "PH_BPI" || channel === "TEST_BANK"
       ? "Bank transfer"
       : "Unknown"
 }
@@ -191,8 +193,8 @@ export function PayrollDestinations({
     <>
       {!admin && (
         <p className="m-0 text-sm text-muted-foreground">
-          Xendit Test Mode uses synthetic destinations only. Provider requests use
-          configured test recipients, not your four-digit reference.
+          Xendit Test Mode uses synthetic destinations only. Provider requests
+          use configured test recipients, not your four-digit reference.
         </p>
       )}
       {admin ? (
@@ -336,14 +338,19 @@ export function PayrollDestinations({
                         {method(item.channel)}
                       </ResponsiveDataTableCell>
                       <ResponsiveDataTableCell>
-                        {provider(item.channel)}
+                        {item.institutionName ??
+                          (item.environment === "LOCAL_SIMULATOR"
+                            ? method(item.channel)
+                            : provider(item.channel))}
                       </ResponsiveDataTableCell>
                       <ResponsiveDataTableCell>
                         {masked(item.masked)}
                         <span className="block text-muted-foreground">
-                          {item.environment === "REAL"
-                            ? "Real · PHP"
-                            : "Xendit test"}
+                          {item.environment === "LOCAL_SIMULATOR"
+                            ? "Test environment"
+                            : item.environment === "REAL"
+                              ? "Real · PHP"
+                              : "Xendit test"}
                         </span>
                       </ResponsiveDataTableCell>
                       <ResponsiveDataTableCell>
@@ -400,55 +407,88 @@ export function PayrollDestinations({
         .filter((item) => !admin || item.id === selectedId)
         .map((item) => {
           const details = (
-            <div key={item.id} className="grid gap-2">
-              <DetailList>
-                {admin && (
-                  <DetailItem label="Employee">
-                    {item.employee?.fullName ?? item.employeeId}
-                  </DetailItem>
-                )}
-                <DetailItem label="Destination">
-                  {provider(item.channel)} · {masked(item.masked)}
-                </DetailItem>
-                <DetailItem label="Account holder">
-                  {item.holderName}
-                </DetailItem>
-                <DetailItem label="Environment">
-                  {item.environment === "REAL"
-                    ? "Real employee destination"
-                    : "Xendit test"}{" "}
-                  · PHP
-                </DetailItem>
-                {item.status === "APPROVED" && (
-                  <DetailItem label="Default">
-                    Default for this environment
-                  </DetailItem>
-                )}
-                <DetailItem label="Last updated">
-                  {item.updatedAt ? formatDateTime(item.updatedAt) : "—"}
-                </DetailItem>
-                <DetailItem label="Status">
+            <div key={item.id} className="grid gap-5">
+              {admin && (
+                <SidePanelSection title="Employee">
+                  <DetailList>
+                    <DetailItem label="Name">
+                      {item.employee?.fullName ?? item.employeeId}
+                    </DetailItem>
+                    <DetailItem label="Employee ID">
+                      {item.employee?.employeeId}
+                    </DetailItem>
+                  </DetailList>
+                </SidePanelSection>
+              )}
+              <SidePanelSection
+                title="Destination"
+                action={
                   <Pill tone={statusTone(item.status)}>
                     {admin ? humanizeEnum(item.status) : item.status}
                   </Pill>
-                </DetailItem>
-                <DetailItem label="Submitted by">
-                  {item.submitterName ?? item.submittedBy}
-                </DetailItem>
-                {item.reviewedBy && (
-                  <DetailItem label="Reviewed by">
-                    {item.reviewerName ?? item.reviewedBy}
+                }
+              >
+                <DetailList>
+                  <DetailItem label="Provider">
+                    {item.institutionName ??
+                      (item.environment === "LOCAL_SIMULATOR"
+                        ? "—"
+                        : provider(item.channel))}
                   </DetailItem>
-                )}
-                {item.reviewedAt && (
-                  <DetailItem label="Reviewed at">
-                    {new Date(item.reviewedAt).toLocaleString()}
+                  <DetailItem label="Payout method">
+                    {method(item.channel)}
                   </DetailItem>
-                )}
-                {item.reason && (
-                  <DetailItem label="Reason">{item.reason}</DetailItem>
-                )}
-              </DetailList>
+                  <DetailItem label="Masked account">
+                    {masked(item.masked)}
+                  </DetailItem>
+                  <DetailItem label="Account holder">
+                    {item.holderName}
+                  </DetailItem>
+                  <DetailItem label="Environment">
+                    {item.environment === "LOCAL_SIMULATOR"
+                      ? "Test environment · Local simulation"
+                      : item.environment === "REAL"
+                        ? "Real employee destination"
+                        : "Xendit test"}
+                  </DetailItem>
+                  <DetailItem label="Currency">PHP</DetailItem>
+                  {item.status === "APPROVED" && (
+                    <DetailItem label="Default">
+                      Default for this environment
+                    </DetailItem>
+                  )}
+                </DetailList>
+              </SidePanelSection>
+              <SidePanelSection title="Activity">
+                <DetailList>
+                  {item.batchId && (
+                    <DetailItem label="Source batch">
+                      <span className="break-all">{item.batchId}</span>
+                    </DetailItem>
+                  )}
+                  <DetailItem label="Last updated">
+                    {item.updatedAt
+                      ? formatDateTime(item.updatedAt, "Asia/Manila")
+                      : "—"}
+                  </DetailItem>
+                  <DetailItem label="Submitted by">
+                    {item.submitterName ?? item.submittedBy}
+                  </DetailItem>
+                  {item.reviewedBy && (
+                    <DetailItem label="Reviewed by">
+                      {item.reviewerName ?? item.reviewedBy}
+                    </DetailItem>
+                  )}
+                  {item.reviewedAt && (
+                    <DetailItem label="Reviewed at">
+                      {new Date(item.reviewedAt).toLocaleString()}
+                    </DetailItem>
+                  )}
+                  {item.reason && (
+                    <DetailItem label="Reason">{item.reason}</DetailItem>
+                  )}
+                </DetailList>
+              </SidePanelSection>
               {!admin && item.status === "DRAFT" && (
                 <Button
                   disabled={busy}
@@ -469,7 +509,7 @@ export function PayrollDestinations({
                     Withdraw destination
                   </Button>
                 )}
-              {admin && (
+              {admin && item.environment !== "LOCAL_SIMULATOR" && (
                 <div>
                   <Button
                     variant="outline"
@@ -534,6 +574,7 @@ export function PayrollDestinations({
           )
           return admin ? (
             <SidePanel
+              readable
               layout="responsive"
               key={item.id}
               open

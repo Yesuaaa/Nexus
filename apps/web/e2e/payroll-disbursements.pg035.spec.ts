@@ -888,6 +888,8 @@ test("explicit Xendit test batch submission shows worker progress", async ({ pag
   })
   await page.goto(path)
   await payouts(page, batch)
+  await expect(panel(page).getByRole("button", { name: "Close", exact: true })).toHaveCount(0)
+  await expect(panel(page).getByRole("button", { name: "Close panel", exact: true })).toBeVisible()
   await panel(page).getByRole("button", { name: "Submit test payouts" }).click()
   const confirmation = page.getByRole("dialog", { name: "Submit batch to Xendit Test Mode?" })
   await expect(confirmation).toBeVisible()
@@ -992,7 +994,8 @@ for (const [pref, label, outcome] of [
               return true
             })
             await direct.goto(detailsPath)
-            await expect(direct.getByText("saved-simulation", { exact: true })).toBeVisible()
+            await expect(direct).toHaveURL(`${path}?batch=${first.id}&payout=${item.id}`)
+            await expect(direct.getByRole("dialog", { name: "Payout Details" }).getByText("saved-simulation", { exact: true })).toBeVisible()
             expect(writes(directHits)).toEqual([])
           } finally {
             await fresh.close()
@@ -1000,7 +1003,7 @@ for (const [pref, label, outcome] of [
         }
         await expect(page.getByText("saved-simulation", { exact: true })).toBeVisible()
         await expect(dialog).toBeHidden()
-        await payoutPanel.getByRole("button", { name: "Back to batch" }).click()
+        await payoutPanel.getByRole("button", { name: "Close panel" }).click()
         await expect(payoutPanel).toBeHidden()
         await expect(tab(page, "Employee payouts")).toHaveAttribute("aria-selected", "true")
         const batchUrl = page.url()

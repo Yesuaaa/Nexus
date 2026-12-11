@@ -245,9 +245,7 @@ test("saved earning returns to incomplete revision fields without applying it", 
   await page.getByRole("button", { name: "Add item" }).click()
   await page.getByRole("menuitem", { name: "Additional earning" }).click()
   await page.getByRole("combobox", { name: "Applicable payroll run" }).click()
-  await page
-    .getByRole("option", { name: "PR-1 · December 1–15, 2026" })
-    .click()
+  await page.getByRole("option", { name: "PR-1 · December 1–15, 2026" }).click()
   await choose(page, "Earning classification", "Fixed one-time bonus")
   await page.getByLabel("Bonus amount (PHP)").fill("1000")
   await page.getByRole("button", { name: "Save earning" }).click()
@@ -495,13 +493,16 @@ for (const outcome of ["pending", "calculated", "stale"] as const) {
 for (const appearance of ["light", "dark"] as const) {
   test(`deduction configuration returns to revision review in ${appearance} mode`, async ({
     page,
-  }) => {
+  }, info) => {
     await restoreSession(page, "ADMIN")
     await page.route("**/api/auth/settings", (route) =>
       route.fulfill({ json: { preferences: { appearance }, sessions: [] } }),
     )
     const item = row(1, "Synthetic employee", false)
     const hits = await mock(page, [item])
+    await page.route("**/api/payroll/runs?**", (route) =>
+      route.fulfill({ json: { rows: [], total: 0, page: 1, pageSize: 10 } }),
+    )
     await page.goto(routePath)
     await startEdit(page, item)
     await typeDraft(page)
@@ -538,12 +539,23 @@ for (const appearance of ["light", "dark"] as const) {
       .getByLabel("Employee authorization reference")
       .fill("SYN-001")
     await deductions.getByLabel("Authorization starts").fill("2026-01-01")
+    await page
+      .getByRole("dialog")
+      .last()
+      .screenshot({
+        path: info.outputPath("employee-deduction-correction.png"),
+        animations: "disabled",
+      })
     await deductions
       .getByRole("button", { name: "Done editing configuration" })
       .click()
     await expect(review(page)).toBeVisible()
     await review(page).click()
     await expect(confirmation(page)).toBeVisible()
+    await confirmation(page).screenshot({
+      path: info.outputPath("employee-revision-review.png"),
+      animations: "disabled",
+    })
     await confirmation(page)
       .getByRole("button", { name: "Back to edit" })
       .click()

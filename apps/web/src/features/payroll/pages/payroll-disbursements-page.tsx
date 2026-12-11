@@ -4,7 +4,7 @@ import { AccordionSection } from "@/components/ui/simple-accordion"
 import { HoverTooltip } from "@/components/ui/hover-tooltip"
 
 import { useState } from "react"
-import { PayrollPayoutDetailsPage } from "./payroll-payout-details-page"
+import { PayrollPayoutDetailsPanel } from "../components/payroll-payout-details-panel"
 import {
   Ban,
   Check,
@@ -102,7 +102,12 @@ type Batch = {
 }
 type Detail = Batch & {
   submittedAt?: string | null
-  processing?: { status: string; succeeded: number; failed: number; pending: number }
+  processing?: {
+    status: string
+    succeeded: number
+    failed: number
+    pending: number
+  }
   settlement?: {
     approved: string
     paid: string
@@ -130,7 +135,13 @@ type Detail = Batch & {
     employeeEmail: string | null
     approvedNet: string
     amount?: string
-    destination: { kind: string; masked: string; institutionName?: string | null; holderName?: string | null; currency?: string } | null
+    destination: {
+      kind: string
+      masked: string
+      institutionName?: string | null
+      holderName?: string | null
+      currency?: string
+    } | null
     attempt: { outcome: string } | null
     xenditPayout?: {
       providerId: string | null
@@ -216,10 +227,10 @@ function batchTone(status: string) {
   return status === "COMPLETED"
     ? "success"
     : ["BLOCKED", "PROCESSING", "PARTIALLY_COMPLETED"].includes(status)
-    ? "warning"
-    : ["CANCELLED", "FAILED"].includes(status)
-      ? "danger"
-      : "neutral"
+      ? "warning"
+      : ["CANCELLED", "FAILED"].includes(status)
+        ? "danger"
+        : "neutral"
 }
 
 function payoutTone(status: string) {
@@ -235,8 +246,10 @@ function payoutTone(status: string) {
 export function PayrollDisbursementsPage({
   section,
   initialBatchId = "",
+  initialPayoutItemId = "",
 }: {
   initialBatchId?: string
+  initialPayoutItemId?: string
   section: "batches" | "destinations"
 }) {
   const account = usePortalAccount()
@@ -253,8 +266,17 @@ export function PayrollDisbursementsPage({
   const [runSearch, setRunSearch] = useState("")
   const [prepareOpen, setPrepareOpen] = useState(false)
   const [selected, setSelected] = useState(initialBatchId)
-  const [payoutDetails, setPayoutDetails] = useState<{ batchId: string; itemId: string } | null>(null)
-  const [detailTab, setDetailTab] = useState(initialBatchId ? "payouts" : "source")
+  const [payoutDetails, setPayoutDetails] = useState<{
+    batchId: string
+    itemId: string
+  } | null>(
+    initialBatchId && initialPayoutItemId
+      ? { batchId: initialBatchId, itemId: initialPayoutItemId }
+      : null,
+  )
+  const [detailTab, setDetailTab] = useState(
+    initialBatchId ? "payouts" : "source",
+  )
   const [itemSearch, setItemSearch] = useState("")
   const [itemStatus, setItemStatus] =
     useState<(typeof payoutStatuses)[number]>("")
@@ -411,7 +433,8 @@ export function PayrollDisbursementsPage({
         title: "Simulation recorded",
         description: `${humanizeEnum(request.outcome)} outcome recorded for ${request.employee}.`,
       },
-      () => setPayoutDetails({ batchId: request.batchId, itemId: request.itemId }),
+      () =>
+        setPayoutDetails({ batchId: request.batchId, itemId: request.itemId }),
     )
   }
 
@@ -786,8 +809,9 @@ export function PayrollDisbursementsPage({
           </DialogFooter>
         </DialogContent>
       </Dialog>
-      {selected && (
+      {selected && (!initialPayoutItemId || !payoutDetails) && (
         <SidePanel
+          readable
           layout="responsive"
           open
           onOpenChange={(open) => {
@@ -805,15 +829,25 @@ export function PayrollDisbursementsPage({
             meta={
               batch ? (
                 <>
-                  <Pill tone={batchTone(batch.processing?.status ?? batch.status)}>
-                    {batch.processing ? humanizeEnum(batch.processing.status) : batch.status === "BLOCKED" ? "Validated" : humanizeEnum(batch.status)}
+                  <Pill
+                    tone={batchTone(batch.processing?.status ?? batch.status)}
+                  >
+                    {batch.processing
+                      ? humanizeEnum(batch.processing.status)
+                      : batch.status === "BLOCKED"
+                        ? "Validated"
+                        : humanizeEnum(batch.status)}
                   </Pill>
                   {batch.processing && (
                     <span className="text-xs text-muted-foreground">
-                      Xendit Test Mode · {batch.processing.succeeded} successful · {batch.processing.failed} failed or reversed · {batch.processing.pending} pending
+                      Xendit Test Mode · {batch.processing.succeeded} successful
+                      · {batch.processing.failed} failed or reversed ·{" "}
+                      {batch.processing.pending} pending
                     </span>
                   )}
-                  {batch.xenditDispatchPaused && <Pill tone="neutral">New dispatch paused</Pill>}
+                  {batch.xenditDispatchPaused && (
+                    <Pill tone="neutral">New dispatch paused</Pill>
+                  )}
                   <span
                     className="max-w-[110px] truncate text-[10px] text-[color:var(--portal-muted-foreground,#738096)]"
                     title={`Batch reference ${selected}`}
@@ -858,8 +892,12 @@ export function PayrollDisbursementsPage({
                   <MemberRowSkeleton className="py-3" />
                 </div>
               )}
-                {error && !simulation && !confirmSubmission && !configureItem && !cancel && <Alert role="alert">{error}</Alert>}
-                {batch && !detail.error && (
+              {error &&
+                !simulation &&
+                !confirmSubmission &&
+                !configureItem &&
+                !cancel && <Alert role="alert">{error}</Alert>}
+              {batch && !detail.error && (
                 <>
                   <TabsContent
                     value="source"
@@ -1038,16 +1076,21 @@ export function PayrollDisbursementsPage({
                                   batch.xenditSandboxEnabled &&
                                   item.status !== "NO_PAYMENT" &&
                                   (Boolean(item.xenditPayout?.providerId) ||
-                                    (!batch.submittedAt && batch.status === "BLOCKED") ||
+                                    (!batch.submittedAt &&
+                                      batch.status === "BLOCKED") ||
                                     Boolean(item.xenditPayout))
                                 const latest = item.xenditPayout?.attempts[0]
-                                const providerStatus = latest?.requiresProviderInvestigation
-                                  ? "Unresolved"
-                                  : item.xenditPayout?.status === "SUBMITTING"
-                                    ? latest?.nextDispatchAt && !latest.providerId ? "Queued or recovering" : "Processing"
-                                    : item.xenditPayout
-                                      ? humanizeEnum(item.xenditPayout.status)
-                                      : null
+                                const providerStatus =
+                                  latest?.requiresProviderInvestigation
+                                    ? "Unresolved"
+                                    : item.xenditPayout?.status === "SUBMITTING"
+                                      ? latest?.nextDispatchAt &&
+                                        !latest.providerId
+                                        ? "Queued or recovering"
+                                        : "Processing"
+                                      : item.xenditPayout
+                                        ? humanizeEnum(item.xenditPayout.status)
+                                        : null
                                 const simulatorActions = actionsEnabled
                                   ? item.attempt
                                     ? [
@@ -1137,8 +1180,12 @@ export function PayrollDisbursementsPage({
                                           </RowActionLabel>
                                         ),
                                       },
-                                      ...(item.xenditPayout?.status === "FAILED" &&
-                                      item.xenditPayout?.attempts[0]?.failureCode === "TEMPORARY_TRANSFER_ERROR" && item.xenditPayout?.providerId
+                                      ...(item.xenditPayout?.status ===
+                                        "FAILED" &&
+                                      item.xenditPayout?.attempts[0]
+                                        ?.failureCode ===
+                                        "TEMPORARY_TRANSFER_ERROR" &&
+                                      item.xenditPayout?.providerId
                                         ? [
                                             {
                                               action: "xendit-retry" as const,
@@ -1206,8 +1253,7 @@ export function PayrollDisbursementsPage({
                                       </Pill>
                                       {item.xenditPayout && (
                                         <div className="mt-1 text-[10px]">
-                                          Xendit test ·{" "}
-                                          {providerStatus}
+                                          Xendit test · {providerStatus}
                                           {item.xenditPayout.attempts?.length >
                                             0 && (
                                             <AccordionSection
@@ -1222,11 +1268,21 @@ export function PayrollDisbursementsPage({
                                                 (attempt) => (
                                                   <div key={attempt.id}>
                                                     {attempt.requiresProviderInvestigation && (
-                                                      <span className="block">Provider investigation required</span>
+                                                      <span className="block">
+                                                        Provider investigation
+                                                        required
+                                                      </span>
                                                     )}
-                                                    {!attempt.providerId && attempt.nextDispatchAt && !attempt.requiresProviderInvestigation && (
-                                                      <span className="block">Dispatch eligible {timestamp(attempt.nextDispatchAt)}</span>
-                                                    )}
+                                                    {!attempt.providerId &&
+                                                      attempt.nextDispatchAt &&
+                                                      !attempt.requiresProviderInvestigation && (
+                                                        <span className="block">
+                                                          Dispatch eligible{" "}
+                                                          {timestamp(
+                                                            attempt.nextDispatchAt,
+                                                          )}
+                                                        </span>
+                                                      )}
                                                     {new Date(
                                                       attempt.createdAt,
                                                     ).toLocaleString()}{" "}
@@ -1260,18 +1316,44 @@ export function PayrollDisbursementsPage({
                                       <RowActionsMenu
                                         triggerLabel={`Actions for ${item.employeeNameSnapshot}`}
                                         menuLabel={`Payout actions for ${item.employeeNameSnapshot}`}
-                                        items={item.attempt || item.xenditPayout
-                                          ? [{ action: "view-payout" as const, label: <RowActionLabel icon={Eye}>View payout details</RowActionLabel> }, ...actionItems.filter((entry) => entry.action !== "recorded" && entry.action !== "unavailable")]
-                                          : actionItems}
+                                        items={
+                                          item.attempt || item.xenditPayout
+                                            ? [
+                                                {
+                                                  action:
+                                                    "view-payout" as const,
+                                                  label: (
+                                                    <RowActionLabel icon={Eye}>
+                                                      View payout details
+                                                    </RowActionLabel>
+                                                  ),
+                                                },
+                                                ...actionItems.filter(
+                                                  (entry) =>
+                                                    entry.action !==
+                                                      "recorded" &&
+                                                    entry.action !==
+                                                      "unavailable",
+                                                ),
+                                              ]
+                                            : actionItems
+                                        }
                                         disabled={
                                           busy ||
-                                          (preferences.loading && !item.attempt && !item.xenditPayout) ||
+                                          (preferences.loading &&
+                                            !item.attempt &&
+                                            !item.xenditPayout) ||
                                           (!actionsEnabled &&
-                                            !xenditActionEnabled && !item.attempt && !item.xenditPayout)
+                                            !xenditActionEnabled &&
+                                            !item.attempt &&
+                                            !item.xenditPayout)
                                         }
                                         onAction={(action) => {
                                           if (action === "view-payout") {
-                                            setPayoutDetails({ batchId: batch.id, itemId: item.id })
+                                            setPayoutDetails({
+                                              batchId: batch.id,
+                                              itemId: item.id,
+                                            })
                                             return
                                           }
                                           if (action === "xendit-retry") {
@@ -1441,29 +1523,44 @@ export function PayrollDisbursementsPage({
           <SidePanelFooter>
             {manage && batch && batch.status !== "CANCELLED" && (
               <div className="flex flex-wrap justify-end gap-2">
-                {!batch.submittedAt && <SidePanelButton
-                  variant="secondary"
-                  disabled={busy}
-                  onClick={() => {
-                    setError("")
-                    setCancel(true)
-                  }}
-                >
-                  Cancel batch
-                </SidePanelButton>}
+                {!batch.submittedAt && (
+                  <SidePanelButton
+                    variant="secondary"
+                    disabled={busy}
+                    onClick={() => {
+                      setError("")
+                      setCancel(true)
+                    }}
+                  >
+                    Cancel batch
+                  </SidePanelButton>
+                )}
                 {batch.submittedAt && (
-                  <SidePanelButton variant="secondary" disabled={busy} onClick={() => setRefresh((value) => value + 1)}>
+                  <SidePanelButton
+                    variant="secondary"
+                    disabled={busy}
+                    onClick={() => setRefresh((value) => value + 1)}
+                  >
                     Refresh progress
                   </SidePanelButton>
                 )}
-                {!batch.submittedAt && batch.status === "BLOCKED" && batch.xenditSandboxEnabled && (
-                  <SidePanelButton disabled={busy || batch.settlement?.stale || batch.xenditDispatchPaused} onClick={() => {
-                    setError("")
-                    setConfirmSubmission(true)
-                  }}>
-                    Submit test payouts
-                  </SidePanelButton>
-                )}
+                {!batch.submittedAt &&
+                  batch.status === "BLOCKED" &&
+                  batch.xenditSandboxEnabled && (
+                    <SidePanelButton
+                      disabled={
+                        busy ||
+                        batch.settlement?.stale ||
+                        batch.xenditDispatchPaused
+                      }
+                      onClick={() => {
+                        setError("")
+                        setConfirmSubmission(true)
+                      }}
+                    >
+                      Submit test payouts
+                    </SidePanelButton>
+                  )}
                 {batch.status === "DRAFT" && (
                   <SidePanelButton
                     disabled={busy || batch.settlement?.stale}
@@ -1484,7 +1581,10 @@ export function PayrollDisbursementsPage({
         </SidePanel>
       )}
       {payoutDetails && (
-        <PayrollPayoutDetailsPage {...payoutDetails} onClose={() => setPayoutDetails(null)} />
+        <PayrollPayoutDetailsPanel
+          {...payoutDetails}
+          onClose={() => setPayoutDetails(null)}
+        />
       )}
       {configureItem && batch && (
         <ConfirmationDialog
@@ -1503,7 +1603,14 @@ export function PayrollDisbursementsPage({
           onConfirm={() =>
             void mutate(
               "/" + batch.id + "/items/" + configureItem + "/destination",
-              { kind: destinationKind, institutionName: institution === "other" ? customInstitution : institution, holderName: simulatedHolder, testReference: simulatedReference, currency: "PHP" },
+              {
+                kind: destinationKind,
+                institutionName:
+                  institution === "other" ? customInstitution : institution,
+                holderName: simulatedHolder,
+                testReference: simulatedReference,
+                currency: "PHP",
+              },
               {
                 title: "Test destination configured",
                 description:
@@ -1514,7 +1621,13 @@ export function PayrollDisbursementsPage({
         >
           <label className="mt-4 grid gap-2 text-sm">
             Test destination type
-            <Select value={destinationKind} onValueChange={(value) => { setDestinationKind(value); setInstitution(value === "TEST_BANK" ? "BPI" : "GCash") }}>
+            <Select
+              value={destinationKind}
+              onValueChange={(value) => {
+                setDestinationKind(value)
+                setInstitution(value === "TEST_BANK" ? "BPI" : "GCash")
+              }}
+            >
               <SelectTrigger aria-label="Test destination type">
                 <SelectValue />
               </SelectTrigger>
@@ -1527,16 +1640,53 @@ export function PayrollDisbursementsPage({
           <label className="mt-4 grid gap-2 text-sm">
             Simulated institution
             <Select value={institution} onValueChange={setInstitution}>
-              <SelectTrigger aria-label="Simulated institution"><SelectValue /></SelectTrigger>
+              <SelectTrigger aria-label="Simulated institution">
+                <SelectValue />
+              </SelectTrigger>
               <SelectContent>
-                {(destinationKind === "TEST_BANK" ? ["BPI", "BDO", "Metrobank", "UnionBank"] : ["GCash", "Maya"]).map((name) => <SelectItem key={name} value={name}>{name}</SelectItem>)}
+                {(destinationKind === "TEST_BANK"
+                  ? ["BPI", "BDO", "Metrobank", "UnionBank"]
+                  : ["GCash", "Maya"]
+                ).map((name) => (
+                  <SelectItem key={name} value={name}>
+                    {name}
+                  </SelectItem>
+                ))}
                 <SelectItem value="other">Other / custom</SelectItem>
               </SelectContent>
             </Select>
           </label>
-          {institution === "other" && <label className="mt-4 grid gap-2 text-sm">Custom institution name<FormInput value={customInstitution} onChange={(event) => setCustomInstitution(event.target.value)} maxLength={60} required /></label>}
-          <label className="mt-4 grid gap-2 text-sm">Fictional holder name (begin with Test)<FormInput value={simulatedHolder} onChange={(event) => setSimulatedHolder(event.target.value)} maxLength={60} required /></label>
-          <label className="mt-4 grid gap-2 text-sm">Four fictional display digits<FormInput value={simulatedReference} onChange={(event) => setSimulatedReference(event.target.value)} inputMode="numeric" pattern="[0-9]{4}" maxLength={4} required /></label>
+          {institution === "other" && (
+            <label className="mt-4 grid gap-2 text-sm">
+              Custom institution name
+              <FormInput
+                value={customInstitution}
+                onChange={(event) => setCustomInstitution(event.target.value)}
+                maxLength={60}
+                required
+              />
+            </label>
+          )}
+          <label className="mt-4 grid gap-2 text-sm">
+            Fictional holder name (begin with Test)
+            <FormInput
+              value={simulatedHolder}
+              onChange={(event) => setSimulatedHolder(event.target.value)}
+              maxLength={60}
+              required
+            />
+          </label>
+          <label className="mt-4 grid gap-2 text-sm">
+            Four fictional display digits
+            <FormInput
+              value={simulatedReference}
+              onChange={(event) => setSimulatedReference(event.target.value)}
+              inputMode="numeric"
+              pattern="[0-9]{4}"
+              maxLength={4}
+              required
+            />
+          </label>
           <p className="mt-4 text-sm text-muted-foreground">Currency: PHP</p>
         </ConfirmationDialog>
       )}
@@ -1550,7 +1700,13 @@ export function PayrollDisbursementsPage({
           destructive={false}
           error={error}
           onClose={() => setConfirmSubmission(false)}
-          onConfirm={() => void mutate("/" + batch.id + "/submit", {}, { title: "Test payouts queued" })}
+          onConfirm={() =>
+            void mutate(
+              "/" + batch.id + "/submit",
+              {},
+              { title: "Test payouts queued" },
+            )
+          }
         />
       )}
       {cancel && batch && (

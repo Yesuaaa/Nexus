@@ -8,7 +8,16 @@ import { FormTextarea } from "@/components/ui/form-input"
 import { Suspense, useState, type ReactNode } from "react"
 import { createPortal } from "react-dom"
 import { usePathname, useSearchParams } from "next/navigation"
-import { ChevronDown, Eye } from "lucide-react"
+import {
+  CalendarDays,
+  ChevronDown,
+  ClipboardList,
+  Eye,
+  Landmark,
+  ListChecks,
+  Wrench,
+} from "lucide-react"
+import { RowActionLabel } from "@/components/ui/row-actions-menu"
 import { PageHeader, PageHeaderButton } from "@/components/layout/page-header"
 import { contentClass } from "@/components/layout/styles"
 import { Alert } from "@/components/ui/alert"
@@ -243,6 +252,7 @@ function Details({ name, onClick }: { name: string; onClick: () => void }) {
 }
 
 function InvestigationTable({
+  observedHint,
   title,
   columns,
   grid,
@@ -254,6 +264,7 @@ function InvestigationTable({
 }: {
   title: string
   columns: string[]
+  observedHint?: string
   grid: string
   rows: { id: string; cells: ReactNode[] }[]
   loading: boolean
@@ -288,7 +299,19 @@ function InvestigationTable({
               key={column}
               className={align(column)}
             >
-              {column}
+              {column === "Observed" && observedHint ? (
+                <span className="inline-flex items-center gap-1.5">
+                  {column}
+                  <InfoTip
+                    label="About observed amounts for failed payouts"
+                    align="end"
+                  >
+                    {observedHint}
+                  </InfoTip>
+                </span>
+              ) : (
+                column
+              )}
             </ResponsiveDataTableColumnHeader>
           ))}
         </ResponsiveDataTableHeader>
@@ -671,7 +694,9 @@ function ExceptionInvestigation({
         <Button
           type="button"
           key={next}
-          variant="outline"
+          variant={
+            next === "START_REVIEW" || next === "RESOLVE" ? "brand" : "outline"
+          }
           onClick={() => {
             setAction(next)
             onDecisionOpenChange(true)
@@ -750,7 +775,7 @@ function ExceptionInvestigation({
           <div>
             <Button
               type="button"
-              variant="outline"
+              variant="brand"
               disabled={recording}
               onClick={onRecord}
             >
@@ -1097,30 +1122,37 @@ function ReconciliationDashboard() {
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <PageHeaderButton>
+                    <Wrench size={15} aria-hidden="true" />
                     Payroll tools <ChevronDown size={14} aria-hidden="true" />
                   </PageHeaderButton>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
                   <DropdownMenuItem onSelect={() => setTool("transition")}>
-                    Transition review
+                    <RowActionLabel icon={ListChecks}>
+                      Transition review
+                    </RowActionLabel>
                   </DropdownMenuItem>
                   <DropdownMenuItem
                     disabled={!runId}
                     onSelect={() => setTool("deductions")}
                   >
-                    Deduction collections
+                    <RowActionLabel icon={ClipboardList}>
+                      Deduction collections
+                    </RowActionLabel>
                   </DropdownMenuItem>
                   <DropdownMenuItem
                     disabled={!runId}
                     onSelect={() => setTool("remittances")}
                   >
-                    Payroll remittances
+                    <RowActionLabel icon={Landmark}>
+                      Payroll remittances
+                    </RowActionLabel>
                   </DropdownMenuItem>
                   <DropdownMenuItem
                     disabled={!runId}
                     onSelect={() => setTool("run")}
                   >
-                    View payroll run
+                    <RowActionLabel icon={Eye}>View payroll run</RowActionLabel>
                   </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
@@ -1128,20 +1160,40 @@ function ReconciliationDashboard() {
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button
-                  variant="outline"
-                  size="panel"
+                  variant={section === "exceptions" ? "brand" : "outline"}
+                  size="header"
                   aria-label="Approved payroll run"
                 >
+                  <CalendarDays size={15} aria-hidden="true" />
                   <span className="max-w-[min(55vw,340px)] truncate">
-                    {runOptions.find((option) => option.value === runId)
-                      ?.label ?? "Select approved run"}
+                    {runOptions
+                      .find((option) => option.value === runId)
+                      ?.label.split(" · ")
+                      .map((part, index) => (
+                        <span
+                          key={index}
+                          className={
+                            section !== "exceptions" &&
+                            index === 0 &&
+                            part.startsWith("PR-")
+                              ? "text-[color:var(--portal-selected-text,#3159b5)]"
+                              : undefined
+                          }
+                        >
+                          {index > 0 && " · "}
+                          {part}
+                        </span>
+                      )) ?? "Select approved run"}
                   </span>
                   <ChevronDown size={14} aria-hidden="true" />
                 </Button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
+              <DropdownMenuContent
+                align="end"
+                className="w-[min(22rem,calc(100vw-2rem))]"
+              >
                 <div
-                  className="p-2"
+                  className="border-b border-border p-2"
                   onKeyDown={(event) => event.stopPropagation()}
                 >
                   <SearchField
@@ -1173,13 +1225,15 @@ function ReconciliationDashboard() {
                       key={run.id}
                       onSelect={() => selectRun(run.id)}
                     >
-                      {[
-                        run.reference,
-                        run.period.cutoffLabel,
-                        "Revision " + run.latestCalculation!.revision,
-                      ]
-                        .filter(Boolean)
-                        .join(" · ")}
+                      <span className="grid min-w-0 gap-0.5">
+                        <span className="truncate font-medium text-[color:var(--portal-selected-text,#3159b5)]">
+                          {run.reference ?? run.period.cutoffLabel}
+                        </span>
+                        <span className="truncate text-[11px] text-muted-foreground">
+                          {run.period.cutoffLabel} · Revision{" "}
+                          {run.latestCalculation!.revision}
+                        </span>
+                      </span>
                     </DropdownMenuItem>
                   ))
                 ) : (
@@ -1429,7 +1483,7 @@ function ReconciliationDashboard() {
                     {manage && data && (
                       <Button
                         type="button"
-                        variant="outline"
+                        variant="brand"
                         disabled={recording}
                         onClick={record}
                       >
@@ -1439,16 +1493,8 @@ function ReconciliationDashboard() {
                   </div>
                 }
               >
-                {data?.exceptions.rows.some(
-                  (entry) => entry.category === "FAILED_PAYOUT",
-                ) && (
-                  <p className="m-0 text-xs text-muted-foreground">
-                    For failed payouts, the observed amount is the attempted
-                    payout amount. It does not confirm that the employee
-                    received payment.
-                  </p>
-                )}
                 <InvestigationTable
+                  observedHint="For failed payouts, Observed shows the amount the system tried to send. It does not confirm receipt."
                   title="Exceptions"
                   columns={[
                     "Exception",
@@ -1517,11 +1563,21 @@ function ReconciliationDashboard() {
                         >
                           {label(entry.observation)}
                         </Pill>
-                        <span>
+                        <Pill
+                          tone={
+                            entry.lifecycle === "RESOLVED"
+                              ? "success"
+                              : entry.lifecycle === "UNDER_REVIEW"
+                                ? "info"
+                                : entry.lifecycle === "OPEN"
+                                  ? "warning"
+                                  : "neutral"
+                          }
+                        >
                           {entry.lifecycle
                             ? label(entry.lifecycle)
                             : "Unrecorded"}
-                        </span>
+                        </Pill>
                       </div>,
                       date(entry.lastObservedAt),
                       <Details
@@ -1546,6 +1602,7 @@ function ReconciliationDashboard() {
         )}
         {tool && tool !== "run" && (
           <SidePanel
+            readable
             layout="responsive"
             open
             onOpenChange={(open) => {
@@ -1562,9 +1619,16 @@ function ReconciliationDashboard() {
               }
               description={
                 data
-                  ? `${data.period} · Revision ${data.revision}`
-                  : "Review the selected payroll run."
+                  ? [
+                      data.runReference,
+                      data.period,
+                      `Revision ${data.revision}`,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")
+                  : "Review payroll transition records."
               }
+              wrapDescription
             />
             <SidePanelBody>
               {tool === "transition" ? (
@@ -1594,6 +1658,7 @@ function ReconciliationDashboard() {
         />
         {selected && data && (
           <SidePanel
+            readable
             layout="responsive"
             open
             dismissible={!decisionOpen}

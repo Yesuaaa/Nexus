@@ -119,6 +119,7 @@ export function ApprovedRunDetailsSidebar({
 
   return (
     <SidePanel
+      readable
       layout="responsive"
       open={panel.open}
       onOpenChange={panel.onOpenChange}

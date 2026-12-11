@@ -371,8 +371,7 @@ for (const failure of ["queue", "detail", "pre-commit"] as const) {
           .getByText("Submitted", { exact: true }),
       ).toBeVisible()
       await detail(page)
-        .getByRole("button", { name: "Close", exact: true })
-        .last()
+        .getByRole("button", { name: "Close panel", exact: true })
         .click()
       await view(page, value).click()
       await expect(
@@ -499,8 +498,7 @@ async function obsoleteScenario(
       .poll(() => oldRequests)
       .toContainEqual({ key: "items", event: "held" })
     await detail(page)
-      .getByRole("button", { name: "Close", exact: true })
-      .last()
+      .getByRole("button", { name: "Close panel", exact: true })
       .click()
     await view(page, current).click()
     await detail(page).getByRole("tab", { name: "Employees" }).click()

@@ -1,5 +1,5 @@
-import { PayrollReportOverview } from "@/features/payroll/pages/payroll-report-overview"
+import { PayrollReconciliationOverview } from "@/features/payroll/pages/payroll-reconciliation-overview"
 
 export default function Page() {
-  return <PayrollReportOverview category="reconciliation" />
+  return <PayrollReconciliationOverview />
 }

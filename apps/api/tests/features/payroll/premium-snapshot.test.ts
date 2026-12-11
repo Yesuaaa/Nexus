@@ -65,6 +65,21 @@ test("premium approval guard rejects missing, unresolved, unpaid and unpriced pr
     },
   })
   await check({ status: "REVIEW_REQUIRED" })
+  for (const status of ["PENDING", "VERIFIED", "REJECTED"]) {
+    await check(
+      { status: "REVIEW_REQUIRED" },
+      { ...emptyAttendance, overtimeAdjustments: [{ status }] },
+    )
+  }
+  for (const status of ["APPROVED", "UNKNOWN"]) {
+    await assert.rejects(
+      check(
+        { status: "REVIEW_REQUIRED" },
+        { ...emptyAttendance, overtimeAdjustments: [{ status }] },
+      ),
+      /requires review/,
+    )
+  }
   await check(undefined, {}, true)
   await assert.rejects(
     check(undefined, {}, true, [

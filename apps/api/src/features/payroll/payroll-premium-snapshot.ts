@@ -319,7 +319,9 @@ export async function assertNoUnpaidPremiumPreviews(
       )
     if (evidence.status === "REVIEW_REQUIRED") {
       const attendance = record.attendanceSnapshot
-      const noRecordedWork =
+      // Unapproved requests alone cannot establish a payroll entitlement.
+      const noRecordedWorkOrApprovedOvertime =
+        premiums.length === 0 &&
         attendance &&
         typeof attendance === "object" &&
         !Array.isArray(attendance) &&
@@ -338,9 +340,11 @@ export async function assertNoUnpaidPremiumPreviews(
             adjustment &&
             typeof adjustment === "object" &&
             !Array.isArray(adjustment) &&
-            adjustment.status === "REJECTED",
+            ["PENDING", "VERIFIED", "REJECTED"].includes(
+              String(adjustment.status),
+            ),
         )
-      if (!options.baseOnly && !noRecordedWork)
+      if (!options.baseOnly && !noRecordedWorkOrApprovedOvertime)
         fail(
           409,
           "Premium evidence requires review. Recalculate and resolve the outstanding work premium before submitting or approving this run.",
